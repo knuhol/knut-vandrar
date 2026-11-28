@@ -21,15 +21,9 @@ export function PageHeader({
 }>) {
   return (
     <header
-      className={`photo-collage-backdrop ${media ? '' : 'border-b border-beige'}`}
+      className={`photo-collage-backdrop ${media ? '' : 'border-b border-beige [--photo-collage-size:max(100%,var(--container-page))_auto]'}`}
       data-header-backdrop
     >
-      {media && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-1 bg-cream/60 desktop:hidden"
-        />
-      )}
       <Container>
         <div
           className={

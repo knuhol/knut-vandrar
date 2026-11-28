@@ -1,7 +1,7 @@
 @utility photo-collage {
   background-image: url('/brand/hero-collage.webp');
   background-position: center;
-  background-size: cover;
+  background-size: var(--photo-collage-size, cover);
   background-repeat: no-repeat;
 }
 
@@ -12,6 +12,11 @@
     @apply photo-collage pointer-events-none absolute inset-0 -z-1 bg-cream;
     content: '';
     top: calc(-1 * var(--header-height));
+  }
+
+  &::after {
+    @apply pointer-events-none absolute inset-0 -z-1 bg-cream/60 tablet:bg-cream/30 desktop:hidden;
+    content: '';
   }
 }
 
