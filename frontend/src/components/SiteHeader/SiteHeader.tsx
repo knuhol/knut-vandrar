@@ -92,7 +92,7 @@ export function SiteHeader({
     <header
       ref={header}
       data-site-header
-      className={`${styles.surface} ${reading ? styles.reading : ''} ${showHikeAction ? styles.hasHikeAction : ''} sticky top-0 z-40 border-b border-beige bg-cream shadow-sm`}
+      className={`${styles.surface} ${active ? styles.hasContextualNavigation : ''} ${showHikeAction ? styles.hasHikeAction : ''} sticky top-0 z-40 border-b border-beige bg-cream shadow-sm`}
     >
       <div
         className={`${styles.frame} mx-auto flex max-w-page items-center px-4 py-(--header-block-padding) tablet:px-8`}
