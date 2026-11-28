@@ -113,7 +113,7 @@
   .brand {
     width: var(--spacing-header-brand);
   }
-  .reading .brand,
+  .hasContextualNavigation .brand,
   .hasHikeAction .brand {
     width: var(--spacing-brand-icon);
     flex-shrink: 0;
@@ -121,12 +121,12 @@
   .brandFull {
     width: var(--spacing-header-brand);
   }
-  .reading .brandFull,
+  .hasContextualNavigation .brandFull,
   .hasHikeAction .brandFull {
     opacity: 0;
     visibility: hidden;
   }
-  .reading .brandIcon,
+  .hasContextualNavigation .brandIcon,
   .hasHikeAction .brandIcon {
     opacity: 1;
     visibility: visible;
