@@ -1,5 +1,7 @@
 'use client'
 
+import type { KeyboardEventHandler, MouseEventHandler } from 'react'
+
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -13,7 +15,11 @@ import {
   IconZoomOut,
   IconArrowsMinimize,
   IconMaximize,
+  IconNavigation,
+  IconZoom,
 } from '@tabler/icons-react'
+
+import styles from './MediaControl.module.css'
 
 const icons = {
   close: IconX,
@@ -23,6 +29,8 @@ const icons = {
   zoomOut: IconZoomOut,
   reset: IconArrowsMinimize,
   expand: IconMaximize,
+  compass: IconNavigation,
+  zoom: IconZoom,
   center: IconCurrentLocation,
   overview: IconRoute,
   overnights: IconTent,
@@ -44,7 +52,11 @@ export function MediaControl({
   size = 'default',
   tone = 'standard',
   pressed,
+  expanded,
+  rotation,
+  presentation = 'media',
   onClick,
+  onKeyDown,
 }: {
   action: keyof typeof icons
   label: string
@@ -52,9 +64,14 @@ export function MediaControl({
   size?: 'default' | 'compact'
   tone?: keyof typeof tones
   pressed?: boolean
-  onClick: () => void
+  expanded?: boolean
+  rotation?: number
+  presentation?: 'media' | 'map'
+  onClick: MouseEventHandler<HTMLButtonElement>
+  onKeyDown?: KeyboardEventHandler<HTMLButtonElement>
 }) {
   const Icon = icons[action]
+  const map = presentation === 'map'
   const compact = size === 'compact'
 
   return (
@@ -62,14 +79,23 @@ export function MediaControl({
       type="button"
       aria-label={label}
       aria-pressed={pressed}
+      aria-expanded={expanded}
+      data-map-control={map ? tone : undefined}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full p-0 text-base font-bold disabled:cursor-default disabled:opacity-40 aria-pressed:ring-2 aria-pressed:ring-cream ${tones[tone]} ${compact ? 'size-10' : 'size-11'}`}
+      onKeyDown={onKeyDown}
+      className={`relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full p-0 text-base font-bold disabled:cursor-default disabled:opacity-40 ${map ? styles.map : `aria-pressed:ring-2 aria-pressed:ring-cream ${tones[tone]}`} ${compact ? 'size-10' : 'size-11'}`}
     >
+      {map && pressed !== undefined && (
+        <svg className={styles.ring} viewBox="0 0 44 44" aria-hidden="true">
+          <circle cx="22" cy="22" r="22" pathLength="120" />
+        </svg>
+      )}
       <Icon
         className={compact ? 'size-4.5' : 'size-5'}
         strokeWidth="var(--icon-stroke-emphasis)"
         aria-hidden="true"
+        style={rotation === undefined ? undefined : { rotate: `${String(rotation)}deg` }}
       />
     </button>
   )

@@ -4,7 +4,7 @@ import { useId, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { Heading } from './Heading'
-import { MediaControl } from './MediaModal/MediaControl'
+import { MediaControl } from './MediaModal/MediaControl/MediaControl'
 
 import {
   setCharacterShortcutsEnabled,

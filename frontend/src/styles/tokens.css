@@ -67,6 +67,7 @@
     color-mix(in srgb, var(--color-forest-dark) 3%, transparent) 60%,
     color-mix(in srgb, var(--color-forest-dark) 0%, transparent) 100%
   );
+  --spacing-map-control: calc(var(--spacing) * 11);
   --spacing-map-shadow: calc(var(--spacing) * 12);
   --spacing-surface-shadow: calc(var(--spacing) * 6);
   --spacing-footstep-gutter: clamp(
@@ -133,6 +134,7 @@
   --shadow-sm: 0 2px 8px color-mix(in srgb, var(--color-ink) 10%, transparent);
   --shadow-lg: 0 16px 48px color-mix(in srgb, var(--color-ink) 20%, transparent);
   --duration-live-pulse: 1.8s;
+  --duration-control-color: 150ms;
   --duration-map-position: 500ms;
   --duration-motion: var(--duration-fast);
   --duration-entrance: 700ms;
