@@ -22,6 +22,7 @@ from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.reference import InfoCardType, Language
 from knut_vandrar_backend.models.translation import TranslationProfile
+from knut_vandrar_backend.overnights import location, poi
 from knut_vandrar_backend.settings import settings
 from tests.helpers import TEST_WRITE_TOKEN
 
@@ -31,6 +32,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     monkeypatch.setattr(
         auth, "settings", replace(settings, api_write_token=SecretStr(TEST_WRITE_TOKEN))
     )
+    monkeypatch.setattr(location, "_check", lambda latitude, longitude, window: "land")
+    monkeypatch.setattr(poi, "match_accommodation", lambda latitude, longitude: poi.DEFAULT)
+    poi.resolve_accommodation.cache_clear()
     from knut_vandrar_backend.api import photos
 
     monkeypatch.setattr(photos, "settings", replace(settings, media_root=tmp_path / "media"))

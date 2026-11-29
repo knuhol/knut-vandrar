@@ -1,0 +1,441 @@
+"""Overnight detection, reconciliation, and accommodation summaries."""
+
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+import pytest
+from fastapi.testclient import TestClient
+
+from knut_vandrar_backend.models.enums import AccommodationType
+from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.overnights import osm, poi
+from knut_vandrar_backend.overnights.detect import POLICY, candidates, group
+from knut_vandrar_backend.overnights.service import reconcile
+from knut_vandrar_backend.tracking.garmin import Fix, parse_kml
+from tests.helpers import _db_session, _planned_payload
+
+STOCKHOLM = ZoneInfo("Europe/Stockholm")
+
+
+def when(day: int, hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 9, day, hour, minute, tzinfo=STOCKHOLM).astimezone(UTC)
+
+
+def fix(day: int, hour: int, longitude: float = 15, minute: int = 0) -> Fix:
+    at = when(day, hour, minute)
+    return Fix(at.isoformat(), at, None, {"valid": True, "coordinates": [longitude, 59]})
+
+
+@pytest.mark.parametrize(
+    ("hour", "delay"), [(0, 30), (4, 240), (15, 240), (16, 120), (18, 60), (21, 30)]
+)
+def test_local_provisional_windows(hour: int, delay: int) -> None:
+    assert POLICY.provisional_delay(hour) == timedelta(minutes=delay)
+
+
+@pytest.mark.parametrize(("hour", "confirmed"), [(13, True), (18, True), (23, True), (2, False)])
+def test_early_and_late_arrival(hour: int, confirmed: bool) -> None:
+    arrival = fix(17 if hour >= 4 else 18, hour)
+    stays = group(candidates([arrival], when(18, 4), STOCKHOLM, live=True))
+    assert bool(stays) is confirmed
+    if stays:
+        assert stays[0].dates == [date(2026, 9, 17)]
+        assert stays[0].arrival == arrival.recorded_at
+
+
+def test_extended_break_and_delayed_tracking_points() -> None:
+    break_fix = fix(17, 18)
+    early_guess = group(candidates([break_fix], when(17, 19), STOCKHOLM, live=True))
+    assert early_guess[0].provisional is not None
+    assert early_guess[0].dates == []
+    resumed = [break_fix, fix(17, 21, 15.02), fix(17, 22, 15.04), fix(17, 23, 15.06)]
+    assert not group(candidates(resumed, when(17, 23, 10), STOCKHOLM, live=True))
+    confirmed = group(candidates(resumed, when(18, 4), STOCKHOLM, live=True))
+    assert confirmed[0].coordinates == [15.06, 59]
+    assert confirmed[0].arrival == resumed[-1].recorded_at
+
+    # A delayed transmission proves movement shortly before the confirmation boundary.
+    delayed = [*resumed, fix(18, 3, 15.07)]
+    assert not group(candidates(delayed, when(18, 4), STOCKHOLM, live=True))
+
+
+def test_zero_days_day_excursions_and_return_after_a_night_elsewhere() -> None:
+    fixes = [
+        fix(17, 18),
+        fix(18, 9),
+        fix(18, 11, 15.03),
+        fix(18, 14, 15.0005),
+        fix(19, 8, 15.0006),
+        fix(20, 8, 15.0001),
+        fix(20, 18, 15.02),
+        fix(21, 11, 15.02),
+        fix(21, 18),
+        fix(22, 10, 15.01),
+    ]
+    stays = group(candidates(fixes, when(22, 10), STOCKHOLM, live=False))
+    assert [[day.day for day in stay.dates] for stay in stays] == [[17, 18, 19], [20], [21]]
+    assert stays[0].departure == when(20, 18)
+    assert stays[-1].coordinates == stays[0].coordinates
+
+
+def test_tracking_left_on_with_gps_drift() -> None:
+    start = when(17, 22)
+    fixes = [
+        Fix(
+            str(i),
+            start + timedelta(minutes=10 * i),
+            None,
+            {
+                "valid": True,
+                "coordinates": [15.006 if i == 16 else 15 + (i % 3) * 0.0004, 59],
+            },
+        )
+        for i in range(50)
+    ]
+    stays = group(candidates(fixes, when(18, 6), STOCKHOLM, live=True))
+    assert len(stays) == 1
+    assert stays[0].arrival == start
+    assert stays[0].dates == [date(2026, 9, 17)]
+
+
+def test_bergslagsleden_export_stops_at_the_last_fix() -> None:
+    export = Path(__file__).resolve().parents[1] / "dev-data" / "bergslagsleden_2026.kml"
+    fixes = parse_kml(export.read_bytes())
+    stays = group(candidates(fixes, fixes[-1].recorded_at, STOCKHOLM, live=False))
+    assert [d for stay in stays for d in stay.dates] == [date(2026, 9, d) for d in range(17, 31)]
+    assert stays[0].arrival == when(17, 18, 39)
+
+
+def test_tile_lookup_classifies_shelters_and_requires_one_match(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    points = (
+        ([15.0, 59.0], {"subclass": "shelter", "name": "Hut"}, None),
+        ([15.1, 59.0], {"subclass": "shelter"}, None),
+        ([15.1005, 59.0], {"subclass": "alpine_hut"}, None),
+        ([15.2, 59.0], {"subclass": "shelter"}, None),
+        ([15.2, 59.0001], {"subclass": "bus_stop"}, None),
+        ([15.4, 59.0], {"subclass": "shelter", "name": "Shelter A"}, None),
+        ([15.4005, 59.0], {"subclass": "shelter", "name": "Shelter B"}, None),
+    )
+    monkeypatch.setattr(poi, "tile_index", lambda day: ("test", 14))
+    monkeypatch.setattr(poi, "read_poi_tile", lambda *args: points)
+    coords = [(59.0, 15.0), (59.0, 15.1), (59.0, 15.2), (59.0, 15.3), (59.0, 15.4)]
+    assert osm.lookup(coords) == [
+        (AccommodationType.FREE_SHELTER_OR_HUT, "Hut"),
+        (AccommodationType.TENT, None),
+        (AccommodationType.TENT, None),
+        (AccommodationType.TENT, None),
+        (AccommodationType.FREE_SHELTER_OR_HUT, None),
+    ]
+
+
+def test_unavailable_tile_does_not_discard_other_accommodation_matches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shelter = (AccommodationType.FREE_SHELTER_OR_HUT, "Hut")
+
+    def match(latitude: float, longitude: float) -> poi.AccommodationMatch:
+        if longitude == 15.1:
+            raise TimeoutError
+        return shelter
+
+    monkeypatch.setattr(osm, "match_accommodation", match)
+    assert osm.lookup([(59, 15), (59, 15.1), (59, 15.2)]) == [shelter, None, shelter]
+
+
+def test_tile_has_poi_tags_and_excludes_buffer_copies() -> None:
+    from knut_vandrar_backend.maps.poi_tiles import _poi_points
+
+    def message(field: int, value: bytes) -> bytes:
+        return bytes([field << 3 | 2, len(value)]) + value
+
+    tags = message(2, b"\x00\x00")
+    # MoveTo one point at (10, 20), followed by another point outside the tile.
+    first_point = tags + b"\x18\x01" + message(4, b"\x09\x14\x28")
+    outside = tags + b"\x18\x01" + message(4, b"\x09\x01\x00")
+    layer = (
+        message(1, b"poi")
+        + message(2, first_point)
+        + message(2, outside)
+        + message(3, b"subclass")
+        + message(4, message(1, b"shelter"))
+    )
+    assert list(_poi_points(message(3, layer))) == [(10, 20, 4096, {"subclass": "shelter"}, None)]
+
+
+def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: TestClient) -> None:
+    fields = _planned_payload(
+        status="ongoing",
+        actual_start_at=when(17, 9).isoformat(),
+        overnights_recorded_at=when(17, 8).isoformat(),
+        overnights=[{"accommodation_type": "tent", "night_count": 8}],
+    )
+    created = client.post("/api/hikes", json=fields)
+    assert created.status_code == 201
+    hike_id = UUID(created.json()["id"])
+    path = f"/api/hikes/{hike_id}/overnight-stays"
+
+    def calculate(fixes: list[Fix], at: datetime, *, live: bool = True) -> None:
+        with _db_session(client) as db, db.begin():
+            hike = db.get(Hike, hike_id)
+            assert hike
+            reconcile(db, hike, fixes, at, live=live)
+
+    camp = fix(17, 18)
+    calculate([camp], when(17, 19))
+    presumed = client.get(path).json()[0]
+    assert presumed["night_count"] == 0
+    assert client.get(f"/api/hikes/{hike_id}").json()["overnights"][0]["night_count"] == 8
+    assert (
+        client.put(f"{path}/{presumed['id']}", headers={"Authorization": ""}, json={}).status_code
+        == 401
+    )
+    payload = {
+        "latitude": 59,
+        "longitude": 15.0002,
+        "name": "My shelter",
+        "accommodation_type": "free_shelter_or_hut",
+        "overnight_dates": ["2026-09-17"],
+    }
+    corrected = client.put(f"{path}/{presumed['id']}", json=payload)
+    assert corrected.status_code == 200, corrected.text
+
+    fixes = [camp, fix(18, 18), fix(19, 18, 15.02), fix(20, 9, 15.03)]
+    calculate(fixes, when(20, 10), live=False)
+    edited, removed = client.get(path).json()
+    assert edited["id"] == presumed["id"]
+    assert edited["name"] == "My shelter"
+    assert edited["longitude"] == 15.0002
+    assert edited["overnight_dates"] == ["2026-09-17", "2026-09-18"]
+    assert client.delete(f"{path}/{removed['id']}").status_code == 204
+
+    for _ in range(2):
+        calculate(fixes, when(20, 10), live=False)
+        assert client.get(path).json() == [edited]
+    assert client.get(f"/api/hikes/{hike_id}").json()["overnights"] == [
+        {"accommodation_type": "free_shelter_or_hut", "night_count": 2}
+    ]
+
+    calculate([*fixes, fix(20, 17, 15.04)], when(20, 19))
+    assert len(client.get(path).json()) == 2
+    completed = client.put(
+        f"/api/hikes/{hike_id}",
+        json={**fields, "status": "completed", "actual_end_at": when(20, 19).isoformat()},
+    )
+    assert completed.status_code == 200, completed.text
+    assert client.get(path).json() == [edited]
+
+
+def test_water_stays_are_withheld_until_a_land_location_is_saved(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.api import overnights
+    from knut_vandrar_backend.overnights import location
+
+    def check(latitude: float, longitude: float, window: int) -> str:
+        return "land" if longitude in (15.0002, 14.9998) else "water"
+
+    monkeypatch.setattr(location, "_check", check)
+    monkeypatch.setattr(
+        overnights,
+        "nearby_pois",
+        lambda *args: [
+            poi.NearbyPoi(59.0, 15.0002, "East shelter", AccommodationType.FREE_SHELTER_OR_HUT, 11),
+            poi.NearbyPoi(59.0, 14.9998, "West shelter", AccommodationType.FREE_SHELTER_OR_HUT, 11),
+        ],
+    )
+    created = client.post("/api/hikes", json=_planned_payload())
+    assert created.status_code == 201
+    hike_id = UUID(created.json()["id"])
+    path = f"/api/hikes/{hike_id}/overnight-stays"
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike
+        reconcile(db, hike, [fix(17, 18)], when(18, 4), live=False)
+
+    assert client.get(path).json() == []
+    assert client.get(f"{path}/review", headers={"Authorization": ""}).status_code == 401
+    (stay,) = client.get(f"{path}/review").json()
+    assert stay["location_status"] == "water"
+    assert stay["night_count"] == 1
+    candidate_path = f"{path}/{stay['id']}/nearby-pois"
+    assert client.get(candidate_path, headers={"Authorization": ""}).status_code == 401
+    assert [row["name"] for row in client.get(candidate_path).json()] == [
+        "East shelter",
+        "West shelter",
+    ]
+    assert client.get(path).json() == []
+
+    edit = {
+        "latitude": 59,
+        "longitude": 15,
+        "overnight_dates": ["2026-09-17"],
+        "accommodation_type": "free_shelter_or_hut",
+    }
+    assert client.put(f"{path}/{stay['id']}", json=edit).status_code == 422
+    edit["longitude"] = 15.0002
+    saved = client.put(f"{path}/{stay['id']}", json=edit)
+    assert saved.status_code == 200
+    assert saved.json()["manual"] is True
+    assert saved.json()["location_status"] == "land"
+    assert len(client.get(path).json()) == 1
+
+
+def test_water_fix_can_be_replaced_by_observed_land_fix_in_same_cluster(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.overnights import location
+
+    monkeypatch.setattr(
+        location, "_check", lambda lat, lon, window: "water" if lon == 15 else "land"
+    )
+    created = client.post("/api/hikes", json=_planned_payload())
+    hike_id = UUID(created.json()["id"])
+    first, second = fix(17, 18), fix(17, 18, 15.0002, minute=10)
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike
+        (stay,) = reconcile(db, hike, [first, second], when(18, 4), live=False)
+        assert stay.location_status == "land"
+        assert stay.longitude == 15.0002
+        assert stay.arrival_at == first.recorded_at
+
+
+def test_water_tile_keeps_polygon_holes_as_land(monkeypatch: pytest.MonkeyPatch) -> None:
+    from knut_vandrar_backend.maps import poi_tiles
+
+    def message(field: int, value: bytes) -> bytes:
+        return bytes([field << 3 | 2, len(value)]) + value
+
+    # Tile-local water ring from (0, 0) to (40, 40), with an island from (10, 10) to (30, 30).
+    outer = bytes([9, 0, 0, 26, 80, 0, 0, 80, 79, 0, 15])
+    island = bytes([9, 20, 59, 26, 0, 40, 40, 0, 0, 39, 15])
+    layer = message(1, b"water") + message(2, b"\x18\x03" + message(4, outer + island))
+    monkeypatch.setattr(poi_tiles, "_read_tile", lambda *args: message(3, layer))
+    monkeypatch.setattr(
+        poi_tiles, "_fractional_tile_position", lambda lat, lon, zoom: (lon / 4096, lat / 4096)
+    )
+    poi_tiles._water_polygons.cache_clear()
+    try:
+        assert poi_tiles.is_water("test", 14, 5, 5)
+        assert not poi_tiles.is_water("test", 14, 20, 20)
+        assert not poi_tiles.is_water("test", 14, 80, 80)
+    finally:
+        poi_tiles._water_polygons.cache_clear()
+
+
+def test_shore_projection_prefers_trail_when_shores_are_close(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from knut_vandrar_backend.maps.geometry import distance
+    from knut_vandrar_backend.overnights import location
+
+    # The west bank is 15 m away. The trail is on the east bank, 23 m away.
+    monkeypatch.setattr(
+        location,
+        "_check",
+        lambda lat, lon, window: "water" if -15 / 111_195 < lon < 23 / 111_195 else "land",
+    )
+    now = when(17, 18)
+    origin = [0.0, 0.0]
+    nearest = location.project_to_land(origin, now)
+    preferred = location.project_to_land(origin, now, trail_point=[0.001, 0.0])
+    assert nearest is not None and nearest[0] < 0
+    assert preferred is not None and preferred[0] > 0
+    assert distance(origin, nearest) == pytest.approx(23, abs=0.5)
+    assert distance(origin, preferred) == pytest.approx(31, abs=0.5)
+
+
+def test_water_stay_publishes_projected_land_without_a_poi(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.overnights import location
+
+    monkeypatch.setattr(
+        location, "_check", lambda lat, lon, window: "water" if lat < 59.0002 else "land"
+    )
+    created = client.post("/api/hikes", json=_planned_payload())
+    hike_id = UUID(created.json()["id"])
+    first = fix(17, 18)
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike
+        (stay,) = reconcile(db, hike, [first], when(18, 4), live=False)
+        assert stay.location_status == "land"
+        assert stay.latitude > 59.0002
+        assert stay.manual is False
+        assert stay.arrival_at == first.recorded_at
+
+
+def test_first_provisional_marker_uses_kind_from_projected_land(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.overnights import location, service
+
+    monkeypatch.setattr(
+        location, "_check", lambda lat, lon, window: "water" if lat < 59.0002 else "land"
+    )
+
+    def match(lat: float, lon: float, minute: int) -> poi.AccommodationMatch:
+        assert lat > 59.0002
+        return AccommodationType.FREE_SHELTER_OR_HUT, "Shore shelter"
+
+    monkeypatch.setattr(service, "resolve_accommodation", match)
+    created = client.post("/api/hikes", json=_planned_payload())
+    hike_id = UUID(created.json()["id"])
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike
+        reconcile(db, hike, [fix(17, 18)], when(17, 20), live=True)
+
+    (marker,) = client.get(f"/api/hikes/{hike_id}/overnight-stays").json()
+    assert marker["provisional_date"] == "2026-09-17"
+    assert marker["location_status"] == "land"
+    assert marker["accommodation_type"] == "free_shelter_or_hut"
+    assert marker["name"] == "Shore shelter"
+
+
+def test_provisional_marker_waits_for_lookup_but_tent_is_valid_after_no_match(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.overnights import service
+
+    created = client.post("/api/hikes", json=_planned_payload())
+    hike_id = UUID(created.json()["id"])
+    path = f"/api/hikes/{hike_id}/overnight-stays"
+
+    def calculate() -> None:
+        with _db_session(client) as db, db.begin():
+            hike = db.get(Hike, hike_id)
+            assert hike
+            reconcile(db, hike, [fix(17, 18)], when(17, 20), live=True)
+
+    monkeypatch.setattr(service, "resolve_accommodation", lambda *args: None)
+    calculate()
+    assert client.get(path).json() == []
+    assert len(client.get(f"{path}/review").json()) == 1
+    monkeypatch.setattr(service, "resolve_accommodation", lambda *args: poi.DEFAULT)
+    calculate()
+    (marker,) = client.get(path).json()
+    assert marker["accommodation_type"] == "tent"
+    assert marker["provisional_date"] == "2026-09-17"
+
+
+def test_emergency_poi_remains_selectable_but_does_not_classify_stay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(poi, "tile_index", lambda day: ("test", 14))
+    emergency = ([15.0, 59.0], {"subclass": "shelter", "name": "Gåsån"}, 13535072951)
+    regular = ([15.0005, 59.0], {"subclass": "shelter", "name": "Regular shelter"}, 123)
+    monkeypatch.setattr(poi, "read_poi_tile", lambda *args: (emergency,))
+    assert [match.name for match in poi.nearby_pois(59.0, 15.0)] == ["Gåsån"]
+    assert poi.match_accommodation(59.0, 15.0) == poi.DEFAULT
+
+    monkeypatch.setattr(poi, "read_poi_tile", lambda *args: (emergency, regular))
+    assert poi.match_accommodation(59.0, 15.0) == (
+        AccommodationType.FREE_SHELTER_OR_HUT,
+        "Regular shelter",
+    )

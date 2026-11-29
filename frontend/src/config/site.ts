@@ -24,9 +24,13 @@ export const softwareLinks = Object.freeze({
   license: `${sourceRepository}/blob/${hasSourceRevision ? sourceRevision : 'main'}/LICENSE`,
 })
 
+export function isLoopbackHostname(hostname: string) {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+}
+
 export function headerLogoVariant(host: string | null) {
   const hostname = host ? new URL(`http://${host}`).hostname : ''
-  if (['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+  if (isLoopbackHostname(hostname)) {
     return 'monochromaticForest'
   }
   return hostname === 'dev.vandrar.se' ? 'monochromaticOrange' : 'standard'

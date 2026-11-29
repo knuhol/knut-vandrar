@@ -714,6 +714,9 @@ export const openapi = {
               }
             }
           },
+          "404": {
+            "description": "Live tracking or the planned route is unavailable"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -783,6 +786,372 @@ export const openapi = {
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/hikes/{hike_id}/overnight-stays": {
+      "get": {
+        "tags": [
+          "overnights"
+        ],
+        "summary": "List Overnight Stays",
+        "operationId": "list_overnight_stays_api_hikes__hike_id__overnight_stays_get",
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OvernightStayRead"
+                  },
+                  "title": "Response List Overnight Stays Api Hikes  Hike Id  Overnight Stays Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "overnights"
+        ],
+        "summary": "Create Overnight Stay",
+        "operationId": "create_overnight_stay_api_hikes__hike_id__overnight_stays_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OvernightStayWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OvernightStayRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/hikes/{hike_id}/overnight-stays/review": {
+      "get": {
+        "tags": [
+          "overnights"
+        ],
+        "summary": "Review Overnight Stays",
+        "operationId": "review_overnight_stays_api_hikes__hike_id__overnight_stays_review_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OvernightStayRead"
+                  },
+                  "title": "Response Review Overnight Stays Api Hikes  Hike Id  Overnight Stays Review Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/hikes/{hike_id}/overnight-stays/{stay_id}/nearby-pois": {
+      "get": {
+        "tags": [
+          "overnights"
+        ],
+        "summary": "List Nearby Overnight Pois",
+        "operationId": "list_nearby_overnight_pois_api_hikes__hike_id__overnight_stays__stay_id__nearby_pois_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "stay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Stay Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OvernightPoiRead"
+                  },
+                  "title": "Response List Nearby Overnight Pois Api Hikes  Hike Id  Overnight Stays  Stay Id  Nearby Pois Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/hikes/{hike_id}/overnight-stays/{stay_id}": {
+      "put": {
+        "tags": [
+          "overnights"
+        ],
+        "summary": "Replace Overnight Stay",
+        "operationId": "replace_overnight_stay_api_hikes__hike_id__overnight_stays__stay_id__put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "stay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Stay Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OvernightStayWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OvernightStayRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "overnights"
+        ],
+        "summary": "Delete Overnight Stay",
+        "operationId": "delete_overnight_stay_api_hikes__hike_id__overnight_stays__stay_id__delete",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "stay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Stay Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
           }
         }
       }
@@ -5071,6 +5440,14 @@ export const openapi = {
             "type": "array",
             "title": "Overnights"
           },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone"
+          },
+          "overnight_stays_recorded": {
+            "type": "boolean",
+            "title": "Overnight Stays Recorded"
+          },
           "track_collection_id": {
             "anyOf": [
               {
@@ -5343,6 +5720,8 @@ export const openapi = {
         },
         "type": "object",
         "required": [
+          "time_zone",
+          "overnight_stays_recorded",
           "id",
           "english_title",
           "location",
@@ -5758,6 +6137,13 @@ export const openapi = {
             },
             "type": "array",
             "title": "Overnights"
+          },
+          "time_zone": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Time Zone",
+            "default": "Europe/Stockholm"
           },
           "track_collection_id": {
             "anyOf": [
@@ -6244,6 +6630,14 @@ export const openapi = {
         ],
         "title": "LocationRead"
       },
+      "LocationStatus": {
+        "type": "string",
+        "enum": [
+          "land",
+          "water",
+          "unverified"
+        ]
+      },
       "LocationWrite": {
         "properties": {
           "kind": {
@@ -6513,6 +6907,244 @@ export const openapi = {
           "id"
         ],
         "title": "OngoingHikeRead"
+      },
+      "OvernightPoiRead": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "accommodation_type": {
+            "$ref": "#/components/schemas/AccommodationType"
+          },
+          "distance_metres": {
+            "type": "number",
+            "title": "Distance Metres"
+          },
+          "location_status": {
+            "$ref": "#/components/schemas/LocationStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude",
+          "name",
+          "accommodation_type",
+          "distance_metres",
+          "location_status"
+        ],
+        "title": "OvernightPoiRead"
+      },
+      "OvernightStayRead": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Longitude"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "accommodation_type": {
+            "$ref": "#/components/schemas/AccommodationType"
+          },
+          "arrival_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival At"
+          },
+          "departure_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure At"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "overnight_dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Overnight Dates"
+          },
+          "night_count": {
+            "type": "integer",
+            "title": "Night Count"
+          },
+          "provisional_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provisional Date"
+          },
+          "stationary_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stationary Since"
+          },
+          "manual": {
+            "type": "boolean",
+            "title": "Manual",
+            "default": false
+          },
+          "location_status": {
+            "$ref": "#/components/schemas/LocationStatus",
+            "default": "unverified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude",
+          "accommodation_type",
+          "id",
+          "overnight_dates",
+          "night_count"
+        ],
+        "title": "OvernightStayRead"
+      },
+      "OvernightStayWrite": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Longitude"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "accommodation_type": {
+            "$ref": "#/components/schemas/AccommodationType"
+          },
+          "arrival_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival At"
+          },
+          "departure_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure At"
+          },
+          "overnight_dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "maxItems": 3660,
+            "minItems": 1,
+            "title": "Overnight Dates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude",
+          "accommodation_type",
+          "overnight_dates"
+        ],
+        "title": "OvernightStayWrite"
       },
       "OvernightWrite": {
         "properties": {
@@ -7628,6 +8260,13 @@ export const openapi = {
           "progress": {
             "$ref": "#/components/schemas/Progress"
           },
+          "overnight_stays": {
+            "items": {
+              "$ref": "#/components/schemas/OvernightStayRead"
+            },
+            "type": "array",
+            "title": "Overnight Stays"
+          },
           "start": {
             "type": "string",
             "format": "date-time",
@@ -7642,6 +8281,7 @@ export const openapi = {
         "type": "object",
         "required": [
           "progress",
+          "overnight_stays",
           "start",
           "end"
         ],

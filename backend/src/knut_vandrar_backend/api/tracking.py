@@ -12,29 +12,39 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
-from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.hikes import DatabaseSession
-from knut_vandrar_backend.maps.geometry import distance
+from knut_vandrar_backend.api.schemas.overnight import OvernightStayRead
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import (
     DEFAULT_TRACKING_INTERVAL_MINUTES,
-    GarminPoint,
     GarminSettings,
     GarminSync,
 )
+from knut_vandrar_backend.overnights.detect import candidates, group
+from knut_vandrar_backend.overnights.location import (
+    check_location,
+    nearest_trail_point,
+    project_to_land,
+)
+from knut_vandrar_backend.overnights.poi import DEFAULT, resolve_accommodation
+from knut_vandrar_backend.overnights.service import tracked_fixes
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.garmin import MAX_KML_BYTES, Fix, parse_kml, utc
 from knut_vandrar_backend.tracking.match import Projection, match
-from knut_vandrar_backend.tracking.routes import CompiledRoute, compiled_route, presentation
+from knut_vandrar_backend.tracking.routes import (
+    CompiledRoute,
+    compiled_route,
+    finish_offset,
+    presentation,
+)
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/hikes", tags=["tracking"])
-FINISH_TOLERANCE_METRES = 50
 FRESH_FIX_WINDOW = timedelta(minutes=30)
 TRACKING_TIME_ZONE = ZoneInfo("Europe/Stockholm")
 MINIMUM_ESTIMATE_AGE = timedelta(days=3)
@@ -98,6 +108,7 @@ class Progress(BaseModel):
 class Replay(BaseModel):
     route: PlannedMap | None = None
     progress: Progress
+    overnight_stays: list[OvernightStayRead]
     start: datetime
     end: datetime
 
@@ -134,18 +145,16 @@ def _route(db: DatabaseSession, hike_id: UUID) -> CompiledRoute:
 def _position(route: CompiledRoute, projection: Projection) -> Position:
     total = route.index.total
     finish = route.lines[-1][-1][:2]
-    raw = projection.fix.data["coordinates"]
-    if raw is not None and total - projection.distance <= FINISH_TOLERANCE_METRES:
-        offset = distance(finish, raw)
-        if offset <= FINISH_TOLERANCE_METRES:
-            return Position(
-                coordinates=finish,
-                line=len(route.lines) - 1,
-                edge=len(route.lines[-1]) - 2,
-                distance=total,
-                offset=offset,
-                recorded_at=projection.fix.recorded_at,
-            )
+    offset = finish_offset(route, projection)
+    if offset is not None:
+        return Position(
+            coordinates=finish,
+            line=len(route.lines) - 1,
+            edge=len(route.lines[-1]) - 2,
+            distance=total,
+            offset=offset,
+            recorded_at=projection.fix.recorded_at,
+        )
     return Position(
         coordinates=projection.coordinates,
         line=projection.edge.line,
@@ -321,24 +330,7 @@ def _live_progress(
     if snapshot and snapshot[0] == key:
         progress = snapshot[1]
     else:
-        points = db.scalars(
-            select(GarminPoint)
-            .where(
-                GarminPoint.hike_id == hike.id,
-                GarminPoint.recorded_at >= start,
-                GarminPoint.recorded_at <= min(now, utc(hike.actual_end_at or now)),
-            )
-            .order_by(GarminPoint.recorded_at, GarminPoint.source_id)
-        )
-        fixes = [
-            Fix(
-                p.source_id,
-                utc(p.recorded_at),
-                utc(p.retrieved_at),
-                p.data,
-            )
-            for p in points
-        ]
+        fixes = tracked_fixes(db, hike, start, min(now, utc(hike.actual_end_at or now)))
         progress = _progress(route, fixes, now)
         _live_snapshot = (key, progress)
 
@@ -364,7 +356,11 @@ def _live_progress(
     )
 
 
-@router.get("/{hike_id:uuid}/tracking-progress", response_model=Progress)
+@router.get(
+    "/{hike_id:uuid}/tracking-progress",
+    response_model=Progress,
+    responses={404: {"description": "Live tracking or the planned route is unavailable"}},
+)
 def get_tracking_progress(
     hike_id: UUID,
     db: DatabaseSession,
@@ -435,6 +431,42 @@ def get_tracking_replay(
     end = fixes[-1].recorded_at
     config = db.get(GarminSettings, 1)
     interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
+    now = min(at or start, end)
+    hike = db.get(Hike, hike_id)
+    assert hike is not None  # The route lookup already verified the hike exists.
+    stays = group(candidates(fixes, now, ZoneInfo(hike.time_zone), live=now < end))
+    clock = datetime.now(UTC)
+    mapped_stays = []
+    for stay in stays:
+        point = stay.coordinates
+        status = check_location(point[1], point[0], clock)
+        if status == "water":
+            trail = nearest_trail_point(route.index, point, clock)
+            land = project_to_land(point, clock, trail_point=trail)
+            if land is not None:
+                point, status = land, "land"
+        if status != "land":
+            continue
+        match = resolve_accommodation(point[1], point[0], int(clock.timestamp() // 60))
+        if stay.provisional and match is None:
+            continue
+        kind, name = match or DEFAULT
+        mapped_stays.append(
+            OvernightStayRead(
+                id=None,
+                longitude=point[0],
+                latitude=point[1],
+                location_status=status,
+                accommodation_type=kind,
+                name=name,
+                arrival_at=stay.arrival,
+                departure_at=stay.departure,
+                overnight_dates=stay.dates,
+                night_count=len(stay.dates),
+                provisional_date=stay.provisional.day if stay.provisional else None,
+                stationary_since=stay.provisional.arrival if stay.provisional else None,
+            )
+        )
     return Replay(
         route=_planned(route) if at is None else None,
         start=start,
@@ -442,6 +474,7 @@ def get_tracking_replay(
         progress=_progress(
             route, fixes, at or start, replay=True, tracking_interval_minutes=interval
         ),
+        overnight_stays=mapped_stays,
     )
 
 

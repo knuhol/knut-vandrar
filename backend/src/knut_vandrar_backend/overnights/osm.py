@@ -1,0 +1,170 @@
+"""Match overnight locations to accommodation POIs in OpenFreeMap tiles."""
+
+import logging
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from urllib.error import HTTPError
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, and_, case, func, or_, select, text, update
+
+from knut_vandrar_backend.database.session import SessionLocal
+from knut_vandrar_backend.models.enums import AccommodationType
+from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.overnight import OvernightLookup, OvernightStay
+from knut_vandrar_backend.overnights.location import (
+    LOCATION_RETRY_INTERVAL,
+    check_location,
+)
+from knut_vandrar_backend.overnights.poi import (
+    AccommodationMatch,
+    accommodation_cache_prefix,
+    match_accommodation,
+)
+from knut_vandrar_backend.overnights.service import (
+    project_stay_to_land,
+    refresh_accommodation,
+    save_accommodation_lookup,
+)
+from knut_vandrar_backend.tracking.garmin import utc
+
+logger = logging.getLogger(__name__)
+LOCK_ID = 675_282_016
+BATCH_SIZE = 12
+REQUEST_INTERVAL = timedelta(minutes=15)
+FAILURE_BACKOFF = timedelta(minutes=30)
+
+
+def lookup(
+    coordinates: Sequence[tuple[float, float]],
+) -> list[AccommodationMatch | None]:
+    results: list[AccommodationMatch | None] = []
+    failures = set()
+    for latitude, longitude in coordinates:
+        try:
+            results.append(match_accommodation(latitude, longitude))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError) as error:
+            failures.add(str(error.code) if isinstance(error, HTTPError) else type(error).__name__)
+            results.append(None)
+    if failures:
+        logger.warning(
+            "OpenFreeMap accommodation lookup will retry (%s)", ", ".join(sorted(failures))
+        )
+    return results
+
+
+def enrich_next(*, hike_id: UUID | None = None) -> None:
+    now = datetime.now(UTC)
+    with SessionLocal.begin() as db:
+        if not db.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": LOCK_ID}):
+            return
+        location_checks = (
+            select(OvernightStay)
+            .where(
+                OvernightStay.deleted.is_(False),
+                or_(
+                    OvernightStay.location_status == "unverified",
+                    and_(OvernightStay.location_status == "water", OvernightStay.manual.is_(False)),
+                ),
+                or_(
+                    OvernightStay.location_checked_at.is_(None),
+                    OvernightStay.location_checked_at <= now - LOCATION_RETRY_INTERVAL,
+                ),
+            )
+            .order_by(OvernightStay.location_checked_at.nulls_first(), OvernightStay.id)
+            .with_for_update(skip_locked=True)
+            .limit(BATCH_SIZE)
+        )
+        if hike_id is not None:
+            location_checks = location_checks.where(OvernightStay.hike_id == hike_id)
+        for stay in db.scalars(location_checks):
+            stay.location_status = check_location(stay.latitude, stay.longitude, now)
+            stay.location_checked_at = now
+            if stay.location_status == "water" and not stay.manual:
+                hike = db.get(Hike, stay.hike_id)
+                if hike is not None:
+                    projected = project_stay_to_land(db, hike, [stay.longitude, stay.latitude], now)
+                    if projected is not None:
+                        stay.longitude, stay.latitude = projected
+                        stay.location_status = "land"
+            if not stay.manual:
+                refresh_accommodation(db, stay, now)
+        db.flush()
+
+        cache_prefix = accommodation_cache_prefix()
+        old_key = OvernightStay.enrichment_key
+        rekey = (
+            update(OvernightStay)
+            .where(old_key.is_not(None), ~old_key.startswith(cache_prefix))
+            .values(
+                enrichment_key=cache_prefix
+                + case(
+                    (old_key.startswith("ofm"), func.right(old_key, 32)), else_=func.md5(old_key)
+                )
+            )
+        )
+        if hike_id is not None:
+            rekey = rekey.where(OvernightStay.hike_id == hike_id)
+        db.execute(rekey)
+        last = db.scalar(
+            select(OvernightLookup)
+            .where(OvernightLookup.key.startswith(cache_prefix))
+            .order_by(OvernightLookup.checked_at.desc())
+            .limit(1)
+        )
+        if last and now - utc(last.checked_at) < (
+            FAILURE_BACKOFF if last.failed else REQUEST_INTERVAL
+        ):
+            return
+        eligible: tuple[ColumnElement[bool], ...] = (
+            OvernightStay.deleted.is_(False),
+            OvernightStay.manual.is_(False),
+            OvernightStay.location_status == "land",
+            OvernightStay.enrichment_key.is_not(None),
+        )
+        if hike_id is not None:
+            eligible += (OvernightStay.hike_id == hike_id,)
+        pending = db.execute(
+            select(OvernightStay.enrichment_key, OvernightStay.latitude, OvernightStay.longitude)
+            .outerjoin(OvernightLookup, OvernightLookup.key == OvernightStay.enrichment_key)
+            .where(
+                *eligible,
+                or_(
+                    OvernightLookup.key.is_(None),
+                    and_(
+                        OvernightLookup.failed.is_(True),
+                        OvernightLookup.checked_at <= now - FAILURE_BACKOFF,
+                    ),
+                ),
+            )
+            .group_by(OvernightStay.enrichment_key, OvernightStay.latitude, OvernightStay.longitude)
+            .order_by(func.max(OvernightStay.arrival_at).desc(), OvernightStay.enrichment_key)
+            .limit(BATCH_SIZE)
+        ).all()
+        results = lookup([(latitude, longitude) for _, latitude, longitude in pending])
+        for (key, _, _), match in zip(pending, results, strict=True):
+            if key is not None:
+                save_accommodation_lookup(db, key, match, now)
+
+        # Older cached shelter matches may still carry their automatic paid classification.
+        cached_type = case(
+            (
+                OvernightLookup.accommodation_type == AccommodationType.PAID_SHELTER_OR_HUT,
+                AccommodationType.FREE_SHELTER_OR_HUT,
+            ),
+            else_=OvernightLookup.accommodation_type,
+        )
+        # Also catch a stay inserted concurrently with a cache write.
+        db.execute(
+            update(OvernightStay)
+            .where(
+                *eligible,
+                OvernightStay.enrichment_key == OvernightLookup.key,
+                OvernightLookup.failed.is_(False),
+                or_(
+                    OvernightStay.accommodation_type.is_distinct_from(cached_type),
+                    OvernightStay.name.is_distinct_from(OvernightLookup.name),
+                ),
+            )
+            .values(accommodation_type=cached_type, name=OvernightLookup.name)
+        )

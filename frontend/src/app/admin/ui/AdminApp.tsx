@@ -16,6 +16,7 @@ import {
 } from '@mui/material'
 
 import { MapShareSettings } from './MapShareSettings'
+import { OvernightStaysEditor } from './OvernightStaysEditor'
 import { GalleryEditor } from './GalleryEditor'
 import { AchievementsEditor } from './AchievementsEditor'
 import { useAdminFeedback } from './useAdminFeedback'
@@ -35,7 +36,7 @@ import {
   record,
   resources,
   referencesFor,
-  schemaFor,
+  editorSchema,
   supportsTranslations,
   title,
   writeValue,
@@ -54,7 +55,11 @@ function Content() {
   const [savedValue, setSavedValue] = useState<Json>(null)
   const [galleryDirty, setGalleryDirty] = useState(false)
   const [achievementsDirty, setAchievementsDirty] = useState(false)
-  const dirty = editing && (!valuesEqual(value, savedValue) || galleryDirty || achievementsDirty)
+  const [overnightsDirty, setOvernightsDirty] = useState(false)
+  const [hasManagedOvernights, setHasManagedOvernights] = useState(false)
+  const dirty =
+    editing &&
+    (!valuesEqual(value, savedValue) || galleryDirty || achievementsDirty || overnightsDirty)
   const [imageVersion, setImageVersion] = useState(0)
   const [hasImage, setHasImage] = useState(false)
   const [hasGeographicLabel, setHasGeographicLabel] = useState(false)
@@ -64,7 +69,7 @@ function Content() {
     resource: resource.name,
     pagination: { currentPage: page, pageSize: 10 },
   })
-  const schema = schemaFor(resource.write)
+  const schema = editorSchema(resource, hasManagedOvernights)
   useEffect(() => {
     function prevent(event: BeforeUnloadEvent) {
       if (dirty) {
@@ -82,6 +87,8 @@ function Content() {
   function switchResource(next: Resource) {
     setAchievementsDirty(false)
     setGalleryDirty(false)
+    setOvernightsDirty(false)
+    setHasManagedOvernights(false)
     setResource(next)
     setEditing(false)
     setPage(1)
@@ -92,7 +99,11 @@ function Content() {
     setMessage('')
     try {
       const saved = nextId ? await api(`${resource.name}/${nextId}?locale=en`) : null
-      const loaded = nextId ? writeValue(schema, saved) : initialValue(schema)
+      const managed = record(saved).overnight_stays_recorded === true
+      const nextSchema = editorSchema(resource, managed)
+      const loaded = nextId ? writeValue(nextSchema, saved) : initialValue(nextSchema)
+      setHasManagedOvernights(managed)
+      setOvernightsDirty(false)
       setAchievementsDirty(false)
       setGalleryDirty(false)
       setValue(loaded)
@@ -119,6 +130,7 @@ function Content() {
       )
       setId(text(saved.id))
       setHasGeographicLabel(saved.has_geographic_label === true)
+      setHasManagedOvernights(saved.overnight_stays_recorded === true)
       setValue(submitted)
       setSavedValue(submitted)
       setMessage(messages.savedNoTranslationsWereQueued, 'save', 'success')
@@ -284,6 +296,16 @@ function Content() {
             </Stack>
             {id && (
               <>
+                {resource.overnightStays && (
+                  <OvernightStaysEditor
+                    key={id}
+                    hikeId={id}
+                    onDirtyChange={setOvernightsDirty}
+                    onRecorded={() => {
+                      setHasManagedOvernights(true)
+                    }}
+                  />
+                )}
                 {resource.gallery && (
                   <GalleryEditor
                     key={`gallery-${id}`}

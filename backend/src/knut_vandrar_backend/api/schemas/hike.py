@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
@@ -18,6 +19,7 @@ from knut_vandrar_backend.models.enums import (
     RouteScope,
     TranslationReviewStatus,
 )
+from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
 
 
 class StrictCardModel(BaseModel):
@@ -163,6 +165,17 @@ class HikeExtra(BaseModel):
 
 
 class HikeWrite(HikeExtra):
+    time_zone: str = Field(default=DEFAULT_HIKE_TIME_ZONE, min_length=1, max_length=64)
+
+    @field_validator("time_zone")
+    @classmethod
+    def validate_time_zone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("Enter an IANA time zone") from exc
+        return value
+
     track_collection_id: UUID | None = None
     location_id: UUID | None = None
     status: HikeStatus = HikeStatus.PLANNED
@@ -263,6 +276,8 @@ class HikeCoverSources(BaseModel):
 
 
 class HikeRead(HikeExtra):
+    time_zone: str
+    overnight_stays_recorded: bool
     track_collection_id: UUID | None = None
     id: UUID
     english_title: str | None

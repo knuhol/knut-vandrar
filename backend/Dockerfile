@@ -20,6 +20,9 @@ CMD ["sh", "-c", "alembic -c alembic.ini upgrade head && uvicorn knut_vandrar_ba
 FROM base AS production
 ARG API_PORT
 ARG API_HOST
-COPY backend/ .
+COPY backend/alembic.ini ./
+COPY backend/alembic/ ./alembic/
+COPY backend/scripts/ ./scripts/
+COPY backend/src/ ./src/
 EXPOSE ${API_PORT}
 CMD ["sh", "-c", "alembic -c alembic.ini upgrade head && uvicorn knut_vandrar_backend.main:app --host ${API_HOST} --port ${API_PORT} --proxy-headers --forwarded-allow-ips=*"]

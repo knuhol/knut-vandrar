@@ -76,6 +76,9 @@ def poll() -> None:
         except (OSError, ValueError, ParseError) as exc:
             logger.warning("Garmin polling failed for hike %s (%s)", hike.id, type(exc).__name__)
             return
+        current = db.get(Hike, hike.id, with_for_update=True, populate_existing=True)
+        if current is None or current.status != HikeStatus.ONGOING:
+            return
         rows = [
             {
                 "hike_id": hike.id,
