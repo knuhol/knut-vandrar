@@ -40,6 +40,7 @@ def _longitude(value: float, origin: float) -> float:
 class Route:
     def __init__(self, lines: list[list[list[float]]], origin: float):
         self.total = 0.0
+        self.line_ends: list[float] = []
         self.origin = origin
         self.cells: dict[tuple[int, int], list[Edge]] = defaultdict(list)
         self.long_edges: list[Edge] = []
@@ -57,6 +58,7 @@ class Route:
                 for i in x:
                     for j in y:
                         self.cells[i, j].append(edge)
+            self.line_ends.append(self.total)
 
     def unwrap(self, point: list[float]) -> list[float]:
         return [_longitude(point[0], self.origin), point[1]]

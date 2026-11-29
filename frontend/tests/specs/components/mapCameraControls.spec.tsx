@@ -4,6 +4,9 @@ import { NextIntlClientProvider } from 'next-intl'
 
 import { MapCameraControls } from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/MapCameraControls'
 import { messages } from '@/i18n/messages'
+import { motionDuration } from '@/navigation/motion'
+
+jest.mock('@/navigation/motion', () => ({ motionDuration: jest.fn(() => 500) }))
 
 test('keeps zoom available without gestures and closes the disclosure with Escape', () => {
   const unsubscribe = jest.fn()
@@ -44,18 +47,20 @@ test('keeps zoom available without gestures and closes the disclosure with Escap
   expect(decrease).not.toBeInTheDocument()
 })
 
-test('updates the compass on rotation and requests a bearing-only reset', () => {
+test('updates the compass on rotation and animates a bearing-only reset with the motion preference', () => {
   let bearing = 0
   let rotate: (() => void) | undefined
   const unsubscribe = jest.fn()
-  const jumpTo = jest.fn()
+  const resetNorth = jest.fn()
+  const container = document.createElement('div')
   const map = {
     on: (_event: string, listener: () => void) => {
       rotate = listener
       return { unsubscribe }
     },
     getBearing: () => bearing,
-    jumpTo,
+    getContainer: () => container,
+    resetNorth,
   } as unknown as Map
 
   const { unmount } = render(
@@ -71,7 +76,11 @@ test('updates the compass on rotation and requests a bearing-only reset', () => 
   })
   expect(compass.querySelector('svg')).toHaveStyle({ rotate: '-45deg' })
   fireEvent.click(compass)
-  expect(jumpTo).toHaveBeenCalledWith({ bearing: 0 })
+  expect(motionDuration).toHaveBeenCalledWith(container, '--duration-map-position')
+  expect(resetNorth).toHaveBeenCalledWith({ duration: 500 })
+  jest.mocked(motionDuration).mockReturnValueOnce(0)
+  fireEvent.click(compass)
+  expect(resetNorth).toHaveBeenLastCalledWith({ duration: 0 })
   unmount()
   expect(unsubscribe).toHaveBeenCalledTimes(1)
 })

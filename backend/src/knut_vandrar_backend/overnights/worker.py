@@ -9,10 +9,11 @@ from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminSync
-from knut_vandrar_backend.overnights.service import reconcile, tracked_fixes
+from knut_vandrar_backend.overnights.service import reconcile
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.match import match
 from knut_vandrar_backend.tracking.routes import compiled_route, finish_offset
+from knut_vandrar_backend.tracking.store import tracked_fixes
 
 LOCK_ID = 675_282_015
 

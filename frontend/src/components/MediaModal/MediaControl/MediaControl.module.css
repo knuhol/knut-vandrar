@@ -44,7 +44,7 @@
 }
 
 [aria-pressed='false'] .ring {
-  stroke-dasharray: 7 5;
+  stroke-dasharray: 3 2;
 }
 
 @media (hover: hover) {

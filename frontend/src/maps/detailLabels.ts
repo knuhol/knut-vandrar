@@ -570,13 +570,26 @@ export function prepareOutdoorFacilities(style: StyleSpecification) {
       ['in', ['get', 'subclass'], ['literal', outdoorNames]],
     ],
   ]
+  const poiFilters: {
+    id: string
+    original?: FilterSpecification
+    withEarlyFacilities: FilterSpecification
+  }[] = []
   for (const layer of style.layers) {
     if (layer.type === 'symbol' && layer['source-layer'] === 'poi') {
+      const original = layer.filter
       const exclude: FilterSpecification = ['!', facilityFilter]
-      // The app's basemap uses expression filters for its POI layers.
-      layer.filter = layer.filter
-        ? (['all', layer.filter, exclude] as FilterSpecification)
+      const withEarlyFacilities: FilterSpecification = original
+        ? (['all', original, exclude] as FilterSpecification)
         : exclude
+      poiFilters.push({ id: layer.id, original, withEarlyFacilities })
+      layer.filter = withEarlyFacilities
+    }
+  }
+  return (map: MapInstance, visible: boolean) => {
+    map.setLayoutProperty(outdoorFacilityLayer, 'visibility', visible ? 'visible' : 'none')
+    for (const { id, original, withEarlyFacilities } of poiFilters) {
+      map.setFilter(id, visible ? withEarlyFacilities : (original ?? null))
     }
   }
 }
@@ -638,8 +651,10 @@ export function routeProximity(route: Pick<PlannedMap, 'bounds' | 'lines'>) {
   }
 }
 
+const outdoorFacilityLayer = 'hike-outdoor-facilities'
+
 export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
-  const source = 'hike-outdoor-facilities'
+  const source = outdoorFacilityLayer
   const nearRoute = routeProximity(route)
   const layout: SymbolLayerSpecification['layout'] = {
     'icon-image': [

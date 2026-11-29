@@ -282,7 +282,12 @@ def test_public_lifecycle_and_private_historical_replay(
         hike = db.get(Hike, hike_id)
         assert hike
         hike.status = HikeStatus.COMPLETED
-    assert client.get(f"{prefix}/planned-map", headers={"Authorization": ""}).json() == planned
+    completed_map = client.get(f"{prefix}/planned-map", headers={"Authorization": ""}).json()
+    assert completed_map == {
+        **planned,
+        "hike_status": "completed",
+        "stages": [{**stage, "status": "completed"} for stage in planned["stages"]],
+    }
     download = client.get(f"{prefix}/route.gpx", headers={"Authorization": ""})
     assert download.status_code == 200
     assert download.headers["content-type"] == "application/gpx+xml"

@@ -5,13 +5,22 @@ import type { PlannedMap, TrackingProgress } from '@/api/tracking'
 import { DynamicHikeMap } from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/DynamicHikeMap'
 import { messages } from '@/i18n/messages'
 
+jest.mock('@/config/breakpoints', () => ({ responsiveMedia: { tablet: '(min-width: 641px)' } }))
+
 const mockReadProgress = jest.fn<
-  Promise<{ ok: boolean; json: () => Promise<TrackingProgress> }>,
+  Promise<{ ok: boolean; status?: number; json?: () => Promise<TrackingProgress> }>,
+  unknown[]
+>()
+const mockReadPlannedMap = jest.fn<
+  Promise<{ ok: boolean; json: () => Promise<PlannedMap> }>,
   unknown[]
 >()
 jest.mock('@/api/tracking', () => ({
   overnightsClient: () => () => Promise.resolve([]),
   trackingClient: () => ({
+    '/api/hikes/{hike_id}/planned-map': {
+      get: (...args: unknown[]) => mockReadPlannedMap(...args),
+    },
     '/api/hikes/{hike_id}/tracking-progress': {
       get: (...args: unknown[]) => mockReadProgress(...args),
     },
@@ -22,13 +31,15 @@ jest.mock('@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/RouteMap', () =
   RouteMap: ({
     progress,
     stalePosition,
+    completed,
     overlay,
   }: {
     progress?: TrackingProgress
     stalePosition?: boolean
+    completed?: boolean
     overlay?: React.ReactNode
   }) => (
-    <div data-testid="test-viewport" data-stale={stalePosition}>
+    <div data-testid="test-viewport" data-stale={stalePosition} data-completed={completed}>
       {progress?.position?.coordinates.join(',')}
       {overlay}
     </div>
@@ -112,10 +123,10 @@ test('refreshes progress in place', async () => {
     expect(viewport).toHaveTextContent('15.01,59')
     const stats = screen.getByRole('button', { name: 'Hike statistics' })
     expect(stats).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText('1 / 2 km · 25%')).toBeVisible()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '25')
     fireEvent.click(stats)
     expect(stats).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('1 / 2 km · 25%')).not.toBeVisible()
+    expect(screen.getByRole('progressbar', { hidden: true })).not.toBeVisible()
     await act(async () => {
       await jest.advanceTimersByTimeAsync(30_000)
     })
@@ -123,8 +134,35 @@ test('refreshes progress in place', async () => {
     expect(viewport).toHaveTextContent('15.02,59')
     expect(stats).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(stats)
-    expect(screen.getByText('1 / 2 km · 50%')).toBeVisible()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '50')
   } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('loads final stage status when the hike ends during a live visit', async () => {
+  jest.useFakeTimers()
+  try {
+    mockReadProgress
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(progress(500, 15.01)) })
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+    mockReadPlannedMap.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ ...route, hike_status: 'completed' }),
+    })
+    await act(() => {
+      renderLive()
+      return Promise.resolve()
+    })
+    const viewport = screen.getByTestId('test-viewport')
+    expect(viewport).toHaveAttribute('data-completed', 'false')
+    await act(() => jest.advanceTimersByTimeAsync(30_000))
+    expect(mockReadPlannedMap).toHaveBeenCalledTimes(1)
+    expect(viewport).toHaveAttribute('data-completed', 'true')
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  } finally {
+    mockReadProgress.mockReset()
+    mockReadPlannedMap.mockReset()
     jest.useRealTimers()
   }
 })
@@ -143,11 +181,11 @@ test('keeps the last position during a failed refresh and recovers on the next p
 
     await act(() => jest.advanceTimersByTimeAsync(30_000))
     expect(screen.getByTestId('test-viewport')).toHaveTextContent('15.01,59')
-    expect(screen.getByText('1 / 2 km · 25%')).toBeVisible()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '25')
 
     await act(() => jest.advanceTimersByTimeAsync(30_000))
     expect(screen.getByTestId('test-viewport')).toHaveTextContent('15.02,59')
-    expect(screen.getByText('1 / 2 km · 50%')).toBeVisible()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '50')
   } finally {
     jest.useRealTimers()
   }
@@ -190,19 +228,20 @@ test('keeps a stale marker visible until a freshly recorded fix arrives', async 
     })
     expect(viewport).toHaveAttribute('data-stale', 'false')
     expect(viewport).toHaveTextContent('15.02,59')
-    const readout = screen.getByText('Next expected update: 0 / 10 min')
-    expect(readout.previousElementSibling).toBe(screen.getByText('Walking speed: 0.0 km/h'))
+    expect(screen.getByText('Next expected update: 0 / 10 min')).toBeVisible()
+    expect(screen.getByText('Walking speed')).toBeVisible()
+    expect(screen.getByText('0.0 km/h')).toBeVisible()
   } finally {
     jest.useRealTimers()
   }
 })
 
 test.each([
-  ['2026-09-17T11:29:59.999Z', 'Elapsed: 59 minutes'],
-  ['2026-09-17T11:30:00.000Z', 'Elapsed: 1 hour 0 minutes'],
-  ['2026-09-17T14:55:59.999Z', 'Elapsed: 4 hours 25 minutes'],
-  ['2026-09-18T10:29:59.999Z', 'Elapsed: 23 hours 59 minutes'],
-  ['2026-09-18T10:30:00.000Z', 'Elapsed: 1 day 0 hours'],
+  ['2026-09-17T11:29:59.999Z', '59 minutes'],
+  ['2026-09-17T11:30:00.000Z', '1 hour 0 minutes'],
+  ['2026-09-17T14:55:59.999Z', '4 hours 25 minutes'],
+  ['2026-09-18T10:29:59.999Z', '23 hours 59 minutes'],
+  ['2026-09-18T10:30:00.000Z', '1 day 0 hours'],
 ])('formats elapsed time at %s', async (now, expected) => {
   jest.useFakeTimers({ now: new Date(now) })
   try {
@@ -227,7 +266,7 @@ test('shows elapsed days and hours and estimates time remaining after 72 hours',
       renderLive()
       return Promise.resolve()
     })
-    expect(screen.getByText('Elapsed: 2 days 23 hours')).toBeInTheDocument()
+    expect(screen.getByText('2 days 23 hours')).toBeInTheDocument()
     expect(screen.queryByText(/Average progress/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Estimated time left/)).not.toBeInTheDocument()
 
@@ -239,9 +278,9 @@ test('shows elapsed days and hours and estimates time remaining after 72 hours',
     await act(async () => {
       await jest.advanceTimersByTimeAsync(30_000)
     })
-    expect(screen.getByText('Elapsed: 3 days 0 hours')).toBeInTheDocument()
-    expect(screen.getByText('Average progress: 1 km/day')).toBeInTheDocument()
-    expect(screen.getByText('Estimated time left: 3 days')).toBeInTheDocument()
+    expect(screen.getByText('3 days 0 hours')).toBeInTheDocument()
+    expect(screen.getByText('1 km/day')).toBeInTheDocument()
+    expect(screen.getByText('3 days')).toBeInTheDocument()
 
     mockReadProgress.mockResolvedValue({
       ok: true,
@@ -250,7 +289,7 @@ test('shows elapsed days and hours and estimates time remaining after 72 hours',
     await act(async () => {
       await jest.advanceTimersByTimeAsync(30_000)
     })
-    expect(screen.getByText('Estimated time left: 2 days')).toBeInTheDocument()
+    expect(screen.getByText('2 days')).toBeInTheDocument()
 
     mockReadProgress.mockResolvedValue({
       ok: true,
@@ -260,8 +299,8 @@ test('shows elapsed days and hours and estimates time remaining after 72 hours',
     await act(async () => {
       await jest.advanceTimersByTimeAsync(30_000)
     })
-    expect(screen.getByText('Average progress: 1 km/day')).toBeInTheDocument()
-    expect(screen.getByText('Estimated walking time left: 1 hour')).toBeInTheDocument()
+    expect(screen.getByText('1 km/day')).toBeInTheDocument()
+    expect(screen.getByText('1 hour')).toBeInTheDocument()
   } finally {
     mockReadProgress.mockReset()
     jest.useRealTimers()
@@ -286,24 +325,25 @@ test('updates the tracking interval readout as the latest point ages', async () 
     const normal = screen.getByText('Next expected update: 15 / 10 min')
     expect(normal).not.toHaveClass('text-status-warning-ink')
     expect(normal).not.toHaveClass('text-status-error-ink')
-    expect(normal.parentElement?.lastElementChild).toBe(normal)
+    expect(screen.queryByText('Tracking update overdue')).not.toBeInTheDocument()
 
     await act(() => jest.advanceTimersByTimeAsync(60_000))
-    expect(screen.getByText('Next expected update: 16 / 10 min')).toHaveClass(
-      'text-status-warning-ink',
-    )
+    expect(screen.getByText('Tracking update overdue')).toBeVisible()
+    expect(
+      screen.getByText('16 / 10 min').closest('.text-status-warning-ink, .text-status-error-ink'),
+    ).toHaveClass('text-status-warning-ink')
     await act(() => jest.advanceTimersByTimeAsync(4 * 60_000))
-    expect(screen.getByText('Next expected update: 20 / 10 min')).toHaveClass(
-      'text-status-warning-ink',
-    )
+    expect(
+      screen.getByText('20 / 10 min').closest('.text-status-warning-ink, .text-status-error-ink'),
+    ).toHaveClass('text-status-warning-ink')
     await act(() => jest.advanceTimersByTimeAsync(60_000))
-    expect(screen.getByText('Next expected update: 21 / 10 min')).toHaveClass(
-      'text-status-error-ink',
-    )
+    expect(
+      screen.getByText('21 / 10 min').closest('.text-status-warning-ink, .text-status-error-ink'),
+    ).toHaveClass('text-status-error-ink')
     await act(() => jest.advanceTimersByTimeAsync(10 * 60_000))
-    expect(screen.getByText('Next expected update: 31 / 10 min')).toHaveClass(
-      'text-status-error-ink',
-    )
+    expect(
+      screen.getByText('31 / 10 min').closest('.text-status-warning-ink, .text-status-error-ink'),
+    ).toHaveClass('text-status-error-ink')
   } finally {
     mockReadProgress.mockReset()
     jest.useRealTimers()

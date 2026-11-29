@@ -20,6 +20,7 @@
   --color-forest-outline: color-mix(in srgb, var(--color-forest) 28%, var(--color-forest-soft));
   --color-glass-control-border: color-mix(in srgb, var(--color-forest) 24%, var(--color-beige));
   --color-glass-control-surface: color-mix(in srgb, var(--color-cream) 45%, transparent);
+  --color-map-caption: color-mix(in srgb, var(--color-white) 50%, transparent);
   --color-glass-control-hover: color-mix(in srgb, var(--color-forest) 9%, var(--color-beige));
   --color-orange-soft: color-mix(in srgb, var(--color-orange) 10%, transparent);
   --color-warning: var(--color-orange-dark);
@@ -29,9 +30,14 @@
   --color-muted: #6b6b6b;
   --color-paper: color-mix(in srgb, var(--color-cream) 25%, white);
 
-  /* Public status palette. Existing component colours remain independent. */
-  --color-status-success: var(--color-forest);
-  --color-status-success-ink: var(--color-status-success);
+  /* Structural surfaces and separators. */
+  --color-divider: color-mix(in srgb, var(--color-forest) 14%, var(--color-paper));
+  --color-map-popup-surface: color-mix(in srgb, var(--color-paper) 95%, transparent);
+  --color-progress-track: color-mix(in srgb, var(--color-forest) 12%, var(--color-paper));
+
+  /* Semantic status palette. */
+  --color-status-success: #3d8054;
+  --color-status-success-ink: color-mix(in srgb, var(--color-status-success) 80%, var(--color-ink));
   --color-status-success-surface: color-mix(
     in srgb,
     var(--color-status-success) 12%,
@@ -42,8 +48,8 @@
   --color-status-info-ink: var(--color-status-info);
   --color-status-info-surface: color-mix(in srgb, var(--color-status-info) 12%, var(--color-paper));
 
-  --color-status-warning: #c98a00;
-  --color-status-warning-ink: color-mix(in srgb, var(--color-status-warning) 60%, var(--color-ink));
+  --color-status-warning: #b58420;
+  --color-status-warning-ink: color-mix(in srgb, var(--color-status-warning) 70%, var(--color-ink));
   --color-status-warning-surface: color-mix(
     in srgb,
     var(--color-status-warning) 12%,
@@ -58,6 +64,14 @@
     var(--color-paper)
   );
 
+  --color-status-neutral: var(--color-muted);
+  --color-status-neutral-ink: var(--color-status-neutral);
+  --color-status-neutral-surface: color-mix(
+    in srgb,
+    var(--color-status-neutral) 12%,
+    var(--color-paper)
+  );
+
   --color-cover-shadow: color-mix(in srgb, var(--color-forest-dark) 24%, transparent);
   --background-map-shadow: linear-gradient(
     to bottom,
@@ -67,6 +81,8 @@
     color-mix(in srgb, var(--color-forest-dark) 3%, transparent) 60%,
     color-mix(in srgb, var(--color-forest-dark) 0%, transparent) 100%
   );
+  --spacing-map-popup-compact: calc(var(--spacing) * 66);
+  --spacing-map-popup-width: calc(var(--spacing) * 76);
   --spacing-map-control: calc(var(--spacing) * 11);
   --spacing-map-shadow: calc(var(--spacing) * 12);
   --spacing-surface-shadow: calc(var(--spacing) * 6);

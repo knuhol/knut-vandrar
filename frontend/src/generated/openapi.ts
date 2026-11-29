@@ -632,6 +632,9 @@ export const openapi = {
               }
             }
           },
+          "404": {
+            "description": "The planned route is unavailable"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -641,6 +644,139 @@ export const openapi = {
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/hikes/{hike_id}/stages": {
+      "get": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Get Admin Stages",
+        "operationId": "get_admin_stages_api_hikes__hike_id__stages_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminStageRead"
+                  },
+                  "title": "Response Get Admin Stages Api Hikes  Hike Id  Stages Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/hikes/{hike_id}/stages/{track_id}": {
+      "put": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Put Stage Override",
+        "operationId": "put_stage_override_api_hikes__hike_id__stages__track_id__put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Track Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageOverride"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStageRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
           }
         }
       }
@@ -4848,6 +4984,138 @@ export const openapi = {
         ],
         "title": "AchievementWrite"
       },
+      "AdminStageRead": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "completion_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Date"
+          },
+          "completion_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion At"
+          },
+          "track_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Track Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "distance_metres": {
+            "type": "number",
+            "title": "Distance Metres"
+          },
+          "ascent_metres": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ascent Metres"
+          },
+          "descent_metres": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descent Metres"
+          },
+          "first_line": {
+            "type": "integer",
+            "title": "First Line"
+          },
+          "last_line": {
+            "type": "integer",
+            "title": "Last Line"
+          },
+          "automatic_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Automatic Date"
+          },
+          "override": {
+            "$ref": "#/components/schemas/StageOverride"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "track_id",
+          "number",
+          "start",
+          "end",
+          "distance_metres",
+          "ascent_metres",
+          "descent_metres",
+          "first_line",
+          "last_line",
+          "override"
+        ],
+        "title": "AdminStageRead"
+      },
       "ArcticCirclePosition": {
         "type": "string",
         "enum": [
@@ -7743,6 +8011,16 @@ export const openapi = {
             "type": "string",
             "title": "Revision"
           },
+          "hike_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HikeStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lines": {
             "items": {
               "items": {
@@ -7826,6 +8104,13 @@ export const openapi = {
             },
             "type": "object",
             "title": "Tokens"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageRead"
+            },
+            "type": "array",
+            "title": "Stages"
           }
         },
         "type": "object",
@@ -8009,6 +8294,13 @@ export const openapi = {
           "backtracked": {
             "type": "number",
             "title": "Backtracked"
+          },
+          "stage_statuses": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageStatus"
+            },
+            "type": "object",
+            "title": "Stage Statuses"
           }
         },
         "type": "object",
@@ -8470,6 +8762,211 @@ export const openapi = {
           "url"
         ],
         "title": "SocialFeedCard"
+      },
+      "StageOverride": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "completed",
+                  "skipped"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "completion_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Date"
+          },
+          "completion_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StageOverride"
+      },
+      "StageRead": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "completion_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Date"
+          },
+          "completion_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion At"
+          },
+          "track_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Track Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "distance_metres": {
+            "type": "number",
+            "title": "Distance Metres"
+          },
+          "ascent_metres": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ascent Metres"
+          },
+          "descent_metres": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descent Metres"
+          },
+          "first_line": {
+            "type": "integer",
+            "title": "First Line"
+          },
+          "last_line": {
+            "type": "integer",
+            "title": "Last Line"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "track_id",
+          "number",
+          "start",
+          "end",
+          "distance_metres",
+          "ascent_metres",
+          "descent_metres",
+          "first_line",
+          "last_line"
+        ],
+        "title": "StageRead"
+      },
+      "StageStatus": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "completion_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Date"
+          },
+          "completion_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "StageStatus"
       },
       "StandardPageContent": {
         "properties": {

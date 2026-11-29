@@ -76,3 +76,10 @@ export const IconWildernessHutPaid = wildernessHutPaid.Icon
 export const IconMountainHut = mountainHut.Icon
 export const IconMountainStation = mountainStation.Icon
 export const IconEmergencyShelter = emergencyShelter.Icon
+
+export const stageRoute = createOutlineIcon('IconStageRoute', [
+  [
+    'path',
+    { d: 'M6 18a2 2 0 1 0 .01 0 M18 4a2 2 0 1 0 .01 0 M8 18h4a3 3 0 0 0 0-6h-1a3 3 0 0 1 0-6h5' },
+  ],
+])

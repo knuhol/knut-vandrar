@@ -10,6 +10,7 @@ import {
   IconPlayerPlay,
   IconPlayerStop,
   IconTent,
+  IconMapPin,
   IconX,
   IconZoomIn,
   IconZoomOut,
@@ -20,6 +21,7 @@ import {
 } from '@tabler/icons-react'
 
 import styles from './MediaControl.module.css'
+import { stageRoute } from '@/icons/OutdoorIcons'
 
 const icons = {
   close: IconX,
@@ -34,6 +36,8 @@ const icons = {
   center: IconCurrentLocation,
   overview: IconRoute,
   overnights: IconTent,
+  outdoorFacilities: IconMapPin,
+  stages: stageRoute.Icon,
   play: IconPlayerPlay,
   stop: IconPlayerStop,
 }
@@ -48,6 +52,7 @@ const tones = {
 export function MediaControl({
   action,
   label,
+  caption,
   disabled = false,
   size = 'default',
   tone = 'standard',
@@ -60,6 +65,7 @@ export function MediaControl({
 }: {
   action: keyof typeof icons
   label: string
+  caption?: string
   disabled?: boolean
   size?: 'default' | 'compact'
   tone?: keyof typeof tones
@@ -74,10 +80,10 @@ export function MediaControl({
   const map = presentation === 'map'
   const compact = size === 'compact'
 
-  return (
+  const button = (
     <button
       type="button"
-      aria-label={label}
+      aria-label={caption ?? label}
       aria-pressed={pressed}
       aria-expanded={expanded}
       data-map-control={map ? tone : undefined}
@@ -98,5 +104,18 @@ export function MediaControl({
         style={rotation === undefined ? undefined : { rotate: `${String(rotation)}deg` }}
       />
     </button>
+  )
+  return caption ? (
+    <span className="inline-flex flex-col items-center gap-1">
+      {button}
+      <span
+        aria-hidden="true"
+        className={`rounded-sm bg-map-caption px-1 text-xs font-semibold ${tone === 'alert' ? 'text-error-ink' : 'text-forest-dark'}`}
+      >
+        {caption}
+      </span>
+    </span>
+  ) : (
+    button
   )
 }

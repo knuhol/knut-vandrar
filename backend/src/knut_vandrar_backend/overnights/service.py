@@ -15,7 +15,6 @@ from knut_vandrar_backend.maps.geometry import distance
 from knut_vandrar_backend.models.enums import AccommodationType
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightLookup, OvernightStay
-from knut_vandrar_backend.models.tracking import GarminPoint
 from knut_vandrar_backend.overnights.detect import (
     ONE_DAY,
     POLICY,
@@ -69,19 +68,6 @@ def read_stays(db: Session, hike_id: UUID, *, verified_only: bool = False) -> li
             or_(OvernightStay.provisional_date.is_(None), OvernightStay.manual.is_(True), matched),
         )
     return list(db.scalars(query))
-
-
-def tracked_fixes(db: Session, hike: Hike, start: datetime, end: datetime) -> list[Fix]:
-    points = db.scalars(
-        select(GarminPoint)
-        .where(
-            GarminPoint.hike_id == hike.id,
-            GarminPoint.recorded_at >= start,
-            GarminPoint.recorded_at <= end,
-        )
-        .order_by(GarminPoint.recorded_at, GarminPoint.source_id)
-    )
-    return [Fix(p.source_id, utc(p.recorded_at), utc(p.retrieved_at), p.data) for p in points]
 
 
 def source_dates(row: OvernightStay) -> set[str]:
