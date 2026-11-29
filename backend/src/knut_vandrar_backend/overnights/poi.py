@@ -18,7 +18,7 @@ DEFAULT = (AccommodationType.TENT, None)
 TOURISM = {
     "campsite": AccommodationType.TENT,
     "camp_site": AccommodationType.TENT,
-    "wilderness_hut": AccommodationType.FREE_SHELTER_OR_HUT,
+    "wilderness_hut": AccommodationType.WILDERNESS_HUT,
     "alpine_hut": AccommodationType.MOUNTAIN_HUT,
     "hotel": AccommodationType.OTHER_PAID_ACCOMMODATION,
     "hostel": AccommodationType.OTHER_PAID_ACCOMMODATION,
@@ -36,7 +36,7 @@ def classify(tags: dict[str, str]) -> AccommodationType | None:
     if kind is None and tags.get("amenity") == "shelter":
         if tags.get("shelter_type") in {"public_transport", "bicycle_shelter"}:
             return None
-        kind = AccommodationType.FREE_SHELTER_OR_HUT
+        kind = AccommodationType.SHELTER
     return kind
 
 

@@ -145,8 +145,8 @@ def enrich_next() -> None:
         # Older cached shelter matches may still carry their automatic paid classification.
         cached_type = case(
             (
-                OvernightLookup.accommodation_type == AccommodationType.PAID_SHELTER_OR_HUT,
-                AccommodationType.FREE_SHELTER_OR_HUT,
+                OvernightLookup.accommodation_type == AccommodationType.RENTAL_WILDERNESS_HUT,
+                AccommodationType.SHELTER,
             ),
             else_=OvernightLookup.accommodation_type,
         )

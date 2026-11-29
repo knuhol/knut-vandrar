@@ -23,11 +23,11 @@ export default async function jestConfig() {
 
   return {
     ...resolved,
-    // next-intl is ESM-only. Test the real routing configuration and URL builder.
+    // Test the real next-intl routing and the Tabler ESM nodes used by map sprites.
     transformIgnorePatterns: (resolved.transformIgnorePatterns || []).map((pattern) =>
       pattern.replace(
         '/node_modules/',
-        '/node_modules/(?!next-intl/|use-intl/|intl-messageformat/|@formatjs/)',
+        '/node_modules/(?!next-intl/|use-intl/|intl-messageformat/|@formatjs/|@tabler/icons-react/dist/esm/)',
       ),
     ),
   }

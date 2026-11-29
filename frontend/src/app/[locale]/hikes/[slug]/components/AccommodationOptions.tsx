@@ -1,9 +1,8 @@
 import { useTranslations } from 'next-intl'
 
 import { FactItems } from './FactItems'
-import { accommodationIconPaths } from './accommodationIconPaths'
-
-import type { AccommodationType } from '@/hiking/details'
+import { accommodationOrder, type AccommodationType } from '@/hiking/details'
+import { accommodationAppearance } from '@/icons/accommodation'
 
 export function AccommodationOptions({
   options,
@@ -11,27 +10,17 @@ export function AccommodationOptions({
   options: { type: AccommodationType; count?: number }[]
 }) {
   const t = useTranslations('Site.accommodation')
+  const sortedOptions = [...options].sort(
+    (a, b) => accommodationOrder[a.type] - accommodationOrder[b.type],
+  )
 
   return (
     <FactItems
-      items={options.map(({ type, count }) => ({
-        id: type,
-        label: t(type),
-        count,
-        icon: (
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d={accommodationIconPaths[type]} />
-          </svg>
-        ),
-      }))}
+      items={sortedOptions.map(({ type, count }) => {
+        const { Icon, label } = accommodationAppearance(type)
+
+        return { id: type, label: t(label), count, icon: <Icon aria-hidden="true" /> }
+      })}
     />
   )
 }

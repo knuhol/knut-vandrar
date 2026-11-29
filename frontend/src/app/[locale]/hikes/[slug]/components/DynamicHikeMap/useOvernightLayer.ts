@@ -5,11 +5,12 @@ import { useLocale, useTranslations } from 'next-intl'
 import type { FeatureCollection, Point } from 'geojson'
 import type { GeoJSONSource, Map, MapLayerMouseEvent, Popup } from 'maplibre-gl'
 
-import { accommodationIconPaths } from '../accommodationIconPaths'
 import { overnightLabels, overnightNightRanges } from './overnightLabels'
 import styles from './RouteMap.module.css'
 import type { OvernightStay } from '@/api/tracking'
-import { accommodation } from '@/hiking/presentation'
+import { accommodationType } from '@/hiking/presentation'
+import { accommodationIcons } from '@/icons/accommodation'
+import { drawOutlineIcon } from '@/maps/drawOutlineIcon'
 import { outdoorPoiLabelSize } from '@/maps/detailLabels'
 
 const source = 'overnight-stays'
@@ -41,7 +42,7 @@ function addIcons(map: Map, forest: string, paper: string, white: string, trailC
   context.scale(pixelRatio, pixelRatio)
   context.lineCap = context.lineJoin = 'round'
   context.lineWidth = 2
-  for (const [kind, type] of Object.entries(accommodation)) {
+  for (const [type, { shapes }] of Object.entries(accommodationIcons)) {
     for (const provisional of [false, true]) {
       context.clearRect(0, 0, size, size)
       context.beginPath()
@@ -54,16 +55,11 @@ function addIcons(map: Map, forest: string, paper: string, white: string, trailC
       context.setLineDash(provisional ? [3, 3] : [])
       context.stroke()
       context.setLineDash([])
-      context.save()
-      context.translate(16, 16)
-      const glyphScale = provisional ? 0.82 : 1
-      context.scale(glyphScale, glyphScale)
-      context.translate(-12, -12)
-      context.strokeStyle = provisional ? trailColor : paper
-      context.stroke(new Path2D(accommodationIconPaths[type]))
-      context.restore()
+      // Leave space between the widest glyphs and the marker ring.
+      const glyphSize = provisional ? 20 : 22
+      drawOutlineIcon(context, shapes, size / 2, glyphSize, provisional ? trailColor : paper)
       map.addImage(
-        `${source}-${kind}-${String(provisional)}`,
+        `${source}-${type}-${String(provisional)}`,
         context.getImageData(0, 0, canvas.width, canvas.height),
         { pixelRatio },
       )
@@ -81,7 +77,7 @@ function featureData(stays: OvernightStay[], texts: string[]): FeatureCollection
         key: stay.id ?? stay.arrival_at,
         label: texts[index],
         provisional: Boolean(stay.provisional_date),
-        icon: `${source}-${stay.accommodation_type}-${String(Boolean(stay.provisional_date))}`,
+        icon: `${source}-${accommodationType(stay.accommodation_type)}-${String(Boolean(stay.provisional_date))}`,
       },
     })),
   }
@@ -121,7 +117,7 @@ export function useOvernightLayer({
       return false
     }
     const stay = stays[index]
-    const kind = kindLabel(accommodation[stay.accommodation_type])
+    const kind = kindLabel(accommodationType(stay.accommodation_type))
     const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
     const timestamp = new Intl.DateTimeFormat(locale, {
       dateStyle: 'medium',

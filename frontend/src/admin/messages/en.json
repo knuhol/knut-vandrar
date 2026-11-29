@@ -146,8 +146,9 @@
   "overnightTimeZone": "Hike time zone (IANA)",
   "overnightTypes": {
     "tent": "Tent",
-    "free_shelter_or_hut": "Free shelter or hut",
-    "paid_shelter_or_hut": "Paid shelter or hut",
+    "shelter": "Shelter",
+    "wilderness_hut": "Wilderness hut",
+    "rental_wilderness_hut": "Rental wilderness hut",
     "mountain_hut": "Mountain hut",
     "other_paid_accommodation": "Other accommodation"
   },

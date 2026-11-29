@@ -4722,8 +4722,9 @@ export const openapi = {
         "type": "string",
         "enum": [
           "tent",
-          "free_shelter_or_hut",
-          "paid_shelter_or_hut",
+          "shelter",
+          "wilderness_hut",
+          "rental_wilderness_hut",
           "mountain_hut",
           "other_paid_accommodation"
         ],
