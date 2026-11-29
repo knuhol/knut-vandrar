@@ -98,7 +98,7 @@ class HikeGeographicLabelRead(HikeGeographicLabelContent):
 class HikeEnglishContent(HikeGeographicLabelContent):
     title: str = Field(min_length=1, max_length=240)
     tagline: str | None = Field(default=None, max_length=500)
-    summary_markdown: str = Field(min_length=1)
+    summary_markdown: str = ""
     description_markdown: str | None = None
 
 
@@ -217,6 +217,9 @@ class HikeWrite(HikeExtra):
                 raise ValueError("Hike timestamps must include a timezone")
             if start is not None and end is not None and end <= start:
                 raise ValueError("An end timestamp must be later than its start timestamp")
+        return self
+
+    def require_lifecycle_dates(self) -> None:
         if self.status == "planned" and (
             self.planned_start_at is None or self.planned_end_at is None
         ):
@@ -227,7 +230,6 @@ class HikeWrite(HikeExtra):
             self.actual_start_at is None or self.actual_end_at is None
         ):
             raise ValueError("Completed and aborted hikes require actual start and end timestamps")
-        return self
 
 
 class HikeLocalizedRead(BaseModel):
@@ -276,6 +278,7 @@ class HikeCoverSources(BaseModel):
 
 
 class HikeRead(HikeExtra):
+    published: bool = True
     time_zone: str
     overnight_stays_recorded: bool
     track_collection_id: UUID | None = None
@@ -307,6 +310,7 @@ class HikeRead(HikeExtra):
 
 
 class HikeSummaryRead(BaseModel):
+    published: bool = True
     id: UUID
     location: LocationRead | None
     status: HikeStatus

@@ -326,11 +326,13 @@ function PhotoViewer({
 }
 
 export function HikeGallery({
+  draft = false,
   initialPage,
   hikeId,
   hikeTitle,
   locale,
 }: {
+  draft?: boolean
   initialPage: GalleryPage
   hikeId: string
   hikeTitle: string | null
@@ -345,8 +347,8 @@ export function HikeGallery({
     id: photo.id,
     width: photo.width,
     height: photo.height,
-    src: imageUrl(photo.image_url),
-    thumbnailSrc: imageUrl(photo.thumbnail_url),
+    src: imageUrl(photo.image_url, draft),
+    thumbnailSrc: imageUrl(photo.thumbnail_url, draft),
     alt: photo.alt || t('defaultAlt'),
     caption: photo.caption?.trim() || photo.alt.trim() || undefined,
   }))
@@ -365,7 +367,7 @@ export function HikeGallery({
       let count = page.items.length
       do {
         const response = await fetch(
-          imageUrl(`/api/hikes/${hikeId}/photos`) +
+          imageUrl(`/api/hikes/${hikeId}/photos`, draft) +
             `?locale=${locale}&limit=${throughEnd ? '100' : '24'}&offset=${String(count)}`,
         )
         if (!response.ok) {

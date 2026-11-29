@@ -8,7 +8,7 @@ import type {
   DeleteOneParams,
 } from '@refinedev/core'
 
-import type { Json } from './resources'
+import { text, type Json } from './resources'
 
 export class ApiError extends Error {
   constructor(
@@ -36,19 +36,38 @@ export async function api(path: string, method = 'GET', body?: Json | File): Pro
   }
   const value = (await response.json()) as Json
   if (!response.ok) {
-    throw new ApiError(JSON.stringify(value), response.status)
+    const detail =
+      typeof value === 'object' && value !== null && !Array.isArray(value) ? value.detail : null
+    const message =
+      Array.isArray(detail) && detail.every((item) => typeof item === 'string')
+        ? detail.map((item) => `• ${item}`).join('\n')
+        : typeof detail === 'string'
+          ? detail
+          : JSON.stringify(value)
+    throw new ApiError(message, response.status)
   }
   return value
 }
 
 export const dataProvider: DataProvider = {
   getApiUrl: () => '/api/admin/backend',
-  getList: async <TData extends BaseRecord>({ resource, pagination }: GetListParams) => {
+  getList: async <TData extends BaseRecord>({ resource, pagination, filters }: GetListParams) => {
     const pageSize = pagination?.pageSize || 10
     const current = pagination?.currentPage || 1
-    const value = (await api(
-      `${resource}?locale=en&limit=${String(pageSize)}&offset=${String((current - 1) * pageSize)}`,
-    )) as { items: BaseRecord[]; total: number }
+    const query = new URLSearchParams({
+      locale: 'en',
+      limit: String(pageSize),
+      offset: String((current - 1) * pageSize),
+    })
+    for (const filter of filters || []) {
+      if ('field' in filter && filter.operator === 'eq') {
+        query.set(filter.field, text(filter.value))
+      }
+    }
+    const value = (await api(`${resource}?${query.toString()}`)) as {
+      items: BaseRecord[]
+      total: number
+    }
     return { data: value.items as TData[], total: value.total }
   },
   getOne: async <TData extends BaseRecord>({ resource, id }: GetOneParams) => ({

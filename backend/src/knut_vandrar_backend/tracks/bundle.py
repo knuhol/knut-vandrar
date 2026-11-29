@@ -1,6 +1,5 @@
 """Read a local browser-extension export without contacting Plotaroute."""
 
-import hashlib
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -83,14 +82,12 @@ class BrowserBundle(BaseModel):
 
 
 class BundleSource:
-    def __init__(self, manifest: Path, directory: Path | None = None) -> None:
+    def __init__(self, manifest: Path) -> None:
         if manifest.stat().st_size > 10_000_000:
             raise ValueError("Browser manifest exceeds 10 MB")
         raw = manifest.read_bytes()
         self.bundle = BrowserBundle.model_validate(json.loads(raw))
-        self.manifest = manifest.absolute()
-        self.downloads: dict[Path, str] = {self.manifest: hashlib.sha256(raw).hexdigest()}
-        self.directory = (directory or manifest.parent).resolve()
+        self.directory = manifest.parent.resolve()
 
     @property
     def identifier(self) -> str:
@@ -100,8 +97,11 @@ class BundleSource:
         if identifier != self.identifier:
             raise ValueError("Requested collection differs from browser export")
         count = len(self.bundle.collection.route_names)
+        name = " ".join(self.bundle.collection.name.split())
+        # Plotaroute puts the route count in the same heading as the title.
+        title = re.sub(rf"^{count} routes?\s+", "", name, flags=re.IGNORECASE)
         yield {
-            "collection_name": self.bundle.collection.name,
+            "collection_name": title or name,
             "expected": count,
             "membership_complete": len(self.bundle.routes) == count,
         }
@@ -140,7 +140,6 @@ class BundleSource:
                 **route.metadata,
                 "url": f"https://www.plotaroute.com/route/{route.source_id}",
             }
-            self.downloads[path] = hashlib.sha256(raw).hexdigest()
             # Re-ingest local bytes to detect updates while preserving unchanged review state.
             yield {
                 "source_id": route.source_id,
@@ -148,40 +147,3 @@ class BundleSource:
                 "metadata": metadata,
                 "path": str(path),
             }
-
-
-def offer_download_cleanup(source: BundleSource, *, protected_root: Path | None = None) -> None:
-    """Only called after all routes have been published successfully."""
-    count = len(source.downloads) - 1
-    try:
-        answer = (
-            input(f"Remove {count} imported GPX downloads and {source.manifest.name}? [y/N]: ")
-            .strip()
-            .lower()
-        )
-    except (EOFError, KeyboardInterrupt):
-        print("\nImport saved. Downloaded files kept.")
-        return
-    if answer not in {"y", "yes"}:
-        print("Downloaded files kept.")
-        return
-    removed = 0
-    # Delete the manifest last. Never remove changed files or follow symlinks.
-    for path, digest in reversed(list(source.downloads.items())):
-        if path == source.manifest and removed != count:
-            print("Kept manifest because some GPX downloads could not be removed.")
-            continue
-        try:
-            if protected_root is not None and path.resolve().is_relative_to(
-                protected_root.resolve()
-            ):
-                print(f"Kept file in media storage: {path.name}")
-                continue
-            if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-                print(f"Kept changed or unsafe file: {path.name}")
-                continue
-            path.unlink()
-            removed += 1
-        except OSError as error:
-            print(f"Could not remove {path.name}: {error.strerror}")
-    print(f"Removed {removed} downloaded files. Imported tracks are saved in media storage.")

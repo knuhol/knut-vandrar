@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   Alert,
   Button,
@@ -21,6 +21,7 @@ import { EditorSection } from './EditorSection'
 import { Fields } from './Fields'
 import { TranslationStatus } from './TranslationStatus'
 import { TranslationCandidates } from './TranslationCandidates'
+import { hikeTranslationReady } from '@/admin/hikeWorkflow'
 import messages from '@/admin/messages/en.json'
 import { api, ApiError } from '@/admin/client'
 import {
@@ -142,12 +143,28 @@ export function TranslationEditor({
   id,
   source,
   title = messages.translations,
+  sectionId,
+  hikeLocales,
+  onHikeLocaleSaved,
 }: {
   resource: TranslationResource
   id: string
   source: Json
   title?: string
+  sectionId?: string
+  hikeLocales?: string[]
+  onHikeLocaleSaved?: (locale: string) => void
 }) {
+  const [labelAvailability, setLabelAvailability] = useState<Record<string, boolean>>({})
+  const updateLabelAvailability = useCallback((language: string, available: boolean) => {
+    setLabelAvailability((current) => ({ ...current, [language]: available }))
+  }, [])
+  const geographicLabel = resource.kind === 'hike_geographic_label'
+  const translationCount = geographicLabel
+    ? Object.keys(labelAvailability).length === 2
+      ? Object.values(labelAvailability).filter(Boolean).length
+      : undefined
+    : hikeLocales?.length
   const [locale, setLocale] = useState('sv')
   const [statusRevision, setStatusRevision] = useState(0)
   const [value, setValue] = useState<Json>(null)
@@ -204,13 +221,16 @@ export function TranslationEditor({
     setBusy(true)
     setMessage('')
     try {
-      await api(
+      const saved = await api(
         `${resource.name}/${id}/translations/${locale}${review ? '/review' : ''}`,
         'PUT',
         review ? { review_status: review } : submitted || {},
       )
       if (!review) {
         setSavedValue(submitted)
+        if (hikeTranslationReady(saved)) {
+          onHikeLocaleSaved?.(locale)
+        }
       }
       setMetadata((previous): Record<string, Json> =>
         review
@@ -232,7 +252,19 @@ export function TranslationEditor({
     }
   }
   return (
-    <EditorSection title={title} dirty={dirty}>
+    <EditorSection
+      title={title}
+      dirty={dirty}
+      sectionId={sectionId}
+      progress={
+        translationCount === undefined ? undefined : translationCount === 2 ? 'ready' : 'incomplete'
+      }
+      summary={
+        translationCount === undefined
+          ? undefined
+          : messages.hikeWorkflow.translations.replace('{count}', String(translationCount))
+      }
+    >
       <Stack spacing={3}>
         <FormControl component="fieldset" disabled={busy}>
           <FormLabel component="legend">{messages.language}</FormLabel>
@@ -266,6 +298,7 @@ export function TranslationEditor({
                     resource={resource}
                     id={id}
                     locale={language.value}
+                    onAvailability={geographicLabel ? updateLabelAvailability : undefined}
                   />
                 </Stack>
               ))}

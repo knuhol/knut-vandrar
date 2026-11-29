@@ -36,13 +36,13 @@ export function HikeStats({
       {hike.distance_km !== null && (
         <span>
           <IconFootsteps aria-hidden="true" />
-          {t('distance', { value: format.number(hike.distance_km) })}
+          {t('distance', { value: format.number(hike.distance_km, { maximumFractionDigits: 0 }) })}
         </span>
       )}
       {hike.ascent_m !== null && (
         <span title={t('ascent')}>
           <IconMountain aria-hidden="true" />
-          {t('elevation', { value: format.number(hike.ascent_m) })}
+          {t('elevation', { value: format.number(hike.ascent_m, { maximumFractionDigits: 0 }) })}
         </span>
       )}
     </div>

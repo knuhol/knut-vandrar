@@ -38,6 +38,7 @@ export function HikeCard({ hike }: { hike: HikeSummary }) {
           </div>
         )}
         <div className="absolute top-3.75 left-3.75 flex flex-wrap items-center gap-2">
+          {!hike.published && <HikeStatus status="draft" />}
           <HikeStatus status={hike.status} />
           {hike.status === 'ongoing' && <HikeLiveBadge slug={hike.translation.slug} />}
         </div>
@@ -51,7 +52,7 @@ export function HikeCard({ hike }: { hike: HikeSummary }) {
           </p>
         )}
         <div className="mb-4">
-          <Heading as="h3">{hike.translation.title}</Heading>
+          <Heading as="h3">{hike.translation.title || t('untitledHike')}</Heading>
         </div>
         <div className="mt-auto">
           <HikeStats hike={hike} />

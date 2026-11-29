@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import HttpUrl, TypeAdapter
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from knut_vandrar_backend.api.authored import read_authored
@@ -81,6 +81,21 @@ router = APIRouter(prefix="/api/hikes", tags=["hikes"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
 
 
+def _locale_condition(locale: str) -> ColumnElement[bool]:
+    # An incomplete draft is reviewable in every locale using its English source.
+    available = (
+        select(HikeTranslation.hike_id).where(HikeTranslation.locale_code == locale).correlate(None)
+    )
+    return or_(
+        HikeTranslation.locale_code == locale,
+        and_(
+            Hike.published.is_(False),
+            HikeTranslation.locale_code == SOURCE_LOCALE,
+            Hike.id.not_in(available),
+        ),
+    )
+
+
 @router.get("", response_model=Page[HikeSummaryRead])
 def list_hikes(
     request: Request,
@@ -91,7 +106,7 @@ def list_hikes(
     category: Literal["long_distance", "multi_day"] | None = None,
 ) -> Page[HikeSummaryRead]:
     _require_locale(db, locale)
-    query = select(HikeTranslation).join(Hike).where(HikeTranslation.locale_code == locale)
+    query = select(HikeTranslation).join(Hike).where(_locale_condition(locale))
     if category is not None:
         long_distance = long_distance_condition()
         query = query.where(long_distance if category == "long_distance" else ~long_distance)
@@ -99,7 +114,7 @@ def list_hikes(
     covers = selectinload(HikeTranslation.hike).selectinload(Hike.cover_image)
     translations = db.scalars(
         query.options(covers.selectinload(HikeCoverImage.assets))
-        .order_by(*_hike_order())
+        .order_by(Hike.published, *_hike_order())
         .limit(limit)
         .offset(offset)
     ).all()
@@ -119,7 +134,7 @@ def get_ongoing_hike(db: DatabaseSession, locale: str = SOURCE_LOCALE) -> Ongoin
     active = ongoing_hikes(db)
     if len(active) != 1:
         return None
-    translation = _translation(db, active[0].id, locale)
+    translation = _display_translation(db, active[0], locale)
     return (
         OngoingHikeRead(id=active[0].id, locale=locale, slug=translation.slug)
         if translation
@@ -141,11 +156,11 @@ def get_hike_neighbors(hike_id: UUID, locale: str, db: DatabaseSession) -> HikeN
     """Adjacent translated hikes in the same stable order as the public hike listing."""
     _require_locale(db, locale)
     hike = db.get(Hike, hike_id)
-    if hike is None or _translation(db, hike_id, locale) is None:
+    if hike is None or _display_translation(db, hike, locale) is None:
         raise HTTPException(status_code=404, detail="Hike translation not found")
     start = func.coalesce(Hike.actual_start_at, Hike.planned_start_at)
     current_start = hike.actual_start_at or hike.planned_start_at
-    query = select(HikeTranslation).join(Hike).where(HikeTranslation.locale_code == locale)
+    query = select(HikeTranslation).join(Hike).where(_locale_condition(locale))
 
     def neighbor(previous: bool) -> HikeNeighborRead | None:
         id_condition = Hike.id < hike_id if previous else Hike.id > hike_id
@@ -168,49 +183,6 @@ def get_hike_neighbors(hike_id: UUID, locale: str, db: DatabaseSession) -> HikeN
     return HikeNeighborsRead(previous=neighbor(True), next=neighbor(False))
 
 
-@router.post("", response_model=HikeRead, status_code=status.HTTP_201_CREATED)
-def create_hike(payload: HikeWrite, request: Request, db: DatabaseSession) -> HikeRead:
-    _validate_location(db, payload.location_id)
-    hike = Hike(
-        location_id=payload.location_id,
-        status=payload.status,
-        time_zone=payload.time_zone,
-        planned_start_at=payload.planned_start_at,
-        planned_end_at=payload.planned_end_at,
-        actual_start_at=payload.actual_start_at,
-        actual_end_at=payload.actual_end_at,
-        distance_km=payload.distance_km,
-        ascent_m=payload.ascent_m,
-        start_point=payload.start_point,
-        end_point=payload.end_point,
-    )
-    db.add(hike)
-    db.flush()
-    english = HikeTranslation(
-        hike_id=hike.id,
-        locale_code=SOURCE_LOCALE,
-        title=payload.english.title,
-        tagline=payload.english.tagline,
-        summary_markdown=payload.english.summary_markdown,
-        description_markdown=payload.english.description_markdown,
-        slug=unique_slug(db, SOURCE_LOCALE, payload.english.title, hike.id),
-        source_revision=hike.source_revision,
-        review_status=TranslationReviewStatus.SOURCE,
-    )
-    db.add(english)
-    _set_source_label(db, hike.id, payload.english.geographic_label)
-    try:
-        validate_selection(db, hike.id, payload.location_id, payload.track_collection_id)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    hike.track_collection_id = payload.track_collection_id
-    _replace_extra(db, hike, payload)
-    _replace_cards(db, hike, payload)
-    db.commit()
-    db.refresh(hike)
-    return _detail(db, hike, english, request)
-
-
 @router.get(
     "/{hike_id}",
     response_model=HikeRead,
@@ -223,7 +195,7 @@ def get_hike(
     hike = db.get(Hike, hike_id)
     if hike is None:
         raise HTTPException(status_code=404, detail="Hike not found")
-    translation = _translation(db, hike.id, locale)
+    translation = _display_translation(db, hike, locale)
     if translation is None:
         raise HTTPException(status_code=404, detail="Hike translation not found")
     return _detail(db, hike, translation, request)
@@ -259,9 +231,12 @@ def get_hike_cover_image(
         return RedirectResponse(
             f"{current.path}?{current.query}", headers={"Cache-Control": "no-store"}
         )
-    return image_response(
+    response = image_response(
         lambda: asset.content, content_type, asset.sha256, request, immutable=v is not None
     )
+    if not db.scalar(select(Hike.published).where(Hike.id == hike_id)):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @router.get(
@@ -281,6 +256,14 @@ def get_hike_by_slug(
             HikeTranslation.locale_code == locale, HikeTranslation.slug == slug
         )
     )
+    if translation is None and locale != SOURCE_LOCALE:
+        translation = db.scalar(
+            select(HikeTranslation)
+            .join(Hike)
+            .where(
+                Hike.published.is_(False), _locale_condition(locale), HikeTranslation.slug == slug
+            )
+        )
     if translation is None:
         alias = db.scalar(
             select(HikeSlugAlias).where(
@@ -306,6 +289,11 @@ def replace_hike(
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(status_code=404, detail="Hike not found")
+    if hike.published:
+        try:
+            payload.require_lifecycle_dates()
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
     _validate_location(db, payload.location_id)
     english = _translation(db, hike.id, SOURCE_LOCALE)
     if english is None:
@@ -316,6 +304,25 @@ def replace_hike(
         or english.summary_markdown != payload.english.summary_markdown
         or english.description_markdown != payload.english.description_markdown
     )
+    if (
+        hike.track_collection_id != payload.track_collection_id
+        and hike.track_collection_id
+        and (hike.status != HikeStatus.PLANNED or (hike.import_sources or {}).get("route_locked"))
+    ):
+        raise HTTPException(422, "Planning routes can only be replaced before the hike starts")
+    sources = dict(hike.import_sources or {})
+    if hike.status != HikeStatus.PLANNED or payload.status != HikeStatus.PLANNED:
+        sources["route_locked"] = True
+    for field in ("distance_km", "ascent_m", "actual_start_at", "actual_end_at"):
+        previous = getattr(hike, field)
+        incoming = getattr(payload, field)
+        if previous is not None and field.endswith("_at") and incoming is not None:
+            previous = previous.replace(tzinfo=UTC) if previous.tzinfo is None else previous
+        if field == "distance_km" and incoming is not None:
+            incoming = Decimal(str(incoming))
+        if previous != incoming:
+            sources[field] = "manual"
+    hike.import_sources = sources
     hike.location_id = payload.location_id
     if hike.status == HikeStatus.ONGOING and payload.status != HikeStatus.ONGOING:
         clear_provisional(db, hike)
@@ -341,7 +348,7 @@ def replace_hike(
         english.source_revision = hike.source_revision
         english.review_status = TranslationReviewStatus.SOURCE
     try:
-        validate_selection(db, hike.id, payload.location_id, payload.track_collection_id)
+        validate_selection(db, hike.id, payload.location_id, payload.track_collection_id, lock=True)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     hike.track_collection_id = payload.track_collection_id
@@ -465,6 +472,13 @@ def _translation(db: Session, hike_id: UUID, locale: str) -> HikeTranslation | N
     )
 
 
+def _display_translation(db: Session, hike: Hike, locale: str) -> HikeTranslation | None:
+    translation = _translation(db, hike.id, locale)
+    if translation is None and not hike.published:
+        return _translation(db, hike.id, SOURCE_LOCALE)
+    return translation
+
+
 def _detail(db: Session, hike: Hike, translation: HikeTranslation, request: Request) -> HikeRead:
     card_adapter = TypeAdapter(InfoCard)
     card_order = (
@@ -492,6 +506,7 @@ def _detail(db: Session, hike: Hike, translation: HikeTranslation, request: Requ
             type="live_position", state="active" if mapshare_url else "inactive"
         )
     return HikeRead(
+        published=hike.published,
         id=hike.id,
         track_collection_id=hike.track_collection_id,
         has_geographic_label=db.get(HikeGeographicLabel, hike.id) is not None,
@@ -548,6 +563,7 @@ def _summary(
     db: Session, hike: Hike, translation: HikeTranslation, request: Request
 ) -> HikeSummaryRead:
     return HikeSummaryRead(
+        published=hike.published,
         id=hike.id,
         location=read_location(db, hike.location, request, translation.locale_code)
         if hike.location

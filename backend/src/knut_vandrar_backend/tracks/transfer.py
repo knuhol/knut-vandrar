@@ -38,30 +38,44 @@ def payload(db: Session, kind: str, identifier: UUID) -> dict[str, Any] | None:
 
 
 def plan(db: Session, asset: Any, media_root: Path) -> str:
-    owner = (
-        db.get(Hike, asset.owner_id)
-        if asset.track_owner == "hike"
-        else db.get(HikingLocation, asset.owner_id)
-    )
-    if owner is None or (isinstance(owner, HikingLocation) and owner.kind != LocationKind.TRAIL):
-        raise MediaError("Track assets require an existing destination trail or hike")
+    if asset.track_owner != "library":
+        owner = (
+            db.get(Hike, asset.owner_id)
+            if asset.track_owner == "hike"
+            else db.get(HikingLocation, asset.owner_id)
+        )
+        if owner is None or (
+            isinstance(owner, HikingLocation) and owner.kind != LocationKind.TRAIL
+        ):
+            raise MediaError("Track assets require an existing destination trail or hike")
     row = (
         db.get(TrackCollection, asset.id)
         if asset.kind == "collection"
         else db.get(TrackRoute, asset.id)
     )
     if asset.kind == "collection":
-        conflict = db.scalar(
-            select(TrackCollection).where(
-                TrackCollection.location_id
-                == (asset.owner_id if asset.track_owner == "trail" else None),
-                TrackCollection.hike_id
-                == (asset.owner_id if asset.track_owner == "hike" else None),
-                TrackCollection.source_id == asset.track_data["source_id"],
+        conflict = (
+            None
+            if asset.track_owner == "library"
+            else db.scalar(
+                select(TrackCollection).where(
+                    TrackCollection.location_id
+                    == (asset.owner_id if asset.track_owner == "trail" else None),
+                    TrackCollection.hike_id
+                    == (asset.owner_id if asset.track_owner == "hike" else None),
+                    TrackCollection.source_id == asset.track_data["source_id"],
+                )
             )
         )
         if conflict is not None and conflict.id != asset.id:
             raise MediaError("Destination already has this source collection with a different ID")
+        same_name = db.scalar(
+            select(TrackCollection.id).where(
+                TrackCollection.name == asset.track_data["name"], TrackCollection.id != asset.id
+            )
+        )
+        if same_name:
+            raise MediaError("Destination already has a collection with this name")
         if isinstance(row, TrackCollection) and (
             row.location_id != (asset.owner_id if asset.track_owner == "trail" else None)
             or row.hike_id != (asset.owner_id if asset.track_owner == "hike" else None)

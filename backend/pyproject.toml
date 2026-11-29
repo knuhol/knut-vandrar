@@ -18,7 +18,8 @@ dependencies = [
     "python-dotenv==1.2.4",
     "jsonschema==4.26.0",
     "Pillow==13.0.0",
-    "pillow-heif==1.8.1"
+    "pillow-heif==1.8.1",
+    "tzfpy==2.1.1"
 ]
 
 [project.optional-dependencies]

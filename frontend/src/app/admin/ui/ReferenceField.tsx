@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Autocomplete, Button, Stack, TextField } from '@mui/material'
 import { AdminMessage } from './AdminMessage'
 import messages from '@/admin/messages/en.json'
@@ -13,6 +13,7 @@ export function ReferenceField({
   filters,
   helperText,
   optionLabel,
+  resolveSelected = false,
   value,
   onChange,
   required,
@@ -22,12 +23,14 @@ export function ReferenceField({
   filters?: Record<string, string>
   helperText?: string
   optionLabel?: (value: Json) => string
+  resolveSelected?: boolean
   value: Json
-  onChange: (value: Json) => void
+  onChange: (value: Json, label?: string) => void
   required: boolean
   label: string
 }) {
   const [options, setOptions] = useState<{ id: string; label: string }[]>([])
+  const [resolvedOption, setResolvedOption] = useState<{ id: string; label: string }>()
   const [total, setTotal] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -55,9 +58,34 @@ export function ReferenceField({
       setBusy(false)
     }
   }
+  const selectedFromPage = options.find((option) => option.id === value)
+  const selectedId = typeof value === 'string' ? value : null
+  useEffect(() => {
+    if (!resolveSelected || !selectedId || selectedFromPage) {
+      return
+    }
+    let active = true
+    async function loadSelected(id: string) {
+      try {
+        const item = await api(`${resource}/${encodeURIComponent(id)}?locale=en`)
+        const name = optionLabel ? optionLabel(item) : title(item)
+        if (active && name) {
+          setResolvedOption({ id, label: name })
+        }
+      } catch {
+        // A missing reference can still be replaced via the picker.
+      }
+    }
+    void loadSelected(selectedId)
+    return () => {
+      active = false
+    }
+  }, [optionLabel, resolveSelected, resource, selectedFromPage, selectedId])
+
   const selected =
-    options.find((option) => option.id === value) ||
-    (typeof value === 'string' ? { id: value, label: value } : null)
+    selectedFromPage ||
+    (resolvedOption?.id === selectedId ? resolvedOption : undefined) ||
+    (selectedId ? { id: selectedId, label: selectedId } : null)
   return (
     <Stack spacing={1}>
       <Autocomplete
@@ -73,7 +101,7 @@ export function ReferenceField({
           }
         }}
         onChange={(_, option) => {
-          onChange(option?.id || null)
+          onChange(option?.id || null, option?.label)
         }}
         renderInput={(params) => (
           <TextField

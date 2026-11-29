@@ -486,15 +486,20 @@ def get_tracking_replay(
     at: AwareDatetime | None = None,
 ) -> Replay:
     response.headers["Cache-Control"] = "no-store"
-    path = settings.garmin_replay_file
-    if (
-        settings.deployment_environment != "local"
-        or path is None
-        or hike_id != settings.garmin_replay_hike_id
-    ):
+    paths = (
+        sorted((settings.replay_root / str(hike_id)).glob("*.kml"))
+        if settings.deployment_environment == "local"
+        else []
+    )
+    if not paths:
         raise HTTPException(404, "Historical replay is unavailable")
     try:
-        fixes = _replay_fixes(path, path.stat().st_mtime_ns)
+        by_id = {
+            fix.source_id: fix
+            for path in paths
+            for fix in _replay_fixes(path, path.stat().st_mtime_ns)
+        }
+        fixes = sorted(by_id.values(), key=lambda fix: (fix.recorded_at, fix.source_id))
     except (OSError, ValueError, ParseError) as exc:
         logger.warning("Garmin replay fixture could not be loaded (%s)", type(exc).__name__)
         raise HTTPException(503, "Historical replay data could not be loaded") from exc

@@ -8,6 +8,7 @@ export function HikeSection({
   id,
   title,
   meta,
+  beforeTitle,
   children,
   as: Tag = 'section',
   heading = 'visible',
@@ -15,6 +16,7 @@ export function HikeSection({
   id: HikeSectionId
   title: string
   meta?: ReactNode
+  beforeTitle?: ReactNode
   children: ReactNode
   as?: 'section' | 'article'
   heading?: 'visible' | 'hidden' | 'prominent'
@@ -29,6 +31,7 @@ export function HikeSection({
         }
       >
         <div className="min-w-0">
+          {beforeTitle && <div className="mb-2">{beforeTitle}</div>}
           <Heading
             as="h2"
             id={`${id}-title`}

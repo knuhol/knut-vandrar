@@ -237,7 +237,10 @@ def _plan(
                     collection_asset.track_owner == "trail"
                     and collection_asset.owner_id == hike.location_id
                 )
-                if not matches:
+                shared = collection_asset.track_owner == "library" or collection_asset.track_data[
+                    "details"
+                ].get("admin_library")
+                if not matches and not shared:
                     raise MediaError(
                         "Selected collection does not belong to this hike or its trail"
                     )
@@ -462,7 +465,9 @@ def import_archive(
                             if hike is None:
                                 raise MediaError("Missing destination hike")
                             collection_id = UUID(asset.track_data["collection_id"])
-                            validate_selection(db, hike.id, hike.location_id, collection_id)
+                            validate_selection(
+                                db, hike.id, hike.location_id, collection_id, lock=True
+                            )
                             hike.track_collection_id = collection_id
                             db.flush()
                         elif asset.kind in {"collection", "gpx"}:

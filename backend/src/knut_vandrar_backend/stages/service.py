@@ -50,6 +50,7 @@ class StageStatus(BaseModel):
 class StageRead(StageStatus):
     track_id: UUID
     number: str
+    name: str | None = None
     start: str | None
     end: str | None
     distance_metres: float
@@ -90,7 +91,9 @@ def project_crossings(route: CompiledRoute, fixes: list[Fix]) -> dict[UUID, date
     return crossings(route, accepted)
 
 
-def reconcile(db: Session, hike: Hike, route: CompiledRoute, fixes: list[Fix]) -> int:
+def reconcile(
+    db: Session, hike: Hike, route: CompiledRoute, fixes: list[Fix], *, authoritative: bool = False
+) -> int:
     reached = project_crossings(route, fixes)
     if not reached:
         return 0
@@ -104,7 +107,9 @@ def reconcile(db: Session, hike: Hike, route: CompiledRoute, fixes: list[Fix]) -
         statement.on_conflict_do_update(
             index_elements=[StageCompletion.hike_id, StageCompletion.track_id],
             set_={"automatic_at": statement.excluded.automatic_at},
-            where=or_(
+            where=None
+            if authoritative
+            else or_(
                 StageCompletion.automatic_at.is_(None),
                 statement.excluded.automatic_at < StageCompletion.automatic_at,
             ),

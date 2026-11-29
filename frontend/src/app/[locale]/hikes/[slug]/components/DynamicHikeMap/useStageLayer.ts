@@ -108,7 +108,9 @@ export function useStageLayer({
 
   const showDetails = useEffectEvent((stage: RouteStage, content: HTMLDivElement) => {
     const status = statuses?.[stage.track_id] ?? stage
-    const name = t('stageNumber', { number: stage.number })
+    const name =
+      stage.name ||
+      (stage.number ? t('stageNumber', { number: stage.number }) : t('unnumberedStage'))
     const heading = detailText('h2', name, styles.mapDetailsHeading)
     const locations = detailText('div', undefined, styles.stageLocations)
     locations.append(
@@ -124,7 +126,7 @@ export function useStageLayer({
     const kilometers = format.number(stage.distance_metres / 1000, {
       style: 'unit',
       unit: 'kilometer',
-      maximumFractionDigits: 1,
+      maximumFractionDigits: 0,
     })
     const height = (value?: number | null) =>
       value == null

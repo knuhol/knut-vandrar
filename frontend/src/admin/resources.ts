@@ -3,6 +3,22 @@ import { uploadLimits } from './uploads'
 import messages from './messages/en.json'
 import { openapi } from '@/generated/openapi'
 
+export const hikeImportFields = new Set([
+  'time_zone',
+  'location_id',
+  'actual_start_at',
+  'actual_end_at',
+  'distance_km',
+  'ascent_m',
+  'track_collection_id',
+  'start_point',
+  'end_point',
+  'start_latitude',
+  'start_longitude',
+  'end_latitude',
+  'end_longitude',
+])
+
 export const fieldLabels: Partial<Record<string, string>> = {
   geographic_label: messages.geographicLabel,
   time_zone: messages.overnightTimeZone,
@@ -234,6 +250,7 @@ export interface ReferenceOptions {
   filters?: Record<string, string>
   label?: string
   helperText?: string
+  resolveSelected?: boolean
   optionLabel?: (value: Json) => string
 }
 
@@ -241,10 +258,17 @@ const referenceDefinitions: Partial<
   Record<string, Record<string, ReferenceOptions & { fields: Record<string, string> }>>
 > = {
   HikeWrite: {
+    location_id: {
+      resource: 'locations',
+      fields: {},
+      label: messages.hikeImport.locationMode,
+      resolveSelected: true,
+    },
     track_collection_id: {
       resource: 'track-collections',
       fields: { location_id: 'location_id', hike_id: '$id' },
       label: messages.trackCollection,
+      resolveSelected: true,
       helperText: messages.trackCollectionHelp,
       optionLabel: (value) =>
         [
@@ -290,12 +314,10 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     { title: 'content', fields: ['content'] },
   ],
   HikeWrite: [
-    { title: 'englishContent', fields: ['english'] },
     {
       title: 'journey',
       fields: [
         'status',
-        'time_zone',
         'location_id',
         'planned_start_at',
         'planned_end_at',
@@ -303,10 +325,10 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
         'actual_end_at',
       ],
     },
-    { title: 'statistics', fields: ['distance_km', 'ascent_m'] },
     {
       title: 'route',
       fields: [
+        'time_zone',
         'start_point',
         'end_point',
         'start_latitude',
@@ -326,6 +348,8 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
         'end_stage',
       ],
     },
+    { title: 'statistics', fields: ['distance_km', 'ascent_m'] },
+    { title: 'englishContent', fields: ['english'] },
     { title: 'overnights', fields: ['overnights_recorded_at', 'overnights'] },
     { title: 'cards', fields: ['cards'] },
   ],

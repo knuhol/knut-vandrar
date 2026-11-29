@@ -233,7 +233,13 @@ def _extend_manual_stays(
 
 
 def reconcile(
-    db: Session, hike: Hike, fixes: Iterable[Fix], until: datetime, *, live: bool
+    db: Session,
+    hike: Hike,
+    fixes: Iterable[Fix],
+    until: datetime,
+    *,
+    live: bool,
+    preserve_unmatched: bool = False,
 ) -> list[OvernightStay]:
     # The caller locks the hike before reading fixes and reconciling.
     existing = list(db.scalars(select(OvernightStay).where(OvernightStay.hike_id == hike.id)))
@@ -277,8 +283,9 @@ def reconcile(
         ]
         _apply(db, hike, row, stay, dates, nearby)
         retained.add(row)
-    for row in set(current.values()) - retained:
-        db.delete(row)
+    if not preserve_unmatched:
+        for row in set(current.values()) - retained:
+            db.delete(row)
     if not live or any(row.night_count for row in retained):
         mark_recorded(hike, until)
     db.flush()

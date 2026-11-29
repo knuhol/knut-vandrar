@@ -19,8 +19,10 @@ import { publicConfig } from '@/config/public'
 
 import { isSendingLive, liveRefreshMs, usePublishHikeActivity } from '@/components/HikeActivity'
 
-const client = trackingClient(publicConfig.apiBaseUrl)
-const getOvernights = overnightsClient(publicConfig.apiBaseUrl)
+const publicClient = trackingClient(publicConfig.apiBaseUrl)
+const draftClient = trackingClient(publicConfig.apiBaseUrl, true)
+const getPublicOvernights = overnightsClient(publicConfig.apiBaseUrl)
+const getDraftOvernights = overnightsClient(publicConfig.apiBaseUrl, true)
 const minuteMs = 60_000
 const replayRefreshMs = 1000
 const replayMinutesPerSecond = 60
@@ -49,6 +51,7 @@ function serverProgressPanelDefault() {
 }
 
 export function DynamicHikeMap({
+  draft = false,
   hikeId,
   hikeSlug,
   route: initialRoute,
@@ -62,6 +65,7 @@ export function DynamicHikeMap({
   areaName,
   hasMapShareCard,
 }: {
+  draft?: boolean
   hikeId: string
   hikeSlug?: string
   route: PlannedMap
@@ -75,6 +79,8 @@ export function DynamicHikeMap({
   areaName?: string
   hasMapShareCard?: boolean
 }) {
+  const client = draft ? draftClient : publicClient
+  const getOvernights = draft ? getDraftOvernights : getPublicOvernights
   const t = useTranslations('Site.map')
   const [statsPreference, setStatsPreference] = useState<boolean>()
   const statsDefault = useSyncExternalStore(
@@ -186,7 +192,16 @@ export function DynamicHikeMap({
       controller.abort()
       globalThis.clearTimeout(timer)
     }
-  }, [hikeId, ongoing, replayStart, replayEnd, route.revision, trackingEnded])
+  }, [
+    client,
+    getOvernights,
+    hikeId,
+    ongoing,
+    replayStart,
+    replayEnd,
+    route.revision,
+    trackingEnded,
+  ])
 
   const shown = (ongoing || replay) && progress?.revision === route.revision ? progress : undefined
   const lastFix = shown?.latest_recorded_at
@@ -281,6 +296,7 @@ export function DynamicHikeMap({
         </p>
       ) : (
         <RouteMap
+          draft={draft}
           route={route}
           progress={shown}
           trackingStages={showActivity}

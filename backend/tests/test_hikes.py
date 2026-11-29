@@ -62,7 +62,7 @@ def test_hikes_are_ordered_by_start_date_before_pagination(client: TestClient, l
 
 
 def test_changing_a_title_keeps_the_old_localized_slug_as_redirect(client: TestClient) -> None:
-    response = client.post("/api/hikes", json=_planned_payload())
+    response = client.post("/_test/published-hikes", json=_planned_payload())
     hike_id = response.json()["id"]
     previous_slug = response.json()["translation"]["slug"]
 
@@ -165,7 +165,7 @@ def test_hike_endpoints_video_and_cover_image_round_trip(client: TestClient) -> 
         end_point="Kloten",
         cards=[{"type": "youtube_video", "url": "https://youtu.be/dQw4w9WgXcQ"}],
     )
-    response = client.post("/api/hikes", json=payload)
+    response = client.post("/_test/published-hikes", json=payload)
     assert response.status_code == 201, response.text
     hike = response.json()
     assert hike["start_point"] == "Stenkälle gården"
@@ -232,7 +232,7 @@ def test_hike_endpoints_video_and_cover_image_round_trip(client: TestClient) -> 
 def test_cover_revalidation_does_not_load_image_bytes(
     client: TestClient, variant: str | None
 ) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     url = f"/api/hikes/{hike['id']}/cover-image"
     assert client.put(url, content=_png_image((40, 20))).status_code == 200
     params = {"variant": variant} if variant else {}
@@ -258,7 +258,7 @@ def test_cover_revalidation_does_not_load_image_bytes(
 def test_backfill_desktop_cover_keeps_the_existing_master_and_is_idempotent(
     client: TestClient,
 ) -> None:
-    hike_id = UUID(client.post("/api/hikes", json=_planned_payload()).json()["id"])
+    hike_id = UUID(client.post("/_test/published-hikes", json=_planned_payload()).json()["id"])
     cover_url = f"/api/hikes/{hike_id}/cover-image"
     assert client.put(cover_url, content=_png_image((2700, 1350))).status_code == 200
     factory = cast(sessionmaker[Session], app.state.testing_session_local)
@@ -284,7 +284,7 @@ def test_backfill_desktop_cover_keeps_the_existing_master_and_is_idempotent(
 
 
 def test_replacing_raster_cover_with_svg_removes_old_variants(client: TestClient) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     url = f"/api/hikes/{hike['id']}/cover-image"
     assert client.put(url, content=_png_image((40, 20))).status_code == 200
     svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>'
@@ -301,7 +301,7 @@ def test_replacing_raster_cover_with_svg_removes_old_variants(client: TestClient
 
 
 def test_legacy_cover_serves_the_stored_image_for_variant_requests(client: TestClient) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     with _db_session(client) as db:
         db.add(
             HikeCoverImage(
@@ -321,14 +321,14 @@ def test_youtube_card_rejects_non_youtube_url(client: TestClient) -> None:
     payload = _planned_payload(
         cards=[{"type": "youtube_video", "url": "https://example.com/video"}]
     )
-    assert client.post("/api/hikes", json=payload).status_code == 422
+    assert client.post("/_test/published-hikes", json=payload).status_code == 422
 
 
 def test_card_schema_rejects_unknown_or_extra_config(client: TestClient) -> None:
     payload = _planned_payload(
         cards=[{"type": "route", "url": "https://example.com", "secret": "x"}]
     )
-    assert client.post("/api/hikes", json=payload).status_code == 422
+    assert client.post("/_test/published-hikes", json=payload).status_code == 422
 
 
 def test_duration_uses_actual_timestamps_and_rounds_up() -> None:
@@ -396,7 +396,7 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(client: TestClie
         overnights_recorded_at=datetime.now(UTC).isoformat(),
         overnights=[{"accommodation_type": "tent", "night_count": 10}],
     )
-    response = client.post("/api/hikes", json=payload)
+    response = client.post("/_test/published-hikes", json=payload)
     assert response.status_code == 201, response.text
     hike = response.json()
     assert hike["distance_km"] == 105.25
@@ -410,7 +410,7 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(client: TestClie
         {"overnights_recorded_at": None},
     ]
     for changes in changes_to_check:
-        assert client.post("/api/hikes", json={**payload, **changes}).status_code == 422
+        assert client.post("/_test/published-hikes", json={**payload, **changes}).status_code == 422
     achievement = client.post(
         "/api/achievements",
         json={
@@ -427,7 +427,7 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(client: TestClie
 
 
 def test_backpack_achievement_round_trip(client: TestClient) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     response = client.post(
         "/api/achievements",
         json={
@@ -450,7 +450,7 @@ def test_backpack_achievement_round_trip(client: TestClient) -> None:
 
 @pytest.mark.parametrize("direction", ["clockwise", "counterclockwise"])
 def test_circular_directions_round_trip(client: TestClient, direction: str) -> None:
-    response = client.post("/api/hikes", json=_planned_payload(direction=direction))
+    response = client.post("/_test/published-hikes", json=_planned_payload(direction=direction))
     assert response.status_code == 201, response.text
     hike = response.json()
     assert hike["direction"] == direction
@@ -472,7 +472,7 @@ def test_discovery_has_no_urls_when_content_is_empty(client: TestClient) -> None
 
 def test_gpx_collection_card_round_trip(client: TestClient) -> None:
     cards = [{"type": "gpx_collection", "url": "https://www.plotaroute.com/routecollection/18991"}]
-    response = client.post("/api/hikes", json=_planned_payload(cards=cards))
+    response = client.post("/_test/published-hikes", json=_planned_payload(cards=cards))
     assert response.status_code == 201, response.text
     hike = response.json()
     assert hike["cards"] == cards
@@ -485,7 +485,9 @@ def test_card_display_order_follows_card_type_order(client: TestClient) -> None:
     route = {"type": "route", "url": "https://example.com/route"}
     gpx = {"type": "gpx_collection", "url": "https://www.plotaroute.com/routecollection/18991"}
     video = {"type": "youtube_video", "url": "https://youtu.be/abcdefghijk"}
-    response = client.post("/api/hikes", json=_planned_payload(cards=[gpx, route, video]))
+    response = client.post(
+        "/_test/published-hikes", json=_planned_payload(cards=[gpx, route, video])
+    )
     assert response.status_code == 201, response.text
     hike = response.json()
     assert hike["cards"] == [route, video, gpx]
@@ -550,7 +552,7 @@ def test_card_order_uses_hike_status_for_every_detail_response(
         actual_end_at="2026-05-05T09:00:00Z" if hike_status in {"completed", "aborted"} else None,
         cards=[route, gpx, video],
     )
-    created = client.post("/api/hikes", json=payload)
+    created = client.post("/_test/published-hikes", json=payload)
     assert created.status_code == 201, created.text
     hike = created.json()
     expected = [gpx, route, video] if expected_types[0] == "gpx_collection" else [route, video, gpx]
@@ -574,7 +576,7 @@ def test_card_order_uses_hike_status_for_every_detail_response(
 
 def test_hike_geographic_label_is_optional_and_localized(client: TestClient) -> None:
     payload = _planned_payload()
-    created = client.post("/api/hikes", json=payload)
+    created = client.post("/_test/published-hikes", json=payload)
     assert created.status_code == 201
     assert created.json()["translation"]["geographic_label"] is None
     hike_url = f"/api/hikes/{created.json()['id']}"
@@ -626,8 +628,10 @@ def test_hike_selects_only_its_own_or_current_trail_collection(client: TestClien
                 for value in (trail, other_trail)
             ]
         )
-    first = client.post("/api/hikes", json=_planned_payload(location_id=str(trail))).json()
-    second = client.post("/api/hikes", json=_planned_payload()).json()
+    first = client.post(
+        "/_test/published-hikes", json=_planned_payload(location_id=str(trail))
+    ).json()
+    second = client.post("/_test/published-hikes", json=_planned_payload()).json()
     ids = [UUID(int=8100 + index) for index in range(4)]
     with factory.begin() as db:
         for identifier, location, hike in (
@@ -672,7 +676,8 @@ def test_hike_selects_only_its_own_or_current_trail_collection(client: TestClien
     )
     assert result.status_code == 422
     result = client.post(
-        "/api/hikes", json=_planned_payload(location_id=str(trail), track_collection_id=str(ids[0]))
+        "/_test/published-hikes",
+        json=_planned_payload(location_id=str(trail), track_collection_id=str(ids[0])),
     )
     assert result.status_code == 201, result.text
     assert result.json()["track_collection_id"] == str(ids[0])
@@ -692,8 +697,10 @@ def test_collection_choices_are_scoped_paginated_and_private(client: TestClient)
         db.add(HikingLocation(id=trail))
         db.flush()
         db.add(LocationTranslation(location_id=trail, locale_code="en", name="Trail"))
-    first = client.post("/api/hikes", json=_planned_payload(location_id=str(trail))).json()
-    second = client.post("/api/hikes", json=_planned_payload()).json()
+    first = client.post(
+        "/_test/published-hikes", json=_planned_payload(location_id=str(trail))
+    ).json()
+    second = client.post("/_test/published-hikes", json=_planned_payload()).json()
     with factory.begin() as db:
         db.add_all(
             [
@@ -726,7 +733,7 @@ def test_collection_choices_are_scoped_paginated_and_private(client: TestClient)
     assert response.json()["total"] == 2 and len(response.json()["items"]) == 1
     other = client.get("/api/track-collections", params={**query, "offset": 1}).json()
     assert {response.json()["items"][0]["name"], other["items"][0]["name"]} == {"Custom", "Trail"}
-    assert client.get("/api/track-collections").json()["total"] == 0
+    assert client.get("/api/track-collections").json()["total"] == 3
     assert (
         client.get("/api/track-collections", params={"hike_id": first["id"]}).json()["total"] == 1
     )
@@ -736,7 +743,7 @@ def test_collection_choices_are_scoped_paginated_and_private(client: TestClient)
 
 def test_stopping_point_round_trip_clear_and_validation(client: TestClient) -> None:
     payload = _planned_payload(stop_latitude=59.84081, stop_longitude=15.96310, stop_stage="11")
-    response = client.post("/api/hikes", json=payload)
+    response = client.post("/_test/published-hikes", json=payload)
     assert response.status_code == 201, response.text
     hike = response.json()
     assert hike["stop_latitude"] == 59.84081
@@ -788,7 +795,7 @@ def test_named_route_details_round_trip(client: TestClient) -> None:
         named_route_name="Treparksmötet",
         named_route_url="https://example.com/treparksmotet",
     )
-    response = client.post("/api/hikes", json=payload)
+    response = client.post("/_test/published-hikes", json=payload)
     assert response.status_code == 201, response.text
     hike_id = response.json()["id"]
     saved = client.get(f"/api/hikes/{hike_id}").json()
@@ -826,7 +833,7 @@ def test_shelter_location_options_and_hike_overnights(client: TestClient) -> Non
     assert location.status_code == 201, location.text
     assert sorted(location.json()["overnight_options"]) == sorted(kinds)
     hike = client.post(
-        "/api/hikes",
+        "/_test/published-hikes",
         json=_planned_payload(
             location_id=location.json()["id"],
             overnights_recorded_at="2026-11-20T12:00:00Z",
@@ -846,7 +853,7 @@ def test_hike_loop_independent_of_location(client: TestClient, is_loop: bool | N
         json={"kind": "area", "country_codes": ["SE"], "english": {"name": "Muddus"}},
     ).json()
     response = client.post(
-        "/api/hikes", json=_planned_payload(location_id=location["id"], is_loop=is_loop)
+        "/_test/published-hikes", json=_planned_payload(location_id=location["id"], is_loop=is_loop)
     )
     assert response.status_code == 201, response.text
     hike = client.get(f"/api/hikes/{response.json()['id']}").json()
@@ -872,7 +879,7 @@ def test_hike_category_boundaries_and_independent_pagination(client: TestClient)
     categories: dict[str, set[str]] = {"long_distance": set(), "multi_day": set()}
     for distance, duration, category in cases:
         response = client.post(
-            "/api/hikes",
+            "/_test/published-hikes",
             json=_planned_payload(
                 distance_km=distance,
                 planned_start_at=start.isoformat(),
@@ -883,7 +890,7 @@ def test_hike_category_boundaries_and_independent_pagination(client: TestClient)
         categories[category].add(response.json()["id"])
     # Include unknown duration/distance and ensure the categories are exhaustive.
     ongoing = client.post(
-        "/api/hikes",
+        "/_test/published-hikes",
         json=_planned_payload(status="ongoing", actual_start_at=datetime.now(UTC).isoformat()),
     ).json()
     categories["multi_day"].add(ongoing["id"])
@@ -904,7 +911,7 @@ def test_hike_category_boundaries_and_independent_pagination(client: TestClient)
 def test_category_uses_actual_dates_for_started_hikes(client: TestClient, status: str) -> None:
     end = datetime.now(UTC)
     response = client.post(
-        "/api/hikes",
+        "/_test/published-hikes",
         json=_planned_payload(
             status=status,
             planned_start_at=(end - timedelta(days=2)).isoformat(),
@@ -920,7 +927,7 @@ def test_category_uses_actual_dates_for_started_hikes(client: TestClient, status
 
 
 def test_achievement_listing_uses_hike_order_before_pagination(client: TestClient) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     created = []
     for order in [9, 1]:
         response = client.post(
@@ -946,7 +953,7 @@ def test_achievement_listing_uses_hike_order_before_pagination(client: TestClien
 def test_hike_create_does_not_queue_translations_and_returns_typed_cards(
     client: TestClient,
 ) -> None:
-    response = client.post("/api/hikes", json=_planned_payload())
+    response = client.post("/_test/published-hikes", json=_planned_payload())
     assert response.status_code == 201
     hike = response.json()
     assert hike["duration_days"] == 14
@@ -958,8 +965,8 @@ def test_hike_create_does_not_queue_translations_and_returns_typed_cards(
 def test_discovery_is_public_bounded_and_uses_only_existing_translations(
     client: TestClient,
 ) -> None:
-    first = client.post("/api/hikes", json=_planned_payload()).json()
-    second = client.post("/api/hikes", json=_planned_payload()).json()
+    first = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    second = client.post("/_test/published-hikes", json=_planned_payload()).json()
     content = _planned_payload()["english"]
     assert isinstance(content, dict)
     translated = {**content, "title": "Min första vandring"}
@@ -1054,7 +1061,7 @@ def test_duplicate_card_types_are_rejected_without_changing_saved_cards(
     card: dict[str, str] = {"type": card_type, "url": urls[card_type]}
     duplicate = {**card, "url": urls[card_type] + "?second=true"}
     invalid = _planned_payload(cards=[card, duplicate])
-    created = client.post("/api/hikes", json=invalid)
+    created = client.post("/_test/published-hikes", json=invalid)
     assert created.status_code == 422
     assert any(
         error["loc"] == ["body", "cards"] and card_type in error["msg"]
@@ -1062,7 +1069,7 @@ def test_duplicate_card_types_are_rejected_without_changing_saved_cards(
     )
     assert client.get("/api/hikes").json()["total"] == 0
 
-    valid = client.post("/api/hikes", json=_planned_payload(cards=[card]))
+    valid = client.post("/_test/published-hikes", json=_planned_payload(cards=[card]))
     assert valid.status_code == 201, valid.text
     hike = valid.json()
     updated = client.put(f"/api/hikes/{hike['id']}", json=invalid)
@@ -1075,8 +1082,8 @@ def test_database_rejects_duplicate_types_only_within_the_same_hike(client: Test
 
     from knut_vandrar_backend.models.hike import HikeInfoCard
 
-    first = client.post("/api/hikes", json=_planned_payload()).json()
-    second = client.post("/api/hikes", json=_planned_payload()).json()
+    first = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    second = client.post("/_test/published-hikes", json=_planned_payload()).json()
     assert first["id"] != second["id"]
     factory = cast(sessionmaker[Session], app.state.testing_session_local)
     with factory() as db, pytest.raises(IntegrityError), db.begin():
@@ -1108,7 +1115,7 @@ def test_visible_tracking_card_uses_site_password_without_map_progress(
         ).status_code
         == 200
     )
-    created = client.post("/api/hikes", json=_planned_payload())
+    created = client.post("/_test/published-hikes", json=_planned_payload())
     assert created.status_code == 201, created.text
     hike = client.get(f"/api/hikes/{created.json()['id']}").json()
     assert hike["live_tracking"] == {"type": "live_position", "state": state}
@@ -1123,7 +1130,7 @@ def test_ongoing_hike_link_requires_exactly_one_ongoing_hike(client: TestClient)
     path = "/api/hikes/ongoing?locale=en"
     assert client.get(path).json() is None
     first = client.post(
-        "/api/hikes",
+        "/_test/published-hikes",
         json=_planned_payload(status="ongoing", actual_start_at="2026-09-17T08:00:00Z"),
     )
     assert first.status_code == 201, first.text
@@ -1133,7 +1140,7 @@ def test_ongoing_hike_link_requires_exactly_one_ongoing_hike(client: TestClient)
         "slug": first.json()["translation"]["slug"],
     }
     second = client.post(
-        "/api/hikes",
+        "/_test/published-hikes",
         json=_planned_payload(status="ongoing", actual_start_at="2026-09-18T08:00:00Z"),
     )
     assert second.status_code == 201, second.text
