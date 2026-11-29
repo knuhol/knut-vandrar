@@ -420,7 +420,7 @@ const coordinateBounds = (key: string) => ({
 
 export const overnightEditor = {
   path: (hikeId: string) => `hikes/${hikeId}/overnight-stays`,
-  types: Object.keys(messages.overnightTypes) as (keyof typeof messages.overnightTypes)[],
+  types: openapi.components.schemas.AccommodationType.enum,
   nameLength: nonNull(overnightProperties.name).maxLength,
   maxDates: nonNull(overnightProperties.overnight_dates).maxItems,
   bounds: {

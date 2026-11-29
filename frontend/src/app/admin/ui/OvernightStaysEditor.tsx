@@ -3,6 +3,7 @@
 import { useEffect, useState, type SyntheticEvent } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
+import { AccommodationOption } from './AccommodationOption'
 import { DateTimeField } from './DateTimeField'
 import { EditorSection } from './EditorSection'
 import { api } from '@/admin/client'
@@ -202,7 +203,10 @@ export function OvernightStaysEditor({
                 }}
               >
                 {stay.overnight_dates.at(0) ?? stay.provisional_date} ·{' '}
-                {stay.name || messages.overnightTypes[stay.accommodation_type]}
+                <AccommodationOption
+                  value={stay.accommodation_type}
+                  label={stay.name ?? undefined}
+                />
                 {stay.provisional_date ? ` · ${messages.overnightPresumed}` : ''}
               </Button>
             ))}
@@ -255,7 +259,7 @@ export function OvernightStaysEditor({
                   >
                     <Typography>
                       {poi.name && `${poi.name} · `}
-                      {messages.overnightTypes[poi.accommodation_type]} ·{' '}
+                      <AccommodationOption value={poi.accommodation_type} /> ·{' '}
                       {messages.overnightPoiDistance.replace(
                         '{distance}',
                         String(Math.round(poi.distance_metres)),
@@ -308,7 +312,7 @@ export function OvernightStaysEditor({
             >
               {overnightEditor.types.map((value) => (
                 <MenuItem key={value} value={value}>
-                  {messages.overnightTypes[value]}
+                  <AccommodationOption value={value} />
                 </MenuItem>
               ))}
             </TextField>

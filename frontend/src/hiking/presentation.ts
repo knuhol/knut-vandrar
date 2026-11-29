@@ -25,16 +25,32 @@ export type HikeEndpoints = {
   start: { latitude: number; longitude: number } | null
   end: { latitude: number; longitude: number } | null
 }
-export const accommodation = {
+const accommodation = {
   tent: 'tent',
-  free_shelter_or_hut: 'freeShelter',
-  paid_shelter_or_hut: 'paidShelter',
+  shelter: 'shelter',
+  wilderness_hut: 'wildernessHut',
+  rental_wilderness_hut: 'rentalWildernessHut',
   mountain_hut: 'mountainHut',
   other_paid_accommodation: 'paidAccommodation',
 } as const satisfies Record<
   NonNullable<Hike['overnights']>[number]['accommodation_type'],
   AccommodationType
 >
+
+export function accommodationType(kind: string): AccommodationType {
+  // Public pages and map updates can still receive a cached pre-migration payload.
+  if (kind === 'free_shelter_or_hut') {
+    return 'shelter'
+  }
+  if (kind === 'paid_shelter_or_hut') {
+    return 'rentalWildernessHut'
+  }
+
+  return Object.hasOwn(accommodation, kind)
+    ? accommodation[kind as keyof typeof accommodation]
+    : 'unknown'
+}
+
 const restrictions = {
   camping_restricted: 'campingRestrictions',
   advance_booking_required: 'bookingRequired',
@@ -42,6 +58,12 @@ const restrictions = {
 } as const
 
 export function hikePresentation(hike: Hike): { endpoints: HikeEndpoints; details: HikeDetails } {
+  const overnightCounts = new Map<AccommodationType, number>()
+  for (const night of hike.overnights ?? []) {
+    const type = accommodationType(night.accommodation_type)
+    overnightCounts.set(type, (overnightCounts.get(type) ?? 0) + night.night_count)
+  }
+
   return {
     endpoints: {
       start:
@@ -66,10 +88,7 @@ export function hikePresentation(hike: Hike): { endpoints: HikeEndpoints; detail
           ? { start: hike.start_stage, end: hike.end_stage }
           : null,
       achievements: hike.achievements,
-      overnights: (hike.overnights ?? []).map((night) => ({
-        type: accommodation[night.accommodation_type],
-        count: night.night_count,
-      })),
+      overnights: Array.from(overnightCounts, ([type, count]) => ({ type, count })),
     },
   }
 }
@@ -131,7 +150,9 @@ export function locationPresentation(location: Location): {
     details: {
       hikingMonths: location.hiking_months ?? [],
       waterSources: location.water_sources,
-      overnightOptions: location.overnight_options.map((type) => accommodation[type]),
+      overnightOptions: [
+        ...new Set(location.overnight_options.map((type) => accommodationType(type))),
+      ],
       overnightRestrictions: location.overnight_restrictions.map((type) => restrictions[type]),
       seasonNote: location.season_note ?? null,
       overnightNote: location.overnight_restrictions_note ?? null,

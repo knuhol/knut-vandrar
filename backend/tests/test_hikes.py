@@ -807,31 +807,36 @@ def test_named_route_details_round_trip(client: TestClient) -> None:
     assert updated.json()["named_route_url"] is None
 
 
-def test_paid_shelter_location_options_and_hike_overnights(client: TestClient) -> None:
+def test_shelter_location_options_and_hike_overnights(client: TestClient) -> None:
+    kinds = ["shelter", "wilderness_hut", "rental_wilderness_hut"]
+    overnights = [
+        {"accommodation_type": kind, "night_count": count}
+        for count, kind in enumerate(kinds, start=1)
+    ]
     location = client.post(
         "/api/locations",
         json={
             "kind": "area",
-            "english": {"name": "Paid shelters"},
+            "english": {"name": "Shelters and huts"},
             "country_codes": ["SE"],
             "overnight_options_status": "known",
-            "overnight_options": ["paid_shelter_or_hut"],
+            "overnight_options": kinds,
         },
     )
     assert location.status_code == 201, location.text
-    assert location.json()["overnight_options"] == ["paid_shelter_or_hut"]
+    assert sorted(location.json()["overnight_options"]) == sorted(kinds)
     hike = client.post(
         "/api/hikes",
         json=_planned_payload(
             location_id=location.json()["id"],
             overnights_recorded_at="2026-11-20T12:00:00Z",
-            overnights=[{"accommodation_type": "paid_shelter_or_hut", "night_count": 2}],
+            overnights=overnights,
         ),
     )
     assert hike.status_code == 201, hike.text
     saved = client.get(f"/api/hikes/{hike.json()['id']}").json()
-    assert saved["overnights"] == [{"accommodation_type": "paid_shelter_or_hut", "night_count": 2}]
-    assert saved["location"]["overnight_options"] == ["paid_shelter_or_hut"]
+    assert sorted(saved["overnights"], key=lambda item: item["night_count"]) == overnights
+    assert sorted(saved["location"]["overnight_options"]) == sorted(kinds)
 
 
 @pytest.mark.parametrize("is_loop", [True, False, None], ids=["loop", "point-to-point", "unknown"])

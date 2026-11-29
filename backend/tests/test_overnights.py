@@ -123,23 +123,25 @@ def test_tile_lookup_classifies_shelters_and_requires_one_match(
         ([15.2, 59.0001], {"subclass": "bus_stop"}, None),
         ([15.4, 59.0], {"subclass": "shelter", "name": "Shelter A"}, None),
         ([15.4005, 59.0], {"subclass": "shelter", "name": "Shelter B"}, None),
+        ([15.5, 59.0], {"subclass": "wilderness_hut", "name": "Wilderness hut"}, None),
     )
     monkeypatch.setattr(poi, "tile_index", lambda day: ("test", 14))
     monkeypatch.setattr(poi, "read_poi_tile", lambda *args: points)
-    coords = [(59.0, 15.0), (59.0, 15.1), (59.0, 15.2), (59.0, 15.3), (59.0, 15.4)]
+    coords = [(59.0, lon) for lon in (15.0, 15.1, 15.2, 15.3, 15.4, 15.5)]
     assert osm.lookup(coords) == [
-        (AccommodationType.FREE_SHELTER_OR_HUT, "Hut"),
+        (AccommodationType.SHELTER, "Hut"),
         (AccommodationType.TENT, None),
         (AccommodationType.TENT, None),
         (AccommodationType.TENT, None),
-        (AccommodationType.FREE_SHELTER_OR_HUT, None),
+        (AccommodationType.SHELTER, None),
+        (AccommodationType.WILDERNESS_HUT, "Wilderness hut"),
     ]
 
 
 def test_unavailable_tile_does_not_discard_other_accommodation_matches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    shelter = (AccommodationType.FREE_SHELTER_OR_HUT, "Hut")
+    shelter = (AccommodationType.SHELTER, "Hut")
 
     def match(latitude: float, longitude: float) -> poi.AccommodationMatch:
         if longitude == 15.1:
@@ -229,7 +231,7 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: Test
         "latitude": 59,
         "longitude": 15.0002,
         "name": "My shelter",
-        "accommodation_type": "free_shelter_or_hut",
+        "accommodation_type": "shelter",
         "overnight_dates": ["2026-09-17"],
     }
     corrected = client.put(f"{path}/{presumed['id']}", json=payload)
@@ -248,7 +250,7 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: Test
         calculate(fixes, when(20, 10), live=False)
         assert client.get(path).json() == [edited]
     assert client.get(f"/api/hikes/{hike_id}").json()["overnights"] == [
-        {"accommodation_type": "free_shelter_or_hut", "night_count": 2}
+        {"accommodation_type": "shelter", "night_count": 2}
     ]
 
     calculate([*fixes, fix(20, 17, 15.04)], when(20, 19))
@@ -275,8 +277,8 @@ def test_water_stays_are_withheld_until_a_land_location_is_saved(
         overnights,
         "nearby_pois",
         lambda *args: [
-            poi.NearbyPoi(59.0, 15.0002, "East shelter", AccommodationType.FREE_SHELTER_OR_HUT, 11),
-            poi.NearbyPoi(59.0, 14.9998, "West shelter", AccommodationType.FREE_SHELTER_OR_HUT, 11),
+            poi.NearbyPoi(59.0, 15.0002, "East shelter", AccommodationType.SHELTER, 11),
+            poi.NearbyPoi(59.0, 14.9998, "West shelter", AccommodationType.SHELTER, 11),
         ],
     )
     created = client.post("/api/hikes", json=_planned_payload())
@@ -307,7 +309,7 @@ def test_water_stays_are_withheld_until_a_land_location_is_saved(
         "latitude": 59,
         "longitude": 15,
         "overnight_dates": ["2026-09-17"],
-        "accommodation_type": "free_shelter_or_hut",
+        "accommodation_type": "shelter",
     }
     assert client.put(f"{path}/{stay['id']}", json=edit).status_code == 422
     edit["longitude"] = 15.0002
@@ -415,7 +417,7 @@ def test_first_provisional_marker_uses_kind_from_projected_land(
 
     def match(lat: float, lon: float, minute: int) -> poi.AccommodationMatch:
         assert lat > 59.0002
-        return AccommodationType.FREE_SHELTER_OR_HUT, "Shore shelter"
+        return AccommodationType.SHELTER, "Shore shelter"
 
     monkeypatch.setattr(service, "resolve_accommodation", match)
     created = client.post("/api/hikes", json=_planned_payload())
@@ -428,7 +430,7 @@ def test_first_provisional_marker_uses_kind_from_projected_land(
     (marker,) = client.get(f"/api/hikes/{hike_id}/overnight-stays").json()
     assert marker["provisional_date"] == "2026-09-17"
     assert marker["location_status"] == "land"
-    assert marker["accommodation_type"] == "free_shelter_or_hut"
+    assert marker["accommodation_type"] == "shelter"
     assert marker["name"] == "Shore shelter"
 
 
@@ -470,6 +472,6 @@ def test_emergency_poi_remains_selectable_but_does_not_classify_stay(
 
     monkeypatch.setattr(poi, "read_poi_tile", lambda *args: (emergency, regular))
     assert poi.match_accommodation(59.0, 15.0) == (
-        AccommodationType.FREE_SHELTER_OR_HUT,
+        AccommodationType.SHELTER,
         "Regular shelter",
     )
