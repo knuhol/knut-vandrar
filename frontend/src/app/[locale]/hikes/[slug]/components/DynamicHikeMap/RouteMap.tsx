@@ -1,6 +1,13 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEventHandler,
+} from 'react'
 import { useTranslations } from 'next-intl'
 import type {
   GeoJSONSource,
@@ -11,6 +18,7 @@ import type {
 
 import contour from 'maplibre-contour'
 import styles from './RouteMap.module.css'
+import { MapCameraControls } from './MapCameraControls'
 import { MapFrame } from './MapFrame'
 import { MapUnavailable } from './MapUnavailable'
 import { positionMotion, type RouteLocation } from './positionMotion'
@@ -18,7 +26,7 @@ import { positionOffset } from './positionOffset'
 import { addPositionLayer, setPositionStaleness } from './positionSprite'
 import { useOvernightLayer } from './useOvernightLayer'
 import { MediaModal } from '@/components/MediaModal/MediaModal'
-import { MediaControl } from '@/components/MediaModal/MediaControl'
+import { MediaControl } from '@/components/MediaModal/MediaControl/MediaControl'
 import type { OvernightStay, PlannedMap, TrackingProgress } from '@/api/tracking'
 import { motionDuration } from '@/navigation/motion'
 import { useCharacterShortcutsEnabled } from '@/navigation/shortcutPreferences'
@@ -313,7 +321,7 @@ export function RouteMap({
   const fullscreenHost = useRef<HTMLDivElement>(null)
   const mapFrame = useRef<HTMLDivElement>(null)
   const summaryRef = useRef<HTMLDivElement>(null)
-  const controlsRef = useRef<HTMLDivElement>(null)
+  const toggleControlsRef = useRef<HTMLDivElement>(null)
   const keepViewport = useRef(false)
   const creditsHeight = useRef(0)
   const [fullscreen, setFullscreen] = useState(false)
@@ -473,7 +481,7 @@ export function RouteMap({
     const map = readyMap
     const coordinates = displayPoint([longitude, latitude], route)
     const summary = overlayExpanded ? summaryRef.current : null
-    const controls = controlsRef.current
+    const controls = toggleControlsRef.current
     let previousTarget: { width: number; height: number; offset: Point } | undefined
     function center(animate = true) {
       if (mapRef.current !== map) {
@@ -548,7 +556,7 @@ export function RouteMap({
         if (disposed || !target) {
           return
         }
-        const { Map, Marker, NavigationControl, setWorkerUrl } = maplibre
+        const { Map, Marker, setWorkerUrl } = maplibre
         // Let Next serve the worker from the same pinned package as the map bundle.
         setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href)
         const bounds = route.bounds as [Point, Point]
@@ -570,8 +578,6 @@ export function RouteMap({
           locale: {
             'Map.Title': t('title'),
             'AttributionControl.ToggleAttribution': t('attribution'),
-            'NavigationControl.ZoomIn': t('zoomIn'),
-            'NavigationControl.ZoomOut': t('zoomOut'),
             'CooperativeGesturesHandler.WindowsHelpText': t('scrollZoom', { key: 'Ctrl' }),
             'CooperativeGesturesHandler.MacHelpText': t('scrollZoom', { key: '⌘' }),
             'CooperativeGesturesHandler.MobileHelpText': t('twoFingerPan'),
@@ -584,7 +590,6 @@ export function RouteMap({
           }
         })
         mapRef.current = map
-        map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
         if (route.stop) {
           const stopElement = document.createElement('div')
           stopElement.className = styles.stop
@@ -665,6 +670,7 @@ export function RouteMap({
       map?.getContainer().remove()
       topography?.dispose()
       mapRef.current = null
+      setReadyMap(undefined)
     }
   }, [aborted, areaName, completed, failed, route, routeLines, t])
 
@@ -673,13 +679,14 @@ export function RouteMap({
   }
 
   const summary = overlay && (
-    <div ref={summaryRef} className="pointer-events-none absolute inset-x-2 top-2 z-10 w-fit">
+    <div ref={summaryRef} className={`pointer-events-none absolute z-10 w-fit ${styles.summary}`}>
       {overlay}
     </div>
   )
 
   const centerControl = progress?.position && (
     <MediaControl
+      presentation="map"
       action="center"
       label={t('followPosition')}
       disabled={!readyMap}
@@ -702,50 +709,76 @@ export function RouteMap({
     }
   }
 
-  const controlPosition = `${styles.bottomControls} absolute z-10`
-  function mapControls(expanded: boolean) {
+  function mapControls(close?: MouseEventHandler<HTMLButtonElement>) {
+    const expanded = close !== undefined
     const active = fullscreen === expanded
 
     return (
       <div
-        ref={active ? controlsRef : undefined}
-        className={`${controlPosition} pointer-events-none right-2 flex flex-col items-end gap-2`}
+        className={`pointer-events-none absolute inset-0 z-10 ${expanded ? styles.fullscreenControls : ''}`}
       >
-        {active && replayControl && (
-          <div className="pointer-events-auto flex gap-2">
+        <div className={`${styles.actions} pointer-events-auto z-20 flex flex-col gap-2`}>
+          {close ? (
+            <MediaControl presentation="map" action="close" label={t('close')} onClick={close} />
+          ) : (
             <MediaControl
-              action={replayControl.active ? 'stop' : 'play'}
-              label={t(replayControl.active ? 'stopReplay' : 'startReplay')}
-              tone="alert"
-              pressed={replayControl.active}
-              onClick={replayControl.onToggle}
+              presentation="map"
+              action="expand"
+              label={t('open')}
+              onClick={openFullscreen}
             />
-          </div>
-        )}
-        <div className="pointer-events-auto flex gap-2">
+          )}
           {active && (
             <>
-              {visibleStays.length > 0 && (
-                <MediaControl
-                  action="overnights"
-                  label={t('overnights')}
-                  pressed={overnightsEnabled}
-                  disabled={!readyMap}
-                  onClick={() => {
-                    setOvernightsEnabled(!overnightsEnabled)
-                  }}
-                />
-              )}
+              <MapCameraControls map={readyMap} />
               <MediaControl
+                presentation="map"
                 action="overview"
                 label={t('showWholeTrail')}
                 onClick={showWholeTrail}
               />
-              {centerControl}
             </>
           )}
-          {!expanded && <MediaControl action="expand" label={t('open')} onClick={openFullscreen} />}
         </div>
+        {active && (
+          <>
+            {summary}
+            <div
+              ref={toggleControlsRef}
+              className={`${styles.toggles} z-20 flex flex-wrap items-end gap-x-5 gap-y-2`}
+            >
+              {replayControl && (
+                <div className="pointer-events-auto">
+                  <MediaControl
+                    presentation="map"
+                    action={replayControl.active ? 'stop' : 'play'}
+                    label={t('startReplay')}
+                    tone="alert"
+                    pressed={replayControl.active}
+                    onClick={replayControl.onToggle}
+                  />
+                </div>
+              )}
+              {(visibleStays.length > 0 || centerControl) && (
+                <div className="pointer-events-auto ms-auto flex flex-wrap justify-end gap-2">
+                  {visibleStays.length > 0 && (
+                    <MediaControl
+                      presentation="map"
+                      action="overnights"
+                      label={t('overnights')}
+                      pressed={overnightsEnabled}
+                      disabled={!readyMap}
+                      onClick={() => {
+                        setOvernightsEnabled(!overnightsEnabled)
+                      }}
+                    />
+                  )}
+                  {centerControl}
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </div>
     )
   }
@@ -753,8 +786,7 @@ export function RouteMap({
   return (
     <MapFrame ref={mapFrame}>
       <div ref={host} className="absolute inset-0 overflow-hidden bg-cream" />
-      {!fullscreen && summary}
-      {mapControls(false)}
+      {mapControls()}
       {fullscreen && (
         <MediaModal
           title={t('title')}
@@ -776,9 +808,12 @@ export function RouteMap({
             setFullscreen(false)
           }}
         >
-          <div ref={fullscreenHost} className={`${styles.fullscreenHost} h-full w-full`} />
-          {summary}
-          {mapControls(true)}
+          {(close) => (
+            <>
+              {mapControls(close)}
+              <div ref={fullscreenHost} className="h-full w-full" />
+            </>
+          )}
         </MediaModal>
       )}
     </MapFrame>

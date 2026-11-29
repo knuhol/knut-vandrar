@@ -76,12 +76,60 @@
   rotate: -45deg;
 }
 
-.fullscreenHost :global(.maplibregl-ctrl-top-right) {
-  top: max(calc(var(--spacing) * 14), calc(env(safe-area-inset-top) + var(--spacing) * 12));
+.fullscreenControls {
+  --control-safe-top: env(safe-area-inset-top);
+  --control-safe-right: env(safe-area-inset-right);
+  --control-safe-bottom: env(safe-area-inset-bottom);
+  --control-safe-left: env(safe-area-inset-left);
 }
 
-.bottomControls {
-  bottom: calc(var(--map-credits-height, 0px) + var(--spacing) * 2);
+.actions,
+.summary {
+  --control-top: max(calc(var(--spacing) * 2), var(--control-safe-top, 0px));
+  --control-right: max(calc(var(--spacing) * 2), var(--control-safe-right, 0px));
+  inset-block-start: var(--control-top);
+}
+
+.actions {
+  position: absolute;
+  inset-inline-end: var(--control-right);
+}
+
+.summary {
+  --control-left: max(calc(var(--spacing) * 2), var(--control-safe-left, 0px));
+  inset-inline-start: var(--control-left);
+  max-inline-size: calc(
+    100% - var(--control-left) - var(--control-right) -
+      var(--map-control-size, var(--spacing-map-control)) - var(--spacing) * 2
+  );
+}
+
+.toggles {
+  position: absolute;
+  inset-inline: max(calc(var(--spacing) * 2), var(--control-safe-left, 0px))
+    calc(
+      max(calc(var(--spacing) * 2), var(--control-safe-right, 0px)) +
+        var(--toggle-action-clearance, 0px)
+    );
+  inset-block-end: calc(
+    max(var(--map-credits-height, 0px), var(--control-safe-bottom, 0px)) + var(--spacing) * 2
+  );
+}
+
+@media (max-height: 420px) {
+  .fullscreenControls {
+    --map-control-size: calc(var(--spacing) * 9);
+  }
+
+  .fullscreenControls .actions {
+    row-gap: var(--spacing);
+  }
+}
+
+@media (max-height: 280px) {
+  .fullscreenControls {
+    --toggle-action-clearance: calc(var(--map-control-size) + var(--spacing) * 2);
+  }
 }
 
 .mapCanvas :global(.maplibregl-ctrl-attrib-inner) {

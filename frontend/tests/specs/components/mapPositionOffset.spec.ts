@@ -36,3 +36,11 @@ test('uses the true center with the info panel collapsed', () => {
 
   expect(positionOffset(viewport, undefined, controls)).toEqual([0, 0])
 })
+
+test('keeps the marker above the bottom toggle row', () => {
+  const viewport = new DOMRect(0, 0, 360, 420)
+  const panel = new DOMRect(8, 8, 270, 190)
+  const controls = new DOMRect(196, 304, 156, 44)
+
+  expect(positionOffset(viewport, panel, controls)).toEqual([0, 62])
+})

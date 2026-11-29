@@ -1,10 +1,21 @@
 'use client'
 
-import { useEffect, useRef, type KeyboardEventHandler, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  type KeyboardEventHandler,
+  type MouseEvent,
+  type MouseEventHandler,
+  type ReactNode,
+} from 'react'
 
 import styles from './MediaModal.module.css'
 
-import { MediaControl } from './MediaControl'
+import { MediaControl } from './MediaControl/MediaControl'
+
+function closeDialog(event: MouseEvent<HTMLButtonElement>) {
+  event.currentTarget.closest('dialog')?.close()
+}
 
 export function MediaModal({
   title,
@@ -16,7 +27,7 @@ export function MediaModal({
 }: {
   title: string
   closeLabel: string
-  children: ReactNode
+  children: ReactNode | ((close: MouseEventHandler<HTMLButtonElement>) => ReactNode)
   onClose: () => void
   onKeyDown?: KeyboardEventHandler<HTMLDialogElement>
   keyboardShortcuts?: string
@@ -59,10 +70,16 @@ export function MediaModal({
       onKeyDown={onKeyDown}
     >
       <div className="relative h-full w-full">
-        <div className={`${styles.closeControl} absolute z-20`}>
-          <MediaControl action="close" label={closeLabel} onClick={() => dialog.current?.close()} />
-        </div>
-        {children}
+        {typeof children === 'function' ? (
+          children(closeDialog)
+        ) : (
+          <>
+            <div className={`${styles.closeControl} absolute z-20`}>
+              <MediaControl action="close" label={closeLabel} onClick={closeDialog} />
+            </div>
+            {children}
+          </>
+        )}
       </div>
     </dialog>
   )
