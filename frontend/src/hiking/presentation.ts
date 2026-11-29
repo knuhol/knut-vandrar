@@ -25,7 +25,7 @@ export type HikeEndpoints = {
   start: { latitude: number; longitude: number } | null
   end: { latitude: number; longitude: number } | null
 }
-const accommodation = {
+export const accommodation = {
   tent: 'tent',
   free_shelter_or_hut: 'freeShelter',
   paid_shelter_or_hut: 'paidShelter',

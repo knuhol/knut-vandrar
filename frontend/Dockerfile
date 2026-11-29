@@ -17,6 +17,9 @@ ARG FRONTEND_HOST
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_SOURCE_REVISION
 ENV FRONTEND_HOST=${FRONTEND_HOST} NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} NEXT_PUBLIC_SOURCE_REVISION=${NEXT_PUBLIC_SOURCE_REVISION}
-RUN npm run build
+RUN npm run build \
+    && npm prune --omit=dev --ignore-scripts --offline --no-audit \
+    && rm -rf /usr/local/lib/node_modules/npm /root/.npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx
 EXPOSE ${FRONTEND_INTERNAL_PORT}
-CMD ["sh", "-c", "npm run start -- --hostname \"$FRONTEND_HOST\""]
+CMD ["sh", "-c", "exec node node_modules/next/dist/bin/next start --hostname \"$FRONTEND_HOST\""]

@@ -1,0 +1,142 @@
+"""Derive overnight dates from recorded GPS fixes in the hike's local timezone."""
+
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from knut_vandrar_backend.maps.geometry import distance
+from knut_vandrar_backend.tracking.garmin import Fix
+
+STAY_RADIUS_METRES = 100
+ONE_DAY = timedelta(days=1)
+
+
+@dataclass(frozen=True)
+class DetectionPolicy:
+    confirmation_hour: int = 4
+    confirmation_inactivity: timedelta = timedelta(hours=3)
+    provisional_windows: tuple[tuple[int, int], ...] = ((4, 240), (16, 120), (18, 60), (21, 30))
+    drift_radius_metres: int = 80
+    drift_confirmation_window: timedelta = timedelta(minutes=45)
+
+    def provisional_delay(self, hour: int) -> timedelta:
+        minutes = next(
+            (minutes for start, minutes in reversed(self.provisional_windows) if hour >= start),
+            self.provisional_windows[-1][1],
+        )
+        return timedelta(minutes=minutes)
+
+
+POLICY = DetectionPolicy()
+
+
+@dataclass(frozen=True)
+class Candidate:
+    coordinates: list[float]
+    arrival: datetime
+    departure: datetime | None
+    day: date
+    provisional: bool = False
+
+
+@dataclass
+class Stay:
+    coordinates: list[float]
+    arrival: datetime
+    departure: datetime | None
+    dates: list[date] = field(default_factory=list)
+    provisional: Candidate | None = None
+
+
+def _segments(
+    fixes: Iterable[Fix], until: datetime, policy: DetectionPolicy
+) -> Iterator[tuple[Fix, Fix | None]]:
+    anchor: Fix | None = None
+    stationary: Fix | None = None
+    outlier: Fix | None = None
+    for fix in fixes:
+        coordinates = fix.data.get("coordinates")
+        if fix.recorded_at > until or not fix.data.get("valid") or coordinates is None:
+            continue
+        if anchor is None or stationary is None:
+            anchor = stationary = fix
+            continue
+        if distance(anchor.data["coordinates"], coordinates) <= policy.drift_radius_metres:
+            stationary, outlier = fix, None
+            continue
+        if (
+            outlier is None
+            and fix.recorded_at - stationary.recorded_at <= policy.drift_confirmation_window
+        ):
+            outlier = fix
+            continue
+        departure = outlier or fix
+        yield anchor, departure
+        if distance(departure.data["coordinates"], coordinates) > policy.drift_radius_metres:
+            yield departure, fix
+            anchor = fix
+        else:
+            anchor = departure
+        stationary, outlier = fix, None
+    if anchor is not None:
+        if outlier is not None:
+            yield anchor, outlier
+            yield outlier, None
+        else:
+            yield anchor, None
+
+
+def candidates(
+    fixes: Iterable[Fix],
+    until: datetime,
+    zone: ZoneInfo,
+    *,
+    live: bool,
+    policy: DetectionPolicy = POLICY,
+) -> Iterator[Candidate]:
+    for anchor, next_fix in _segments(fixes, until, policy):
+        arrival = anchor.recorded_at
+        coordinates = anchor.data["coordinates"]
+        departure = next_fix.recorded_at if next_fix else None
+        end = departure or until
+        local_arrival = arrival.astimezone(zone)
+        day = local_arrival.date()
+        boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
+        if boundary <= arrival:
+            day += ONE_DAY
+            boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
+        confirmed = False
+        while boundary <= end:
+            if boundary - arrival >= policy.confirmation_inactivity:
+                yield Candidate(coordinates, arrival, departure, day - ONE_DAY)
+                confirmed = True
+            day += ONE_DAY
+            boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
+
+        if (
+            live
+            and departure is None
+            and not confirmed
+            and until - arrival >= policy.provisional_delay(until.astimezone(zone).hour)
+        ):
+            yield Candidate(coordinates, arrival, None, day - ONE_DAY, provisional=True)
+
+
+def group(candidates: Iterable[Candidate]) -> list[Stay]:
+    stays: list[Stay] = []
+    previous_day: date | None = None
+    for candidate in candidates:
+        if (
+            previous_day != candidate.day - ONE_DAY
+            or distance(stays[-1].coordinates, candidate.coordinates) > STAY_RADIUS_METRES
+        ):
+            stays.append(Stay(candidate.coordinates, candidate.arrival, candidate.departure))
+        stay = stays[-1]
+        stay.departure = candidate.departure
+        if candidate.provisional:
+            stay.provisional = candidate
+        else:
+            stay.dates.append(candidate.day)
+        previous_day = candidate.day
+    return stays

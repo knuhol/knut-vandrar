@@ -74,6 +74,7 @@ def _database_url() -> URL:
     )
 
 
+DEFAULT_HIKE_TIME_ZONE = "Europe/Stockholm"
 GARMIN_MAPSHARE_ORIGIN = "https://share.garmin.com"
 
 

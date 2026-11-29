@@ -5,9 +5,12 @@ import { IconInfoCircle } from '@tabler/icons-react'
 import { useFormatter, useTranslations } from 'next-intl'
 
 import { RouteMap } from './RouteMap'
+import styles from './RouteMap.module.css'
 
 import {
+  overnightsClient,
   trackingClient,
+  type OvernightStay,
   type PlannedMap,
   type TrackingProgress,
   type TrackingReplay,
@@ -17,6 +20,7 @@ import { publicConfig } from '@/config/public'
 import { isSendingLive, liveRefreshMs, usePublishHikeActivity } from '@/components/HikeActivity'
 
 const client = trackingClient(publicConfig.apiBaseUrl)
+const getOvernights = overnightsClient(publicConfig.apiBaseUrl)
 const minuteMs = 60_000
 const replayRefreshMs = 1000
 const replayMinutesPerSecond = 60
@@ -27,7 +31,10 @@ export function DynamicHikeMap({
   hikeSlug,
   route: initialRoute,
   ongoing,
-  replay,
+  replay: availableReplay,
+  overnightStays,
+  timeZone,
+  startsAt,
   completed: hikeCompleted,
   aborted,
   areaName,
@@ -37,6 +44,9 @@ export function DynamicHikeMap({
   hikeSlug?: string
   route: PlannedMap
   ongoing?: boolean
+  overnightStays: OvernightStay[]
+  timeZone: string
+  startsAt?: string
   replay?: TrackingReplay
   completed?: boolean
   aborted?: boolean
@@ -48,13 +58,20 @@ export function DynamicHikeMap({
   const statsId = useId()
   const [statsOpen, setStatsOpen] = useState(true)
   const [route, setRoute] = useState(initialRoute)
+  const [replayEnabled, setReplayEnabled] = useState(
+    Boolean(availableReplay) && overnightStays.length === 0,
+  )
+  const replay = replayEnabled ? availableReplay : undefined
+  const [liveStays, setLiveStays] = useState(overnightStays)
+  const [replayStays, setReplayStays] = useState<OvernightStay[]>([])
+  const [trackingEnded, setTrackingEnded] = useState(false)
   const [progress, setProgress] = useState<TrackingProgress | undefined>(replay?.progress)
   const replayStart = replay ? Date.parse(replay.start) : undefined
   const replayEnd = replay ? Date.parse(replay.end) : undefined
   const [effectiveTime, setEffectiveTime] = useState(replayStart)
 
   useEffect(() => {
-    if (!ongoing && replayStart === undefined) {
+    if ((!ongoing || trackingEnded) && replayStart === undefined) {
       return
     }
     const startedAt = performance.now()
@@ -82,16 +99,26 @@ export function DynamicHikeMap({
           const result = await response.json()
           if (!controller.signal.aborted) {
             setProgress(result.progress)
+            setReplayStays(result.overnight_stays)
             setEffectiveTime(clock)
             replayFinished = clock === replayEnd
           }
           return
         }
         const params = { hike_id: hikeId }
-        const result = await client['/api/hikes/{hike_id}/tracking-progress'].get({
-          params,
-          signal: controller.signal,
-        })
+        const options = { params, signal: controller.signal }
+        const staysRequest = getOvernights(hikeId, controller.signal).catch(() => undefined)
+        const result = await client['/api/hikes/{hike_id}/tracking-progress'].get(options)
+        const stays = await staysRequest
+        controller.signal.throwIfAborted()
+        if (stays) {
+          setLiveStays(stays)
+        }
+        if (result.status === 404) {
+          setTrackingEnded(true)
+          setProgress(undefined)
+          return
+        }
         if (!result.ok) {
           throw new Error('Tracking request failed')
         }
@@ -105,14 +132,12 @@ export function DynamicHikeMap({
             throw new Error('Tracking request failed')
           }
           const replacement = await response.json()
-          if (!controller.signal.aborted) {
-            setRoute(replacement)
-          }
+          controller.signal.throwIfAborted()
+          setRoute(replacement)
         }
-        if (!controller.signal.aborted) {
-          setProgress(update)
-          setEffectiveTime(Date.now())
-        }
+        controller.signal.throwIfAborted()
+        setProgress(update)
+        setEffectiveTime(Date.now())
       } catch {
         // Preserve the last position and retry at the normal refresh interval.
       } finally {
@@ -129,9 +154,9 @@ export function DynamicHikeMap({
       controller.abort()
       globalThis.clearTimeout(timer)
     }
-  }, [hikeId, ongoing, replayStart, replayEnd, route.revision])
+  }, [hikeId, ongoing, replayStart, replayEnd, route.revision, trackingEnded])
 
-  const shown = progress?.revision === route.revision ? progress : undefined
+  const shown = (ongoing || replay) && progress?.revision === route.revision ? progress : undefined
   const lastFix = shown?.latest_recorded_at
   const lastFixTime = lastFix ? Date.parse(lastFix) : undefined
   useEffect(() => {
@@ -176,7 +201,7 @@ export function DynamicHikeMap({
   const sending = isSendingLive(shown, effectiveTime)
   const publishActivity = usePublishHikeActivity()
   const replaying = replay !== undefined
-  const showActivity = Boolean(ongoing) || replaying
+  const showActivity = (Boolean(ongoing) && !trackingEnded) || replaying
 
   useEffect(() => {
     if (showActivity && hikeSlug) {
@@ -248,6 +273,21 @@ export function DynamicHikeMap({
         <RouteMap
           route={route}
           progress={shown}
+          replayControl={
+            availableReplay && {
+              active: replayEnabled,
+              onToggle: () => {
+                setReplayEnabled(!replayEnabled)
+                setProgress(replayEnabled ? undefined : availableReplay.progress)
+                setReplayStays(availableReplay.overnight_stays)
+                setEffectiveTime(replayEnabled ? undefined : Date.parse(availableReplay.start))
+              },
+            }
+          }
+          overnightStays={replay ? replayStays : liveStays}
+          timeZone={timeZone}
+          startsAt={startsAt ?? replay?.start}
+          effectiveTime={effectiveTime}
           stalePosition={!sending}
           completed={hikeCompleted && !replay}
           aborted={aborted}
@@ -256,8 +296,8 @@ export function DynamicHikeMap({
           hasMapShareCard={hasMapShareCard}
           overlayExpanded={statsOpen}
           overlay={
-            (ongoing || replay) && (
-              <div className="flex items-start rounded-sm bg-paper/95 text-sm text-ink shadow-sm">
+            showActivity && (
+              <div className={`flex items-start ${styles.infoPanel}`}>
                 <button
                   type="button"
                   aria-label={t('trackingStats')}

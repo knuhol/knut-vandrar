@@ -20,6 +20,7 @@ from knut_vandrar_backend.api.discovery import router as discovery_router
 from knut_vandrar_backend.api.health import router as health_router
 from knut_vandrar_backend.api.hikes import router as hikes_router
 from knut_vandrar_backend.api.locations import router as locations_router
+from knut_vandrar_backend.api.overnights import router as overnight_router
 from knut_vandrar_backend.api.pages import admin_router as page_admin_router
 from knut_vandrar_backend.api.pages import router as pages_router
 from knut_vandrar_backend.api.photos import router as photos_router
@@ -28,32 +29,38 @@ from knut_vandrar_backend.api.tracking import settings_router as tracking_settin
 from knut_vandrar_backend.api.tracks import router as tracks_router
 from knut_vandrar_backend.api.translations import router as translations_router
 from knut_vandrar_backend.database.session import engine
+from knut_vandrar_backend.overnights.osm import enrich_next
+from knut_vandrar_backend.overnights.worker import advance
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.worker import poll
 
 
-async def poll_garmin(stop: asyncio.Event) -> None:
+async def run_periodically(stop: asyncio.Event, job: Callable[[], None], interval: int) -> None:
     while not stop.is_set():
         with suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=15)
+            await asyncio.wait_for(stop.wait(), timeout=interval)
         if stop.is_set():
             break
         try:
-            await asyncio.to_thread(poll)
+            await asyncio.to_thread(job)
         except Exception:
-            logging.getLogger(__name__).error("Garmin synchronization failed")
+            logging.getLogger(__name__).error("Background job %s failed", job.__name__)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Release SQLAlchemy pooled connections when the application stops."""
     stop = asyncio.Event()
-    worker = asyncio.create_task(poll_garmin(stop))
+    workers = [
+        asyncio.create_task(run_periodically(stop, poll, interval=15)),
+        asyncio.create_task(run_periodically(stop, advance, interval=30)),
+        asyncio.create_task(run_periodically(stop, enrich_next, interval=60)),
+    ]
     try:
         yield
     finally:
         stop.set()
-        await worker
+        await asyncio.gather(*workers)
         engine.dispose()
 
 
@@ -106,6 +113,7 @@ async def indexing_headers(
 app.include_router(photos_router)
 app.include_router(discovery_router)
 app.include_router(tracking_router)
+app.include_router(overnight_router)
 app.include_router(tracking_settings_router)
 app.include_router(hikes_router)
 app.include_router(tracks_router)

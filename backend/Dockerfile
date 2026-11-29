@@ -20,6 +20,14 @@ CMD ["sh", "-c", "alembic -c alembic.ini upgrade head && uvicorn knut_vandrar_ba
 FROM base AS production
 ARG API_PORT
 ARG API_HOST
-COPY backend/ .
+# Apply available base-package patches and keep build tools out of the runtime.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall --yes pip \
+    && /usr/local/bin/python -m pip uninstall --yes pip \
+    && rm -rf "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')/ensurepip"
+COPY backend/alembic.ini ./
+COPY backend/alembic/ ./alembic/
+COPY backend/scripts/ ./scripts/
+COPY backend/src/ ./src/
 EXPOSE ${API_PORT}
 CMD ["sh", "-c", "alembic -c alembic.ini upgrade head && uvicorn knut_vandrar_backend.main:app --host ${API_HOST} --port ${API_PORT} --proxy-headers --forwarded-allow-ips=*"]

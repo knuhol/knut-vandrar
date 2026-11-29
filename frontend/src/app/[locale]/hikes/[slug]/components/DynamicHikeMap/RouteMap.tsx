@@ -15,9 +15,11 @@ import { MapFrame } from './MapFrame'
 import { MapUnavailable } from './MapUnavailable'
 import { positionMotion, type RouteLocation } from './positionMotion'
 import { positionOffset } from './positionOffset'
+import { addPositionLayer, setPositionStaleness } from './positionSprite'
+import { useOvernightLayer } from './useOvernightLayer'
 import { MediaModal } from '@/components/MediaModal/MediaModal'
 import { MediaControl } from '@/components/MediaModal/MediaControl'
-import type { PlannedMap, TrackingProgress } from '@/api/tracking'
+import type { OvernightStay, PlannedMap, TrackingProgress } from '@/api/tracking'
 import { motionDuration } from '@/navigation/motion'
 import { useCharacterShortcutsEnabled } from '@/navigation/shortcutPreferences'
 import { usePageShortcut } from '@/navigation/usePageShortcut'
@@ -77,21 +79,22 @@ function features(
   route: PlannedMap,
   routeLines: Lines,
   completed: boolean,
-  position: RouteLocation | undefined = route.stop ?? undefined,
+  position?: RouteLocation,
 ) {
+  const trailPosition = position ?? route.stop
   const walked: Lines = []
   const remaining: Lines = []
   for (const [index, line] of routeLines.entries()) {
     if (completed) {
       walked.push(line)
-    } else if (!position || index > position.line) {
+    } else if (!trailPosition || index > trailPosition.line) {
       remaining.push(line)
-    } else if (index < position.line) {
+    } else if (index < trailPosition.line) {
       walked.push(line)
     } else {
-      const point = displayPoint(position.coordinates, route)
-      walked.push([...line.slice(0, position.edge + 1), point])
-      remaining.push([point, ...line.slice(position.edge + 1)])
+      const point = displayPoint(trailPosition.coordinates, route)
+      walked.push([...line.slice(0, trailPosition.edge + 1), point])
+      remaining.push([point, ...line.slice(trailPosition.edge + 1)])
     }
   }
 
@@ -116,6 +119,7 @@ function features(
       lines('walked', walked),
       point(route.circular ? 'loop' : 'start', route.start),
       ...(route.circular ? [] : [point('finish', route.finish)]),
+      ...(position ? [point('position', position.coordinates)] : []),
     ],
   }
   return data
@@ -274,6 +278,11 @@ function addEndpointLabels(
 export function RouteMap({
   route,
   progress,
+  replayControl,
+  overnightStays,
+  timeZone,
+  startsAt,
+  effectiveTime,
   stalePosition = false,
   completed = false,
   aborted = false,
@@ -285,6 +294,11 @@ export function RouteMap({
 }: {
   route: PlannedMap
   progress?: TrackingProgress
+  replayControl?: { active: boolean; onToggle: () => void }
+  overnightStays: OvernightStay[]
+  timeZone: string
+  startsAt?: string
+  effectiveTime?: number
   stalePosition?: boolean
   completed?: boolean
   aborted?: boolean
@@ -305,6 +319,21 @@ export function RouteMap({
   const [fullscreen, setFullscreen] = useState(false)
   const [following, setFollowing] = useState(false)
   const [readyMap, setReadyMap] = useState<MapInstance>()
+  const [overnightsEnabled, setOvernightsEnabled] = useState(true)
+  const visibleStays = useMemo(
+    () => overnightStays.filter((stay) => stay.location_status === 'land'),
+    [overnightStays],
+  )
+  useOvernightLayer({
+    map: readyMap,
+    stays: visibleStays,
+    tokens: route.tokens,
+    trailColor: route.tokens[route.overlay.routeColorToken],
+    enabled: overnightsEnabled,
+    timeZone,
+    startsAt,
+    effectiveTime,
+  })
   const mapRef = useRef<MapInstance | null>(null)
   const routeLines = useMemo(
     () => route.lines.map((line) => line.map((point) => displayPoint(point, route))),
@@ -312,7 +341,6 @@ export function RouteMap({
   )
   const latest = useRef<ReturnType<typeof features> | undefined>(undefined)
   const latestStaleness = useRef(stalePosition)
-  const markerRef = useRef<PositionMarker | null>(null)
   const markerLocation = useRef<RouteLocation | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const longitude = progress?.position?.coordinates[0]
@@ -339,8 +367,7 @@ export function RouteMap({
   )
 
   useEffect(() => {
-    const marker = markerRef.current
-    if (!readyMap || readyMap !== mapRef.current || !marker) {
+    if (!readyMap || readyMap !== mapRef.current) {
       return
     }
     const updateTrail = (location: RouteLocation | undefined, finished: boolean) => {
@@ -355,28 +382,18 @@ export function RouteMap({
       positionEdge === undefined
     ) {
       markerLocation.current = undefined
-      marker.remove()
       void updateTrail(undefined, progressFinished)
       return
     }
 
     const target = { line: positionLine, edge: positionEdge, coordinates: [longitude, latitude] }
-    const element = marker.getElement()
     const previous = markerLocation.current
-    const duration = motionDuration(element, '--duration-map-position')
+    const duration = motionDuration(readyMap.getContainer(), '--duration-map-position')
     const sample = previous && duration ? positionMotion(route.lines, previous, target) : undefined
 
-    const place = (location: RouteLocation) => {
-      markerLocation.current = location
-      marker.setLngLat(displayPoint(location.coordinates, route))
-    }
-
     if (!sample) {
-      place(target)
+      markerLocation.current = target
       void updateTrail(target, progressFinished)
-      if (!element.parentElement) {
-        marker.addTo(readyMap)
-      }
       return
     }
 
@@ -384,13 +401,13 @@ export function RouteMap({
     let frame: number
     let cancelled = false
     const move = (now: number) => {
-      if (mapRef.current !== readyMap || markerRef.current !== marker) {
+      if (mapRef.current !== readyMap) {
         return
       }
       const progress = Math.min((now - startedAt) / duration, 1)
       const eased = 1 - (1 - progress) ** 3
       const location = sample(eased)
-      place(location)
+      markerLocation.current = location
       const rendered = updateTrail(location, progress === 1 && progressFinished)
       if (progress < 1) {
         const schedule = () => {
@@ -425,10 +442,10 @@ export function RouteMap({
 
   useEffect(() => {
     latestStaleness.current = stalePosition
-    const marker = markerRef.current?.getElement()
-    marker?.classList.toggle(styles.stalePosition, stalePosition)
-    marker?.classList.toggle('live-position-pulse', !stalePosition)
-  }, [stalePosition])
+    if (readyMap && readyMap === mapRef.current) {
+      setPositionStaleness(readyMap, stalePosition)
+    }
+  }, [readyMap, stalePosition])
 
   useLayoutEffect(() => {
     const map = mapRef.current
@@ -568,13 +585,6 @@ export function RouteMap({
         })
         mapRef.current = map
         map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
-        const element = document.createElement('div')
-        element.className = styles.position
-        element.classList.toggle(styles.stalePosition, latestStaleness.current)
-        element.classList.toggle('live-position-pulse', !latestStaleness.current)
-        element.setAttribute('aria-hidden', 'true')
-        markerRef.current = new Marker({ element, subpixelPositioning: true })
-        setReadyMap(map)
         if (route.stop) {
           const stopElement = document.createElement('div')
           stopElement.className = styles.stop
@@ -620,10 +630,12 @@ export function RouteMap({
             latest.current ?? features(route, routeLines, completed),
             aborted,
           )
+          addPositionLayer(initializedMap, source, route.tokens, latestStaleness.current)
           removeOutdoorFacilities = addOutdoorFacilities(initializedMap, route)
           addDetailLabelLayer(initializedMap, route, labelRequests.signal, areaName)
           removeEndpointLabels = addEndpointLabels(initializedMap, Marker, route, aborted)
           reserveCreditsSpace()
+          setReadyMap(initializedMap)
         })
       } catch {
         if (!disposed) {
@@ -647,8 +659,6 @@ export function RouteMap({
       removeOutdoorFacilities?.()
       removeEndpointLabels?.()
       stopMarker?.remove()
-      markerRef.current?.remove()
-      markerRef.current = null
       markerLocation.current = undefined
       latest.current = undefined
       map?.remove()
@@ -692,22 +702,59 @@ export function RouteMap({
     }
   }
 
-  const trailControls = (
-    <>
-      <MediaControl action="overview" label={t('showWholeTrail')} onClick={showWholeTrail} />
-      {centerControl}
-    </>
-  )
-  const controlClass = `${styles.bottomControls} absolute right-2 z-10 flex gap-2`
+  const controlPosition = `${styles.bottomControls} absolute z-10`
+  function mapControls(expanded: boolean) {
+    const active = fullscreen === expanded
+
+    return (
+      <div
+        ref={active ? controlsRef : undefined}
+        className={`${controlPosition} pointer-events-none right-2 flex flex-col items-end gap-2`}
+      >
+        {active && replayControl && (
+          <div className="pointer-events-auto flex gap-2">
+            <MediaControl
+              action={replayControl.active ? 'stop' : 'play'}
+              label={t(replayControl.active ? 'stopReplay' : 'startReplay')}
+              tone="alert"
+              pressed={replayControl.active}
+              onClick={replayControl.onToggle}
+            />
+          </div>
+        )}
+        <div className="pointer-events-auto flex gap-2">
+          {active && (
+            <>
+              {visibleStays.length > 0 && (
+                <MediaControl
+                  action="overnights"
+                  label={t('overnights')}
+                  pressed={overnightsEnabled}
+                  disabled={!readyMap}
+                  onClick={() => {
+                    setOvernightsEnabled(!overnightsEnabled)
+                  }}
+                />
+              )}
+              <MediaControl
+                action="overview"
+                label={t('showWholeTrail')}
+                onClick={showWholeTrail}
+              />
+              {centerControl}
+            </>
+          )}
+          {!expanded && <MediaControl action="expand" label={t('open')} onClick={openFullscreen} />}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <MapFrame ref={mapFrame}>
       <div ref={host} className="absolute inset-0 overflow-hidden bg-cream" />
       {!fullscreen && summary}
-      <div ref={fullscreen ? undefined : controlsRef} className={controlClass}>
-        {!fullscreen && trailControls}
-        <MediaControl action="expand" label={t('open')} onClick={openFullscreen} />
-      </div>
+      {mapControls(false)}
       {fullscreen && (
         <MediaModal
           title={t('title')}
@@ -731,9 +778,7 @@ export function RouteMap({
         >
           <div ref={fullscreenHost} className={`${styles.fullscreenHost} h-full w-full`} />
           {summary}
-          <div ref={controlsRef} className={controlClass}>
-            {trailControls}
-          </div>
+          {mapControls(true)}
         </MediaModal>
       )}
     </MapFrame>

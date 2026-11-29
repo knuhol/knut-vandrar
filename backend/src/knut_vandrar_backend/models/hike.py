@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     func,
 )
 from sqlalchemy import (
@@ -34,6 +35,7 @@ from knut_vandrar_backend.models.enums import (
     TranslationReviewStatus,
 )
 from knut_vandrar_backend.models.photo import Photo
+from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
 
 if TYPE_CHECKING:
     from knut_vandrar_backend.models.location import HikingLocation
@@ -110,6 +112,8 @@ class Hike(Base):
     planned_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     actual_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     actual_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    time_zone: Mapped[str] = mapped_column(String(64), server_default=DEFAULT_HIKE_TIME_ZONE)
+    overnight_stays_recorded: Mapped[bool] = mapped_column(server_default=false(), default=False)
     distance_km: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     ascent_m: Mapped[int | None] = mapped_column(Integer)
     start_point: Mapped[str | None] = mapped_column(String(300))

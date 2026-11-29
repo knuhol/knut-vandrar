@@ -69,12 +69,14 @@ class Route:
         )
         return x, y
 
-    def candidates(self, fix: Fix, coordinates: list[float]) -> list[Projection]:
+    def candidates(
+        self, fix: Fix, coordinates: list[float], *, max_offset: float = MAX_OFFSET
+    ) -> list[Projection]:
         lon, lat = self.unwrap(coordinates)
         scale = cos(radians(lat))
         if abs(lat) > 85.05112878:
             return []
-        radius = MAX_OFFSET / 110_000
+        radius = max_offset / 110_000
         x, y = self._cells(
             [lon - radius / scale, lat - radius], [lon + radius / scale, lat + radius]
         )
@@ -93,7 +95,7 @@ class Route:
                 edge.a[1] + fraction * dy,
             ]
             offset = distance(point, coordinates)
-            if offset <= MAX_OFFSET:
+            if offset <= max_offset:
                 candidates.append(
                     Projection(
                         edge, fraction, point, offset, edge.start + fraction * edge.length, fix

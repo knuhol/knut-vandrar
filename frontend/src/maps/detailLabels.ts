@@ -549,6 +549,8 @@ export function addDetailLabelLayer(
   )
 }
 
+export const outdoorPoiLabelSize = 14
+
 export function prepareOutdoorFacilities(style: StyleSpecification) {
   // The separate facility layer replaces these categories, with a distance filter.
   const facilityFilter: FilterSpecification = [
@@ -670,7 +672,7 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     'text-optional': true,
     'text-field': ['coalesce', ['get', 'name'], ['get', 'name:latin'], ''],
     'text-font': ['Noto Sans Bold'],
-    'text-size': 14,
+    'text-size': outdoorPoiLabelSize,
     'text-padding': 5,
     'text-max-width': 12,
     'text-anchor': 'top',

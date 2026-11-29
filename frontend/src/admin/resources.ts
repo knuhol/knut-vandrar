@@ -5,6 +5,7 @@ import { openapi } from '@/generated/openapi'
 
 export const fieldLabels: Partial<Record<string, string>> = {
   geographic_label: messages.geographicLabel,
+  time_zone: messages.overnightTimeZone,
 }
 
 export const resources = [
@@ -20,6 +21,7 @@ export const resources = [
     imageLimitMessage: 'photoFileTooLarge' as const,
     gallery: true,
     achievements: true,
+    overnightStays: true,
   },
   {
     name: 'locations',
@@ -106,6 +108,7 @@ export interface Schema {
   oneOf?: Schema[]
   minLength?: number
   maxLength?: number
+  maxItems?: number
   minimum?: number
   maximum?: number
 }
@@ -291,6 +294,7 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
       title: 'journey',
       fields: [
         'status',
+        'time_zone',
         'location_id',
         'planned_start_at',
         'planned_end_at',
@@ -407,3 +411,31 @@ export const achievementTextFields = {
     maxLength: nonNull(schemaFor('AchievementEnglish').properties?.description || {}).maxLength,
   },
 } as const
+
+const overnightProperties = schemaFor('OvernightStayWrite').properties ?? {}
+const coordinateBounds = (key: string) => ({
+  min: nonNull(overnightProperties[key]).minimum,
+  max: nonNull(overnightProperties[key]).maximum,
+})
+
+export const overnightEditor = {
+  path: (hikeId: string) => `hikes/${hikeId}/overnight-stays`,
+  types: Object.keys(messages.overnightTypes) as (keyof typeof messages.overnightTypes)[],
+  nameLength: nonNull(overnightProperties.name).maxLength,
+  maxDates: nonNull(overnightProperties.overnight_dates).maxItems,
+  bounds: {
+    latitude: coordinateBounds('latitude'),
+    longitude: coordinateBounds('longitude'),
+  },
+}
+
+export function editorSchema(resource: Resource, hasManagedOvernights: boolean): Schema {
+  const schema = schemaFor(resource.write)
+  if (!resource.overnightStays || !hasManagedOvernights) {
+    return schema
+  }
+  const properties = { ...schema.properties }
+  delete properties.overnights
+  delete properties.overnights_recorded_at
+  return { ...schema, properties }
+}

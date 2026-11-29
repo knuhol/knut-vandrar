@@ -10,6 +10,7 @@ const mockReadProgress = jest.fn<
   unknown[]
 >()
 jest.mock('@/api/tracking', () => ({
+  overnightsClient: () => () => Promise.resolve([]),
   trackingClient: () => ({
     '/api/hikes/{hike_id}/tracking-progress': {
       get: (...args: unknown[]) => mockReadProgress(...args),
@@ -86,7 +87,13 @@ function progress(value: number, lon: number): TrackingProgress {
 function renderLive() {
   render(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
-      <DynamicHikeMap hikeId="example-hike" route={route} ongoing />
+      <DynamicHikeMap
+        hikeId="example-hike"
+        route={route}
+        overnightStays={[]}
+        timeZone="UTC"
+        ongoing
+      />
     </NextIntlClientProvider>,
   )
 }

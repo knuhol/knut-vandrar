@@ -65,6 +65,7 @@ from knut_vandrar_backend.models.location import (
 from knut_vandrar_backend.models.reference import InfoCardType
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.models.translation import TranslationJob
+from knut_vandrar_backend.overnights.service import clear_provisional, read_stays
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.tracks.selection import validate_selection
@@ -173,6 +174,7 @@ def create_hike(payload: HikeWrite, request: Request, db: DatabaseSession) -> Hi
     hike = Hike(
         location_id=payload.location_id,
         status=payload.status,
+        time_zone=payload.time_zone,
         planned_start_at=payload.planned_start_at,
         planned_end_at=payload.planned_end_at,
         actual_start_at=payload.actual_start_at,
@@ -315,7 +317,11 @@ def replace_hike(
         or english.description_markdown != payload.english.description_markdown
     )
     hike.location_id = payload.location_id
+    if hike.status == HikeStatus.ONGOING and payload.status != HikeStatus.ONGOING:
+        clear_provisional(db, hike)
     hike.status = payload.status
+    if "time_zone" in payload.model_fields_set:
+        hike.time_zone = payload.time_zone
     hike.planned_start_at = payload.planned_start_at
     hike.planned_end_at = payload.planned_end_at
     hike.actual_start_at = payload.actual_start_at
@@ -496,6 +502,8 @@ def _detail(db: Session, hike: Hike, translation: HikeTranslation, request: Requ
         if hike.location
         else None,
         status=hike.status,
+        time_zone=hike.time_zone,
+        overnight_stays_recorded=hike.overnight_stays_recorded,
         planned_start_at=hike.planned_start_at,
         planned_end_at=hike.planned_end_at,
         actual_start_at=hike.actual_start_at,
@@ -721,8 +729,12 @@ def _replace_extra(db: Session, hike: Hike, payload: HikeWrite) -> None:
     from sqlalchemy import delete
 
     for key in EXTRA_FIELDS:
+        if key == "overnights_recorded_at" and hike.overnight_stays_recorded:
+            continue
         value = getattr(payload, key)
         setattr(hike, key, str(value) if key == "named_route_url" and value else value)
+    if hike.overnight_stays_recorded:
+        return
     db.execute(delete(HikeOvernight).where(HikeOvernight.hike_id == hike.id))
     for overnight in payload.overnights:
         db.add(HikeOvernight(hike_id=hike.id, **overnight.model_dump()))
@@ -733,6 +745,17 @@ def _extra_read(db: Session, hike: Hike) -> dict[str, Any]:
     recorded = hike.overnights_recorded_at
     if recorded is not None and recorded.tzinfo is None:
         values["overnights_recorded_at"] = recorded.replace(tzinfo=UTC)
+    if hike.overnight_stays_recorded:
+        counts: dict[str, int] = {}
+        for stay in read_stays(db, hike.id):
+            if stay.night_count:
+                counts[stay.accommodation_type] = (
+                    counts.get(stay.accommodation_type, 0) + stay.night_count
+                )
+        values["overnights"] = [
+            {"accommodation_type": kind, "night_count": count} for kind, count in counts.items()
+        ]
+        return values
     values["overnights"] = [
         {"accommodation_type": row.accommodation_type, "night_count": row.night_count}
         for row in db.scalars(select(HikeOvernight).where(HikeOvernight.hike_id == hike.id))
