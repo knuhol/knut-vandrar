@@ -2,6 +2,7 @@
   /* Primary palette from the style guide; paper is the only additional tint. */
   --color-*: initial;
   --color-orange: #f39200;
+  --color-white: #ffffff;
   --color-error: #c94f3d;
   --color-error-ink: color-mix(in srgb, var(--color-error) 80%, var(--color-ink));
   --color-live-position: var(--color-error);

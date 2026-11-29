@@ -14,8 +14,27 @@ type Schemas = MapApi['components']['schemas']
 export type OngoingHike = FromSchema<Schemas['OngoingHikeRead']>
 export type PlannedMap = FromSchema<Schemas['PlannedMap']>
 export type TrackingProgress = FromSchema<Schemas['Progress']>
+export type OvernightStay = FromSchema<Schemas['OvernightStayRead']>
+export type OvernightPoi = FromSchema<Schemas['OvernightPoiRead']>
+export type OvernightStayWrite = FromSchema<Schemas['OvernightStayWrite']>
 export type TrackingReplay = FromSchema<Schemas['Replay']>
 
 export function trackingClient(endpoint: string) {
   return createClient<MapApi>({ endpoint, globalParams: { cache: 'no-store' } })
+}
+
+const overnightPath = '/api/hikes/{hike_id}/overnight-stays'
+type OvernightApi = NormalizeOAS<
+  Omit<Api, 'paths'> & { paths: Pick<Api['paths'], typeof overnightPath> }
+>
+
+export function overnightsClient(endpoint: string) {
+  const client = createClient<OvernightApi>({ endpoint, globalParams: { cache: 'no-store' } })
+  return async (hikeId: string, signal?: AbortSignal): Promise<OvernightStay[]> => {
+    const response = await client[overnightPath].get({ params: { hike_id: hikeId }, signal })
+    if (!response.ok) {
+      throw new Error('Overnight request failed')
+    }
+    return response.json()
+  }
 }

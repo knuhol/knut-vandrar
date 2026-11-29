@@ -8,6 +8,11 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[4]
 
+# OpenFreeMap POI IDs with independently verified overnight restrictions.
+OVERNIGHT_POI_EXCLUSIONS = {
+    13535072951: "Gåsån, OSM node 1353507295 (sleeping=emergency)",
+}
+
 
 def load_config(root: Path = ROOT) -> tuple[dict[str, Any], dict[str, Any], dict[str, str]]:
     config = json.loads((root / "maps/config.json").read_text())

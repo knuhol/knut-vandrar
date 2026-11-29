@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { hasLocale } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
+import { headers } from 'next/headers'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { IconArrowDown } from '@tabler/icons-react'
 
@@ -22,6 +23,7 @@ import { FootstepTrail } from './components/FootstepTrail'
 import { TranslationNotice } from './components/TranslationNotice/TranslationNotice'
 
 import { HikeFacts } from './components/HikeFacts'
+import { overnightsClient } from '@/api/tracking'
 import { serverConfig } from '@/config/server'
 import { ButtonLink } from '@/components/Button'
 import { Container } from '@/components/Container'
@@ -38,7 +40,7 @@ import { hikePresentation, locationPresentation, visibleHikeCards } from '@/hiki
 import { pageMetadata } from '@/seo/metadata'
 import { metadataDescription } from '@/seo/text'
 import { hikeLanguages, hikePath, hikeSharingImage } from '@/seo/urls'
-import { siteIdentity } from '@/config/site'
+import { isLoopbackHostname, siteIdentity } from '@/config/site'
 import { hikeData } from '@/seo/structuredData'
 import { StructuredData } from '@/components/StructuredData'
 
@@ -111,7 +113,8 @@ export default async function HikePage({ params }: Props) {
 
 async function getTrackingMap(hike: Hike) {
   const params = { hike_id: hike.id }
-  if (serverConfig.deploymentEnvironment === 'local') {
+  const host = serverConfig.deploymentEnvironment === 'local' ? (await headers()).get('host') : null
+  if (host && isLoopbackHostname(new URL(`http://${host}`).hostname)) {
     const response = await client['/api/hikes/{hike_id}/tracking-replay'].get({ params })
     if (response.ok) {
       const replay = await response.json()
@@ -125,11 +128,12 @@ async function getTrackingMap(hike: Hike) {
 }
 
 async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale }) {
-  const [t, galleryPage, neighbors, trackingMap] = await Promise.all([
+  const [t, galleryPage, neighbors, trackingMap, overnightStays] = await Promise.all([
     getTranslations('Site'),
     getPhotos(hike.id, locale),
     getHikeNeighbors(hike.id, locale),
     getTrackingMap(hike).catch(() => undefined),
+    overnightsClient(serverConfig.apiBaseUrl)(hike.id).catch(() => []),
   ])
   const plannedMap = trackingMap?.route
   const presentation = hikePresentation(hike)
@@ -181,6 +185,9 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
                 hikeId={hike.id}
                 hikeSlug={hike.translation.slug}
                 route={plannedMap}
+                overnightStays={overnightStays}
+                timeZone={hike.time_zone}
+                startsAt={hike.actual_start_at ?? undefined}
                 ongoing={hike.status === 'ongoing'}
                 replay={trackingMap.replay}
                 completed={hike.status === 'completed'}

@@ -11,13 +11,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.maps.config import load_config
-from knut_vandrar_backend.maps.geometry import route_data
+from knut_vandrar_backend.maps.geometry import distance, route_data
 from knut_vandrar_backend.maps.progress import orient_features, project_stop
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tracking.match import Route
+from knut_vandrar_backend.tracking.match import Projection, Route
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,17 @@ class CompiledRoute:
     circular: bool
     index: Route
     stop: dict[str, Any] | None = None
+
+
+FINISH_TOLERANCE_METRES = 50
+
+
+def finish_offset(route: CompiledRoute, projection: Projection) -> float | None:
+    raw = projection.fix.data["coordinates"]
+    if raw is None or route.index.total - projection.distance > FINISH_TOLERANCE_METRES:
+        return None
+    offset = distance(route.lines[-1][-1][:2], raw)
+    return offset if offset <= FINISH_TOLERANCE_METRES else None
 
 
 @lru_cache(maxsize=1)

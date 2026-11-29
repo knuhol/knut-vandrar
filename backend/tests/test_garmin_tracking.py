@@ -431,3 +431,47 @@ def test_walking_pace_uses_forward_movement_between_overnight_stops() -> None:
     match(route, fixes, backtracking=False, accepted=accepted)
     assert tracking._walking_metres_per_hour(accepted[:3]) is None
     assert tracking._walking_metres_per_hour(accepted) == pytest.approx(5150, abs=50)
+
+
+def test_overnight_worker_completes_projected_hike_and_keeps_confirmed_nights(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from knut_vandrar_backend.overnights.service import read_stays
+    from knut_vandrar_backend.overnights.worker import advance_hike
+    from knut_vandrar_backend.tracking import routes
+    from tests.helpers import _db_session
+
+    hike_id = _seed(tmp_path)
+    monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
+    camp = _fix(300, 15.03)
+    finish = _fix(1440, 15.0598)
+
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike
+        hike.status = HikeStatus.ONGOING
+        hike.actual_start_at = START
+
+        def add(point: Fix) -> None:
+            db.add(
+                GarminPoint(
+                    hike_id=hike_id,
+                    source_id=point.source_id,
+                    recorded_at=point.recorded_at,
+                    retrieved_at=point.recorded_at,
+                    data=point.data,
+                )
+            )
+            db.flush()
+
+        add(_fix(0, 15))
+        add(camp)
+        advance_hike(db, hike, camp.recorded_at + timedelta(hours=3))
+        assert read_stays(db, hike_id)[0].provisional_date == "2026-09-17"
+        add(finish)
+        advance_hike(db, hike, finish.recorded_at + timedelta(minutes=10))
+        assert hike.status == HikeStatus.COMPLETED
+        assert hike.actual_end_at == finish.recorded_at
+        (stay,) = read_stays(db, hike_id)
+        assert stay.overnight_dates == ["2026-09-17"]
+        assert stay.provisional_date is None
