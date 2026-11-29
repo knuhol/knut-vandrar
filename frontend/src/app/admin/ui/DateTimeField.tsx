@@ -14,12 +14,14 @@ function LocalInput({
   value,
   label,
   required,
+  disabled,
   onChange,
   timezone,
 }: {
   value: string | null
   label: string
   required: boolean
+  disabled: boolean
   onChange: (value: string | null) => void
   timezone: string
 }) {
@@ -32,6 +34,7 @@ function LocalInput({
       type="datetime-local"
       value={draft}
       required={required}
+      disabled={disabled}
       error={invalid}
       helperText={
         invalid
@@ -59,11 +62,13 @@ export function DateTimeField({
   value,
   label,
   required,
+  disabled = false,
   onChange,
 }: {
   value: string | null
   label: string
   required: boolean
+  disabled?: boolean
   onChange: (value: string | null) => void
 }) {
   const timezone = useSyncExternalStore(subscribe, browserTimezone, serverTimezone)
@@ -73,6 +78,7 @@ export function DateTimeField({
       value={value}
       label={label}
       required={required}
+      disabled={disabled}
       onChange={onChange}
     />
   ) : (

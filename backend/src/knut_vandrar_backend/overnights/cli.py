@@ -10,7 +10,7 @@ from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.overnights.service import reconcile
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tracking.garmin import MAX_KML_BYTES, parse_kml
+from knut_vandrar_backend.tracking.garmin import read_kml
 
 
 def main() -> None:
@@ -21,8 +21,7 @@ def main() -> None:
     if settings.deployment_environment not in {"local", "dev"}:
         parser.error("Historical reconstruction requires a development environment")
     try:
-        with args.export.open("rb") as file:
-            fixes = parse_kml(file.read(MAX_KML_BYTES + 1))
+        fixes = read_kml(args.export)
     except (OSError, ValueError, ParseError) as exc:
         parser.error(f"Could not read the Garmin export ({type(exc).__name__})")
     final_point = next((fix for fix in reversed(fixes) if fix.data["valid"]), None)

@@ -26,7 +26,7 @@ def endpoints(value: str) -> tuple[str | None, str | None]:
     return None, None
 
 
-def normalize(data: bytes, name: str) -> tuple[bytes, dict[str, Any]]:
+def parse_gpx(data: bytes) -> tuple[ET.Element, list[ET.Element]]:
     if len(data) > MAX_GPX_BYTES or b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
         raise ValueError("Unsafe or oversized GPX")
     try:
@@ -51,11 +51,19 @@ def normalize(data: bytes, name: str) -> tuple[bytes, dict[str, Any]]:
     if len(points) < 2:
         raise ValueError("GPX must contain a track with at least two points")
     for point in points + root.findall(NS + "wpt"):
-        lat, lon = float(point.attrib["lat"]), float(point.attrib["lon"])
+        try:
+            lat, lon = float(point.attrib["lat"]), float(point.attrib["lon"])
+        except (KeyError, ValueError) as error:
+            raise ValueError("Invalid GPX coordinates") from error
         if not (
             math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180
         ):
             raise ValueError("Invalid GPX coordinates")
+    return root, points
+
+
+def normalize(data: bytes, name: str) -> tuple[bytes, dict[str, Any]]:
+    root, points = parse_gpx(data)
     for parent in root.iter():
         for child in list(parent):
             if child.tag == NS + "time":

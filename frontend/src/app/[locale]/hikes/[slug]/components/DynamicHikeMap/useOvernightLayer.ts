@@ -5,6 +5,8 @@ import { useLocale, useTranslations } from 'next-intl'
 import type { FeatureCollection, Point } from 'geojson'
 import type { GeoJSONSource, Map, MapLayerMouseEvent, Popup } from 'maplibre-gl'
 
+import { detailGroup, detailOutlineIcon, detailRow, detailText } from './mapDetailContent'
+import { openMapDetails } from './mapDetailsPopup'
 import { overnightLabels, overnightNightRanges } from './overnightLabels'
 import styles from './RouteMap.module.css'
 import type { OvernightStay } from '@/api/tracking'
@@ -18,6 +20,7 @@ const cluster = 'overnight-clusters'
 const clusterCount = 'overnight-cluster-count'
 const markers = 'overnight-markers'
 const labels = 'overnight-labels'
+export const overnightInteractiveLayers = [markers, labels, cluster]
 const closeZoomStart = 15.5
 const closeZoomEnd = 19
 const labelOffsetPixels = 16
@@ -117,17 +120,11 @@ export function useOvernightLayer({
       return false
     }
     const stay = stays[index]
-    const kind = kindLabel(accommodationType(stay.accommodation_type))
+    const type = accommodationType(stay.accommodation_type)
+    const kind = kindLabel(type)
     const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
-    const timestamp = new Intl.DateTimeFormat(locale, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone,
-    })
-    const heading = document.createElement('strong')
-    heading.className = styles.overnightPopupHeading
-    const summary = document.createElement('p')
-    summary.className = styles.overnightPopupSummary
+    const localDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone })
+    const localTime = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone })
     const [first, last] = nightRanges[index] ?? []
     const night =
       first === undefined || last === undefined
@@ -135,57 +132,82 @@ export function useOvernightLayer({
         : first === last
           ? t('overnightNight', { number: first })
           : t('overnightNightRange', { first, last })
-    heading.textContent = [night, stay.name || kind].filter(Boolean).join(' · ')
-    summary.textContent = stay.name ? kind : ''
-
-    const timing = document.createElement('div')
-    timing.className = styles.overnightPopupTiming
-    function addTimestamp(label: string, value: string) {
-      const row = document.createElement('p')
-      row.className = styles.overnightPopupTimestamp
-      const time = document.createElement('time')
+    const heading = detailText('h2', undefined, styles.mapDetailsHeading)
+    heading.append(detailOutlineIcon(accommodationIcons[type].shapes), night ?? kind)
+    const place = detailText('div', undefined, styles.overnightPlace)
+    if (stay.name || night) {
+      place.append(detailText('p', stay.name || kind, styles.detailValue))
+    }
+    if (stay.name && night) {
+      place.append(detailText('p', kind, styles.detailLabel))
+    }
+    const timing = detailGroup()
+    function addTimestamp(icon: 'arrival' | 'departure', label: string, value: string) {
+      const instant = new Date(value)
+      const time = detailText('time', `${localDate.format(instant)} · ${localTime.format(instant)}`)
       time.dateTime = value
-      time.textContent = timestamp.format(new Date(value))
-      row.append(`${label} `, time)
-      timing.append(row)
+      timing.append(detailRow(icon, detailText('p', label, styles.detailLabel), time))
     }
 
     if (stay.arrival_at) {
-      addTimestamp(t('overnightArrival'), stay.arrival_at)
+      addTimestamp('arrival', t('overnightArrival'), stay.arrival_at)
     } else if (stay.overnight_dates.length > 0) {
-      const range = document.createElement('p')
-      range.textContent = date.formatRange(
+      const range = date.formatRange(
         new Date(stay.overnight_dates[0]),
         new Date(stay.overnight_dates[stay.overnight_dates.length - 1]),
       )
-      timing.append(range)
+      timing.append(detailText('p', range))
     }
     if (stay.departure_at) {
-      addTimestamp(t('overnightDeparture'), stay.departure_at)
+      addTimestamp('departure', t('overnightDeparture'), stay.departure_at)
     }
 
-    const status = document.createElement('div')
-    status.className = styles.overnightPopupStatus
+    function readableDuration(minutes: number) {
+      const hours = Math.floor(minutes / 60)
+      const remainder = minutes % 60
+      const unit = (value: number, name: 'hour' | 'minute') =>
+        new Intl.NumberFormat(locale, { style: 'unit', unit: name }).format(value)
+      return [
+        hours > 0 ? unit(hours, 'hour') : '',
+        remainder || !hours ? unit(remainder, 'minute') : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+    }
+    const footer = detailGroup()
     if (stay.provisional_date && stay.stationary_since) {
       const minutes = Math.max(
         0,
         Math.floor(((effectiveTime ?? Date.now()) - Date.parse(stay.stationary_since)) / 60_000),
       )
-      const unit = new Intl.NumberFormat(locale, {
-        style: 'unit',
-        unit: minutes >= 60 ? 'hour' : 'minute',
-      })
-      const duration = minutes >= 60 ? unit.format(Math.floor(minutes / 60)) : unit.format(minutes)
-      const presumed = document.createElement('p')
-      presumed.className = styles.overnightPopupPresumed
-      presumed.textContent = stay.arrival_at
+      const presumed = stay.arrival_at
         ? t('presumedOvernight')
         : `${t('presumedOvernight')} · ${date.format(new Date(stay.provisional_date))}`
-      const stationary = document.createElement('p')
-      stationary.textContent = t('stationaryTime', { duration })
-      status.append(presumed, stationary)
+      const row = detailRow(
+        'presumed',
+        detailText('strong', presumed),
+        detailText(
+          'p',
+          t('stationaryTime', { duration: readableDuration(minutes) }),
+          styles.detailLabel,
+        ),
+      )
+      row.dataset.detailStatus = 'presumed'
+      footer.append(row)
+    } else if (stay.arrival_at && stay.departure_at) {
+      const minutes = Math.floor(
+        (Date.parse(stay.departure_at) - Date.parse(stay.arrival_at)) / 60_000,
+      )
+      if (minutes >= 0) {
+        const duration = detailText('div', undefined, styles.overnightDuration)
+        duration.append(
+          detailText('span', t('details.overnightDuration')),
+          detailText('strong', readableDuration(minutes)),
+        )
+        footer.append(detailRow('duration', duration))
+      }
     }
-    target.replaceChildren(heading, summary, timing, status)
+    target.replaceChildren(heading, place, timing, footer)
     return true
   })
 
@@ -265,8 +287,6 @@ export function useOvernightLayer({
         'text-field': ['get', 'label'],
         'text-font': ['Noto Sans Bold'],
         'text-size': outdoorPoiLabelSize,
-        // The label already includes its intended break. Leave room for the full name below it.
-        'text-max-width': 24,
         'text-anchor': 'top',
         'text-offset': [0, labelOffsetPixels / outdoorPoiLabelSize],
       },
@@ -308,25 +328,19 @@ export function useOvernightLayer({
         return
       }
       popup?.remove()
-      popup = new Popup({
-        className: styles.overnightPopup,
-        focusAfterOpen: false,
-        // Let the stylesheet size the popup against the map viewport.
-        maxWidth: '',
-      })
-        .setLngLat([longitude, latitude])
-        .setDOMContent(content)
-        .addTo(instance)
+      popup = openMapDetails(
+        Popup,
+        instance,
+        [longitude, latitude],
+        content,
+        popupCloseLabel(),
+      ).popup
       const refresh = () => {
         if (!renderDetails(key, content)) {
           popup?.remove()
         }
       }
       element.addEventListener('overnights:updated', refresh)
-      const close = content.parentElement?.querySelector('.maplibregl-popup-close-button')
-      close?.setAttribute('aria-label', popupCloseLabel())
-      close?.classList.add('focus-inset')
-      close?.setAttribute('data-keyboard-focus-only', '')
       popup.once('close', () => {
         element.removeEventListener('overnights:updated', refresh)
       })
@@ -358,7 +372,7 @@ export function useOvernightLayer({
     map.on('click', markers, onMarker)
     map.on('click', labels, onMarker)
     map.on('click', cluster, onCluster)
-    for (const layer of [markers, labels, cluster]) {
+    for (const layer of overnightInteractiveLayers) {
       map.on('mouseenter', layer, enter)
       map.on('mouseleave', layer, leave)
     }
@@ -368,7 +382,7 @@ export function useOvernightLayer({
       map.off('click', markers, onMarker)
       map.off('click', labels, onMarker)
       map.off('click', cluster, onCluster)
-      for (const layer of [markers, labels, cluster]) {
+      for (const layer of overnightInteractiveLayers) {
         map.off('mouseenter', layer, enter)
         map.off('mouseleave', layer, leave)
       }
@@ -381,7 +395,7 @@ export function useOvernightLayer({
       return
     }
     const visible = enabled ? stays : []
-    const texts = overnightLabels(visible, nightRanges, (first, last) =>
+    const texts = overnightLabels(enabled ? nightRanges : [], (first, last) =>
       first === last ? t('nightNumber', { number: first }) : t('nightRange', { first, last }),
     )
     const data = featureData(visible, texts)

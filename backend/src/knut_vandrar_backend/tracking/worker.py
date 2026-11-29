@@ -14,7 +14,10 @@ from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings, GarminSync
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
 from knut_vandrar_backend.tracking.garmin import fetch_fixes, utc
+from knut_vandrar_backend.tracking.routes import compiled_route
+from knut_vandrar_backend.tracking.store import tracked_fixes
 
 logger = logging.getLogger(__name__)
 OVERLAP = timedelta(days=2)
@@ -59,7 +62,8 @@ def poll() -> None:
             sync.covered_until = None
         sync.started_at = start
         sync.attempted_at = now
-        end = min(now, utc(hike.actual_end_at or now))
+        hike_end = hike.actual_end_at
+        end = min(now, utc(hike_end or now))
         if start >= end:
             return
         since = max(start, utc(sync.covered_until) - OVERLAP) if sync.covered_until else start
@@ -77,7 +81,13 @@ def poll() -> None:
             logger.warning("Garmin polling failed for hike %s (%s)", hike.id, type(exc).__name__)
             return
         current = db.get(Hike, hike.id, with_for_update=True, populate_existing=True)
-        if current is None or current.status != HikeStatus.ONGOING:
+        if (
+            current is None
+            or current.status != HikeStatus.ONGOING
+            or current.track_collection_id is None
+            or utc(current.actual_start_at or current.planned_start_at or start) != start
+            or current.actual_end_at != hike_end
+        ):
             return
         rows = [
             {
@@ -97,3 +107,10 @@ def poll() -> None:
         sync.covered_until = end
         sync.retry_after = None
         sync.succeeded_at = now
+        try:
+            route = compiled_route(db, current)
+        except (OSError, ValueError) as exc:
+            logger.info("Stages unavailable for hike %s (%s)", current.id, type(exc).__name__)
+        else:
+            if route.stages:
+                reconcile_stages(db, current, route, tracked_fixes(db, current, start, end))

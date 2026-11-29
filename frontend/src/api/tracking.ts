@@ -18,6 +18,10 @@ export type OvernightStay = FromSchema<Schemas['OvernightStayRead']>
 export type OvernightPoi = FromSchema<Schemas['OvernightPoiRead']>
 export type OvernightStayWrite = FromSchema<Schemas['OvernightStayWrite']>
 export type TrackingReplay = FromSchema<Schemas['Replay']>
+export type RouteStage = FromSchema<Schemas['StageRead']>
+export type StageStatuses = NonNullable<TrackingProgress['stage_statuses']>
+export type AdminStage = FromSchema<Schemas['AdminStageRead']>
+export type StageOverride = FromSchema<Schemas['StageOverride']>
 
 export function trackingClient(endpoint: string) {
   return createClient<MapApi>({ endpoint, globalParams: { cache: 'no-store' } })

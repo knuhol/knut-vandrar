@@ -1,4 +1,23 @@
 {
+  "stageCompletions": {
+    "title": "Stage completion",
+    "stage": "Stage",
+    "override": "Completion status",
+    "automaticResult": "Recorded completion date",
+    "automaticDateUnavailable": "Unavailable",
+    "completionDate": "Completion date",
+    "completionTimestamp": "Completion date and time",
+    "includeTime": "Include time",
+    "statuses": {
+      "automatic": "Use automatic result",
+      "pending": "Incomplete",
+      "completed": "Completed",
+      "skipped": "Skipped"
+    },
+    "loadFailed": "Stage completion could not be loaded.",
+    "saved": "Stage completion saved.",
+    "saveFailed": "Stage completion could not be saved."
+  },
   "cancel": "Cancel",
   "mapshareSettings": "Garmin MapShare settings",
   "mapshareTrackingInterval": "inReach tracking interval (minutes)",

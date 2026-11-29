@@ -17,6 +17,7 @@ import {
 
 import { MapShareSettings } from './MapShareSettings'
 import { OvernightStaysEditor } from './OvernightStaysEditor'
+import { StageCompletionsEditor } from './StageCompletionsEditor'
 import { GalleryEditor } from './GalleryEditor'
 import { AchievementsEditor } from './AchievementsEditor'
 import { useAdminFeedback } from './useAdminFeedback'
@@ -45,6 +46,21 @@ import {
   type Resource,
 } from '@/admin/resources'
 
+const stageRouteFields = [
+  'track_collection_id',
+  'location_id',
+  'route_scope',
+  'start_stage',
+  'end_stage',
+  'start_point',
+  'end_point',
+  'status',
+  'time_zone',
+  'stop_stage',
+  'stop_latitude',
+  'stop_longitude',
+] as const
+
 function Content() {
   const [resource, setResource] = useState(resources[0])
   const [section, setSection] = useState('content')
@@ -56,10 +72,16 @@ function Content() {
   const [galleryDirty, setGalleryDirty] = useState(false)
   const [achievementsDirty, setAchievementsDirty] = useState(false)
   const [overnightsDirty, setOvernightsDirty] = useState(false)
+  const [stagesDirty, setStagesDirty] = useState(false)
+  const [stageEditorVersion, setStageEditorVersion] = useState(0)
   const [hasManagedOvernights, setHasManagedOvernights] = useState(false)
   const dirty =
     editing &&
-    (!valuesEqual(value, savedValue) || galleryDirty || achievementsDirty || overnightsDirty)
+    (!valuesEqual(value, savedValue) ||
+      galleryDirty ||
+      achievementsDirty ||
+      overnightsDirty ||
+      stagesDirty)
   const [imageVersion, setImageVersion] = useState(0)
   const [hasImage, setHasImage] = useState(false)
   const [hasGeographicLabel, setHasGeographicLabel] = useState(false)
@@ -88,6 +110,7 @@ function Content() {
     setAchievementsDirty(false)
     setGalleryDirty(false)
     setOvernightsDirty(false)
+    setStagesDirty(false)
     setHasManagedOvernights(false)
     setResource(next)
     setEditing(false)
@@ -104,6 +127,7 @@ function Content() {
       const loaded = nextId ? writeValue(nextSchema, saved) : initialValue(nextSchema)
       setHasManagedOvernights(managed)
       setOvernightsDirty(false)
+      setStagesDirty(false)
       setAchievementsDirty(false)
       setGalleryDirty(false)
       setValue(loaded)
@@ -131,6 +155,15 @@ function Content() {
       setId(text(saved.id))
       setHasGeographicLabel(saved.has_geographic_label === true)
       setHasManagedOvernights(saved.overnight_stays_recorded === true)
+      const next = record(submitted)
+      const previous = record(savedValue)
+      if (
+        resource.stageCompletions &&
+        stageRouteFields.some((field) => next[field] !== previous[field])
+      ) {
+        setStagesDirty(false)
+        setStageEditorVersion((version) => version + 1)
+      }
       setValue(submitted)
       setSavedValue(submitted)
       setMessage(messages.savedNoTranslationsWereQueued, 'save', 'success')
@@ -304,6 +337,13 @@ function Content() {
                     onRecorded={() => {
                       setHasManagedOvernights(true)
                     }}
+                  />
+                )}
+                {resource.stageCompletions && record(savedValue).track_collection_id && (
+                  <StageCompletionsEditor
+                    key={stageEditorVersion}
+                    path={`${resource.name}/${id}/stages`}
+                    onDirtyChange={setStagesDirty}
                   />
                 )}
                 {resource.gallery && (

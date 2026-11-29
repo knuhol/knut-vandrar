@@ -3,7 +3,7 @@
 import hashlib
 import math
 import re
-import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -13,13 +13,13 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.models.enums import HikeStatus, RouteScope
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
-from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, normalize, track_path
+from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, parse_gpx, track_path
 from knut_vandrar_backend.tracks.selection import validate_selection
+from knut_vandrar_backend.tracks.sources import SINGLE_GPX_ID
 
 
 def segments(data: bytes, *, include_elevation: bool = False) -> list[list[list[float]]]:
-    normalize(data, "Validation")
-    root = ET.fromstring(data)
+    root, _ = parse_gpx(data)
     result = []
     for segment in root.findall(f".//{NS}trkseg"):
         points = []
@@ -48,6 +48,27 @@ def distance(a: list[float], b: list[float]) -> float:
     return 6_371_008.8 * 2 * math.asin(min(1, math.sqrt(value)))
 
 
+@dataclass(frozen=True)
+class SelectedTracks:
+    collection: TrackCollection
+    routes: tuple[TrackRoute, ...]
+
+
+def selected_tracks(db: Session, hike: Hike) -> SelectedTracks:
+    if hike.track_collection_id is None:
+        raise ValueError("No GPX collection selected")
+    validate_selection(db, hike.id, hike.location_id, hike.track_collection_id)
+    collection = db.get(TrackCollection, hike.track_collection_id)
+    if collection is None:
+        raise ValueError("Selected collection is missing")
+    rows = db.scalars(
+        select(TrackRoute)
+        .where(TrackRoute.collection_id == collection.id)
+        .order_by(TrackRoute.source_id)
+    )
+    return SelectedTracks(collection, tuple(rows))
+
+
 def route_data(
     db: Session,
     hike: Hike,
@@ -56,13 +77,10 @@ def route_data(
     *,
     include_remaining: bool = False,
     include_elevation: bool = False,
+    selection: SelectedTracks | None = None,
 ) -> dict[str, Any]:
-    if hike.track_collection_id is None:
-        raise ValueError("No GPX collection selected")
-    validate_selection(db, hike.id, hike.location_id, hike.track_collection_id)
-    collection = db.get(TrackCollection, hike.track_collection_id)
-    if collection is None:
-        raise ValueError("Selected collection is missing")
+    selected = selection if selection is not None else selected_tracks(db, hike)
+    collection = selected.collection
     details = collection.details
     if (
         details.get("incomplete")
@@ -71,11 +89,7 @@ def route_data(
     ):
         raise ValueError("GPX collection is incomplete")
     removed = set(details.get("removed_source_ids", []))
-    routes = [
-        r
-        for r in db.scalars(select(TrackRoute).where(TrackRoute.collection_id == collection.id))
-        if r.source_id not in removed
-    ]
+    routes = [r for r in selected.routes if r.source_id not in removed]
     orders = [r.details.get("source_order") for r in routes]
     if (
         not routes
@@ -109,18 +123,25 @@ def route_data(
     features: list[dict[str, Any]] = []
     for route in routes:
         path = track_path(media_root, route.digest)
-        if not path.is_file() or path.stat().st_size > MAX_GPX_BYTES:
+        if not path.is_file():
             raise ValueError(f"Missing or oversized GPX for route {route.source_id}")
-        raw = path.read_bytes()
+        with path.open("rb") as file:
+            raw = file.read(MAX_GPX_BYTES + 1)
+        if len(raw) > MAX_GPX_BYTES:
+            raise ValueError(f"Missing or oversized GPX for route {route.source_id}")
         if hashlib.sha256(raw).hexdigest() != route.digest:
             raise ValueError(f"GPX checksum mismatch for route {route.source_id}")
         lines = segments(raw, include_elevation=include_elevation)
+        metadata = {**route.details, **route.overrides}
         features.append(
             {
                 "type": "Feature",
                 "properties": {
                     "sourceId": route.source_id,
-                    "stage": {**route.details, **route.overrides}.get("stage"),
+                    "stage": metadata.get("stage"),
+                    "track_id": route.id,
+                    "start": metadata.get("start"),
+                    "end": metadata.get("end"),
                 },
                 "geometry": {"type": "MultiLineString", "coordinates": lines},
             }
@@ -175,6 +196,7 @@ def route_data(
         start, finish = finish, start
         labels = {"start": labels["finish"], "finish": labels["start"]}
     return {
+        "staged": collection.source_id != SINGLE_GPX_ID,
         "completed": hike.status == HikeStatus.COMPLETED,
         "geojson": {"type": "FeatureCollection", "features": features},
         "bounds": [[west, min(p[1] for p in points)], [east, max(p[1] for p in points)]],

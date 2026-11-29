@@ -1,5 +1,23 @@
 export type RouteLocation = { line: number; edge: number; coordinates: number[] }
 
+export type StageCursor = { line: number; atStart: boolean; atEnd: boolean }
+
+export function stageCursor(lines: number[][][], location: RouteLocation): StageCursor {
+  const points = lines[location.line]
+  function atPoint(point: number[]) {
+    const longitude = location.coordinates[0] - point[0]
+    return (
+      Math.abs(longitude - Math.round(longitude / 360) * 360) < 1e-10 &&
+      Math.abs(location.coordinates[1] - point[1]) < 1e-10
+    )
+  }
+  return {
+    line: location.line,
+    atStart: location.edge === 0 && atPoint(points[0]),
+    atEnd: location.edge === points.length - 2 && atPoint(points[points.length - 1]),
+  }
+}
+
 export function positionMotion(
   lines: number[][][],
   from: RouteLocation,

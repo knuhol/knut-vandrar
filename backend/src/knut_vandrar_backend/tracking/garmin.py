@@ -6,6 +6,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -94,6 +95,11 @@ def parse_kml(raw: bytes, retrieved_at: datetime | None = None) -> list[Fix]:
             },
         )
     return sorted(fixes.values(), key=lambda fix: (fix.recorded_at, fix.source_id))
+
+
+def read_kml(path: Path) -> list[Fix]:
+    with path.open("rb") as file:
+        return parse_kml(file.read(MAX_KML_BYTES + 1))
 
 
 class _NoRedirect(HTTPRedirectHandler):
