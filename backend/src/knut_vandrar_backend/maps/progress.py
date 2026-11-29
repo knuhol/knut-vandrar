@@ -23,6 +23,11 @@ def orient_features(route: dict[str, Any]) -> list[dict[str, Any]]:
             lines = feature["geometry"]["coordinates"]
             if distance(previous, lines[-1][-1]) < distance(previous, lines[0][0]):
                 lines[:] = [list(reversed(line)) for line in reversed(lines)]
+                properties = feature["properties"]
+                properties["start"], properties["end"] = (
+                    properties.get("end"),
+                    properties.get("start"),
+                )
             previous = lines[-1][-1]
     return ordered
 

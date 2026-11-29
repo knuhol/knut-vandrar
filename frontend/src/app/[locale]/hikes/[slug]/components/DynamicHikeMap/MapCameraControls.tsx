@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import type { Map } from 'maplibre-gl'
 
 import { MediaControl } from '@/components/MediaModal/MediaControl/MediaControl'
+import { motionDuration } from '@/navigation/motion'
 
 function northBearing() {
   return 0
@@ -30,7 +31,13 @@ function MapCompass({ map }: { map?: Map }) {
       label={t('resetBearing')}
       rotation={-bearing}
       disabled={!map}
-      onClick={() => map?.jumpTo({ bearing: 0 })}
+      onClick={() => {
+        if (map) {
+          map.resetNorth({
+            duration: motionDuration(map.getContainer(), '--duration-map-position'),
+          })
+        }
+      }}
     />
   )
 }

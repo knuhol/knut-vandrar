@@ -3,20 +3,21 @@
 import hashlib
 import json
 import logging
+from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache
+from threading import Lock
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.maps.config import load_config
-from knut_vandrar_backend.maps.geometry import distance, route_data
+from knut_vandrar_backend.maps.geometry import distance, route_data, selected_tracks
 from knut_vandrar_backend.maps.progress import orient_features, project_stop
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.stages.route import Stage, route_stages
 from knut_vandrar_backend.tracking.match import Projection, Route
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,7 @@ class CompiledRoute:
     circular: bool
     index: Route
     stop: dict[str, Any] | None = None
+    stages: tuple[Stage, ...] = ()
 
 
 FINISH_TOLERANCE_METRES = 50
@@ -64,24 +66,19 @@ def presentation() -> tuple[dict[str, Any], dict[str, Any], dict[str, str]]:
 
 
 # Bounded to the current map working set. Entries are immutable after publication.
-_cache: dict[str, CompiledRoute] = {}
+_cache: OrderedDict[str, CompiledRoute] = OrderedDict()
+_cache_lock = Lock()
+_ROUTE_CACHE_SIZE = 16
 
 
 def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
-    collection = (
-        db.get(TrackCollection, hike.track_collection_id) if hike.track_collection_id else None
-    )
-    if collection is None:
-        raise ValueError("No GPX collection selected")
-    rows = db.execute(
-        select(TrackRoute.source_id, TrackRoute.digest, TrackRoute.details, TrackRoute.overrides)
-        .where(TrackRoute.collection_id == collection.id)
-        .order_by(TrackRoute.source_id)
-    )
+    selection = selected_tracks(db, hike)
+    collection = selection.collection
     identity = [
         str(hike.id),
         str(hike.location_id),
         str(collection.id),
+        collection.source_id,
         str(collection.hike_id),
         str(collection.location_id),
         hike.start_stage,
@@ -94,11 +91,16 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
         hike.start_point,
         hike.end_point,
         collection.details,
-        [list(row) for row in rows],
+        [
+            [str(row.id), row.source_id, row.digest, row.details, row.overrides]
+            for row in selection.routes
+        ],
     ]
     revision = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
-    if cached := _cache.get(revision):
-        return cached
+    with _cache_lock:
+        if cached := _cache.get(revision):
+            _cache.move_to_end(revision)
+            return cached
 
     config, _, _ = presentation()
     data = route_data(
@@ -108,6 +110,7 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
         config["circularThresholdMetres"],
         include_remaining=hike.status == HikeStatus.ABORTED and hike.stop_latitude is not None,
         include_elevation=True,
+        selection=selection,
     )
     features = orient_features(data)
     lines = [line for feature in features for line in feature["geometry"]["coordinates"]]
@@ -137,8 +140,11 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
         data["circular"],
         index,
         stop,
+        route_stages(features, index) if data["staged"] else (),
     )
-    if len(_cache) >= 16:
-        _cache.clear()
-    _cache[revision] = result
-    return result
+    with _cache_lock:
+        cached = _cache.setdefault(revision, result)
+        _cache.move_to_end(revision)
+        if len(_cache) > _ROUTE_CACHE_SIZE:
+            _cache.popitem(last=False)
+        return cached

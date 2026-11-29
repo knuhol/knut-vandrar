@@ -56,6 +56,15 @@ def test_segments_never_connect_separate_tracks() -> None:
         segments(GPX.replace(b'<trkpt lat="62" lon="18"/>', b""))
 
 
+def test_xml_route_points_are_validated_and_used_in_map_geometry() -> None:
+    route = b"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
+    <rte><rtept lat="59" lon="15"><ele>80</ele></rtept>
+    <rtept lat="60" lon="16"><ele>105</ele></rtept></rte></gpx>"""
+    assert segments(route, include_elevation=True) == [[[15, 59, 80], [16, 60, 105]]]
+    with pytest.raises(ValueError, match="Invalid GPX coordinates"):
+        segments(route.replace(b' lon="16"', b""))
+
+
 def test_order_bounds_and_circular_detection(route_environment: Any) -> None:
     factory, root, hike_id = route_environment
     with factory.begin() as db:

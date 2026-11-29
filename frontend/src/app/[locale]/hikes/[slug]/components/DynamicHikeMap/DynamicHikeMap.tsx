@@ -1,11 +1,10 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
-import { IconInfoCircle } from '@tabler/icons-react'
-import { useFormatter, useTranslations } from 'next-intl'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useTranslations } from 'next-intl'
 
 import { RouteMap } from './RouteMap'
-import styles from './RouteMap.module.css'
+import { HikeProgressPanel } from './HikeProgressPanel'
 
 import {
   overnightsClient,
@@ -15,6 +14,7 @@ import {
   type TrackingProgress,
   type TrackingReplay,
 } from '@/api/tracking'
+import { responsiveMedia } from '@/config/breakpoints'
 import { publicConfig } from '@/config/public'
 
 import { isSendingLive, liveRefreshMs, usePublishHikeActivity } from '@/components/HikeActivity'
@@ -26,6 +26,28 @@ const replayRefreshMs = 1000
 const replayMinutesPerSecond = 60
 const replayTimeMultiplier = replayMinutesPerSecond * 60
 
+function progressPanelMedia() {
+  return typeof window.matchMedia === 'function'
+    ? window.matchMedia(responsiveMedia.tablet)
+    : undefined
+}
+
+function subscribeProgressPanelDefault(onChange: () => void) {
+  const media = progressPanelMedia()
+  media?.addEventListener('change', onChange)
+  return () => {
+    media?.removeEventListener('change', onChange)
+  }
+}
+
+function progressPanelDefault() {
+  return progressPanelMedia()?.matches ?? true
+}
+
+function serverProgressPanelDefault() {
+  return false
+}
+
 export function DynamicHikeMap({
   hikeId,
   hikeSlug,
@@ -35,8 +57,8 @@ export function DynamicHikeMap({
   overnightStays,
   timeZone,
   startsAt,
-  completed: hikeCompleted,
-  aborted,
+  completed: hikeCompleted = false,
+  aborted = false,
   areaName,
   hasMapShareCard,
 }: {
@@ -54,9 +76,13 @@ export function DynamicHikeMap({
   hasMapShareCard?: boolean
 }) {
   const t = useTranslations('Site.map')
-  const format = useFormatter()
-  const statsId = useId()
-  const [statsOpen, setStatsOpen] = useState(true)
+  const [statsPreference, setStatsPreference] = useState<boolean>()
+  const statsDefault = useSyncExternalStore(
+    subscribeProgressPanelDefault,
+    progressPanelDefault,
+    serverProgressPanelDefault,
+  )
+  const statsOpen = statsPreference ?? statsDefault
   const [route, setRoute] = useState(initialRoute)
   const [replayEnabled, setReplayEnabled] = useState(
     Boolean(availableReplay) && overnightStays.length === 0,
@@ -115,6 +141,15 @@ export function DynamicHikeMap({
           setLiveStays(stays)
         }
         if (result.status === 404) {
+          const finalMap = await client['/api/hikes/{hike_id}/planned-map'].get(options)
+          if (finalMap.ok) {
+            const replacement = await finalMap.json()
+            controller.signal.throwIfAborted()
+            setRoute(replacement)
+          } else if (finalMap.status !== 404) {
+            throw new Error('Could not refresh the final map')
+          }
+          controller.signal.throwIfAborted()
           setTrackingEnded(true)
           setProgress(undefined)
           return
@@ -124,10 +159,7 @@ export function DynamicHikeMap({
         }
         const update = await result.json()
         if (update.revision !== route.revision) {
-          const response = await client['/api/hikes/{hike_id}/planned-map'].get({
-            params,
-            signal: controller.signal,
-          })
+          const response = await client['/api/hikes/{hike_id}/planned-map'].get(options)
           if (!response.ok) {
             throw new Error('Tracking request failed')
           }
@@ -180,27 +212,11 @@ export function DynamicHikeMap({
     }
   }, [lastFixTime, ongoing, replayStart])
 
-  const interval = shown?.tracking_interval_minutes
-  const currentSpeed = shown?.current_walking_metres_per_hour
-  const elapsedMinutes =
-    lastFixTime !== undefined && effectiveTime !== undefined
-      ? Math.max(0, Math.floor((effectiveTime - lastFixTime) / minuteMs))
-      : undefined
-  const trackingReadout =
-    interval != null && elapsedMinutes !== undefined
-      ? {
-          text: t('trackingInterval', { elapsed: elapsedMinutes, interval }),
-          color:
-            elapsedMinutes > 2 * interval
-              ? 'text-status-error-ink'
-              : elapsedMinutes > 1.5 * interval
-                ? 'text-status-warning-ink'
-                : undefined,
-        }
-      : undefined
   const sending = isSendingLive(shown, effectiveTime)
   const publishActivity = usePublishHikeActivity()
   const replaying = replay !== undefined
+  const completedHike = route.hike_status ? route.hike_status === 'completed' : hikeCompleted
+  const abortedHike = route.hike_status ? route.hike_status === 'aborted' : aborted
   const showActivity = (Boolean(ongoing) && !trackingEnded) || replaying
 
   useEffect(() => {
@@ -256,12 +272,6 @@ export function DynamicHikeMap({
       estimate = t('estimatedHikeDays', { days: Math.max(1, Math.round(daysLeft)) })
     }
   }
-  const averageMetresPerDay = shown?.average_metres_per_day
-  const percent = format.number(percentage / 100, {
-    style: 'percent',
-    maximumFractionDigits: 0,
-  })
-  const kilometers = (meters: number) => format.number(meters / 1000, { maximumFractionDigits: 0 })
 
   return (
     <section id="map" aria-label={t('title')} className="min-w-0 scroll-mt-(--header-height)">
@@ -273,6 +283,7 @@ export function DynamicHikeMap({
         <RouteMap
           route={route}
           progress={shown}
+          trackingStages={showActivity}
           replayControl={
             availableReplay && {
               active: replayEnabled,
@@ -289,70 +300,27 @@ export function DynamicHikeMap({
           startsAt={startsAt ?? replay?.start}
           effectiveTime={effectiveTime}
           stalePosition={!sending}
-          completed={hikeCompleted && !replay}
-          aborted={aborted}
+          completed={completedHike && !replaying}
+          aborted={abortedHike}
           areaName={areaName}
           hikeId={hikeId}
           hasMapShareCard={hasMapShareCard}
           overlayExpanded={statsOpen}
           overlay={
             showActivity && (
-              <div className={`flex items-start ${styles.infoPanel}`}>
-                <button
-                  type="button"
-                  aria-label={t('trackingStats')}
-                  aria-expanded={statsOpen}
-                  aria-controls={statsId}
-                  onClick={() => {
-                    setStatsOpen(!statsOpen)
-                  }}
-                  className="pointer-events-auto grid size-10 shrink-0 cursor-pointer place-items-center rounded-sm focus-inset"
-                >
-                  <IconInfoCircle className="size-5" aria-hidden="true" />
-                </button>
-                <div id={statsId} hidden={!statsOpen} className="py-2 pr-3">
-                  <div className="font-semibold">
-                    {t('distanceProgress', {
-                      current: kilometers(completed),
-                      total: kilometers(route.total),
-                      percent,
-                    })}
-                  </div>
-                  {averageMetresPerDay != null && (
-                    <div>
-                      {t('averageHikeProgress', {
-                        kilometers: kilometers(averageMetresPerDay),
-                      })}
-                    </div>
-                  )}
-                  {elapsedTime && <div>{elapsedTime}</div>}
-                  {estimate && <div>{estimate}</div>}
-                  {trackingReadout ? (
-                    <div className="mt-1 italic">
-                      {currentSpeed != null && (
-                        <div>
-                          {t('currentWalkingSpeed', {
-                            speed: format.number(currentSpeed / 1000, {
-                              minimumFractionDigits: 1,
-                              maximumFractionDigits: 1,
-                            }),
-                          })}
-                        </div>
-                      )}
-                      <div className={trackingReadout.color}>{trackingReadout.text}</div>
-                    </div>
-                  ) : (
-                    lastFixTime !== undefined &&
-                    effectiveTime !== undefined && (
-                      <div className="mt-1 italic">
-                        {t('lastPositionUpdate', {
-                          time: format.relativeTime(lastFixTime, { now: effectiveTime }),
-                        })}
-                      </div>
-                    )
-                  )}
-                </div>
-              </div>
+              <HikeProgressPanel
+                expanded={statsOpen}
+                onToggle={() => {
+                  setStatsPreference(!statsOpen)
+                }}
+                progress={shown}
+                total={route.total}
+                percentage={percentage}
+                elapsedTime={elapsedTime}
+                estimate={estimate}
+                now={effectiveTime}
+                sending={sending}
+              />
             )
           }
         />

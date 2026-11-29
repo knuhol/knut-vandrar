@@ -8,6 +8,7 @@ from knut_vandrar_backend.models import (
     page,
     photo,
     reference,
+    stage,
     track,
     tracking,
     translation,
@@ -22,6 +23,7 @@ __all__ = [
     "media",
     "overnight",
     "page",
+    "stage",
     "track",
     "tracking",
 ]

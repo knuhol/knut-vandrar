@@ -22,6 +22,7 @@ export const resources = [
     gallery: true,
     achievements: true,
     overnightStays: true,
+    stageCompletions: true,
   },
   {
     name: 'locations',

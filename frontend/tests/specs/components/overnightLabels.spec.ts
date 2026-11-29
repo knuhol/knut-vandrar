@@ -26,19 +26,16 @@ test.each([
         provisional_date: '2026-09-21',
       },
       { overnight_dates: [], provisional_date: '2026-09-22' },
+      { name: 'Undated stay', overnight_dates: [] },
     ]
     const ranges = overnightNightRanges(stays, '2026-09-16T22:15:00Z', 'Europe/Stockholm')
-    expect(ranges).toEqual([
-      [1, 1],
-      [3, 5],
-      [6, 6],
-    ])
-    const labels = overnightLabels(stays, ranges, (first, last) =>
+    expect(ranges).toEqual([[1, 1], [3, 5], [6, 6], undefined])
+    const labels = overnightLabels(ranges, (first, last) =>
       first === last
         ? translate('nightNumber', { number: first })
         : translate('nightRange', { first, last }),
     )
 
-    expect(labels).toEqual([`${night} 1 · Bosjön`, `${nights} 3–5\nGarphyttedammen`, `${night} 6`])
+    expect(labels).toEqual([`${night} 1`, `${nights} 3–5`, `${night} 6`, ''])
   },
 )

@@ -1,11 +1,10 @@
 """Local single-route input using the same review pipeline as browser bundles."""
 
-import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, clean_name, normalize
+from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, clean_name, parse_gpx
 
 SINGLE_GPX_ID = "gpx:single"
 TRACK_SOURCE_ID_PATTERN = r"^(?:[1-9][0-9]*|gpx:single)$"
@@ -23,13 +22,9 @@ class SingleGpxSource:
             raise ValueError("GPX file must be a regular file, not a symlink")
         if self.path.stat().st_size > MAX_GPX_BYTES:
             raise ValueError("GPX file exceeds 25 MB")
-        raw = self.path.read_bytes()
-        try:
-            normalize(raw, self.path.stem)
-        except KeyError as error:
-            raise ValueError("Invalid GPX coordinates") from error
-        root = ET.fromstring(raw.decode("utf-8-sig"))
-        routes = root.findall(NS + "trk") + root.findall(NS + "rte")
+        with self.path.open("rb") as file:
+            root, _ = parse_gpx(file.read(MAX_GPX_BYTES + 1))
+        routes = root.findall(NS + "trk")
         if len(routes) != 1:
             raise ValueError("Single GPX import requires exactly one track or route")
         route = routes[0]

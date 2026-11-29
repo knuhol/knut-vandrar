@@ -30,9 +30,17 @@ from knut_vandrar_backend.overnights.location import (
     project_toward_route,
 )
 from knut_vandrar_backend.overnights.poi import DEFAULT, resolve_accommodation
-from knut_vandrar_backend.overnights.service import tracked_fixes
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tracking.garmin import MAX_KML_BYTES, Fix, parse_kml, utc
+from knut_vandrar_backend.stages.service import (
+    AdminStageRead,
+    StageOverride,
+    StageRead,
+    StageStatus,
+    project_crossings,
+    read_stages,
+    set_override,
+)
+from knut_vandrar_backend.tracking.garmin import Fix, read_kml, utc
 from knut_vandrar_backend.tracking.match import Projection, match
 from knut_vandrar_backend.tracking.routes import (
     CompiledRoute,
@@ -40,6 +48,7 @@ from knut_vandrar_backend.tracking.routes import (
     finish_offset,
     presentation,
 )
+from knut_vandrar_backend.tracking.store import tracked_fixes
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 
 logger = logging.getLogger(__name__)
@@ -68,6 +77,7 @@ class RoutePoint(BaseModel):
 
 class PlannedMap(BaseModel):
     revision: str
+    hike_status: HikeStatus | None = None
     lines: list[list[list[float]]]
     bounds: list[list[float]]
     start: list[float]
@@ -79,6 +89,7 @@ class PlannedMap(BaseModel):
     style: dict[str, Any]
     overlay: MapOverlay
     tokens: dict[str, str]
+    stages: list[StageRead] = Field(default_factory=list)
 
 
 class Position(RoutePoint):
@@ -102,6 +113,7 @@ class Progress(BaseModel):
     remaining: float
     percentage: float
     backtracked: float
+    stage_statuses: dict[str, StageStatus] = Field(default_factory=dict)
 
 
 class Replay(BaseModel):
@@ -112,10 +124,11 @@ class Replay(BaseModel):
     end: datetime
 
 
-def _planned(route: CompiledRoute) -> PlannedMap:
+def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> PlannedMap:
     config, style, tokens = presentation()
     return PlannedMap(
         revision=route.revision,
+        hike_status=hike.status,
         lines=route.lines,
         bounds=route.bounds,
         start=route.start,
@@ -127,17 +140,22 @@ def _planned(route: CompiledRoute) -> PlannedMap:
         style=style,
         overlay=MapOverlay.model_validate(config["overlay"]),
         tokens=tokens,
+        stages=list(stages),
     )
 
 
-def _route(db: DatabaseSession, hike_id: UUID) -> CompiledRoute:
-    hike = db.get(Hike, hike_id)
+def _hike(db: DatabaseSession, hike_id: UUID, *, for_update: bool = False) -> Hike:
+    hike = db.get(Hike, hike_id, with_for_update=for_update)
     if hike is None:
         raise HTTPException(404, "Dynamic map unavailable")
+    return hike
+
+
+def _route(db: DatabaseSession, hike: Hike) -> CompiledRoute:
     try:
         return compiled_route(db, hike)
-    except ValueError as exc:
-        logger.info("Dynamic map unavailable for hike %s: %s", hike_id, exc)
+    except (OSError, ValueError) as exc:
+        logger.info("Dynamic map unavailable for hike %s: %s", hike.id, exc)
         raise HTTPException(404, "Planned route unavailable") from exc
 
 
@@ -273,9 +291,64 @@ def _progress(
     )
 
 
-@router.get("/{hike_id:uuid}/planned-map", response_model=PlannedMap)
+def _stage_statuses(stages: list[AdminStageRead]) -> dict[str, StageStatus]:
+    return {
+        str(stage.track_id): StageStatus(
+            status=stage.status,
+            completion_date=stage.completion_date,
+            completion_at=stage.completion_at,
+        )
+        for stage in stages
+    }
+
+
+@router.get(
+    "/{hike_id:uuid}/planned-map",
+    response_model=PlannedMap,
+    responses={404: {"description": "The planned route is unavailable"}},
+)
 def get_planned_map(hike_id: UUID, db: DatabaseSession) -> PlannedMap:
-    return _planned(_route(db, hike_id))
+    hike = _hike(db, hike_id)
+    route = _route(db, hike)
+    return _planned(hike, route, read_stages(db, hike, route))
+
+
+@router.get(
+    "/{hike_id:uuid}/stages",
+    response_model=list[AdminStageRead],
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def get_admin_stages(hike_id: UUID, db: DatabaseSession) -> list[AdminStageRead]:
+    hike = _hike(db, hike_id)
+    if hike.track_collection_id is None:
+        return []
+    return read_stages(db, hike, _route(db, hike))
+
+
+@router.put(
+    "/{hike_id:uuid}/stages/{track_id:uuid}",
+    response_model=AdminStageRead,
+    dependencies=[Depends(require_admin_auth)],
+)
+def put_stage_override(
+    hike_id: UUID, track_id: UUID, body: StageOverride, db: DatabaseSession
+) -> AdminStageRead:
+    hike = _hike(db, hike_id, for_update=True)
+    route = _route(db, hike)
+    if not any(stage.track_id == track_id for stage in route.stages):
+        raise HTTPException(404, "Stage unavailable")
+    if body.completion_at is not None:
+        try:
+            body.completion_at.astimezone(ZoneInfo(hike.time_zone))
+        except OverflowError as exc:
+            raise HTTPException(
+                422, "Completion timestamp is out of range in the hike time zone"
+            ) from exc
+    set_override(db, hike_id, track_id, body)
+    result = next(stage for stage in read_stages(db, hike, route) if stage.track_id == track_id)
+    db.commit()
+    return result
 
 
 @router.get(
@@ -284,7 +357,7 @@ def get_planned_map(hike_id: UUID, db: DatabaseSession) -> PlannedMap:
     responses={200: {"content": {"application/gpx+xml": {}}}},
 )
 def download_route(hike_id: UUID, db: DatabaseSession) -> Response:
-    route = _route(db, hike_id)
+    route = _route(db, _hike(db, hike_id))
     gpx = Element(
         "gpx", version="1.1", creator="Knut vandrar", xmlns="http://www.topografix.com/GPX/1/1"
     )
@@ -369,7 +442,7 @@ def get_tracking_progress(
     requested = db.get(Hike, hike_id)
     if requested is None or requested.status not in (HikeStatus.PLANNED, HikeStatus.ONGOING):
         raise HTTPException(404, "Live tracking unavailable")
-    route = _route(db, hike_id)
+    route = _route(db, requested)
     blank = Progress(
         revision=route.revision,
         remaining=route.index.total,
@@ -377,6 +450,7 @@ def get_tracking_progress(
         completed=0,
         percentage=0,
         backtracked=0,
+        stage_statuses=_stage_statuses(read_stages(db, requested, route)),
     )
     if requested.status != HikeStatus.ONGOING:
         return blank
@@ -390,14 +464,15 @@ def get_tracking_progress(
         return blank.model_copy(update={"status": "unavailable"})
     config = db.get(GarminSettings, 1)
     if settings.garmin_feed_url and config and config.active and config.password:
-        return _live_progress(db, hike, sync, route, now, config.tracking_interval_minutes)
-    return _live_progress(db, hike, sync, route, now).model_copy(update={"status": "stopped"})
+        progress = _live_progress(db, hike, sync, route, now, config.tracking_interval_minutes)
+        return progress.model_copy(update={"stage_statuses": blank.stage_statuses})
+    progress = _live_progress(db, hike, sync, route, now)
+    return progress.model_copy(update={"status": "stopped", "stage_statuses": blank.stage_statuses})
 
 
 @lru_cache(maxsize=2)
 def _replay_fixes(path: Path, modified: int) -> list[Fix]:
-    with path.open("rb") as file:
-        return parse_kml(file.read(MAX_KML_BYTES + 1))
+    return read_kml(path)
 
 
 @router.get(
@@ -425,14 +500,19 @@ def get_tracking_replay(
         raise HTTPException(503, "Historical replay data could not be loaded") from exc
     if not fixes:
         raise HTTPException(503, "Historical replay contains no tracking data")
-    route = _route(db, hike_id)
+    hike = _hike(db, hike_id)
+    route = _route(db, hike)
     start = fixes[0].recorded_at - timedelta(minutes=1)
     end = fixes[-1].recorded_at
     config = db.get(GarminSettings, 1)
     interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
     now = min(at or start, end)
-    hike = db.get(Hike, hike_id)
-    assert hike is not None  # The route lookup already verified the hike exists.
+    stages = read_stages(
+        db,
+        hike,
+        route,
+        replay_crossings=project_crossings(route, [fix for fix in fixes if fix.recorded_at <= now]),
+    )
     stays = group(candidates(fixes, now, ZoneInfo(hike.time_zone), live=now < end))
     clock = datetime.now(UTC)
     mapped_stays = []
@@ -466,12 +546,12 @@ def get_tracking_replay(
             )
         )
     return Replay(
-        route=_planned(route) if at is None else None,
+        route=_planned(hike, route, read_stages(db, hike, route)) if at is None else None,
         start=start,
         end=end,
         progress=_progress(
             route, fixes, at or start, replay=True, tracking_interval_minutes=interval
-        ),
+        ).model_copy(update={"stage_statuses": _stage_statuses(stages)}),
         overnight_stays=mapped_stays,
     )
 

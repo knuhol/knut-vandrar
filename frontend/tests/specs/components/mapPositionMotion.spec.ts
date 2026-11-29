@@ -1,4 +1,11 @@
-import { positionMotion } from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/positionMotion'
+import {
+  positionMotion,
+  stageCursor,
+} from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/positionMotion'
+import {
+  stagePointsForCursor,
+  type StagePoint,
+} from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/stageFeatures'
 
 const trail = [
   [
@@ -31,4 +38,25 @@ test('follows the trail backwards in replay', () => {
 
 test('does not animate a stationary point', () => {
   expect(positionMotion(trail, start, start)).toBeUndefined()
+})
+
+test('only reaches the stage boundary when the animated marker reaches the end', () => {
+  const boundary = { line: 0, edge: 1, coordinates: [1, 1] }
+  const sample = positionMotion(trail, finish, boundary)
+  if (!sample) {
+    throw new Error('Expected movement towards the boundary')
+  }
+  const points: StagePoint[] = [
+    {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: boundary.coordinates },
+      properties: { boundary: 'shared', line: boundary.line, end: true },
+    },
+  ]
+  expect(stagePointsForCursor(points, stageCursor(trail, sample(0.99)))[0].properties.passed).toBe(
+    false,
+  )
+  expect(stagePointsForCursor(points, stageCursor(trail, sample(1)))[0].properties.passed).toBe(
+    true,
+  )
 })
