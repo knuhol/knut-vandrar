@@ -107,10 +107,12 @@ export const messages = {
       },
       accommodation: {
         tent: 'Tält',
-        freeShelter: 'Vindskydd / stuga (kostnadsfritt)',
-        paidShelter: 'Vindskydd / stuga (mot avgift)',
+        shelter: 'Vindskydd',
+        wildernessHut: 'Raststuga',
+        rentalWildernessHut: 'Raststuga för uthyrning',
         mountainHut: 'Fjällstuga (mot avgift)',
         paidAccommodation: 'Övrigt betalt boende',
+        unknown: 'Okänd typ av boende',
       },
       journey: {
         title: 'Rutt och övernattningar',
@@ -423,10 +425,12 @@ export const messages = {
       },
       accommodation: {
         tent: 'Tent',
-        freeShelter: 'Shelter / hut (free)',
-        paidShelter: 'Shelter / hut (paid)',
+        shelter: 'Shelter',
+        wildernessHut: 'Wilderness hut',
+        rentalWildernessHut: 'Rental wilderness hut',
         mountainHut: 'Mountain hut (paid)',
         paidAccommodation: 'Other paid accommodation',
+        unknown: 'Unknown accommodation',
       },
       journey: {
         title: 'Route and overnight stays',
@@ -738,10 +742,12 @@ export const messages = {
       },
       accommodation: {
         tent: 'Stan',
-        freeShelter: 'Přístřešek / chata (zdarma)',
-        paidShelter: 'Přístřešek / chata (za poplatek)',
+        shelter: 'Přístřešek',
+        wildernessHut: 'Turistická útulna',
+        rentalWildernessHut: 'Turistická útulna k pronájmu',
         mountainHut: 'Horská chata (za poplatek)',
         paidAccommodation: 'Jiné placené ubytování',
+        unknown: 'Neznámý typ ubytování',
       },
       journey: {
         title: 'Trasa a noclehy',

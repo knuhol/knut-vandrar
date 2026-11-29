@@ -1,7 +1,16 @@
 import type { Hike } from '@/api/hikes'
 
-export type AccommodationType =
-  'tent' | 'freeShelter' | 'paidShelter' | 'mountainHut' | 'paidAccommodation'
+export const accommodationOrder = {
+  tent: 0,
+  shelter: 1,
+  wildernessHut: 2,
+  rentalWildernessHut: 3,
+  mountainHut: 4,
+  paidAccommodation: 5,
+  unknown: 6,
+} as const
+
+export type AccommodationType = keyof typeof accommodationOrder
 export type HikeDetails = {
   direction: NonNullable<Hike['direction']> | null
   scope: Hike['route_scope']

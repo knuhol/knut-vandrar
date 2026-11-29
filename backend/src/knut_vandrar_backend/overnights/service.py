@@ -59,8 +59,8 @@ def read_stays(db: Session, hike_id: UUID, *, verified_only: bool = False) -> li
             or_(
                 OvernightLookup.accommodation_type == OvernightStay.accommodation_type,
                 and_(
-                    OvernightLookup.accommodation_type == AccommodationType.PAID_SHELTER_OR_HUT,
-                    OvernightStay.accommodation_type == AccommodationType.FREE_SHELTER_OR_HUT,
+                    OvernightLookup.accommodation_type == AccommodationType.RENTAL_WILDERNESS_HUT,
+                    OvernightStay.accommodation_type == AccommodationType.SHELTER,
                 ),
             ),
         )
@@ -207,8 +207,8 @@ def refresh_accommodation(db: Session, row: OvernightStay, now: datetime) -> Non
         row.accommodation_type, row.name = DEFAULT
         return
     row.accommodation_type = (
-        AccommodationType.FREE_SHELTER_OR_HUT
-        if cached.accommodation_type == AccommodationType.PAID_SHELTER_OR_HUT
+        AccommodationType.SHELTER
+        if cached.accommodation_type == AccommodationType.RENTAL_WILDERNESS_HUT
         else cached.accommodation_type
     )
     row.name = cached.name

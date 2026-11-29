@@ -48,8 +48,9 @@ class InformationStatus(StrEnum):
 
 class AccommodationType(StrEnum):
     TENT = "tent"
-    FREE_SHELTER_OR_HUT = "free_shelter_or_hut"
-    PAID_SHELTER_OR_HUT = "paid_shelter_or_hut"
+    SHELTER = "shelter"
+    WILDERNESS_HUT = "wilderness_hut"
+    RENTAL_WILDERNESS_HUT = "rental_wilderness_hut"
     MOUNTAIN_HUT = "mountain_hut"
     OTHER_PAID_ACCOMMODATION = "other_paid_accommodation"
 

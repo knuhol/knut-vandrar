@@ -101,6 +101,19 @@ test('unknown practical information hides options and submission clears invalid 
     overnight_options: [],
     overnight_restrictions: [],
   })
+  fireEvent.click(screen.getByRole('button', { name: /Overnight stays and restrictions/ }))
+  select('overnight options status', 'known')
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'overnight options 1' }))
+  const shelter = screen.getByRole('option', { name: 'Shelter' })
+  const wilderness = screen.getByRole('option', { name: 'Wilderness hut' })
+  const rental = screen.getByRole('option', { name: 'Rental wilderness hut' })
+  for (const option of [shelter, wilderness, rental]) {
+    expect(option.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  }
+  fireEvent.click(wilderness)
+  expect(screen.getByRole('combobox', { name: 'overnight options 1' })).toHaveTextContent(
+    'Wilderness hut',
+  )
   expect(value.water_sources).toEqual(['natural'])
   expect(value.is_loop).toBe(true)
 })

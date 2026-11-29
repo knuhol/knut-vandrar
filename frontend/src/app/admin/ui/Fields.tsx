@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { Box, Button, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
+import { AccommodationOption } from './AccommodationOption'
 import { EditorSection } from './EditorSection'
 import { MonthField } from './MonthField'
 import { DateTimeField } from './DateTimeField'
@@ -29,6 +30,10 @@ import {
   type Schema,
   type ReferenceOptions,
 } from '@/admin/resources'
+
+const enumOptionRenderers: Partial<Record<string, ComponentType<{ value: string }>>> = {
+  AccommodationType: AccommodationOption,
+}
 
 interface FieldProps {
   schema: Schema
@@ -320,6 +325,8 @@ export function Fields({
   }
   const enumValues = field.enum || (field.type === 'boolean' ? [true, false] : undefined)
   if (enumValues) {
+    const Option = field.title ? enumOptionRenderers[field.title] : undefined
+
     return (
       <TextField
         select
@@ -333,7 +340,7 @@ export function Fields({
         {!required && <MenuItem value="">{messages.notSpecified}</MenuItem>}
         {enumValues.map((option) => (
           <MenuItem key={text(option)} value={text(option)}>
-            {text(option).replaceAll('_', ' ')}
+            {Option ? <Option value={text(option)} /> : text(option).replaceAll('_', ' ')}
           </MenuItem>
         ))}
       </TextField>

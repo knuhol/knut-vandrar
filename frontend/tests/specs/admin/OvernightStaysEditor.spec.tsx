@@ -25,7 +25,7 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
         name: null,
         latitude: 59.001,
         longitude: 15.001,
-        accommodation_type: 'free_shelter_or_hut',
+        accommodation_type: 'shelter',
         distance_metres: 28,
         location_status: 'land',
       },
@@ -33,7 +33,7 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
         name: 'West shelter',
         latitude: 59.002,
         longitude: 15.002,
-        accommodation_type: 'free_shelter_or_hut',
+        accommodation_type: 'shelter',
         distance_metres: 93,
         location_status: 'land',
       },
@@ -44,7 +44,7 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
       latitude: 59.002,
       longitude: 15.002,
       location_status: 'land',
-      accommodation_type: 'free_shelter_or_hut',
+      accommodation_type: 'shelter',
     })
 
   render(
@@ -56,8 +56,11 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /2026-09-27 · Tent/ }))
   expect(screen.getByRole('alert')).toHaveTextContent('mapped water')
   fireEvent.click(screen.getByRole('button', { name: 'Find nearby accommodation' }))
-  expect(await screen.findByText('Free shelter or hut · 28 m away')).toBeVisible()
-  expect(screen.getByText('West shelter · Free shelter or hut · 93 m away')).toBeVisible()
+  for (const label of await screen.findAllByText('Shelter')) {
+    expect(label.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  }
+  expect(screen.getByText(/28 m away/)).toBeVisible()
+  expect(screen.getByText(/93 m away/)).toHaveTextContent('West shelter · Shelter · 93 m away')
   expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15)
 
   const options = screen.getAllByRole('button', { name: 'Use this accommodation' })
@@ -79,7 +82,7 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
         name: 'West shelter',
         latitude: 59.002,
         longitude: 15.002,
-        accommodation_type: 'free_shelter_or_hut',
+        accommodation_type: 'shelter',
       }),
     )
   })
