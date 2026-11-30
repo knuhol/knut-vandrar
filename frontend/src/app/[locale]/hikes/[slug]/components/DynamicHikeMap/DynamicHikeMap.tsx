@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { RouteMap } from './RouteMap'
@@ -230,6 +230,10 @@ export function DynamicHikeMap({
   const sending = isSendingLive(shown, effectiveTime)
   const publishActivity = usePublishHikeActivity()
   const replaying = replay !== undefined
+  const displayedRoute = useMemo(
+    () => (replaying && route.stop ? { ...route, stop: null } : route),
+    [replaying, route],
+  )
   const completedHike = route.hike_status ? route.hike_status === 'completed' : hikeCompleted
   const abortedHike = route.hike_status ? route.hike_status === 'aborted' : aborted
   const showActivity = (Boolean(ongoing) && !trackingEnded) || replaying
@@ -273,18 +277,32 @@ export function DynamicHikeMap({
   }
 
   const metersPerHour =
-    elapsedHours !== undefined && elapsedHours >= 72 ? completed / elapsedHours : undefined
+    shown?.average_metres_per_day != null && elapsedHours !== undefined && elapsedHours > 0
+      ? completed / elapsedHours
+      : undefined
   const walkingPace = shown?.walking_metres_per_hour
-  let estimate: string | undefined
+  let estimate: { value: string; unit: 'walking' | 'days' } | undefined
   if (shown && metersPerHour !== undefined && metersPerHour > 0 && !finished) {
     const daysLeft = shown.remaining / metersPerHour / 24
     const withinFinalDay = daysLeft < 1
     if (withinFinalDay && walkingPace != null && walkingPace > 0) {
-      estimate = t('estimatedHikeHours', {
-        hours: Math.max(1, Math.round(shown.remaining / walkingPace)),
-      })
+      const walkingMinutes = (shown.remaining / walkingPace) * 60
+      const minutesWithPauses = walkingMinutes * 1.25
+      const roundedMinutes = Math.max(15, Math.round(minutesWithPauses / 15) * 15)
+      const hours = Math.floor(roundedMinutes / 60)
+      const minutes = roundedMinutes % 60
+      const value =
+        hours > 0 && minutes > 0
+          ? t('estimatedHikeHoursAndMinutes', { hours, minutes })
+          : hours > 0
+            ? t('estimatedHikeHours', { hours })
+            : t('estimatedHikeMinutes', { minutes })
+      estimate = { value, unit: 'walking' }
     } else {
-      estimate = t('estimatedHikeDays', { days: Math.max(1, Math.round(daysLeft)) })
+      estimate = {
+        value: t('estimatedHikeDays', { days: Math.max(1, Math.round(daysLeft)) }),
+        unit: 'days',
+      }
     }
   }
 
@@ -297,7 +315,7 @@ export function DynamicHikeMap({
       ) : (
         <RouteMap
           draft={draft}
-          route={route}
+          route={displayedRoute}
           progress={shown}
           trackingStages={showActivity}
           replayControl={
@@ -317,7 +335,7 @@ export function DynamicHikeMap({
           effectiveTime={effectiveTime}
           stalePosition={!sending}
           completed={completedHike && !replaying}
-          aborted={abortedHike}
+          aborted={abortedHike && !replaying}
           areaName={areaName}
           hikeId={hikeId}
           hasMapShareCard={hasMapShareCard}

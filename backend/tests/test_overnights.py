@@ -39,12 +39,19 @@ def test_local_provisional_windows(hour: int, delay: int) -> None:
     assert POLICY.provisional_delay(hour) == timedelta(minutes=delay)
 
 
+def test_provisional_delay_uses_local_arrival_across_time_windows() -> None:
+    arrival = fix(17, 20, minute=15)
+    assert not list(candidates([arrival], when(17, 21), STOCKHOLM, live=True))
+    (preliminary,) = candidates([arrival], when(17, 21, 15), STOCKHOLM, live=True)
+    assert preliminary.provisional
+
+
 @pytest.mark.parametrize(("hour", "confirmed"), [(13, True), (18, True), (23, True), (2, False)])
 def test_early_and_late_arrival(hour: int, confirmed: bool) -> None:
     arrival = fix(17 if hour >= 4 else 18, hour)
     stays = group(candidates([arrival], when(18, 4), STOCKHOLM, live=True))
-    assert bool(stays) is confirmed
-    if stays:
+    assert any(stay.dates for stay in stays) is confirmed
+    if confirmed:
         assert stays[0].dates == [date(2026, 9, 17)]
         assert stays[0].arrival == arrival.recorded_at
 
@@ -62,7 +69,7 @@ def test_extended_break_and_delayed_tracking_points() -> None:
 
     # A delayed transmission proves movement shortly before the confirmation boundary.
     delayed = [*resumed, fix(18, 3, 15.07)]
-    assert not group(candidates(delayed, when(18, 4), STOCKHOLM, live=True))
+    assert all(stay.provisional for stay in candidates(delayed, when(18, 4), STOCKHOLM, live=True))
 
 
 def test_zero_days_day_excursions_and_return_after_a_night_elsewhere() -> None:

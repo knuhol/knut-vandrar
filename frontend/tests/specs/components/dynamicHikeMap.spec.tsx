@@ -21,6 +21,7 @@ jest.mock('@/api/tracking', () => ({
     '/api/hikes/{hike_id}/planned-map': {
       get: (...args: unknown[]) => mockReadPlannedMap(...args),
     },
+    '/api/hikes/{hike_id}/tracking-replay': { get: async () => ({ ok: false }) },
     '/api/hikes/{hike_id}/tracking-progress': {
       get: (...args: unknown[]) => mockReadProgress(...args),
     },
@@ -32,14 +33,24 @@ jest.mock('@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/RouteMap', () =
     progress,
     stalePosition,
     completed,
+    aborted,
+    route,
     overlay,
   }: {
     progress?: TrackingProgress
     stalePosition?: boolean
     completed?: boolean
+    aborted?: boolean
+    route: PlannedMap
     overlay?: React.ReactNode
   }) => (
-    <div data-testid="test-viewport" data-stale={stalePosition} data-completed={completed}>
+    <div
+      data-testid="test-viewport"
+      data-stale={stalePosition}
+      data-completed={completed}
+      data-aborted={aborted}
+      data-has-stop={Boolean(route.stop)}
+    >
       {progress?.position?.coordinates.join(',')}
       {overlay}
     </div>
@@ -108,6 +119,41 @@ function renderLive() {
     </NextIntlClientProvider>,
   )
 }
+
+test.each([false, true])(
+  'an aborted hike uses solid route styling during replay (%s)',
+  async (replaying) => {
+    await act(async () => {
+      render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
+          <DynamicHikeMap
+            hikeId="example-hike"
+            route={{
+              ...route,
+              hike_status: 'aborted',
+              stop: { coordinates: [15.02, 59], line: 0, edge: 0 },
+            }}
+            overnightStays={[]}
+            timeZone="UTC"
+            replay={
+              replaying
+                ? {
+                    start: '2026-09-17T10:30:00Z',
+                    end: '2026-09-17T12:30:00Z',
+                    progress: progress(500, 15.01),
+                    overnight_stays: [],
+                  }
+                : undefined
+            }
+          />
+        </NextIntlClientProvider>,
+      )
+    })
+    const viewport = screen.getByTestId('test-viewport')
+    expect(viewport).toHaveAttribute('data-aborted', String(!replaying))
+    expect(viewport).toHaveAttribute('data-has-stop', String(!replaying))
+  },
+)
 
 test('refreshes progress in place', async () => {
   jest.useFakeTimers()
@@ -257,8 +303,8 @@ test.each([
   }
 })
 
-test('shows elapsed days and hours and estimates time remaining after 72 hours', async () => {
-  jest.useFakeTimers({ now: new Date('2026-09-20T10:29:30Z') })
+test('shows the time estimate as soon as average progress is available', async () => {
+  jest.useFakeTimers({ now: new Date('2026-09-20T10:29:00Z') })
   try {
     const halfway = { ...progress(1000, 15.02), first_recorded_at: '2026-09-17T10:30:00Z' }
     mockReadProgress.mockResolvedValue({ ok: true, json: () => Promise.resolve(halfway) })
@@ -267,7 +313,7 @@ test('shows elapsed days and hours and estimates time remaining after 72 hours',
       return Promise.resolve()
     })
     expect(screen.getByText('2 days 23 hours')).toBeInTheDocument()
-    expect(screen.queryByText(/Average progress/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Average$/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Estimated time left/)).not.toBeInTheDocument()
 
     const dayThree = {
@@ -278,7 +324,9 @@ test('shows elapsed days and hours and estimates time remaining after 72 hours',
     await act(async () => {
       await jest.advanceTimersByTimeAsync(30_000)
     })
-    expect(screen.getByText('3 days 0 hours')).toBeInTheDocument()
+    expect(screen.getByText('2 days 23 hours')).toBeInTheDocument()
+    expect(screen.getByText(/^Average$/)).toBeInTheDocument()
+    expect(screen.getByText(/Estimated time left/)).toBeInTheDocument()
     expect(screen.getByText('1 km/day')).toBeInTheDocument()
     expect(screen.getByText('3 days')).toBeInTheDocument()
 
@@ -294,13 +342,15 @@ test('shows elapsed days and hours and estimates time remaining after 72 hours',
     mockReadProgress.mockResolvedValue({
       ok: true,
       json: () =>
-        Promise.resolve({ ...dayThree, ...progress(1900, 15.038), walking_metres_per_hour: 5500 }),
+        Promise.resolve({ ...dayThree, ...progress(1900, 15.038), walking_metres_per_hour: 50 }),
     })
     await act(async () => {
       await jest.advanceTimersByTimeAsync(30_000)
     })
     expect(screen.getByText('1 km/day')).toBeInTheDocument()
-    expect(screen.getByText('1 hour')).toBeInTheDocument()
+    expect(screen.getByText('2 h 30 m')).toBeInTheDocument()
+    expect(screen.getByText('Walking time left')).toBeInTheDocument()
+    expect(screen.queryByText('Estimated time left')).not.toBeInTheDocument()
   } finally {
     mockReadProgress.mockReset()
     jest.useRealTimers()
