@@ -55,3 +55,28 @@ test('validation opens and focuses the first invalid section, then advances afte
   })
   expect(error).not.toHaveBeenCalled()
 })
+
+test('a section URL opens its accordion and follows subsequent selections', () => {
+  HTMLElement.prototype.scrollIntoView = jest.fn()
+  window.history.replaceState(null, '', '/admin/hikes/one#route')
+  try {
+    render(
+      <EditorSections linked initialSection="journey">
+        <EditorSection sectionId="journey" title="Journey">
+          Journey fields
+        </EditorSection>
+        <EditorSection sectionId="route" title="Route">
+          Route fields
+        </EditorSection>
+      </EditorSections>,
+    )
+    expect(screen.getByRole('button', { name: 'Route' })).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Journey' }))
+    expect(window.location.hash).toBe('#journey')
+    fireEvent.click(screen.getByRole('button', { name: 'Journey' }))
+    expect(window.location.hash).toBe('')
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    window.history.replaceState(null, '', '/')
+  }
+})

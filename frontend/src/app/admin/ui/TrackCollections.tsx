@@ -1,14 +1,16 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { useList } from '@refinedev/core'
 import { DraftBadge } from './DraftBadge'
 
 import { ReferenceField } from './ReferenceField'
 import { api } from '@/admin/client'
+import { sourceColors } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
-import { record, text, type Json } from '@/admin/resources'
+import { adminHref, type TrackSelection } from '@/admin/routes'
+import { record, text, valuesEqual, type Json } from '@/admin/resources'
 
 const labels = messages.trackCollections
 const categories = ['unattached', 'trail', 'hike'] as const
@@ -17,16 +19,24 @@ function rows(value: Json | undefined) {
   return Array.isArray(value) ? value.map((item) => record(item)) : []
 }
 
-export function TrackCollections() {
+export function TrackCollections({
+  selection,
+  onDirtyChange,
+}: {
+  selection?: TrackSelection
+  onDirtyChange: (dirty: boolean) => void
+}) {
   const [page, setPage] = useState(1)
   const [attachment, setAttachment] = useState<(typeof categories)[number]>('unattached')
   const { result, query } = useList({
     resource: 'track-collections',
+    queryOptions: { enabled: !selection },
     filters: [{ field: 'attachment', operator: 'eq', value: attachment }],
     pagination: { currentPage: page, pageSize: 20 },
   })
   const [review, setReview] = useState<Record<string, Json>>({})
   const [collection, setCollection] = useState<Record<string, Json>>({})
+  const [baseline, setBaseline] = useState<Record<string, Json>>({})
   const [selected, setSelected] = useState('')
   const [attachTrail, setAttachTrail] = useState<Json>(null)
   const [busy, setBusy] = useState(false)
@@ -35,6 +45,41 @@ export function TrackCollections() {
   const staged = (review.id ? review.staged : collection.staged) === true
   const current = stages.find((stage) => (stage.source_id || stage.id) === selected)
   const errors = Array.isArray(review.errors) ? review.errors : []
+  const dirty = Boolean(attachTrail) || !valuesEqual(review.id ? review : collection, baseline)
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => {
+      onDirtyChange(false)
+    }
+  }, [dirty, onDirtyChange])
+
+  useEffect(() => {
+    if (!selection) {
+      return
+    }
+    let current = true
+    async function load(target: TrackSelection) {
+      try {
+        const data = await api(`track-collections/${target.review ? 'reviews/' : ''}${target.id}`)
+        if (current) {
+          if (target.review) {
+            openReview(data)
+          } else {
+            openCollection(data)
+          }
+        }
+      } catch (error_) {
+        if (current) {
+          setError(error_ instanceof Error ? error_.message : messages.loadFailed)
+        }
+      }
+    }
+    void load(selection)
+    return () => {
+      current = false
+    }
+  }, [selection])
+
   async function run(action: () => Promise<void>) {
     setBusy(true)
     setError('')
@@ -51,12 +96,14 @@ export function TrackCollections() {
     const items = rows(data.stages)
     setCollection({})
     setReview(data)
+    setBaseline(data)
     setSelected(text((items.find((stage) => !stage.reviewed) ?? items.at(0))?.source_id))
   }
   function openCollection(value: Json) {
     const data = record(value)
     setReview({})
     setCollection(data)
+    setBaseline(data)
     setAttachTrail(null)
     setSelected(text(rows(data.stages)[0]?.id))
   }
@@ -79,6 +126,7 @@ export function TrackCollections() {
       }),
     )
     setReview(next)
+    setBaseline(next)
     return next
   }
 
@@ -97,16 +145,18 @@ export function TrackCollections() {
     <Stack spacing={2}>
       <Stack direction="row" spacing={1} alignItems="center">
         {Boolean(review.id) && <DraftBadge />}
-        <Typography variant="h5" component="h2">
+        <Typography variant="h5" component="h1">
           {labels.title}
         </Typography>
       </Stack>
-      {!collection.id && (
+      {(!selection || Boolean(review.id)) && (
         <TextField
           type="file"
           label={review.id ? labels.replaceZip : labels.uploadZip}
-          color="info"
-          sx={{ '& .MuiInputLabel-root:not(.Mui-disabled)': { color: 'info.light' } }}
+          color={sourceColors.planning}
+          sx={{
+            '& .MuiInputLabel-root:not(.Mui-disabled)': { color: `${sourceColors.planning}.light` },
+          }}
           disabled={busy}
           helperText={labels.zipHelp}
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: '.zip' } }}
@@ -120,13 +170,19 @@ export function TrackCollections() {
                   await checkpoint(current ? { stage: current } : {})
                 }
                 const suffix = review.id ? `?draft_id=${text(review.id)}` : ''
-                openReview(await api(`track-collections/reviews${suffix}`, 'POST', file))
+                const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
+                if (saved.id === review.id) {
+                  openReview(saved)
+                } else {
+                  onDirtyChange(false)
+                  window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
+                }
               })
             }
           }}
         />
       )}
-      {!collection.id && !review.id && (
+      {!selection && (
         <>
           <ReferenceField
             resource="track-collections/reviews"
@@ -135,9 +191,7 @@ export function TrackCollections() {
             label={labels.loadReviews}
             onChange={(value) => {
               if (value) {
-                void run(async () => {
-                  openReview(await api(`track-collections/reviews/${text(value)}`))
-                })
+                window.location.assign(adminHref('track-collections', 'reviews', text(value)))
               }
             }}
           />
@@ -163,11 +217,8 @@ export function TrackCollections() {
             <Button
               key={text(item.id)}
               disabled={busy}
-              onClick={() => {
-                void run(async () => {
-                  openCollection(await api(`track-collections/${text(item.id)}`))
-                })
-              }}
+              data-link-kind="button"
+              href={adminHref('track-collections', text(item.id))}
             >
               {text(item.name)}
             </Button>
@@ -344,10 +395,11 @@ export function TrackCollections() {
                 onClick={() => {
                   void run(async () => {
                     await checkpoint(current ? { stage: { ...current, reviewed: true } } : {})
-                    openCollection(
+                    const finished = record(
                       await api(`track-collections/reviews/${text(review.id)}/finish`, 'POST'),
                     )
-                    await query.refetch()
+                    onDirtyChange(false)
+                    window.location.replace(adminHref('track-collections', text(finished.id)))
                   })
                 }}
               >
@@ -362,7 +414,8 @@ export function TrackCollections() {
                   ) {
                     void run(async () => {
                       await api(`track-collections/reviews/${text(review.id)}`, 'DELETE')
-                      setReview({})
+                      onDirtyChange(false)
+                      window.location.replace(adminHref('track-collections'))
                     })
                   }
                 }}
@@ -392,7 +445,6 @@ export function TrackCollections() {
                         attach_trail_id: attachTrail,
                       }),
                     )
-                    await query.refetch()
                   })
                 }}
               >
@@ -408,12 +460,8 @@ export function TrackCollections() {
                     ) {
                       void run(async () => {
                         await api(`track-collections/${text(collection.id)}`, 'DELETE')
-                        setCollection({})
-                        if (result.data.length === 1 && page > 1) {
-                          setPage(page - 1)
-                        } else {
-                          await query.refetch()
-                        }
+                        onDirtyChange(false)
+                        window.location.replace(adminHref('track-collections'))
                       })
                     }
                   }}
@@ -423,16 +471,12 @@ export function TrackCollections() {
               )}
             </>
           )}
-          <Button
-            disabled={busy}
-            onClick={() => {
-              setReview({})
-              setCollection({})
-            }}
-          >
-            {labels.backToCollections}
-          </Button>
         </>
+      )}
+      {selection && (
+        <Button variant="outlined" data-link-kind="button" href={adminHref('track-collections')}>
+          {labels.backToCollections}
+        </Button>
       )}
       {(error || query.error) && <Alert severity="error">{error || query.error?.message}</Alert>}
     </Stack>

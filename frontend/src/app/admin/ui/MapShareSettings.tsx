@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, FormControlLabel, Stack, Switch, TextField } from '@mui/material'
 
 import { api } from '@/admin/client'
@@ -9,7 +9,7 @@ import { record, text } from '@/admin/resources'
 
 const maxIntervalMinutes = 2_147_483_647
 
-export function MapShareSettings({ onSaved }: { onSaved: () => void }) {
+export function MapShareSettings({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const [password, setPassword] = useState<string>()
   const [intervalInput, setIntervalInput] = useState('')
   const intervalMinutes = Number(intervalInput)
@@ -18,24 +18,56 @@ export function MapShareSettings({ onSaved }: { onSaved: () => void }) {
     intervalMinutes > 0 &&
     intervalMinutes <= maxIntervalMinutes
   const [active, setActive] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(true)
   const [feedback, setFeedback] = useState<'error' | 'success'>()
 
-  async function load() {
-    setBusy(true)
-    setFeedback(undefined)
-    try {
-      const settings = record(await api('settings/mapshare'))
-      setPassword(text(settings.password))
-      const savedInterval = settings.tracking_interval_minutes
-      setIntervalInput(typeof savedInterval === 'number' ? String(savedInterval) : '')
-      setActive(settings.active === true)
-    } catch {
-      setFeedback('error')
-    } finally {
-      setBusy(false)
+  const [baseline, setBaseline] = useState({ password: '', active: false, interval: '' })
+  const dirty =
+    password !== undefined &&
+    (password !== baseline.password ||
+      active !== baseline.active ||
+      intervalInput !== baseline.interval)
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => {
+      onDirtyChange(false)
     }
-  }
+  }, [dirty, onDirtyChange])
+
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let current = true
+    async function load() {
+      try {
+        const settings = record(await api('settings/mapshare'))
+        if (!current) {
+          return
+        }
+        const savedInterval = settings.tracking_interval_minutes
+        const saved = {
+          password: text(settings.password),
+          active: settings.active === true,
+          interval: typeof savedInterval === 'number' ? String(savedInterval) : '',
+        }
+        setBaseline(saved)
+        setPassword(saved.password)
+        setIntervalInput(saved.interval)
+        setActive(saved.active)
+      } catch {
+        if (current) {
+          setFeedback('error')
+        }
+      } finally {
+        if (current) {
+          setBusy(false)
+        }
+      }
+    }
+    void load()
+    return () => {
+      current = false
+    }
+  }, [attempt])
 
   async function save(event: React.SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -50,7 +82,7 @@ export function MapShareSettings({ onSaved }: { onSaved: () => void }) {
         active,
         tracking_interval_minutes: intervalMinutes,
       })
-      onSaved()
+      setBaseline({ password, active, interval: intervalInput })
       setFeedback('success')
     } catch {
       setFeedback('error')
@@ -65,10 +97,12 @@ export function MapShareSettings({ onSaved }: { onSaved: () => void }) {
         <Button
           disabled={busy}
           onClick={() => {
-            void load()
+            setBusy(true)
+            setFeedback(undefined)
+            setAttempt(attempt + 1)
           }}
         >
-          {messages.mapshareSettings}
+          {busy ? messages.loading : messages.retry}
         </Button>
       ) : (
         <Stack
@@ -119,12 +153,14 @@ export function MapShareSettings({ onSaved }: { onSaved: () => void }) {
               variant="contained"
               disabled={busy || !validInterval || (active && !password.trim())}
             >
-              {messages.save}
+              {messages.saveMapshareSettings}
             </Button>
             <Button
               disabled={busy}
               onClick={() => {
-                setPassword(undefined)
+                setPassword(baseline.password)
+                setIntervalInput(baseline.interval)
+                setActive(baseline.active)
                 setFeedback(undefined)
               }}
             >

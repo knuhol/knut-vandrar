@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Stack } from '@mui/material'
 
 interface SectionState {
@@ -17,13 +17,34 @@ export function EditorSections({
   children,
   numbered = false,
   initialSection = null,
+  linked = false,
 }: {
   children: React.ReactNode
   numbered?: boolean
+  linked?: boolean
   initialSection?: string | null
 }) {
   const [expandedId, setExpandedId] = useState(initialSection)
   const validating = useRef<string | null>(null)
+  useEffect(() => {
+    if (!linked) {
+      return
+    }
+    function followFragment() {
+      const section = window.location.hash.slice(1)
+      const target = document.getElementById(section)
+      if (target?.hasAttribute('data-admin-section')) {
+        setExpandedId(section)
+        target.scrollIntoView({ block: 'start' })
+      }
+    }
+    followFragment()
+    window.addEventListener('hashchange', followFragment)
+    return () => {
+      window.removeEventListener('hashchange', followFragment)
+    }
+  }, [linked])
+
   return (
     <SectionsContext.Provider
       value={{
@@ -32,6 +53,11 @@ export function EditorSections({
         toggle: (id, expanded) => {
           validating.current = null
           setExpandedId(expanded ? id : null)
+          if (linked && document.getElementById(id)?.hasAttribute('data-admin-section')) {
+            const url = new URL(window.location.href)
+            url.hash = expanded ? id : ''
+            window.history.replaceState(window.history.state, '', url)
+          }
         },
         claimInvalid: (id) => {
           if (validating.current === null) {

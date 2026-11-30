@@ -112,6 +112,7 @@ export function StageCompletionsEditor({
 
   return (
     <EditorSection
+      sectionId="stage-completion"
       title={labels.title}
       {...hikeCountState('stages', stages.length)}
       dirty={dirty}

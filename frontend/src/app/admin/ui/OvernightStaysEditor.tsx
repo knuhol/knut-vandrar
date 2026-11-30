@@ -176,6 +176,7 @@ export function OvernightStaysEditor({
 
   return (
     <EditorSection
+      sectionId="overnight-stays"
       title={messages.overnightStays}
       {...hikeCountState('overnights', stays.length)}
       dirty={dirty}

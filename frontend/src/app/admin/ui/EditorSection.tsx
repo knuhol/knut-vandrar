@@ -5,6 +5,7 @@ import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from 
 
 import { HikeImportBadge } from './HikeImportBadge'
 import { useEditorSections } from './EditorSections'
+import { readinessColors } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 export function EditorSection({
@@ -33,6 +34,8 @@ export function EditorSection({
   const expanded = sections.expandedId === key
   return (
     <Accordion
+      id={sectionId}
+      data-admin-section={sectionId ? true : undefined}
       expanded={expanded}
       data-unsaved={dirty || undefined}
       onChange={(_, next) => {
@@ -147,9 +150,7 @@ export function EditorSection({
             id={`${id}-progress`}
             size="small"
             variant="outlined"
-            color={
-              progress === 'ready' ? 'success' : progress === 'incomplete' ? 'warning' : 'default'
-            }
+            color={readinessColors[progress]}
             label={messages.hikeWorkflow[progress]}
           />
         )}

@@ -338,6 +338,7 @@ export function AchievementsEditor({
 
   return (
     <EditorSection
+      sectionId={achievementSection.title}
       title={messages[achievementSection.title]}
       {...hikeCountState('achievements', total)}
       dirty={dirty}
