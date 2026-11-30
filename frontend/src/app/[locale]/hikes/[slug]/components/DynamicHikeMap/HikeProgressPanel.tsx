@@ -67,7 +67,7 @@ export function HikeProgressPanel({
   const t = useTranslations('Site.map')
   const format = useFormatter()
   const statsId = useId()
-  const completed = progress?.completed ?? 0
+  const completed = progress?.completed ?? (total > 0 ? 0 : undefined)
   const {
     average_metres_per_day: average,
     current_walking_metres_per_hour: speed,
@@ -112,23 +112,31 @@ export function HikeProgressPanel({
       <div id={statsId} hidden={!expanded} className="px-2.5 pb-2.5 tablet:px-3 tablet:pb-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2">
           <p>
-            <strong className="text-xl tabular-nums tablet:text-3xl">
-              {kilometers(completed)}
-            </strong>
-            <span className="ms-1 text-muted">
-              / {format.number(Math.round(total / 1000), { style: 'unit', unit: 'kilometer' })}
-            </span>
+            {completed != null && (
+              <strong className="text-xl tabular-nums tablet:text-3xl">
+                {kilometers(completed)}
+              </strong>
+            )}
+            {total > 0 && (
+              <span className="ms-1 text-muted">
+                / {format.number(Math.round(total / 1000), { style: 'unit', unit: 'kilometer' })}
+              </span>
+            )}
           </p>
-          <strong className="text-lg text-forest tabular-nums tablet:text-xl">
-            {format.number(percentage / 100, { style: 'percent', maximumFractionDigits: 0 })}
-          </strong>
+          {total > 0 && (
+            <strong className="text-lg text-forest tabular-nums tablet:text-xl">
+              {format.number(percentage / 100, { style: 'percent', maximumFractionDigits: 0 })}
+            </strong>
+          )}
         </div>
-        <progress
-          aria-label={t('details.progress')}
-          className={styles.progressTrack}
-          max={100}
-          value={percentage}
-        />
+        {total > 0 && (
+          <progress
+            aria-label={t('details.progress')}
+            className={styles.progressTrack}
+            max={100}
+            value={percentage}
+          />
+        )}
         {(average != null || estimate || elapsedTime) && (
           <div className={group}>
             {(average != null || estimate) && (

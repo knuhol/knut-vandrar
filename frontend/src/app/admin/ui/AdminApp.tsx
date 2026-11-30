@@ -15,6 +15,7 @@ import {
   Typography,
 } from '@mui/material'
 
+import { DiscoveryControl } from './DiscoveryControl'
 import { HikeImport } from './HikeImport'
 import { MapShareSettings } from './MapShareSettings'
 import { OvernightStaysEditor } from './OvernightStaysEditor'
@@ -76,6 +77,7 @@ function Content() {
   const [published, setPublished] = useState(true)
   const [translationLocales, setTranslationLocales] = useState<string[]>([])
   const [hikeSection, setHikeSection] = useState<string>()
+  const [ongoingUnavailable, setOngoingUnavailable] = useState(false)
   const [editing, setEditing] = useState(false)
   const [id, setId] = useState('')
   const [value, setValue] = useState<Json>(null)
@@ -134,6 +136,12 @@ function Content() {
     setMessage('')
     try {
       const saved = nextId ? await api(`${resource.name}/${nextId}?locale=en`) : null
+      if (nextId && resource.kind === 'hike' && record(saved).status !== 'ongoing') {
+        const discovery = record(await api('settings/mapshare/discovery'))
+        setOngoingUnavailable(discovery.ongoing === true)
+      } else {
+        setOngoingUnavailable(false)
+      }
       const managed = record(saved).overnight_stays_recorded === true
       const nextSchema = editorSchema(resource, managed)
       const loaded = nextId
@@ -172,6 +180,30 @@ function Content() {
     setBusy(true)
     setMessage('')
     try {
+      const data = record(submitted)
+      if (
+        resource.kind === 'hike' &&
+        record(savedValue).status === 'ongoing' &&
+        data.status === 'completed'
+      ) {
+        const cutoff = text(data.actual_end_at) || new Date().toISOString()
+        const preview = record(
+          await api(`hikes/${id}/completion-preview?cutoff=${encodeURIComponent(cutoff)}`, 'POST'),
+        )
+        const finish = new Date(text(preview.end_at)).toLocaleString(undefined, {
+          timeZone: text(data.time_zone),
+          timeZoneName: 'short',
+        })
+        if (
+          !window.confirm(
+            messages.confirmCompletion
+              .replace('{time}', finish)
+              .replace('{points}', text(preview.retained_points)),
+          )
+        ) {
+          return
+        }
+      }
       const saved = record(
         await api(`${resource.name}${id ? `/${id}` : ''}`, id ? 'PUT' : 'POST', submitted || {}),
       )
@@ -188,8 +220,9 @@ function Content() {
         setStagesDirty(false)
         setStageEditorVersion((version) => version + 1)
       }
-      setValue(submitted)
-      setSavedValue(submitted)
+      const persisted = resource.kind === 'hike' ? writeValue(schema, saved) : submitted
+      setValue(persisted)
+      setSavedValue(persisted)
       setMessage(messages.savedNoTranslationsWereQueued, 'save', 'success')
       await query.refetch()
     } catch (error) {
@@ -375,10 +408,22 @@ function Content() {
                   schema={schema}
                   references={referencesFor(resource, value, id)}
                   value={value}
+                  context={{ schema: schema.title || '', value, ongoingUnavailable }}
                   baseline={savedValue}
                   label={resource.label}
                   onChange={(next) => {
-                    setValue(prepareDraft(schema, next))
+                    const draft = record(next)
+                    if (
+                      record(value).status === 'ongoing' &&
+                      draft.status === 'completed' &&
+                      !draft.actual_end_at
+                    ) {
+                      setValue(
+                        prepareDraft(schema, { ...draft, actual_end_at: new Date().toISOString() }),
+                      )
+                    } else {
+                      setValue(prepareDraft(schema, next))
+                    }
                   }}
                 />
                 <Button type="submit" disabled={busy}>
@@ -399,7 +444,15 @@ function Content() {
                   <HikeImport
                     key={text(record(savedValue).status)}
                     id={id || undefined}
-                    planningAllowed={record(savedValue).status === 'planned'}
+                    planningAllowed={
+                      record(savedValue).status === 'planned' ||
+                      (record(savedValue).status === 'completed' &&
+                        !record(savedValue).track_collection_id)
+                    }
+                    firstAssignment={
+                      record(savedValue).status === 'completed' &&
+                      !record(savedValue).track_collection_id
+                    }
                     disabled={dirty || busy}
                     onSaved={async (nextId) => {
                       await open(nextId)
@@ -596,6 +649,7 @@ function Content() {
                 {messages.create}
               </Button>
             </Stack>
+            {resource.kind === 'hike' && <DiscoveryControl />}
             {feedbackAt('open:')}
             {query.isLoading && <Typography>{messages.loading}</Typography>}
             {query.error && <AdminMessage message={query.error.message} severity="error" />}

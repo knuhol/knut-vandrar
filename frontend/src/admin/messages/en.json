@@ -1,4 +1,10 @@
 {
+  "confirmCompletion": "Finish the hike at {time}? Tracking points retained: {points}.",
+  "discovery_bounds": "Discovery bounds",
+  "armDiscovery": "Arm hike discovery",
+  "disarmDiscovery": "Disarm hike discovery",
+  "discoveryArmed": "Waiting for the first inReach point",
+  "recordedPlanningRoute": "Optimise the recording and use it as the planning route",
   "stageCompletions": {
     "title": "Stage completion",
     "stage": "Stage",

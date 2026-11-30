@@ -1375,6 +1375,89 @@ export const openapi = {
         ]
       }
     },
+    "/api/settings/mapshare/discovery": {
+      "get": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Get Discovery",
+        "operationId": "get_discovery_api_settings_mapshare_discovery_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      },
+      "put": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Set Discovery",
+        "operationId": "set_discovery_api_settings_mapshare_discovery_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoverySetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ]
+      }
+    },
     "/api/hike-imports/preview": {
       "post": {
         "tags": [
@@ -2275,6 +2358,70 @@ export const openapi = {
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/hikes/{hike_id}/completion-preview": {
+      "post": {
+        "tags": [
+          "hikes"
+        ],
+        "summary": "Completion Preview",
+        "operationId": "completion_preview_api_hikes__hike_id__completion_preview_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "cutoff",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Cutoff"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
           }
         }
       }
@@ -6102,6 +6249,25 @@ export const openapi = {
         ],
         "title": "CollectionStage"
       },
+      "CompletionPreview": {
+        "properties": {
+          "end_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End At"
+          },
+          "retained_points": {
+            "type": "integer",
+            "title": "Retained Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "end_at",
+          "retained_points"
+        ],
+        "title": "CompletionPreview"
+      },
       "Direction": {
         "type": "string",
         "enum": [
@@ -6113,6 +6279,86 @@ export const openapi = {
           "counterclockwise"
         ],
         "title": "Direction"
+      },
+      "DiscoveryBounds": {
+        "properties": {
+          "south": {
+            "type": "number",
+            "maximum": 90,
+            "minimum": -90,
+            "title": "South"
+          },
+          "north": {
+            "type": "number",
+            "maximum": 90,
+            "minimum": -90,
+            "title": "North"
+          },
+          "west": {
+            "type": "number",
+            "maximum": 180,
+            "minimum": -180,
+            "title": "West"
+          },
+          "east": {
+            "type": "number",
+            "maximum": 180,
+            "minimum": -180,
+            "title": "East"
+          }
+        },
+        "type": "object",
+        "required": [
+          "south",
+          "north",
+          "west",
+          "east"
+        ],
+        "title": "DiscoveryBounds"
+      },
+      "DiscoverySetting": {
+        "properties": {
+          "armed": {
+            "type": "boolean",
+            "title": "Armed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "armed"
+        ],
+        "title": "DiscoverySetting"
+      },
+      "DiscoveryState": {
+        "properties": {
+          "ongoing": {
+            "type": "boolean",
+            "title": "Ongoing"
+          },
+          "armed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Armed At"
+          },
+          "can_arm": {
+            "type": "boolean",
+            "title": "Can Arm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ongoing",
+          "armed_at",
+          "can_arm"
+        ],
+        "title": "DiscoveryState"
       },
       "EquipmentCard": {
         "properties": {
@@ -6363,6 +6609,11 @@ export const openapi = {
       },
       "HikeImport": {
         "properties": {
+          "use_recorded_route": {
+            "type": "boolean",
+            "title": "Use Recorded Route",
+            "default": false
+          },
           "time_zone": {
             "anyOf": [
               {
@@ -6407,7 +6658,7 @@ export const openapi = {
               "$ref": "#/components/schemas/ImportFile"
             },
             "type": "array",
-            "maxItems": 3,
+            "maxItems": 64,
             "title": "Files"
           },
           "collection_id": {
@@ -7823,6 +8074,16 @@ export const openapi = {
             ],
             "title": "Overnight Restrictions Note"
           },
+          "discovery_bounds": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscoveryBounds"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "published": {
             "type": "boolean",
             "title": "Published",
@@ -8043,6 +8304,16 @@ export const openapi = {
           "kind": {
             "$ref": "#/components/schemas/LocationKind",
             "default": "trail"
+          },
+          "discovery_bounds": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscoveryBounds"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "english": {
             "$ref": "#/components/schemas/LocationEnglish"
@@ -9200,6 +9471,24 @@ export const openapi = {
       },
       "PlannedMap": {
         "properties": {
+          "tracking_only": {
+            "type": "boolean",
+            "title": "Tracking Only",
+            "default": false
+          },
+          "connections": {
+            "items": {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Connections"
+          },
           "revision": {
             "type": "string",
             "title": "Revision"
@@ -9473,7 +9762,14 @@ export const openapi = {
             "title": "Current Walking Metres Per Hour"
           },
           "completed": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Completed"
           },
           "remaining": {

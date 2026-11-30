@@ -1,7 +1,17 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
@@ -31,14 +41,21 @@ export function HikeImport({
   onSaved,
   disabled = false,
   planningAllowed = true,
+  firstAssignment = false,
 }: {
   disabled?: boolean
   planningAllowed?: boolean
+  firstAssignment?: boolean
   id?: string
   onSaved: (id: string) => Promise<void>
 }) {
+  const [useRecording, setUseRecording] = useState(false)
   const requestId = useRef<string | null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
+  const offerRecording =
+    firstAssignment &&
+    entries.some((entry) => entry.role === 'recorded') &&
+    !entries.some((entry) => entry.role === 'planning')
   const [title, setTitle] = useState('')
   const [timeZone, setTimeZone] = useState<string | null>(null)
   const [status, setStatus] = useState('planned')
@@ -88,7 +105,9 @@ export function HikeImport({
       await api(`hike-imports/preview?role=${role}&archive=${String(archive)}`, 'POST', file),
     )
     setEntries((previous) => [
-      ...previous.filter((entry) => entry.role !== role),
+      ...previous.filter(
+        (entry) => entry.role !== role || (role === 'recorded' && entry.file.name !== file.name),
+      ),
       { file, preview, role },
     ])
     if (!title) {
@@ -114,6 +133,7 @@ export function HikeImport({
         title,
         status,
         files,
+        use_recorded_route: offerRecording && !collection && useRecording,
         time_zone: id ? null : timeZone?.trim() || null,
         request_id: requestId.current,
         collection_id: collection,
@@ -127,9 +147,7 @@ export function HikeImport({
   }
   function sourceFields(selectedRoles: readonly Role[]) {
     return selectedRoles.map((role) => {
-      const entry = entries.find((item) => item.role === role)
-      const preview = entry?.preview
-      const filenames = Array.isArray(preview?.filenames) ? preview.filenames : []
+      const selected = entries.filter((item) => item.role === role)
       return (
         <Stack key={role} spacing={1}>
           <TextField
@@ -139,52 +157,64 @@ export function HikeImport({
             helperText={role === 'mapshare' ? undefined : labels.zipHelp}
             slotProps={{
               inputLabel: { shrink: true },
-              htmlInput: { accept: role === 'mapshare' ? '.kml' : '.gpx,.zip' },
+              htmlInput: {
+                multiple: role === 'recorded',
+                accept: role === 'mapshare' ? '.kml' : '.gpx,.zip',
+              },
             }}
             onChange={(event) => {
               const input = event.target as HTMLInputElement
-              const file = input.files?.[0]
+              const files = [...(input.files ?? [])]
               input.value = ''
-              if (file) {
-                void run(() => analyse(file, role))
+              if (files.length > 0) {
+                void run(async () => {
+                  for (const file of files) {
+                    await analyse(file, role)
+                  }
+                })
               }
             }}
           />
-          {entry && preview && (
-            <>
-              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                <Typography>
-                  {entry.file.name}
-                  {filenames.length > 0 && ` · ${String(filenames.length)} ${labels.archiveFiles}`}
-                  {typeof preview.distance_km === 'number' &&
-                    ` · ${String(Math.round(preview.distance_km))} ${labels.km}`}
-                  {typeof preview.ascent_m === 'number' &&
-                    ` · ↑ ${String(Math.round(preview.ascent_m))} ${labels.metres}`}
-                </Typography>
-                <Button
-                  disabled={busy}
-                  onClick={() => {
-                    setEntries(entries.filter((item) => item.role !== role))
-                  }}
-                >
-                  {labels.remove}
-                </Button>
+          {selected.map((entry) => {
+            const preview = entry.preview
+            const filenames = Array.isArray(preview.filenames) ? preview.filenames : []
+            return (
+              <Stack key={entry.file.name}>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                  <Typography>
+                    {entry.file.name}
+                    {filenames.length > 0 &&
+                      ` · ${String(filenames.length)} ${labels.archiveFiles}`}
+                    {typeof preview.distance_km === 'number' &&
+                      ` · ${String(Math.round(preview.distance_km))} ${labels.km}`}
+                    {typeof preview.ascent_m === 'number' &&
+                      ` · ↑ ${String(Math.round(preview.ascent_m))} ${labels.metres}`}
+                  </Typography>
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      setEntries(entries.filter((item) => item !== entry))
+                    }}
+                  >
+                    {labels.remove}
+                  </Button>
+                </Stack>
+                {filenames.length > 0 && (
+                  <Box component="details">
+                    <summary>{labels.reviewOrder}</summary>
+                    <ol>
+                      {filenames.map((name) => (
+                        <li key={text(name)}>{text(name)}</li>
+                      ))}
+                    </ol>
+                  </Box>
+                )}
+                {preview.timestamp_order_conflict === true && (
+                  <Alert severity="warning">{labels.timestampOrderConflict}</Alert>
+                )}
               </Stack>
-              {filenames.length > 0 && (
-                <Box component="details">
-                  <summary>{labels.reviewOrder}</summary>
-                  <ol>
-                    {filenames.map((name) => (
-                      <li key={text(name)}>{text(name)}</li>
-                    ))}
-                  </ol>
-                </Box>
-              )}
-              {preview.timestamp_order_conflict === true && (
-                <Alert severity="warning">{labels.timestampOrderConflict}</Alert>
-              )}
-            </>
-          )}
+            )
+          })}
         </Stack>
       )
     })
@@ -379,6 +409,19 @@ export function HikeImport({
         {collectionFields}
         {planningFiles}
         {recordedFiles}
+        {offerRecording && !collection && (
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={useRecording}
+                onChange={(event) => {
+                  setUseRecording(event.target.checked)
+                }}
+              />
+            }
+            label={messages.recordedPlanningRoute}
+          />
+        )}
         {actions}
       </Stack>
     )

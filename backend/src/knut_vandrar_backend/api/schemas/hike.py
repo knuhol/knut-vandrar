@@ -210,12 +210,16 @@ class HikeWrite(HikeExtra):
             (self.planned_start_at, self.planned_end_at),
             (self.actual_start_at, self.actual_end_at),
         )
-        for start, end in timestamp_pairs:
+        for index, (start, end) in enumerate(timestamp_pairs):
             if (start is not None and start.tzinfo is None) or (
                 end is not None and end.tzinfo is None
             ):
                 raise ValueError("Hike timestamps must include a timezone")
-            if start is not None and end is not None and end <= start:
+            if (
+                start is not None
+                and end is not None
+                and (end < start or (index == 0 and end == start))
+            ):
                 raise ValueError("An end timestamp must be later than its start timestamp")
         return self
 

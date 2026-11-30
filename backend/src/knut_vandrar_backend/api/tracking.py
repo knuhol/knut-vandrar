@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from sqlalchemy import Select, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from knut_vandrar_backend.api.auth import require_admin_auth
@@ -21,6 +22,7 @@ from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import (
     DEFAULT_TRACKING_INTERVAL_MINUTES,
+    GarminPoint,
     GarminSettings,
     GarminSync,
 )
@@ -76,6 +78,8 @@ class RoutePoint(BaseModel):
 
 
 class PlannedMap(BaseModel):
+    tracking_only: bool = False
+    connections: list[list[list[float]]] = Field(default_factory=list)
     revision: str
     hike_status: HikeStatus | None = None
     lines: list[list[list[float]]]
@@ -109,7 +113,7 @@ class Progress(BaseModel):
     average_metres_per_day: float | None = None
     walking_metres_per_hour: float | None = None
     current_walking_metres_per_hour: float | None = None
-    completed: float
+    completed: float | None
     remaining: float
     percentage: float
     backtracked: float
@@ -126,7 +130,12 @@ class Replay(BaseModel):
 
 def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> PlannedMap:
     config, style, tokens = presentation()
+    from knut_vandrar_backend.tracks.recorded_route import visual_connections
+
     return PlannedMap(
+        connections=visual_connections(route.lines)
+        if (hike.import_sources or {}).get("optimised_recording")
+        else [],
         revision=route.revision,
         hike_status=hike.status,
         lines=route.lines,
@@ -157,6 +166,30 @@ def _route(db: DatabaseSession, hike: Hike) -> CompiledRoute:
     except (OSError, ValueError) as exc:
         logger.info("Dynamic map unavailable for hike %s: %s", hike.id, exc)
         raise HTTPException(404, "Planned route unavailable") from exc
+
+
+def _inreach_fixes(db: DatabaseSession, hike: Hike) -> list[Fix]:
+    query = _inreach_points(hike)
+    rows = db.scalars(query.order_by(GarminPoint.recorded_at, GarminPoint.source_id))
+    fixes = [
+        Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data) for row in rows
+    ]
+    if not fixes:
+        raise HTTPException(404, "Tracking geometry unavailable")
+    return fixes
+
+
+def _inreach_points(hike: Hike) -> Select[GarminPoint]:
+    query = select(GarminPoint).where(
+        GarminPoint.data["valid"].as_boolean().is_(True),
+        GarminPoint.hike_id == hike.id,
+        ~GarminPoint.source_id.startswith("recorded:"),
+    )
+    cutoff = (hike.import_sources or {}).get("completion_cutoff")
+    boundary = datetime.fromisoformat(cutoff) if cutoff else hike.actual_end_at
+    if boundary:
+        query = query.where(GarminPoint.recorded_at <= boundary)
+    return query
 
 
 def _position(route: CompiledRoute, projection: Projection) -> Position:
@@ -309,6 +342,26 @@ def _stage_statuses(stages: list[AdminStageRead]) -> dict[str, StageStatus]:
 )
 def get_planned_map(hike_id: UUID, db: DatabaseSession) -> PlannedMap:
     hike = _hike(db, hike_id)
+    if not hike.track_collection_id:
+        fixes = _inreach_fixes(db, hike)
+        points = [fix.data["coordinates"] for fix in fixes]
+        xs, ys = zip(*points, strict=True)
+        config, style, tokens = presentation()
+        return PlannedMap(
+            tracking_only=True,
+            revision=f"{len(fixes)}:{fixes[-1].source_id}",
+            hike_status=hike.status,
+            lines=[points] if len(points) > 1 else [[points[0], points[0]]],
+            bounds=[[min(xs), min(ys)], [max(xs), max(ys)]],
+            start=points[0],
+            finish=points[-1],
+            labels={"start": hike.start_point, "finish": hike.end_point},
+            circular=False,
+            total=0,
+            style=style,
+            overlay=MapOverlay.model_validate({**config["overlay"], "routeColorToken": "error"}),
+            tokens=tokens,
+        )
     route = _route(db, hike)
     return _planned(hike, route, read_stages(db, hike, route))
 
@@ -442,6 +495,49 @@ def get_tracking_progress(
     requested = db.get(Hike, hike_id)
     if requested is None or requested.status not in (HikeStatus.PLANNED, HikeStatus.ONGOING):
         raise HTTPException(404, "Live tracking unavailable")
+    if not requested.track_collection_id:
+        query = _inreach_points(requested)
+        latest = db.scalar(
+            query.order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()).limit(1)
+        )
+        if not latest:
+            raise HTTPException(404, "Tracking geometry unavailable")
+        count, first = db.execute(
+            query.with_only_columns(
+                func.count(GarminPoint.source_id), func.min(GarminPoint.recorded_at)
+            )
+        ).one()
+        config = db.get(GarminSettings, 1)
+        active = config and config.active and config.password and settings.garmin_feed_url
+        metres = float(requested.distance_km or 0) * 1000
+        return Progress(
+            revision=f"{count}:{latest.source_id}",
+            status=(
+                "awaiting"
+                if datetime.now(UTC) - utc(latest.recorded_at) >= FRESH_FIX_WINDOW
+                else "active"
+            )
+            if active
+            else "stopped",
+            position=Position(
+                coordinates=latest.data["coordinates"],
+                line=0,
+                edge=max(0, count - 2),
+                distance=metres,
+                offset=0,
+                recorded_at=latest.recorded_at,
+            ),
+            completed=metres if requested.distance_km is not None else None,
+            remaining=0,
+            percentage=0,
+            backtracked=0,
+            first_recorded_at=first,
+            latest_recorded_at=latest.recorded_at,
+            latest_retrieved_at=latest.retrieved_at,
+            tracking_interval_minutes=config.tracking_interval_minutes
+            if active and config
+            else None,
+        )
     route = _route(db, requested)
     blank = Progress(
         revision=route.revision,
@@ -610,3 +706,45 @@ def put_mapshare_settings(body: MapShareSettings, db: DatabaseSession) -> MapSha
     ).scalar_one()
     db.commit()
     return body.model_copy(update={"tracking_interval_minutes": saved})
+
+
+class DiscoveryState(BaseModel):
+    ongoing: bool
+    armed_at: datetime | None
+    can_arm: bool
+
+
+class DiscoverySetting(BaseModel):
+    armed: bool
+
+
+@settings_router.get("/discovery", openapi_extra={"x-admin-only": True})
+def get_discovery(db: DatabaseSession) -> DiscoveryState:
+    config = db.get(GarminSettings, 1)
+    ongoing = bool(ongoing_hikes(db))
+    return DiscoveryState(
+        ongoing=ongoing,
+        armed_at=config.armed_at if config else None,
+        can_arm=bool(
+            config
+            and config.active
+            and config.password
+            and settings.garmin_feed_url
+            and not ongoing
+        ),
+    )
+
+
+@settings_router.put("/discovery")
+def set_discovery(body: DiscoverySetting, db: DatabaseSession) -> DiscoveryState:
+    config = db.get(GarminSettings, 1, with_for_update=True)
+    state = get_discovery(db)
+    if body.armed and not state.can_arm:
+        raise HTTPException(409, "Discovery requires active tracking and no ongoing hike")
+    if config:
+        if not config.armed_at or not body.armed:
+            config.discovery_next_poll = None
+            config.discovery_cursor = None
+        config.armed_at = (config.armed_at or datetime.now(UTC)) if body.armed else None
+    db.commit()
+    return get_discovery(db)

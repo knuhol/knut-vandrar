@@ -12,6 +12,7 @@ from xml.etree.ElementTree import fromstring
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from knut_vandrar_backend.api import tracking
 from knut_vandrar_backend.main import app
@@ -273,9 +274,9 @@ def test_public_lifecycle_and_private_historical_replay(
     assert stopped["current_walking_metres_per_hour"] is None
     assert stopped["latest_recorded_at"] == live["latest_recorded_at"]
 
-    with app.state.testing_session_local.begin() as db:
+    with pytest.raises(IntegrityError), app.state.testing_session_local.begin() as db:
         db.add(Hike(id=uuid4(), status=HikeStatus.ONGOING))
-    assert client.get(f"{prefix}/tracking-progress").json()["status"] == "conflict"
+    assert client.get(f"{prefix}/tracking-progress").json()["status"] == "stopped"
 
     with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
@@ -404,10 +405,8 @@ def test_worker_backfills_and_retries_rate_limited_windows(
             assert sync.covered_until is not None
             assert utc(sync.covered_until) == now
             assert db.query(GarminPoint).count() == 2
+        with pytest.raises(IntegrityError), factory.begin() as db:
             db.add(Hike(status=HikeStatus.ONGOING))
-        now += timedelta(minutes=2)
-        worker.poll()
-        assert len(windows) == 4
     finally:
         engine.dispose()
 
@@ -437,7 +436,7 @@ def test_walking_pace_uses_forward_movement_between_overnight_stops() -> None:
     assert tracking._walking_metres_per_hour(accepted) == pytest.approx(5150, abs=50)
 
 
-def test_overnight_worker_completes_projected_hike_and_keeps_confirmed_nights(
+def test_overnight_worker_keeps_projected_hike_ongoing_and_keeps_confirmed_nights(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from knut_vandrar_backend.overnights.service import read_stays
@@ -474,8 +473,8 @@ def test_overnight_worker_completes_projected_hike_and_keeps_confirmed_nights(
         assert read_stays(db, hike_id)[0].provisional_date == "2026-09-17"
         add(finish)
         advance_hike(db, hike, finish.recorded_at + timedelta(minutes=10))
-        assert hike.status == HikeStatus.COMPLETED
-        assert hike.actual_end_at == finish.recorded_at
+        assert hike.status == HikeStatus.ONGOING
+        assert hike.actual_end_at is None
         (stay,) = read_stays(db, hike_id)
         assert stay.overnight_dates == ["2026-09-17"]
         assert stay.provisional_date is None

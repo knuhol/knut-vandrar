@@ -12,6 +12,8 @@ def tracking_totals(fixes: list[Fix]) -> tuple[float | None, int | None]:
     valid_pairs = 0
     elevation_pairs = 0
     for first, last in pairwise(fixes):
+        if first.data.get("recording_segment") != last.data.get("recording_segment"):
+            continue
         a, b = first.data.get("coordinates"), last.data.get("coordinates")
         seconds = (last.recorded_at - first.recorded_at).total_seconds()
         if not a or not b or not 0 < seconds <= 45 * 60:

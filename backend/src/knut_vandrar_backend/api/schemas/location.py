@@ -84,8 +84,22 @@ class AchievementRead(AchievementEnglish):
     translation: TranslationMetadata
 
 
+class DiscoveryBounds(BaseModel):
+    south: float = Field(ge=-90, le=90)
+    north: float = Field(ge=-90, le=90)
+    west: float = Field(ge=-180, le=180)
+    east: float = Field(ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def validate_order(self) -> "DiscoveryBounds":
+        if self.south >= self.north or self.west == self.east:
+            raise ValueError("Discovery bounds must enclose an area")
+        return self
+
+
 class LocationWrite(BaseModel):
     kind: LocationKind = LocationKind.TRAIL
+    discovery_bounds: DiscoveryBounds | None = None
     english: LocationEnglish
     official_url: HttpUrl | None = None
     waymarking: Waymarking | None = None
@@ -145,6 +159,7 @@ class LocationWrite(BaseModel):
 
 
 class LocationRead(LocationEnglish):
+    discovery_bounds: DiscoveryBounds | None = None
     published: bool = True
     id: UUID
     kind: LocationKind

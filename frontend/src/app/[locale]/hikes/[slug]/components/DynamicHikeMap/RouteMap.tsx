@@ -117,7 +117,7 @@ function features(
   const walked: Lines = []
   const remaining: Lines = []
   for (const [index, line] of routeLines.entries()) {
-    if (completed) {
+    if (completed || route.tracking_only) {
       walked.push(line)
     } else if (!trailPosition || index > trailPosition.line) {
       remaining.push(line)
@@ -148,7 +148,7 @@ function features(
     type: 'FeatureCollection' as const,
     features: [
       lines('remaining', remaining),
-      lines('walked', walked),
+      lines('walked', [...walked, ...(route.connections ?? [])]),
       point(route.circular ? 'loop' : 'start', route.start),
       ...(route.circular ? [] : [point('finish', route.finish)]),
       ...(position ? [point('position', position.coordinates)] : []),
@@ -424,7 +424,7 @@ export function RouteMap({
   const latitude = progress?.position?.coordinates[1]
   const positionLine = progress?.position?.line
   const positionEdge = progress?.position?.edge
-  const progressFinished = progress?.remaining === 0
+  const progressFinished = !route.tracking_only && progress?.remaining === 0
   const characterShortcutsEnabled = useCharacterShortcutsEnabled()
 
   function openFullscreen() {

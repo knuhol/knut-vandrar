@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { localDateTime, utcDateTime } from '@/admin/dateTime'
+import { hikeLocalTime, hikeUtcTime, localDateTime, utcDateTime } from '@/admin/dateTime'
 
 describe('admin date/time conversion in Europe/Stockholm', () => {
   test.each([
@@ -67,4 +67,10 @@ test('round-trips time zones with a fractional-hour offset', () => {
   )
 
   expect(JSON.parse(output)).toEqual(['2026-01-15T17:45:00.000', '2026-01-15T12:00:00.000Z'])
+})
+
+test('resolves a completion cutoff in the hike timezone across daylight saving', () => {
+  expect(hikeLocalTime('2026-06-01T10:00:00Z', 'Europe/Stockholm')).toBe('2026-06-01T12:00:00.000')
+  expect(hikeUtcTime('2026-06-01T12:00', 'Europe/Stockholm')).toBe('2026-06-01T10:00:00.000Z')
+  expect(hikeUtcTime('2026-03-29T02:30', 'Europe/Stockholm')).toBeUndefined()
 })

@@ -15,6 +15,7 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings, GarminSync
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
+from knut_vandrar_backend.tracking.discovery import DISCOVERY_LOCK, discover
 from knut_vandrar_backend.tracking.garmin import fetch_fixes, utc
 from knut_vandrar_backend.tracking.routes import compiled_route
 from knut_vandrar_backend.tracking.store import tracked_fixes
@@ -22,7 +23,7 @@ from knut_vandrar_backend.tracking.store import tracked_fixes
 logger = logging.getLogger(__name__)
 OVERLAP = timedelta(days=2)
 MAX_WINDOW = timedelta(days=7)
-LOCK_ID = 675_282_014
+LOCK_ID = DISCOVERY_LOCK
 
 
 def ongoing_hikes(db: Session) -> list[Hike]:
@@ -36,14 +37,47 @@ def poll() -> None:
     with SessionLocal.begin() as db:
         if not db.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": LOCK_ID}):
             return
-        config = db.get(GarminSettings, 1)
+        config = db.get(GarminSettings, 1, with_for_update=True)
         if config is None or not config.active or not config.password:
             return
         hikes = ongoing_hikes(db)
-        if len(hikes) != 1 or hikes[0].track_collection_id is None:
-            return
-        hike = hikes[0]
         now = datetime.now(UTC)
+        if not hikes and config.armed_at:
+            activation = utc(config.armed_at)
+            if config.discovery_next_poll and utc(config.discovery_next_poll) > now:
+                return
+            config.discovery_next_poll = now + timedelta(seconds=settings.garmin_poll_seconds)
+            cursor = (
+                max(activation, utc(config.discovery_cursor) - OVERLAP)
+                if config.discovery_cursor
+                else activation
+            )
+            boundary = min(now, cursor + MAX_WINDOW)
+            try:
+                batch = fetch_fixes(feed_url, config.password, cursor, boundary)
+            except (OSError, ValueError, ParseError) as error:
+                if isinstance(error, HTTPError) and error.code == 429:
+                    config.discovery_next_poll = now + timedelta(hours=1)
+                logger.warning("Discovery polling failed (%s)", type(error).__name__)
+                return
+            config.discovery_cursor = boundary
+            first = min(
+                (
+                    fix
+                    for fix in batch
+                    if fix.data.get("valid") and activation < fix.recorded_at <= boundary
+                ),
+                key=lambda fix: (fix.recorded_at, fix.source_id),
+                default=None,
+            )
+            if first is None:
+                return
+            hike = discover(db, config, first)
+        elif len(hikes) == 1:
+            hike = hikes[0]
+            batch = None
+        else:
+            return
         sync = db.get(GarminSync, hike.id)
         interval = timedelta(seconds=settings.garmin_poll_seconds)
         if sync and (
@@ -63,15 +97,17 @@ def poll() -> None:
         sync.started_at = start
         sync.attempted_at = now
         hike_end = hike.actual_end_at
-        end = min(now, utc(hike_end or now))
-        if start >= end:
+        end = min(boundary if batch is not None else now, utc(hike_end or now))
+        if start > end:
             return
         since = max(start, utc(sync.covered_until) - OVERLAP) if sync.covered_until else start
         end = min(end, since + MAX_WINDOW)
-        if since >= end:
+        if since > end:
             return
         try:
-            fixes = fetch_fixes(feed_url, config.password, since, end)
+            fixes = (
+                batch if batch is not None else fetch_fixes(feed_url, config.password, since, end)
+            )
         except HTTPError as exc:
             if exc.code == 429:
                 sync.retry_after = now + timedelta(hours=1)
@@ -84,7 +120,6 @@ def poll() -> None:
         if (
             current is None
             or current.status != HikeStatus.ONGOING
-            or current.track_collection_id is None
             or utc(current.actual_start_at or current.planned_start_at or start) != start
             or current.actual_end_at != hike_end
         ):
@@ -107,6 +142,8 @@ def poll() -> None:
         sync.covered_until = end
         sync.retry_after = None
         sync.succeeded_at = now
+        if not current.track_collection_id:
+            return
         try:
             route = compiled_route(db, current)
         except (OSError, ValueError) as exc:
