@@ -67,11 +67,13 @@ export function DirectoryLink({
   children,
   primary = false,
   metadata,
+  leading,
 }: {
   href: string
   children: ReactNode
   primary?: boolean
   metadata?: string
+  leading?: ReactNode
 }) {
   return (
     <ButtonBase
@@ -98,6 +100,7 @@ export function DirectoryLink({
         '@media (hover: hover)': { '&:hover': { bgcolor: 'action.hover' } },
       }}
     >
+      {leading}
       <Typography
         component="span"
         variant={primary ? 'listingName' : 'listingRelationship'}
