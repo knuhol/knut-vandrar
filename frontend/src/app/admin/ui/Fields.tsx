@@ -124,7 +124,9 @@ export function Fields({
                 key={text(option.properties.type.const)}
                 value={text(option.properties.type.const)}
               >
-                {text(option.properties.type.const).replaceAll('_', ' ')}
+                {option.properties.type.const === 'gpx_collection'
+                  ? messages.gpxDownloads
+                  : text(option.properties.type.const).replaceAll('_', ' ')}
               </MenuItem>
             ))}
           </TextField>

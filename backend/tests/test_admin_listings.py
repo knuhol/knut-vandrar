@@ -1,0 +1,279 @@
+"""Admin listings expose compact, deterministic discovery across the full dataset."""
+
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+
+from knut_vandrar_backend.models.enums import HikeStatus
+from knut_vandrar_backend.models.hike import Hike, HikeTranslation
+from knut_vandrar_backend.models.location import LocationRegion, Region, RegionTranslation
+from knut_vandrar_backend.models.page import PageLocale
+from knut_vandrar_backend.models.track import TrackCollection
+from tests.helpers import _db_session, _planned_payload, _png_image
+
+LISTINGS = "/api/admin-listings"
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "hikes",
+        "locations",
+        "regions",
+        "achievements",
+        "photos",
+        "page-locales",
+        "track-collections",
+    ],
+)
+def test_listing_requires_admin_and_returns_an_empty_page(
+    client: TestClient, resource: str
+) -> None:
+    path = f"{LISTINGS}/{resource}"
+    assert client.get(path, headers={"Authorization": ""}).status_code == 401
+    assert client.get(path).json() == {"items": [], "total": 0, "limit": 20, "offset": 0}
+
+
+def test_search_sort_and_ties_span_server_pages(client: TestClient) -> None:
+    with _db_session(client) as db, db.begin():
+        for index in range(1, 252):
+            entity_id = UUID(int=index)
+            name = f"Region {index:03d}" if index < 249 else "Northern 100% plateau"
+            db.add(Region(id=entity_id))
+            db.add(RegionTranslation(region_id=entity_id, locale_code="en", name=name))
+    path = f"{LISTINGS}/regions"
+    pages = [
+        client.get(path, params={"offset": offset, "limit": 100}).json() for offset in (0, 100, 200)
+    ]
+    items = [row for page in pages for row in page["items"]]
+    assert all(page["total"] == 251 for page in pages)
+    assert [len(page["items"]) for page in pages] == [100, 100, 51]
+    assert len({row["id"] for row in items}) == 251
+    assert items[-1]["title"] == "Region 248"
+    matching = client.get(path, params={"q": "PLATEAU 100%", "limit": 1, "offset": 1}).json()
+    assert matching["total"] == 3
+    assert matching["items"][0]["id"] == str(UUID(int=250))
+    assert client.get(path, params={"q": "%_"}).json()["total"] == 0
+    assert (
+        client.get(path, params={"sort": "title-desc", "limit": 1}).json()["items"][0]["title"]
+        == "Region 248"
+    )
+
+
+def test_hikes_keep_drafts_and_use_card_and_photo_thumbnails(client: TestClient) -> None:
+    trail = client.post(
+        "/api/locations",
+        json={"english": {"name": "Muddus National Park"}, "country_codes": ["SE"]},
+    ).json()
+    hike = client.post(
+        "/_test/published-hikes", json=_planned_payload(location_id=trail["id"])
+    ).json()
+    cover = client.put(f"/api/hikes/{hike['id']}/cover-image", content=_png_image((80, 40))).json()
+    photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((80, 40))).json()
+    draft_id = UUID(int=1)
+    with _db_session(client) as db, db.begin():
+        db.add(Hike(id=draft_id, published=False, status=HikeStatus.ABORTED))
+        db.add(
+            HikeTranslation(
+                hike_id=draft_id, locale_code="en", title="", slug="draft", summary_markdown=""
+            )
+        )
+
+    hikes = client.get(f"{LISTINGS}/hikes", params={"sort": "recent"}).json()["items"]
+    assert [row["id"] for row in hikes] == [hike["id"], str(draft_id)]
+    assert hikes[0]["context"] == "Muddus National Park"
+    assert hikes[0]["start_at"] == "2026-05-01T09:00:00Z"
+    assert hikes[0]["thumbnail_url"] == cover["cover_sources"]["card"].removeprefix(
+        "http://testserver"
+    )
+    assert client.get(hikes[0]["thumbnail_url"]).headers["content-type"] == "image/webp"
+    assert not hikes[1]["published"] and hikes[1]["title"] == ""
+    assert client.get(f"{LISTINGS}/hikes", params={"q": "park highlands"}).json()["total"] == 1
+    assert client.get(f"{LISTINGS}/hikes", params={"status": "unknown"}).json()["total"] == 0
+    aborted = client.get(f"{LISTINGS}/hikes", params={"status": "aborted"}).json()["items"]
+    assert [row["id"] for row in aborted] == [str(draft_id)]
+
+    photos = client.get(f"{LISTINGS}/photos", params={"q": "highlands"}).json()["items"]
+    assert len(photos) == 1
+    assert photos[0]["thumbnail_url"] == photo["thumbnail_url"]
+    assert client.get(photos[0]["thumbnail_url"]).headers["content-type"] == "image/webp"
+
+
+def test_tracks_include_every_attachment_and_filter_hike_use(client: TestClient) -> None:
+    trail = client.post(
+        "/api/locations", json={"english": {"name": "Sarek"}, "country_codes": ["SE"]}
+    ).json()
+    with _db_session(client) as db, db.begin():
+        used = TrackCollection(name="A Selected", source_id="selected")
+        db.add_all(
+            [
+                used,
+                TrackCollection(name="B Unattached", source_id="unattached"),
+                TrackCollection(
+                    name="C Trail",
+                    source_id="trail",
+                    location_id=UUID(trail["id"]),
+                    direction="backward",
+                ),
+            ]
+        )
+        db.flush()
+        db.add(Hike(track_collection_id=used.id))
+    path = f"{LISTINGS}/track-collections"
+    rows = client.get(path).json()["items"]
+    assert [row["status"] for row in rows] == ["hike", "unattached", "trail"]
+    assert rows[-1]["direction"] == "backward"
+    attached = client.get(path, params={"status": "hike"}).json()["items"]
+    assert [row["title"] for row in attached] == ["A Selected"]
+
+
+def test_page_search_includes_page_key_and_keeps_each_locale_independent(
+    client: TestClient,
+) -> None:
+    with _db_session(client) as db, db.begin():
+        db.add_all(
+            [
+                PageLocale(
+                    page_key="about", locale="en", published=True, content={"title": "About me"}
+                ),
+                PageLocale(
+                    page_key="about",
+                    locale="sv",
+                    published=False,
+                    content={"title": "Om mig", "body_markdown": "Private draft"},
+                ),
+            ]
+        )
+    rows = client.get(f"{LISTINGS}/page-locales", params={"q": "about", "status": "sv"}).json()[
+        "items"
+    ]
+    assert len(rows) == 1
+    assert rows[0]["title"] == "Om mig" and rows[0]["published"] is False
+    assert "content" not in rows[0]
+
+
+def test_location_directory_counts_only_direct_owners_and_preserves_links(
+    client: TestClient,
+) -> None:
+    trail = client.post(
+        "/api/locations", json={"english": {"name": "Trail"}, "country_codes": ["SE"]}
+    ).json()
+    area = client.post(
+        "/api/locations",
+        json={"kind": "area", "english": {"name": "Area"}, "country_codes": ["FI"]},
+    ).json()
+    with _db_session(client) as db, db.begin():
+        region = Region()
+        db.add(region)
+        db.flush()
+        db.add_all(
+            [
+                RegionTranslation(region_id=region.id, locale_code="en", name="Region"),
+                LocationRegion(location_id=UUID(area["id"]), region_id=region.id),
+            ]
+        )
+        hike = Hike(location_id=UUID(trail["id"]))
+        db.add(hike)
+        db.flush()
+        db.add_all(
+            [
+                HikeTranslation(
+                    hike_id=hike.id,
+                    locale_code="en",
+                    title="Walk",
+                    summary_markdown="",
+                    slug="walk",
+                ),
+                TrackCollection(
+                    location_id=UUID(trail["id"]),
+                    name="Trail route",
+                    source_id="trail",
+                    direction="forward",
+                ),
+                TrackCollection(hike_id=hike.id, name="Recorded route", source_id="hike"),
+            ]
+        )
+    directory = f"{LISTINGS}/locations/directory"
+    assert client.get(directory, headers={"Authorization": ""}).status_code == 401
+    first = client.get(directory, params={"limit": 1}).json()
+    assert first["total"] == 2
+    assert first["items"][0]["kind"] == "area"
+    assert first["items"][0]["regions"][0]["name"] == "Region"
+    assert first["items"][0]["hike_count"] == 0
+    second = client.get(directory, params={"limit": 1, "offset": 1}).json()["items"][0]
+    assert (second["hike_count"], second["track_collection_count"]) == (1, 1)
+    assert second["regions"] == [] and second["country_codes"] == ["SE"]
+    path = f"{LISTINGS}/locations/{trail['id']}"
+    assert client.get(f"{path}/hikes", headers={"Authorization": ""}).status_code == 401
+    assert [row["name"] for row in client.get(f"{path}/hikes").json()["items"]] == ["Walk"]
+    assert [row["name"] for row in client.get(f"{path}/track-collections").json()["items"]] == [
+        "Trail route"
+    ]
+
+
+def test_named_relationships_are_reciprocal_and_keep_stage_only_use(client: TestClient) -> None:
+    from knut_vandrar_backend.models.stage import StageCompletion
+    from knut_vandrar_backend.models.track import TrackRoute
+
+    area = client.post(
+        "/api/locations",
+        json={"kind": "area", "english": {"name": "Forest"}, "country_codes": ["SE"]},
+    ).json()
+    with _db_session(client) as db, db.begin():
+        region = Region()
+        db.add(region)
+        db.flush()
+        db.add(LocationRegion(region_id=region.id, location_id=UUID(area["id"])))
+        hike = Hike(location_id=UUID(area["id"]))
+        archived = TrackCollection(name="Old route", source_id="old")
+        db.add_all([hike, archived])
+        db.flush()
+        db.add(
+            HikeTranslation(
+                hike_id=hike.id,
+                locale_code="en",
+                title="Forest walk",
+                slug="forest",
+                summary_markdown="",
+            )
+        )
+        current = TrackCollection(name="Current route", source_id="current", hike_id=hike.id)
+        db.add(current)
+        db.flush()
+        hike.track_collection_id = current.id
+        for source in ["one", "two"]:
+            route = TrackRoute(collection_id=archived.id, source_id=source, details={}, digest="x")
+            db.add(route)
+            db.flush()
+            db.add(StageCompletion(hike_id=hike.id, track_id=route.id))
+        hike_id = str(hike.id)
+    row = client.get(f"{LISTINGS}/hikes").json()["items"][0]
+    assert {(link["name"], link["role"]) for link in row["relations"]} == {
+        ("Forest", "location"),
+        ("Old route", "stages"),
+        ("Current route", "selected"),
+        ("Current route", "owned"),
+    }
+    tracks = client.get(f"{LISTINGS}/track-collections", params={"status": "hike"}).json()["items"]
+    assert [row["title"] for row in tracks] == ["Current route", "Old route"]
+    assert [link["role"] for link in tracks[0]["relations"]] == ["owner", "selected"]
+    assert [(link["id"], link["role"]) for link in tracks[1]["relations"]] == [(hike_id, "stages")]
+    members = client.get(f"{LISTINGS}/regions").json()["items"][0]["relations"]
+    assert members[0]["entity"] == "hikingArea" and members[0]["countries"] == ["SE"]
+    assert [member["id"] for member in members] == [area["id"]]
+
+
+def test_grouped_hike_paging_keeps_active_and_planned_hikes_first(client: TestClient) -> None:
+    with _db_session(client) as db, db.begin():
+        db.add_all(
+            Hike(id=UUID(int=index), status=status)
+            for index, status in enumerate(
+                [HikeStatus.COMPLETED, HikeStatus.PLANNED, HikeStatus.ONGOING], start=1
+            )
+        )
+    for sort in ["recent", "title-asc", "title-desc"]:
+        rows = client.get(
+            f"{LISTINGS}/hikes", params={"grouped": True, "sort": sort, "limit": 2}
+        ).json()["items"]
+        assert [row["status"] for row in rows] == ["ongoing", "planned"]

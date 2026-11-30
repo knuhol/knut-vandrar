@@ -1,0 +1,34 @@
+import { FileText, Footprints, Globe, Mountain, Route, Waypoints } from 'lucide-react'
+
+import { adminColor, type adminColors } from './palette'
+
+export type Identity = keyof typeof adminColors.entity
+export const entityIcons = {
+  hike: Footprints,
+  trail: Route,
+  hikingArea: Mountain,
+  region: Globe,
+  trackCollection: Waypoints,
+  page: FileText,
+} satisfies Record<Identity, typeof Globe>
+export const entityResources: Record<Identity, string> = {
+  hike: 'hikes',
+  trail: 'locations',
+  hikingArea: 'locations',
+  region: 'regions',
+  trackCollection: 'track-collections',
+  page: 'page-locales',
+}
+
+export function resourceIdentity(resource: string, kind?: unknown): Identity | undefined {
+  if (resource === 'locations') {
+    return kind === 'area' ? 'hikingArea' : kind === 'trail' ? 'trail' : undefined
+  }
+  return (Object.keys(entityResources) as Identity[]).find(
+    (key) => entityResources[key] === resource,
+  )
+}
+
+export function entityTint(entity: Identity) {
+  return `color-mix(in srgb, ${adminColor('entity', entity)} 5%, transparent)`
+}

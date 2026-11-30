@@ -17,6 +17,7 @@ import { EditorSection } from './EditorSection'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api, ApiError } from '@/admin/client'
+import { persistenceFeedbackSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import type { AdminStage, StageOverride } from '@/api/tracking'
 
@@ -220,7 +221,14 @@ export function StageCompletionsEditor({
         <Button type="submit" disabled={busy || !dirty}>
           {busy ? messages.working : messages.save}
         </Button>
-        {feedback && <Alert severity={feedback.error ? 'error' : 'success'}>{feedback.text}</Alert>}
+        {feedback && (
+          <Alert
+            severity={feedback.error ? 'error' : 'success'}
+            sx={persistenceFeedbackSx(feedback.error ? 'failed' : 'saved')}
+          >
+            {feedback.text}
+          </Alert>
+        )}
       </Stack>
     </EditorSection>
   )

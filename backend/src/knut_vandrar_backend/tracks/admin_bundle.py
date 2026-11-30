@@ -24,7 +24,7 @@ def review_bundle(raw: bytes, data: dict[str, Any], staging: Path) -> str:
                 if entry.is_dir() or "__MACOSX" in path.parts or path.name.startswith("."):
                     continue
                 if path.is_absolute() or ".." in path.parts or "\\" in entry.filename:
-                    raise ValueError("Unsafe file path in the collection ZIP")
+                    raise ValueError("Unsafe file path in the route template ZIP")
                 extension = path.suffix.lower()
                 if extension not in (".json", ".gpx"):
                     continue
@@ -44,7 +44,7 @@ def review_bundle(raw: bytes, data: dict[str, Any], staging: Path) -> str:
                 )
             source = BundleSource(manifests[0])
             if data.get("source_id", source.identifier) != source.identifier:
-                raise ValueError("This ZIP belongs to a different Plotaroute collection")
+                raise ValueError("This ZIP belongs to a different Plotaroute export")
             data.update(source_id=source.identifier, errors={}, seen=[])
             for item in source.read(source.identifier):
                 ingest(data, item, staging)
@@ -55,4 +55,4 @@ def review_bundle(raw: bytes, data: dict[str, Any], staging: Path) -> str:
             data["discovered"] = True
             return source.identifier
     except (BadZipFile, RuntimeError, NotImplementedError) as error:
-        raise ValueError("Invalid or unsupported collection ZIP") from error
+        raise ValueError("Invalid or unsupported route template ZIP") from error

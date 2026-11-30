@@ -2,14 +2,27 @@ import type { ReactNode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
+import { adminDestinations, adminRoute } from '@/admin/routes'
 import { resources } from '@/admin/resources'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 
 jest.mock('@refinedev/core', () => ({
   Refine: ({ children }: { children: ReactNode }) => <>{children}</>,
+  useInfiniteList: () => ({
+    query: {
+      data: {
+        pages: [
+          { data: [{ id: 'hike-id', title: 'Muddus', published: false, relations: [] }], total: 1 },
+        ],
+      },
+    },
+  }),
   useList: () => ({
-    result: { data: [{ id: 'hike-id', title: 'Muddus', published: false }], total: 1 },
+    result: {
+      data: [{ id: 'hike-id', title: 'Muddus', published: false, relations: [] }],
+      total: 1,
+    },
     query: { refetch: jest.fn() },
   }),
 }))
@@ -116,7 +129,7 @@ test('publishing a hike draft requires confirmation', async () => {
 
 test('Hikes exposes a stable link to each editor and every admin workspace', () => {
   render(<AdminApp route={{ workspace: 'resource', resource: resources[0] }} />)
-  expect(screen.getByRole('link', { name: messages.edit.trim() })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Muddus' })).toHaveAttribute(
     'href',
     '/admin/hikes/hike-id',
   )
@@ -125,7 +138,7 @@ test('Hikes exposes a stable link to each editor and every admin workspace', () 
     '/admin/hikes/new',
   )
   expect(screen.getByRole('link', { name: 'Hikes' })).toHaveAttribute('aria-current', 'location')
-  for (const resource of resources) {
+  for (const resource of adminDestinations) {
     expect(screen.getByRole('link', { name: resource.label })).toHaveAttribute(
       'href',
       '/admin/' + resource.name,
@@ -169,3 +182,20 @@ test.each([true, false])(
     ).toHaveAttribute('href', '/admin/track-collections')
   },
 )
+
+test('old child directories choose a hike and child bookmarks address a single record', () => {
+  for (const child of ['photos', 'achievements']) {
+    expect(adminDestinations.map((item) => item.name)).not.toContain(child)
+    expect(adminRoute([child])).toEqual({ workspace: 'choose-hike', child })
+    expect(adminRoute([child, 'record'])).toMatchObject({
+      workspace: 'resource',
+      recordId: 'record',
+    })
+    expect(adminRoute(['hikes', 'owner', child, 'record'])).toMatchObject({
+      workspace: 'resource',
+      hikeId: 'owner',
+      recordId: 'record',
+      resource: { name: child },
+    })
+  }
+})

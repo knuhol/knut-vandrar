@@ -10,10 +10,11 @@ import { ResourceEditor } from './ResourceEditor'
 import { ResourceList } from './ResourceList'
 import { TrackCollections } from './TrackCollections'
 import { TranslationRequest } from './Translations'
+import { ChooseHike } from './ChooseHike'
 import { dataProvider } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { resources } from '@/admin/resources'
-import { type AdminRoute } from '@/admin/routes'
+import { isHikeChild, type AdminRoute } from '@/admin/routes'
 
 export function AdminApp({ route }: { route: AdminRoute }) {
   const dirty = useRef(false)
@@ -32,7 +33,14 @@ export function AdminApp({ route }: { route: AdminRoute }) {
     }
   }, [])
 
-  const active = route.workspace === 'resource' ? route.resource.name : route.workspace
+  const active =
+    route.workspace === 'resource'
+      ? isHikeChild(route.resource.name)
+        ? 'hikes'
+        : route.resource.name
+      : route.workspace === 'choose-hike'
+        ? 'hikes'
+        : route.workspace
   return (
     <Refine
       dataProvider={dataProvider}
@@ -52,6 +60,7 @@ export function AdminApp({ route }: { route: AdminRoute }) {
               key={route.resource.name + '/' + route.recordId}
               resource={route.resource}
               recordId={route.recordId}
+              hikeId={route.hikeId}
               onDirtyChange={onDirtyChange}
             />
           ) : (
@@ -60,6 +69,7 @@ export function AdminApp({ route }: { route: AdminRoute }) {
         {route.workspace === 'track-collections' && (
           <TrackCollections selection={route.selection} onDirtyChange={onDirtyChange} />
         )}
+        {route.workspace === 'choose-hike' && <ChooseHike resource={route.child} />}
         {route.workspace === 'translations' && <TranslationRequest />}
         {route.workspace === 'settings' && (
           <>

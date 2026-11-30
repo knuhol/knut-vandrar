@@ -5,7 +5,7 @@ import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from 
 
 import { HikeImportBadge } from './HikeImportBadge'
 import { useEditorSections } from './EditorSections'
-import { readinessColors } from '@/admin/palette'
+import { adminColor, readinessChipSx, unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 export function EditorSection({
@@ -97,20 +97,19 @@ export function EditorSection({
           },
         },
       }}
-      sx={(theme) => ({
+      sx={{
         minWidth: 0,
         counterIncrement: sections.numbered ? 'hike-section' : undefined,
         '&::before': { display: 'none' },
-        bgcolor: dirty ? theme.alpha(theme.palette.warning.main, 0.14) : undefined,
+        bgcolor: dirty ? unsavedSurface : undefined,
         ...(dirty
           ? {
-              '& .MuiButton-outlined.MuiButton-colorError, & .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error':
-                {
-                  color: theme.lighten(theme.palette.error.light, 0.3),
-                },
+              '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {
+                color: `color-mix(in srgb, ${adminColor('validation', 'error')} 70%, white)`,
+              },
             }
           : {}),
-      })}
+      }}
     >
       <AccordionSummary
         sx={{
@@ -150,7 +149,7 @@ export function EditorSection({
             id={`${id}-progress`}
             size="small"
             variant="outlined"
-            color={readinessColors[progress]}
+            sx={readinessChipSx(progress)}
             label={messages.hikeWorkflow[progress]}
           />
         )}
@@ -171,7 +170,12 @@ export function EditorSection({
           </span>
         )}
         {dirty && (
-          <Chip id={`${id}-dirty`} size="small" color="warning" label={messages.unsavedChanges} />
+          <Chip
+            id={`${id}-dirty`}
+            size="small"
+            sx={{ bgcolor: adminColor('persistence', 'unsaved'), color: 'common.black' }}
+            label={messages.unsavedChanges}
+          />
         )}
       </AccordionSummary>
       <AccordionDetails>{children}</AccordionDetails>

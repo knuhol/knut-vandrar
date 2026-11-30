@@ -17,27 +17,55 @@ The admin serves one editor who plans hikes, manages them on the trail and docum
 
 ## Workspaces and navigation
 
-- Open directly on Hikes. Keep a persistent left navigation on desktop and a touch-friendly navigation control on phones. Use stable links to workspaces, entities and sections so they can be reloaded, bookmarked and opened in parallel browser windows. Use ordinary browser history and links. Keep editors accessible as pages.
+- Open directly on Hikes. Keep a persistent left navigation on desktop and a touch-friendly navigation control on phones. Use stable links to workspaces, entities and sections so they can be reloaded, bookmarked and opened in parallel browser windows. Use ordinary browser history and links. Keep editors accessible as pages. Use the listing name typography for sidebar destinations on desktop and in the mobile drawer, with the admin title one level above them. The desktop sidebar is 248 px wide and the mobile drawer is 224 px wide.
 - Wide desktop is the primary setting for planning, historic documentation and finalising completed hikes. Keep the same actions within reach on a MacBook. Let the main column shrink, wrap action groups and scroll long navigation independently. Special portrait layouts are unnecessary.
 - Ongoing hike management needs a dedicated touch workspace built around tasks performed on the trail. Keep the rest of the admin reachable on phones.
 - Show operational information where it supports an action, such as polling, armed auto-discovery or a missing MapShare password. Omit a dashboard, analytics, public-site statistics and decorative totals.
 - Support local search, sorting and filtering, and a keyboard-accessible global entity search. Keep rows and metadata in a consistent order. Start with filters inactive. When active, show their values, result count and a clear reset action. Make shortcuts discoverable, preserve browser and OS shortcuts, and keep destructive actions off shortcuts.
 - Use deterministic defaults on each visit. Do not store filter, sort, scroll, layout or accordion preferences. A URL may deliberately identify the entity and section to open.
 
-A resource list lives at `/admin/hikes`, its creation form at `/admin/hikes/new`, and an existing hike at `/admin/hikes/<id>`. For example, append `#route` to open its route section. A track collection uses `/admin/track-collections/<id>` and an import review uses `/admin/track-collections/reviews/<id>`.
+Keep the deployment visible on every admin page, including sign-in. Use the explicit LOCAL (green), DEV (yellow) or PROD (red) label with contrasting text. Fill the fixed sidebar header with the environment colour and centre the padded label above the independently scrolling navigation. On phones, size the circular indicator to the widest supported label plus horizontal padding. Keep that diameter for every environment, above drawers, dialogs and menus. Start at the safe top-right corner and let the editor drag it inside the visible viewport. Retain its relative position across admin navigation and viewport changes for the current tab session. Start fresh after sign-out or in a new session. Keep the area around the indicator available to underlying controls.
+
+A resource list lives at `/admin/hikes`, its creation form at `/admin/hikes/new`, and an existing hike at `/admin/hikes/<id>`. For example, append `#route` to open its route section. A route template uses `/admin/track-collections/<id>` and an import review uses `/admin/track-collections/reviews/<id>`.
 
 ## Visual language and field semantics
 
 Use the scoped dark MUI theme, Roboto and English interface messages. Preserve editing in each supported content language. Use compact neutral surfaces, consistent alignment, content-sized buttons and precise labels with units. Keep derived values visible as compact text. Reserve inputs for editable values and collapsibles for groups that benefit from them. Avoid oversized cards and repeated instructions.
 
-| Dimension | Semantic tokens or treatment | Example |
-| --- | --- | --- |
-| Source | Route template or planning uses MUI `info` blue, recorded GPX/ZIP uses `warning` orange, inReach KML or live tracking uses `error` red. Pair colour with a source label. | Place planned distance on the left and actual distance immediately on the right, both in km. Keep that reading order when stacked. |
-| Editability | Label manual entry and identify auto-prefilled editable values. Show derived values as read-only label/value pairs. | An imported start time can remain editable. A calculated distance can show its source beside the value. |
-| Readiness | Ready uses `success`, incomplete uses `warning`, required missing uses `error`, optional uses secondary text. Mark unavailable and inapplicable states with neutral text and a reason. | On a planned hike, show “Available after tracking starts” for recorded data. Missing tracking is expected at this stage. |
-| Persistence | Show the saving mode and saved, unsaved, saving or failed state independently of readiness. | A draft may be saved successfully while still missing its title for publication. |
+The admin root imports [its own stylesheet](../frontend/src/app/admin/admin.css). The [admin theme](../frontend/src/app/admin/ui/AdminTheme.tsx) starts with MUI dark surfaces, dividers, text, Roboto typography, spacing and shape. Keep public Tailwind, document scroll offsets, font classes, branded links and interaction styles in the public root. The theme and stylesheet cover the admin body so menus, drawers and dialogs mounted through portals retain the same conventions.
 
-Use the shared [admin palette mappings](../frontend/src/admin/palette.ts) for source and readiness. Use the admin theme's background, paper, divider and primary/secondary text tokens for shell surfaces. Use the shared spacing and focus tokens for layout and keyboard focus. A source colour conveys provenance even when the value is valid. Give errors their own text and associate it with the relevant control.
+| Dimension | Ownership and treatment |
+| --- | --- |
+| Entity identity | The entity family owns Hikes (Footprints, #64B5F6), Trails (Route, #4DB6AC), Hiking areas (Mountain, #81C784), Regions (Globe, #B0BEC5), Route templates (Waypoints, #FFB74D) and Pages (Document, #CE93D8). Use the permanent icon, subtle tint and leading border in approved entity compositions. |
+| Hike lifecycle | Planned blue #64B5F6, Ongoing amber #FFB74D, Completed green #81C784 and Aborted red #EF5350 belong to the lifecycle family. Use labelled text and distinct status icons. |
+| Publication | Draft uses a neutral outlined badge. Approved listing compositions omit Published. |
+| Provenance | Planned route geometry and template uploads use amber (#FFB74D), actual recorded routes and GPX/ZIP recordings use blue (#64B5F6), and Garmin MapShare/inReach uses red (#C94F3D). Use the same provenance tokens for route geometry, legends and source indicators. Keep source labels distinct from validation and keyboard focus. Preserve planned-then-actual reading order, with units. |
+| Readiness | Ready, incomplete, missing and optional have independent tokens. Provide an accessible dot in the section index and an explicit label in the header. Explain unavailable and inapplicable states. |
+| Validation | Show the message and field border at the affected control. Keep the error visible during keyboard focus. |
+| Persistence | Use persistence tokens for unsaved surfaces, saved, saving and failed feedback. A saved draft can still be incomplete. |
+| Editability | Keep manual and prefilled editable inputs distinguishable from derived, read-only label/value pairs. |
+| Interaction | MUI dark primary and action states own focus, hover, selection, pressed and disabled feedback. Use one admin focus ring on the visible control and preserve the native link target, keyboard order, focus restoration, touch modality, reduced motion and system focus colours. |
+
+The [admin colour definitions](../frontend/src/admin/palette.ts) give each meaning a separate token even when two values coincide. Changing an entity colour must leave lifecycle, source, field validation and interaction colours intact. Verify the boundary on direct visits, client navigation across roots and return to the public site.
+
+### Entity listings
+
+Use the Locations workspace as the reference for density and interactions. Compose listings with the shared header, directory rows, native links and relationship panels. Keep search, filters and sorting in list options. Show applied values, the result count and reset beside the results. Search the full dataset and append pages on demand in large directories. [Shared rows and links](../frontend/src/app/admin/ui/EntityList/DirectoryParts.tsx) · [Relationship panels](../frontend/src/app/admin/ui/EntityList/Relations.tsx) · [List options](../frontend/src/app/admin/ui/EntityList/ListOptions.tsx)
+
+- Place the primary entity and essential metadata first. Use a neutral row with a 64 px minimum height at the default theme spacing. Centre content vertically and allow rows to grow. Separate primary rows by one spacing unit below the desktop breakpoint and half a unit on desktop. Keep internal padding compact.
+- Use the admin listing typography variants for entity names (18 px, medium), relationship names (16 px) and secondary metadata (15 px). All use a 1.4 line height. Keep entity names and panel captions on one line with an ellipsis and preserve the full accessible name.
+- Stretch the primary native link across the preview, metadata and empty row space. Give it one keyboard stop. Nested anchors, disclosure summaries and actions keep their own targets. Preserve Enter, keyboard focus, link context menus, Cmd/Ctrl-click and browser history.
+- Place relationship panels to the right when the row has room, below the primary content at intermediate widths and in a full-width stack on phones. Use the linked entity’s tint, leading border and icon. Use a short caption such as “Linked trail” or “Linked route templates”. Keep homogeneous primary rows and nested links free of repeated entity icons. Retain status icons and trailing navigation chevrons.
+- Use independently expandable counts for Locations and Regions. Start collapsed, show zero counts as neutral text where included, and render each expanded destination as a compact native link. Place its name and any secondary metadata on the same line. Keep collapsed panels aligned and individual mobile link targets at least 44 px high.
+
+| Workspace | Primary content and relationships |
+| --- | --- |
+| Hikes | Reserve a 72 × 56 px rounded thumbnail slot. Show a neutral placeholder with a muted image icon for a missing or failed cover. Put Draft immediately before the name. Align lifecycle and local date or date range in two metadata columns. Size lifecycle for the widest supported label plus icon and gap, including when filtered. Stack the two fields when space is tight. Keep distance in the editor. Group ongoing and upcoming hikes before historical years in descending order. Give the trail or hiking area and the route templates their own panels. Among several templates, “Selected” identifies the current choice. “Stage progress” identifies saved progress on another template. |
+| Locations | Show all locations in alphabetical Trails and Hiking Areas groups. Identify the groups with their respective icons. Keep the name, stored countries and direct region links together. Show independent counts for directly linked hikes, including drafts, and owned route templates. |
+| Regions | Give each region one primary link to its editor. Group its locations into independently expandable hiking area and trail panels. Include each location’s countries alongside its name. Hikes are accessible through the location. |
+| Route templates | Show the owning location or owning hike. For an ownerless template used by hikes, show each linked hike once. Leave unassigned templates without a relationship link. Use “Route template” and the amber Waypoints icon throughout navigation, editors, selectors, import reviews and feedback. Colour a GPX or ZIP source according to its planned or recorded purpose. |
+| Pages | Group stored language variants by logical page. Pair the language name with its flag using the shared language indicator (🇸🇪 Swedish, 🇬🇧 English, 🇨🇿 Czech). Use equal-size flag boxes and hide the decorative flag from assistive technology. Show the localised URL as secondary monospace text. Align the flag, title and URL to the same inset when stacked and truncate long paths with an ellipsis. |
+| Photos and achievements | Manage records within the owning hike. Preserve direct record bookmarks, manual translations and review actions. |
 
 ## Editing and persistence
 

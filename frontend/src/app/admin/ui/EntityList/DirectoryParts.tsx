@@ -1,0 +1,184 @@
+import type { ReactNode } from 'react'
+import { Box, ButtonBase, Paper, Stack, Typography } from '@mui/material'
+import { ChevronRight } from 'lucide-react'
+
+import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
+import { adminColor } from '@/admin/palette'
+
+export function EntityIcon({ entity, size = 17 }: { entity: Identity; size?: number }) {
+  return (
+    <Box
+      component={entityIcons[entity]}
+      size={size}
+      aria-hidden
+      sx={{ color: adminColor('entity', entity), flexShrink: 0 }}
+    />
+  )
+}
+
+export function DirectoryRow({
+  children,
+  columns,
+  relationshipColumns = false,
+}: {
+  children: ReactNode
+  columns?: Record<string, string>
+  relationshipColumns?: boolean
+}) {
+  return (
+    <Paper
+      component="li"
+      elevation={1}
+      sx={{
+        position: 'relative',
+        isolation: 'isolate',
+        display: 'grid',
+        gridTemplateColumns: columns ?? 'minmax(0,1fr)',
+        '& > *': { minWidth: 0 },
+        alignItems: 'center',
+        alignContent: 'center',
+        minHeight: (theme) => theme.spacing(8),
+        boxSizing: 'border-box',
+        gap: 0.75,
+        px: 1.25,
+        py: 0.75,
+        ...(relationshipColumns && {
+          '@container directory (min-width: 32rem)': {
+            gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
+            '& > :first-child, & > :nth-child(2):last-child': { gridColumn: '1 / -1' },
+          },
+          '@container directory (min-width: 52rem)': {
+            gridTemplateColumns: 'minmax(0,1.8fr) repeat(2,minmax(0,1fr))',
+            '& > :first-child': { gridColumn: 'auto' },
+            '& > :nth-child(2):last-child': { gridColumn: '2 / -1' },
+          },
+        }),
+        // Independent controls sit above the primary anchor's stretched hit area.
+        '& :is(a, button, summary):not([data-primary-link])': { position: 'relative', zIndex: 2 },
+      }}
+    >
+      {children}
+    </Paper>
+  )
+}
+
+export function DirectoryLink({
+  href,
+  children,
+  primary = false,
+  metadata,
+}: {
+  href: string
+  children: ReactNode
+  primary?: boolean
+  metadata?: string
+}) {
+  return (
+    <ButtonBase
+      component="a"
+      href={href}
+      disableRipple={primary}
+      data-primary-link={primary || undefined}
+      sx={{
+        ...(primary && {
+          position: 'static',
+          '&::after': { content: '""', position: 'absolute', inset: 0, zIndex: 1 },
+        }),
+        minWidth: 0,
+        maxWidth: '100%',
+        gap: 0.75,
+        px: 0.75,
+        py: 0.375,
+        ...(!primary && { minHeight: { xs: 'var(--admin-touch-target)', md: 0 } }),
+        textAlign: 'left',
+        borderRadius: 1,
+        justifyContent: 'start',
+        width: primary ? 'fit-content' : '100%',
+        bgcolor: primary ? undefined : 'color-mix(in srgb, currentColor 3%, transparent)',
+        '@media (hover: hover)': { '&:hover': { bgcolor: 'action.hover' } },
+      }}
+    >
+      <Typography
+        component="span"
+        variant={primary ? 'listingName' : 'listingRelationship'}
+        fontWeight={primary ? 500 : 400}
+        noWrap
+        sx={{ flex: 1, minWidth: 0 }}
+      >
+        {children}
+        {metadata && (
+          <Typography
+            component="span"
+            variant="listingMetadata"
+            color="text.secondary"
+            sx={{ ml: 0.75 }}
+          >
+            {' '}
+            {metadata}
+          </Typography>
+        )}
+      </Typography>
+      <Box
+        component={ChevronRight}
+        aria-hidden
+        size={15}
+        sx={{ color: 'text.secondary', flexShrink: 0 }}
+      />
+    </ButtonBase>
+  )
+}
+
+export function DirectoryRows({ children }: { children: ReactNode }) {
+  return (
+    <Stack
+      component="ul"
+      sx={{
+        listStyle: 'none',
+        p: 0,
+        m: 0,
+        gap: { xs: 1, md: 0.5 },
+        containerType: 'inline-size',
+        containerName: 'directory',
+      }}
+    >
+      {children}
+    </Stack>
+  )
+}
+
+export function DirectoryGroup({
+  title,
+  entity,
+  children,
+}: {
+  title: string
+  entity?: Identity
+  children: ReactNode
+}) {
+  return (
+    <Stack component="section" aria-label={title} spacing={0.75}>
+      <Typography
+        component="h2"
+        variant="h6"
+        sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+      >
+        {entity && <EntityIcon entity={entity} size={21} />}
+        {title}
+      </Typography>
+      <DirectoryRows>{children}</DirectoryRows>
+    </Stack>
+  )
+}
+
+export function WorkspaceIcon({ resource }: { resource: string }) {
+  if (resource === 'locations') {
+    return (
+      <Stack direction="row" spacing={0.25}>
+        <EntityIcon entity="trail" size={15} />
+        <EntityIcon entity="hikingArea" size={15} />
+      </Stack>
+    )
+  }
+  const entity = resourceIdentity(resource)
+  return entity ? <EntityIcon entity={entity} /> : null
+}

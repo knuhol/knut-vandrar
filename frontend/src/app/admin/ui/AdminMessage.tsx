@@ -2,6 +2,8 @@
 
 import { Alert, Box, type AlertColor } from '@mui/material'
 
+import { persistenceFeedbackSx } from '@/admin/palette'
+
 function formattedJson(message: string): string | undefined {
   try {
     const value: unknown = JSON.parse(message)
@@ -14,15 +16,18 @@ function formattedJson(message: string): string | undefined {
 export function AdminMessage({
   message,
   severity = 'info',
+  persistence,
 }: {
   message: string
   severity?: AlertColor
+  persistence?: 'saved' | 'failed'
 }) {
   const json = formattedJson(message)
   return (
     <Alert
       severity={severity}
       sx={{
+        ...(persistence && persistenceFeedbackSx(persistence)),
         minWidth: 0,
         overflowWrap: 'anywhere',
         whiteSpace: 'pre-wrap',
@@ -36,9 +41,9 @@ export function AdminMessage({
             m: 0,
             p: 2,
             bgcolor: 'background.paper',
-            borderRadius: 'var(--radius-sm)',
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 'var(--text-sm)',
+            borderRadius: 1,
+            fontFamily: 'monospace',
+            fontSize: (theme) => theme.typography.body2.fontSize,
             whiteSpace: 'pre-wrap',
             overflowWrap: 'anywhere',
             overflowX: 'auto',
