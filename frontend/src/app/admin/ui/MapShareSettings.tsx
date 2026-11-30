@@ -9,7 +9,7 @@ import { record, text } from '@/admin/resources'
 
 const maxIntervalMinutes = 2_147_483_647
 
-export function MapShareSettings() {
+export function MapShareSettings({ onSaved }: { onSaved: () => void }) {
   const [password, setPassword] = useState<string>()
   const [intervalInput, setIntervalInput] = useState('')
   const intervalMinutes = Number(intervalInput)
@@ -50,6 +50,7 @@ export function MapShareSettings() {
         active,
         tracking_interval_minutes: intervalMinutes,
       })
+      onSaved()
       setFeedback('success')
     } catch {
       setFeedback('error')
@@ -91,6 +92,8 @@ export function MapShareSettings() {
           />
           <TextField
             disabled={busy}
+            type="password"
+            autoComplete="off"
             label={messages.mapsharePassword}
             helperText={messages.mapsharePasswordHelp}
             value={password}

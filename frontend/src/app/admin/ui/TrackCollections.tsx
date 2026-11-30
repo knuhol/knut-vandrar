@@ -105,6 +105,8 @@ export function TrackCollections() {
         <TextField
           type="file"
           label={review.id ? labels.replaceZip : labels.uploadZip}
+          color="info"
+          sx={{ '& .MuiInputLabel-root:not(.Mui-disabled)': { color: 'info.light' } }}
           disabled={busy}
           helperText={labels.zipHelp}
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: '.zip' } }}

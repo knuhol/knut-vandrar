@@ -1,10 +1,11 @@
 """Derive display geometry from a recording independently of its measured totals."""
 
+import math
 from datetime import datetime
 from itertools import pairwise
 
 from knut_vandrar_backend.maps.geometry import distance
-from knut_vandrar_backend.tracks.gpx import NS, parse_gpx
+from knut_vandrar_backend.tracks.gpx import NS, parse_gpx, recording_time
 
 
 def optimise_recording(raw: bytes, cutoff: datetime | None) -> list[list[list[float]]]:
@@ -13,14 +14,15 @@ def optimise_recording(raw: bytes, cutoff: datetime | None) -> list[list[list[fl
     for segment in root.findall(f".//{NS}trkseg"):
         samples = []
         for node in segment.findall(NS + "trkpt"):
-            stamp = node.findtext(NS + "time")
-            time = datetime.fromisoformat(stamp) if stamp else None
-            if cutoff and (not time or not time.tzinfo or time > cutoff):
+            time = recording_time(node)
+            if cutoff and (time is None or time > cutoff):
                 continue
             point = [float(node.attrib["lon"]), float(node.attrib["lat"])]
-            height = node.findtext(NS + "ele")
-            if height:
-                point.append(float(height))
+            elevation = node.findtext(NS + "ele")
+            if elevation:
+                height = float(elevation)
+                if math.isfinite(height):
+                    point.append(height)
             samples.append((time, point))
         # Collapse a bounded cluster only when the device stayed there for at least ten minutes.
         moving = []

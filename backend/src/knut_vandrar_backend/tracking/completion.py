@@ -37,6 +37,8 @@ def complete(db: Session, hike: Hike, cutoff: datetime) -> None:
     hike.actual_end_at = retained[-1].recorded_at if retained else cutoff
     sources["actual_end_at"] = sources.get("observations", "live") if retained else "manual"
     if retained:
+        if hike.end_latitude is None and hike.end_longitude is None:
+            hike.end_longitude, hike.end_latitude = retained[-1].data["coordinates"]
         hike.actual_start_at = retained[0].recorded_at
         for field, value in zip(
             ("distance_km", "ascent_m"), tracking_totals(retained), strict=True
