@@ -13,10 +13,12 @@ export function TranslationStatus({
   resource,
   id,
   locale,
+  onAvailability,
 }: {
   resource: TranslationResource
   id: string
   locale: string
+  onAvailability?: (locale: string, available: boolean) => void
 }) {
   const [metadata, setMetadata] = useState<Record<string, Json>>()
   const [error, setError] = useState('')
@@ -27,7 +29,12 @@ export function TranslationStatus({
       try {
         const result = record(await api(`${resource.name}/${id}?locale=${locale}`))
         if (active) {
-          setMetadata(record(result.translation))
+          const translation = record(result.translation)
+          setMetadata(translation)
+          onAvailability?.(
+            locale,
+            translation.locale === locale && translation.review_status !== 'missing',
+          )
         }
       } catch (error) {
         if (!active) {
@@ -35,6 +42,7 @@ export function TranslationStatus({
         }
         if (error instanceof ApiError && error.status === 404) {
           setMetadata({ review_status: 'missing' })
+          onAvailability?.(locale, false)
         } else {
           setError(error instanceof Error ? error.message : messages.translationStatusUnavailable)
         }
@@ -44,7 +52,7 @@ export function TranslationStatus({
     return () => {
       active = false
     }
-  }, [resource.name, id, locale])
+  }, [resource.name, id, locale, onAvailability])
 
   if (error) {
     return <AdminMessage message={error} severity="error" />

@@ -133,7 +133,8 @@ def test_public_lifecycle_and_private_historical_replay(
     from knut_vandrar_backend.tracking import routes
 
     hike_id = _seed(tmp_path)
-    fixture = tmp_path / "history.kml"
+    fixture = tmp_path / str(hike_id) / "replay.kml"
+    fixture.parent.mkdir()
     fixture.write_bytes(
         _kml(
             _fix(0, 15, "Tracking turned on from device."),
@@ -150,8 +151,7 @@ def test_public_lifecycle_and_private_historical_replay(
         replace(
             settings,
             deployment_environment="local",
-            garmin_replay_file=fixture,
-            garmin_replay_hike_id=hike_id,
+            replay_root=tmp_path,
         ),
     )
     prefix = f"/api/hikes/{hike_id}"
@@ -165,8 +165,7 @@ def test_public_lifecycle_and_private_historical_replay(
         settings,
         deployment_environment="local",
         garmin_mapshare_username="trail-owner",
-        garmin_replay_file=fixture,
-        garmin_replay_hike_id=hike_id,
+        replay_root=tmp_path,
     )
     monkeypatch.setattr(
         tracking, "settings", replace(local_settings, deployment_environment="prod")

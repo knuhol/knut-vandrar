@@ -32,7 +32,7 @@ def test_write_auth_rejects_missing_or_invalid_credentials(
     client.headers.pop("Authorization", None)
     headers = {"Authorization": authorization} if authorization is not None else {}
     for method, path in [
-        ("POST", "/api/hikes"),
+        ("POST", "/api/hike-imports"),
         ("PUT", "/api/locations/00000000-0000-0000-0000-000000000001"),
         ("DELETE", "/api/regions/00000000-0000-0000-0000-000000000001"),
         ("POST", "/api/translations/requeue"),

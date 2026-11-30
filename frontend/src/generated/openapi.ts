@@ -1375,6 +1375,303 @@ export const openapi = {
         ]
       }
     },
+    "/api/hike-imports/preview": {
+      "post": {
+        "tags": [
+          "hike imports"
+        ],
+        "summary": "Preview Source",
+        "operationId": "preview_source_api_hike_imports_preview_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "planning",
+                    "recorded",
+                    "mapshare"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
+          },
+          {
+            "name": "archive",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Archive"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcePreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/hike-imports/preview-trail": {
+      "post": {
+        "tags": [
+          "hike imports"
+        ],
+        "summary": "Preview Trail",
+        "operationId": "preview_trail_api_hike_imports_preview_trail_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrailTimeZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrailTimeZonePreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ]
+      }
+    },
+    "/api/hike-imports": {
+      "post": {
+        "tags": [
+          "hike imports"
+        ],
+        "summary": "Create Import",
+        "operationId": "create_import_api_hike_imports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HikeImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedHike"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ]
+      }
+    },
+    "/api/hike-imports/{hike_id}/sources": {
+      "post": {
+        "tags": [
+          "hike imports"
+        ],
+        "summary": "Supplement",
+        "operationId": "supplement_api_hike_imports__hike_id__sources_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HikeImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedHike"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/hike-imports/{hike_id}/publish": {
+      "post": {
+        "tags": [
+          "hike imports"
+        ],
+        "summary": "Publish",
+        "operationId": "publish_api_hike_imports__hike_id__publish_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedHike"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
     "/api/hikes": {
       "get": {
         "tags": [
@@ -1461,56 +1758,6 @@ export const openapi = {
                 }
               }
             }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "hikes"
-        ],
-        "summary": "Create Hike",
-        "operationId": "create_hike_api_hikes_post",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HikeWrite"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HikeRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
           }
         }
       }
@@ -2226,6 +2473,37 @@ export const openapi = {
             }
           },
           {
+            "name": "unattached",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Unattached"
+            }
+          },
+          {
+            "name": "attachment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "unattached",
+                    "trail",
+                    "hike"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attachment"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2282,6 +2560,597 @@ export const openapi = {
           }
         },
         "x-admin-only": true
+      }
+    },
+    "/api/track-collections/{collection_id}/routes": {
+      "get": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Trail Files",
+        "operationId": "trail_files_api_track_collections__collection_id__routes_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Collection Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Maximum entries to return",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Maximum entries to return"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of entries to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of entries to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TrailFileRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/track-collections/reviews": {
+      "get": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "List Reviews",
+        "operationId": "list_reviews_api_track_collections_reviews_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Maximum entries to return",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Maximum entries to return"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of entries to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of entries to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReviewSummary_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      },
+      "post": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Upload Review",
+        "operationId": "upload_review_api_track_collections_reviews_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/track-collections/reviews/{draft_id}": {
+      "get": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Get Review",
+        "operationId": "get_review_api_track_collections_reviews__draft_id__get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      },
+      "put": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Save Review",
+        "operationId": "save_review_api_track_collections_reviews__draft_id__put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/knut_vandrar_backend__api__tracks__ReviewWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Delete Review",
+        "operationId": "delete_review_api_track_collections_reviews__draft_id__delete",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/track-collections/reviews/{draft_id}/finish": {
+      "post": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Finish Review",
+        "operationId": "finish_review_api_track_collections_reviews__draft_id__finish_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackCollectionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/track-collections/{collection_id}": {
+      "get": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Get Collection",
+        "operationId": "get_collection_api_track_collections__collection_id__get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackCollectionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      },
+      "put": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Edit Collection",
+        "operationId": "edit_collection_api_track_collections__collection_id__put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackCollectionWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackCollectionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Delete Collection",
+        "operationId": "delete_collection_api_track_collections__collection_id__delete",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
       }
     },
     "/api/locations": {
@@ -3496,7 +4365,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewWrite"
+                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
               }
             }
           }
@@ -3507,7 +4376,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite"
+                  "$ref": "#/components/schemas/ReviewWrite-Output"
                 }
               }
             }
@@ -3642,7 +4511,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewWrite"
+                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
               }
             }
           }
@@ -3653,7 +4522,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite"
+                  "$ref": "#/components/schemas/ReviewWrite-Output"
                 }
               }
             }
@@ -3788,7 +4657,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewWrite"
+                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
               }
             }
           }
@@ -3799,7 +4668,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite"
+                  "$ref": "#/components/schemas/ReviewWrite-Output"
                 }
               }
             }
@@ -3934,7 +4803,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewWrite"
+                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
               }
             }
           }
@@ -3945,7 +4814,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite"
+                  "$ref": "#/components/schemas/ReviewWrite-Output"
                 }
               }
             }
@@ -4080,7 +4949,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewWrite"
+                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
               }
             }
           }
@@ -4091,7 +4960,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite"
+                  "$ref": "#/components/schemas/ReviewWrite-Output"
                 }
               }
             }
@@ -5028,6 +5897,17 @@ export const openapi = {
             "type": "string",
             "title": "Number"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "start": {
             "anyOf": [
               {
@@ -5124,6 +6004,103 @@ export const openapi = {
           "north"
         ],
         "title": "ArcticCirclePosition"
+      },
+      "CollectionReview": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "backward"
+            ],
+            "title": "Direction"
+          },
+          "staged": {
+            "type": "boolean",
+            "title": "Staged"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageReview"
+            },
+            "type": "array",
+            "title": "Stages"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "direction",
+          "staged",
+          "stages",
+          "errors"
+        ],
+        "title": "CollectionReview"
+      },
+      "CollectionStage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "start",
+          "end"
+        ],
+        "title": "CollectionStage"
       },
       "Direction": {
         "type": "string",
@@ -5315,8 +6292,8 @@ export const openapi = {
           },
           "summary_markdown": {
             "type": "string",
-            "minLength": 1,
-            "title": "Summary Markdown"
+            "title": "Summary Markdown",
+            "default": ""
           },
           "description_markdown": {
             "anyOf": [
@@ -5332,8 +6309,7 @@ export const openapi = {
         },
         "type": "object",
         "required": [
-          "title",
-          "summary_markdown"
+          "title"
         ],
         "title": "HikeEnglishContent"
       },
@@ -5384,6 +6360,97 @@ export const openapi = {
           "translation"
         ],
         "title": "HikeGeographicLabelRead"
+      },
+      "HikeImport": {
+        "properties": {
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 240,
+            "title": "Title",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "completed"
+            ],
+            "title": "Status",
+            "default": "planned"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ImportFile"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Files"
+          },
+          "collection_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Id"
+          },
+          "route_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Route Ids"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
+          },
+          "location_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Location Name",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "HikeImport"
       },
       "HikeLocalizedRead": {
         "properties": {
@@ -5708,6 +6775,11 @@ export const openapi = {
             },
             "type": "array",
             "title": "Overnights"
+          },
+          "published": {
+            "type": "boolean",
+            "title": "Published",
+            "default": true
           },
           "time_zone": {
             "type": "string",
@@ -6044,6 +7116,11 @@ export const openapi = {
       },
       "HikeSummaryRead": {
         "properties": {
+          "published": {
+            "type": "boolean",
+            "title": "Published",
+            "default": true
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -6588,6 +7665,55 @@ export const openapi = {
         ],
         "title": "HikeWrite"
       },
+      "ImportFile": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "planning",
+              "recorded",
+              "mapshare"
+            ],
+            "title": "Role"
+          },
+          "archive": {
+            "type": "boolean",
+            "title": "Archive",
+            "default": false
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 46_666_668,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "role",
+          "content"
+        ],
+        "title": "ImportFile"
+      },
+      "ImportedHike": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ImportedHike"
+      },
       "InformationStatus": {
         "type": "string",
         "enum": [
@@ -6696,6 +7822,11 @@ export const openapi = {
               }
             ],
             "title": "Overnight Restrictions Note"
+          },
+          "published": {
+            "type": "boolean",
+            "title": "Published",
+            "default": true
           },
           "id": {
             "type": "string",
@@ -7809,6 +8940,37 @@ export const openapi = {
         ],
         "title": "Page[RegionRead]"
       },
+      "Page_ReviewSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ReviewSummary]"
+      },
       "Page_TrackCollectionRead_": {
         "properties": {
           "items": {
@@ -7839,6 +9001,37 @@ export const openapi = {
           "offset"
         ],
         "title": "Page[TrackCollectionRead]"
+      },
+      "Page_TrailFileRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrailFileRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[TrailFileRead]"
       },
       "Page_TranslationCandidateRead_": {
         "properties": {
@@ -8665,7 +9858,26 @@ export const openapi = {
         ],
         "title": "RestrictionType"
       },
-      "ReviewWrite": {
+      "ReviewSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ReviewSummary"
+      },
+      "ReviewWrite-Output": {
         "properties": {
           "review_status": {
             "$ref": "#/components/schemas/TranslationReviewStatus"
@@ -8763,6 +9975,113 @@ export const openapi = {
         ],
         "title": "SocialFeedCard"
       },
+      "SourcePreview": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "planning",
+              "recorded",
+              "mapshare"
+            ],
+            "title": "Source"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "filenames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Filenames"
+          },
+          "timestamp_order_conflict": {
+            "type": "boolean",
+            "title": "Timestamp Order Conflict",
+            "default": false
+          },
+          "location_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Location Ids"
+          },
+          "time_zones": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Time Zones"
+          },
+          "point_count": {
+            "type": "integer",
+            "title": "Point Count"
+          },
+          "distance_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Km"
+          },
+          "ascent_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ascent M"
+          },
+          "start_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start At"
+          },
+          "end_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "point_count"
+        ],
+        "title": "SourcePreview"
+      },
       "StageOverride": {
         "properties": {
           "status": {
@@ -8854,6 +10173,17 @@ export const openapi = {
             "type": "string",
             "title": "Number"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "start": {
             "anyOf": [
               {
@@ -8925,6 +10255,83 @@ export const openapi = {
           "last_line"
         ],
         "title": "StageRead"
+      },
+      "StageRename": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "StageRename"
+      },
+      "StageReview": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "reviewed": {
+            "type": "boolean",
+            "title": "Reviewed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "position",
+          "name",
+          "stage"
+        ],
+        "title": "StageReview"
       },
       "StageStatus": {
         "properties": {
@@ -9013,6 +10420,86 @@ export const openapi = {
         ],
         "title": "StandardPageContent"
       },
+      "TrackCollectionDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
+          },
+          "hike_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hike Id"
+          },
+          "unattached": {
+            "type": "boolean",
+            "title": "Unattached"
+          },
+          "staged": {
+            "type": "boolean",
+            "title": "Staged"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionStage"
+            },
+            "type": "array",
+            "title": "Stages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "source_id",
+          "direction",
+          "location_id",
+          "hike_id",
+          "unattached",
+          "staged",
+          "stages"
+        ],
+        "title": "TrackCollectionDetail"
+      },
       "TrackCollectionRead": {
         "properties": {
           "id": {
@@ -9074,6 +10561,98 @@ export const openapi = {
           "hike_id"
         ],
         "title": "TrackCollectionRead"
+      },
+      "TrackCollectionWrite": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageRename"
+            },
+            "type": "array",
+            "title": "Stages"
+          },
+          "attach_trail_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attach Trail Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TrackCollectionWrite"
+      },
+      "TrailFileRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TrailFileRead"
+      },
+      "TrailTimeZonePreview": {
+        "properties": {
+          "time_zones": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Time Zones"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time_zones"
+        ],
+        "title": "TrailTimeZonePreview"
+      },
+      "TrailTimeZoneRequest": {
+        "properties": {
+          "collection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Collection Id"
+          },
+          "route_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Route Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection_id"
+        ],
+        "title": "TrailTimeZoneRequest"
       },
       "TrailType": {
         "type": "string",
@@ -9286,6 +10865,67 @@ export const openapi = {
           "url"
         ],
         "title": "YouTubeVideoCard"
+      },
+      "knut_vandrar_backend__api__authored__ReviewWrite": {
+        "properties": {
+          "review_status": {
+            "$ref": "#/components/schemas/TranslationReviewStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "review_status"
+        ],
+        "title": "ReviewWrite"
+      },
+      "knut_vandrar_backend__api__tracks__ReviewWrite": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "forward",
+                  "backward"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accept_all": {
+            "type": "boolean",
+            "title": "Accept All",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ReviewWrite"
       }
     },
     "securitySchemes": {

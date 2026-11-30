@@ -23,13 +23,14 @@ import { FootstepTrail } from './components/FootstepTrail'
 import { TranslationNotice } from './components/TranslationNotice/TranslationNotice'
 
 import { HikeFacts } from './components/HikeFacts'
-import { overnightsClient } from '@/api/tracking'
+
 import { serverConfig } from '@/config/server'
 import { ButtonLink } from '@/components/Button'
 import { Container } from '@/components/Container'
 import { ChapterControls } from '@/components/Chapter/ChapterControls'
 import { Markdown } from '@/components/Markdown/Markdown'
-import { client } from '@/api/client'
+import { client, viewerFetch } from '@/api/client'
+import { overnightsClient } from '@/api/tracking'
 import { imageUrl } from '@/api/images'
 import { InfoCards } from '@/app/[locale]/hikes/[slug]/components/InfoCards'
 import { getPathname } from '@/i18n/navigation'
@@ -133,7 +134,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
     getPhotos(hike.id, locale),
     getHikeNeighbors(hike.id, locale),
     getTrackingMap(hike).catch(() => undefined),
-    overnightsClient(serverConfig.apiBaseUrl)(hike.id).catch(() => []),
+    overnightsClient(serverConfig.apiBaseUrl, false, viewerFetch)(hike.id).catch(() => []),
   ])
   const plannedMap = trackingMap?.route
   const presentation = hikePresentation(hike)
@@ -181,6 +182,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
           map={
             plannedMap ? (
               <DynamicHikeMap
+                draft={!hike.published}
                 key={hike.id}
                 hikeId={hike.id}
                 hikeSlug={hike.translation.slug}
@@ -270,6 +272,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
                 </div>
               </HikeSection>
               <HikeGallery
+                draft={!hike.published}
                 key={hike.id}
                 hikeId={hike.id}
                 hikeTitle={hike.english_title}
@@ -287,6 +290,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
         <TrailFooter>
           <Container>
             <TrailFacts
+              draft={!hike.published}
               location={hike.location}
               locale={locale}
               tags={locationData.tags}

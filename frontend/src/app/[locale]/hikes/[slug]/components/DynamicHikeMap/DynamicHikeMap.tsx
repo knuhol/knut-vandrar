@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { RouteMap } from './RouteMap'
@@ -19,8 +19,10 @@ import { publicConfig } from '@/config/public'
 
 import { isSendingLive, liveRefreshMs, usePublishHikeActivity } from '@/components/HikeActivity'
 
-const client = trackingClient(publicConfig.apiBaseUrl)
-const getOvernights = overnightsClient(publicConfig.apiBaseUrl)
+const publicClient = trackingClient(publicConfig.apiBaseUrl)
+const draftClient = trackingClient(publicConfig.apiBaseUrl, true)
+const getPublicOvernights = overnightsClient(publicConfig.apiBaseUrl)
+const getDraftOvernights = overnightsClient(publicConfig.apiBaseUrl, true)
 const minuteMs = 60_000
 const replayRefreshMs = 1000
 const replayMinutesPerSecond = 60
@@ -49,6 +51,7 @@ function serverProgressPanelDefault() {
 }
 
 export function DynamicHikeMap({
+  draft = false,
   hikeId,
   hikeSlug,
   route: initialRoute,
@@ -62,6 +65,7 @@ export function DynamicHikeMap({
   areaName,
   hasMapShareCard,
 }: {
+  draft?: boolean
   hikeId: string
   hikeSlug?: string
   route: PlannedMap
@@ -75,6 +79,8 @@ export function DynamicHikeMap({
   areaName?: string
   hasMapShareCard?: boolean
 }) {
+  const client = draft ? draftClient : publicClient
+  const getOvernights = draft ? getDraftOvernights : getPublicOvernights
   const t = useTranslations('Site.map')
   const [statsPreference, setStatsPreference] = useState<boolean>()
   const statsDefault = useSyncExternalStore(
@@ -186,7 +192,16 @@ export function DynamicHikeMap({
       controller.abort()
       globalThis.clearTimeout(timer)
     }
-  }, [hikeId, ongoing, replayStart, replayEnd, route.revision, trackingEnded])
+  }, [
+    client,
+    getOvernights,
+    hikeId,
+    ongoing,
+    replayStart,
+    replayEnd,
+    route.revision,
+    trackingEnded,
+  ])
 
   const shown = (ongoing || replay) && progress?.revision === route.revision ? progress : undefined
   const lastFix = shown?.latest_recorded_at
@@ -215,6 +230,10 @@ export function DynamicHikeMap({
   const sending = isSendingLive(shown, effectiveTime)
   const publishActivity = usePublishHikeActivity()
   const replaying = replay !== undefined
+  const displayedRoute = useMemo(
+    () => (replaying && route.stop ? { ...route, stop: null } : route),
+    [replaying, route],
+  )
   const completedHike = route.hike_status ? route.hike_status === 'completed' : hikeCompleted
   const abortedHike = route.hike_status ? route.hike_status === 'aborted' : aborted
   const showActivity = (Boolean(ongoing) && !trackingEnded) || replaying
@@ -258,18 +277,32 @@ export function DynamicHikeMap({
   }
 
   const metersPerHour =
-    elapsedHours !== undefined && elapsedHours >= 72 ? completed / elapsedHours : undefined
+    shown?.average_metres_per_day != null && elapsedHours !== undefined && elapsedHours > 0
+      ? completed / elapsedHours
+      : undefined
   const walkingPace = shown?.walking_metres_per_hour
-  let estimate: string | undefined
+  let estimate: { value: string; unit: 'walking' | 'days' } | undefined
   if (shown && metersPerHour !== undefined && metersPerHour > 0 && !finished) {
     const daysLeft = shown.remaining / metersPerHour / 24
     const withinFinalDay = daysLeft < 1
     if (withinFinalDay && walkingPace != null && walkingPace > 0) {
-      estimate = t('estimatedHikeHours', {
-        hours: Math.max(1, Math.round(shown.remaining / walkingPace)),
-      })
+      const walkingMinutes = (shown.remaining / walkingPace) * 60
+      const minutesWithPauses = walkingMinutes * 1.25
+      const roundedMinutes = Math.max(15, Math.round(minutesWithPauses / 15) * 15)
+      const hours = Math.floor(roundedMinutes / 60)
+      const minutes = roundedMinutes % 60
+      const value =
+        hours > 0 && minutes > 0
+          ? t('estimatedHikeHoursAndMinutes', { hours, minutes })
+          : hours > 0
+            ? t('estimatedHikeHours', { hours })
+            : t('estimatedHikeMinutes', { minutes })
+      estimate = { value, unit: 'walking' }
     } else {
-      estimate = t('estimatedHikeDays', { days: Math.max(1, Math.round(daysLeft)) })
+      estimate = {
+        value: t('estimatedHikeDays', { days: Math.max(1, Math.round(daysLeft)) }),
+        unit: 'days',
+      }
     }
   }
 
@@ -281,7 +314,8 @@ export function DynamicHikeMap({
         </p>
       ) : (
         <RouteMap
-          route={route}
+          draft={draft}
+          route={displayedRoute}
           progress={shown}
           trackingStages={showActivity}
           replayControl={
@@ -301,7 +335,7 @@ export function DynamicHikeMap({
           effectiveTime={effectiveTime}
           stalePosition={!sending}
           completed={completedHike && !replaying}
-          aborted={abortedHike}
+          aborted={abortedHike && !replaying}
           areaName={areaName}
           hikeId={hikeId}
           hasMapShareCard={hasMapShareCard}

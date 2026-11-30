@@ -10,7 +10,7 @@ from knut_vandrar_backend.maps.geometry import distance
 def orient_features(route: dict[str, Any]) -> list[dict[str, Any]]:
     """Orient a mutable route in hike order without joining GPX tracks."""
     ordered: list[dict[str, Any]] = route["geojson"]["features"]
-    if route.get("start") is not None:
+    if route.get("start") is not None and not route.get("preserve_order"):
         start = route["start"]
         first = ordered[0]["geometry"]["coordinates"]
         last = ordered[-1]["geometry"]["coordinates"]

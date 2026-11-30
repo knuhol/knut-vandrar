@@ -22,7 +22,7 @@ from knut_vandrar_backend.api.schemas.location import (
     TranslationMetadata,
 )
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.database.dependencies import get_db, location_is_public
 from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationCountry,
@@ -65,7 +65,12 @@ def read_region(db: Session, entity: Region, locale: str) -> RegionRead:
 
 
 def read_location(
-    db: Session, entity: HikingLocation, request: Request, locale: str
+    db: Session,
+    entity: HikingLocation,
+    request: Request,
+    locale: str,
+    *,
+    published: bool | None = None,
 ) -> LocationRead:
     text, metadata = localized(db, "location", entity, locale)
     values: dict[str, Any] = {}
@@ -88,6 +93,9 @@ def read_location(
     return LocationRead(
         id=entity.id,
         kind=entity.kind,
+        published=published
+        if published is not None
+        else bool(db.scalar(select(location_is_public(entity.id)))),
         official_url=entity.official_url,
         logo_url=str(request.url_for("get_location_logo", location_id=str(entity.id)))
         if db.get(LocationLogo, entity.id)
@@ -142,11 +150,18 @@ def save_location(db: Session, entity: HikingLocation, payload: LocationWrite) -
 def list_locations(
     request: Request, db: DatabaseSession, locale: str = "en", limit: Limit = 10, offset: Offset = 0
 ) -> Page[LocationRead]:
-    entities = db.scalars(
-        select(HikingLocation).order_by(HikingLocation.id).limit(limit).offset(offset)
+    published = location_is_public(HikingLocation.id).label("published")
+    entities = db.execute(
+        select(HikingLocation, published)
+        .order_by(published, HikingLocation.id)
+        .limit(limit)
+        .offset(offset)
     ).all()
     return Page(
-        items=[read_location(db, entity, request, locale) for entity in entities],
+        items=[
+            read_location(db, entity, request, locale, published=visible)
+            for entity, visible in entities
+        ],
         total=db.scalar(select(func.count()).select_from(HikingLocation)) or 0,
         limit=limit,
         offset=offset,

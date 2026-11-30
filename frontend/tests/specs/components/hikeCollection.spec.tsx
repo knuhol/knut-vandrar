@@ -29,6 +29,7 @@ jest.mock('@/components/Pill', () => ({
 function hike(index: number): HikeSummary {
   return {
     id: String(index),
+    published: true,
     location: null,
     status: 'completed',
     planned_start_at: null,

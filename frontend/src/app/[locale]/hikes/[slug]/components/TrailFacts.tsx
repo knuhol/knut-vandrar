@@ -8,6 +8,8 @@ import { TrailRatings } from './TrailRatings'
 import { TrailPracticalities } from './TrailPracticalities'
 
 import { HikeSection } from './HikeSection/HikeSection'
+import { HikeStatus } from '@/app/[locale]/components/HikeStatus'
+
 import type { Locale } from '@/i18n/routing'
 import { imageUrl } from '@/api/images'
 import type { Hike } from '@/api/hikes'
@@ -24,12 +26,14 @@ function countryFlag(code: string) {
 }
 
 export function TrailFacts({
+  draft = false,
   location,
   locale,
   tags = [],
   ratings,
   details,
 }: {
+  draft?: boolean
   location: HikingLocation
   locale: Locale
   tags?: TrailTag[]
@@ -41,7 +45,12 @@ export function TrailFacts({
   const locationTags = [...new Set(tags)]
 
   return (
-    <HikeSection id="trail" title={t(`locationKind.${location.kind}`)} heading="prominent">
+    <HikeSection
+      id="trail"
+      title={t(`locationKind.${location.kind}`)}
+      heading="prominent"
+      beforeTitle={!location.published && <HikeStatus status="draft" />}
+    >
       <p className="mb-8 max-w-reading text-base leading-relaxed text-forest">
         {t(location.kind === 'trail' ? 'trailGeneralIntro' : 'areaGeneralIntro')}
       </p>
@@ -96,7 +105,7 @@ export function TrailFacts({
         {location.logo_url && (
           <div className="flex min-w-0 w-full h-full items-end">
             <Image
-              src={imageUrl(location.logo_url)}
+              src={imageUrl(location.logo_url, draft)}
               alt=""
               width={320}
               height={160}

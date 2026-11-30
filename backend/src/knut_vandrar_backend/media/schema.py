@@ -10,7 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from knut_vandrar_backend.media.storage import PHOTO_FILES
 from knut_vandrar_backend.models.enums import TranslationReviewStatus
 from knut_vandrar_backend.models.hike import COVER_ASSET_NAMES
-from knut_vandrar_backend.tracks.sources import TRACK_SOURCE_ID_PATTERN
+from knut_vandrar_backend.tracks.sources import (
+    COLLECTION_SOURCE_ID_PATTERN,
+    TRACK_SOURCE_ID_PATTERN,
+)
 
 FORMAT_VERSION: Literal[5] = 5
 MAX_RECORD_BYTES = 1024 * 1024
@@ -49,7 +52,7 @@ class PhotoText(Record):
 class Asset(Record):
     kind: Literal["photo", "cover", "logo", "collection", "gpx", "track_selection", "map"]
     map_data: dict[str, Any] = Field(default_factory=dict)
-    track_owner: Literal["trail", "hike"] = "trail"
+    track_owner: Literal["trail", "hike", "library"] = "trail"
     track_data: dict[str, Any] = Field(default_factory=dict)
     id: UUID
     owner_id: UUID
@@ -148,7 +151,7 @@ class Asset(Record):
 
 
 class CollectionData(Record):
-    source_id: str = Field(pattern=TRACK_SOURCE_ID_PATTERN)
+    source_id: str = Field(pattern=COLLECTION_SOURCE_ID_PATTERN)
     name: str = Field(min_length=1, max_length=300)
     direction: Literal["forward", "backward"] | None
     details: dict[str, Any]

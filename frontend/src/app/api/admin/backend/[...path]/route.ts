@@ -18,13 +18,14 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
     return NextResponse.json({ error: 'Invalid request origin' }, { status: 403 })
   }
   const segments = (await context.params).path
-  if (segments.some((segment) => !/^[a-zA-Z0-9_-]+$/.test(segment))) {
+  if (segments.some((segment) => !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/.test(segment))) {
     return new Response(null, { status: 400 })
   }
   const pathname = `/api/${segments.join('/')}`
   const method = request.method.toLowerCase()
   const permitted = Object.entries(openapi.paths).some(([template, operations]) => {
-    const pattern = '^' + template.replace(/\{[^}]+\}/g, '[a-zA-Z0-9_-]+') + '$'
+    const pattern =
+      '^' + template.replaceAll('.', '\\.').replace(/\{[^}]+\}/g, '[a-zA-Z0-9_-]+') + '$'
     return new RegExp(pattern).test(pathname) && methods.has(method) && method in operations
   })
   if (!permitted || !adminConfig.apiToken) {
@@ -41,7 +42,13 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
       const isPhotoUpload =
         (request.method === 'POST' && /^\/api\/hikes\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)) ||
         (request.method === 'PUT' && /^\/api\/hikes\/[a-zA-Z0-9_-]+\/cover-image$/.test(pathname))
-      body = await boundedBody(request, isPhotoUpload ? uploadLimits.photo : uploadLimits.logo)
+      const limit =
+        pathname.startsWith('/api/hike-imports') || pathname === '/api/track-collections/reviews'
+          ? uploadLimits.import
+          : isPhotoUpload
+            ? uploadLimits.photo
+            : uploadLimits.logo
+      body = await boundedBody(request, limit)
     } catch {
       return NextResponse.json({ error: 'Request exceeds the upload size limit' }, { status: 413 })
     }

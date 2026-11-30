@@ -60,7 +60,7 @@ export function HikeProgressPanel({
   total: number
   percentage: number
   elapsedTime?: string
-  estimate?: string
+  estimate?: { value: string; unit: 'walking' | 'days' }
   now?: number
   sending: boolean
 }) {
@@ -141,7 +141,13 @@ export function HikeProgressPanel({
                   />
                 )}
                 {estimate && (
-                  <Metric icon={IconHourglass} label={t('details.estimate')} value={estimate} />
+                  <Metric
+                    icon={IconHourglass}
+                    label={t(
+                      estimate.unit === 'walking' ? 'details.walkingEstimate' : 'details.estimate',
+                    )}
+                    value={estimate.value}
+                  />
                 )}
               </div>
             )}

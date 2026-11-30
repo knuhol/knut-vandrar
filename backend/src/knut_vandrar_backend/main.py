@@ -18,6 +18,7 @@ from knut_vandrar_backend.api.authored import (
 )
 from knut_vandrar_backend.api.discovery import router as discovery_router
 from knut_vandrar_backend.api.health import router as health_router
+from knut_vandrar_backend.api.hike_imports import router as hike_imports_router
 from knut_vandrar_backend.api.hikes import router as hikes_router
 from knut_vandrar_backend.api.locations import router as locations_router
 from knut_vandrar_backend.api.overnights import router as overnight_router
@@ -104,6 +105,10 @@ async def indexing_headers(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     response = await call_next(request)
+    if request.headers.get("authorization"):
+        response.headers.add_vary_header("Authorization")
+        if "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "private, no-store"
     # Public image responses remain indexable; JSON endpoints are data, not pages.
     if response.headers.get("content-type", "").startswith("application/json"):
         response.headers["X-Robots-Tag"] = "noindex"
@@ -115,6 +120,7 @@ app.include_router(discovery_router)
 app.include_router(tracking_router)
 app.include_router(overnight_router)
 app.include_router(tracking_settings_router)
+app.include_router(hike_imports_router)
 app.include_router(hikes_router)
 app.include_router(tracks_router)
 app.include_router(locations_router)

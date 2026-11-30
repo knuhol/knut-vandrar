@@ -16,6 +16,7 @@ import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
 import { ImagePreview } from './ImagePreview'
 import { EditorSection } from './EditorSection'
+import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { uploadLimits } from '@/admin/uploads'
 import { api } from '@/admin/client'
@@ -153,7 +154,11 @@ export function GalleryEditor({
   }
 
   return (
-    <EditorSection title={messages[gallerySection.title]} dirty={dirty}>
+    <EditorSection
+      title={messages[gallerySection.title]}
+      {...hikeCountState('photos', total)}
+      dirty={dirty}
+    >
       <Stack spacing={2}>
         <Alert severity="info">{messages.galleryHelp}</Alert>
         <TextField

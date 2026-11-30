@@ -7,9 +7,11 @@ import remarkGfm from 'remark-gfm'
 
 import { AccommodationOption } from './AccommodationOption'
 import { EditorSection } from './EditorSection'
+import { HikeImportBadge } from './HikeImportBadge'
 import { MonthField } from './MonthField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
+import { hikeSectionState } from '@/admin/hikeWorkflow'
 import messages from '@/admin/messages/en.json'
 import { fieldApplies, variantApplies, type FieldContext } from '@/admin/fieldConditions'
 
@@ -19,6 +21,7 @@ import {
   fieldGroups,
   fieldLabels,
   fieldWidgets,
+  hikeImportFields,
   valuesEqual,
   referenceResources,
   text,
@@ -77,6 +80,7 @@ export function Fields({
         filters={scopedReference?.filters}
         helperText={scopedReference?.helperText}
         optionLabel={scopedReference?.optionLabel}
+        resolveSelected={scopedReference?.resolveSelected}
         value={value}
         onChange={onChange}
         required={required}
@@ -168,6 +172,10 @@ export function Fields({
             return (
               <EditorSection
                 key={group.title}
+                sectionId={field.title === 'HikeWrite' ? group.title : undefined}
+                {...(field.title === 'HikeWrite'
+                  ? hikeSectionState(group.title, current)
+                  : undefined)}
                 title={messages.editorSections[group.title]}
                 dirty={
                   baseline !== undefined &&
@@ -194,12 +202,14 @@ export function Fields({
         </Stack>
       )
     }
+    const showImportBadges = root.schema === 'HikeWrite'
     const grid = (
       <Box
         sx={{
           display: 'grid',
           gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
-          gap: 3,
+          columnGap: 3,
+          rowGap: showImportBadges ? 0 : 3,
         }}
       >
         {orderedFields(field)
@@ -212,6 +222,11 @@ export function Fields({
               key={key}
               sx={{
                 minWidth: 0,
+                ...(showImportBadges && {
+                  display: 'grid',
+                  gridRow: 'span 2',
+                  gridTemplateRows: 'subgrid',
+                }),
                 gridColumn:
                   nonNull(child).properties ||
                   nonNull(child).type === 'array' ||
@@ -220,19 +235,30 @@ export function Fields({
                     : undefined,
               }}
             >
-              <Fields
-                context={root}
-                references={references}
-                schema={child}
-                value={current[key] ?? null}
-                baseline={record(baseline)[key]}
-                onChange={(next) => {
-                  onChange({ ...current, [key]: next })
-                }}
-                label={key}
-                required={field.required?.includes(key)}
-                bare={bare && orderedFields(field).length === 1}
-              />
+              {showImportBadges && (
+                <Box>
+                  {hikeImportFields.has(key) && (
+                    <Box sx={{ pb: 1 }}>
+                      <HikeImportBadge />
+                    </Box>
+                  )}
+                </Box>
+              )}
+              <Box sx={{ minWidth: 0, alignSelf: 'start', pb: showImportBadges ? 3 : 0 }}>
+                <Fields
+                  context={root}
+                  references={references}
+                  schema={child}
+                  value={current[key] ?? null}
+                  baseline={record(baseline)[key]}
+                  onChange={(next) => {
+                    onChange({ ...current, [key]: next })
+                  }}
+                  label={key}
+                  required={field.required?.includes(key)}
+                  bare={bare && orderedFields(field).length === 1}
+                />
+              </Box>
             </Box>
           ))}
       </Box>

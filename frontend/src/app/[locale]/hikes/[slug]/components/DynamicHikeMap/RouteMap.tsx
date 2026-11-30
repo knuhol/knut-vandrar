@@ -294,9 +294,13 @@ function addEndpointLabels(
     return [{ marker, coordinates, label }]
   })
   function positionLabels() {
-    const midpoint = map.getCanvas().clientWidth / 2
+    const width = map.getCanvas().clientWidth
     for (const { coordinates, label } of markers) {
-      label.classList.toggle(styles.endpointLabelLeft, map.project(coordinates).x > midpoint)
+      const { x } = map.project(coordinates)
+      const placeLeft = x > width / 2
+      label.classList.toggle(styles.endpointLabelLeft, placeLeft)
+      const available = Math.max(0, Math.min(width, placeLeft ? x : width - x))
+      label.style.setProperty('--endpoint-label-space', `${String(available)}px`)
     }
   }
   map.on('move', positionLabels)
@@ -312,6 +316,7 @@ function addEndpointLabels(
 }
 
 export function RouteMap({
+  draft = false,
   route,
   progress,
   replayControl,
@@ -341,6 +346,7 @@ export function RouteMap({
   completed?: boolean
   aborted?: boolean
   areaName?: string
+  draft?: boolean
   hikeId: string
   hasMapShareCard?: boolean
   overlay?: React.ReactNode
@@ -785,7 +791,7 @@ export function RouteMap({
   }, [failed, fullscreen])
 
   if (failed) {
-    return <MapUnavailable hikeId={hikeId} hasMapShareCard={hasMapShareCard} />
+    return <MapUnavailable draft={draft} hikeId={hikeId} hasMapShareCard={hasMapShareCard} />
   }
 
   const summary = overlay && (

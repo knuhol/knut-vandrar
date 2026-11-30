@@ -596,3 +596,24 @@ def test_geographic_label_migration_copies_region_settings_and_moves_labels() ->
             }
     finally:
         engine.dispose()
+
+
+def test_hike_import_migration_preserves_existing_hike_and_manual_totals() -> None:
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
+    migration = ScriptDirectory.from_config(config).get_revision("039_hike_import_publication")
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        connection.exec_driver_sql(
+            "CREATE TABLE hikes (id TEXT, distance_km NUMERIC, actual_start_at TEXT)"
+        )
+        connection.exec_driver_sql("INSERT INTO hikes VALUES ('historic', 430.5, '2025-05-01')")
+        migration.module.upgrade()
+        assert connection.exec_driver_sql("SELECT * FROM hikes").one() == (
+            "historic",
+            430.5,
+            "2025-05-01",
+            1,
+            "{}",
+        )
+    engine.dispose()

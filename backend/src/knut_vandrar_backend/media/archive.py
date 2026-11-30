@@ -8,10 +8,10 @@ from collections.abc import Iterator
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryFile
-from typing import BinaryIO
+from typing import BinaryIO, Literal
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import false, select, text
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.media.progress import Progress
@@ -94,8 +94,13 @@ def export_archive(
     *,
     hikes: tuple[UUID, ...] = (),
     locations: tuple[UUID, ...] = (),
+    unattached_collections: bool = False,
     progress: Progress | None = None,
 ) -> int:
+    if unattached_collections and (hikes or locations):
+        raise MediaError(
+            "The unattached collection export cannot be combined with hike or location filters"
+        )
     progress = progress or Progress()
     progress.report("Exporting images, GPX files, and collection metadata...")
     # Snapshot all SQL data; shared row locks keep API deletes from removing photo files.
@@ -107,7 +112,9 @@ def export_archive(
             if db.get(model, identifier) is None:
                 raise MediaError(f"Unknown {model.__tablename__} ID: {identifier}")
     selected = select(Hike)
-    if hikes or locations:
+    if unattached_collections:
+        selected = selected.where(false())
+    elif hikes or locations:
         selected = selected.where(Hike.id.in_(hikes) | Hike.location_id.in_(locations))
     count = 0
     counts = {"images": 0, "GPX files": 0, "collections": 0, "hike selections": 0}
@@ -190,7 +197,9 @@ def export_archive(
                 write_asset(asset)
 
         logos = select(LocationLogo)
-        if hikes or locations:
+        if unattached_collections:
+            logos = logos.where(false())
+        elif hikes or locations:
             selected_locations = selected.with_only_columns(Hike.location_id)
             logos = logos.where(
                 LocationLogo.location_id.in_(locations)
@@ -216,7 +225,11 @@ def export_archive(
         from knut_vandrar_backend.tracks.transfer import payload
 
         collections = select(TrackCollection)
-        if hikes or locations:
+        if unattached_collections:
+            from knut_vandrar_backend.tracks.selection import collection_attachment
+
+            collections = collections.where(collection_attachment("unattached"))
+        elif hikes or locations:
             collections = collections.where(
                 TrackCollection.location_id.in_(locations)
                 | TrackCollection.location_id.in_(selected.with_only_columns(Hike.location_id))
@@ -224,15 +237,16 @@ def export_archive(
                 | TrackCollection.id.in_(selected.with_only_columns(Hike.track_collection_id))
             )
         for collection in db.scalars(collections.order_by(TrackCollection.id)):
-            owner_id = collection.hike_id or collection.location_id
-            if owner_id is None:
-                raise MediaError("Track collection has no owner")
+            owner_id = collection.hike_id or collection.location_id or collection.id
+            track_owner: Literal["hike", "trail", "library"] = (
+                "hike" if collection.hike_id else "trail" if collection.location_id else "library"
+            )
             write_asset(
                 Asset(
                     kind="collection",
                     id=collection.id,
                     owner_id=owner_id,
-                    track_owner="hike" if collection.hike_id else "trail",
+                    track_owner=track_owner,
                     content_type="application/json",
                     files={},
                     track_data=payload(db, "collection", collection.id) or {},
@@ -251,7 +265,7 @@ def export_archive(
                     kind="gpx",
                     id=route.id,
                     owner_id=owner_id,
-                    track_owner="hike" if collection.hike_id else "trail",
+                    track_owner=track_owner,
                     content_type="application/gpx+xml",
                     files={"track": info},
                     track_data=payload(db, "gpx", route.id) or {},

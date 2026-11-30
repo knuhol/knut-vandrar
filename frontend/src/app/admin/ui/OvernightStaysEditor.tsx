@@ -6,6 +6,8 @@ import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/mate
 import { AccommodationOption } from './AccommodationOption'
 import { DateTimeField } from './DateTimeField'
 import { EditorSection } from './EditorSection'
+import { hikeCountState } from '@/admin/hikeWorkflow'
+
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { overnightEditor } from '@/admin/resources'
@@ -173,7 +175,12 @@ export function OvernightStaysEditor({
   }
 
   return (
-    <EditorSection title={messages.overnightStays} dirty={dirty}>
+    <EditorSection
+      title={messages.overnightStays}
+      {...hikeCountState('overnights', stays.length)}
+      dirty={dirty}
+      canFillFromImport
+    >
       <Stack spacing={2}>
         {error && <Alert severity="error">{error}</Alert>}
         {stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}

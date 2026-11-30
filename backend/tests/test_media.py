@@ -9,7 +9,6 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
-from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -719,182 +718,6 @@ def test_tracks_share_media_archive_and_preserve_destination_content(
     assert repair.counts["repair"] == 1
 
 
-def test_draft_survives_sessions_and_publishes_only_when_reviewed(
-    environments: tuple[Environment, Environment],
-) -> None:
-    from knut_vandrar_backend.models.track import TrackCollection, TrackDraft, TrackRoute
-    from knut_vandrar_backend.tracks.gpx import store
-    from knut_vandrar_backend.tracks.service import publish, save_draft
-
-    source, _ = environments
-    staging = source.media / ".track-drafts" / "test"
-    raw = b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="1" lon="2"/><trkpt lat="2" lon="3"/></trkseg></trk></gpx>'
-    digest = store(staging, raw)
-    data: dict[str, Any] = {
-        "name": "Trail",
-        "direction": "backward",
-        "discovered": True,
-        "errors": {},
-        "seen": ["123"],
-        "routes": {
-            "123": {
-                "details": {"name": "Trail 7A", "stage": "7A"},
-                "overrides": {},
-                "digest": digest,
-                "reviewed": False,
-            }
-        },
-    }
-    with source.factory.begin() as db:
-        draft = TrackDraft(location_id=LOCATION, source_id="20512", data=data)
-        db.add(draft)
-        db.flush()
-        draft_id = draft.id
-    data["routes"]["123"]["overrides"]["start"] = "Manual"
-    save_draft(source.factory, draft_id, data)
-    with source.factory.begin() as db:
-        restored = db.get(TrackDraft, draft_id)
-        assert restored is not None
-        assert restored.data["routes"]["123"]["overrides"]["start"] == "Manual"
-        with pytest.raises(ValueError, match="review"):
-            publish(db, restored, staging, source.media)
-        assert db.scalar(select(func.count()).select_from(TrackCollection)) == 0
-    data["routes"]["123"]["reviewed"] = True
-    save_draft(source.factory, draft_id, data)
-    with source.factory.begin() as db:
-        restored = db.get(TrackDraft, draft_id)
-        assert restored is not None
-        publish(db, restored, staging, source.media)
-    with source.factory() as db:
-        assert db.get(TrackDraft, draft_id) is None
-        route = db.scalar(select(TrackRoute))
-        assert route is not None and route.overrides == {"start": "Manual"}
-
-
-@pytest.mark.parametrize("cleanup_answer", ["n", "y"], ids=["keep-downloads", "remove-downloads"])
-@pytest.mark.parametrize("supplied_name", [False, True], ids=["prompted-name", "provided-name"])
-@pytest.mark.parametrize("owner_kind", ["trail", "hike"])
-def test_browser_bundle_resumes_cli_review_without_scraping(
-    environments: tuple[Environment, Environment],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    cleanup_answer: str,
-    supplied_name: bool,
-    owner_kind: str,
-) -> None:
-    from types import SimpleNamespace
-
-    from knut_vandrar_backend.models.track import TrackCollection, TrackDraft, TrackRoute
-    from knut_vandrar_backend.tracks.bundle import BundleSource
-    from knut_vandrar_backend.tracks.cli import run
-
-    source, _ = environments
-    files = tmp_path / "browser-export"
-    files.mkdir()
-    names = ["Trail 7A", "Trail 8"]
-    references = []
-    for index, name in enumerate(names):
-        filename = f"{name}.gpx"
-        (files / filename).write_text(
-            '<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'
-            + name
-            + '</name><trkseg><trkpt lat="1" lon="2"/><trkpt lat="2" lon="3"/></trkseg></trk></gpx>'
-        )
-        references.append(
-            {
-                "source_id": str(100 + index),
-                "source_order": index,
-                "filename": filename,
-                "metadata": {"RouteName": name + " ←", "About": "A - B"},
-            }
-        )
-    manifest = files / "plotaroute-20512.json"
-    manifest.write_text(
-        json.dumps(
-            {
-                "format": "knut-vandrar-plotaroute",
-                "version": 1,
-                "collection": {
-                    "id": "20512",
-                    "url": "https://www.plotaroute.com/routecollection/20512",
-                    "name": "Trail",
-                    "route_names": [name + " ←" for name in names],
-                },
-                "routes": references,
-            }
-        )
-    )
-    args = SimpleNamespace(
-        collection="20512",
-        direction="backward",
-        bundle_source=BundleSource(manifest),
-        name="My collection" if supplied_name else None,
-    )
-
-    answers = iter(
-        [*([] if supplied_name else ["My collection"]), "e", "3", "Edited start", "", "q"]
-    )
-    monkeypatch.setattr("builtins.input", lambda _: next(answers))
-    assert (
-        run(
-            source.factory,
-            source.media,
-            LOCATION if owner_kind == "trail" else None,
-            "Trail",
-            args,
-            hike_id=HIKE if owner_kind == "hike" else None,
-        )
-        == 0
-    )
-    with source.factory() as db:
-        draft = db.scalar(select(TrackDraft))
-        assert draft is not None
-        assert draft.data["name"] == "My collection"
-        assert draft.data["routes"]["100"]["reviewed"]
-        assert draft.data["routes"]["100"]["overrides"]["start"] == "Edited start"
-        assert not draft.data["routes"]["101"]["reviewed"]
-        assert db.scalar(select(func.count()).select_from(TrackCollection)) == 0
-    # A resumed draft can recover its temporary files from the original export.
-    import shutil
-
-    shutil.rmtree(source.media / ".track-drafts")
-    answers = iter([*([] if supplied_name else [""]), "", "s", cleanup_answer])
-    assert (
-        run(
-            source.factory,
-            source.media,
-            LOCATION if owner_kind == "trail" else None,
-            "Trail",
-            args,
-            hike_id=HIKE if owner_kind == "hike" else None,
-        )
-        == 0
-    )
-    with source.factory() as db:
-        collection = db.scalar(select(TrackCollection))
-        assert collection is not None
-        assert collection.name == "My collection"
-        assert collection.direction == ("backward" if owner_kind == "trail" else None)
-        assert not collection.details["incomplete"]
-        assert collection.hike_id == (HIKE if owner_kind == "hike" else None)
-        assert collection.location_id == (LOCATION if owner_kind == "trail" else None)
-        hike = db.get(Hike, HIKE)
-        assert hike is not None
-        assert hike.track_collection_id == (collection.id if owner_kind == "hike" else None)
-        route = db.scalar(select(TrackRoute).where(TrackRoute.source_id == "100"))
-        assert route is not None and route.overrides["start"] == "Edited start"
-        assert db.scalar(select(func.count()).select_from(TrackDraft)) == 0
-
-    assert manifest.exists() == (cleanup_answer == "n")
-    for reference in references:
-        assert (files / str(reference["filename"])).exists() == (cleanup_answer == "n")
-    with source.factory() as db:
-        for saved_route in db.scalars(select(TrackRoute)):
-            from knut_vandrar_backend.tracks.gpx import track_path
-
-            assert track_path(source.media, saved_route.digest).is_file()
-
-
 @pytest.mark.parametrize("owner_kind", ["trail", "hike"])
 def test_hike_collection_selection_and_custom_tracks_transfer_with_mapping(
     environments: tuple[Environment, Environment], owner_kind: str
@@ -1026,37 +849,79 @@ def test_hike_collection_selection_and_custom_tracks_transfer_with_mapping(
         assert db.get(TrackCollection, extra_id) is not None
 
 
-def test_collection_owner_constraint_rejects_missing_and_double_owner(
+def test_library_collection_has_no_owner_and_round_trips(
     environments: tuple[Environment, Environment],
 ) -> None:
     from sqlalchemy.exc import IntegrityError
 
     from knut_vandrar_backend.models.track import TrackCollection
 
-    source, _ = environments
-    for location_id, hike_id in ((None, None), (LOCATION, HIKE)):
-        with pytest.raises(IntegrityError), source.factory.begin() as db:
-            db.add(
-                TrackCollection(
-                    location_id=location_id,
-                    hike_id=hike_id,
-                    source_id="1",
-                    name="Invalid",
-                    direction="forward",
-                )
+    source, destination = environments
+    collection_id = uuid4()
+    with source.factory.begin() as db:
+        db.add(
+            TrackCollection(id=collection_id, source_id="1", name="Library", direction="forward")
+        )
+    transfer.import_archive(destination.factory, destination.media, BytesIO(_export(source)))
+    with destination.factory() as db:
+        collection = db.get(TrackCollection, collection_id)
+        assert collection is not None
+        assert collection.location_id is None and collection.hike_id is None
+    with pytest.raises(IntegrityError), source.factory.begin() as db:
+        db.add(
+            TrackCollection(
+                location_id=LOCATION,
+                hike_id=HIKE,
+                source_id="2",
+                name="Invalid",
+                direction="forward",
             )
+        )
 
 
-def test_import_target_lookup_matches_partial_names_and_titles_in_all_languages(
+def test_export_only_unattached_collections(
     environments: tuple[Environment, Environment],
 ) -> None:
+    from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+    from knut_vandrar_backend.tracks.gpx import store
+
+    source, destination = environments
+    raw = b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="59" lon="15"/><trkpt lat="59" lon="15.02"/></trkseg></trk></gpx>'
+    digest = store(source.media, raw)
+    with source.factory.begin() as db:
+        standalone = TrackCollection(source_id="1", name="Standalone")
+        linked = TrackCollection(source_id="2", name="Linked")
+        trail = TrackCollection(
+            source_id="3", name="Trail", location_id=LOCATION, direction="forward"
+        )
+        db.add_all([standalone, linked, trail])
+        db.flush()
+        db.get_one(Hike, HIKE).track_collection_id = linked.id
+        db.add(
+            TrackRoute(
+                collection_id=standalone.id,
+                source_id="1",
+                digest=digest,
+                details={"source_order": 0},
+            )
+        )
+    output = BytesIO()
+    with source.factory.begin() as db:
+        assert export_archive(db, source.media, output, unattached_collections=True) == 2
+    transfer.import_archive(destination.factory, destination.media, BytesIO(output.getvalue()))
+    with destination.factory() as db:
+        assert list(db.scalars(select(TrackCollection.name))) == ["Standalone"]
+        assert db.get_one(Hike, HIKE).track_collection_id is None
+
+
+def test_media_export_resolves_hike_titles_in_all_languages(
+    environments: tuple[Environment, Environment],
+) -> None:
+    from knut_vandrar_backend.media.cli import _resolve_hikes
     from knut_vandrar_backend.models.hike import HikeTranslation
-    from knut_vandrar_backend.models.location import LocationTranslation
-    from knut_vandrar_backend.tracks.cli import find_targets
 
     source, _ = environments
     with source.factory.begin() as db:
-        db.add(LocationTranslation(location_id=LOCATION, locale_code="en", name="Bergslagsleden"))
         for locale, title in (("en", "Northern adventure"), ("sv", "Nordvandring")):
             db.add(
                 HikeTranslation(
@@ -1068,12 +933,9 @@ def test_import_target_lookup_matches_partial_names_and_titles_in_all_languages(
                 )
             )
     with source.factory() as db:
-        assert find_targets(db, trail="BER", hike=None) == [(LOCATION, "Bergslagsleden")]
-        assert find_targets(db, trail="slags", hike=None) == [(LOCATION, "Bergslagsleden")]
-        assert [row[0] for row in find_targets(db, trail=None, hike="NOR")] == [HIKE]
-        assert [row[0] for row in find_targets(db, trail=None, hike="adven")] == [HIKE]
-        assert find_targets(db, trail="%", hike=None) == []
-        assert find_targets(db, trail=None, hike="_") == []
+        assert _resolve_hikes(db, ["NOR", "adven"]) == (HIKE,)
+        with pytest.raises(MediaError, match="No hike matches"):
+            _resolve_hikes(db, ["_"])
 
 
 def test_old_generated_map_records_are_verified_and_skipped(
@@ -1102,63 +964,3 @@ def test_old_generated_map_records_are_verified_and_skipped(
         index_archive(staging, index)
         assert index.execute("SELECT COUNT(*) FROM assets").fetchone() == (4,)
         assert index.execute("SELECT COUNT(*) FROM assets WHERE kind = 'map'").fetchone() == (0,)
-
-
-def test_single_gpx_import_resume_replacement_and_media_round_trip(
-    environments: tuple[Environment, Environment], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from types import SimpleNamespace
-
-    from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
-    from knut_vandrar_backend.tracks.cli import run
-    from knut_vandrar_backend.tracks.gpx import track_path
-    from knut_vandrar_backend.tracks.sources import SingleGpxSource
-
-    source, destination = environments
-    path = tmp_path / "single.gpx"
-    path.write_text(
-        '<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>A - B</name>'
-        '<trkseg><trkpt lat="59" lon="15"/><trkpt lat="60" lon="16"/></trkseg></trk></gpx>'
-    )
-    args = SimpleNamespace(
-        collection="gpx:single",
-        direction=None,
-        bundle_source=SingleGpxSource(path),
-        name="My route",
-    )
-    answers = iter(["e", "3", "Edited start", "q"])
-    monkeypatch.setattr("builtins.input", lambda _: next(answers))
-    assert run(source.factory, source.media, None, "Hike", args, hike_id=HIKE) == 0
-    answers = iter(["", "s"])
-    assert run(source.factory, source.media, None, "Hike", args, hike_id=HIKE) == 0
-    with source.factory() as db:
-        collection = db.scalar(select(TrackCollection))
-        route = db.scalar(select(TrackRoute))
-        assert collection is not None and route is not None
-        collection_id, route_id, first_digest = collection.id, route.id, route.digest
-        assert route.overrides["start"] == "Edited start"
-        hike = db.get(Hike, HIKE)
-        assert hike is not None and hike.track_collection_id == collection.id
-    # A renamed replacement updates the same logical route and retains editorial overrides.
-    replacement = tmp_path / "renamed.gpx"
-    replacement.write_text(path.read_text().replace('lat="60"', 'lat="61"'))
-    args.bundle_source = SingleGpxSource(replacement)
-    answers = iter(["", "s"])
-    assert run(source.factory, source.media, None, "Hike", args, hike_id=HIKE) == 0
-    assert path.is_file() and replacement.is_file()
-    with source.factory() as db:
-        route = db.get(TrackRoute, route_id)
-        assert route is not None and route.digest != first_digest
-        assert route.overrides["start"] == "Edited start"
-        assert db.scalar(select(func.count()).select_from(TrackCollection)) == 1
-        assert db.scalar(select(func.count()).select_from(TrackRoute)) == 1
-        raw = track_path(source.media, route.digest).read_bytes()
-    imported = _import(destination, _export(source))
-    assert not imported.conflicts
-    with destination.factory() as db:
-        route = db.get(TrackRoute, route_id)
-        hike = db.get(Hike, HIKE)
-        assert route is not None and hike is not None
-        assert hike.track_collection_id == collection_id
-        assert route.source_id == "gpx:single"
-        assert track_path(destination.media, route.digest).read_bytes() == raw

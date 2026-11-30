@@ -20,6 +20,7 @@ from sqlalchemy import (
     Uuid,
     false,
     func,
+    true,
 )
 from sqlalchemy import (
     Enum as SqlEnum,
@@ -85,6 +86,10 @@ class Hike(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    published: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
+    import_sources: Mapped[dict[str, Any]] = mapped_column(
+        JsonType, default=dict, server_default="{}"
+    )
     location_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("hiking_locations.id", ondelete="SET NULL"), nullable=True
     )

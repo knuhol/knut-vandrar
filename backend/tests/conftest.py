@@ -5,14 +5,18 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.api import auth
+from knut_vandrar_backend.api.hikes import DatabaseSession, replace_hike
 from knut_vandrar_backend.api.schemas.hike import (
     GpxCollectionCard,
+    HikeRead,
+    HikeWrite,
     LivePositionCard,
     RouteCard,
     YouTubeVideoCard,
@@ -20,11 +24,32 @@ from knut_vandrar_backend.api.schemas.hike import (
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.main import app
+from knut_vandrar_backend.models.enums import TranslationReviewStatus
+from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.reference import InfoCardType, Language
 from knut_vandrar_backend.models.translation import TranslationProfile
 from knut_vandrar_backend.overnights import location, poi
 from knut_vandrar_backend.settings import settings
 from tests.helpers import TEST_WRITE_TOKEN
+
+
+def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSession) -> HikeRead:
+    """Seed a pre-import hike for regression tests of editing and public reads."""
+    hike = Hike()
+    db.add(hike)
+    db.flush()
+    db.add(
+        HikeTranslation(
+            hike_id=hike.id,
+            locale_code="en",
+            slug=str(hike.id),
+            title="",
+            summary_markdown="",
+            review_status=TranslationReviewStatus.SOURCE,
+        )
+    )
+    db.flush()
+    return replace_hike(hike.id, payload, request, db)
 
 
 @pytest.fixture()
@@ -115,12 +140,21 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         finally:
             db.close()
 
+    app.add_api_route(
+        "/_test/published-hikes",
+        seed_published_hike,
+        methods=["POST"],
+        status_code=201,
+        include_in_schema=False,
+    )
+    seed_route = app.router.routes[-1]
     app.dependency_overrides[get_db] = override_get_db
     try:
         with TestClient(app) as test_client:
             test_client.headers["Authorization"] = f"Bearer {TEST_WRITE_TOKEN}"
             yield test_client
     finally:
+        app.router.routes.remove(seed_route)
         app.dependency_overrides.pop(get_db, None)
         del app.state.testing_session_local
         engine.dispose()

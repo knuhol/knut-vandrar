@@ -73,38 +73,14 @@ Route order in the export follows the Plotaroute collection, including after
 resuming interrupted or repaired downloads. Change the itinerary on Plotaroute
 before starting a new export.
 
-## Import and review locally
+## Admin import
 
-Keep the JSON export and GPX track files in the same directory. Run
-`./scripts/tracks-import.sh` for one-at-a-time prompts, or supply flags:
+The extension export is the input for **Track collections** in the admin UI. The
+admin importer reads a ZIP containing the JSON manifest and its GPX files. The
+manifest defines the stage order and references the GPX filenames.
 
-```sh
-./scripts/tracks-import.sh local \
-  --trail Bergslagsleden \
-  --bundle "$HOME/Downloads/plotaroute-20512.json" \
-  --direction backward
-```
-
-Missing parameters are prompted individually, including the collection name.
-Use `--name "Collection name"` to provide the name without prompting.
-If the browser adds a suffix to the JSON filename, use that actual filename.
-Use `--gpx-dir /path/to/files` if files are separate from the JSON.
-
-The CLI finds existing trails by name (or hikes with `--hike "Title"`), lets you
-select one, then reviews one stage
-at a time. Edits and acceptance are checkpointed immediately. Rerunning the same
-command resumes unreviewed stages. Import uses only local files. Missing files are
-reported and downloaded stages can be saved as an incomplete collection. A later,
-fuller export can finish it. The JSON and GPX track names must agree; unsafe paths, duplicate records, or mixed collections are
-rejected. Existing manual corrections are preserved when re-importing.
-
-After a complete import is saved, the CLI offers to remove its downloaded JSON
-and GPX files. Enter keeps them; `y` removes them. Paused or incomplete imports keep
-the downloads for resuming. See [track imports](../../docs/track-imports.md) for
-prerequisites, review controls, and data handling.
-
-Published collections, GPX files, and photos continue to transfer together using
-the existing `media-export.sh` / `media-import.sh` commands.
+See [track imports](../../docs/track-imports.md) for the review workflow and
+how collections are linked to hikes.
 
 ## Checks
 

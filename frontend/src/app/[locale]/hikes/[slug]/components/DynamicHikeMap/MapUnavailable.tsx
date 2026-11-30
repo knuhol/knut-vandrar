@@ -3,12 +3,14 @@ import { useTranslations } from 'next-intl'
 
 import { MapFrame } from './MapFrame'
 import { Alert } from '@/components/Alert'
-import { publicConfig } from '@/config/public'
+import { imageUrl } from '@/api/images'
 
 export function MapUnavailable({
+  draft = false,
   hikeId,
   hasMapShareCard,
 }: {
+  draft?: boolean
   hikeId?: string
   hasMapShareCard?: boolean
 }) {
@@ -22,7 +24,7 @@ export function MapUnavailable({
           {hikeId && (
             <a
               className="w-fit text-sm font-semibold underline"
-              href={`${publicConfig.apiBaseUrl}/api/hikes/${hikeId}/route.gpx`}
+              href={imageUrl(`/api/hikes/${hikeId}/route.gpx`, draft)}
             >
               {t('downloadRoute')}
             </a>

@@ -97,7 +97,7 @@ def listing(db: DatabaseSession, limit: Limit = 10, offset: Offset = 0) -> dict[
             read(row)
             for row in db.scalars(
                 select(PageLocale)
-                .order_by(PageLocale.page_key, PageLocale.locale)
+                .order_by(PageLocale.published, PageLocale.page_key, PageLocale.locale)
                 .limit(limit)
                 .offset(offset)
             )

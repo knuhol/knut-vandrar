@@ -9,6 +9,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from PIL.Image import DecompressionBombError, DecompressionBombWarning
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -18,6 +19,7 @@ from knut_vandrar_backend.media.progress import Progress
 from knut_vandrar_backend.media.recovery import recover_transfers, transfer_lock
 from knut_vandrar_backend.media.schema import DEFAULT_MAX_BYTES
 from knut_vandrar_backend.media.transfer import import_archive
+from knut_vandrar_backend.models.hike import HikeTranslation
 
 
 def _mapping(value: str) -> tuple[UUID, UUID]:
@@ -36,8 +38,6 @@ def _unique_mapping(values: list[tuple[UUID, UUID]]) -> dict[UUID, UUID]:
 
 
 def _resolve_hikes(db: Session, values: list[str]) -> tuple[UUID, ...]:
-    from knut_vandrar_backend.tracks.cli import find_targets
-
     identifiers = []
     for value in values:
         try:
@@ -46,15 +46,20 @@ def _resolve_hikes(db: Session, values: list[str]) -> tuple[UUID, ...]:
             title = value.strip()
             if not title:
                 raise MediaError("Hike title must not be empty") from None
-            matches = find_targets(db, trail=None, hike=title)
+            query = (
+                select(HikeTranslation.hike_id, HikeTranslation.title)
+                .where(HikeTranslation.title.icontains(title, autoescape=True))
+                .order_by(HikeTranslation.title, HikeTranslation.hike_id)
+            )
+            matches = {key: name for key, name in db.execute(query)}
             if not matches:
                 raise MediaError(f"No hike matches: {value}") from None
             if len(matches) > 1:
-                candidates = "; ".join(f"{name} ({key})" for key, name in matches)
+                candidates = "; ".join(f"{name} ({key})" for key, name in matches.items())
                 raise MediaError(
                     f"Ambiguous hike title: {value}. Use a UUID: {candidates}"
                 ) from None
-            identifier = matches[0][0]
+            identifier = next(iter(matches))
         identifiers.append(identifier)
     return tuple(dict.fromkeys(identifiers))
 
@@ -73,6 +78,11 @@ def main() -> int:
         help="UUID or case-insensitive partial title in any supported language",
     )
     export.add_argument("--location", type=UUID, action="append", default=[])
+    export.add_argument(
+        "--unattached-collections",
+        action="store_true",
+        help="Export only GPX collections without a trail or hike association",
+    )
     importer = commands.add_parser("import", help="Read a portable tar archive from stdin")
     importer.add_argument("--dry-run", action="store_true")
     importer.add_argument(
@@ -86,6 +96,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.command == "import" and args.max_bytes <= 0:
         parser.error("--max-bytes must be positive")
+    if args.command == "export" and args.unattached_collections and (args.hike or args.location):
+        parser.error("--unattached-collections cannot be combined with --hike or --location")
     # Help/argument validation do not require application credentials.
     from knut_vandrar_backend.database.session import SessionLocal
     from knut_vandrar_backend.settings import settings
@@ -103,6 +115,7 @@ def main() -> int:
                     sys.stdout.buffer,
                     hikes=_resolve_hikes(db, args.hike),
                     locations=tuple(args.location),
+                    unattached_collections=args.unattached_collections,
                     progress=progress,
                 )
             print(f"Exported {count} assets.", file=sys.stderr)

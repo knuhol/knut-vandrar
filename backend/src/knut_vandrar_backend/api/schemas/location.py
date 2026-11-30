@@ -145,6 +145,7 @@ class LocationWrite(BaseModel):
 
 
 class LocationRead(LocationEnglish):
+    published: bool = True
     id: UUID
     kind: LocationKind
     official_url: str | None
