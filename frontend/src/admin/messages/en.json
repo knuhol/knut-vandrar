@@ -66,6 +66,17 @@
   "loading": "Loading…",
   "edit": "Edit",
   "noRecordsYet": "No records yet.",
+  "locationDirectory": {
+    "listOptions": "Location list options",
+    "done": "Done",
+    "trails": "Trails",
+    "areas": "Hiking Areas",
+    "hike": "hike",
+    "hikes": "hikes",
+    "collection": "track collection",
+    "collections": "track collections",
+    "relationshipLabel": "{count} for {location}"
+  },
   "entityList": {
     "search": "Search {resource}",
     "sort": "Sort by",
@@ -345,8 +356,8 @@
     "confirmDelete": "Permanently delete the unattached collection “{name}”?",
     "categories": {
       "unattached": "Unattached",
-      "trail": "Attached to trails",
-      "hike": "Attached to hikes"
+      "trail": "Linked to locations",
+      "hike": "Linked to hikes"
     },
     "routeName": "Route name",
     "acceptRoute": "Accept route",
@@ -451,5 +462,23 @@
     "add": "Add to this hike",
     "create": "Create draft",
     "publish": "Publish hike"
+  },
+  "directories": {
+    "options": "List options",
+    "upcoming": "Upcoming",
+    "undated": "Date unknown",
+    "owner": "Owner",
+    "owned": "Owned collection",
+    "selected": "Route template",
+    "selectedBy": "Selected by",
+    "stages": "Recorded stages",
+    "unassigned": "Unassigned",
+    "noMembers": "No linked locations",
+    "imports": "Import and review tracks",
+    "childDetails": "Details and translation review",
+    "backToGallery": "Back to hike gallery",
+    "backToAchievements": "Back to hike achievements",
+    "chooseHike": "Choose a hike",
+    "photo": "Photo {number}"
   }
 }

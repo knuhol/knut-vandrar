@@ -12,3 +12,5 @@ Read and follow [the admin UI guidelines](../../../../docs/admin-ui.md) before c
 - Define entity field sections centrally in `src/admin/resources.ts` and use `EditorSection` within a single entity-level `EditorSections` provider for collapsible groups. Use deterministic initial state. An explicit section link takes precedence over the editor default. Only one panel may be open at a time. Keep collapsed content mounted to retain edits, reveal invalid required fields on Save, and include newly added schema fields through the fallback group.
 
 - Mark only sections with changes relative to their saved baseline using the admin persistence tint and Unsaved changes badge. Clear the marker on successful save or when changes are reverted. Keep error text readable on the tinted surface and omit separator lines between panels.
+
+- Use the owner-approved Locations workspace as the reference for listing typography, density, native relationship links and on-demand list options. Compose each entity around its actual relationships as described in the admin UI guidelines.

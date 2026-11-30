@@ -1,27 +1,15 @@
-import { Button, Stack, Typography } from '@mui/material'
-
 import { DiscoveryControl } from './DiscoveryControl'
+import { Locations } from './Locations/Locations'
 import { EntityList } from './EntityList/EntityList'
-import messages from '@/admin/messages/en.json'
 import { type Resource } from '@/admin/resources'
-import { adminHref } from '@/admin/routes'
 
 export function ResourceList({ resource }: { resource: Resource }) {
+  if (resource.name === 'locations') {
+    return <Locations resource={resource} />
+  }
   return (
-    <>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" component="h1">
-          {resource.label}
-        </Typography>
-        <Button
-          href={resource.uploadOnly ? undefined : adminHref(resource.name, 'new')}
-          disabled={Boolean(resource.uploadOnly)}
-        >
-          {messages.create}
-        </Button>
-      </Stack>
+    <EntityList resource={resource.name} label={resource.label}>
       {resource.kind === 'hike' && <DiscoveryControl />}
-      <EntityList resource={resource.name} label={resource.label} />
-    </>
+    </EntityList>
   )
 }

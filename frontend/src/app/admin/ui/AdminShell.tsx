@@ -12,6 +12,7 @@ import {
   useTheme,
 } from '@mui/material'
 
+import { WorkspaceIcon } from './EntityList/DirectoryParts'
 import { AdminMessage } from './AdminMessage'
 import { adminDestinations, adminHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
@@ -56,12 +57,13 @@ export function AdminShell({
         {adminDestinations.map(({ name, label }) => (
           <ListItemButton
             component="a"
-            sx={{ minHeight: { xs: 'var(--admin-touch-target)', md: 0 }, py: 1 }}
+            sx={{ minHeight: { xs: 'var(--admin-touch-target)', md: 0 }, py: 1, gap: 1 }}
             key={name}
             href={adminHref(name)}
             selected={name === active}
             aria-current={name === active ? 'location' : undefined}
           >
+            <WorkspaceIcon resource={name} />
             {label}
           </ListItemButton>
         ))}

@@ -12,6 +12,7 @@ const hikes = [
     title: `Walk ${String(index + 1).padStart(3, '0')}`,
     status: 'planned',
     published: true,
+    relations: [],
   })),
   {
     id: 'later-result',
@@ -19,6 +20,7 @@ const hikes = [
     status: 'aborted',
     published: false,
     context: 'Kungsleden',
+    relations: [{ id: 'trail-id', name: 'Kungsleden', entity: 'trail', role: 'location' }],
     start_at: '2026-04-04T22:30:00Z',
     time_zone: 'Europe/Stockholm',
     distance_km: 32,
@@ -71,90 +73,100 @@ function select(label: string, value: string) {
   fireEvent.click(screen.getByRole('option', { name: value }))
 }
 
-test('paginates a large list and searches beyond the loaded page', async () => {
+function options() {
+  fireEvent.click(screen.getByRole('button', { name: messages.directories.options }))
+  return within(screen.getByRole('dialog'))
+}
+
+test('appends bounded pages, preserves native destinations and searches the entire dataset', async () => {
   const { calls } = renderHikes()
-  await screen.findByText('1–20 of 241 results')
-  expect(calls[0].has('status')).toBe(false)
-  expect(calls[0].get('sort')).toBe('recent')
-  expect(screen.getAllByRole('listitem')).toHaveLength(20)
-  expect(screen.queryByText(labels.reset)).not.toBeInTheDocument()
-
-  fireEvent.click(screen.getByRole('button', { name: messages.next }))
-  await screen.findByText('21–40 of 241 results')
-  expect(screen.getByRole('link', { name: 'Edit Walk 021' })).toBeVisible()
-
-  const search = screen.getByRole('searchbox', { name: 'Search hikes' })
-  fireEvent.change(search, { target: { value: '  winter  ' } })
-  const row = await screen.findByRole('link', { name: 'Edit Winter crossing' })
+  await screen.findByRole('link', { name: 'Walk 001' })
+  expect(screen.getAllByRole('listitem')).toHaveLength(100)
+  fireEvent.click(screen.getByRole('button', { name: messages.loadMoreRecords }))
+  await screen.findByRole('link', { name: 'Walk 101' })
+  fireEvent.click(screen.getByRole('button', { name: messages.loadMoreRecords }))
+  const link = await screen.findByRole('link', { name: 'Winter crossing' })
+  expect(link).toHaveAttribute('href', '/admin/hikes/later-result')
+  expect(screen.getAllByRole('listitem')).toHaveLength(241)
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  expect(screen.queryByText(messages.published)).toBeNull()
+  expect(calls.map((query) => query.get('offset'))).toEqual(['0', '100', '200'])
+  const row = within(link.closest('li') ?? document.body)
+  expect(row.getByText('Aborted')).toBeVisible()
+  expect(row.getByText('Draft')).toBeVisible()
+  expect(row.getByText(/5 Apr 2026.*32 km/)).toBeVisible()
+  expect(row.getByRole('link', { name: 'Kungsleden' })).toHaveAttribute(
+    'href',
+    '/admin/locations/trail-id',
+  )
+  const cover = row.getByAltText('')
+  expect(cover).toHaveAttribute('src', expect.stringContaining('/cover-image?variant=card&v=abc'))
+  fireEvent.error(cover)
+  expect(cover).not.toBeInTheDocument()
+  const dialog = options()
+  fireEvent.change(dialog.getByRole('searchbox'), { target: { value: ' winter ' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Done' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('winter')
+  await screen.findByRole('link', { name: 'Winter crossing' })
   expect(calls.at(-1)?.get('q')).toBe('winter')
-  expect(calls.at(-1)?.get('offset')).toBe('0')
-  expect(row).toHaveAttribute('href', '/admin/hikes/later-result')
-  expect(row).toHaveAccessibleDescription('Kungsleden · 5 Apr 2026 · 32 km Aborted Draft')
-  expect(screen.getByRole('status')).toHaveTextContent(labels.result)
-  expect(screen.queryByText('later-result')).not.toBeInTheDocument()
-
-  const thumbnail = within(row).getByAltText('')
-  expect(thumbnail).toHaveAttribute(
-    'src',
-    expect.stringMatching(
-      /\/api\/admin\/backend\/hikes\/later-result\/cover-image\?variant=card&v=abc$/,
-    ),
-  )
-  expect(thumbnail).toHaveAttribute('loading', 'lazy')
-  fireEvent.error(thumbnail)
-  expect(thumbnail).not.toBeInTheDocument()
-
+  expect(screen.getAllByRole('listitem')).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: labels.reset }))
-  await screen.findByText('1–20 of 241 results')
-  expect(search).toHaveValue('')
-  expect(search).toHaveFocus()
+  expect(await screen.findByRole('link', { name: 'Walk 001' })).toBeVisible()
 })
 
-test('filter and sort are explicit, reset the page, and start fresh on return', async () => {
-  const { calls, unmount } = renderHikes()
-  await screen.findByText('1–20 of 241 results')
+test('filters and sorts are visible when applied and reset on history restoration', async () => {
+  const { calls } = renderHikes()
+  await screen.findByRole('link', { name: 'Walk 001' })
+  const dialog = options()
+  select(labels.lifecycle, messages.hikeWorkflow.aborted)
   select(labels.sort, labels.titleDescending)
-  await screen.findByRole('link', { name: 'Edit Winter crossing' })
-  expect(calls.at(-1)?.get('sort')).toBe('title-desc')
-  fireEvent.click(screen.getByRole('button', { name: messages.next }))
-  await screen.findByText('21–40 of 241 results')
-
-  select(labels.lifecycle, messages.hikeWorkflow.aborted)
-  await screen.findByRole('link', { name: 'Edit Winter crossing' })
+  fireEvent.click(dialog.getByRole('button', { name: 'Done' }))
+  await screen.findByRole('link', { name: 'Winter crossing' })
+  expect(screen.getByRole('status')).toHaveTextContent('1 result · Aborted · Name Z–A')
   expect(calls.at(-1)?.get('status')).toBe('aborted')
-  expect(calls.at(-1)?.get('offset')).toBe('0')
-  expect(screen.getByRole('combobox', { name: /Hike status/ })).toHaveTextContent('Aborted')
-  expect(screen.getByRole('status')).toHaveTextContent(labels.result)
-
   fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }))
-  await screen.findByText('1–20 of 241 results')
-  expect(screen.getByRole('combobox', { name: /Hike status/ })).toHaveTextContent(
-    labels.allStatuses,
-  )
-
-  select(labels.lifecycle, messages.hikeWorkflow.aborted)
-  await screen.findByRole('link', { name: 'Edit Winter crossing' })
-  unmount()
-  renderHikes()
-  await screen.findByText('1–20 of 241 results')
-  expect(screen.getByRole('combobox', { name: /Hike status/ })).toHaveTextContent(
-    labels.allStatuses,
-  )
-  expect(screen.getByRole('combobox', { name: /Sort by/ })).toHaveTextContent(labels.recent)
+  expect(await screen.findByRole('link', { name: 'Walk 001' })).toBeVisible()
+  expect(screen.queryByRole('status')).toBeNull()
 })
 
-test('distinguishes an empty collection from a search with no matches', async () => {
-  const { unmount } = renderHikes([])
+test('distinguishes an empty collection from a filtered result', async () => {
+  renderHikes([])
   expect(await screen.findByText(messages.noRecordsYet)).toBeVisible()
-  expect(screen.getByRole('status')).toHaveTextContent('0 results')
-  unmount()
-
-  renderHikes()
-  await screen.findByText('1–20 of 241 results')
-  const search = screen.getByRole('searchbox', { name: 'Search hikes' })
-  fireEvent.change(search, { target: { value: 'no such hike' } })
+  const dialog = options()
+  fireEvent.change(dialog.getByRole('searchbox'), { target: { value: 'absent' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Done' }))
   expect(await screen.findByText(labels.noMatches)).toBeVisible()
-  expect(screen.getByRole('status')).toHaveTextContent('0 results')
-  expect(screen.queryByText(messages.noRecordsYet)).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: labels.reset })).toBeVisible()
+  expect(await screen.findByRole('status')).toHaveTextContent('0 results')
+})
+
+test('keeps ongoing and upcoming separate from descending local calendar years', async () => {
+  const base = hikes[0]
+  renderHikes([
+    { ...base, id: 'active', title: 'Walking', status: 'ongoing' },
+    { ...base, id: 'planned', title: 'Next trip', status: 'planned' },
+    {
+      ...base,
+      id: 'last',
+      title: 'Last year',
+      status: 'completed',
+      start_at: '2025-03-10T00:00:00Z',
+    },
+    {
+      ...base,
+      id: 'first',
+      title: 'Local new year',
+      status: 'completed',
+      start_at: '2025-12-31T23:30:00Z',
+      time_zone: 'Europe/Stockholm',
+    },
+  ])
+  await screen.findByRole('link', { name: 'Walking' })
+  expect(
+    screen.getAllByRole('heading', { level: 2 }).map((element) => element.textContent),
+  ).toEqual(['Ongoing', 'Upcoming', '2026', '2025'])
+  expect(
+    within(screen.getByRole('region', { name: '2026' })).getByRole('link', {
+      name: 'Local new year',
+    }),
+  ).toBeVisible()
 })

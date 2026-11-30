@@ -24,6 +24,7 @@ import { unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { photoText, photoTextChanged, type GalleryText } from '@/admin/galleryText'
 import { routing, type Locale } from '@/i18n/routing'
+import { adminHref } from '@/admin/routes'
 import { galleryTextFields, gallerySection } from '@/admin/resources'
 import type { getPhotos } from '@/api/hikes'
 
@@ -236,9 +237,12 @@ export function GalleryEditor({
               <CardContent>
                 <Stack spacing={2}>
                   <Typography variant="subtitle2">
-                    {photo.id}
+                    {photo.alt || messages.directories.photo.replace('{number}', String(index + 1))}
                     {changed ? messages.unsaved : ''}
                   </Typography>
+                  <Button variant="text" href={adminHref('hikes', hikeId, 'photos', photo.id)}>
+                    {messages.directories.childDetails}
+                  </Button>
                   <ImagePreview
                     src={`/api/admin/backend${photo.thumbnail_url.slice(4)}`}
                     alt={photo.alt}

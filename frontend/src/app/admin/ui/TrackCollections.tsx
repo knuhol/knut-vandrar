@@ -131,59 +131,70 @@ export function TrackCollections({
     }
   }
 
+  const upload = (
+    <TextField
+      type="file"
+      label={review.id ? labels.replaceZip : labels.uploadZip}
+      sx={sourceLabelSx('planning')}
+      disabled={busy}
+      helperText={labels.zipHelp}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: '.zip' } }}
+      onChange={(event) => {
+        const input = event.target as HTMLInputElement
+        const file = input.files?.[0]
+        input.value = ''
+        if (file) {
+          void run(async () => {
+            if (review.id) {
+              await checkpoint(current ? { stage: current } : {})
+            }
+            const suffix = review.id ? `?draft_id=${text(review.id)}` : ''
+            const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
+            if (saved.id === review.id) {
+              openReview(saved)
+            } else {
+              onDirtyChange(false)
+              window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
+            }
+          })
+        }
+      }}
+    />
+  )
   return (
     <Stack spacing={2}>
-      <Stack direction="row" spacing={1} alignItems="center">
-        {Boolean(review.id) && <DraftBadge />}
-        <Typography variant="h5" component="h1">
-          {labels.title}
-        </Typography>
-      </Stack>
-      {(!selection || Boolean(review.id)) && (
-        <TextField
-          type="file"
-          label={review.id ? labels.replaceZip : labels.uploadZip}
-          sx={sourceLabelSx('planning')}
-          disabled={busy}
-          helperText={labels.zipHelp}
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: '.zip' } }}
-          onChange={(event) => {
-            const input = event.target as HTMLInputElement
-            const file = input.files?.[0]
-            input.value = ''
-            if (file) {
-              void run(async () => {
-                if (review.id) {
-                  await checkpoint(current ? { stage: current } : {})
-                }
-                const suffix = review.id ? `?draft_id=${text(review.id)}` : ''
-                const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
-                if (saved.id === review.id) {
-                  openReview(saved)
-                } else {
-                  onDirtyChange(false)
-                  window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
-                }
-              })
-            }
-          }}
-        />
+      {selection && (
+        <Stack direction="row" spacing={1} alignItems="center">
+          {Boolean(review.id) && <DraftBadge />}
+          <Typography variant="h5" component="h1">
+            {labels.title}
+          </Typography>
+        </Stack>
       )}
-      {!selection && (
-        <>
-          <ReferenceField
-            resource="track-collections/reviews"
-            value={null}
-            required={false}
-            label={labels.loadReviews}
-            onChange={(value) => {
-              if (value) {
-                window.location.assign(adminHref('track-collections', 'reviews', text(value)))
-              }
-            }}
-          />
-          <EntityList resource="track-collections" label={labels.title} disabled={busy} />
-        </>
+      {!selection ? (
+        <EntityList resource="track-collections" label={labels.title} disabled={busy}>
+          <details>
+            <Typography component="summary" sx={{ cursor: 'pointer', width: 'fit-content' }}>
+              {messages.directories.imports}
+            </Typography>
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              {upload}
+              <ReferenceField
+                resource="track-collections/reviews"
+                value={null}
+                required={false}
+                label={labels.loadReviews}
+                onChange={(value) => {
+                  if (value) {
+                    window.location.assign(adminHref('track-collections', 'reviews', text(value)))
+                  }
+                }}
+              />
+            </Stack>
+          </details>
+        </EntityList>
+      ) : (
+        Boolean(review.id) && upload
       )}
       {(review.id || collection.id) && (
         <>

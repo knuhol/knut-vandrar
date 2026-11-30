@@ -20,7 +20,7 @@ For every admin UI change, including shared admin code, new features and refacto
 
 ## Admin visual isolation
 
-The admin owns its stylesheet entry, MUI dark theme, Roboto typography, dimensions, shape and interaction states. Keep public stylesheets, Tailwind utilities and public visual tokens out of admin, including portal content. The public design-token, Tailwind, typography, card, text-link and bright-orange focus conventions below apply to the public frontend. Behaviour-only accessibility helpers may be shared. Follow the scoped admin instructions for semantic colours and keyboard focus.
+The admin owns its stylesheet entry, MUI dark theme, Roboto typography, dimensions, shape and interaction states. Keep public stylesheets, Tailwind utilities and public visual tokens out of admin, including portal content. The public design-token, Tailwind, typography, card, text-link and bright-orange focus conventions below apply to the public frontend. Behaviour-only accessibility helpers may be shared. Follow the scoped admin instructions for semantic colours and keyboard focus. Use the approved Locations listing as the reference for admin row density, readable type and relationship interactions.
 
 ## Frontend instructions
 

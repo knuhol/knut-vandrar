@@ -204,6 +204,9 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     expect(html).toContain('href="/admin/hikes/new"')
     for (const route of [
       '/admin/hikes/example',
+      '/admin/hikes/example/photos/record',
+      '/admin/hikes/example/achievements/record',
+      '/admin/achievements/new',
       '/admin/settings',
       '/admin/track-collections',
       '/admin/track-collections/example',

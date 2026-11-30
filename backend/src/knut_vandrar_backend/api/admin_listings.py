@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement
 
 from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.listing_relations import ListingRelation, listing_relations
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db, location_is_public
 from knut_vandrar_backend.models.hike import Hike, HikeCoverAsset, HikeCoverImage, HikeTranslation
@@ -26,7 +27,8 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.models.page import PageLocale
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
-from knut_vandrar_backend.models.track import TrackCollection
+from knut_vandrar_backend.models.stage import StageCompletion
+from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.tracks.selection import collection_attachment
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 
@@ -49,12 +51,14 @@ class AdminListItem(BaseModel):
     status: str | None = None
     published: bool | None = None
     start_at: datetime | None = None
+    end_at: datetime | None = None
+    relations: list[ListingRelation] = []
     time_zone: str | None = None
     distance_km: float | None = None
     direction: str | None = None
     thumbnail_url: str | None = None
 
-    @field_validator("start_at")
+    @field_validator("start_at", "end_at")
     @classmethod
     def assume_utc(cls, value: datetime | None) -> datetime | None:
         # SQLite returns naive values for timestamp columns. Stored naive values are UTC.
@@ -82,6 +86,7 @@ def _hikes() -> ListingQuery:
             Hike.status,
             Hike.published,
             func.coalesce(Hike.actual_start_at, Hike.planned_start_at).label("start_at"),
+            func.coalesce(Hike.actual_end_at, Hike.planned_end_at).label("end_at"),
             Hike.time_zone,
             Hike.distance_km,
             HikeCoverImage.sha256.label("cover_hash"),
@@ -179,12 +184,19 @@ def _pages() -> ListingQuery:
 
 
 def _tracks() -> ListingQuery:
+    stage_use = (
+        select(StageCompletion.hike_id)
+        .join(TrackRoute, StageCompletion.track_id == TrackRoute.id)
+        .where(TrackRoute.collection_id == TrackCollection.id)
+        .correlate(TrackCollection)
+        .exists()
+    )
     return select(
         TrackCollection.id,
         TrackCollection.name.label("title"),
         case(
             (collection_attachment("trail"), "trail"),
-            (collection_attachment("hike"), "hike"),
+            (or_(collection_attachment("hike"), stage_use), "hike"),
             else_="unattached",
         ).label("status"),
         TrackCollection.direction,
@@ -232,6 +244,7 @@ def list_entities(
     status: Annotated[str | None, Query(max_length=32)] = None,
     limit: Limit = 20,
     offset: Offset = 0,
+    grouped: bool = False,
 ) -> Page[AdminListItem]:
     listing = listings[resource]().subquery()
     columns = listing.c
@@ -248,6 +261,15 @@ def list_entities(
     order = [title.desc().nulls_last() if sort == "title-desc" else title.asc().nulls_last()]
     if sort == "recent" and "start_at" in columns:
         order.insert(0, columns.start_at.desc().nulls_last())
+    if grouped and resource == "hikes":
+        order.insert(
+            0,
+            case((columns.status == "ongoing", 0), (columns.status == "planned", 1), else_=2).asc(),
+        )
+    if grouped and resource == "track-collections":
+        order.insert(
+            0, case((columns.status == "trail", 0), (columns.status == "hike", 1), else_=2).asc()
+        )
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     items = []
     for result in db.execute(
@@ -256,4 +278,7 @@ def list_entities(
         row = dict(result)
         row["thumbnail_url"] = _thumbnail(request, row)
         items.append(AdminListItem.model_validate(row))
+    links = listing_relations(db, resource, [item.id for item in items])
+    for item in items:
+        item.relations = links.get(item.id, [])
     return Page(items=items, total=total, limit=limit, offset=offset)
