@@ -124,9 +124,11 @@ def test_import_existing_trail_file_and_preserve_manual_totals(
     from knut_vandrar_backend.api import hike_imports
     from knut_vandrar_backend.models.location import HikingLocation
     from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+    from knut_vandrar_backend.tracking import routes
     from knut_vandrar_backend.tracks.gpx import normalize, store
 
     monkeypatch.setattr(hike_imports, "settings", replace(settings, media_root=tmp_path))
+    monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
     content = b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Stage 1</name><trkseg><trkpt lat="59" lon="15"/><trkpt lat="59" lon="15.01"/></trkseg></trk></gpx>'
     with app.state.testing_session_local.begin() as db:
         from knut_vandrar_backend.models.location import LocationTranslation
@@ -180,7 +182,8 @@ def test_import_existing_trail_file_and_preserve_manual_totals(
     assert client.put(path, json=edited).status_code == 200
     assert (
         client.post(
-            f"/api/hike-imports/{hike_id}/sources", json={"collection_id": collection_id}
+            f"/api/hike-imports/{hike_id}/sources",
+            json={"collection_id": collection_id, "confirm_template_replacement": True},
         ).status_code
         == 200
     )
@@ -193,8 +196,13 @@ def test_mixed_import_preserves_route_and_prefers_recording(
     from dataclasses import replace
     from uuid import UUID
 
+    from sqlalchemy import select
+
     from knut_vandrar_backend.api import hike_imports
+    from knut_vandrar_backend.models.enums import HikeStatus
     from knut_vandrar_backend.models.hike import Hike
+    from knut_vandrar_backend.models.stage import StageCompletion
+    from knut_vandrar_backend.models.track import TrackRoute
     from knut_vandrar_backend.tracking import routes
     from tests.test_garmin_tracking import _fix, _kml
 
@@ -243,15 +251,65 @@ def test_mixed_import_preserves_route_and_prefers_recording(
         CollectionData.model_validate(track_payload(db, "collection", hike.track_collection_id))
         assert hike.import_sources["planned_ascent_m"] == 30
         assert hike.import_sources["planned_distance_km"] > 1.1
-    assert (
-        client.post(f"/api/hike-imports/{hike_id}/sources", json={"files": [files[0]]}).status_code
-        == 422
-    )
+    with app.state.testing_session_local.begin() as db:
+        hike = db.get(Hike, UUID(hike_id))
+        track = db.scalar(
+            select(TrackRoute).where(TrackRoute.collection_id == hike.track_collection_id)
+        )
+        db.add(StageCompletion(hike_id=hike.id, track_id=track.id, override_status="skipped"))
+        hike.status = HikeStatus.ONGOING
+    sources_path = f"/api/hike-imports/{hike_id}/sources"
+    replacement = {"files": [files[0]], "confirm_template_replacement": True}
+    assert client.post(sources_path, json=replacement).status_code == 422
+    with app.state.testing_session_local.begin() as db:
+        hike = db.get(Hike, UUID(hike_id))
+        assert db.scalar(select(StageCompletion).where(StageCompletion.hike_id == hike.id))
+        hike.status = HikeStatus.COMPLETED
+    unconfirmed = client.post(sources_path, json={"files": [files[0]]})
+    assert unconfirmed.status_code == 422
+    assert "Confirm" in unconfirmed.json()["detail"]
+    response = client.post(sources_path, json=replacement)
+    assert response.is_success, response.text
+    with app.state.testing_session_local() as db:
+        assert (
+            db.scalar(select(StageCompletion).where(StageCompletion.hike_id == UUID(hike_id)))
+            is None
+        )
     assert (
         client.post(f"/api/hike-imports/{hike_id}/sources", json={"files": [files[1]]}).status_code
         == 200
     )
     assert client.get(path).json()["distance_km"] == detail["distance_km"]
+
+
+def test_recording_archives_share_an_expansion_budget(
+    client: TestClient, monkeypatch: MonkeyPatch
+) -> None:
+    from base64 import b64encode
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    from knut_vandrar_backend.api import hike_imports
+    from tests.test_garmin_tracking import GPX
+
+    monkeypatch.setattr(hike_imports, "MAX_EXPANDED_BYTES", 2 * len(GPX) - 1)
+    buffer = BytesIO()
+    with ZipFile(buffer, mode="w") as archive:
+        archive.writestr("001_route.gpx", GPX)
+    content = b64encode(buffer.getvalue()).decode()
+    result = client.post(
+        "/api/hike-imports",
+        json={
+            "files": [
+                {"role": "recorded", "archive": True, "name": name, "content": content}
+                for name in ("morning.zip", "afternoon.zip")
+            ],
+            "location_name": "Forest",
+        },
+    )
+    assert result.status_code == 422
+    assert "limit" in result.json()["detail"]
+    assert client.get("/api/hikes").json()["total"] == 0
 
 
 def test_crossing_time_zones_requires_an_explicit_choice(

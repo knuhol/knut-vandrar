@@ -114,7 +114,13 @@ export function HikeProgressPanel({
           <p>
             {completed != null && (
               <strong className="text-xl tabular-nums tablet:text-3xl">
-                {kilometers(completed)}
+                {total > 0
+                  ? kilometers(completed)
+                  : format.number(completed / 1000, {
+                      style: 'unit',
+                      unit: 'kilometer',
+                      maximumFractionDigits: 1,
+                    })}
               </strong>
             )}
             {total > 0 && (

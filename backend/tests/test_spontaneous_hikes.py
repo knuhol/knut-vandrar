@@ -6,13 +6,14 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event
+from sqlalchemy import event, select
 
 from knut_vandrar_backend.api import tracking
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.enums import HikeStatus, LocationKind
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
+from knut_vandrar_backend.models.track import TrackRoute
 from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking import worker
@@ -96,6 +97,10 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
     result = client.put(prefix, json=payload)
     assert result.is_success, result.text
     assert utc(datetime.fromisoformat(result.json()["actual_end_at"])) == fix(10).recorded_at
+    saved = client.get(prefix)
+    assert saved.is_success, saved.text
+    saved_hike = saved.json()
+    assert [saved_hike["end_longitude"], saved_hike["end_latitude"]] == fix(10).data["coordinates"]
     assert client.get(prefix + "/planned-map").json()["finish"] == fix(10).data["coordinates"]
     assert client.get(prefix + "/tracking-progress").status_code == 404
     assert client.get(path).json()["armed_at"] is None
@@ -118,8 +123,9 @@ def test_manually_started_hike_without_fixes_keeps_entered_end(client: TestClien
     )
 
 
-def test_actual_import_preserves_map_until_recording_is_selected(
-    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("initial_role", ["planning", "recorded"])
+def test_optimised_actual_route_replaces_the_existing_template(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, initial_role: str
 ) -> None:
     from knut_vandrar_backend.api import hike_imports
     from knut_vandrar_backend.tracking import routes
@@ -138,11 +144,54 @@ def test_actual_import_preserves_map_until_recording_is_selected(
     assert client.post(path, json=payload).is_success
     with app.state.testing_session_local.begin() as db:
         assert db.get(Hike, hike_id).track_collection_id is None
-    response = client.post(path, json={**payload, "use_recorded_route": True})
+    response = client.post(
+        path,
+        json={
+            "files": [{**payload["files"][0], "role": initial_role}],
+            "use_recorded_route": initial_role == "recorded",
+        },
+    )
     assert response.is_success, response.text
     with app.state.testing_session_local.begin() as db:
-        assert db.get(Hike, hike_id).track_collection_id is not None
-    assert client.post(path, json={**payload, "use_recorded_route": True}).status_code == 422
+        hike = db.get(Hike, hike_id)
+        route = db.scalar(
+            select(TrackRoute).where(TrackRoute.collection_id == hike.track_collection_id)
+        )
+        old_digest = route.digest
+        start_longitude = hike.start_longitude
+        hike.start_stage = hike.end_stage = 1
+
+    replacement = {
+        "files": [
+            {
+                "role": "recorded",
+                "name": "updated.gpx",
+                "content": GPX.decode()
+                .replace('lon="15.04"/>', 'lon="15.011"><time>2026-11-01T08:00:00Z</time></trkpt>')
+                .replace(
+                    'lon="15"><ele>102</ele>',
+                    'lon="15.01"><ele>102</ele><time>2026-11-01T07:45:00</time>',
+                ),
+            }
+        ],
+        "use_recorded_route": True,
+        "confirm_template_replacement": True,
+    }
+    response = client.post(path, json=replacement)
+    assert response.is_success, response.text
+    with app.state.testing_session_local.begin() as db:
+        hike = db.get(Hike, hike_id)
+        (route,) = db.scalars(
+            select(TrackRoute).where(TrackRoute.collection_id == hike.track_collection_id)
+        )
+        assert route.digest != old_digest
+        assert hike.import_sources["optimised_recording"] is True
+        assert "planned_distance_km" not in hike.import_sources
+        assert hike.start_stage is None and hike.end_stage is None
+        assert hike.start_longitude == start_longitude
+        hike.status = HikeStatus.ONGOING
+
+    assert client.post(path, json=replacement).status_code == 422
 
 
 def test_visual_gap_boundary(monkeypatch: pytest.MonkeyPatch) -> None:

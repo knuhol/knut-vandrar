@@ -4,11 +4,25 @@ import hashlib
 import math
 import re
 import xml.etree.ElementTree as ET
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 NS = "{http://www.topografix.com/GPX/1/1}"
 MAX_GPX_BYTES = 25_000_000
+
+
+def recording_time(point: ET.Element) -> datetime | None:
+    value = point.findtext(NS + "time")
+    if not value:
+        return None
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        return None
+    try:
+        return stamp.astimezone(UTC)
+    except OverflowError as error:
+        raise ValueError("GPX timestamp is outside the supported range") from error
 
 
 def clean_name(value: str) -> str:

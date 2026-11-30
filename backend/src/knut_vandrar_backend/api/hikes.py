@@ -327,13 +327,18 @@ def replace_hike(
         or english.summary_markdown != payload.english.summary_markdown
         or english.description_markdown != payload.english.description_markdown
     )
-    if (
-        hike.track_collection_id != payload.track_collection_id
-        and hike.track_collection_id
-        and (hike.status != HikeStatus.PLANNED or (hike.import_sources or {}).get("route_locked"))
-    ):
-        raise HTTPException(422, "Planning routes can only be replaced before the hike starts")
     sources = dict(hike.import_sources or {})
+    if hike.track_collection_id != payload.track_collection_id:
+        if hike.status == HikeStatus.ONGOING:
+            raise HTTPException(
+                422, "The route template cannot be changed while the hike is ongoing"
+            )
+        if hike.track_collection_id and (
+            hike.status != HikeStatus.PLANNED or sources.get("route_locked")
+        ):
+            raise HTTPException(
+                422, "Use the hike importer to replace a route template after the hike"
+            )
     if hike.status != HikeStatus.PLANNED or payload.status != HikeStatus.PLANNED:
         sources["route_locked"] = True
     for field in ("distance_km", "ascent_m", "actual_start_at", "actual_end_at"):

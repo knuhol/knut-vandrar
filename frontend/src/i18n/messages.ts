@@ -8,9 +8,9 @@ export const messages = {
       expandAllChapters: 'Visa alla kapitel',
       collapseAllChapters: 'Dölj alla kapitel',
       trailGeneralIntro:
-        'Ovan ser du var jag vandrade, vad jag packade och var jag övernattade. Här kan du läsa mer om själva leden.',
+        'Som komplement till vandringsbeskrivningen finns här allmän information om själva leden.',
       areaGeneralIntro:
-        'Ovan ser du var jag vandrade, vad jag packade och var jag övernattade. Här kan du läsa mer om själva vandringsområdet.',
+        'Som komplement till vandringsbeskrivningen finns här allmän information om vandringsområdet som helhet.',
       hikeNavigation: 'Fler vandringar',
       previousHike: 'Föregående vandring',
       nextHike: 'Nästa vandring',
@@ -364,9 +364,9 @@ export const messages = {
       expandAllChapters: 'Expand all chapters',
       collapseAllChapters: 'Collapse all chapters',
       trailGeneralIntro:
-        'Above, you can see where I walked, what I packed and where I stayed. Here’s more about the trail itself.',
+        'To complement the hike description, here’s some general information about the trail itself.',
       areaGeneralIntro:
-        'Above, you can see where I walked, what I packed and where I stayed. Here’s more about the hiking area itself.',
+        'To complement the hike description, here’s some general information about the wider hiking area.',
       hikeNavigation: 'More hikes',
       previousHike: 'Previous hike',
       nextHike: 'Next hike',
@@ -718,10 +718,8 @@ export const messages = {
       hikeOverview: 'Přehled hiku',
       expandAllChapters: 'Rozbalit všechny kapitoly',
       collapseAllChapters: 'Sbalit všechny kapitoly',
-      trailGeneralIntro:
-        'Výš se dočteš, kudy jsem šel, co jsem si zabalil a kde jsem nocoval. Tady se dozvíš víc o samotném trailu.',
-      areaGeneralIntro:
-        'Výš se dočteš, kudy jsem šel, co jsem si zabalil a kde jsem nocoval. Tady se dozvíš víc o celé oblasti.',
+      trailGeneralIntro: 'Popis túry doplňují obecné informace o samotné trase.',
+      areaGeneralIntro: 'Popis túry doplňují obecné informace o širší oblasti.',
       hikeNavigation: 'Další hiky',
       previousHike: 'Předchozí hike',
       nextHike: 'Další hike',

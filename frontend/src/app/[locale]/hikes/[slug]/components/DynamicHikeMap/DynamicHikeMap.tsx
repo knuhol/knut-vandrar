@@ -16,6 +16,7 @@ import {
 } from '@/api/tracking'
 import { responsiveMedia } from '@/config/breakpoints'
 import { publicConfig } from '@/config/public'
+import { formatElapsedHikeTime } from '@/hiking/stats'
 
 import { isSendingLive, liveRefreshMs, usePublishHikeActivity } from '@/components/HikeActivity'
 
@@ -254,27 +255,16 @@ export function DynamicHikeMap({
   const finished = shown?.remaining === 0 && route.total > 0
   const percentage = finished ? 100 : Math.min(99, Math.round(shown?.percentage ?? 0))
   const firstFixTime = shown?.first_recorded_at
-  const millisecondsPerMinute = 60 * 1000
   const elapsedMilliseconds =
     firstFixTime && effectiveTime !== undefined
       ? Math.max(0, effectiveTime - Date.parse(firstFixTime))
       : undefined
   const elapsedHours =
+    elapsedMilliseconds === undefined ? undefined : elapsedMilliseconds / (60 * minuteMs)
+  const elapsedTime =
     elapsedMilliseconds === undefined
       ? undefined
-      : elapsedMilliseconds / (60 * millisecondsPerMinute)
-  let elapsedTime: string | undefined
-  if (elapsedMilliseconds !== undefined) {
-    const minutes = Math.floor(elapsedMilliseconds / millisecondsPerMinute)
-    const hours = Math.floor(minutes / 60)
-    if (hours < 1) {
-      elapsedTime = t('elapsedHikeMinutes', { minutes })
-    } else if (hours < 24) {
-      elapsedTime = t('elapsedHikeHoursAndMinutes', { hours, minutes: minutes % 60 })
-    } else {
-      elapsedTime = t('elapsedHikeTime', { days: Math.floor(hours / 24), hours: hours % 24 })
-    }
-  }
+      : formatElapsedHikeTime(t, Math.floor(elapsedMilliseconds / minuteMs))
 
   const metersPerHour =
     shown?.average_metres_per_day != null && elapsedHours !== undefined && elapsedHours > 0

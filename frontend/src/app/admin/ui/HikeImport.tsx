@@ -6,6 +6,11 @@ import {
   Box,
   Button,
   Checkbox,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   FormControlLabel,
   MenuItem,
   Stack,
@@ -21,6 +26,9 @@ import { record, text, type Json } from '@/admin/resources'
 
 const labels = messages.hikeImport
 type Role = 'planning' | 'recorded' | 'mapshare'
+const sourceColors = { planning: 'info', recorded: 'warning', mapshare: 'error' } as const
+type TemplateMode = 'none' | 'stageless' | 'collection'
+type ReplacementSource = Exclude<TemplateMode, 'none'> | 'recorded'
 type Entry = { file: File; preview: Record<string, Json>; role: Role }
 
 function encodeArchive(file: File): Promise<string> {
@@ -42,32 +50,43 @@ export function HikeImport({
   disabled = false,
   planningAllowed = true,
   firstAssignment = false,
+  hasTemplate = false,
+  locationEditable = true,
+  savedLocationId = '',
 }: {
   disabled?: boolean
   planningAllowed?: boolean
   firstAssignment?: boolean
+  hasTemplate?: boolean
+  locationEditable?: boolean
+  savedLocationId?: string
   id?: string
   onSaved: (id: string) => Promise<void>
 }) {
   const [useRecording, setUseRecording] = useState(false)
   const requestId = useRef<string | null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
-  const offerRecording =
-    firstAssignment &&
-    entries.some((entry) => entry.role === 'recorded') &&
-    !entries.some((entry) => entry.role === 'planning')
   const [title, setTitle] = useState('')
   const [timeZone, setTimeZone] = useState<string | null>(null)
   const [status, setStatus] = useState('planned')
   const [locationName, setLocationName] = useState('')
   const [location, setLocation] = useState<Json>(null)
-  const [mode, setMode] = useState<'stageless' | 'collection'>('stageless')
+  const collectionLocation = savedLocationId || text(location)
+  const [mode, setMode] = useState<TemplateMode>(id ? 'none' : 'stageless')
+  const [pendingReplacement, setPendingReplacement] = useState<ReplacementSource | null>(null)
   const [locationMode, setLocationMode] = useState<'existing' | 'area'>('existing')
   const [routes, setRoutes] = useState<{ id: string; label: string }[]>([])
   const [trailTimeZones, setTrailTimeZones] = useState<string[]>([])
   const [collection, setCollection] = useState<Json>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const offerRecording =
+    planningAllowed &&
+    (firstAssignment || hasTemplate) &&
+    mode !== 'collection' &&
+    entries.some((entry) => entry.role === 'recorded') &&
+    !entries.some((entry) => entry.role === 'planning')
+  const useRecordedRoute = offerRecording && useRecording
   const uploadedTimeZones = entries.flatMap(({ preview }) =>
     Array.isArray(preview.time_zones) ? preview.time_zones.map((zone) => text(zone)) : [],
   )
@@ -110,6 +129,9 @@ export function HikeImport({
       ),
       { file, preview, role },
     ])
+    if (role === 'planning') {
+      setUseRecording(false)
+    }
     if (!title) {
       setTitle(text(preview.title))
     }
@@ -133,7 +155,12 @@ export function HikeImport({
         title,
         status,
         files,
-        use_recorded_route: offerRecording && !collection && useRecording,
+        use_recorded_route: useRecordedRoute,
+        confirm_template_replacement:
+          hasTemplate &&
+          Boolean(
+            collection || useRecordedRoute || entries.some(({ role }) => role === 'planning'),
+          ),
         time_zone: id ? null : timeZone?.trim() || null,
         request_id: requestId.current,
         collection_id: collection,
@@ -143,6 +170,7 @@ export function HikeImport({
       }),
     )
     setEntries([])
+    setUseRecording(false)
     await onSaved(text(result.id))
   }
   function sourceFields(selectedRoles: readonly Role[]) {
@@ -153,8 +181,12 @@ export function HikeImport({
           <TextField
             type="file"
             label={labels[role]}
+            color={sourceColors[role]}
+            sx={{
+              '& .MuiInputLabel-root:not(.Mui-disabled)': { color: `${sourceColors[role]}.light` },
+            }}
             disabled={busy}
-            helperText={role === 'mapshare' ? undefined : labels.zipHelp}
+            helperText={labels.sourceHelp[role]}
             slotProps={{
               inputLabel: { shrink: true },
               htmlInput: {
@@ -175,16 +207,41 @@ export function HikeImport({
               }
             }}
           />
+          {role === 'recorded' && (
+            <FormControlLabel
+              disabled={disabled || busy || !offerRecording}
+              control={
+                <Checkbox
+                  color={sourceColors.recorded}
+                  checked={useRecordedRoute}
+                  onChange={(event) => {
+                    if (hasTemplate && event.target.checked) {
+                      setPendingReplacement('recorded')
+                    } else {
+                      if (event.target.checked) {
+                        setMode('none')
+                      }
+                      setUseRecording(event.target.checked)
+                    }
+                  }}
+                />
+              }
+              label={messages.recordedPlanningRoute}
+            />
+          )}
           {selected.map((entry) => {
             const preview = entry.preview
             const filenames = Array.isArray(preview.filenames) ? preview.filenames : []
+            const archiveParts =
+              filenames.length === 1
+                ? labels.archivePart
+                : labels.archiveParts.replace('{count}', String(filenames.length))
             return (
               <Stack key={entry.file.name}>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                   <Typography>
                     {entry.file.name}
-                    {filenames.length > 0 &&
-                      ` · ${String(filenames.length)} ${labels.archiveFiles}`}
+                    {filenames.length > 0 && ` · ${archiveParts}`}
                     {typeof preview.distance_km === 'number' &&
                       ` · ${String(Math.round(preview.distance_km))} ${labels.km}`}
                     {typeof preview.ascent_m === 'number' &&
@@ -193,7 +250,14 @@ export function HikeImport({
                   <Button
                     disabled={busy}
                     onClick={() => {
-                      setEntries(entries.filter((item) => item !== entry))
+                      const remaining = entries.filter((item) => item !== entry)
+                      setEntries(remaining)
+                      if (
+                        role === 'recorded' &&
+                        !remaining.some((item) => item.role === 'recorded')
+                      ) {
+                        setUseRecording(false)
+                      }
                     }}
                   >
                     {labels.remove}
@@ -220,22 +284,41 @@ export function HikeImport({
     })
   }
 
+  function changeTemplateMode(nextMode: TemplateMode) {
+    setMode(nextMode)
+    setUseRecording(false)
+    setEntries(entries.filter((entry) => entry.role !== 'planning'))
+    setCollection(null)
+    setRoutes([])
+    setTrailTimeZones([])
+  }
+
   const routeMode = (
     <>
       {planningAllowed && (
         <TextField
           select
           label={labels.routeMode}
+          color={sourceColors.planning}
+          sx={{ '& .MuiInputLabel-root': { color: 'info.light' } }}
           value={mode}
           disabled={busy}
           onChange={(event) => {
-            setMode(event.target.value === 'collection' ? 'collection' : 'stageless')
-            setEntries(entries.filter((entry) => entry.role !== 'planning'))
-            setCollection(null)
-            setRoutes([])
-            setTrailTimeZones([])
+            const nextMode = event.target.value as TemplateMode
+            if (hasTemplate && nextMode !== 'none' && mode === 'none') {
+              setPendingReplacement(nextMode)
+            } else {
+              changeTemplateMode(nextMode)
+            }
           }}
         >
+          <MenuItem value="none">
+            {useRecordedRoute
+              ? labels.optimisedActualRoute
+              : id
+                ? labels.noRouteAddition
+                : labels.noTemplate}
+          </MenuItem>
           <MenuItem value="stageless">{labels.stageless}</MenuItem>
           <MenuItem value="collection">{labels.existingCollection}</MenuItem>
         </TextField>
@@ -244,7 +327,7 @@ export function HikeImport({
   )
   const locationFields = (
     <>
-      {planningAllowed && (
+      {planningAllowed && locationEditable && !savedLocationId && !firstAssignment && (
         <>
           {!id && (
             <TextField
@@ -298,9 +381,11 @@ export function HikeImport({
       )}
       {mode === 'collection' && (id || locationReady) && (
         <ReferenceField
-          key={text(location)}
+          key={collectionLocation}
           resource="track-collections"
-          filters={location ? { location_id: text(location) } : { unattached: 'true' }}
+          filters={
+            collectionLocation ? { location_id: collectionLocation } : { unattached: 'true' }
+          }
           value={collection}
           required
           label={labels.collection}
@@ -387,7 +472,7 @@ export function HikeImport({
           disabled ||
           busy ||
           (mode === 'collection' && !collection) ||
-          (mode === 'stageless' && !id && !entries.some((entry) => entry.role !== 'mapshare')) ||
+          (!id && !collection && !entries.some((entry) => entry.role !== 'mapshare')) ||
           (!collection && entries.length === 0) ||
           (!id && (locationMode === 'area' ? !locationName.trim() : !location))
         }
@@ -405,23 +490,47 @@ export function HikeImport({
     return (
       <Stack spacing={2}>
         {routeMode}
+        <Dialog
+          open={pendingReplacement !== null}
+          onClose={() => {
+            setPendingReplacement(null)
+          }}
+          aria-labelledby="replace-template-title"
+          aria-describedby="replace-template-warning"
+        >
+          <DialogTitle id="replace-template-title">{labels.replaceTemplate}</DialogTitle>
+          <DialogContent>
+            <DialogContentText id="replace-template-warning">
+              {labels.replaceTemplateWarning}
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button
+              onClick={() => {
+                setPendingReplacement(null)
+              }}
+            >
+              {messages.cancel}
+            </Button>
+            <Button
+              onClick={() => {
+                if (pendingReplacement === 'recorded') {
+                  setMode('none')
+                  setUseRecording(true)
+                } else if (pendingReplacement) {
+                  changeTemplateMode(pendingReplacement)
+                }
+                setPendingReplacement(null)
+              }}
+            >
+              {labels.continueReplacement}
+            </Button>
+          </DialogActions>
+        </Dialog>
         {locationFields}
         {collectionFields}
         {planningFiles}
         {recordedFiles}
-        {offerRecording && !collection && (
-          <FormControlLabel
-            control={
-              <Checkbox
-                checked={useRecording}
-                onChange={(event) => {
-                  setUseRecording(event.target.checked)
-                }}
-              />
-            }
-            label={messages.recordedPlanningRoute}
-          />
-        )}
         {actions}
       </Stack>
     )
@@ -436,7 +545,7 @@ export function HikeImport({
       ? collection
         ? workflow.routeSelected
         : labels.existingCollection
-      : entries.find(({ role }) => role === 'planning' || role === 'recorded')?.file.name
+      : entries.find(({ role }) => role === 'planning')?.file.name || labels.noTemplate
   const recordedSummary = entries
     .filter(({ role }) => role !== 'planning')
     .map(({ file }) => file.name)

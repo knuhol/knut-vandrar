@@ -106,12 +106,12 @@ function progress(value: number, lon: number): TrackingProgress {
   }
 }
 
-function renderLive() {
+function renderLive(plannedMap = route, locale: keyof typeof messages = 'en') {
   render(
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
+    <NextIntlClientProvider locale={locale} timeZone="UTC" messages={messages[locale]}>
       <DynamicHikeMap
         hikeId="example-hike"
-        route={route}
+        route={plannedMap}
         overnightStays={[]}
         timeZone="UTC"
         ongoing
@@ -119,6 +119,24 @@ function renderLive() {
     </NextIntlClientProvider>,
   )
 }
+
+test.each([
+  ['en', '12.5 km'],
+  ['sv', '12,5 km'],
+  ['cs', '12,5 km'],
+] as const)(
+  'shows the live distance with its unit for an unplanned hike in %s',
+  async (locale, distance) => {
+    mockReadProgress.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ ...progress(12_500, 15.01), remaining: 0, percentage: 0 }),
+    })
+    renderLive({ ...route, lines: [], total: 0 }, locale)
+
+    expect(await screen.findByText(distance)).toBeVisible()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  },
+)
 
 test.each([false, true])(
   'an aborted hike uses solid route styling during replay (%s)',
@@ -170,6 +188,7 @@ test('refreshes progress in place', async () => {
     expect(viewport).toHaveTextContent('15.01,59')
     const stats = screen.getByRole('button', { name: 'Hike statistics' })
     expect(stats).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('/ 2 km').parentElement).toHaveTextContent(/^1\s*\/ 2 km$/)
     expect(screen.getByRole('progressbar')).toHaveAttribute('value', '25')
     fireEvent.click(stats)
     expect(stats).toHaveAttribute('aria-expanded', 'false')
