@@ -9,6 +9,8 @@ import { TrailPracticalities } from './TrailPracticalities'
 
 import { HikeSection } from './HikeSection/HikeSection'
 import { HikeStatus } from '@/app/[locale]/components/HikeStatus'
+import { hasCountryFlag } from '@/components/Flag/assets'
+import { PublicFlag } from '@/components/PublicFlag'
 
 import type { Locale } from '@/i18n/routing'
 import { imageUrl } from '@/api/images'
@@ -18,12 +20,6 @@ import type { TrailDetails } from '@/hiking/details'
 
 // Shared geographic facts support either a named trail or a hiking area.
 type HikingLocation = NonNullable<Hike['location']>
-
-function countryFlag(code: string) {
-  return /^[A-Z]{2}$/.test(code)
-    ? String.fromCodePoint(code.charCodeAt(0) + 127_397, code.charCodeAt(1) + 127_397)
-    : undefined
-}
 
 export function TrailFacts({
   draft = false,
@@ -83,7 +79,7 @@ export function TrailFacts({
                     {location.country_codes.map((code) => (
                       <li key={code} className="max-w-full">
                         <FactTag kind="country">
-                          <span aria-hidden="true">{countryFlag(code)}</span>
+                          {hasCountryFlag(code) && <PublicFlag country={code} />}
                           {countries.of(code) ?? code}
                         </FactTag>
                       </li>

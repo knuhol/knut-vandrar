@@ -1,32 +1,27 @@
-import { Box, Typography } from '@mui/material'
+import { Box, Tooltip } from '@mui/material'
 
 import messages from '@/admin/messages/en.json'
+import { Flag, languageCountries } from '@/components/Flag/Flag'
 import type { Locale } from '@/i18n/routing'
 
-const flags = { sv: '🇸🇪', en: '🇬🇧', cs: '🇨🇿' } satisfies Record<Locale, string>
-
 export function LanguageIndicator({ locale }: { locale: Locale }) {
+  const label = messages.entityList.languages[locale]
+
   return (
-    <Typography
-      component="span"
-      variant="listingRelationship"
-      sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}
-    >
+    <Tooltip title={label} describeChild>
       <Box
         component="span"
-        aria-hidden
-        sx={{
-          display: 'inline-grid',
-          placeItems: 'center',
-          width: '1.5em',
-          height: '1.25em',
+        sx={(theme) => ({
+          display: 'inline-block',
+          width: theme.spacing(2.5),
+          height: theme.spacing(2.5),
           flexShrink: 0,
-          lineHeight: 1,
-        }}
+          position: 'relative',
+          zIndex: 2,
+        })}
       >
-        {flags[locale]}
+        <Flag country={languageCountries[locale]} label={label} />
       </Box>
-      {messages.entityList.languages[locale] || locale}
-    </Typography>
+    </Tooltip>
   )
 }

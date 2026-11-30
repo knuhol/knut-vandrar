@@ -6,12 +6,22 @@
 }
 
 .item:not([data-level='2']):is(:hover, :focus-visible, [data-highlighted]) {
-  text-decoration: underline;
-  text-decoration-color: var(--color-forest);
+  &:not(:has(> [data-menu-label])),
+  & > [data-menu-label] {
+    text-decoration: underline;
+    text-decoration-color: var(--color-forest);
+    text-underline-offset: inherit;
+  }
 }
 
 .item[data-active][data-level='1'] {
-  @apply font-bold underline decoration-orange decoration-3;
+  @apply font-bold;
+
+  &:not(:has(> [data-menu-label])),
+  & > [data-menu-label] {
+    @apply underline decoration-orange decoration-3;
+    text-underline-offset: inherit;
+  }
 }
 
 .item[data-level='2'] {

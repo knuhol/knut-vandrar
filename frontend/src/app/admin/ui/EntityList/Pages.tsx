@@ -1,4 +1,4 @@
-import { Box, Stack, Typography } from '@mui/material'
+import { Stack, Typography } from '@mui/material'
 
 import { LanguageIndicator } from '../LanguageIndicator'
 import { DraftBadge } from '../DraftBadge'
@@ -29,13 +29,14 @@ export function Pages({ items, descending }: { items: AdminListItem[]; descendin
             return (
               <DirectoryRow
                 key={item.id}
-                columns={{ xs: 'minmax(0,1fr)', sm: '9em minmax(0,1.3fr) minmax(0,1fr)' }}
+                columns={{ xs: 'minmax(0,1fr)', sm: 'minmax(0,1.3fr) minmax(0,1fr)' }}
               >
-                <Box sx={{ pl: { xs: 0.75, sm: 0 } }}>
-                  <LanguageIndicator locale={locale} />
-                </Box>
                 <Stack direction="row" spacing={0.75} alignItems="center">
-                  <DirectoryLink primary href={adminHref('page-locales', item.id)}>
+                  <DirectoryLink
+                    primary
+                    href={adminHref('page-locales', item.id)}
+                    leading={<LanguageIndicator locale={locale} />}
+                  >
                     {item.title || messages.entityList.untitled}
                   </DirectoryLink>
                   {item.published === false && <DraftBadge />}

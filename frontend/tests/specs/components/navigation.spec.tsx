@@ -147,6 +147,30 @@ test.each([
   expect(mockPush).toHaveBeenCalledWith(`/api/language?${query.toString()}`, { scroll: false })
 })
 
+test('the language menu uses decorative flags and preserves the selected option', async () => {
+  render(
+    <NextIntlClientProvider locale="en" messages={messages.en}>
+      <LanguageSwitcher locale="en" />
+    </NextIntlClientProvider>,
+  )
+
+  const trigger = screen.getByRole('button', { name: messages.en.Site.language })
+  expect(trigger.querySelector('img')).toMatchObject({ alt: '' })
+  expect(trigger.querySelector('img')).toHaveAttribute('src', '/api/flags/gb')
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+
+  for (const [locale, country] of [
+    ['en', 'gb'],
+    ['sv', 'se'],
+    ['cs', 'cz'],
+  ] as const) {
+    const option = await screen.findByRole('menuitem', { name: messages.en.Site.languages[locale] })
+    expect(option.querySelector('img')).toMatchObject({ alt: '' })
+    expect(option.querySelector('img')).toHaveAttribute('src', `/api/flags/${country}`)
+    expect(option.getAttribute('aria-current')).toBe(locale === 'en' ? 'true' : null)
+  }
+})
+
 test('selecting the current page section closes the main menu and releases its scroll lock', async () => {
   window.history.replaceState(null, '', '/en')
   window.matchMedia = jest.fn().mockReturnValue({ matches: true })

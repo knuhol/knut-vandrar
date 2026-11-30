@@ -5,10 +5,12 @@ import { useTranslations } from 'next-intl'
 import { useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { IconChevronDown as ChevronDown, IconWorld as Globe } from '@tabler/icons-react'
+import { IconChevronDown as ChevronDown } from '@tabler/icons-react'
 
 import { MenuItem } from './MenuItem/MenuItem'
 import { DropdownSurface } from './DropdownSurface'
+import { languageCountries } from './Flag/Flag'
+import { PublicFlag } from './PublicFlag'
 import type { UIComponentProps } from './uiComponentProps'
 
 import { usePathname } from '@/i18n/navigation'
@@ -48,7 +50,7 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
         aria-label={t('language')}
         aria-keyshortcuts={characterShortcutsEnabled ? 'L' : undefined}
       >
-        <Globe className="size-4 shrink-0" aria-hidden="true" />
+        <PublicFlag country={languageCountries[locale]} />
         <span className="hidden tablet:inline">{t(`languages.${locale}`)}</span>
         <span className="tablet:hidden" aria-hidden="true">
           {locale.toUpperCase()}
@@ -76,7 +78,8 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
                 document.cookie = `NEXT_LOCALE=${language};path=/;max-age=31536000;SameSite=Lax`
               }}
             >
-              {t(`languages.${language}`)}
+              <PublicFlag country={languageCountries[language]} />
+              <span data-menu-label="">{t(`languages.${language}`)}</span>
             </Link>
           </MenuItem>
         ))}
