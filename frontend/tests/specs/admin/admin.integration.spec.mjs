@@ -17,10 +17,12 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
   const token = randomBytes(32).toString('hex')
   let calls = 0
   let bodyBytes = 0
+  let lastRequestPath
   const backend = createServer((request, response) => {
     expect(request.headers.authorization).toBe(`Bearer ${token}`)
     calls++
     bodyBytes = 0
+    lastRequestPath = request.url
     request.on('data', (chunk) => {
       bodyBytes += chunk.length
     })
@@ -108,6 +110,7 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     expect(await anonymous.json()).toEqual({ authenticated: false })
     expect(anonymous.headers.get('cache-control')).toBe('no-store')
     expect((await call('/api/admin/backend/hikes')).status).toBe(401)
+    expect((await call('/api/admin/backend/admin-listings/hikes')).status).toBe(401)
     expect(
       (await call('/api/admin/backend/hikes', 'GET', undefined, 'admin_session=malformed')).status,
     ).toBe(401)
@@ -131,6 +134,15 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     ).toBe(403)
     expect((await call('/api/admin/backend/hikes', 'GET', undefined, cookie)).status).toBe(200)
     expect(calls).toBe(1)
+    const listing = await call(
+      '/api/admin/backend/admin-listings/hikes?q=test',
+      'GET',
+      undefined,
+      cookie,
+    )
+    expect(listing.status).toBe(200)
+    expect(await listing.json()).toEqual({ items: [], total: 0 })
+    expect(lastRequestPath).toBe('/api/admin-listings/hikes?q=test')
     const uploadHeaders = {
       Origin: origin,
       Cookie: cookie,

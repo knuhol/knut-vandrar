@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { useList } from '@refinedev/core'
 import { DraftBadge } from './DraftBadge'
-
+import { EntityList } from './EntityList/EntityList'
 import { ReferenceField } from './ReferenceField'
 import { api } from '@/admin/client'
 import { sourceColors } from '@/admin/palette'
@@ -13,7 +12,6 @@ import { adminHref, type TrackSelection } from '@/admin/routes'
 import { record, text, valuesEqual, type Json } from '@/admin/resources'
 
 const labels = messages.trackCollections
-const categories = ['unattached', 'trail', 'hike'] as const
 
 function rows(value: Json | undefined) {
   return Array.isArray(value) ? value.map((item) => record(item)) : []
@@ -26,14 +24,6 @@ export function TrackCollections({
   selection?: TrackSelection
   onDirtyChange: (dirty: boolean) => void
 }) {
-  const [page, setPage] = useState(1)
-  const [attachment, setAttachment] = useState<(typeof categories)[number]>('unattached')
-  const { result, query } = useList({
-    resource: 'track-collections',
-    queryOptions: { enabled: !selection },
-    filters: [{ field: 'attachment', operator: 'eq', value: attachment }],
-    pagination: { currentPage: page, pageSize: 20 },
-  })
   const [review, setReview] = useState<Record<string, Json>>({})
   const [collection, setCollection] = useState<Record<string, Json>>({})
   const [baseline, setBaseline] = useState<Record<string, Json>>({})
@@ -195,52 +185,7 @@ export function TrackCollections({
               }
             }}
           />
-          <Stack direction="row" spacing={1} flexWrap="wrap">
-            {categories.map((category) => (
-              <Button
-                key={category}
-                variant={attachment === category ? 'contained' : 'outlined'}
-                aria-pressed={attachment === category}
-                onClick={() => {
-                  setAttachment(category)
-                  setPage(1)
-                }}
-              >
-                {labels.categories[category]}
-              </Button>
-            ))}
-          </Stack>
-          {!query.isLoading && !query.error && result.total === 0 && (
-            <Typography>{labels.emptyCategory}</Typography>
-          )}
-          {result.data.map((item) => (
-            <Button
-              key={text(item.id)}
-              disabled={busy}
-              data-link-kind="button"
-              href={adminHref('track-collections', text(item.id))}
-            >
-              {text(item.name)}
-            </Button>
-          ))}
-          <Stack direction="row" spacing={1}>
-            <Button
-              disabled={page === 1}
-              onClick={() => {
-                setPage(page - 1)
-              }}
-            >
-              {messages.previous}
-            </Button>
-            <Button
-              disabled={page * 20 >= (result.total ?? 0)}
-              onClick={() => {
-                setPage(page + 1)
-              }}
-            >
-              {messages.next}
-            </Button>
-          </Stack>
+          <EntityList resource="track-collections" label={labels.title} disabled={busy} />
         </>
       )}
       {(review.id || collection.id) && (
@@ -478,7 +423,7 @@ export function TrackCollections({
           {labels.backToCollections}
         </Button>
       )}
-      {(error || query.error) && <Alert severity="error">{error || query.error?.message}</Alert>}
+      {error && <Alert severity="error">{error}</Alert>}
     </Stack>
   )
 }

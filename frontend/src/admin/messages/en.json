@@ -66,6 +66,40 @@
   "loading": "Loading…",
   "edit": "Edit",
   "noRecordsYet": "No records yet.",
+  "entityList": {
+    "search": "Search {resource}",
+    "sort": "Sort by",
+    "titleAscending": "Name A–Z",
+    "titleDescending": "Name Z–A",
+    "recent": "Latest start date",
+    "reset": "Reset list",
+    "noMatches": "No results match the current search or filter.",
+    "result": "1 result",
+    "resultCount": "{total} results",
+    "pageRange": "{first}–{last} of {total} results",
+    "lifecycle": "Hike status",
+    "allStatuses": "All statuses",
+    "locationKind": "Location type",
+    "allKinds": "All location types",
+    "trail": "Trail",
+    "area": "Area",
+    "attachment": "Attachment",
+    "allAttachments": "All attachments",
+    "language": "Language",
+    "allLanguages": "All languages",
+    "languages": {
+      "en": "English",
+      "sv": "Swedish",
+      "cs": "Czech"
+    },
+    "pageNames": {
+      "about": "About",
+      "czech-translation-notes": "Czech translation notes",
+      "privacy-policy": "Privacy policy"
+    },
+    "untitled": "Untitled",
+    "retry": "Retry"
+  },
   "previous": "Previous",
   "page": "Page ",
   "separator": " · ",
@@ -314,7 +348,6 @@
       "trail": "Attached to trails",
       "hike": "Attached to hikes"
     },
-    "emptyCategory": "No collections in this category.",
     "routeName": "Route name",
     "acceptRoute": "Accept route",
     "title": "Track collections",

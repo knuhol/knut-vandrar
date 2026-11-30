@@ -116,7 +116,7 @@ test('publishing a hike draft requires confirmation', async () => {
 
 test('Hikes exposes a stable link to each editor and every admin workspace', () => {
   render(<AdminApp route={{ workspace: 'resource', resource: resources[0] }} />)
-  expect(screen.getByRole('link', { name: messages.edit.trim() })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: `${messages.edit} Muddus` })).toHaveAttribute(
     'href',
     '/admin/hikes/hike-id',
   )

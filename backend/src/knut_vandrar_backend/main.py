@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from knut_vandrar_backend.api.admin_listings import router as admin_listings_router
 from knut_vandrar_backend.api.auth import READ_METHODS, require_write_auth
 from knut_vandrar_backend.api.authored import (
     achievements_router,
@@ -117,6 +118,7 @@ async def indexing_headers(
     return response
 
 
+app.include_router(admin_listings_router)
 app.include_router(photos_router)
 app.include_router(discovery_router)
 app.include_router(tracking_router)
