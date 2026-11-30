@@ -21,7 +21,7 @@ jest.mock('@/api/tracking', () => ({
     '/api/hikes/{hike_id}/planned-map': {
       get: (...args: unknown[]) => mockReadPlannedMap(...args),
     },
-    '/api/hikes/{hike_id}/tracking-replay': { get: async () => ({ ok: false }) },
+    '/api/hikes/{hike_id}/tracking-replay': { get: () => Promise.resolve({ ok: false }) },
     '/api/hikes/{hike_id}/tracking-progress': {
       get: (...args: unknown[]) => mockReadProgress(...args),
     },
@@ -123,7 +123,7 @@ function renderLive() {
 test.each([false, true])(
   'an aborted hike uses solid route styling during replay (%s)',
   async (replaying) => {
-    await act(async () => {
+    await act(() => {
       render(
         <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
           <DynamicHikeMap
@@ -148,6 +148,7 @@ test.each([false, true])(
           />
         </NextIntlClientProvider>,
       )
+      return Promise.resolve()
     })
     const viewport = screen.getByTestId('test-viewport')
     expect(viewport).toHaveAttribute('data-aborted', String(!replaying))
@@ -313,7 +314,7 @@ test('shows the time estimate as soon as average progress is available', async (
       return Promise.resolve()
     })
     expect(screen.getByText('2 days 23 hours')).toBeInTheDocument()
-    expect(screen.queryByText(/^Average$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(messages.en.Site.map.details.average)).not.toBeInTheDocument()
     expect(screen.queryByText(/Estimated time left/)).not.toBeInTheDocument()
 
     const dayThree = {
@@ -325,7 +326,7 @@ test('shows the time estimate as soon as average progress is available', async (
       await jest.advanceTimersByTimeAsync(30_000)
     })
     expect(screen.getByText('2 days 23 hours')).toBeInTheDocument()
-    expect(screen.getByText(/^Average$/)).toBeInTheDocument()
+    expect(screen.getByText(messages.en.Site.map.details.average)).toBeInTheDocument()
     expect(screen.getByText(/Estimated time left/)).toBeInTheDocument()
     expect(screen.getByText('1 km/day')).toBeInTheDocument()
     expect(screen.getByText('3 days')).toBeInTheDocument()
