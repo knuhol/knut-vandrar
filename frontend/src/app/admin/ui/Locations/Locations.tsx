@@ -5,6 +5,7 @@ import { DirectoryGroup } from '../EntityList/DirectoryParts'
 import { AppliedOptions, ListOptions, useListOptions } from '../EntityList/ListOptions'
 import { ReadError, useDirectoryItems, type Location } from '../EntityList/DirectoryRead'
 import { LocationRow } from './LocationRow'
+import { adminHref } from '@/admin/routes'
 import type { Resource } from '@/admin/resources'
 import messages from '@/admin/messages/en.json'
 
@@ -29,7 +30,11 @@ export function Locations({ resource }: { resource: Resource }) {
   }
   return (
     <>
-      <ResourceListHeader resource={resource}>
+      <ResourceListHeader
+        resource={resource.name}
+        label={resource.label}
+        createHref={adminHref(resource.name, 'new')}
+      >
         <ListOptions options={options} label={resource.label} />
       </ResourceListHeader>
       <AppliedOptions options={options} total={visible.length} />

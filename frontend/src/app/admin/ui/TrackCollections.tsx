@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { DraftBadge } from './DraftBadge'
+import { EntityIcon } from './EntityList/DirectoryParts'
 import { EntityList } from './EntityList/EntityList'
 import { ReferenceField } from './ReferenceField'
 import { api } from '@/admin/client'
@@ -166,6 +167,7 @@ export function TrackCollections({
       {selection && (
         <Stack direction="row" spacing={1} alignItems="center">
           {Boolean(review.id) && <DraftBadge />}
+          <EntityIcon entity="trackCollection" size={23} />
           <Typography variant="h5" component="h1">
             {labels.title}
           </Typography>

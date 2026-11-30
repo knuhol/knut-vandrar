@@ -1,64 +1,55 @@
-import { Box, Paper, Stack, Typography } from '@mui/material'
+import { Stack, Typography } from '@mui/material'
 
-import { DirectoryLink } from './DirectoryParts'
-import { RelationLink } from './Relations'
+import { DirectoryLink, DirectoryRow, DirectoryRows } from './DirectoryParts'
+import { formatCountries, RelationLink, RelationshipDisclosure } from './Relations'
 import type { AdminListItem } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
 
-const names = new Intl.DisplayNames(['en'], { type: 'region' })
-
 export function Regions({ items }: { items: AdminListItem[] }) {
   return (
-    <>
+    <DirectoryRows>
       {items.map((region) => {
-        const members = region.relations.filter((link) => !link.parent_id)
-        const hikes = Map.groupBy(region.relations, (link) => link.parent_id)
+        const name = region.title || messages.entityList.untitled
+        const members = region.relations.filter(
+          (link) => link.entity === 'hikingArea' || link.entity === 'trail',
+        )
         return (
-          <Stack key={region.id} component="section" spacing={0.75}>
-            <Box component="h2" sx={{ m: 0 }}>
-              <DirectoryLink primary entity="region" href={adminHref('regions', region.id)}>
-                {region.title || messages.entityList.untitled}
-              </DirectoryLink>
-            </Box>
+          <DirectoryRow key={region.id} relationshipColumns>
+            <DirectoryLink primary href={adminHref('regions', region.id)}>
+              {name}
+            </DirectoryLink>
             {members.length === 0 && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="listingMetadata" color="text.secondary">
                 {messages.directories.noMembers}
               </Typography>
             )}
-            {members.map((location) => (
-              <Paper
-                key={location.id}
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: 'minmax(0,1fr) minmax(0,1.4fr)' },
-                  gap: 1,
-                  p: 1,
-                }}
-              >
-                <Stack>
-                  <RelationLink link={location} />
-                  <Typography variant="body2" color="text.secondary" sx={{ px: 0.75 }}>
-                    {[
-                      location.entity === 'trail'
-                        ? messages.entityList.trail
-                        : messages.entityList.area,
-                      location.countries.map((code) => names.of(code)).join(', '),
-                    ]
-                      .filter(Boolean)
-                      .join(messages.separator)}
-                  </Typography>
-                </Stack>
-                <Stack spacing={0.5}>
-                  {hikes.get(location.id)?.map((hike) => (
-                    <RelationLink key={hike.id} link={hike} />
-                  ))}
-                </Stack>
-              </Paper>
-            ))}
-          </Stack>
+            {(['hikingArea', 'trail'] as const).map((entity) => {
+              const links = members.filter((link) => link.entity === entity)
+              return (
+                links.length > 0 && (
+                  <RelationshipDisclosure
+                    key={entity}
+                    entity={entity}
+                    count={links.length}
+                    owner={name}
+                  >
+                    <Stack spacing={0.25}>
+                      {links.map((link) => (
+                        <RelationLink
+                          key={link.id}
+                          link={link}
+                          metadata={formatCountries(link.countries)}
+                        />
+                      ))}
+                    </Stack>
+                  </RelationshipDisclosure>
+                )
+              )
+            })}
+          </DirectoryRow>
         )
       })}
-    </>
+    </DirectoryRows>
   )
 }

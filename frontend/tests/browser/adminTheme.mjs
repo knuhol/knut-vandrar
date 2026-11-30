@@ -35,6 +35,56 @@ async function push(page, path) {
   return appearance(page, path)
 }
 
+async function mobileIndicator() {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 700 },
+    hasTouch: true,
+    ignoreHTTPSErrors: ['localhost', '127.0.0.1', '[::1]'].includes(hostname),
+  })
+  try {
+    await page.goto(new URL(adminPath, origin).href)
+    await appearance(page, adminPath)
+    const marker = page.locator('aside[aria-label="Deployment environment"]')
+    await marker.waitFor()
+    const rectangle = () =>
+      marker.evaluate((element) => {
+        const { left, top, right, bottom, width, height } = element.getBoundingClientRect()
+        return { left, top, right, bottom, width, height }
+      })
+    const start = await rectangle()
+    assert.equal(start.width, start.height)
+    assert.ok(start.left > 300 && start.top < start.height)
+
+    const touch = await page.context().newCDPSession(page)
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: start.left + start.width / 2, y: start.top + start.height / 2 }],
+    })
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: 1, y: 699 }],
+    })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    const dragged = await rectangle()
+    assert.ok(dragged.left >= 0 && dragged.left < start.width)
+    assert.ok(dragged.bottom <= 700 && dragged.bottom > 650)
+
+    await page.reload()
+    await marker.waitFor()
+    await page.waitForFunction(() => Boolean(window.next?.router))
+    assert.deepEqual(await rectangle(), dragged)
+    await page.setViewportSize({ width: 740, height: 360 })
+    await page.waitForFunction(
+      () => document.querySelector('aside').getBoundingClientRect().bottom <= 360,
+    )
+    const rotated = await rectangle()
+    assert.equal(rotated.left, dragged.left)
+    assert.equal(360 - rotated.bottom, 700 - dragged.bottom)
+  } finally {
+    await page.close()
+  }
+}
+
 try {
   const page = await browser.newPage({
     ignoreHTTPSErrors: ['localhost', '127.0.0.1', '[::1]'].includes(hostname),
@@ -87,8 +137,9 @@ try {
   assert.deepEqual(await appearance(page, adminPath), adminAppearance)
   await page.goForward()
   assert.deepEqual(await appearance(page, publicPath), publicAppearance)
+  await mobileIndicator()
   process.stdout.write(
-    'Passed admin stylesheet, semantic colour, focus, router and history checks.\n',
+    'Passed admin stylesheet, semantic colour, focus, router, history and mobile environment indicator checks.\n',
   )
 } finally {
   await browser.close()

@@ -117,7 +117,7 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
     west, east = data["bounds"][0][0], data["bounds"][1][0]
     index = Route(lines, (west + east) / 2)
     if not index.total:
-        raise ValueError("GPX collection has no measurable distance")
+        raise ValueError("Route template has no measurable distance")
     stop = None
     if (
         hike.status == HikeStatus.ABORTED

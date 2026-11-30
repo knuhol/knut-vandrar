@@ -2,14 +2,13 @@
 
 import type { ReactNode } from 'react'
 import { Box, Button, Stack, Typography } from '@mui/material'
+import { ResourceListHeader } from '../ResourceListHeader'
 import { Hikes } from './Hikes'
 import { Regions } from './Regions'
 import { Pages } from './Pages'
 import { CollectionDirectory } from './CollectionDirectory'
-import { EntityIcon } from './DirectoryParts'
 import { AppliedOptions, ListOptions, useListOptions } from './ListOptions'
 import { ReadError, useDirectoryItems } from './DirectoryRead'
-import { resourceIdentity } from '@/admin/entities'
 import type { AdminListItem, EntityListingResource } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
@@ -39,24 +38,15 @@ export function EntityList({
       ],
       { enabled: !options.open, loadAll: false },
     )
-  const entity = resourceIdentity(resource)
   return (
     <Stack spacing={2}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography
-          variant="h5"
-          component="h1"
-          sx={{ display: 'flex', gap: 1, alignItems: 'center' }}
-        >
-          {entity && <EntityIcon entity={entity} size={23} />} {label}
-        </Typography>
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <ListOptions options={options} label={label} />
-          {resource !== 'track-collections' && (
-            <Button href={adminHref(resource, 'new')}>{messages.create}</Button>
-          )}
-        </Stack>
-      </Stack>
+      <ResourceListHeader
+        resource={resource}
+        label={label}
+        createHref={resource === 'track-collections' ? undefined : adminHref(resource, 'new')}
+      >
+        <ListOptions options={options} label={label} />
+      </ResourceListHeader>
       {children}
       <AppliedOptions options={options} total={total} />
       {error && <ReadError message={error.message} retry={retry} />}

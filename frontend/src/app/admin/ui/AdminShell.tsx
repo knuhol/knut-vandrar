@@ -13,6 +13,7 @@ import {
 } from '@mui/material'
 
 import { WorkspaceIcon } from './EntityList/DirectoryParts'
+import { resetEnvironmentPosition } from './EnvironmentIndicator'
 import { AdminMessage } from './AdminMessage'
 import { adminDestinations, adminHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
@@ -41,6 +42,7 @@ export function AdminShell({
       if (!response.ok) {
         throw new Error(messages.couldNotSignOut)
       }
+      resetEnvironmentPosition()
       onSignedOut()
       window.location.assign('/admin')
     } catch {
@@ -50,7 +52,7 @@ export function AdminShell({
 
   const navigation = (
     <Stack component="nav" aria-label={messages.adminSections} spacing={2} sx={{ p: 2 }}>
-      <Typography variant="subtitle1" fontWeight="bold">
+      <Typography variant="h6" fontWeight="bold">
         {messages.knutVandrarAdmin}
       </Typography>
       <Box>
@@ -64,7 +66,9 @@ export function AdminShell({
             aria-current={name === active ? 'location' : undefined}
           >
             <WorkspaceIcon resource={name} />
-            {label}
+            <Typography component="span" variant="listingName">
+              {label}
+            </Typography>
           </ListItemButton>
         ))}
       </Box>
@@ -80,18 +84,26 @@ export function AdminShell({
       sx={{
         flex: 1,
         display: { md: 'grid' },
-        gridTemplateColumns: 'var(--admin-sidebar-width) minmax(0, 1fr)',
+        gridTemplateColumns: 'var(--admin-desktop-sidebar-width) minmax(0, 1fr)',
       }}
     >
       <Box
         sx={{
           display: { xs: 'none', md: 'block' },
           bgcolor: 'background.paper',
+          pt: 'var(--admin-environment-slot)',
           borderRight: 1,
           borderColor: 'divider',
         }}
       >
-        <Box sx={{ position: 'sticky', top: 0, maxHeight: '100dvh', overflowY: 'auto' }}>
+        <Box
+          sx={{
+            position: 'sticky',
+            top: 'var(--admin-environment-slot)',
+            maxHeight: 'calc(100dvh - var(--admin-environment-slot))',
+            overflowY: 'auto',
+          }}
+        >
           {navigation}
         </Box>
       </Box>

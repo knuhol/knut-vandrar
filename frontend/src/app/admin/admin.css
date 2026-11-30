@@ -6,6 +6,8 @@ body.admin-theme {
   background: var(--mui-palette-background-default);
   font: var(--mui-font-body1);
   --admin-sidebar-width: 224px;
+  --admin-desktop-sidebar-width: 248px;
+  --admin-environment-slot: 44px;
   --admin-touch-target: 44px;
   --admin-focus-color: var(--mui-palette-primary-main);
   --admin-focus-width: 2px;

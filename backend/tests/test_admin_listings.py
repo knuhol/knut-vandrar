@@ -261,7 +261,7 @@ def test_named_relationships_are_reciprocal_and_keep_stage_only_use(client: Test
     assert [(link["id"], link["role"]) for link in tracks[1]["relations"]] == [(hike_id, "stages")]
     members = client.get(f"{LISTINGS}/regions").json()["items"][0]["relations"]
     assert members[0]["entity"] == "hikingArea" and members[0]["countries"] == ["SE"]
-    assert members[1]["parent_id"] == area["id"] and members[1]["id"] == hike_id
+    assert [member["id"] for member in members] == [area["id"]]
 
 
 def test_grouped_hike_paging_keeps_active_and_planned_hikes_first(client: TestClient) -> None:

@@ -94,15 +94,18 @@ test('appends bounded pages, preserves native destinations and searches the enti
   const row = within(link.closest('li') ?? document.body)
   expect(row.getByText('Aborted')).toBeVisible()
   expect(row.getByText('Draft')).toBeVisible()
-  expect(row.getByText(/5 Apr 2026.*32 km/)).toBeVisible()
+  expect(row.getByText('5 Apr 2026')).toBeVisible()
+  expect(row.queryByText('32 km')).not.toBeInTheDocument()
   expect(row.getByRole('link', { name: 'Kungsleden' })).toHaveAttribute(
     'href',
     '/admin/locations/trail-id',
   )
   const cover = row.getByAltText('')
   expect(cover).toHaveAttribute('src', expect.stringContaining('/cover-image?variant=card&v=abc'))
+  const thumbnail = cover.parentElement
   fireEvent.error(cover)
   expect(cover).not.toBeInTheDocument()
+  expect(thumbnail?.querySelector('svg[aria-hidden="true"]')).toBeInTheDocument()
   const dialog = options()
   fireEvent.change(dialog.getByRole('searchbox'), { target: { value: ' winter ' } })
   fireEvent.click(dialog.getByRole('button', { name: 'Done' }))

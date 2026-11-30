@@ -25,7 +25,7 @@ def validate_selection(
         with_for_update={"read": True, "key_share": True} if lock else None,
     )
     if collection is None:
-        raise ValueError("Track collection not found")
+        raise ValueError("Route template not found")
     if (
         collection.details.get("admin_library")
         or collection.hike_id == hike_id
@@ -38,7 +38,9 @@ def validate_selection(
         and collection.location_id == location_id
     ):
         return
-    raise ValueError("Select this hike's custom collection or a collection belonging to its trail")
+    raise ValueError(
+        "Select this hike's custom route template or a template belonging to its trail"
+    )
 
 
 def collection_attachment(category: str) -> ColumnElement[bool]:

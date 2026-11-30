@@ -42,7 +42,7 @@ test('collection choices follow the hike and trail and reset after a trail chang
   const { rerender } = render(editor('first-trail', onChange))
   fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.trackCollection }))
   fireEvent.click(
-    await screen.findByRole('option', { name: /Trail northbound — forward — Trail collection/ }),
+    await screen.findByRole('option', { name: /Trail northbound — forward — Trail template/ }),
   )
   expect(onChange).toHaveBeenCalledWith({
     location_id: 'first-trail',
@@ -55,13 +55,13 @@ test('collection choices follow the hike and trail and reset after a trail chang
   rerender(editor('second-trail', onChange))
   fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.trackCollection }))
   await screen.findByRole('option', {
-    name: /Custom hike collection — Custom hike collection/,
+    name: /Custom hike collection — Hike-specific template/,
   })
   expect(request).toHaveBeenCalledTimes(2)
   query = new URL(String(request.mock.calls[1][0]), 'https://example.com')
   expect(query.searchParams.get('location_id')).toBe('second-trail')
   expect(
-    screen.queryByRole('option', { name: /Trail northbound — forward — Trail collection/ }),
+    screen.queryByRole('option', { name: /Trail northbound — forward — Trail template/ }),
   ).not.toBeInTheDocument()
 })
 

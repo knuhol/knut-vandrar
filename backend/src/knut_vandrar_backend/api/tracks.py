@@ -268,7 +268,9 @@ def commit_collection(db: Session) -> None:
         db.commit()
     except IntegrityError as error:
         db.rollback()
-        raise HTTPException(409, "Collection name or trail assignment already exists") from error
+        raise HTTPException(
+            409, "Route template name or trail assignment already exists"
+        ) from error
 
 
 class ReviewSummary(BaseModel):
@@ -305,7 +307,7 @@ async def upload_review(
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > MAX_ARCHIVE_BYTES:
-            raise HTTPException(413, "Collection ZIP exceeds 35 MB")
+            raise HTTPException(413, "Route template ZIP exceeds 35 MB")
         raw.extend(chunk)
     draft = (
         require_review(db, draft_id, lock=True)
@@ -387,7 +389,7 @@ def finish_review(draft_id: UUID, db: DatabaseSession) -> TrackCollectionDetail:
         raise HTTPException(422, str(error)) from error
     except IntegrityError as error:
         db.rollback()
-        raise HTTPException(409, "Collection name already exists") from error
+        raise HTTPException(409, "Route template name already exists") from error
     commit_collection(db)
     clean_review_staging(staging_root(draft), draft_id)
     return collection_detail(db, collection)
@@ -397,7 +399,7 @@ def finish_review(draft_id: UUID, db: DatabaseSession) -> TrackCollectionDetail:
 def get_collection(collection_id: UUID, db: DatabaseSession) -> TrackCollectionDetail:
     collection = db.get(TrackCollection, collection_id)
     if not collection:
-        raise HTTPException(404, "Collection not found")
+        raise HTTPException(404, "Route template not found")
     return collection_detail(db, collection)
 
 
@@ -407,7 +409,7 @@ def edit_collection(
 ) -> TrackCollectionDetail:
     collection = db.get(TrackCollection, collection_id, with_for_update=True)
     if not collection:
-        raise HTTPException(404, "Collection not found")
+        raise HTTPException(404, "Route template not found")
     collection.name = checked_name(payload.name)
     if payload.attach_trail_id:
         trail = db.get(HikingLocation, payload.attach_trail_id)
@@ -419,13 +421,13 @@ def edit_collection(
             or not collection.direction
         ):
             raise HTTPException(
-                422, "Only an unattached collection can be assigned to an existing trail"
+                422, "Only an unattached route template can be assigned to an existing trail"
             )
         collection.location_id = trail.id
     for stage in payload.stages:
         row = db.get(TrackRoute, stage.id)
         if not row or row.collection_id != collection.id:
-            raise HTTPException(422, "Stage does not belong to this collection")
+            raise HTTPException(422, "Stage does not belong to this route template")
         name = checked_name(stage.name)
         if name != (row.overrides.get("name") or row.details.get("name")):
             raw = track_path(settings.media_root, row.digest).read_bytes()
@@ -440,9 +442,9 @@ def edit_collection(
 def delete_collection(collection_id: UUID, db: DatabaseSession) -> Response:
     collection = db.get(TrackCollection, collection_id, with_for_update=True)
     if not collection:
-        raise HTTPException(404, "Collection not found")
+        raise HTTPException(404, "Route template not found")
     if not is_unattached(db, collection_id):
-        raise HTTPException(409, "Only unattached collections can be deleted")
+        raise HTTPException(409, "Only unattached route templates can be deleted")
     db.execute(delete(TrackRoute).where(TrackRoute.collection_id == collection_id))
     db.delete(collection)
     db.commit()

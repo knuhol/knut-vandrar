@@ -8518,18 +8518,6 @@ export const openapi = {
             ],
             "title": "Role"
           },
-          "parent_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Id"
-          },
           "countries": {
             "items": {
               "type": "string"

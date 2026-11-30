@@ -70,12 +70,7 @@
     "listOptions": "Location list options",
     "done": "Done",
     "trails": "Trails",
-    "areas": "Hiking Areas",
-    "hike": "hike",
-    "hikes": "hikes",
-    "collection": "track collection",
-    "collections": "track collections",
-    "relationshipLabel": "{count} for {location}"
+    "areas": "Hiking Areas"
   },
   "entityList": {
     "search": "Search {resource}",
@@ -92,8 +87,6 @@
     "allStatuses": "All statuses",
     "locationKind": "Location type",
     "allKinds": "All location types",
-    "trail": "Trail",
-    "area": "Area",
     "attachment": "Attachment",
     "allAttachments": "All attachments",
     "language": "Language",
@@ -108,8 +101,7 @@
       "czech-translation-notes": "Czech translation notes",
       "privacy-policy": "Privacy policy"
     },
-    "untitled": "Untitled",
-    "retry": "Retry"
+    "untitled": "Untitled"
   },
   "previous": "Previous",
   "page": "Page ",
@@ -174,6 +166,7 @@
   "unsaved": " · Unsaved",
   "saveBeforeTranslations": "Save your source changes before reviewing translations.",
   "removeManualProtection": "Changing this manual translation’s review status removes its protection from future automatic translation requests. Continue?",
+  "deploymentEnvironment": "Deployment environment",
   "environmentLabels": {
     "local": "Local",
     "dev": "Dev",
@@ -332,10 +325,10 @@
   "pagesHelp": "Each locale is authored and published independently. The content template follows the selected page automatically. No fallback or automatic translations. About body placeholders: [current_age] and [years_in_sweden]. Indexable only takes effect on the production site.",
   "published": "Published",
   "draft": "Draft",
-  "trackCollection": "Track collection",
-  "trackCollectionHelp": "Choose a reusable collection, one belonging to this hike, or a collection from its trail. Manage imports under Track collections.",
-  "customHikeCollection": "Custom hike collection",
-  "trailCollection": "Trail collection",
+  "trackCollection": "Route template",
+  "trackCollectionHelp": "Choose a route template for this hike or its trail. Manage imports under Route templates.",
+  "customHikeCollection": "Hike-specific template",
+  "trailCollection": "Trail template",
   "achievements": "Achievements",
   "achievementsHelp": "Create and edit achievements for this hike. Choose title or description to edit it in every language. Save applies all changes for that achievement. Swedish and Czech edits are saved as manual translations. Saving never queues paid translations. Load all achievements before adding one or changing sort order.",
   "achievementTitle": "Title",
@@ -352,8 +345,8 @@
   "trackCollections": {
     "deleteReview": "Delete unfinished import",
     "confirmDeleteReview": "Permanently delete the unfinished import “{name}” and its review progress?",
-    "deleteCollection": "Delete collection",
-    "confirmDelete": "Permanently delete the unattached collection “{name}”?",
+    "deleteCollection": "Delete route template",
+    "confirmDelete": "Permanently delete the unattached route template “{name}”?",
     "categories": {
       "unattached": "Unattached",
       "trail": "Linked to locations",
@@ -361,12 +354,12 @@
     },
     "routeName": "Route name",
     "acceptRoute": "Accept route",
-    "title": "Track collections",
-    "uploadZip": "Import route templates from Plotaroute (ZIP)",
-    "replaceZip": "Upload updated route templates (ZIP)",
-    "zipHelp": "Include the Plotaroute extension’s JSON manifest and the route templates.",
+    "title": "Route templates",
+    "uploadZip": "Import a route template from Plotaroute (ZIP)",
+    "replaceZip": "Upload updated route template (ZIP)",
+    "zipHelp": "Include the Plotaroute extension’s JSON manifest and GPX files.",
     "loadReviews": "Find unfinished imports",
-    "internalName": "Internal collection name",
+    "internalName": "Route template name",
     "direction": "Trail direction",
     "forward": "Forward",
     "backward": "Backward",
@@ -381,13 +374,13 @@
     "saveReview": "Save review progress",
     "acceptNext": "Accept and next",
     "acceptAll": "Accept all valid stages",
-    "finish": "Save collection",
+    "finish": "Save route template",
     "attachTrail": "Assign to existing trail",
-    "backToCollections": "Back to collections"
+    "backToCollections": "Back to route templates"
   },
   "hikeWorkflow": {
     "route": "Route template and time zone",
-    "chooseLocationFirst": "Choose a hiking location in Hike details to see its route template collections.",
+    "chooseLocationFirst": "Choose a hiking location in Hike details to see its route templates.",
     "recordedSources": "Actual route and inReach tracking",
     "details": "Hike details",
     "allSources": "Route template, actual route and inReach tracking",
@@ -427,7 +420,7 @@
     "continueReplacement": "Continue to replacement",
     "routeMode": "Route template source",
     "stageless": "Upload a route template",
-    "existingCollection": "Use a route template from a trail collection",
+    "existingCollection": "Use an existing route template",
     "sourceHelp": {
       "planning": "Upload the intended route as a GPX or a ZIP with numbered parts.",
       "recorded": "Upload the route you walked as GPX recordings or a ZIP with numbered parts.",
@@ -448,13 +441,13 @@
     "fieldBadge": "Can be filled from import",
     "km": "km",
     "metres": "m",
-    "chooseFiles": "Choose sections of the route template (default: whole collection)",
+    "chooseFiles": "Choose route sections (default: entire template)",
     "planning": "Route template (GPX or ZIP)",
     "recorded": "Actual route (GPX or ZIP)",
     "mapshare": "inReach tracking (KML)",
     "remove": "Remove",
-    "collection": "Route template collection",
-    "unattachedCollectionHelp": "Choose a collection without a trail assignment.",
+    "collection": "Route template",
+    "unattachedCollectionHelp": "Choose a route template without a trail assignment.",
     "title": "Hike title",
     "status": "Hike status",
     "planned": "Planned",
@@ -467,18 +460,43 @@
     "options": "List options",
     "upcoming": "Upcoming",
     "undated": "Date unknown",
-    "owner": "Owner",
-    "owned": "Owned collection",
-    "selected": "Route template",
-    "selectedBy": "Selected by",
-    "stages": "Recorded stages",
+    "selected": "Selected",
+    "stageProgress": "Stage progress",
     "unassigned": "Unassigned",
     "noMembers": "No linked locations",
-    "imports": "Import and review tracks",
+    "imports": "Import and review route templates",
     "childDetails": "Details and translation review",
     "backToGallery": "Back to hike gallery",
     "backToAchievements": "Back to hike achievements",
     "chooseHike": "Choose a hike",
-    "photo": "Photo {number}"
-  }
+    "photo": "Photo {number}",
+    "linked": {
+      "hike": {
+        "one": "Linked hike",
+        "many": "Linked hikes",
+        "singular": "hike",
+        "plural": "hikes"
+      },
+      "trail": {
+        "one": "Linked trail",
+        "many": "Linked trails",
+        "singular": "trail",
+        "plural": "trails"
+      },
+      "hikingArea": {
+        "one": "Linked hiking area",
+        "many": "Linked hiking areas",
+        "singular": "hiking area",
+        "plural": "hiking areas"
+      },
+      "trackCollection": {
+        "one": "Linked route template",
+        "many": "Linked route templates",
+        "singular": "route template",
+        "plural": "route templates"
+      }
+    },
+    "relationshipLabel": "{count} for {owner}"
+  },
+  "gpxDownloads": "GPX route files"
 }

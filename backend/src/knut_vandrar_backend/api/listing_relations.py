@@ -25,7 +25,6 @@ class ListingRelation(BaseModel):
     name: str | None
     entity: Literal["hike", "trail", "hikingArea", "trackCollection"]
     role: Literal["location", "owner", "selected", "stages", "member", "owned"]
-    parent_id: UUID | None = None
     countries: list[str] = []
 
 
@@ -68,15 +67,6 @@ def _region_members(db: Session, ids: list[UUID], links: dict[UUID, list[Listing
                 role="member",
                 countries=countries[location],
             )
-        )
-    for region, location, hike, title in db.execute(
-        select(LocationRegion.region_id, LocationRegion.location_id, Hike.id, HikeTranslation.title)
-        .join_from(LocationRegion, Hike, Hike.location_id == LocationRegion.location_id)
-        .outerjoin(HikeTranslation, _hike_title)
-        .where(LocationRegion.region_id.in_(ids))
-    ):
-        links[region].append(
-            ListingRelation(id=hike, name=title, entity="hike", role="member", parent_id=location)
         )
 
 

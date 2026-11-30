@@ -1,4 +1,4 @@
-import { amber, blue, green, lightBlue, orange, red } from '@mui/material/colors'
+import { amber, blue, green, orange, red } from '@mui/material/colors'
 
 // createTheme emits these as CSS variables on the admin root, including portal content.
 export const adminColors = {
@@ -12,7 +12,7 @@ export const adminColors = {
   },
   lifecycle: { planned: '#64B5F6', ongoing: '#FFB74D', completed: '#81C784', aborted: '#EF5350' },
   publication: { draft: 'var(--mui-palette-text-secondary)' },
-  provenance: { planning: lightBlue[300], recorded: '#D97A00', mapshare: '#C94F3D' },
+  provenance: { planning: '#FFB74D', recorded: '#64B5F6', mapshare: '#C94F3D' },
   readiness: {
     ready: green[300],
     incomplete: orange[400],
@@ -38,12 +38,19 @@ export function adminColor<Family extends keyof typeof adminColors>(
   return `var(--mui-admin-${family}-${role})`
 }
 
-export function sourceLabelSx(source: keyof typeof adminColors.provenance) {
+export function fieldLabelColorSx(color: string) {
   return {
     '& .MuiInputLabel-root:not(.Mui-disabled, .Mui-error)': {
-      color: `color-mix(in srgb, ${adminColor('provenance', source)} 70%, white)`,
+      color,
     },
   }
+}
+
+export function sourceLabelSx(source: keyof typeof adminColors.provenance) {
+  const color = adminColor('provenance', source)
+  return fieldLabelColorSx(
+    source === 'mapshare' ? `color-mix(in srgb, ${color} 70%, white)` : color,
+  )
 }
 
 export function readinessChipSx(role: keyof typeof adminColors.readiness, outlined = true) {

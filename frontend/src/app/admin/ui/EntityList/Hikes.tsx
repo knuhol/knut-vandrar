@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import Image from 'next/image'
-import { Box, Paper, Stack, Typography } from '@mui/material'
-import { CalendarDays, CircleCheck, CircleStop, Navigation } from 'lucide-react'
+import { Box, Stack, Typography } from '@mui/material'
+import { CalendarDays, CircleCheck, CircleStop, ImageIcon, Navigation } from 'lucide-react'
 
 import { DraftBadge } from '../DraftBadge'
-import { DirectoryGroup, DirectoryLink } from './DirectoryParts'
-import { RelationLink, Relations } from './Relations'
+import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
+import { HikeTracks, RelationshipPanel } from './Relations'
 import type { AdminListItem } from '@/admin/listings'
 import { adminColor } from '@/admin/palette'
 import { adminHref } from '@/admin/routes'
@@ -18,21 +18,59 @@ const statusIcons = {
   completed: CircleCheck,
   aborted: CircleStop,
 }
-const km = new Intl.NumberFormat('en', {
-  style: 'unit',
-  unit: 'kilometer',
-  maximumFractionDigits: 2,
-})
+type Lifecycle = keyof typeof statusIcons
+const statusLabels = (Object.keys(statusIcons) as Lifecycle[])
+  .map((status) => messages.hikeWorkflow[status])
+  .join('\n')
 
-function Cover({ url }: { url: string }) {
+function LifecycleStatus({ status }: { status?: Lifecycle }) {
+  return (
+    <Typography
+      component="span"
+      variant="listingMetadata"
+      sx={{
+        display: 'inline-grid',
+        gridTemplateColumns: '15px max-content',
+        alignItems: 'center',
+        columnGap: 0.5,
+        color: status && adminColor('lifecycle', status),
+      }}
+    >
+      {status && (
+        <Box component={statusIcons[status]} size={15} aria-hidden sx={{ gridArea: '1 / 1' }} />
+      )}
+      {/* Measure every supported label in the rendered font without adding height or accessible text. */}
+      <Box
+        component="span"
+        aria-hidden
+        data-labels={statusLabels}
+        sx={{
+          gridArea: '1 / 2',
+          height: 0,
+          overflow: 'hidden',
+          whiteSpace: 'pre',
+          '&::after': { content: 'attr(data-labels)' },
+        }}
+      />
+      {status && (
+        <Box component="span" sx={{ gridArea: '1 / 2' }}>
+          {messages.hikeWorkflow[status]}
+        </Box>
+      )}
+    </Typography>
+  )
+}
+
+function Cover({ url }: { url?: string | null }) {
   const [failed, setFailed] = useState(false)
-  if (failed) {
-    return null
-  }
   return (
     <Box
       sx={{
         position: 'relative',
+        display: 'grid',
+        placeItems: 'center',
+        bgcolor: 'action.hover',
+        color: 'text.disabled',
         width: 72,
         height: 56,
         flexShrink: 0,
@@ -40,16 +78,20 @@ function Cover({ url }: { url: string }) {
         overflow: 'hidden',
       }}
     >
-      <Image
-        alt=""
-        fill
-        unoptimized
-        src={imageUrl(url, true) + new URL(url, 'http://internal').search}
-        style={{ objectFit: 'cover' }}
-        onError={() => {
-          setFailed(true)
-        }}
-      />
+      {url && !failed ? (
+        <Image
+          alt=""
+          fill
+          unoptimized
+          src={imageUrl(url, true) + new URL(url, 'http://internal').search}
+          style={{ objectFit: 'cover' }}
+          onError={() => {
+            setFailed(true)
+          }}
+        />
+      ) : (
+        <ImageIcon size={20} aria-hidden />
+      )}
     </Box>
   )
 }
@@ -74,66 +116,41 @@ function HikeRow({ item }: { item: AdminListItem }) {
       : undefined
   const location = item.relations.find((link) => link.role === 'location')
   const tracks = item.relations.filter((link) => link.entity === 'trackCollection')
-  const metadata = [
-    dateRange(item),
-    item.distance_km == null ? '' : km.format(item.distance_km),
-  ].filter(Boolean)
   return (
-    <Paper
-      component="li"
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: '1fr', md: 'minmax(0,1.8fr) minmax(0,1fr)' },
-        alignItems: 'start',
-        gap: 0.75,
-        px: 1.25,
-        py: 0.875,
-      }}
-    >
+    <DirectoryRow relationshipColumns>
       <Stack direction="row" spacing={1} alignItems="center">
-        {item.thumbnail_url && <Cover key={item.thumbnail_url} url={item.thumbnail_url} />}
-        <Stack sx={{ minWidth: 0 }}>
-          <Stack direction="row" sx={{ gap: 0.75, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Cover key={item.thumbnail_url ?? ''} url={item.thumbnail_url} />
+        <Stack sx={{ minWidth: 0, flex: 1 }}>
+          <Stack direction="row" alignItems="center" spacing={0.5}>
+            {item.published === false && <DraftBadge />}
             <DirectoryLink primary href={adminHref('hikes', item.id)}>
               {item.title || messages.entityList.untitled}
             </DirectoryLink>
-            {item.published === false && <DraftBadge />}
-            {status && (
-              <Typography
-                variant="body2"
-                component="span"
-                sx={{
-                  display: 'inline-flex',
-                  gap: 0.5,
-                  alignItems: 'center',
-                  color: adminColor('lifecycle', status),
-                }}
-              >
-                <Box component={statusIcons[status]} size={15} aria-hidden />
-                {messages.hikeWorkflow[status]}
-              </Typography>
-            )}
           </Stack>
-          <Stack
-            direction="row"
-            useFlexGap
-            sx={{ px: 0.75, alignItems: 'center', gap: 1, flexWrap: 'wrap' }}
-          >
-            {location && (
-              <Box sx={{ maxWidth: '100%' }}>
-                <RelationLink link={location} />
-              </Box>
-            )}
-            {metadata.length > 0 && (
-              <Typography variant="body2" color="text.secondary">
-                {metadata.join(messages.separator)}
-              </Typography>
-            )}
-          </Stack>
+          <Box sx={{ containerType: 'inline-size', containerName: 'hike-metadata', px: 0.75 }}>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'max-content minmax(0, 1fr)',
+                alignItems: 'start',
+                typography: 'listingMetadata',
+                color: 'text.secondary',
+                columnGap: 1.5,
+                rowGap: 0.25,
+                '@container hike-metadata (max-width: 14rem)': {
+                  gridTemplateColumns: 'minmax(0, 1fr)',
+                },
+              }}
+            >
+              <LifecycleStatus status={status} />
+              <span>{dateRange(item)}</span>
+            </Box>
+          </Box>
         </Stack>
       </Stack>
-      {tracks.length > 0 && <Relations links={tracks} byHike />}
-    </Paper>
+      {location && <RelationshipPanel links={[location]} />}
+      {tracks.length > 0 && <HikeTracks links={tracks} />}
+    </DirectoryRow>
   )
 }
 
@@ -164,7 +181,7 @@ export function Hikes({ items }: { items: AdminListItem[] }) {
       {[messages.hikeWorkflow.ongoing, labels.upcoming, ...years, labels.undated].map(
         (title) =>
           groups.has(title) && (
-            <DirectoryGroup key={title} title={title} entity="hike">
+            <DirectoryGroup key={title} title={title}>
               {groups.get(title)?.map((item) => (
                 <HikeRow key={item.id} item={item} />
               ))}

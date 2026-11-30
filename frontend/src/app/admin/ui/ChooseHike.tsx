@@ -1,6 +1,6 @@
 import { Stack, Typography } from '@mui/material'
 
-import { DirectoryLink } from './EntityList/DirectoryParts'
+import { DirectoryLink, DirectoryRow, DirectoryRows } from './EntityList/DirectoryParts'
 import { ReadError, useDirectoryItems } from './EntityList/DirectoryRead'
 import type { AdminListItem } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
@@ -18,11 +18,15 @@ export function ChooseHike({ resource }: { resource: ChildResource }) {
       </Typography>
       {error && <ReadError message={error.message} retry={retry} />}
       {!pending && !error && items.length === 0 && <Typography>{messages.noRecordsYet}</Typography>}
-      {items.map((item) => (
-        <DirectoryLink key={item.id} entity="hike" href={hikeSectionHref(item.id, resource)}>
-          {item.title || messages.entityList.untitled}
-        </DirectoryLink>
-      ))}
+      <DirectoryRows>
+        {items.map((item) => (
+          <DirectoryRow key={item.id}>
+            <DirectoryLink primary href={hikeSectionHref(item.id, resource)}>
+              {item.title || messages.entityList.untitled}
+            </DirectoryLink>
+          </DirectoryRow>
+        ))}
+      </DirectoryRows>
     </Stack>
   )
 }

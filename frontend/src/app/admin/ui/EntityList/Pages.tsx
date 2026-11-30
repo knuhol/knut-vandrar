@@ -1,7 +1,8 @@
-import { Paper, Stack, Typography } from '@mui/material'
+import { Box, Stack, Typography } from '@mui/material'
 
+import { LanguageIndicator } from '../LanguageIndicator'
 import { DraftBadge } from '../DraftBadge'
-import { DirectoryGroup, DirectoryLink } from './DirectoryParts'
+import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
 import type { AdminListItem } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
@@ -21,38 +22,36 @@ export function Pages({ items, descending }: { items: AdminListItem[]; descendin
   return (
     <>
       {keys.map((key) => (
-        <DirectoryGroup key={key} title={messages.entityList.pageNames[key] || key} entity="page">
+        <DirectoryGroup key={key} title={messages.entityList.pageNames[key] || key}>
           {pages.get(key)?.map((item) => {
             const locale = item.status as Locale
             const slug = getPathname({ locale, href: staticPages[key].href })
             return (
-              <Paper
-                component="li"
+              <DirectoryRow
                 key={item.id}
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: '9em minmax(0,1.3fr) minmax(0,1fr)' },
-                  alignItems: 'center',
-                  gap: 0.5,
-                  px: 1.5,
-                  py: 0.75,
-                }}
+                columns={{ xs: 'minmax(0,1fr)', sm: '9em minmax(0,1.3fr) minmax(0,1fr)' }}
               >
-                <Typography variant="subtitle1">
-                  {messages.entityList.languages[locale] || locale}
-                </Typography>
+                <Box sx={{ pl: { xs: 0.75, sm: 0 } }}>
+                  <LanguageIndicator locale={locale} />
+                </Box>
                 <Stack direction="row" spacing={0.75} alignItems="center">
-                  <DirectoryLink href={adminHref('page-locales', item.id)}>
+                  <DirectoryLink primary href={adminHref('page-locales', item.id)}>
                     {item.title || messages.entityList.untitled}
                   </DirectoryLink>
                   {item.published === false && <DraftBadge />}
                 </Stack>
                 {slug && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography
+                    component="code"
+                    variant="listingMetadata"
+                    color="text.secondary"
+                    noWrap
+                    sx={{ px: { xs: 0.75, sm: 0 }, fontFamily: 'monospace' }}
+                  >
                     {slug}
                   </Typography>
                 )}
-              </Paper>
+              </DirectoryRow>
             )
           })}
         </DirectoryGroup>

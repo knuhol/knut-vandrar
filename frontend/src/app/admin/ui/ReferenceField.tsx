@@ -5,6 +5,7 @@ import { Box, Autocomplete, Button, Stack, TextField } from '@mui/material'
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { AdminMessage } from './AdminMessage'
 import { resourceIdentity, type Identity } from '@/admin/entities'
+import { adminColor, fieldLabelColorSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 import { api } from '@/admin/client'
@@ -123,6 +124,11 @@ export function ReferenceField({
         renderInput={(params) => (
           <TextField
             {...params}
+            sx={
+              resource === 'track-collections'
+                ? fieldLabelColorSx(adminColor('entity', 'trackCollection'))
+                : undefined
+            }
             label={label.replaceAll('_', ' ')}
             required={required}
             helperText={helperText || messages.searchLoadedRecordsLoadMoreTo}

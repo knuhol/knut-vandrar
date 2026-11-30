@@ -69,7 +69,7 @@ test('shows every location across API pages and loads only the relationships ope
     'href',
     '/admin/hikes/related',
   )
-  toggle('1 track collection for Location 0', true)
+  toggle('1 route template for Location 0', true)
   expect(await screen.findByRole('link', { name: 'Named collection' })).toHaveAttribute(
     'href',
     '/admin/track-collections/related',

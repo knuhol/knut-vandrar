@@ -62,11 +62,11 @@ class SelectedTracks:
 
 def selected_tracks(db: Session, hike: Hike) -> SelectedTracks:
     if hike.track_collection_id is None:
-        raise ValueError("No GPX collection selected")
+        raise ValueError("No route template selected")
     validate_selection(db, hike.id, hike.location_id, hike.track_collection_id)
     collection = db.get(TrackCollection, hike.track_collection_id)
     if collection is None:
-        raise ValueError("Selected collection is missing")
+        raise ValueError("Selected route template is missing")
     rows = db.scalars(
         select(TrackRoute)
         .where(TrackRoute.collection_id == collection.id)
@@ -93,7 +93,7 @@ def route_data(
         or details.get("errors")
         or not details.get("membership_complete", True)
     ):
-        raise ValueError("GPX collection is incomplete")
+        raise ValueError("Route template is incomplete")
     removed = set(details.get("removed_source_ids", []))
     routes = [r for r in selected.routes if r.source_id not in removed]
     staged = len(routes) > 1 and details.get("staged", collection.source_id != SINGLE_GPX_ID)
@@ -103,14 +103,14 @@ def route_data(
         or any(type(order) is not int or order < 0 for order in orders)
         or len(set(orders)) != len(orders)
     ):
-        raise ValueError("Collection requires unique, valid Plotaroute ordering")
+        raise ValueError("Route template requires unique, valid Plotaroute ordering")
     routes.sort(key=lambda r: r.details["source_order"])
     if (
         collection.hike_id is None
         and hike.route_scope == RouteScope.TRAIL_SECTION
         and hike.start_stage is None
     ):
-        raise ValueError("Trail-section hikes require a stage range or a custom GPX collection")
+        raise ValueError("Trail-section hikes require a stage range or a custom route template")
     if collection.hike_id is None and hike.start_stage is not None and hike.end_stage is not None:
         lower, upper = sorted((hike.start_stage, hike.end_stage))
         stages = []
@@ -119,7 +119,7 @@ def route_data(
             match = re.fullmatch(r"(\d+)(?:[A-Za-z]+|(?:\.\d+)+)?", value)
             stages.append(int(match.group(1)) if match else None)
         if lower not in stages or upper not in stages:
-            raise ValueError("Hike's stage boundaries are missing in the selected collection")
+            raise ValueError("Hike's stage boundaries are missing in the selected route template")
         # Trail networks can skip official numbers along a valid itinerary.
         # Slice the authoritative collection order between the selected boundaries.
         boundary_indices = [i for i, stage in enumerate(stages) if stage in (lower, upper)]
