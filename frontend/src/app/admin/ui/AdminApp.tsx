@@ -73,6 +73,7 @@ const stageRouteFields = [
 function Content() {
   const [resource, setResource] = useState(resources[0])
   const [section, setSection] = useState('content')
+  const [mapShareSettingsVersion, setMapShareSettingsVersion] = useState(0)
   const [page, setPage] = useState(1)
   const [published, setPublished] = useState(true)
   const [translationLocales, setTranslationLocales] = useState<string[]>([])
@@ -87,6 +88,7 @@ function Content() {
   const [overnightsDirty, setOvernightsDirty] = useState(false)
   const [stagesDirty, setStagesDirty] = useState(false)
   const [stageEditorVersion, setStageEditorVersion] = useState(0)
+  const [hikeImportVersion, setHikeImportVersion] = useState(0)
   const [hasManagedOvernights, setHasManagedOvernights] = useState(false)
   const dirty =
     editing &&
@@ -106,6 +108,12 @@ function Content() {
     pagination: { currentPage: page, pageSize: 10 },
   })
   const schema = editorSchema(resource, hasManagedOvernights)
+  const {
+    status: hikeStatus,
+    location_id: hikeLocation,
+    track_collection_id: hikeTemplate,
+  } = record(savedValue)
+  const templateEditable = hikeStatus !== 'ongoing'
   useEffect(() => {
     function prevent(event: BeforeUnloadEvent) {
       if (dirty) {
@@ -304,7 +312,11 @@ function Content() {
           </Button>
         </Stack>
         {feedbackAt('logout')}
-        <MapShareSettings />
+        <MapShareSettings
+          onSaved={() => {
+            setMapShareSettingsVersion((version) => version + 1)
+          }}
+        />
         <Stack
           component="nav"
           aria-label={messages.adminSections}
@@ -436,26 +448,29 @@ function Content() {
                   title={messages.hikeWorkflow.supplementary}
                   progress="optional"
                   summary={
-                    text(record(savedValue).status) === 'planned'
+                    templateEditable
                       ? messages.hikeWorkflow.allSources
                       : messages.hikeWorkflow.recordedOnly
                   }
                 >
                   <HikeImport
-                    key={text(record(savedValue).status)}
+                    key={JSON.stringify([
+                      id,
+                      hikeStatus,
+                      hikeLocation,
+                      hikeTemplate,
+                      hikeImportVersion,
+                    ])}
+                    savedLocationId={text(hikeLocation)}
                     id={id || undefined}
-                    planningAllowed={
-                      record(savedValue).status === 'planned' ||
-                      (record(savedValue).status === 'completed' &&
-                        !record(savedValue).track_collection_id)
-                    }
-                    firstAssignment={
-                      record(savedValue).status === 'completed' &&
-                      !record(savedValue).track_collection_id
-                    }
+                    planningAllowed={templateEditable}
+                    hasTemplate={Boolean(hikeTemplate)}
+                    locationEditable={hikeStatus === 'planned'}
+                    firstAssignment={hikeStatus === 'completed' && !hikeTemplate}
                     disabled={dirty || busy}
                     onSaved={async (nextId) => {
                       await open(nextId)
+                      setHikeImportVersion((version) => version + 1)
                       await query.refetch()
                     }}
                   />
@@ -465,7 +480,7 @@ function Content() {
                 <>
                   {resource.overnightStays && (
                     <OvernightStaysEditor
-                      key={id}
+                      key={JSON.stringify([id, hikeImportVersion])}
                       hikeId={id}
                       onDirtyChange={setOvernightsDirty}
                       onRecorded={() => {
@@ -473,9 +488,9 @@ function Content() {
                       }}
                     />
                   )}
-                  {resource.stageCompletions && record(savedValue).track_collection_id && (
+                  {resource.stageCompletions && hikeTemplate && (
                     <StageCompletionsEditor
-                      key={stageEditorVersion}
+                      key={JSON.stringify([id, stageEditorVersion, hikeImportVersion])}
                       path={`${resource.name}/${id}/stages`}
                       onDirtyChange={setStagesDirty}
                     />
@@ -649,7 +664,9 @@ function Content() {
                 {messages.create}
               </Button>
             </Stack>
-            {resource.kind === 'hike' && <DiscoveryControl />}
+            {resource.kind === 'hike' && (
+              <DiscoveryControl settingsVersion={mapShareSettingsVersion} />
+            )}
             {feedbackAt('open:')}
             {query.isLoading && <Typography>{messages.loading}</Typography>}
             {query.error && <AdminMessage message={query.error.message} severity="error" />}

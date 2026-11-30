@@ -6614,6 +6614,12 @@ export const openapi = {
             "title": "Use Recorded Route",
             "default": false
           },
+          "confirm_template_replacement": {
+            "type": "boolean",
+            "title": "Confirm Template Replacement",
+            "description": "Acknowledge that replacing the template clears all stage results.",
+            "default": false
+          },
           "time_zone": {
             "anyOf": [
               {
