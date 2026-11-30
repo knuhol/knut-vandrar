@@ -3,6 +3,7 @@
 import { useId, useRef } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
 
+import { HikeImportBadge } from './HikeImportBadge'
 import { useEditorSections } from './EditorSections'
 import messages from '@/admin/messages/en.json'
 
@@ -10,23 +11,32 @@ export function EditorSection({
   title,
   children,
   dirty = false,
+  canFillFromImport = false,
+  sectionId,
+  summary,
+  progress,
 }: {
   title: string
   children: React.ReactNode
   dirty?: boolean
+  canFillFromImport?: boolean
+  sectionId?: string
+  summary?: string
+  progress?: 'ready' | 'incomplete' | 'optional'
 }) {
   const sections = useEditorSections()
   const pendingFocus = useRef<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null>(
     null,
   )
   const id = useId()
-  const expanded = sections.expandedId === id
+  const key = sectionId ?? id
+  const expanded = sections.expandedId === key
   return (
     <Accordion
       expanded={expanded}
       data-unsaved={dirty || undefined}
       onChange={(_, next) => {
-        sections.toggle(id, next)
+        sections.toggle(key, next)
       }}
       onInvalidCapture={(event) => {
         const input = event.target
@@ -50,7 +60,7 @@ export function EditorSection({
             return
           }
         }
-        const accepted = sections.claimInvalid(id)
+        const accepted = sections.claimInvalid(key)
         if (!accepted || !expanded) {
           event.preventDefault()
         }
@@ -59,7 +69,7 @@ export function EditorSection({
         }
         if (expanded) {
           queueMicrotask(() => {
-            sections.finishValidation(id)
+            sections.finishValidation(key)
           })
           return
         }
@@ -78,7 +88,7 @@ export function EditorSection({
           onEntered: () => {
             const input = pendingFocus.current
             pendingFocus.current = null
-            sections.finishValidation(id)
+            sections.finishValidation(key)
             input?.focus()
             input?.reportValidity()
           },
@@ -86,6 +96,7 @@ export function EditorSection({
       }}
       sx={(theme) => ({
         minWidth: 0,
+        counterIncrement: sections.numbered ? 'hike-section' : undefined,
         '&::before': { display: 'none' },
         bgcolor: dirty ? theme.alpha(theme.palette.warning.main, 0.14) : undefined,
         ...(dirty
@@ -104,12 +115,63 @@ export function EditorSection({
         }}
         id={`${id}-heading`}
         aria-controls={`${id}-content`}
+        aria-labelledby={
+          canFillFromImport || sections.numbered
+            ? `${id}-title${dirty ? ` ${id}-dirty` : ''}`
+            : undefined
+        }
+        aria-describedby={
+          [
+            canFillFromImport ? `${id}-import` : '',
+            sections.numbered && progress ? `${id}-progress` : '',
+            sections.numbered && summary && !expanded ? `${id}-summary` : '',
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined
+        }
         expandIcon={<span aria-hidden="true">⌄</span>}
       >
-        <Typography variant="h6" component="span">
+        {sections.numbered && (
+          <Typography
+            component="span"
+            color="text.secondary"
+            aria-hidden="true"
+            sx={{ '&::before': { content: 'counter(hike-section) "."' } }}
+          />
+        )}
+        <Typography variant="h6" component="span" id={`${id}-title`}>
           {title}
         </Typography>
-        {dirty && <Chip size="small" color="warning" label={messages.unsavedChanges} />}
+        {sections.numbered && progress && (
+          <Chip
+            id={`${id}-progress`}
+            size="small"
+            variant="outlined"
+            color={
+              progress === 'ready' ? 'success' : progress === 'incomplete' ? 'warning' : 'default'
+            }
+            label={messages.hikeWorkflow[progress]}
+          />
+        )}
+        {sections.numbered && summary && !expanded && (
+          <Typography
+            id={`${id}-summary`}
+            variant="body2"
+            component="span"
+            color="text.secondary"
+            sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
+          >
+            {summary}
+          </Typography>
+        )}
+        {canFillFromImport && (
+          <span id={`${id}-import`}>
+            <HikeImportBadge />
+          </span>
+        )}
+        {dirty && (
+          <Chip id={`${id}-dirty`} size="small" color="warning" label={messages.unsavedChanges} />
+        )}
       </AccordionSummary>
       <AccordionDetails>{children}</AccordionDetails>
     </Accordion>

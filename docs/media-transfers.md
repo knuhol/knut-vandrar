@@ -97,6 +97,8 @@ Export all images by omitting filters, or repeat `--hike` and/or `--location`:
 The `--hike` filter accepts a UUID or a case-insensitive partial title in any supported
 language. Ambiguous titles fail with a list of candidates and their UUIDs.
 
+The export filter `--unattached-collections` includes only saved GPX collections with no trail or hike attachment. It is mutually exclusive with `--hike` and `--location`. Unfinished import reviews stay private to the source environment.
+
 A hike selection includes its cover, gallery, associated location logo,
 and associated GPX collections with their route files and metadata. A location
 selection includes its logo and all its hikes' images. Multiple filters form a union.

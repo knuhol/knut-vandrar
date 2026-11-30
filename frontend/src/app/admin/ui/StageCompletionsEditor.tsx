@@ -14,6 +14,8 @@ import {
 
 import { DateTimeField } from './DateTimeField'
 import { EditorSection } from './EditorSection'
+import { hikeCountState } from '@/admin/hikeWorkflow'
+
 import { api, ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import type { AdminStage, StageOverride } from '@/api/tracking'
@@ -109,7 +111,12 @@ export function StageCompletionsEditor({
   }
 
   return (
-    <EditorSection title={labels.title} dirty={dirty}>
+    <EditorSection
+      title={labels.title}
+      {...hikeCountState('stages', stages.length)}
+      dirty={dirty}
+      canFillFromImport
+    >
       <Stack
         component="form"
         spacing={2}
@@ -135,7 +142,7 @@ export function StageCompletionsEditor({
           {stages.map((stage) => (
             <MenuItem value={stage.track_id} key={stage.track_id}>
               {[
-                `${labels.stage} ${stage.number}`,
+                stage.name || (stage.number ? `${labels.stage} ${stage.number}` : labels.stage),
                 [stage.start, stage.end].filter(Boolean).join(' → '),
                 labels.statuses[stage.status],
                 stage.completion_date,

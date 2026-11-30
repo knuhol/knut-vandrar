@@ -12,14 +12,15 @@ from knut_vandrar_backend.database.base import Base
 class TrackCollection(Base):
     __tablename__ = "track_collections"
     __table_args__ = (
+        UniqueConstraint("name", name="uq_track_collection_name"),
         UniqueConstraint("location_id", "source_id"),
         UniqueConstraint("hike_id", "source_id"),
         CheckConstraint(
-            "(location_id IS NULL) != (hike_id IS NULL)", name="ck_track_collection_owner"
+            "(location_id IS NULL OR hike_id IS NULL)", name="ck_track_collection_owner"
         ),
         CheckConstraint("direction IN ('forward', 'backward')", name="ck_track_direction"),
         CheckConstraint(
-            "(hike_id IS NOT NULL AND direction IS NULL) OR (location_id IS NOT NULL AND direction IS NOT NULL)",
+            "(hike_id IS NULL OR direction IS NULL) AND (location_id IS NULL OR direction IS NOT NULL)",
             name="ck_track_direction_owner",
         ),
     )
@@ -52,7 +53,7 @@ class TrackDraft(Base):
     __table_args__ = (
         UniqueConstraint("location_id", "source_id"),
         UniqueConstraint("hike_id", "source_id"),
-        CheckConstraint("(location_id IS NULL) != (hike_id IS NULL)", name="ck_track_draft_owner"),
+        CheckConstraint("(location_id IS NULL OR hike_id IS NULL)", name="ck_track_draft_owner"),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     location_id: Mapped[UUID | None] = mapped_column(

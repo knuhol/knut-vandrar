@@ -28,7 +28,7 @@ export function HikeActivityProvider({
   const [hike, setHike] = useState(initialHike)
   const [sendingHikeId, setSendingHikeId] = useState<string>()
   const [mapActivity, setMapActivity] = useState<HikeActivity>()
-  const mapControlsStatus = mapActivity !== undefined
+  const mapControlsStatus = mapActivity !== undefined && !mapActivity.replay
 
   useEffect(() => {
     const controller = new AbortController()
@@ -79,7 +79,7 @@ export function HikeActivityProvider({
   }, [locale, mapControlsStatus])
 
   const activity =
-    mapActivity && (mapActivity.replay || mapActivity.slug === hike?.slug)
+    mapActivity && !mapActivity.replay && mapActivity.slug === hike?.slug
       ? mapActivity
       : hike
         ? { slug: hike.slug, sending: sendingHikeId === hike.id }

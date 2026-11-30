@@ -60,7 +60,8 @@ def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(
 ) -> None:
     hike_id = seed(tmp_path)
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
-    fixture = tmp_path / "replay.kml"
+    fixture = tmp_path / str(hike_id) / "replay.kml"
+    fixture.parent.mkdir()
     fixture.write_bytes(
         _kml(_fix(0, 15), _fix(5, 15.020, lat=59.1), _fix(15, 15.014), _fix(1500, 15.024))
     )
@@ -70,8 +71,7 @@ def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(
         replace(
             settings,
             deployment_environment="local",
-            garmin_replay_file=fixture,
-            garmin_replay_hike_id=hike_id,
+            replay_root=tmp_path,
         ),
     )
 

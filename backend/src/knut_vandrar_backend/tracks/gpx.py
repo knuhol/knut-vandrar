@@ -27,7 +27,12 @@ def endpoints(value: str) -> tuple[str | None, str | None]:
 
 
 def parse_gpx(data: bytes) -> tuple[ET.Element, list[ET.Element]]:
-    if len(data) > MAX_GPX_BYTES or b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+    if (
+        len(data) > MAX_GPX_BYTES
+        or b"\0" in data
+        or b"<!DOCTYPE" in data.upper()
+        or b"<!ENTITY" in data.upper()
+    ):
         raise ValueError("Unsafe or oversized GPX")
     try:
         root = ET.fromstring(data.decode("utf-8-sig"))

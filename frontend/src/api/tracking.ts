@@ -1,5 +1,6 @@
 import { createClient, type FromSchema, type NormalizeOAS } from 'fets'
 
+import { imageUrl } from './images'
 import type { openapi } from '@/generated/openapi'
 
 type Api = typeof openapi
@@ -23,8 +24,16 @@ export type StageStatuses = NonNullable<TrackingProgress['stage_statuses']>
 export type AdminStage = FromSchema<Schemas['AdminStageRead']>
 export type StageOverride = FromSchema<Schemas['StageOverride']>
 
-export function trackingClient(endpoint: string) {
-  return createClient<MapApi>({ endpoint, globalParams: { cache: 'no-store' } })
+function draftFetch(input: string, init?: RequestInit) {
+  return fetch(imageUrl(input, true) + new URL(input).search, init)
+}
+
+export function trackingClient(endpoint: string, draft = false) {
+  return createClient<MapApi>({
+    endpoint,
+    ...(draft ? { fetchFn: draftFetch } : {}),
+    globalParams: { cache: 'no-store' },
+  })
 }
 
 const overnightPath = '/api/hikes/{hike_id}/overnight-stays'
@@ -32,8 +41,16 @@ type OvernightApi = NormalizeOAS<
   Omit<Api, 'paths'> & { paths: Pick<Api['paths'], typeof overnightPath> }
 >
 
-export function overnightsClient(endpoint: string) {
-  const client = createClient<OvernightApi>({ endpoint, globalParams: { cache: 'no-store' } })
+export function overnightsClient(
+  endpoint: string,
+  draft = false,
+  fetchFunction?: (input: string, init?: RequestInit) => Promise<Response>,
+) {
+  const client = createClient<OvernightApi>({
+    endpoint,
+    ...(fetchFunction ? { fetchFn: fetchFunction } : draft ? { fetchFn: draftFetch } : {}),
+    globalParams: { cache: 'no-store' },
+  })
   return async (hikeId: string, signal?: AbortSignal): Promise<OvernightStay[]> => {
     const response = await client[overnightPath].get({ params: { hike_id: hikeId }, signal })
     if (!response.ok) {

@@ -34,7 +34,7 @@ from tests.helpers import (
 def test_missing_translation_is_not_fallback_and_outdated_translation_is_served(
     client: TestClient,
 ) -> None:
-    response = client.post("/api/hikes", json=_planned_payload())
+    response = client.post("/_test/published-hikes", json=_planned_payload())
     hike_id = response.json()["id"]
     assert client.get("/api/hikes?locale=sv").json() == {
         "items": [],
@@ -161,7 +161,7 @@ def test_translation_worker_publishes_localized_copy_and_history(
 ) -> None:
     from knut_vandrar_backend.translations import worker
 
-    response = client.post("/api/hikes", json=_planned_payload())
+    response = client.post("/_test/published-hikes", json=_planned_payload())
     _request_translations(client, "hike", response.json()["id"])
     hike_id = UUID(response.json()["id"])
     factory = cast(sessionmaker[Session], app.state.testing_session_local)
@@ -211,7 +211,7 @@ def test_worker_discards_stale_job_without_replacement(
 ) -> None:
     from knut_vandrar_backend.translations import worker
 
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     _request_translations(client, "hike", hike["id"])
     factory = cast(sessionmaker[Session], app.state.testing_session_local)
     monkeypatch.setattr(worker, "SessionLocal", factory)
@@ -250,7 +250,7 @@ def test_worker_sends_profile_model_and_effort_in_http_request(
         for profile in db.scalars(select(TranslationProfile)).all():
             profile.model = "gpt-6.1-terra"
             profile.reasoning_effort = "medium"
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     _request_translations(client, "hike", hike["id"])
     requests: list[dict[str, object]] = []
 
@@ -338,7 +338,7 @@ def test_authored_manual_translation_survives_inflight_result(
     if kind == "location":
         payload["country_codes"] = ["SE"]
     if kind == "achievement":
-        hike = client.post("/api/hikes", json=_planned_payload()).json()
+        hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
         payload.update(hike_id=hike["id"], icon="trophy")
         with factory.begin() as db:
             for job in db.scalars(select(TranslationJob)):
@@ -422,7 +422,7 @@ def test_geographic_label_is_queued_and_reviewed_independently(
     payload = _planned_payload()
     english = cast(dict[str, object], payload["english"])
     english["geographic_label"] = "Sörmland · Southeastern Sweden"
-    hike = client.post("/api/hikes", json=payload).json()
+    hike = client.post("/_test/published-hikes", json=payload).json()
     hike_id = hike["id"]
     path = f"/api/hike-geographic-labels/{hike_id}"
     with factory.begin() as db:
@@ -490,7 +490,7 @@ def test_geographic_label_is_queued_and_reviewed_independently(
 def test_translation_requeue_api_is_idempotent_and_preserves_manual(client: TestClient) -> None:
     from knut_vandrar_backend.models.location import RegionTranslation
 
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     region = client.post("/api/regions", json={"english": {"name": "Lapland"}}).json()
     with _db_session(client) as db:
         for job in db.scalars(select(TranslationJob)):
@@ -548,7 +548,8 @@ def test_source_edits_and_review_changes_never_queue(
         payload["country_codes"] = ["SE"]
     if kind == "achievement":
         payload.update(
-            hike_id=client.post("/api/hikes", json=_planned_payload()).json()["id"], icon="trophy"
+            hike_id=client.post("/_test/published-hikes", json=_planned_payload()).json()["id"],
+            icon="trophy",
         )
     created = client.post(path, json=payload)
     assert created.status_code == 201, created.text
@@ -574,7 +575,7 @@ def test_source_edits_and_review_changes_never_queue(
 
 def test_hike_edits_only_mark_outdated_and_explicit_selection_queues(client: TestClient) -> None:
     payload = _planned_payload()
-    hike = client.post("/api/hikes", json=payload).json()
+    hike = client.post("/_test/published-hikes", json=payload).json()
     manual = {
         "title": "Swedish",
         "summary_markdown": "Summary",
@@ -629,7 +630,9 @@ def test_stale_jobs_do_not_create_replacement_or_publish(
     monkeypatch.setattr(content_worker, "SessionLocal", factory)
     path = "/api/hikes" if kind == "hike" else "/api/regions"
     payload = _planned_payload() if kind == "hike" else {"english": {"name": "Original"}}
-    entity_id = client.post(path, json=payload).json()["id"]
+    entity_id = client.post(
+        "/_test/published-hikes" if kind == "hike" else path, json=payload
+    ).json()["id"]
     _request_translations(client, kind, entity_id)
     update = (
         _planned_payload(english={"title": "New English", "summary_markdown": "New English"})
@@ -665,7 +668,7 @@ def test_worker_refuses_legacy_automatic_jobs(
 
     factory = cast(sessionmaker[Session], app.state.testing_session_local)
     monkeypatch.setattr(worker, "SessionLocal", factory)
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     with factory.begin() as db:
         for reason in ["source_changed", "superseded", "initial_migration"]:
             db.add(
@@ -690,7 +693,7 @@ def test_worker_refuses_legacy_automatic_jobs(
 
 
 def test_requeue_defaults_to_flagged_and_validates_selection(client: TestClient) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     assert client.post("/api/translations/requeue").json() == {"queued": 0, "skipped": 0}
     for body in [{"entity_id": hike["id"]}, {"locale": "en"}, {"entity_type": "wrong"}]:
         assert client.post("/api/translations/requeue", json=body).status_code == 422
@@ -704,7 +707,7 @@ def test_worker_recovery_cannot_reset_cost_limit(
 
     factory = cast(sessionmaker[Session], app.state.testing_session_local)
     monkeypatch.setattr(worker, "SessionLocal", factory)
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     old = datetime.now(UTC) - timedelta(days=1)
     with factory.begin() as db:
         for reason, attempts in [
@@ -740,7 +743,7 @@ def test_translation_candidates_preview_matches_request_and_has_no_side_effects(
 ) -> None:
     from knut_vandrar_backend.models.location import RegionTranslation
 
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     region = client.post("/api/regions", json={"english": {"name": "Lapland"}}).json()
     with _db_session(client) as db:
         db.add(
@@ -863,7 +866,7 @@ def test_translation_candidates_current_and_profile_outdated(client: TestClient)
 
 
 def test_gallery_metadata_translation_is_explicit(client: TestClient) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((32, 64))).json()
     path = f"/api/photos/{photo['id']}"
     assert (
@@ -897,7 +900,7 @@ def test_photo_worker_uses_existing_translation_pipeline(
     from knut_vandrar_backend.translations import content_worker
 
     monkeypatch.setattr(content_worker, "SessionLocal", app.state.testing_session_local)
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((20, 20))).json()
     path = f"/api/photos/{photo['id']}"
     client.put(path, json={"english": {"alt": "Forest", "caption": None}})
@@ -932,7 +935,7 @@ def test_hike_manual_override_survives_inflight_result(
 
     factory = cast(sessionmaker[Session], app.state.testing_session_local)
     monkeypatch.setattr(worker, "SessionLocal", factory)
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     _request_translations(client, "hike", hike["id"])
     fields = {
         "title": "Manual Swedish",

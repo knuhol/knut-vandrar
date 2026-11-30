@@ -16,7 +16,7 @@ from tests.helpers import _planned_payload, _png_image
 def test_gallery_upload_delivery_order_and_private_original(client: TestClient) -> None:
     from knut_vandrar_backend.api.photos import photo_directory
 
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     content = _png_image((3000, 1500))
     uploaded = client.post(f"/api/hikes/{hike['id']}/photos", content=content)
     assert uploaded.status_code == 201, uploaded.text
@@ -54,7 +54,7 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
 
 
 def test_gallery_rejects_invalid_oversized_and_cross_hike_order(client: TestClient) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     path = f"/api/hikes/{hike['id']}/photos"
     assert client.post(path, content=b"not an image").status_code == 415
     assert (
@@ -65,7 +65,7 @@ def test_gallery_rejects_invalid_oversized_and_cross_hike_order(client: TestClie
     )
     photo = client.post(path, content=_png_image((20, 20))).json()
     other = client.post(
-        "/api/hikes",
+        "/_test/published-hikes",
         json=_planned_payload(english={"title": "Another hike", "summary_markdown": "Summary"}),
     ).json()
     assert (
@@ -80,7 +80,7 @@ def test_gallery_accepts_heic_and_respects_orientation(client: TestClient) -> No
     from pillow_heif import register_heif_opener
 
     register_heif_opener()
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     image = Image.new("RGB", (80, 40), "green")
     output = BytesIO()
     image.save(output, format="HEIF")
@@ -118,7 +118,7 @@ def test_gallery_rejects_over_40_megapixels(client: TestClient) -> None:
     import struct
     import zlib
 
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     image = bytearray(_png_image((1, 1)))
     image[16:24] = struct.pack(">II", 10000, 5000)
     image[29:33] = struct.pack(">I", zlib.crc32(image[12:29]))
@@ -130,7 +130,7 @@ def test_gallery_rejects_over_40_megapixels(client: TestClient) -> None:
     "size", [6_000_000, 25_000_000], ids=["six-megabyte-image", "exactly-25-megabyte-limit"]
 )
 def test_cover_image_accepts_up_to_25_mb(client: TestClient, size: int) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     image = _png_image((20, 20))
     # Valid PNG with trailing padding exercises the byte limit without huge dimensions.
     response = client.put(
@@ -143,7 +143,7 @@ def test_cover_image_accepts_up_to_25_mb(client: TestClient, size: int) -> None:
 
 
 def test_cover_image_rejects_over_25_mb(client: TestClient) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     response = client.put(
         f"/api/hikes/{hike['id']}/cover-image",
         content=b"x",
@@ -154,7 +154,7 @@ def test_cover_image_rejects_over_25_mb(client: TestClient) -> None:
 
 @pytest.mark.parametrize("destination", ["cover", "gallery"])
 def test_multi_picture_jpeg_uses_primary_still(client: TestClient, destination: str) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     output = BytesIO()
     Image.new("RGB", (80, 60), "green").save(
         output,
@@ -186,7 +186,7 @@ def test_multi_picture_jpeg_uses_primary_still(client: TestClient, destination: 
 
 @pytest.mark.parametrize("format_name", ["GIF", "PNG", "WEBP"])
 def test_animated_uploads_are_still_rejected(client: TestClient, format_name: str) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     output = BytesIO()
     Image.new("RGB", (20, 20), "green").save(
         output,
@@ -206,7 +206,7 @@ def test_animated_uploads_are_still_rejected(client: TestClient, format_name: st
 
 
 def test_photo_manual_edit_preserves_other_text_and_never_queues(client: TestClient) -> None:
-    hike = client.post("/api/hikes", json=_planned_payload()).json()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((20, 20))).json()
     path = f"/api/photos/{photo['id']}"
     client.put(path, json={"english": {"alt": "Forest", "caption": "First night"}})

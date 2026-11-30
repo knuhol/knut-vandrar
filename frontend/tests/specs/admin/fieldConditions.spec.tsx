@@ -3,20 +3,43 @@ import { fireEvent, render, screen } from '@testing-library/react'
 
 import { Fields } from '@/app/admin/ui/Fields'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
+import { api } from '@/admin/client'
 import { fieldApplies, prepareDraft, prepareWrite } from '@/admin/fieldConditions'
-import { initialValue, record, schemaFor, type Json } from '@/admin/resources'
+import { initialHikeSection } from '@/admin/hikeWorkflow'
+import {
+  initialValue,
+  record,
+  referencesFor,
+  resources,
+  schemaFor,
+  type Json,
+} from '@/admin/resources'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 jest.mock('react-markdown', () => ({ __esModule: true, default: () => null }))
 jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }))
 
-function Editor({ schemaName, initial }: { schemaName: string; initial: Json }) {
+function Editor({
+  schemaName,
+  initial,
+  draft = false,
+}: {
+  schemaName: string
+  initial: Json
+  draft?: boolean
+}) {
   const schema = schemaFor(schemaName)
   const [value, setValue] = useState(initial)
   return (
-    <EditorSections>
+    <EditorSections
+      numbered={draft}
+      initialSection={draft ? initialHikeSection(initial, { published: false }) : undefined}
+    >
       <Fields
         schema={schema}
+        references={
+          schemaName === 'HikeWrite' ? referencesFor(resources[0], value, 'hike-id') : undefined
+        }
         value={value}
         baseline={initial}
         label="Editor"
@@ -34,6 +57,47 @@ function select(label: string, option: string) {
   fireEvent.click(screen.getByRole('option', { name: option }))
 }
 
+test('a hike draft opens its first incomplete section and lets editors jump to another', () => {
+  const initial = {
+    ...record(initialValue(schemaFor('HikeWrite'))),
+    status: 'completed',
+    planned_start_at: '2026-07-01T08:00:00Z',
+  }
+  render(<Editor schemaName="HikeWrite" initial={initial} draft />)
+  const journey = screen.getByRole('button', { name: /Hike details/ })
+  const route = screen.getByRole('button', { name: /Route and coordinates/ })
+  expect(journey).toHaveAttribute('aria-expanded', 'true')
+  expect(journey).toHaveAccessibleDescription('Incomplete')
+  expect(screen.queryByLabelText('planned start at')).not.toBeInTheDocument()
+  fireEvent.click(route)
+  expect(journey).toHaveAttribute('aria-expanded', 'false')
+  expect(journey).toHaveAccessibleDescription('Incomplete Completed')
+  expect(route).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('saved hike references display their names before opening either picker', async () => {
+  jest
+    .mocked(api)
+    .mockImplementation((path) =>
+      Promise.resolve(
+        path === 'locations/forest?locale=en'
+          ? { id: 'forest', name: 'Forest area' }
+          : { id: 'route', name: 'Forest route' },
+      ),
+    )
+  render(
+    <Editor
+      schemaName="HikeWrite"
+      initial={{ status: 'completed', location_id: 'forest', track_collection_id: 'route' }}
+    />,
+  )
+  expect(await screen.findByDisplayValue('Forest area')).toBeInTheDocument()
+  expect(await screen.findByDisplayValue(/Forest route/)).toBeInTheDocument()
+  expect(api).toHaveBeenCalledWith('locations/forest?locale=en')
+  expect(api).toHaveBeenCalledWith('track-collections/route?locale=en')
+  jest.mocked(api).mockReset()
+})
+
 test('status changes update fields across sections and preserve hidden stopping edits', () => {
   const initial = {
     ...record(initialValue(schemaFor('HikeWrite'))),
@@ -46,12 +110,12 @@ test('status changes update fields across sections and preserve hidden stopping 
   fireEvent.click(screen.getByRole('button', { name: /Route and coordinates/ }))
   expect(screen.getByRole('spinbutton', { name: 'stop latitude' })).toHaveValue(59)
   expect(screen.getByRole('textbox', { name: 'stop stage' })).toHaveValue('11')
-  fireEvent.click(screen.getByRole('button', { name: /Status, location and dates/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Hike details/ }))
   select('status', 'completed')
   fireEvent.click(screen.getByRole('button', { name: /Route and coordinates/ }))
   expect(screen.queryByRole('spinbutton', { name: 'stop latitude' })).not.toBeInTheDocument()
   expect(screen.queryByRole('textbox', { name: 'stop stage' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: /Status, location and dates/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Hike details/ }))
   select('status', 'aborted')
   fireEvent.click(screen.getByRole('button', { name: /Route and coordinates/ }))
   expect(screen.getByRole('textbox', { name: 'stop stage' })).toHaveValue('11')

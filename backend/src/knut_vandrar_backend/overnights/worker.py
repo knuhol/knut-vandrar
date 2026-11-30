@@ -13,6 +13,7 @@ from knut_vandrar_backend.overnights.service import reconcile
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.match import match
 from knut_vandrar_backend.tracking.routes import compiled_route, finish_offset
+from knut_vandrar_backend.tracking.statistics import tracking_totals
 from knut_vandrar_backend.tracking.store import tracked_fixes
 
 LOCK_ID = 675_282_015
@@ -40,6 +41,21 @@ def advance_hike(db: Session, hike: Hike, now: datetime) -> None:
     fixes = tracked_fixes(db, hike, start, end)
     if not fixes:
         return
+    valid = [fix for fix in fixes if fix.data.get("valid")]
+    if valid:
+        sources = dict(hike.import_sources or {})
+        km, ascent = tracking_totals(valid)
+        for field, value in (
+            ("actual_start_at", valid[0].recorded_at),
+            ("distance_km", km),
+            ("ascent_m", ascent),
+        ):
+            if value is not None and (
+                getattr(hike, field) is None or sources.get(field) in ("planning", "live")
+            ):
+                setattr(hike, field, value)
+                sources[field] = "live"
+        hike.import_sources = sources
     if hike.track_collection_id:
         try:
             route = compiled_route(db, hike)
@@ -53,6 +69,11 @@ def advance_hike(db: Session, hike: Hike, now: datetime) -> None:
                 and finish_offset(route, position) is not None
             ):
                 hike.status = HikeStatus.COMPLETED
-                hike.actual_end_at = position.fix.recorded_at
+                if (
+                    hike.actual_end_at is None
+                    or (hike.import_sources or {}).get("actual_end_at") == "live"
+                ):
+                    hike.actual_end_at = position.fix.recorded_at
+                    hike.import_sources = {**(hike.import_sources or {}), "actual_end_at": "live"}
                 end = position.fix.recorded_at
     reconcile(db, hike, fixes, end, live=hike.status == HikeStatus.ONGOING)

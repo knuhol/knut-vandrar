@@ -15,6 +15,7 @@ import {
   Typography,
 } from '@mui/material'
 
+import { HikeImport } from './HikeImport'
 import { MapShareSettings } from './MapShareSettings'
 import { OvernightStaysEditor } from './OvernightStaysEditor'
 import { StageCompletionsEditor } from './StageCompletionsEditor'
@@ -23,10 +24,17 @@ import { AchievementsEditor } from './AchievementsEditor'
 import { useAdminFeedback } from './useAdminFeedback'
 import { AdminMessage } from './AdminMessage'
 import { ImagePreview } from './ImagePreview'
+import { DraftBadge } from './DraftBadge'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
 import { Fields } from './Fields'
+import { TrackCollections } from './TrackCollections'
 import { TranslationEditor, TranslationRequest } from './Translations'
+import {
+  hikeTranslationLocales,
+  initialHikeSection,
+  unfinishedHikeSection,
+} from '@/admin/hikeWorkflow'
 import messages from '@/admin/messages/en.json'
 import { api, dataProvider } from '@/admin/client'
 import { prepareDraft, prepareWrite } from '@/admin/fieldConditions'
@@ -65,6 +73,9 @@ function Content() {
   const [resource, setResource] = useState(resources[0])
   const [section, setSection] = useState('content')
   const [page, setPage] = useState(1)
+  const [published, setPublished] = useState(true)
+  const [translationLocales, setTranslationLocales] = useState<string[]>([])
+  const [hikeSection, setHikeSection] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [id, setId] = useState('')
   const [value, setValue] = useState<Json>(null)
@@ -84,6 +95,7 @@ function Content() {
       stagesDirty)
   const [imageVersion, setImageVersion] = useState(0)
   const [hasImage, setHasImage] = useState(false)
+  const [failedCoverPreview, setFailedCoverPreview] = useState<number>()
   const [hasGeographicLabel, setHasGeographicLabel] = useState(false)
   const [busy, setBusy] = useState(false)
   const { feedback, show: setMessage } = useAdminFeedback()
@@ -124,7 +136,12 @@ function Content() {
       const saved = nextId ? await api(`${resource.name}/${nextId}?locale=en`) : null
       const managed = record(saved).overnight_stays_recorded === true
       const nextSchema = editorSchema(resource, managed)
-      const loaded = nextId ? writeValue(nextSchema, saved) : initialValue(nextSchema)
+      const loaded = nextId
+        ? writeValue(nextSchema, saved)
+        : resource.kind === 'hike'
+          ? null
+          : initialValue(nextSchema)
+      setTranslationLocales(hikeTranslationLocales(record(saved).available_translations))
       setHasManagedOvernights(managed)
       setOvernightsDirty(false)
       setStagesDirty(false)
@@ -132,7 +149,13 @@ function Content() {
       setGalleryDirty(false)
       setValue(loaded)
       setSavedValue(loaded)
-      setHasImage(Boolean(nextId && resource.image))
+      setPublished(record(saved).published !== false)
+      setHikeSection(resource.kind === 'hike' ? initialHikeSection(loaded, saved) : undefined)
+      setHasImage(
+        resource.kind === 'hike'
+          ? Boolean(record(saved).cover_image_url)
+          : Boolean(nextId && resource.image),
+      )
       setHasGeographicLabel(record(saved).has_geographic_label === true)
       setImageVersion(Date.now())
       setId(nextId)
@@ -153,6 +176,7 @@ function Content() {
         await api(`${resource.name}${id ? `/${id}` : ''}`, id ? 'PUT' : 'POST', submitted || {}),
       )
       setId(text(saved.id))
+      setPublished(saved.published !== false)
       setHasGeographicLabel(saved.has_geographic_label === true)
       setHasManagedOvernights(saved.overnight_stays_recorded === true)
       const next = record(submitted)
@@ -272,6 +296,17 @@ function Content() {
             </Button>
           ))}
           <Button
+            variant={section === 'track-collections' ? 'contained' : 'outlined'}
+            onClick={() => {
+              if (canLeave()) {
+                setEditing(false)
+                setSection('track-collections')
+              }
+            }}
+          >
+            {messages.trackCollections.title}
+          </Button>
+          <Button
             variant={section === 'translations' ? 'contained' : 'outlined'}
             onClick={() => {
               if (canLeave()) {
@@ -283,162 +318,269 @@ function Content() {
             {messages.translationRequests}
           </Button>
         </Stack>
-        {section === 'translations' ? (
+        {section === 'track-collections' ? (
+          <TrackCollections />
+        ) : section === 'translations' ? (
           <TranslationRequest />
         ) : editing ? (
-          <EditorSections key={`${resource.name}-${id}`}>
-            <Stack direction="row" spacing={2} alignItems="center">
+          resource.kind === 'hike' && !id ? (
+            <Stack spacing={2}>
               <Button
-                variant="outlined"
                 onClick={() => {
-                  if (canLeave()) {
-                    setEditing(false)
-                  }
+                  setEditing(false)
                 }}
               >
                 {messages.backToList}
               </Button>
-              <Typography variant="h5" component="h2">
-                {id ? messages.edit : messages.create} {resource.kind}
-                {dirty ? messages.unsaved : ''}
-              </Typography>
-            </Stack>
-            <Stack
-              component="form"
-              spacing={3}
-              onSubmit={(event) => {
-                void save(event)
-              }}
-            >
-              {resource.manualLocales && <Alert severity="info">{messages.pagesHelp}</Alert>}
-              <Fields
-                key={`${resource.name}-${id}`}
-                schema={schema}
-                references={referencesFor(resource, value, id)}
-                value={value}
-                baseline={savedValue}
-                label={resource.label}
-                onChange={(next) => {
-                  setValue(prepareDraft(schema, next))
+              <HikeImport
+                onSaved={async (nextId) => {
+                  await open(nextId)
+                  await query.refetch()
                 }}
               />
-              <Button type="submit" disabled={busy}>
-                {busy ? messages.working : messages.save}
-              </Button>
-              {feedbackAt('save')}
             </Stack>
-            {id && (
-              <>
-                {resource.overnightStays && (
-                  <OvernightStaysEditor
-                    key={id}
-                    hikeId={id}
-                    onDirtyChange={setOvernightsDirty}
-                    onRecorded={() => {
-                      setHasManagedOvernights(true)
+          ) : (
+            <EditorSections
+              key={`${resource.name}-${id}`}
+              numbered={resource.kind === 'hike'}
+              initialSection={hikeSection}
+            >
+              <Stack direction="row" spacing={2} alignItems="center">
+                <Button
+                  variant="outlined"
+                  onClick={() => {
+                    if (canLeave()) {
+                      setEditing(false)
+                    }
+                  }}
+                >
+                  {messages.backToList}
+                </Button>
+                {!published && <DraftBadge />}
+                <Typography variant="h5" component="h2">
+                  {id ? messages.edit : messages.create} {resource.kind}
+                  {dirty ? messages.unsaved : ''}
+                </Typography>
+              </Stack>
+              <Stack
+                component="form"
+                spacing={3}
+                onSubmit={(event) => {
+                  void save(event)
+                }}
+              >
+                {resource.manualLocales && <Alert severity="info">{messages.pagesHelp}</Alert>}
+                <Fields
+                  key={`${resource.name}-${id}`}
+                  schema={schema}
+                  references={referencesFor(resource, value, id)}
+                  value={value}
+                  baseline={savedValue}
+                  label={resource.label}
+                  onChange={(next) => {
+                    setValue(prepareDraft(schema, next))
+                  }}
+                />
+                <Button type="submit" disabled={busy}>
+                  {busy ? messages.working : messages.save}
+                </Button>
+                {feedbackAt('save')}
+              </Stack>
+              {resource.kind === 'hike' && (
+                <EditorSection
+                  title={messages.hikeWorkflow.supplementary}
+                  progress="optional"
+                  summary={
+                    text(record(savedValue).status) === 'planned'
+                      ? messages.hikeWorkflow.allSources
+                      : messages.hikeWorkflow.recordedOnly
+                  }
+                >
+                  <HikeImport
+                    key={text(record(savedValue).status)}
+                    id={id || undefined}
+                    planningAllowed={record(savedValue).status === 'planned'}
+                    disabled={dirty || busy}
+                    onSaved={async (nextId) => {
+                      await open(nextId)
+                      await query.refetch()
                     }}
                   />
-                )}
-                {resource.stageCompletions && record(savedValue).track_collection_id && (
-                  <StageCompletionsEditor
-                    key={stageEditorVersion}
-                    path={`${resource.name}/${id}/stages`}
-                    onDirtyChange={setStagesDirty}
-                  />
-                )}
-                {resource.gallery && (
-                  <GalleryEditor
-                    key={`gallery-${id}`}
-                    hikeId={id}
-                    onDirtyChange={setGalleryDirty}
-                  />
-                )}
-                {resource.achievements && (
-                  <AchievementsEditor
-                    key={`achievements-${id}`}
-                    hikeId={id}
-                    onDirtyChange={setAchievementsDirty}
-                  />
-                )}
-                {resource.image && (
-                  <EditorSection title={messages.image}>
-                    <Stack spacing={2}>
-                      {hasImage && (
-                        <ImagePreview
-                          src={`/api/admin/backend/${resource.name}/${id}/${resource.image}?v=${String(imageVersion)}`}
-                          alt={messages.imagePreview}
-                          width={1920}
-                          height={1080}
-                          onError={() => {
-                            setHasImage(false)
+                </EditorSection>
+              )}
+              {id && (
+                <>
+                  {resource.overnightStays && (
+                    <OvernightStaysEditor
+                      key={id}
+                      hikeId={id}
+                      onDirtyChange={setOvernightsDirty}
+                      onRecorded={() => {
+                        setHasManagedOvernights(true)
+                      }}
+                    />
+                  )}
+                  {resource.stageCompletions && record(savedValue).track_collection_id && (
+                    <StageCompletionsEditor
+                      key={stageEditorVersion}
+                      path={`${resource.name}/${id}/stages`}
+                      onDirtyChange={setStagesDirty}
+                    />
+                  )}
+                  {resource.gallery && (
+                    <GalleryEditor
+                      key={`gallery-${id}`}
+                      hikeId={id}
+                      onDirtyChange={setGalleryDirty}
+                    />
+                  )}
+                  {resource.achievements && (
+                    <AchievementsEditor
+                      key={`achievements-${id}`}
+                      hikeId={id}
+                      onDirtyChange={setAchievementsDirty}
+                    />
+                  )}
+                  {resource.image && (
+                    <EditorSection
+                      title={messages.image}
+                      progress={hasImage ? 'ready' : 'optional'}
+                      summary={
+                        hasImage
+                          ? messages.hikeWorkflow.coverAvailable
+                          : messages.hikeWorkflow.coverMissing
+                      }
+                    >
+                      <Stack spacing={2}>
+                        {hasImage && failedCoverPreview !== imageVersion && (
+                          <ImagePreview
+                            src={`/api/admin/backend/${resource.name}/${id}/${resource.image}?preview=${String(imageVersion)}`}
+                            alt={messages.imagePreview}
+                            width={1920}
+                            height={1080}
+                            onError={() => {
+                              if (resource.kind === 'hike') {
+                                setFailedCoverPreview(imageVersion)
+                              } else {
+                                setHasImage(false)
+                              }
+                            }}
+                          />
+                        )}
+                        <TextField
+                          type="file"
+                          slotProps={{ htmlInput: { accept: 'image/jpeg,image/png,image/webp' } }}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const input = event.target as HTMLInputElement
+                            const file = input.files?.[0]
+                            if (file) {
+                              void image(file)
+                              input.value = ''
+                            }
                           }}
                         />
-                      )}
-                      <TextField
-                        type="file"
-                        slotProps={{ htmlInput: { accept: 'image/jpeg,image/png,image/webp' } }}
-                        disabled={busy}
-                        onChange={(event) => {
-                          const input = event.target as HTMLInputElement
-                          const file = input.files?.[0]
-                          if (file) {
-                            void image(file)
-                            input.value = ''
-                          }
+                        {hasImage && (
+                          <Button
+                            variant="outlined"
+                            disabled={busy}
+                            onClick={() => {
+                              void image()
+                            }}
+                          >
+                            {messages.removeImage}
+                          </Button>
+                        )}
+                        {feedbackAt('image')}
+                      </Stack>
+                    </EditorSection>
+                  )}
+                  {supportsTranslations(resource) &&
+                    (dirty ? (
+                      resource.kind === 'hike' ? (
+                        <EditorSection sectionId="translations" title={messages.translations}>
+                          <Alert severity="info">{messages.saveBeforeTranslations}</Alert>
+                        </EditorSection>
+                      ) : (
+                        <Alert severity="info">{messages.saveBeforeTranslations}</Alert>
+                      )
+                    ) : (
+                      <TranslationEditor
+                        key={`${resource.name}-${id}`}
+                        resource={resource}
+                        id={id}
+                        sectionId={resource.kind === 'hike' ? 'translations' : undefined}
+                        hikeLocales={resource.kind === 'hike' ? translationLocales : undefined}
+                        onHikeLocaleSaved={(locale) => {
+                          setTranslationLocales((current) => [...new Set([...current, locale])])
                         }}
+                        source={record(value).english || null}
                       />
-                      {hasImage && (
-                        <Button
-                          variant="outlined"
-                          disabled={busy}
-                          onClick={() => {
-                            void image()
-                          }}
-                        >
-                          {messages.removeImage}
-                        </Button>
-                      )}
-                      {feedbackAt('image')}
-                    </Stack>
-                  </EditorSection>
-                )}
-                {supportsTranslations(resource) &&
-                  (dirty ? (
-                    <Alert severity="info">{messages.saveBeforeTranslations}</Alert>
-                  ) : (
+                    ))}
+                  {resource.kind === 'hike' && !dirty && hasGeographicLabel && (
                     <TranslationEditor
-                      key={`${resource.name}-${id}`}
-                      resource={resource}
+                      key={`geographic-label-${id}`}
+                      resource={geographicLabelResource}
                       id={id}
-                      source={record(value).english || null}
+                      source={record(value).english}
+                      title={messages.geographicLabelTranslations}
                     />
-                  ))}
-                {resource.kind === 'hike' && !dirty && hasGeographicLabel && (
-                  <TranslationEditor
-                    key={`geographic-label-${id}`}
-                    resource={geographicLabelResource}
-                    id={id}
-                    source={record(value).english}
-                    title={messages.geographicLabelTranslations}
-                  />
-                )}
-                <EditorSection title={messages.editorSections.danger}>
-                  <Button
-                    color="error"
-                    variant="outlined"
-                    disabled={busy}
-                    onClick={() => {
-                      void remove()
-                    }}
-                  >
-                    {messages.delete}
-                    {resource.kind}
-                  </Button>
-                  {feedbackAt('delete')}
-                </EditorSection>
-              </>
-            )}
-          </EditorSections>
+                  )}
+                  {resource.kind === 'hike' && !published && (
+                    <EditorSection
+                      sectionId="publish"
+                      title={messages.hikeWorkflow.publish}
+                      summary={
+                        dirty
+                          ? messages.hikeWorkflow.saveBeforePublishing
+                          : unfinishedHikeSection(savedValue, translationLocales)
+                            ? messages.hikeWorkflow.notPublishable
+                            : messages.hikeWorkflow.publishable
+                      }
+                    >
+                      <Button
+                        disabled={busy || dirty}
+                        onClick={() => {
+                          if (!window.confirm(messages.hikeWorkflow.confirmPublish)) {
+                            return
+                          }
+                          setBusy(true)
+                          void api(`hike-imports/${id}/publish`, 'POST')
+                            .then(async () => {
+                              setPublished(true)
+                              return query.refetch()
+                            })
+                            .catch((error: Error) => {
+                              setMessage(error.message, 'publish')
+                            })
+                            .finally(() => {
+                              setBusy(false)
+                            })
+                        }}
+                      >
+                        {messages.hikeImport.publish}
+                      </Button>
+                      {feedbackAt('publish')}
+                    </EditorSection>
+                  )}
+                  <EditorSection title={messages.editorSections.danger}>
+                    <Button
+                      color="error"
+                      variant="outlined"
+                      disabled={busy}
+                      onClick={() => {
+                        void remove()
+                      }}
+                    >
+                      {messages.delete}
+                      {resource.kind}
+                    </Button>
+                    {feedbackAt('delete')}
+                  </EditorSection>
+                </>
+              )}
+            </EditorSections>
+          )
         ) : (
           <>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -467,16 +609,21 @@ function Content() {
               {result.data.map((row) => (
                 <Card key={text(row.id)} variant="outlined">
                   <CardContent>
+                    {row.published === false && (
+                      <Box sx={{ mb: 1 }}>
+                        <DraftBadge />
+                      </Box>
+                    )}
                     <Typography variant="h6" sx={{ overflowWrap: 'anywhere' }}>
                       {title(row as Json)}
                     </Typography>
-                    <Typography variant="body2">
-                      {resource.manualLocales
-                        ? row.published
+                    {row.published !== false && (
+                      <Typography variant="body2">
+                        {resource.manualLocales
                           ? messages.published
-                          : messages.draft
-                        : text(row.status || resource.kind)}
-                    </Typography>
+                          : text(row.status || resource.kind)}
+                      </Typography>
+                    )}
                     <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>
                       {text(row.id)}
                     </Typography>

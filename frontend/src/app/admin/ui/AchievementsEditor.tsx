@@ -15,6 +15,7 @@ import {
 import { EditorSection } from './EditorSection'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
+import { hikeCountState } from '@/admin/hikeWorkflow'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { achievementSection, achievementTextFields, schemaFor, text } from '@/admin/resources'
@@ -336,7 +337,11 @@ export function AchievementsEditor({
   }
 
   return (
-    <EditorSection title={messages[achievementSection.title]} dirty={dirty}>
+    <EditorSection
+      title={messages[achievementSection.title]}
+      {...hikeCountState('achievements', total)}
+      dirty={dirty}
+    >
       <Stack spacing={2}>
         <Alert severity="info">{messages.achievementsHelp}</Alert>
         <TextField

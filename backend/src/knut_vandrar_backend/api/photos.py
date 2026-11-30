@@ -226,7 +226,9 @@ def get_image(
         path,
         media_type="image/webp",
         headers={
-            "Cache-Control": "public, max-age=31536000, immutable",
+            "Cache-Control": "public, max-age=31536000, immutable"
+            if db.scalar(select(Hike.published).where(Hike.id == photo.hike_id))
+            else "private, no-store",
             "X-Content-Type-Options": "nosniff",
         },
     )

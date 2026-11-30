@@ -52,12 +52,13 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
         <div className="content-enter pt-32 pb-12 tablet:pt-40 tablet:pb-16">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <span className={`${styles.status} flex-wrap items-center gap-2`}>
+              {hike.published === false && <HikeStatus status="draft" />}
               <HikeStatus status={hike.status} />
               {hike.status === 'ongoing' && <HikeLiveBadge slug={hike.translation.slug} />}
             </span>
           </div>
           <Heading tone="inverse" eyebrow={hike.translation.geographic_label}>
-            {hike.translation.title}
+            {hike.translation.title || t('untitledHike')}
           </Heading>
           {hike.translation.tagline && (
             <p className="mt-5 max-w-reading text-xl leading-relaxed text-cream">

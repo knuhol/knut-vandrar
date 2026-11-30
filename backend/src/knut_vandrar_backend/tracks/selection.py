@@ -2,20 +2,35 @@
 
 from uuid import UUID
 
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection
 
 
 def validate_selection(
-    db: Session, hike_id: UUID, location_id: UUID | None, collection_id: UUID | None
+    db: Session,
+    hike_id: UUID,
+    location_id: UUID | None,
+    collection_id: UUID | None,
+    *,
+    lock: bool = False,
 ) -> None:
     if collection_id is None:
         return
-    collection = db.get(TrackCollection, collection_id)
+    collection = db.get(
+        TrackCollection,
+        collection_id,
+        with_for_update={"read": True, "key_share": True} if lock else None,
+    )
     if collection is None:
         raise ValueError("Track collection not found")
-    if collection.hike_id == hike_id:
+    if (
+        collection.details.get("admin_library")
+        or collection.hike_id == hike_id
+        or (collection.hike_id is None and collection.location_id is None)
+    ):
         return
     if (
         collection.hike_id is None
@@ -24,3 +39,21 @@ def validate_selection(
     ):
         return
     raise ValueError("Select this hike's custom collection or a collection belonging to its trail")
+
+
+def collection_attachment(category: str) -> ColumnElement[bool]:
+    """Group trail collections first, then collections used by a hike."""
+    hikes = Hike.__table__
+    used = (
+        select(hikes.c.id)
+        .where(hikes.c.track_collection_id == TrackCollection.id)
+        .correlate(TrackCollection.__table__)
+        .exists()
+    )
+    if category == "trail":
+        return TrackCollection.location_id.is_not(None)
+    hike_attached = or_(TrackCollection.hike_id.is_not(None), used)
+    return and_(
+        TrackCollection.location_id.is_(None),
+        hike_attached if category == "hike" else ~hike_attached,
+    )

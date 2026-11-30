@@ -11,13 +11,14 @@ from knut_vandrar_backend.tracking.garmin import Fix, utc
 
 
 def tracked_fixes(db: Session, hike: Hike, start: datetime, end: datetime) -> list[Fix]:
-    points = db.scalars(
-        select(GarminPoint)
-        .where(
-            GarminPoint.hike_id == hike.id,
-            GarminPoint.recorded_at >= start,
-            GarminPoint.recorded_at <= end,
-        )
-        .order_by(GarminPoint.recorded_at, GarminPoint.source_id)
+    query = select(GarminPoint)
+    query = query.where(
+        GarminPoint.hike_id == hike.id,
+        GarminPoint.recorded_at >= start,
+        GarminPoint.recorded_at <= end,
     )
+    source = (hike.import_sources or {}).get("observations")
+    if source == "recorded":
+        query = query.where(GarminPoint.source_id.startswith("recorded:"))
+    points = db.scalars(query.order_by(GarminPoint.recorded_at, GarminPoint.source_id))
     return [Fix(p.source_id, utc(p.recorded_at), utc(p.retrieved_at), p.data) for p in points]

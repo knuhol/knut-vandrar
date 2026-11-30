@@ -118,7 +118,7 @@ def candidates(
             live
             and departure is None
             and not confirmed
-            and until - arrival >= policy.provisional_delay(until.astimezone(zone).hour)
+            and until - arrival >= policy.provisional_delay(local_arrival.hour)
         ):
             yield Candidate(coordinates, arrival, None, day - ONE_DAY, provisional=True)
 

@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from xml.etree.ElementTree import Element
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,6 +21,11 @@ from knut_vandrar_backend.tracks.sources import SINGLE_GPX_ID
 
 def segments(data: bytes, *, include_elevation: bool = False) -> list[list[list[float]]]:
     root, _ = parse_gpx(data)
+    return track_segments(root, include_elevation=include_elevation)
+
+
+def track_segments(root: Element, *, include_elevation: bool) -> list[list[list[float]]]:
+    """Read map geometry from an already validated GPX document."""
     result = []
     for segment in root.findall(f".//{NS}trkseg"):
         points = []
@@ -90,6 +96,7 @@ def route_data(
         raise ValueError("GPX collection is incomplete")
     removed = set(details.get("removed_source_ids", []))
     routes = [r for r in selected.routes if r.source_id not in removed]
+    staged = len(routes) > 1 and details.get("staged", collection.source_id != SINGLE_GPX_ID)
     orders = [r.details.get("source_order") for r in routes]
     if (
         not routes
@@ -110,9 +117,7 @@ def route_data(
         for route in routes:
             value = str({**route.details, **route.overrides}.get("stage", ""))
             match = re.fullmatch(r"(\d+)(?:[A-Za-z]+|(?:\.\d+)+)?", value)
-            if not match:
-                raise ValueError("Trail stage labels cannot be mapped to the hike's stage range")
-            stages.append(int(match.group(1)))
+            stages.append(int(match.group(1)) if match else None)
         if lower not in stages or upper not in stages:
             raise ValueError("Hike's stage boundaries are missing in the selected collection")
         # Trail networks can skip official numbers along a valid itinerary.
@@ -139,6 +144,7 @@ def route_data(
                 "properties": {
                     "sourceId": route.source_id,
                     "stage": metadata.get("stage"),
+                    "name": metadata.get("name"),
                     "track_id": route.id,
                     "start": metadata.get("start"),
                     "end": metadata.get("end"),
@@ -166,7 +172,11 @@ def route_data(
         lines = features[index]["geometry"]["coordinates"]
         endpoints = [lines[0][0], lines[-1][-1]]
         choice = default
-        if len(features) > 1 and distance(points[0], points[-1]) > circular_threshold:
+        if (
+            not details.get("preserve_order")
+            and len(features) > 1
+            and distance(points[0], points[-1]) > circular_threshold
+        ):
             adjacent = features[neighbor]["geometry"]["coordinates"]
             joins = [adjacent[0][0], adjacent[-1][-1]]
             scores = [min(distance(endpoint, join) for join in joins) for endpoint in endpoints]
@@ -196,7 +206,8 @@ def route_data(
         start, finish = finish, start
         labels = {"start": labels["finish"], "finish": labels["start"]}
     return {
-        "staged": collection.source_id != SINGLE_GPX_ID,
+        "preserve_order": details.get("preserve_order", False),
+        "staged": staged,
         "completed": hike.status == HikeStatus.COMPLETED,
         "geojson": {"type": "FeatureCollection", "features": features},
         "bounds": [[west, min(p[1] for p in points)], [east, max(p[1] for p in points)]],

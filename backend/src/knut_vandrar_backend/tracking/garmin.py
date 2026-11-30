@@ -51,7 +51,7 @@ def parse_kml(raw: bytes, retrieved_at: datetime | None = None) -> list[Fix]:
     # Garmin serves UTF-8. Decode before rejecting DTDs so an alternate XML encoding
     # cannot hide entity declarations from the check.
     content = raw.decode("utf-8-sig")
-    if "<!DOCTYPE" in content or "<!ENTITY" in content:
+    if "\0" in content or "<!DOCTYPE" in content or "<!ENTITY" in content:
         raise ValueError("MapShare KML must not contain declarations")
     root = ET.fromstring(content)
     if root.tag.rsplit("}", 1)[-1] != "kml":

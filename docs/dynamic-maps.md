@@ -18,14 +18,6 @@ The matcher indexes GPX segments geographically and measures progress along the 
 
 ## Historical replay
 
-Set the root environment for local replay:
-
-```dotenv
-DEPLOYMENT_ENVIRONMENT=local
-GARMIN_REPLAY_FILE=backend/dev-data/bergslagsleden_2026.kml
-GARMIN_REPLAY_HIKE_ID=<Bergslagsleden hike UUID>
-```
-
-Recreate the backend with the updated environment, then open the normal hike page. Replay starts automatically at ten recorded minutes per second. Reload the hike page to start over. The backend serves replay only in the local environment and only for the configured hike. Fixtures live under `backend/dev-data` and are included in the backend Docker build.
+Local replay reads KML files in `backend/dev-data/<hike-id>/` when the deployment environment is local. The local Compose backend mounts this directory from the workstation.
 
 Replay reads the KML locally and uses the production parser, GPX route, matcher, progress calculations, and map. Every request passes only the fixes recorded by the selected time into matching and status calculations. It can show backward movement and does not write tracking records or change the public hike status.
