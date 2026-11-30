@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Alert, Button, FormControlLabel, Stack, Switch, TextField } from '@mui/material'
+import { saveFormShortcut } from '@/admin/shortcuts'
 
 import { api } from '@/admin/client'
 import { persistenceFeedbackSx } from '@/admin/palette'
@@ -108,6 +109,7 @@ export function MapShareSettings({ onDirtyChange }: { onDirtyChange: (dirty: boo
       ) : (
         <Stack
           component="form"
+          onKeyDown={saveFormShortcut}
           spacing={2}
           onSubmit={(event: React.SyntheticEvent<HTMLFormElement>) => {
             void save(event)

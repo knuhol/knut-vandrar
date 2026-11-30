@@ -3,6 +3,8 @@ import { amber, blue, green, orange, red } from '@mui/material/colors'
 // createTheme emits these as CSS variables on the admin root, including portal content.
 export const adminColors = {
   entity: {
+    photo: '#80DEEA',
+    achievement: '#F48FB1',
     hike: '#64B5F6',
     trail: '#4DB6AC',
     hikingArea: '#81C784',

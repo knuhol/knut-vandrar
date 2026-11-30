@@ -498,5 +498,39 @@
     },
     "relationshipLabel": "{count} for {owner}"
   },
-  "gpxDownloads": "GPX route files"
+  "gpxDownloads": "GPX route files",
+  "globalSearch": {
+    "title": "Search entities",
+    "field": "Entity or related name",
+    "shortcuts": "Keyboard shortcuts",
+    "reference": "Option/Alt + Shift + K opens search. Use ↑ and ↓ to move between results, Enter to open a link, and Escape to close. In an entity or settings form, Command/Ctrl + Enter activates its Save button.",
+    "noResults": "No matching entities",
+    "count": "{count} results shown",
+    "limit": "Showing the first {limit} per type. Refine your search for more specific results.",
+    "nameMatch": "Name matches",
+    "relatedMatch": "Related name matches",
+    "related": "Linked",
+    "error": "Search failed. Try again.",
+    "groups": {
+      "hike": "Hikes",
+      "trail": "Trails",
+      "hikingArea": "Hiking areas",
+      "region": "Regions",
+      "trackCollection": "Route templates",
+      "page": "Pages",
+      "photo": "Photos",
+      "achievement": "Achievements"
+    },
+    "types": {
+      "hike": "Hike",
+      "trail": "Trail",
+      "hikingArea": "Hiking area",
+      "region": "Region",
+      "trackCollection": "Route template",
+      "page": "Page",
+      "photo": "Photo",
+      "achievement": "Achievement"
+    },
+    "close": "Close search"
+  }
 }

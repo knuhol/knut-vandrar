@@ -1,9 +1,20 @@
-import { FileText, Footprints, Globe, Mountain, Route, Waypoints } from 'lucide-react'
+import {
+  Award,
+  Camera,
+  FileText,
+  Footprints,
+  Globe,
+  Mountain,
+  Route,
+  Waypoints,
+} from 'lucide-react'
 
 import { adminColor, type adminColors } from './palette'
 
 export type Identity = keyof typeof adminColors.entity
 export const entityIcons = {
+  photo: Camera,
+  achievement: Award,
   hike: Footprints,
   trail: Route,
   hikingArea: Mountain,
@@ -12,6 +23,8 @@ export const entityIcons = {
   page: FileText,
 } satisfies Record<Identity, typeof Globe>
 export const entityResources: Record<Identity, string> = {
+  photo: 'photos',
+  achievement: 'achievements',
   hike: 'hikes',
   trail: 'locations',
   hikingArea: 'locations',

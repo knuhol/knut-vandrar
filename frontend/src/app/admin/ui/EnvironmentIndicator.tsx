@@ -22,7 +22,13 @@ export function resetEnvironmentPosition() {
   }
 }
 
-export function EnvironmentIndicator({ environment }: { environment: keyof typeof colors }) {
+export function EnvironmentIndicator({
+  environment,
+  desktopWidth,
+}: {
+  environment: keyof typeof colors
+  desktopWidth: 'sidebar' | 'full'
+}) {
   const viewport = useRef<HTMLDivElement>(null)
   const bounds = useRef<HTMLDivElement>(null)
   const marker = useRef<HTMLElement>(null)
@@ -127,7 +133,10 @@ export function EnvironmentIndicator({ environment }: { environment: keyof typeo
         pointerEvents: 'none',
         left: { xs: 'var(--viewport-left, 0px)', md: 0 },
         top: { xs: 'var(--viewport-top, 0px)', md: 0 },
-        width: { xs: 'var(--viewport-width, 100%)', md: 'var(--admin-desktop-sidebar-width)' },
+        width: {
+          xs: 'var(--viewport-width, 100%)',
+          md: desktopWidth === 'full' ? '100%' : 'var(--admin-desktop-sidebar-width)',
+        },
         height: { xs: 'var(--viewport-height, 100dvh)', md: 'var(--admin-environment-slot)' },
       })}
     >

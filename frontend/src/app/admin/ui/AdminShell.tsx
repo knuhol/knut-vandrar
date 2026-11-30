@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Box,
   Button,
@@ -12,6 +12,7 @@ import {
   useTheme,
 } from '@mui/material'
 
+import { GlobalSearch } from './GlobalSearch'
 import { WorkspaceIcon } from './EntityList/DirectoryParts'
 import { resetEnvironmentPosition } from './EnvironmentIndicator'
 import { AdminMessage } from './AdminMessage'
@@ -33,6 +34,41 @@ export function AdminShell({
   const desktop = useMediaQuery(theme.breakpoints.up('md'))
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [error, setError] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  useEffect(() => {
+    function openSearch(event: KeyboardEvent) {
+      if (
+        event.code === 'KeyK' &&
+        event.altKey &&
+        event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.repeat &&
+        !event.isComposing &&
+        !event.defaultPrevented &&
+        !document.querySelector('[aria-modal="true"], [role="listbox"], [role="menu"]')
+      ) {
+        event.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', openSearch)
+    return () => {
+      window.removeEventListener('keydown', openSearch)
+    }
+  }, [])
+  const searchButton = (
+    <Button
+      variant="outlined"
+      aria-haspopup="dialog"
+      aria-keyshortcuts="Alt+Shift+K"
+      onClick={() => {
+        setSearchOpen(true)
+      }}
+    >
+      {messages.globalSearch.title}
+    </Button>
+  )
   async function logout() {
     if (!canSignOut()) {
       return
@@ -55,6 +91,7 @@ export function AdminShell({
       <Typography variant="h6" fontWeight="bold">
         {messages.knutVandrarAdmin}
       </Typography>
+      {desktop && searchButton}
       <Box>
         {adminDestinations.map(({ name, label }) => (
           <ListItemButton
@@ -117,6 +154,7 @@ export function AdminShell({
         >
           {messages.navigation}
         </Button>
+        {searchButton}
         <Drawer
           open={drawerOpen && !desktop}
           onClose={() => {
@@ -142,6 +180,12 @@ export function AdminShell({
           </Box>
         </Drawer>
       </Box>
+      <GlobalSearch
+        open={searchOpen}
+        onClose={() => {
+          setSearchOpen(false)
+        }}
+      />
       <Stack component="main" spacing={2} sx={{ minWidth: 0, p: { xs: 2, md: 3 } }}>
         {children}
       </Stack>

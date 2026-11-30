@@ -96,6 +96,11 @@ try {
 
   await page.goto(new URL(adminPath, origin).href)
   const adminAppearance = await appearance(page, adminPath)
+  const bar = await page
+    .getByRole('complementary', { name: 'Deployment environment' })
+    .boundingBox()
+  assert.equal(bar.x, 0)
+  assert.equal(bar.width, page.viewportSize().width)
   assert.equal(adminAppearance.adminStyles, true)
   assert.equal(adminAppearance.publicStyles, false)
   assert.equal(adminAppearance.scrollPadding, 'auto')

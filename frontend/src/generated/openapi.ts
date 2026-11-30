@@ -149,6 +149,66 @@ export const openapi = {
         "x-admin-only": true
       }
     },
+    "/api/admin-search": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Search",
+        "operationId": "search_api_admin_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 25,
+              "minimum": 1,
+              "default": 8,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchHit"
+                  },
+                  "title": "Response Search Api Admin Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin-listings/locations/directory": {
       "get": {
         "tags": [
@@ -10927,6 +10987,142 @@ export const openapi = {
           "custom_route"
         ],
         "title": "RouteScope"
+      },
+      "SearchHit": {
+        "properties": {
+          "entity": {
+            "type": "string",
+            "enum": [
+              "hike",
+              "trail",
+              "hikingArea",
+              "region",
+              "trackCollection",
+              "page",
+              "photo",
+              "achievement"
+            ],
+            "title": "Entity"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "hike_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hike Id"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "name_match": {
+            "type": "boolean",
+            "title": "Name Match"
+          },
+          "related": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity",
+          "id",
+          "title",
+          "hike_id",
+          "locale",
+          "name_match",
+          "related"
+        ],
+        "title": "SearchHit"
+      },
+      "SearchLink": {
+        "properties": {
+          "entity": {
+            "type": "string",
+            "enum": [
+              "hike",
+              "trail",
+              "hikingArea",
+              "region",
+              "trackCollection",
+              "page",
+              "photo",
+              "achievement"
+            ],
+            "title": "Entity"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "hike_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hike Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity",
+          "id",
+          "title",
+          "hike_id"
+        ],
+        "title": "SearchLink"
       },
       "SocialFeedCard": {
         "properties": {
