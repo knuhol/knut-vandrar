@@ -189,6 +189,23 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     expect(html.includes(password)).toBe(false)
     // Admin must render
     expect(html).toContain('Knut vandrar')
+    expect(html).toContain('href="/admin/hikes/new"')
+    for (const route of [
+      '/admin/hikes/example',
+      '/admin/settings',
+      '/admin/track-collections',
+      '/admin/track-collections/example',
+      '/admin/track-collections/reviews/example',
+      '/admin/translations',
+    ]) {
+      const anonymousPage = await call(route)
+      expect(await anonymousPage.text()).toContain('type="password"')
+      const authenticated = await call(route, 'GET', undefined, cookie)
+      expect(authenticated.status).toBe(200)
+      expect(await authenticated.text()).toContain('Admin sections')
+    }
+    expect((await call('/admin/unknown', 'GET', undefined, cookie)).status).toBe(404)
+    expect((await call('/admin/photos/new', 'GET', undefined, cookie)).status).toBe(404)
     expect((await call('/api/admin/auth', 'DELETE', undefined, cookie)).status).toBe(200)
     expect((await call('/api/admin/backend/hikes', 'GET', undefined, cookie)).status).toBe(401)
     const second = await call('/api/admin/auth', 'POST', { password })

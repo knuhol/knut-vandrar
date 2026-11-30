@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
+import { resources } from '@/admin/resources'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 
@@ -42,9 +43,9 @@ test('opening a hike loads the photo and achievement editors without React error
     )
   const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
   try {
-    render(<AdminApp />)
-    expect(screen.getByText(messages.draft)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: messages.edit.trim() }))
+    render(
+      <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+    )
     await screen.findByText('Photo editor')
     expect(screen.getByText(messages.draft)).toBeInTheDocument()
     expect(screen.getByText('Achievement editor')).toBeInTheDocument()
@@ -64,8 +65,9 @@ test('an attached cover stays present if its admin preview fails', async () => {
           : [],
       ),
     )
-  render(<AdminApp />)
-  fireEvent.click(screen.getByRole('button', { name: messages.edit.trim() }))
+  render(
+    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+  )
   const section = await screen.findByRole('button', { name: messages.image })
   expect(section).toHaveAccessibleDescription(
     expect.stringContaining(messages.hikeWorkflow.coverAvailable),
@@ -92,8 +94,9 @@ test('publishing a hike draft requires confirmation', async () => {
     )
   const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
   try {
-    render(<AdminApp />)
-    fireEvent.click(screen.getByRole('button', { name: messages.edit.trim() }))
+    render(
+      <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+    )
     fireEvent.click(await screen.findByRole('button', { name: messages.hikeWorkflow.publish }))
     const publish = screen.getByRole('button', { name: messages.hikeImport.publish })
     fireEvent.click(publish)
@@ -110,3 +113,59 @@ test('publishing a hike draft requires confirmation', async () => {
     confirm.mockRestore()
   }
 })
+
+test('Hikes exposes a stable link to each editor and every admin workspace', () => {
+  render(<AdminApp route={{ workspace: 'resource', resource: resources[0] }} />)
+  expect(screen.getByRole('link', { name: messages.edit.trim() })).toHaveAttribute(
+    'href',
+    '/admin/hikes/hike-id',
+  )
+  expect(screen.getByRole('link', { name: messages.create })).toHaveAttribute(
+    'href',
+    '/admin/hikes/new',
+  )
+  expect(screen.getByRole('link', { name: 'Hikes' })).toHaveAttribute('aria-current', 'location')
+  for (const resource of resources) {
+    expect(screen.getByRole('link', { name: resource.label })).toHaveAttribute(
+      'href',
+      '/admin/' + resource.name,
+    )
+  }
+  expect(screen.getByRole('link', { name: messages.mapshareSettings })).toHaveAttribute(
+    'href',
+    '/admin/settings',
+  )
+})
+
+test('failed settings saves retain the input and keep the navigation warning until retry succeeds', async () => {
+  const request = jest.mocked(api)
+  request.mockResolvedValueOnce({ active: false, password: '', tracking_interval_minutes: 10 })
+  request.mockRejectedValueOnce(new Error('Offline'))
+  request.mockResolvedValueOnce({})
+  render(<AdminApp route={{ workspace: 'settings' }} />)
+  const interval = await screen.findByRole('spinbutton')
+  fireEvent.change(interval, { target: { value: '15' } })
+  fireEvent.click(screen.getByRole('button', { name: messages.saveMapshareSettings }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(messages.mapsharePasswordError)
+  expect(interval).toHaveValue(15)
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: messages.saveMapshareSettings }))
+  await screen.findByText(messages.mapsharePasswordSaved)
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+})
+
+test.each([true, false])(
+  'opens the requested track record directly (review %s)',
+  async (review) => {
+    const id = 'record-id'
+    jest.mocked(api).mockResolvedValue({ id, name: 'Kungsleden', stages: [] })
+    render(<AdminApp route={{ workspace: 'track-collections', selection: { id, review } }} />)
+    expect(await screen.findByDisplayValue('Kungsleden')).toBeInTheDocument()
+    expect(api).toHaveBeenCalledWith(
+      review ? 'track-collections/reviews/record-id' : 'track-collections/record-id',
+    )
+    expect(
+      screen.getByRole('link', { name: messages.trackCollections.backToCollections }),
+    ).toHaveAttribute('href', '/admin/track-collections')
+  },
+)

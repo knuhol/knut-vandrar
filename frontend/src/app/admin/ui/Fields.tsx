@@ -172,7 +172,7 @@ export function Fields({
             return (
               <EditorSection
                 key={group.title}
-                sectionId={field.title === 'HikeWrite' ? group.title : undefined}
+                sectionId={field.title === root.schema ? group.title : undefined}
                 {...(field.title === 'HikeWrite'
                   ? hikeSectionState(group.title, current)
                   : undefined)}

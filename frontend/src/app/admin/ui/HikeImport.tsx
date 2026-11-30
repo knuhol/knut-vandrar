@@ -20,13 +20,13 @@ import {
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
+import { sourceColors } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { api } from '@/admin/client'
 import { record, text, type Json } from '@/admin/resources'
 
 const labels = messages.hikeImport
 type Role = 'planning' | 'recorded' | 'mapshare'
-const sourceColors = { planning: 'info', recorded: 'warning', mapshare: 'error' } as const
 type TemplateMode = 'none' | 'stageless' | 'collection'
 type ReplacementSource = Exclude<TemplateMode, 'none'> | 'recorded'
 type Entry = { file: File; preview: Record<string, Json>; role: Role }
@@ -61,7 +61,7 @@ export function HikeImport({
   locationEditable?: boolean
   savedLocationId?: string
   id?: string
-  onSaved: (id: string) => Promise<void>
+  onSaved: (id: string) => void | Promise<void>
 }) {
   const [useRecording, setUseRecording] = useState(false)
   const requestId = useRef<string | null>(null)
@@ -300,7 +300,7 @@ export function HikeImport({
           select
           label={labels.routeMode}
           color={sourceColors.planning}
-          sx={{ '& .MuiInputLabel-root': { color: 'info.light' } }}
+          sx={{ '& .MuiInputLabel-root': { color: `${sourceColors.planning}.light` } }}
           value={mode}
           disabled={busy}
           onChange={(event) => {
@@ -551,7 +551,7 @@ export function HikeImport({
     .map(({ file }) => file.name)
     .join(' · ')
   return (
-    <EditorSections numbered initialSection="hike-details">
+    <EditorSections linked numbered initialSection="hike-details">
       <EditorSection
         sectionId="hike-details"
         title={workflow.details}
@@ -567,6 +567,7 @@ export function HikeImport({
         <Stack spacing={2}>{details}</Stack>
       </EditorSection>
       <EditorSection
+        sectionId="route"
         title={workflow.route}
         progress={routeReady && displayedTimeZone.trim() ? 'ready' : 'incomplete'}
         summary={[routeSummary, displayedTimeZone].filter(Boolean).join(' · ')}
@@ -592,6 +593,7 @@ export function HikeImport({
         </Stack>
       </EditorSection>
       <EditorSection
+        sectionId="recorded-sources"
         title={workflow.recordedSources}
         progress={recordedSummary ? 'ready' : 'optional'}
         summary={recordedSummary || workflow.noRecordedSources}

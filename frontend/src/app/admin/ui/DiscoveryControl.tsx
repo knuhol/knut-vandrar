@@ -8,7 +8,7 @@ import { record } from '@/admin/resources'
 
 const path = 'settings/mapshare/discovery'
 
-export function DiscoveryControl({ settingsVersion }: { settingsVersion: number }) {
+export function DiscoveryControl() {
   const [state, setState] = useState<ReturnType<typeof record>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -41,7 +41,7 @@ export function DiscoveryControl({ settingsVersion }: { settingsVersion: number 
       mounted = false
       globalThis.clearTimeout(timer)
     }
-  }, [armed, busy, settingsVersion])
+  }, [armed, busy])
   async function toggle() {
     setBusy(true)
     setError('')

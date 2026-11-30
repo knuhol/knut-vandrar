@@ -33,7 +33,12 @@ export function AdminTheme({ children }: { children: React.ReactNode }) {
       <ScopedCssBaseline
         enableColorScheme
         className="admin-theme"
-        sx={{ minHeight: '100svh', bgcolor: 'background.default' }}
+        sx={{
+          minHeight: '100svh',
+          display: 'flex',
+          flexDirection: 'column',
+          bgcolor: 'background.default',
+        }}
       >
         {children}
       </ScopedCssBaseline>

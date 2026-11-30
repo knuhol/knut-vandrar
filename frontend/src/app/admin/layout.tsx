@@ -7,6 +7,7 @@ import { AdminTheme } from './ui/AdminTheme'
 import { EnvironmentBanner } from './ui/EnvironmentBanner'
 
 import { serverConfig } from '@/config/server'
+import { FocusIndicator } from '@/components/FocusIndicator'
 import messages from '@/admin/messages/en.json'
 
 const roboto = Roboto({
@@ -27,6 +28,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <body className={`admin-theme ${roboto.variable}`}>
         <AppRouterCacheProvider options={{ enableCssLayer: true }}>
           <AdminTheme>
+            <FocusIndicator />
             <EnvironmentBanner environment={serverConfig.deploymentEnvironment} />
             {children}
           </AdminTheme>

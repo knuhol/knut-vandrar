@@ -24,7 +24,7 @@ export function Login() {
       if (!response.ok) {
         throw new Error(result.error || messages.unableToSignIn)
       }
-      window.location.assign('/admin')
+      window.location.reload()
     } catch (error) {
       setError(error instanceof Error ? error.message : messages.unableToSignIn)
     } finally {

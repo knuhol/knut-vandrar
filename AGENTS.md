@@ -16,6 +16,8 @@
 - Do not commit, push, publish, or send messages to others without explicit authorization.
 - Inspect existing work and preserve unrelated changes. Use `rg` for searches and report changes, verification, and remaining limitations clearly.
 
+For every admin UI change, including shared admin code, new features and refactors, read and follow [the admin UI guidelines](docs/admin-ui.md) and [the scoped admin instructions](frontend/src/app/admin/AGENTS.md) before editing.
+
 ## Frontend instructions
 
 - Maximize server rendering and keep page loading fast. Do not add page loading indicators, progress bars, spinners, or artificial delays. Requests for a page loading animation mean subtle entrance animations for content near the top of the screen, using CSS where possible without waiting for hydration and respecting reduced-motion preferences.
