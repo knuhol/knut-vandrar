@@ -155,6 +155,7 @@ export function GalleryEditor({
 
   return (
     <EditorSection
+      sectionId={gallerySection.title}
       title={messages[gallerySection.title]}
       {...hikeCountState('photos', total)}
       dirty={dirty}

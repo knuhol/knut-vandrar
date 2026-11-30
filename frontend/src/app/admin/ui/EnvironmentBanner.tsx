@@ -22,9 +22,9 @@ export function EnvironmentBanner({ environment }: { environment: keyof typeof c
             ? theme.palette.common.black
             : theme.palette.common.white,
         px: 2,
-        py: 2,
+        py: 0.5,
         fontWeight: 'bold',
-        fontSize: 'var(--text-lg)',
+        fontSize: 'var(--text-sm)',
         textTransform: 'uppercase',
       })}
     >

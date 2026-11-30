@@ -79,7 +79,9 @@ export function TranslationRequest() {
   }
   return (
     <Stack spacing={2}>
-      <Typography variant="h6">{messages.requestTranslations}</Typography>
+      <Typography component="h1" variant="h5">
+        {messages.requestTranslations}
+      </Typography>
       <Alert severity="info">{messages.onlyThisActionRequestsPaidTranslation}</Alert>
       <TextField
         select

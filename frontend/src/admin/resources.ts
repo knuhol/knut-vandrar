@@ -28,7 +28,7 @@ export const fieldLabels: Partial<Record<string, string>> = {
 export const resources = [
   {
     name: 'hikes',
-    label: 'Hikes',
+    label: messages.contentResources.hikes,
     kind: 'hike',
     write: 'HikeWrite',
     english: 'HikeEnglishContent',
@@ -43,7 +43,7 @@ export const resources = [
   },
   {
     name: 'locations',
-    label: 'Locations',
+    label: messages.contentResources.locations,
     kind: 'location',
     write: 'LocationWrite',
     english: 'LocationEnglish',
@@ -53,21 +53,21 @@ export const resources = [
   },
   {
     name: 'regions',
-    label: 'Regions',
+    label: messages.contentResources.regions,
     kind: 'region',
     write: 'RegionWrite',
     english: 'RegionEnglish',
   },
   {
     name: 'achievements',
-    label: 'Achievements',
+    label: messages.contentResources.achievements,
     kind: 'achievement',
     write: 'AchievementWrite',
     english: 'AchievementEnglish',
   },
   {
     name: 'photos',
-    label: 'Photos',
+    label: messages.contentResources.photos,
     kind: 'photo',
     write: 'PhotoWrite',
     english: 'PhotoEnglish',
