@@ -6,27 +6,25 @@ import messages from '@/admin/messages/en.json'
 import { EntityList } from '@/app/admin/ui/EntityList/EntityList'
 
 const labels = messages.entityList
-const hikes = [
-  ...Array.from({ length: 240 }, (_, index) => ({
-    id: `regular-${String(index)}`,
-    title: `Walk ${String(index + 1).padStart(3, '0')}`,
-    status: 'planned',
-    published: true,
-    relations: [],
-  })),
-  {
-    id: 'later-result',
-    title: 'Winter crossing',
-    status: 'aborted',
-    published: false,
-    context: 'Kungsleden',
-    relations: [{ id: 'trail-id', name: 'Kungsleden', entity: 'trail', role: 'location' }],
-    start_at: '2026-04-04T22:30:00Z',
-    time_zone: 'Europe/Stockholm',
-    distance_km: 32,
-    thumbnail_url: '/api/hikes/later-result/cover-image?variant=card&v=abc',
-  },
-]
+const winterHike = {
+  id: 'later-result',
+  title: 'Winter crossing',
+  status: 'aborted',
+  published: false,
+  context: 'Kungsleden',
+  relations: [{ id: 'trail-id', name: 'Kungsleden', entity: 'trail', role: 'location' }],
+  start_at: '2026-04-04T22:30:00Z',
+  time_zone: 'Europe/Stockholm',
+  distance_km: 32,
+  thumbnail_url: '/api/hikes/later-result/cover-image?variant=card&v=abc',
+}
+const plannedHikes = Array.from({ length: 200 }, (_, index) => ({
+  id: `regular-${String(index)}`,
+  title: `Walk ${String(index + 1).padStart(3, '0')}`,
+  status: 'planned',
+  published: true,
+  relations: [],
+}))
 
 const previousFetch = globalThis.fetch
 
@@ -34,7 +32,9 @@ afterEach(() => {
   globalThis.fetch = previousFetch
 })
 
-function renderHikes(data = hikes) {
+function renderHikes(
+  data: ((typeof plannedHikes)[number] | typeof winterHike)[] = [plannedHikes[0], winterHike],
+) {
   const calls: URLSearchParams[] = []
   globalThis.fetch = jest.fn((input: RequestInfo | URL) => {
     const url = new URL(
@@ -78,19 +78,27 @@ function options() {
   return within(screen.getByRole('dialog'))
 }
 
-test('appends bounded pages, preserves native destinations and searches the entire dataset', async () => {
-  const { calls } = renderHikes()
-  await screen.findByRole('link', { name: 'Walk 001' })
-  expect(screen.getAllByRole('listitem')).toHaveLength(100)
+test('appends bounded pages on demand', async () => {
+  const { calls } = renderHikes([...plannedHikes, winterHike])
+  await screen.findByText('Walk 001')
+  expect(screen.queryByText('Walk 101')).not.toBeInTheDocument()
+  expect(calls.map((query) => query.get('offset'))).toEqual(['0'])
   fireEvent.click(screen.getByRole('button', { name: messages.loadMoreRecords }))
-  await screen.findByRole('link', { name: 'Walk 101' })
+  await screen.findByText('Walk 101')
+  expect(screen.queryByText(winterHike.title)).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: messages.loadMoreRecords }))
-  const link = await screen.findByRole('link', { name: 'Winter crossing' })
-  expect(link).toHaveAttribute('href', '/admin/hikes/later-result')
-  expect(screen.getAllByRole('listitem')).toHaveLength(241)
-  expect(screen.queryByRole('searchbox')).toBeNull()
-  expect(screen.queryByText(messages.published)).toBeNull()
+  await screen.findByText(winterHike.title)
+  expect(screen.getByText('Walk 001')).toBeInTheDocument()
+  expect(screen.getByText('Walk 200')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: messages.loadMoreRecords })).not.toBeInTheDocument()
   expect(calls.map((query) => query.get('offset'))).toEqual(['0', '100', '200'])
+})
+
+test('renders hike metadata, native destinations and the missing-cover fallback', async () => {
+  renderHikes([winterHike])
+  const link = await screen.findByRole('link', { name: winterHike.title })
+  expect(link).toHaveAttribute('href', '/admin/hikes/later-result')
+  expect(screen.queryByText(messages.published)).not.toBeInTheDocument()
   const row = within(link.closest('li') ?? document.body)
   expect(row.getByText('Aborted')).toBeVisible()
   expect(row.getByText('Draft')).toBeVisible()
@@ -106,6 +114,13 @@ test('appends bounded pages, preserves native destinations and searches the enti
   fireEvent.error(cover)
   expect(cover).not.toBeInTheDocument()
   expect(thumbnail?.querySelector('svg[aria-hidden="true"]')).toBeInTheDocument()
+})
+
+test('search finds a hike outside the initially loaded page', async () => {
+  const { calls } = renderHikes([...plannedHikes, winterHike])
+  await screen.findByText('Walk 001')
+  expect(screen.queryByText(winterHike.title)).not.toBeInTheDocument()
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
   const dialog = options()
   fireEvent.change(dialog.getByRole('searchbox'), { target: { value: ' winter ' } })
   fireEvent.click(dialog.getByRole('button', { name: 'Done' }))
@@ -143,7 +158,7 @@ test('distinguishes an empty collection from a filtered result', async () => {
 })
 
 test('keeps ongoing and upcoming separate from descending local calendar years', async () => {
-  const base = hikes[0]
+  const base = plannedHikes[0]
   renderHikes([
     { ...base, id: 'active', title: 'Walking', status: 'ongoing' },
     { ...base, id: 'planned', title: 'Next trip', status: 'planned' },
