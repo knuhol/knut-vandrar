@@ -75,6 +75,14 @@ export default async function AboutPage({ params }: PageProps) {
         <div className="grid items-start gap-10 py-12 tablet:py-16 desktop:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] desktop:gap-20">
           <div className="min-w-0 max-w-reading">
             <Markdown>{biography}</Markdown>
+            <Image
+              src="/knut-signature.webp"
+              alt={siteIdentity.author}
+              width={432}
+              height={222}
+              unoptimized
+              className="mt-6 h-auto w-22 max-w-full"
+            />
           </div>
           <aside className="rounded-lg bg-cream p-6 tablet:p-8" aria-labelledby="author-follow">
             <Heading as="h2" className="text-xl" id="author-follow">

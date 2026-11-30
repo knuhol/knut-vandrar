@@ -15,6 +15,7 @@ from knut_vandrar_backend.api.image_uploads import (
     optimize_image,
 )
 from knut_vandrar_backend.api.schemas.location import (
+    DiscoveryBounds,
     LocationRead,
     LocationWrite,
     RatingWrite,
@@ -93,6 +94,9 @@ def read_location(
     return LocationRead(
         id=entity.id,
         kind=entity.kind,
+        discovery_bounds=DiscoveryBounds.model_validate(entity.discovery_bounds)
+        if entity.discovery_bounds is not None
+        else None,
         published=published
         if published is not None
         else bool(db.scalar(select(location_is_public(entity.id)))),
@@ -123,6 +127,10 @@ def save_location(db: Session, entity: HikingLocation, payload: LocationWrite) -
         if db.get(Region, region_id) is None:
             raise HTTPException(422, "Unknown region")
     fields = payload.model_dump(exclude={"english", "ratings", *COLLECTIONS})
+    if "discovery_bounds" not in payload.model_fields_set and payload.kind == "area":
+        fields.pop("discovery_bounds", None)
+    if payload.kind != "area":
+        fields["discovery_bounds"] = None
     fields["official_url"] = str(payload.official_url) if payload.official_url else None
     for key, value in fields.items():
         setattr(entity, key, value)

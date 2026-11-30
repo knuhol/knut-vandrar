@@ -43,6 +43,9 @@ class GarminSettings(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     password: Mapped[str] = mapped_column(String(256))
+    discovery_next_poll: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    discovery_cursor: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    armed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     active: Mapped[bool] = mapped_column(default=False, server_default=false())
     tracking_interval_minutes: Mapped[int] = mapped_column(
         server_default=text(str(DEFAULT_TRACKING_INTERVAL_MINUTES))

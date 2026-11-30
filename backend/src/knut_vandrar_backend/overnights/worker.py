@@ -11,8 +11,6 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminSync
 from knut_vandrar_backend.overnights.service import reconcile
 from knut_vandrar_backend.tracking.garmin import utc
-from knut_vandrar_backend.tracking.match import match
-from knut_vandrar_backend.tracking.routes import compiled_route, finish_offset
 from knut_vandrar_backend.tracking.statistics import tracking_totals
 from knut_vandrar_backend.tracking.store import tracked_fixes
 
@@ -56,24 +54,4 @@ def advance_hike(db: Session, hike: Hike, now: datetime) -> None:
                 setattr(hike, field, value)
                 sources[field] = "live"
         hike.import_sources = sources
-    if hike.track_collection_id:
-        try:
-            route = compiled_route(db, hike)
-        except ValueError:
-            route = None
-        if route is not None:
-            position, _ = match(route.index, fixes, backtracking=False)
-            if (
-                position
-                and position.fix.recorded_at > utc(start)
-                and finish_offset(route, position) is not None
-            ):
-                hike.status = HikeStatus.COMPLETED
-                if (
-                    hike.actual_end_at is None
-                    or (hike.import_sources or {}).get("actual_end_at") == "live"
-                ):
-                    hike.actual_end_at = position.fix.recorded_at
-                    hike.import_sources = {**(hike.import_sources or {}), "actual_end_at": "live"}
-                end = position.fix.recorded_at
     reconcile(db, hike, fixes, end, live=hike.status == HikeStatus.ONGOING)

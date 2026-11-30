@@ -5,7 +5,7 @@ import hashlib
 import math
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from itertools import pairwise
 from typing import Any, Literal
@@ -30,6 +30,7 @@ from knut_vandrar_backend.models.tracking import GarminPoint
 from knut_vandrar_backend.overnights.service import reconcile as reconcile_overnights
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
+from knut_vandrar_backend.tracking.discovery import prepare_start
 from knut_vandrar_backend.tracking.garmin import Fix, parse_kml, utc
 from knut_vandrar_backend.tracking.routes import compiled_route
 from knut_vandrar_backend.tracking.statistics import tracking_totals
@@ -43,6 +44,7 @@ from knut_vandrar_backend.tracks.gpx import (
     track_path,
 )
 from knut_vandrar_backend.tracks.import_zip import MAX_ARCHIVE_BYTES, ordered_gpx
+from knut_vandrar_backend.tracks.recorded_route import optimise_recording
 from knut_vandrar_backend.translations.core import TARGET_LOCALES, unique_slug
 
 router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"])
@@ -185,11 +187,12 @@ class ImportFile(BaseModel):
 
 
 class HikeImport(BaseModel):
+    use_recorded_route: bool = False
     time_zone: str | None = Field(default=None, max_length=64)
     request_id: UUID | None = None
     title: str = Field(default="", max_length=240)
     status: Literal["planned", "completed"] = "planned"
-    files: list[ImportFile] = Field(default_factory=list, max_length=3)
+    files: list[ImportFile] = Field(default_factory=list, max_length=64)
     collection_id: UUID | None = None
     route_ids: list[UUID] = Field(default_factory=list)
     location_id: UUID | None = None
@@ -325,9 +328,15 @@ def analyse_uploads(
         preview = analyse_gpx(raw, file.role)
         analysed.append(preview)
         if file.role == "recorded":
-            _, points = parse_gpx(raw)
+            root, _ = parse_gpx(raw)
+            recording_id = hashlib.sha256(raw).hexdigest()
             fixes = []
-            for point in points:
+            track_points = (
+                (index, point)
+                for index, segment in enumerate(root.findall(f".//{NS}trkseg"))
+                for point in segment.findall(NS + "trkpt")
+            )
+            for index, point in track_points:
                 time = point.findtext(NS + "time")
                 if not time or datetime.fromisoformat(time).tzinfo is None:
                     continue
@@ -342,6 +351,7 @@ def analyse_uploads(
                         stamp,
                         stamp,
                         {
+                            "recording_segment": f"{recording_id}:{index}",
                             "coordinates": coordinates,
                             "valid": True,
                             "elevation": height
@@ -425,7 +435,15 @@ def save_route(
             # Store only coordinates for the map. Discard device metadata and timestamps.
             root = ET.Element(NS + "gpx", version="1.1", creator="Knut vandrar")
             track = ET.SubElement(root, NS + "trk")
-            for line in segments(raw, include_elevation=True):
+            cutoff = (hike.import_sources or {}).get("completion_cutoff")
+            lines = (
+                optimise_recording(raw, datetime.fromisoformat(cutoff) if cutoff else None)
+                if payload.use_recorded_route
+                else segments(raw, include_elevation=True)
+            )
+            if not lines:
+                continue
+            for line in lines:
                 segment = ET.SubElement(track, NS + "trkseg")
                 for point in line:
                     node = ET.SubElement(
@@ -443,6 +461,8 @@ def save_route(
                 )
                 existing_digests.add(digest)
 
+    if payload.use_recorded_route and not routes:
+        raise ValueError("No usable recorded route remains")
     if routes:
         set_route_endpoints(hike, routes)
         if previous and previous.hike_id == hike.id and previous.details.get("imported"):
@@ -556,6 +576,8 @@ def reconcile_observations(
         combined = {
             row.source_id: Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data)
             for row in existing
+            if not sources.get("completion_cutoff")
+            or utc(row.recorded_at) <= datetime.fromisoformat(sources["completion_cutoff"])
         }
         for fix in fixes:
             key = prefix + hashlib.sha256(fix.source_id.encode()).hexdigest()
@@ -596,7 +618,9 @@ def reconcile_observations(
 def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool) -> None:
     sources = dict(hike.import_sources or {})
     if not creating and (hike.status != HikeStatus.PLANNED or sources.get("route_locked")):
-        if payload.collection_id or any(file.role == "planning" for file in payload.files):
+        if (hike.track_collection_id or hike.status != HikeStatus.COMPLETED) and (
+            payload.collection_id or any(file.role == "planning" for file in payload.files)
+        ):
             raise ValueError("Planning routes can only be replaced before the hike starts")
         if payload.location_id or payload.location_name.strip():
             raise ValueError(
@@ -608,7 +632,7 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
         raise ValueError(
             "Create a new hiking area or select an existing location when creating a hike"
         )
-    for role in ("planning", "recorded", "mapshare"):
+    for role in ("planning", "mapshare"):
         if sum(file.role == role for file in payload.files) > 1:
             raise ValueError(
                 "Upload one file per source type. Use a numbered ZIP for multiple GPX files."
@@ -617,6 +641,42 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
     if creating and hike.location_id is None:
         raise ValueError("Select an existing trail or hiking area, or create a hiking area")
     recordings, observations = analyse_uploads(payload, analysed, routes)
+    first_assignment = (
+        not creating and hike.status == HikeStatus.COMPLETED and not hike.track_collection_id
+    )
+    if payload.use_recorded_route and (not first_assignment or routes or not recordings):
+        raise ValueError(
+            "Using recordings as a route requires a completed hike without a planning route"
+        )
+    if not creating and not payload.use_recorded_route:
+        recordings = []
+    recordings.sort(
+        key=lambda entry: (
+            utc(entry[1].start_at) if entry[1].start_at else datetime.max.replace(tzinfo=UTC)
+        )
+    )
+    cutoff = sources.get("completion_cutoff")
+    if cutoff:
+        boundary = datetime.fromisoformat(cutoff)
+        for role, fixes in observations.items():
+            retained = sorted(
+                (fix for fix in fixes if fix.recorded_at <= boundary),
+                key=lambda fix: fix.recorded_at,
+            )
+            observations[role] = retained
+            analysed = [item for item in analysed if item.source != role]
+            if retained:
+                km, ascent = tracking_totals(retained)
+                analysed.append(
+                    SourcePreview(
+                        source="recorded" if role == "recorded" else "mapshare",
+                        point_count=len(retained),
+                        distance_km=km,
+                        ascent_m=ascent,
+                        start_at=retained[0].recorded_at,
+                        end_at=retained[-1].recorded_at,
+                    )
+                )
     if creating:
         zones = sorted({zone for source in analysed for zone in source.time_zones})
         zone = payload.time_zone or (zones[0] if len(zones) == 1 else None)
@@ -640,9 +700,19 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
         save_route(db, hike, payload, routes, recordings, creating=creating)
     if hike.status != HikeStatus.PLANNED:
         sources["route_locked"] = True
+    if payload.use_recorded_route:
+        sources["optimised_recording"] = True
     update_totals(hike, analysed, sources)
     reconcile_observations(db, hike, observations, sources)
     hike.import_sources = sources
+    if first_assignment and hike.track_collection_id and not any(observations.values()):
+        db.flush()
+        from knut_vandrar_backend.tracking.store import tracked_fixes
+
+        start = hike.actual_start_at or datetime.min.replace(tzinfo=UTC)
+        end = hike.actual_end_at or datetime.now(UTC)
+        history = tracked_fixes(db, hike, start, end)
+        reconcile_stages(db, hike, compiled_route(db, hike), history, authoritative=True)
 
 
 def prior_import(db: Session, request_id: UUID | None, fingerprint: str) -> ImportedHike | None:
@@ -662,6 +732,8 @@ def create_import(payload: HikeImport, db: DatabaseSession) -> ImportedHike:
     fingerprint = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
     if previous := prior_import(db, payload.request_id, fingerprint):
         return previous
+    if hike.status == HikeStatus.ONGOING:
+        prepare_start(db)
     db.add(hike)
     try:
         db.flush()

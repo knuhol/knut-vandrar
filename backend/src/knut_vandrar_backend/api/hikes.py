@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
-from pydantic import HttpUrl, TypeAdapter
+from pydantic import AwareDatetime, BaseModel, HttpUrl, TypeAdapter
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -67,6 +67,8 @@ from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.models.translation import TranslationJob
 from knut_vandrar_backend.overnights.service import clear_provisional, read_stays
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking.completion import complete, retained_fixes
+from knut_vandrar_backend.tracking.discovery import prepare_start
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.tracks.selection import validate_selection
 from knut_vandrar_backend.translations.content import set_manual, set_source
@@ -282,6 +284,24 @@ def get_hike_by_slug(
     return _detail(db, hike, translation, request)
 
 
+class CompletionPreview(BaseModel):
+    end_at: datetime
+    retained_points: int
+
+
+@router.post("/{hike_id}/completion-preview")
+def completion_preview(
+    hike_id: UUID, cutoff: AwareDatetime, db: DatabaseSession
+) -> CompletionPreview:
+    hike = db.get(Hike, hike_id)
+    if not hike or hike.status != HikeStatus.ONGOING:
+        raise HTTPException(409, "The hike is no longer ongoing")
+    retained = retained_fixes(db, hike, cutoff)
+    return CompletionPreview(
+        end_at=retained[-1].recorded_at if retained else cutoff, retained_points=len(retained)
+    )
+
+
 @router.put("/{hike_id}", response_model=HikeRead)
 def replace_hike(
     hike_id: UUID, payload: HikeWrite, request: Request, db: DatabaseSession
@@ -289,6 +309,9 @@ def replace_hike(
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(status_code=404, detail="Hike not found")
+    completing = hike.status == HikeStatus.ONGOING and payload.status == HikeStatus.COMPLETED
+    if completing and payload.actual_end_at is None:
+        payload.actual_end_at = datetime.now(UTC)
     if hike.published:
         try:
             payload.require_lifecycle_dates()
@@ -326,6 +349,8 @@ def replace_hike(
     hike.location_id = payload.location_id
     if hike.status == HikeStatus.ONGOING and payload.status != HikeStatus.ONGOING:
         clear_provisional(db, hike)
+    if hike.status != HikeStatus.ONGOING and payload.status == HikeStatus.ONGOING:
+        prepare_start(db)
     hike.status = payload.status
     if "time_zone" in payload.model_fields_set:
         hike.time_zone = payload.time_zone
@@ -354,6 +379,8 @@ def replace_hike(
     hike.track_collection_id = payload.track_collection_id
     _replace_extra(db, hike, payload)
     _replace_cards(db, hike, payload)
+    if completing:
+        complete(db, hike, payload.actual_end_at or datetime.now(UTC))
     db.commit()
     db.refresh(hike)
     return _detail(db, hike, english, request)

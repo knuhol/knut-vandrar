@@ -252,10 +252,20 @@ export function Fields({
                   value={current[key] ?? null}
                   baseline={record(baseline)[key]}
                   onChange={(next) => {
-                    onChange({ ...current, [key]: next })
+                    const updated = { ...current, [key]: next }
+                    onChange(
+                      label === 'discovery_bounds' &&
+                        Object.values(updated).every((coordinate) => coordinate == null)
+                        ? null
+                        : updated,
+                    )
                   }}
                   label={key}
-                  required={field.required?.includes(key)}
+                  required={
+                    field.required?.includes(key) &&
+                    (label !== 'discovery_bounds' ||
+                      Object.values(current).some((coordinate) => coordinate != null))
+                  }
                   bare={bare && orderedFields(field).length === 1}
                 />
               </Box>
@@ -365,7 +375,11 @@ export function Fields({
       >
         {!required && <MenuItem value="">{messages.notSpecified}</MenuItem>}
         {enumValues.map((option) => (
-          <MenuItem key={text(option)} value={text(option)}>
+          <MenuItem
+            key={text(option)}
+            value={text(option)}
+            disabled={label === 'status' && option === 'ongoing' && root.ongoingUnavailable}
+          >
             {Option ? <Option value={text(option)} /> : text(option).replaceAll('_', ' ')}
           </MenuItem>
         ))}
@@ -375,6 +389,11 @@ export function Fields({
   if (field.format === 'date-time') {
     return (
       <DateTimeField
+        hikeZone={
+          typeof record(root.value).time_zone === 'string'
+            ? text(record(root.value).time_zone)
+            : undefined
+        }
         value={typeof value === 'string' ? value : null}
         label={labelText}
         required={required}

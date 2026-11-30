@@ -33,6 +33,7 @@ from knut_vandrar_backend.database.session import engine
 from knut_vandrar_backend.overnights.osm import enrich_next
 from knut_vandrar_backend.overnights.worker import advance
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking.discovery import enrich_discovery
 from knut_vandrar_backend.tracking.worker import poll
 
 
@@ -54,6 +55,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     stop = asyncio.Event()
     workers = [
         asyncio.create_task(run_periodically(stop, poll, interval=15)),
+        asyncio.create_task(run_periodically(stop, enrich_discovery, interval=60)),
         asyncio.create_task(run_periodically(stop, advance, interval=30)),
         asyncio.create_task(run_periodically(stop, enrich_next, interval=60)),
     ]

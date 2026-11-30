@@ -17,8 +17,11 @@ def tracked_fixes(db: Session, hike: Hike, start: datetime, end: datetime) -> li
         GarminPoint.recorded_at >= start,
         GarminPoint.recorded_at <= end,
     )
+    cutoff = (hike.import_sources or {}).get("completion_cutoff")
+    if cutoff:
+        query = query.where(GarminPoint.recorded_at <= datetime.fromisoformat(cutoff))
     source = (hike.import_sources or {}).get("observations")
-    if source == "recorded":
-        query = query.where(GarminPoint.source_id.startswith("recorded:"))
+    if source in ("recorded", "mapshare"):
+        query = query.where(GarminPoint.source_id.startswith(source + ":"))
     points = db.scalars(query.order_by(GarminPoint.recorded_at, GarminPoint.source_id))
     return [Fix(p.source_id, utc(p.recorded_at), utc(p.retrieved_at), p.data) for p in points]
