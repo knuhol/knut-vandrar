@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     Numeric,
@@ -20,6 +21,7 @@ from sqlalchemy import (
     Uuid,
     false,
     func,
+    text,
     true,
 )
 from sqlalchemy import (
@@ -47,6 +49,13 @@ JsonType = JSON().with_variant(JSONB(), "postgresql")
 class Hike(Base):
     __tablename__ = "hikes"
     __table_args__ = (
+        Index(
+            "uq_hikes_one_ongoing",
+            "status",
+            unique=True,
+            postgresql_where=text("status = 'ongoing'"),
+            sqlite_where=text("status = 'ongoing'"),
+        ),
         CheckConstraint(
             "(start_latitude IS NULL) = (start_longitude IS NULL)", name="ck_start_coordinates_pair"
         ),
@@ -80,7 +89,7 @@ class Hike(Base):
             name="ck_hike_planned_time_order",
         ),
         CheckConstraint(
-            "actual_start_at IS NULL OR actual_end_at IS NULL OR actual_end_at > actual_start_at",
+            "actual_start_at IS NULL OR actual_end_at IS NULL OR actual_end_at >= actual_start_at",
             name="ck_hike_actual_time_order",
         ),
     )

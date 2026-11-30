@@ -5,6 +5,7 @@ from enum import StrEnum
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     Date,
@@ -76,6 +77,7 @@ class HikingLocation(Authored, Base):
     kind: Mapped[LocationKind] = mapped_column(
         enum_type(LocationKind, "location_kind"), default=LocationKind.TRAIL
     )
+    discovery_bounds: Mapped[dict[str, float] | None] = mapped_column(JSON(none_as_null=True))
     official_url: Mapped[str | None] = mapped_column(String(2048))
     waymarking: Mapped[Waymarking | None] = mapped_column(enum_type(Waymarking, "waymarking"))
     is_loop: Mapped[bool | None] = mapped_column(Boolean)

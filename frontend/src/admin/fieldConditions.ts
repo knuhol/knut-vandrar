@@ -11,6 +11,7 @@ import { staticPages, type PageKey } from '@/content/staticPages'
 
 export interface FieldContext {
   schema: string
+  ongoingUnavailable?: boolean
   value: Json
 }
 
@@ -63,6 +64,7 @@ const conditions: Partial<Record<string, Partial<Record<string, Condition>>>> = 
     overnights: recordedNights,
   },
   LocationWrite: {
+    discovery_bounds: { applies: (value) => value.kind === 'area', clearWhenHidden: true },
     is_loop: { applies: (value) => value.kind === 'trail', clearWhenHidden: true },
     water_sources: known('water_sources_status'),
     overnight_options: known('overnight_options_status'),

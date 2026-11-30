@@ -119,12 +119,14 @@ def _packed(raw: bytes) -> Iterator[int]:
         yield value
 
 
-def _poi_points(raw: bytes) -> Iterator[tuple[int, int, int, dict[str, str], int | None]]:
+def _poi_points(
+    raw: bytes, layer_name: bytes = b"poi"
+) -> Iterator[tuple[int, int, int, dict[str, str], int | None]]:
     for number, layer in _fields(raw):
         if number != 3 or not isinstance(layer, bytes):
             continue
         fields = list(_fields(layer))
-        if (1, b"poi") not in fields:
+        if (1, layer_name) not in fields:
             continue
         keys = [
             value.decode() for field, value in fields if field == 3 and isinstance(value, bytes)
@@ -163,7 +165,7 @@ def _poi_points(raw: bytes) -> Iterator[tuple[int, int, int, dict[str, str], int
             properties = {
                 keys[key]: values[value]
                 for key, value in zip(tags_iterator, tags_iterator, strict=True)
-                if keys[key] in {"name", "class", "subclass"}
+                if keys[key] in {"name", "class", "subclass", "name:en", "name:sv", "name:cs"}
             }
             commands = _packed(geometry)
             command = next(commands, 0)
@@ -208,7 +210,7 @@ def _read_tile(template: str, zoom: int, x: int, y: int) -> bytes:
 
 @lru_cache(maxsize=128)
 def read_poi_tile(
-    template: str, zoom: int, x: int, y: int
+    template: str, zoom: int, x: int, y: int, layer_name: bytes = b"poi"
 ) -> tuple[tuple[list[float], dict[str, str], int | None], ...]:
     size = 1 << zoom
     return tuple(
@@ -220,7 +222,9 @@ def read_poi_tile(
             tags,
             identifier,
         )
-        for px, py, extent, tags, identifier in _poi_points(_read_tile(template, zoom, x, y))
+        for px, py, extent, tags, identifier in _poi_points(
+            _read_tile(template, zoom, x, y), layer_name
+        )
     )
 
 

@@ -20,6 +20,7 @@ export const hikeImportFields = new Set([
 ])
 
 export const fieldLabels: Partial<Record<string, string>> = {
+  discovery_bounds: messages.discovery_bounds,
   geographic_label: messages.geographicLabel,
   time_zone: messages.overnightTimeZone,
 }
@@ -357,7 +358,7 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     { title: 'englishContent', fields: ['english'] },
     {
       title: 'geography',
-      fields: ['kind', 'country_codes', 'region_ids', 'arctic_circle_position'],
+      fields: ['kind', 'country_codes', 'region_ids', 'arctic_circle_position', 'discovery_bounds'],
     },
     {
       title: 'trail',

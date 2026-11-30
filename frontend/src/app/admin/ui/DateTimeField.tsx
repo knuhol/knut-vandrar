@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { TextField } from '@mui/material'
 
-import { localDateTime, utcDateTime } from '@/admin/dateTime'
+import { hikeLocalTime, hikeUtcTime, localDateTime, utcDateTime } from '@/admin/dateTime'
 import messages from '@/admin/messages/en.json'
 
 const subscribe = () => () => undefined
@@ -17,15 +17,19 @@ function LocalInput({
   disabled,
   onChange,
   timezone,
+  hikeZone,
 }: {
   value: string | null
   label: string
   required: boolean
   disabled: boolean
   onChange: (value: string | null) => void
+  hikeZone?: string
   timezone: string
 }) {
-  const [draft, setDraft] = useState(value ? localDateTime(value) : '')
+  const [draft, setDraft] = useState(
+    value ? (hikeZone ? hikeLocalTime(value, hikeZone) : localDateTime(value)) : '',
+  )
   const [invalid, setInvalid] = useState(false)
 
   return (
@@ -46,7 +50,11 @@ function LocalInput({
         const input = event.target
         const next = input.value
         setDraft(next)
-        const timestamp = next ? utcDateTime(next) : undefined
+        const timestamp = next
+          ? hikeZone
+            ? hikeUtcTime(next, hikeZone)
+            : utcDateTime(next)
+          : undefined
         const bad = input.validity.badInput || (Boolean(next) && !timestamp)
         input.setCustomValidity(bad ? messages.invalidLocalDateTime : '')
         setInvalid(bad)
@@ -63,18 +71,22 @@ export function DateTimeField({
   label,
   required,
   disabled = false,
+  hikeZone,
   onChange,
 }: {
   value: string | null
   label: string
   required: boolean
+  hikeZone?: string
   disabled?: boolean
   onChange: (value: string | null) => void
 }) {
   const timezone = useSyncExternalStore(subscribe, browserTimezone, serverTimezone)
   return timezone ? (
     <LocalInput
-      timezone={timezone}
+      key={hikeZone}
+      hikeZone={hikeZone}
+      timezone={hikeZone || timezone}
       value={value}
       label={label}
       required={required}

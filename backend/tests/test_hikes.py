@@ -1143,5 +1143,5 @@ def test_ongoing_hike_link_requires_exactly_one_ongoing_hike(client: TestClient)
         "/_test/published-hikes",
         json=_planned_payload(status="ongoing", actual_start_at="2026-09-18T08:00:00Z"),
     )
-    assert second.status_code == 201, second.text
-    assert client.get(path).json() is None
+    assert second.status_code == 409, second.text
+    assert client.get(path).json()["id"] == first.json()["id"]

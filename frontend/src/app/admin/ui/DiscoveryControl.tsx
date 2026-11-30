@@ -1,0 +1,60 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Alert, Button, Stack } from '@mui/material'
+import { api } from '@/admin/client'
+import messages from '@/admin/messages/en.json'
+import { record } from '@/admin/resources'
+
+const path = 'settings/mapshare/discovery'
+
+export function DiscoveryControl() {
+  const [state, setState] = useState<ReturnType<typeof record>>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const armed = Boolean(state.armed_at)
+  useEffect(() => {
+    if (busy) {
+      return
+    }
+    let mounted = true
+    const load = async () => {
+      try {
+        const result = record(await api(path))
+        if (mounted) {
+          setState(result)
+        }
+      } catch {
+        if (mounted) {
+          setError(messages.saveFailed)
+        }
+      }
+    }
+    void load()
+    const timer = armed ? globalThis.setInterval(() => void load(), 15_000) : undefined
+    return () => {
+      globalThis.clearInterval(timer)
+      mounted = false
+    }
+  }, [armed, busy])
+  async function toggle() {
+    setBusy(true)
+    setError('')
+    try {
+      setState(record(await api(path, 'PUT', { armed: !state.armed_at })))
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : messages.saveFailed)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Stack alignItems="flex-start">
+      {Boolean(state.armed_at) && <Alert severity="info">{messages.discoveryArmed}</Alert>}
+      <Button disabled={busy || (!state.can_arm && !state.armed_at)} onClick={() => void toggle()}>
+        {state.armed_at ? messages.disarmDiscovery : messages.armDiscovery}
+      </Button>
+      {error && <Alert severity="error">{error}</Alert>}
+    </Stack>
+  )
+}

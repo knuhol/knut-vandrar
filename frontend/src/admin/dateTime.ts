@@ -29,3 +29,39 @@ export function utcDateTime(value: string): string | undefined {
         : `${value}.000`
   return localDateTime(date.toISOString()) === normalized ? date.toISOString() : undefined
 }
+
+export function hikeLocalTime(value: string, timeZone: string): string {
+  const date = new Date(value)
+  const parts = new Intl.DateTimeFormat('sv-SE', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    fractionalSecondDigits: 3,
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  const part = (key: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === key)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}:${part('second')}.${part('fractionalSecond')}`
+}
+
+export function hikeUtcTime(input: string, timeZone: string): string | undefined {
+  const wall = Date.parse(input + 'Z')
+  if (!Number.isFinite(wall)) {
+    return undefined
+  }
+  const target = new Date(wall).toISOString().slice(0, -1)
+  // Try both nearby offsets so a daylight-saving transition cannot silently shift the cutoff.
+  for (const delta of [-86_400_000, 0, 86_400_000]) {
+    const sample = new Date(wall + delta).toISOString()
+    const offset = Date.parse(hikeLocalTime(sample, timeZone) + 'Z') - Date.parse(sample)
+    const instant = new Date(wall - offset).toISOString()
+    if (hikeLocalTime(instant, timeZone) === target) {
+      return instant
+    }
+  }
+  return undefined
+}
