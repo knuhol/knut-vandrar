@@ -109,11 +109,9 @@
   --spacing-brand-icon: calc(var(--spacing-header-brand) * 112 / 654);
   --spacing-header-brand-height: calc(var(--spacing) * 11);
   --spacing-header-switcher: calc(var(--spacing) * 11);
-  --spacing-admin-sidebar: calc(var(--spacing) * 56);
   --container-page: 1240px;
   --container-reading: 68ch;
   --container-prose: var(--container-reading);
-  --container-media-preview: 320px;
   /* Prose width plus chapter indent, clearance, and the minimum trail width. */
   --container-footstep-story: calc(68ch + 96px + 5rem);
   --container-footstep-narrow: 11rem;

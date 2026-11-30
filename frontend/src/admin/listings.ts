@@ -9,6 +9,7 @@ import {
   IconTrekking,
 } from '@tabler/icons-react'
 
+import { adminColor, adminColors } from './palette'
 import messages from './messages/en.json'
 import type { openapi } from '@/generated/openapi'
 
@@ -46,6 +47,7 @@ type ListingDefinition = {
   icon: typeof IconTrekking
   recentFirst?: boolean
   imageFit?: 'contain' | 'cover'
+  statusColor?: (status: string) => string | undefined
   contextLabels?: Record<string, string>
   metadata?: (item: AdminListItem) => string[]
   filter?: { label: string; all: string; options: Record<string, string> }
@@ -54,6 +56,10 @@ type ListingDefinition = {
 export const entityListings: Record<ListingResource, ListingDefinition> = {
   hikes: {
     icon: IconTrekking,
+    statusColor: (status) =>
+      Object.hasOwn(adminColors.lifecycle, status)
+        ? adminColor('lifecycle', status as keyof typeof adminColors.lifecycle)
+        : undefined,
     recentFirst: true,
     metadata: hikeMetadata,
     filter: {

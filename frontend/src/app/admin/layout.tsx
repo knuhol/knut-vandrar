@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { Roboto } from 'next/font/google'
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter'
 
-import '../globals.css'
+import './admin.css'
 import { AdminTheme } from './ui/AdminTheme'
 import { EnvironmentBanner } from './ui/EnvironmentBanner'
 

@@ -30,14 +30,27 @@ A resource list lives at `/admin/hikes`, its creation form at `/admin/hikes/new`
 
 Use the scoped dark MUI theme, Roboto and English interface messages. Preserve editing in each supported content language. Use compact neutral surfaces, consistent alignment, content-sized buttons and precise labels with units. Keep derived values visible as compact text. Reserve inputs for editable values and collapsibles for groups that benefit from them. Avoid oversized cards and repeated instructions.
 
-| Dimension | Semantic tokens or treatment | Example |
-| --- | --- | --- |
-| Source | Route template or planning uses MUI `info` blue, recorded GPX/ZIP uses `warning` orange, inReach KML or live tracking uses `error` red. Pair colour with a source label. | Place planned distance on the left and actual distance immediately on the right, both in km. Keep that reading order when stacked. |
-| Editability | Label manual entry and identify auto-prefilled editable values. Show derived values as read-only label/value pairs. | An imported start time can remain editable. A calculated distance can show its source beside the value. |
-| Readiness | Ready uses `success`, incomplete uses `warning`, required missing uses `error`, optional uses secondary text. Mark unavailable and inapplicable states with neutral text and a reason. | On a planned hike, show “Available after tracking starts” for recorded data. Missing tracking is expected at this stage. |
-| Persistence | Show the saving mode and saved, unsaved, saving or failed state independently of readiness. | A draft may be saved successfully while still missing its title for publication. |
+The admin root imports [its own stylesheet](../frontend/src/app/admin/admin.css). The [admin theme](../frontend/src/app/admin/ui/AdminTheme.tsx) starts with MUI dark surfaces, dividers, text, Roboto typography, spacing and shape. Keep public Tailwind, document scroll offsets, font classes, branded links and interaction styles in the public root. The theme and stylesheet cover the admin body so menus, drawers and dialogs mounted through portals retain the same conventions.
 
-Use the shared [admin palette mappings](../frontend/src/admin/palette.ts) for source and readiness. Use the admin theme's background, paper, divider and primary/secondary text tokens for shell surfaces. Use the shared spacing and focus tokens for layout and keyboard focus. A source colour conveys provenance even when the value is valid. Give errors their own text and associate it with the relevant control.
+| Dimension | Ownership and treatment |
+| --- | --- |
+| Entity identity | The entity family owns Hikes (Footprints, #64B5F6), Trails (Route, #4DB6AC), Hiking areas (Mountain, #81C784), Regions (Globe, #B0BEC5), Track collections (Waypoints, #FFB74D) and Pages (Document, #CE93D8). Use the permanent icon, subtle tint and leading border in approved entity compositions. |
+| Hike lifecycle | Planned blue #64B5F6, Ongoing amber #FFB74D, Completed green #81C784 and Aborted red #EF5350 belong to the lifecycle family. Use labelled text and distinct status icons. |
+| Publication | Draft uses a neutral outlined badge. Approved listing compositions omit Published. |
+| Provenance | Planning uses blue, recorded GPX/ZIP orange and MapShare/inReach red. Keep source labels distinct from validation and keyboard focus. Preserve planned-then-actual reading order, with units. |
+| Readiness | Ready, incomplete, missing and optional have independent tokens. Provide an accessible dot in the section index and an explicit label in the header. Explain unavailable and inapplicable states. |
+| Validation | Show the message and field border at the affected control. Keep the error visible during keyboard focus. |
+| Persistence | Use persistence tokens for unsaved surfaces, saved, saving and failed feedback. A saved draft can still be incomplete. |
+| Editability | Keep manual and prefilled editable inputs distinguishable from derived, read-only label/value pairs. |
+| Interaction | MUI dark primary and action states own focus, hover, selection, pressed and disabled feedback. Use one admin focus ring on the visible control and preserve the native link target, keyboard order, focus restoration, touch modality, reduced motion and system focus colours. |
+
+The [admin colour definitions](../frontend/src/admin/palette.ts) give each meaning a separate token even when two values coincide. Changing an entity colour must leave lifecycle, source, field validation and interaction colours intact. Verify the boundary on direct visits, client navigation across roots and return to the public site.
+
+### Locations and relationship links
+
+Group trails and hiking areas separately. Use the approved teal Route icon (#4DB6AC) for a trail and green Mountain icon (#81C784) for a hiking area. Place small icons on the same line as the corresponding heading. Keep the location name, country, and linked regions together. Use neutral outer surfaces and reserve subtle tinted panels and coloured leading borders for relationships. Place Hikes (blue Footprints, #64B5F6) and Track collections (amber Waypoints, #FFB74D) side by side in that order on desktop and laptop. Reflow on smaller screens while keeping each pair with its location. Reduce padding and gaps before reducing readable type. These boundaries and positions help the editor recognise a relationship and its owner at a glance.
+
+Show related names by default. Give each destination a compact, genuine browser link occupying the full row. Use normal readable text, a very subtle background contrast and a small muted right-facing chevron aligned at the trailing edge. Keep names in the normal text colour, omit underlines and button borders, and use a subtle highlight on hover-capable devices. Preserve the admin visible keyboard focus outline, Enter activation, browser history and Cmd/Ctrl-click. Put entity colour on the panel heading, icon and leading border. Keep lifecycle, publication, readiness, provenance, editability, validation and selection styling independent of that colour.
 
 ## Editing and persistence
 

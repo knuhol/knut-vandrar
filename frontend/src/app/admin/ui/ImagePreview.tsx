@@ -1,3 +1,4 @@
+import { Box } from '@mui/material'
 import Image from 'next/image'
 
 export function ImagePreview({
@@ -14,16 +15,21 @@ export function ImagePreview({
   onError?: () => void
 }) {
   return (
-    <div className="w-full max-w-media-preview">
-      <Image
-        src={src}
-        alt={alt}
-        width={width}
-        height={height}
-        unoptimized
-        className="h-auto max-h-48 w-auto max-w-full object-contain"
-        onError={onError}
-      />
-    </div>
+    <Box
+      sx={{
+        width: '100%',
+        maxWidth: 320,
+        '& img': {
+          display: 'block',
+          width: 'auto',
+          height: 'auto',
+          maxWidth: '100%',
+          maxHeight: 192,
+          objectFit: 'contain',
+        },
+      }}
+    >
+      <Image src={src} alt={alt} width={width} height={height} unoptimized onError={onError} />
+    </Box>
   )
 }

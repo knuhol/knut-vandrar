@@ -6,6 +6,7 @@ import { Alert, Button, Chip, Paper, Stack, Typography } from '@mui/material'
 import { AdminMessage } from './AdminMessage'
 
 import { api } from '@/admin/client'
+import { readinessChipSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { record, translationResources, text, type Json } from '@/admin/resources'
 
@@ -99,13 +100,16 @@ function CandidatePage({
               </Typography>
               <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
                 {row.is_missing ? (
-                  <Chip label={messages.translationMissing} color="warning" />
+                  <Chip
+                    label={messages.translationMissing}
+                    sx={readinessChipSx('incomplete', false)}
+                  />
                 ) : (
                   <>
                     <Chip label={review} />
                     <Chip
                       label={row.is_outdated ? messages.outdated : messages.current}
-                      color={row.is_outdated ? 'warning' : 'success'}
+                      sx={readinessChipSx(row.is_outdated ? 'incomplete' : 'ready')}
                       variant="outlined"
                     />
                   </>

@@ -56,10 +56,9 @@ export function AdminShell({
         {adminDestinations.map(({ name, label }) => (
           <ListItemButton
             component="a"
-            sx={{ minHeight: { xs: 'var(--spacing-touch-target)', md: 0 }, py: 1 }}
+            sx={{ minHeight: { xs: 'var(--admin-touch-target)', md: 0 }, py: 1 }}
             key={name}
             href={adminHref(name)}
-            data-link-kind="admin"
             selected={name === active}
             aria-current={name === active ? 'location' : undefined}
           >
@@ -79,7 +78,7 @@ export function AdminShell({
       sx={{
         flex: 1,
         display: { md: 'grid' },
-        gridTemplateColumns: 'var(--spacing-admin-sidebar) minmax(0, 1fr)',
+        gridTemplateColumns: 'var(--admin-sidebar-width) minmax(0, 1fr)',
       }}
     >
       <Box
@@ -111,7 +110,7 @@ export function AdminShell({
           }}
           slotProps={{
             paper: {
-              sx: { width: 'var(--spacing-admin-sidebar)', maxWidth: '100vw' },
+              sx: { width: 'var(--admin-sidebar-width)', maxWidth: '100vw' },
               'aria-label': messages.adminSections,
             },
           }}

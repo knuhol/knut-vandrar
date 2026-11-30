@@ -6,7 +6,7 @@ import { DraftBadge } from './DraftBadge'
 import { EntityList } from './EntityList/EntityList'
 import { ReferenceField } from './ReferenceField'
 import { api } from '@/admin/client'
-import { sourceColors } from '@/admin/palette'
+import { sourceLabelSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { adminHref, type TrackSelection } from '@/admin/routes'
 import { record, text, valuesEqual, type Json } from '@/admin/resources'
@@ -143,10 +143,7 @@ export function TrackCollections({
         <TextField
           type="file"
           label={review.id ? labels.replaceZip : labels.uploadZip}
-          color={sourceColors.planning}
-          sx={{
-            '& .MuiInputLabel-root:not(.Mui-disabled)': { color: `${sourceColors.planning}.light` },
-          }}
+          sx={sourceLabelSx('planning')}
           disabled={busy}
           helperText={labels.zipHelp}
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: '.zip' } }}
@@ -419,7 +416,7 @@ export function TrackCollections({
         </>
       )}
       {selection && (
-        <Button variant="outlined" data-link-kind="button" href={adminHref('track-collections')}>
+        <Button variant="outlined" href={adminHref('track-collections')}>
           {labels.backToCollections}
         </Button>
       )}

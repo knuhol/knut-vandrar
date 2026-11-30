@@ -97,7 +97,7 @@ export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProp
   }, [id, resource])
 
   const back = (
-    <Button variant="outlined" data-link-kind="button" href={adminHref(resource.name)}>
+    <Button variant="outlined" href={adminHref(resource.name)}>
       {messages.backToList}
     </Button>
   )
@@ -305,7 +305,17 @@ function Editor({
   }
   function feedbackAt(target: string) {
     return feedback.message && feedback.target === target ? (
-      <AdminMessage message={feedback.message} severity={feedback.severity} />
+      <AdminMessage
+        message={feedback.message}
+        severity={feedback.severity}
+        persistence={
+          feedback.target === 'save'
+            ? feedback.severity === 'success'
+              ? 'saved'
+              : 'failed'
+            : undefined
+        }
+      />
     ) : null
   }
   return (

@@ -4,11 +4,11 @@ Read and follow [the admin UI guidelines](../../../../docs/admin-ui.md) before c
 
 - Admin controls are English only. Keep their copy in `src/admin/messages/en.json`.
 - MUI is scoped to this admin root and may use MUI component styling APIs. Public shared components retain their existing styling restrictions.
-- Use the default MUI dark palette and standard MUI typography with Roboto. Use existing design tokens for other customized theme values. Keep API resource metadata and schema helpers centralized in `src/admin`.
+- Import only the admin stylesheet entry and admin component styles. Start from MUI dark surfaces, Roboto, MUI spacing, shape and action states. Keep visual overrides in the admin theme or its scoped stylesheet. Use admin semantic tokens by meaning; entity, lifecycle, publication, provenance, readiness, validation, persistence and interaction have independent owners. Native and MUI controls, composite fields and body-mounted portals use the admin keyboard focus treatment. Preserve reduced motion, forced colours and input modality. Verify styles on direct visits, client router navigation in both directions and browser history. Keep API resource metadata and schema helpers centralized in `src/admin`.
 - Saving source content or review status must never request paid translations. Only a separately confirmed request may enqueue work.
 
 - Keep admin buttons content-sized through the scoped MUI theme. Group related actions in horizontal rows that can wrap on narrow screens; do not stretch buttons across the page.
 
 - Define entity field sections centrally in `src/admin/resources.ts` and use `EditorSection` within a single entity-level `EditorSections` provider for collapsible groups. Use deterministic initial state. An explicit section link takes precedence over the editor default. Only one panel may be open at a time. Keep collapsed content mounted to retain edits, reveal invalid required fields on Save, and include newly added schema fields through the fallback group.
 
-- Mark only sections with changes relative to their saved baseline using the shared warning tint and Unsaved changes badge. Clear the marker on successful save or when changes are reverted. Keep error text readable on the tinted surface and omit separator lines between panels.
+- Mark only sections with changes relative to their saved baseline using the admin persistence tint and Unsaved changes badge. Clear the marker on successful save or when changes are reverted. Keep error text readable on the tinted surface and omit separator lines between panels.

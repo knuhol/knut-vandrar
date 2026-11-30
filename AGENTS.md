@@ -18,6 +18,10 @@
 
 For every admin UI change, including shared admin code, new features and refactors, read and follow [the admin UI guidelines](docs/admin-ui.md) and [the scoped admin instructions](frontend/src/app/admin/AGENTS.md) before editing.
 
+## Admin visual isolation
+
+The admin owns its stylesheet entry, MUI dark theme, Roboto typography, dimensions, shape and interaction states. Keep public stylesheets, Tailwind utilities and public visual tokens out of admin, including portal content. The public design-token, Tailwind, typography, card, text-link and bright-orange focus conventions below apply to the public frontend. Behaviour-only accessibility helpers may be shared. Follow the scoped admin instructions for semantic colours and keyboard focus.
+
 ## Frontend instructions
 
 - Maximize server rendering and keep page loading fast. Do not add page loading indicators, progress bars, spinners, or artificial delays. Requests for a page loading animation mean subtle entrance animations for content near the top of the screen, using CSS where possible without waiting for hydration and respecting reduced-motion preferences.

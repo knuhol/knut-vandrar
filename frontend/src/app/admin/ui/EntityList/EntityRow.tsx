@@ -20,14 +20,14 @@ function Thumbnail({ item, resource }: { item: AdminListItem; resource: EntityLi
     <Box
       aria-hidden="true"
       sx={(theme) => ({
-        width: { xs: 'var(--spacing-touch-target)', sm: theme.spacing(8) },
-        height: 'var(--spacing-touch-target)',
+        width: { xs: 'var(--admin-touch-target)', sm: theme.spacing(8) },
+        height: 'var(--admin-touch-target)',
         position: 'relative',
         display: 'grid',
         placeItems: 'center',
         borderRadius: 1,
         overflow: 'hidden',
-        bgcolor: 'action.selected',
+        bgcolor: 'divider',
         color: 'text.secondary',
         '& img': { objectFit: imageFit },
       })}
@@ -74,7 +74,6 @@ export function EntityRow({
     <Box component="li" sx={{ '& + li': { borderTop: 1, borderColor: 'divider' } }}>
       <ListItemButton
         component="a"
-        data-link-kind="admin"
         href={disabled ? undefined : adminHref(resource, item.id)}
         disabled={disabled}
         aria-label={`${messages.edit} ${title}`}
@@ -129,7 +128,10 @@ export function EntityRow({
               sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', justifyContent: { sm: 'end' } }}
             >
               {status && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography
+                  variant="body2"
+                  color={definition.statusColor?.(item.status ?? '') ?? 'text.secondary'}
+                >
                   {status}
                 </Typography>
               )}

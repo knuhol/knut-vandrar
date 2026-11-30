@@ -17,12 +17,6 @@
   }
 }
 
-/* MUI ButtonBase resets the outline on links, buttons and accordion headers. */
-:root:not([data-touch-input]) .admin-theme .MuiButtonBase-root:focus-visible {
-  outline: var(--focus-outline-width) solid var(--color-orange);
-  outline-offset: calc(-1 * var(--focus-outline-width));
-}
-
 @utility focus-inset {
   --focus-outline-offset: calc(-1 * var(--focus-outline-width));
 }

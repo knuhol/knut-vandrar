@@ -2,23 +2,20 @@
 
 import { createTheme, ThemeProvider, ScopedCssBaseline } from '@mui/material'
 
+import { adminColors } from '@/admin/palette'
+
 const theme = createTheme({
   cssVariables: {
     nativeColor: true,
     rootSelector: '.admin-theme',
     colorSchemeSelector: '.admin-theme',
   },
-  palette: {
-    mode: 'dark',
-    warning: { main: 'var(--color-warning)' },
-    error: { main: 'var(--color-error)' },
-  },
-  spacing: (factor: number) => `calc(var(--spacing) * ${String(factor)} * 2)`,
+  admin: adminColors,
+  palette: { mode: 'dark' },
   typography: {
     fontFamily: 'var(--font-admin-roboto), "Helvetica", "Arial", sans-serif',
   },
   components: {
-    MuiPaper: { styleOverrides: { rounded: { borderRadius: 'var(--radius-sm)' } } },
     MuiButton: {
       defaultProps: { variant: 'contained' },
       styleOverrides: { root: { alignSelf: 'flex-start', width: 'fit-content', maxWidth: '100%' } },

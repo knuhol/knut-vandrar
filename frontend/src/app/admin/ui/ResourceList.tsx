@@ -14,7 +14,6 @@ export function ResourceList({ resource }: { resource: Resource }) {
           {resource.label}
         </Typography>
         <Button
-          data-link-kind="button"
           href={resource.uploadOnly ? undefined : adminHref(resource.name, 'new')}
           disabled={Boolean(resource.uploadOnly)}
         >

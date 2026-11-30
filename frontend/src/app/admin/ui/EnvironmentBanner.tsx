@@ -24,7 +24,7 @@ export function EnvironmentBanner({ environment }: { environment: keyof typeof c
         px: 2,
         py: 0.5,
         fontWeight: 'bold',
-        fontSize: 'var(--text-sm)',
+        fontSize: theme.typography.body2.fontSize,
         textTransform: 'uppercase',
       })}
     >

@@ -20,6 +20,7 @@ import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { uploadLimits } from '@/admin/uploads'
 import { api } from '@/admin/client'
+import { unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { photoText, photoTextChanged, type GalleryText } from '@/admin/galleryText'
 import { routing, type Locale } from '@/i18n/routing'
@@ -230,11 +231,7 @@ export function GalleryEditor({
             <Card
               key={photo.id}
               variant="outlined"
-              sx={
-                changed
-                  ? (theme) => ({ bgcolor: theme.alpha(theme.palette.warning.main, 0.14) })
-                  : undefined
-              }
+              sx={changed ? { bgcolor: unsavedSurface } : undefined}
             >
               <CardContent>
                 <Stack spacing={2}>
