@@ -1,5 +1,6 @@
 import { Chip } from '@mui/material'
 
+import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 export function DraftBadge() {
@@ -7,7 +8,8 @@ export function DraftBadge() {
     <Chip
       size="small"
       label={messages.draft}
-      sx={{ bgcolor: 'error.dark', color: 'common.white' }}
+      variant="outlined"
+      sx={{ color: adminColor('publication', 'draft') }}
     />
   )
 }

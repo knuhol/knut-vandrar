@@ -20,7 +20,7 @@ import {
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
-import { sourceColors } from '@/admin/palette'
+import { sourceLabelSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { api } from '@/admin/client'
 import { record, text, type Json } from '@/admin/resources'
@@ -181,10 +181,7 @@ export function HikeImport({
           <TextField
             type="file"
             label={labels[role]}
-            color={sourceColors[role]}
-            sx={{
-              '& .MuiInputLabel-root:not(.Mui-disabled)': { color: `${sourceColors[role]}.light` },
-            }}
+            sx={sourceLabelSx(role)}
             disabled={busy}
             helperText={labels.sourceHelp[role]}
             slotProps={{
@@ -212,7 +209,6 @@ export function HikeImport({
               disabled={disabled || busy || !offerRecording}
               control={
                 <Checkbox
-                  color={sourceColors.recorded}
                   checked={useRecordedRoute}
                   onChange={(event) => {
                     if (hasTemplate && event.target.checked) {
@@ -299,8 +295,7 @@ export function HikeImport({
         <TextField
           select
           label={labels.routeMode}
-          color={sourceColors.planning}
-          sx={{ '& .MuiInputLabel-root': { color: `${sourceColors.planning}.light` } }}
+          sx={sourceLabelSx('planning')}
           value={mode}
           disabled={busy}
           onChange={(event) => {

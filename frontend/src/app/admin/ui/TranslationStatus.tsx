@@ -6,6 +6,7 @@ import { Alert, Chip, Stack } from '@mui/material'
 import { AdminMessage } from './AdminMessage'
 
 import { api, ApiError } from '@/admin/client'
+import { readinessChipSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { record, type Json, type TranslationResource } from '@/admin/resources'
 
@@ -77,20 +78,20 @@ export function TranslationStatus({
       aria-label={messages.translationStatus}
     >
       {missing ? (
-        <Chip label={messages.translationMissing} color="warning" />
+        <Chip label={messages.translationMissing} sx={readinessChipSx('incomplete', false)} />
       ) : (
         <>
           <Chip
             label={review}
-            color={
+            sx={
               metadata.review_status === 'manual' || metadata.review_status === 'approved'
-                ? 'success'
-                : 'default'
+                ? readinessChipSx('ready', false)
+                : undefined
             }
           />
           <Chip
             label={metadata.is_outdated ? messages.outdated : messages.current}
-            color={metadata.is_outdated ? 'warning' : 'success'}
+            sx={readinessChipSx(metadata.is_outdated ? 'incomplete' : 'ready')}
             variant="outlined"
           />
         </>

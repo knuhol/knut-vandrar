@@ -7,14 +7,26 @@ const tools = [
   { name: 'settings', label: messages.mapshareSettings },
 ] as const
 
-export const adminDestinations = [...resources, ...tools]
+export const childSections = { photos: 'gallery', achievements: 'achievements' } as const
+export type ChildResource = keyof typeof childSections
+
+export function isHikeChild(name: string): name is ChildResource {
+  return Object.hasOwn(childSections, name)
+}
+
+export function hikeSectionHref(hikeId: string, resource: ChildResource) {
+  return adminHref('hikes', hikeId) + '#' + childSections[resource]
+}
+
+export const adminDestinations = [...resources.filter((item) => !isHikeChild(item.name)), ...tools]
 export interface TrackSelection {
   id: string
   review: boolean
 }
 
 export type AdminRoute =
-  | { workspace: 'resource'; resource: Resource; recordId?: string }
+  | { workspace: 'resource'; resource: Resource; recordId?: string; hikeId?: string }
+  | { workspace: 'choose-hike'; child: ChildResource }
   | { workspace: 'track-collections'; selection?: TrackSelection }
   | { workspace: Exclude<(typeof tools)[number]['name'], 'track-collections'> }
 
@@ -26,6 +38,24 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
   const [name = 'hikes', recordId] = segments
   if (segments.some((part) => !/^[\w-]+$/.test(part))) {
     return undefined
+  }
+  if (
+    name === 'hikes' &&
+    recordId &&
+    recordId !== 'new' &&
+    segments.length === 4 &&
+    isHikeChild(segments[2]) &&
+    segments[3] !== 'new'
+  ) {
+    const resource = resources.find((item) => item.name === segments[2])
+    return resource && { workspace: 'resource', resource, recordId: segments[3], hikeId: recordId }
+  }
+  if (
+    isHikeChild(name) &&
+    segments.length <= 2 &&
+    (!recordId || (name === 'achievements' && recordId === 'new'))
+  ) {
+    return { workspace: 'choose-hike', child: name }
   }
   if (name === 'track-collections' && recordId) {
     const review = recordId === 'reviews'

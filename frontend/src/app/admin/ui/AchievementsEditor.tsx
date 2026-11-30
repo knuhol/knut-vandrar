@@ -18,6 +18,7 @@ import { useAdminFeedback } from './useAdminFeedback'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
+import { adminHref } from '@/admin/routes'
 import { achievementSection, achievementTextFields, schemaFor, text } from '@/admin/resources'
 import { routing, type Locale } from '@/i18n/routing'
 import type { Hike } from '@/api/hikes'
@@ -161,6 +162,11 @@ function AchievementEditor({
           }}
         >
           <Typography variant="h6">{saved.en?.title || messages.newAchievement}</Typography>
+          {saved.en && (
+            <Button variant="text" href={adminHref('hikes', hikeId, 'achievements', saved.en.id)}>
+              {messages.directories.childDetails}
+            </Button>
+          )}
           <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap">
             <TextField
               select

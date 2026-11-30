@@ -19,9 +19,15 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path: string, method = 'GET', body?: Json | File): Promise<Json> {
+export async function api(
+  path: string,
+  method = 'GET',
+  body?: Json | File,
+  signal?: AbortSignal,
+): Promise<Json> {
   const response = await fetch(`/api/admin/backend/${path}`, {
     method,
+    signal,
     headers:
       body instanceof File
         ? { 'Content-Type': 'application/octet-stream' }
@@ -51,7 +57,13 @@ export async function api(path: string, method = 'GET', body?: Json | File): Pro
 
 export const dataProvider: DataProvider = {
   getApiUrl: () => '/api/admin/backend',
-  getList: async <TData extends BaseRecord>({ resource, pagination, filters }: GetListParams) => {
+  getList: async <TData extends BaseRecord>({
+    resource,
+    pagination,
+    filters,
+    meta,
+  }: GetListParams) => {
+    const signal: unknown = meta?.signal
     const pageSize = pagination?.pageSize || 10
     const current = pagination?.currentPage || 1
     const query = new URLSearchParams({
@@ -64,7 +76,12 @@ export const dataProvider: DataProvider = {
         query.set(filter.field, text(filter.value))
       }
     }
-    const value = (await api(`${resource}?${query.toString()}`)) as {
+    const value = (await api(
+      `${resource}?${query.toString()}`,
+      'GET',
+      undefined,
+      signal instanceof AbortSignal ? signal : undefined,
+    )) as {
       items: BaseRecord[]
       total: number
     }

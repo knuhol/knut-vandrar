@@ -1,8 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Autocomplete, Button, Stack, TextField } from '@mui/material'
+import { Box, Autocomplete, Button, Stack, TextField } from '@mui/material'
+import { EntityIcon } from './EntityList/DirectoryParts'
 import { AdminMessage } from './AdminMessage'
+import { resourceIdentity, type Identity } from '@/admin/entities'
+import { adminColor, fieldLabelColorSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 import { api } from '@/admin/client'
@@ -29,8 +32,12 @@ export function ReferenceField({
   required: boolean
   label: string
 }) {
-  const [options, setOptions] = useState<{ id: string; label: string }[]>([])
-  const [resolvedOption, setResolvedOption] = useState<{ id: string; label: string }>()
+  const [options, setOptions] = useState<{ id: string; label: string; entity?: Identity }[]>([])
+  const [resolvedOption, setResolvedOption] = useState<{
+    id: string
+    label: string
+    entity?: Identity
+  }>()
   const [total, setTotal] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -48,6 +55,7 @@ export function ReferenceField({
         ...previous,
         ...entries.map((item) => ({
           id: text(record(item).id),
+          entity: resourceIdentity(resource, record(item).kind),
           label: optionLabel ? optionLabel(item) : title(item),
         })),
       ])
@@ -70,7 +78,11 @@ export function ReferenceField({
         const item = await api(`${resource}/${encodeURIComponent(id)}?locale=en`)
         const name = optionLabel ? optionLabel(item) : title(item)
         if (active && name) {
-          setResolvedOption({ id, label: name })
+          setResolvedOption({
+            id,
+            label: name,
+            entity: resourceIdentity(resource, record(item).kind),
+          })
         }
       } catch {
         // A missing reference can still be replaced via the picker.
@@ -92,6 +104,12 @@ export function ReferenceField({
         options={options}
         value={selected}
         getOptionLabel={(option) => option.label}
+        renderOption={({ key, ...props }, option) => (
+          <Box key={String(key)} component="li" {...props} sx={{ gap: 1 }}>
+            {option.entity && <EntityIcon entity={option.entity} />}
+            {option.label}
+          </Box>
+        )}
         getOptionKey={(option) => option.id}
         isOptionEqualToValue={(a, b) => a.id === b.id}
         loading={busy}
@@ -106,6 +124,11 @@ export function ReferenceField({
         renderInput={(params) => (
           <TextField
             {...params}
+            sx={
+              resource === 'track-collections'
+                ? fieldLabelColorSx(adminColor('entity', 'trackCollection'))
+                : undefined
+            }
             label={label.replaceAll('_', ' ')}
             required={required}
             helperText={helperText || messages.searchLoadedRecordsLoadMoreTo}

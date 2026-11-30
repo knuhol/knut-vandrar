@@ -2,9 +2,9 @@ import type { Metadata } from 'next'
 import { Roboto } from 'next/font/google'
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter'
 
-import '../globals.css'
+import './admin.css'
 import { AdminTheme } from './ui/AdminTheme'
-import { EnvironmentBanner } from './ui/EnvironmentBanner'
+import { EnvironmentIndicator } from './ui/EnvironmentIndicator'
 
 import { serverConfig } from '@/config/server'
 import { FocusIndicator } from '@/components/FocusIndicator'
@@ -29,7 +29,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <AppRouterCacheProvider options={{ enableCssLayer: true }}>
           <AdminTheme>
             <FocusIndicator />
-            <EnvironmentBanner environment={serverConfig.deploymentEnvironment} />
+            <EnvironmentIndicator environment={serverConfig.deploymentEnvironment} />
             {children}
           </AdminTheme>
         </AppRouterCacheProvider>

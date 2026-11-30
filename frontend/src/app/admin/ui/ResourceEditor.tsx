@@ -16,12 +16,14 @@ import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
 import { Fields } from './Fields'
 import { TranslationEditor } from './Translations'
+import { EntityIcon } from './EntityList/DirectoryParts'
 import {
   hikeTranslationLocales,
   initialHikeSection,
   unfinishedHikeSection,
 } from '@/admin/hikeWorkflow'
-import { adminHref } from '@/admin/routes'
+import { resourceIdentity } from '@/admin/entities'
+import { adminHref, isHikeChild, hikeSectionHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 import { api } from '@/admin/client'
 import { prepareDraft, prepareWrite } from '@/admin/fieldConditions'
@@ -57,6 +59,7 @@ const stageRouteFields = [
 interface EditorProps {
   resource: Resource
   recordId: string
+  hikeId?: string
   onDirtyChange: (dirty: boolean) => void
 }
 
@@ -65,7 +68,7 @@ interface EditorData {
   ongoingUnavailable: boolean
 }
 
-export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProps) {
+export function ResourceEditor({ resource, recordId, hikeId, onDirtyChange }: EditorProps) {
   const [data, setData] = useState<EditorData>()
   const [error, setError] = useState('')
   const id = recordId === 'new' ? '' : recordId
@@ -77,6 +80,13 @@ export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProp
     async function load() {
       try {
         const saved = await api(`${resource.name}/${id}?locale=en`)
+        const owner = text(record(saved).hike_id)
+        if (active && isHikeChild(resource.name) && owner && owner !== hikeId) {
+          window.location.replace(
+            adminHref('hikes', owner, resource.name, id) + window.location.hash,
+          )
+          return
+        }
         const discovery =
           resource.kind === 'hike' && record(saved).status !== 'ongoing'
             ? await api('settings/mapshare/discovery')
@@ -94,11 +104,22 @@ export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProp
     return () => {
       active = false
     }
-  }, [id, resource])
+  }, [id, resource, hikeId])
 
   const back = (
-    <Button variant="outlined" data-link-kind="button" href={adminHref(resource.name)}>
-      {messages.backToList}
+    <Button
+      variant="outlined"
+      href={
+        hikeId && isHikeChild(resource.name)
+          ? hikeSectionHref(hikeId, resource.name)
+          : adminHref(resource.name)
+      }
+    >
+      {hikeId && isHikeChild(resource.name)
+        ? resource.name === 'photos'
+          ? messages.directories.backToGallery
+          : messages.directories.backToAchievements
+        : messages.backToList}
     </Button>
   )
   if (id && !data) {
@@ -129,6 +150,7 @@ export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProp
     <Editor
       resource={resource}
       id={id}
+      hikeId={hikeId}
       onDirtyChange={onDirtyChange}
       saved={data?.saved ?? null}
       ongoingUnavailable={data?.ongoingUnavailable ?? false}
@@ -142,10 +164,12 @@ function Editor({
   id,
   onDirtyChange,
   saved,
+  hikeId,
   ongoingUnavailable,
   back,
 }: Omit<EditorProps, 'recordId'> & EditorData & { id: string; back: React.ReactNode }) {
   const source = record(saved)
+  const entity = resourceIdentity(resource.name, source.kind)
   const [published, setPublished] = useState(source.published !== false)
   const [translationLocales, setTranslationLocales] = useState(() =>
     hikeTranslationLocales(source.available_translations),
@@ -229,6 +253,11 @@ function Editor({
         window.location.replace(adminHref(resource.name, text(saved.id)))
         return
       }
+      if (hikeId && isHikeChild(resource.name) && saved.hike_id && saved.hike_id !== hikeId) {
+        onDirtyChange(false)
+        window.location.replace(adminHref('hikes', text(saved.hike_id), resource.name, id))
+        return
+      }
       setPublished(saved.published !== false)
       setHasGeographicLabel(saved.has_geographic_label === true)
       setHasManagedOvernights(saved.overnight_stays_recorded === true)
@@ -275,7 +304,11 @@ function Editor({
     try {
       await api(`${resource.name}/${id}`, 'DELETE')
       onDirtyChange(false)
-      window.location.replace(adminHref(resource.name))
+      window.location.replace(
+        hikeId && isHikeChild(resource.name)
+          ? hikeSectionHref(hikeId, resource.name)
+          : adminHref(resource.name),
+      )
     } catch (error) {
       setMessage(error instanceof Error ? error.message : messages.deleteFailed, 'delete')
     } finally {
@@ -305,7 +338,17 @@ function Editor({
   }
   function feedbackAt(target: string) {
     return feedback.message && feedback.target === target ? (
-      <AdminMessage message={feedback.message} severity={feedback.severity} />
+      <AdminMessage
+        message={feedback.message}
+        severity={feedback.severity}
+        persistence={
+          feedback.target === 'save'
+            ? feedback.severity === 'success'
+              ? 'saved'
+              : 'failed'
+            : undefined
+        }
+      />
     ) : null
   }
   return (
@@ -318,7 +361,12 @@ function Editor({
       <Stack direction="row" spacing={2} alignItems="center">
         {back}
         {!published && <DraftBadge />}
-        <Typography variant="h5" component="h1">
+        <Typography
+          variant="h5"
+          component="h1"
+          sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+        >
+          {entity && <EntityIcon entity={entity} size={22} />}
           {id ? messages.edit : messages.create} {resource.kind}
           {dirty ? messages.unsaved : ''}
         </Typography>

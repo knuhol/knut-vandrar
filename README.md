@@ -220,6 +220,6 @@ Configuration changes require recreating the affected services. Do not perform c
 
 Run the isolated authentication/API integration checks with `npm run --workspace frontend test:admin`. They start temporary local Next.js and mock API servers, use throwaway credentials/session storage, and never call the real backend or translation provider.
 
-The admin environment banner shows Local (green), Dev (yellow), or Prod (red), including on the login screen. `DEPLOYMENT_ENVIRONMENT` configures the label for local/non-Compose runs; the VPS routing overrides set it automatically. It is independent of the Next.js build mode.
+The persistent admin environment indicator shows LOCAL (green), DEV (yellow), or PROD (red), including on the login screen. `DEPLOYMENT_ENVIRONMENT` configures the label for local/non-Compose runs; the VPS routing overrides set it automatically. It is independent of the Next.js build mode.
 
 The translation-request screen previews all matching entity/language pairs using paginated server-side filtering. It shows missing/outdated and review state plus active duplicates that would be skipped. This preview is read-only; the backend preview endpoint requires Bearer authentication and the admin proxy additionally requires a session.

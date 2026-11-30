@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, FormControlLabel, Stack, Switch, TextField } from '@mui/material'
 
 import { api } from '@/admin/client'
+import { persistenceFeedbackSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { record, text } from '@/admin/resources'
 
@@ -170,7 +171,14 @@ export function MapShareSettings({ onDirtyChange }: { onDirtyChange: (dirty: boo
         </Stack>
       )}
       {feedback && (
-        <Alert severity={feedback}>
+        <Alert
+          severity={feedback}
+          sx={
+            password === undefined
+              ? undefined
+              : persistenceFeedbackSx(feedback === 'success' ? 'saved' : 'failed')
+          }
+        >
           {feedback === 'success' ? messages.mapsharePasswordSaved : messages.mapsharePasswordError}
         </Alert>
       )}

@@ -240,9 +240,9 @@ def resolve_location(db: Session, hike: Hike, payload: HikeImport) -> TrackColle
         else None
     )
     if payload.route_ids and not collection:
-        raise ValueError("Select the owning trail collection")
+        raise ValueError("Select the owning trail route template")
     if payload.collection_id and (not collection or collection.hike_id):
-        raise ValueError("Select an existing trail collection")
+        raise ValueError("Select an existing trail route template")
     if (
         collection
         and hike.location_id
@@ -250,16 +250,16 @@ def resolve_location(db: Session, hike: Hike, payload: HikeImport) -> TrackColle
         and not payload.location_id
         and collection.location_id not in (None, hike.location_id)
     ):
-        raise ValueError("The selected collection belongs to a different location")
+        raise ValueError("The selected route template belongs to a different location")
     if payload.location_id:
         if collection and collection.location_id not in (None, payload.location_id):
-            raise ValueError("The selected collection belongs to a different location")
+            raise ValueError("The selected route template belongs to a different location")
         if db.get(HikingLocation, payload.location_id) is None:
             raise ValueError("Unknown location")
         hike.location_id = payload.location_id
     elif payload.location_name.strip():
         if collection and collection.location_id is not None:
-            raise ValueError("Choose an unattached collection when creating a new hiking area")
+            raise ValueError("Choose an unattached route template when creating a new hiking area")
         name = payload.location_name.strip()
         location = HikingLocation(kind=LocationKind.AREA)
         db.add(location)
@@ -290,7 +290,7 @@ def selected_sources(
             query = query.where(TrackRoute.id.in_(payload.route_ids))
         selected = list(db.scalars(query))
         if payload.route_ids and len(set(payload.route_ids)) != len(selected):
-            raise ValueError("Selected files do not belong to the collection")
+            raise ValueError("Selected files do not belong to the route template")
         for route in selected:
             analysed.append(
                 analyse_gpx(track_path(settings.media_root, route.digest).read_bytes(), "planning")
@@ -679,9 +679,7 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
     ):
         raise ValueError("The hiking location cannot be changed here after the hike starts")
     if payload.collection_id and uploads_template:
-        raise ValueError(
-            "Choose a route template from a trail collection or upload a route template"
-        )
+        raise ValueError("Choose an existing route template or upload one")
     if payload.location_name.strip() and (not creating or payload.location_id):
         raise ValueError(
             "Create a new hiking area or select an existing location when creating a hike"
@@ -745,7 +743,7 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
     preserve_endpoints = replacing_template and hike.status != HikeStatus.PLANNED
     if payload.collection_id and not payload.route_ids:
         if not routes:
-            raise ValueError("The selected collection contains no routes")
+            raise ValueError("The selected route template contains no routes")
         if not preserve_endpoints:
             set_route_endpoints(
                 hike, routes, preserve_existing=hike.track_collection_id == payload.collection_id

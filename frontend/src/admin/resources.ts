@@ -1,5 +1,6 @@
 import { uploadLimits } from './uploads'
 
+import type { EntityListingResource } from './listings'
 import messages from './messages/en.json'
 import { openapi } from '@/generated/openapi'
 
@@ -80,7 +81,7 @@ export const resources = [
     write: 'PageWrite',
     manualLocales: true,
   },
-]
+] satisfies { name: EntityListingResource; [key: string]: unknown }[]
 export type Resource = (typeof resources)[number]
 export const geographicLabelResource = {
   name: 'hike-geographic-labels',

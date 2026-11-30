@@ -2,18 +2,17 @@
 
 import { useEffect, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { useList } from '@refinedev/core'
 import { DraftBadge } from './DraftBadge'
-
+import { EntityIcon } from './EntityList/DirectoryParts'
+import { EntityList } from './EntityList/EntityList'
 import { ReferenceField } from './ReferenceField'
 import { api } from '@/admin/client'
-import { sourceColors } from '@/admin/palette'
+import { sourceLabelSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { adminHref, type TrackSelection } from '@/admin/routes'
 import { record, text, valuesEqual, type Json } from '@/admin/resources'
 
 const labels = messages.trackCollections
-const categories = ['unattached', 'trail', 'hike'] as const
 
 function rows(value: Json | undefined) {
   return Array.isArray(value) ? value.map((item) => record(item)) : []
@@ -26,14 +25,6 @@ export function TrackCollections({
   selection?: TrackSelection
   onDirtyChange: (dirty: boolean) => void
 }) {
-  const [page, setPage] = useState(1)
-  const [attachment, setAttachment] = useState<(typeof categories)[number]>('unattached')
-  const { result, query } = useList({
-    resource: 'track-collections',
-    queryOptions: { enabled: !selection },
-    filters: [{ field: 'attachment', operator: 'eq', value: attachment }],
-    pagination: { currentPage: page, pageSize: 20 },
-  })
   const [review, setReview] = useState<Record<string, Json>>({})
   const [collection, setCollection] = useState<Record<string, Json>>({})
   const [baseline, setBaseline] = useState<Record<string, Json>>({})
@@ -141,107 +132,71 @@ export function TrackCollections({
     }
   }
 
+  const upload = (
+    <TextField
+      type="file"
+      label={review.id ? labels.replaceZip : labels.uploadZip}
+      sx={sourceLabelSx('planning')}
+      disabled={busy}
+      helperText={labels.zipHelp}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: '.zip' } }}
+      onChange={(event) => {
+        const input = event.target as HTMLInputElement
+        const file = input.files?.[0]
+        input.value = ''
+        if (file) {
+          void run(async () => {
+            if (review.id) {
+              await checkpoint(current ? { stage: current } : {})
+            }
+            const suffix = review.id ? `?draft_id=${text(review.id)}` : ''
+            const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
+            if (saved.id === review.id) {
+              openReview(saved)
+            } else {
+              onDirtyChange(false)
+              window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
+            }
+          })
+        }
+      }}
+    />
+  )
   return (
     <Stack spacing={2}>
-      <Stack direction="row" spacing={1} alignItems="center">
-        {Boolean(review.id) && <DraftBadge />}
-        <Typography variant="h5" component="h1">
-          {labels.title}
-        </Typography>
-      </Stack>
-      {(!selection || Boolean(review.id)) && (
-        <TextField
-          type="file"
-          label={review.id ? labels.replaceZip : labels.uploadZip}
-          color={sourceColors.planning}
-          sx={{
-            '& .MuiInputLabel-root:not(.Mui-disabled)': { color: `${sourceColors.planning}.light` },
-          }}
-          disabled={busy}
-          helperText={labels.zipHelp}
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: '.zip' } }}
-          onChange={(event) => {
-            const input = event.target as HTMLInputElement
-            const file = input.files?.[0]
-            input.value = ''
-            if (file) {
-              void run(async () => {
-                if (review.id) {
-                  await checkpoint(current ? { stage: current } : {})
-                }
-                const suffix = review.id ? `?draft_id=${text(review.id)}` : ''
-                const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
-                if (saved.id === review.id) {
-                  openReview(saved)
-                } else {
-                  onDirtyChange(false)
-                  window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
-                }
-              })
-            }
-          }}
-        />
+      {selection && (
+        <Stack direction="row" spacing={1} alignItems="center">
+          {Boolean(review.id) && <DraftBadge />}
+          <EntityIcon entity="trackCollection" size={23} />
+          <Typography variant="h5" component="h1">
+            {labels.title}
+          </Typography>
+        </Stack>
       )}
-      {!selection && (
-        <>
-          <ReferenceField
-            resource="track-collections/reviews"
-            value={null}
-            required={false}
-            label={labels.loadReviews}
-            onChange={(value) => {
-              if (value) {
-                window.location.assign(adminHref('track-collections', 'reviews', text(value)))
-              }
-            }}
-          />
-          <Stack direction="row" spacing={1} flexWrap="wrap">
-            {categories.map((category) => (
-              <Button
-                key={category}
-                variant={attachment === category ? 'contained' : 'outlined'}
-                aria-pressed={attachment === category}
-                onClick={() => {
-                  setAttachment(category)
-                  setPage(1)
+      {!selection ? (
+        <EntityList resource="track-collections" label={labels.title} disabled={busy}>
+          <details>
+            <Typography component="summary" sx={{ cursor: 'pointer', width: 'fit-content' }}>
+              {messages.directories.imports}
+            </Typography>
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              {upload}
+              <ReferenceField
+                resource="track-collections/reviews"
+                value={null}
+                required={false}
+                label={labels.loadReviews}
+                onChange={(value) => {
+                  if (value) {
+                    window.location.assign(adminHref('track-collections', 'reviews', text(value)))
+                  }
                 }}
-              >
-                {labels.categories[category]}
-              </Button>
-            ))}
-          </Stack>
-          {!query.isLoading && !query.error && result.total === 0 && (
-            <Typography>{labels.emptyCategory}</Typography>
-          )}
-          {result.data.map((item) => (
-            <Button
-              key={text(item.id)}
-              disabled={busy}
-              data-link-kind="button"
-              href={adminHref('track-collections', text(item.id))}
-            >
-              {text(item.name)}
-            </Button>
-          ))}
-          <Stack direction="row" spacing={1}>
-            <Button
-              disabled={page === 1}
-              onClick={() => {
-                setPage(page - 1)
-              }}
-            >
-              {messages.previous}
-            </Button>
-            <Button
-              disabled={page * 20 >= (result.total ?? 0)}
-              onClick={() => {
-                setPage(page + 1)
-              }}
-            >
-              {messages.next}
-            </Button>
-          </Stack>
-        </>
+              />
+            </Stack>
+          </details>
+        </EntityList>
+      ) : (
+        Boolean(review.id) && upload
       )}
       {(review.id || collection.id) && (
         <>
@@ -474,11 +429,11 @@ export function TrackCollections({
         </>
       )}
       {selection && (
-        <Button variant="outlined" data-link-kind="button" href={adminHref('track-collections')}>
+        <Button variant="outlined" href={adminHref('track-collections')}>
           {labels.backToCollections}
         </Button>
       )}
-      {(error || query.error) && <Alert severity="error">{error || query.error?.message}</Alert>}
+      {error && <Alert severity="error">{error}</Alert>}
     </Stack>
   )
 }
