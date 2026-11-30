@@ -151,18 +151,19 @@ test('each logical page exposes only its stored language variants with the publi
       ]}
     />,
   )
-  for (const [flag, language] of [
-    ['🇬🇧', 'English'],
-    ['🇨🇿', 'Czech'],
-    ['🇸🇪', 'Swedish'],
+  for (const [country, language] of [
+    ['gb', 'English'],
+    ['cz', 'Czech'],
+    ['se', 'Swedish'],
   ]) {
-    expect(within(screen.getByText(language)).getByText(flag)).toHaveAttribute(
-      'aria-hidden',
-      'true',
+    expect(screen.getByRole('img', { name: language })).toHaveAttribute(
+      'src',
+      `/api/flags/${country}`,
     )
+    expect(screen.queryByText(language)).not.toBeInTheDocument()
   }
   const about = within(screen.getByRole('region', { name: 'About' }))
-  expect(about.getByRole('link', { name: 'Om mig' })).toHaveAttribute(
+  expect(about.getByRole('link', { name: 'Swedish Om mig' })).toHaveAttribute(
     'href',
     '/admin/page-locales/sv',
   )
