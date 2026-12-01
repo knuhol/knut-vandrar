@@ -6,7 +6,7 @@ import type { AdminListItem, Relation } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
 
-function collectionLinks(item: AdminListItem): Relation[] {
+export function collectionLinks(item: AdminListItem): Relation[] {
   const owner = item.relations.find(
     (link) =>
       link.role === 'owner' &&

@@ -82,6 +82,10 @@ def test_hikes_keep_drafts_and_use_card_and_photo_thumbnails(client: TestClient)
 
     hikes = client.get(f"{LISTINGS}/hikes", params={"sort": "recent"}).json()["items"]
     assert [row["id"] for row in hikes] == [hike["id"], str(draft_id)]
+    selected = client.get(f"{LISTINGS}/hikes", params={"entity_id": hike["id"]}).json()
+    assert selected["total"] == 1 and selected["items"] == [hikes[0]]
+    directory = client.get(f"{LISTINGS}/locations/directory", params={"entity_id": draft_id}).json()
+    assert directory["items"] == [] and directory["total"] == 0
     assert hikes[0]["context"] == "Muddus National Park"
     assert hikes[0]["start_at"] == "2026-05-01T09:00:00Z"
     assert hikes[0]["thumbnail_url"] == cover["cover_sources"]["card"].removeprefix(

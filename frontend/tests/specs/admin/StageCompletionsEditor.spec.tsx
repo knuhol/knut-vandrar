@@ -30,7 +30,11 @@ test('upgrades a date-only completion to a full timestamp', async () => {
     </EditorSections>,
   )
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Stage completion' }))
+  const section = await screen.findByRole('button', { name: 'Stage completion' })
+  await waitFor(() => {
+    expect(section).toBeEnabled()
+  })
+  fireEvent.click(section)
   expect(screen.getByLabelText('Completion date')).toHaveValue('2025-06-26')
   fireEvent.click(screen.getByRole('checkbox', { name: 'Include time' }))
   const input = screen.getByLabelText(/Completion date and time/)

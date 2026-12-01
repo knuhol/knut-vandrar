@@ -1,8 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Alert, Button, Stack, TextField, Typography } from '@mui/material'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Alert, Button, Stack, TextField } from '@mui/material'
 
+import { EditorGroup } from './EditorGroup'
+import { EditorRecord } from './EditorRecord'
+import { useEditorRead } from './useEditorRead'
+import { ReadError } from './ReadError'
+import { EditorRelationships } from './EditorRelationships'
+import { EntityHeader } from './EntityHeader'
 import { HikeImport } from './HikeImport'
 import { OvernightStaysEditor } from './OvernightStaysEditor'
 import { StageCompletionsEditor } from './StageCompletionsEditor'
@@ -11,12 +17,11 @@ import { AchievementsEditor } from './AchievementsEditor'
 import { useAdminFeedback } from './useAdminFeedback'
 import { AdminMessage } from './AdminMessage'
 import { ImagePreview } from './ImagePreview'
-import { DraftBadge } from './DraftBadge'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
 import { Fields } from './Fields'
 import { TranslationEditor } from './Translations'
-import { EntityIcon } from './EntityList/DirectoryParts'
+import { editorStructure, editorFieldSections, isFieldSection } from '@/admin/editorStructure'
 import { saveFormShortcut } from '@/admin/shortcuts'
 import {
   hikeTranslationLocales,
@@ -64,81 +69,40 @@ interface EditorProps {
   onDirtyChange: (dirty: boolean) => void
 }
 
-interface EditorData {
-  saved: Json
-  ongoingUnavailable: boolean
+// Keep edits made since a read or save began when adopting the new server baseline.
+function retainEdits(current: Json, previous: Json, persisted: Json): Json {
+  if (valuesEqual(current, previous)) {
+    return persisted
+  }
+  const edits = Object.entries(record(current)).filter(
+    ([key, field]) => !valuesEqual(field, record(previous)[key]),
+  )
+  return { ...record(persisted), ...Object.fromEntries(edits) }
+}
+
+async function readOngoingHike(signal: AbortSignal) {
+  return record(await api('settings/mapshare/discovery', 'GET', undefined, signal)).ongoing === true
 }
 
 export function ResourceEditor({ resource, recordId, hikeId, onDirtyChange }: EditorProps) {
-  const [data, setData] = useState<EditorData>()
-  const [error, setError] = useState('')
   const id = recordId === 'new' ? '' : recordId
-  useEffect(() => {
-    if (!id) {
-      return
-    }
-    let active = true
-    async function load() {
-      try {
-        const saved = await api(`${resource.name}/${id}?locale=en`)
-        const owner = text(record(saved).hike_id)
-        if (active && isHikeChild(resource.name) && owner && owner !== hikeId) {
-          window.location.replace(
-            adminHref('hikes', owner, resource.name, id) + window.location.hash,
-          )
-          return
-        }
-        const discovery =
-          resource.kind === 'hike' && record(saved).status !== 'ongoing'
-            ? await api('settings/mapshare/discovery')
-            : null
-        if (active) {
-          setData({ saved, ongoingUnavailable: record(discovery).ongoing === true })
-        }
-      } catch (error_) {
-        if (active) {
-          setError(error_ instanceof Error ? error_.message : messages.loadFailed)
-        }
+  const { name } = resource
+  const read = useCallback(
+    async (signal: AbortSignal) => {
+      const saved = record(await api(`${name}/${id}?locale=en`, 'GET', undefined, signal))
+      const owner = text(saved.hike_id)
+      if (!signal.aborted && isHikeChild(name) && owner && owner !== hikeId) {
+        window.location.replace(adminHref('hikes', owner, name, id) + window.location.hash)
+        throw new Error(messages.loadFailed)
       }
-    }
-    void load()
-    return () => {
-      active = false
-    }
-  }, [id, resource, hikeId])
-
-  const back = (
-    <Button
-      variant="outlined"
-      href={
-        hikeId && isHikeChild(resource.name)
-          ? hikeSectionHref(hikeId, resource.name)
-          : adminHref(resource.name)
-      }
-    >
-      {hikeId && isHikeChild(resource.name)
-        ? resource.name === 'photos'
-          ? messages.directories.backToGallery
-          : messages.directories.backToAchievements
-        : messages.backToList}
-    </Button>
+      return saved
+    },
+    [name, id, hikeId],
   )
-  if (id && !data) {
-    return (
-      <>
-        {back}
-        {error ? (
-          <AdminMessage severity="error" message={error} />
-        ) : (
-          <Typography>{messages.loading}</Typography>
-        )}
-      </>
-    )
-  }
   if (!id && resource.kind === 'hike') {
     return (
       <>
-        {back}
+        <EntityHeader entity="hike" name={messages.create + ' ' + resource.kind} />
         <HikeImport
           onSaved={(nextId) => {
             window.location.replace(adminHref(resource.name, nextId))
@@ -147,16 +111,15 @@ export function ResourceEditor({ resource, recordId, hikeId, onDirtyChange }: Ed
       </>
     )
   }
-  return (
-    <Editor
-      resource={resource}
-      id={id}
-      hikeId={hikeId}
-      onDirtyChange={onDirtyChange}
-      saved={data?.saved ?? null}
-      ongoingUnavailable={data?.ongoingUnavailable ?? false}
-      back={back}
-    />
+  const props = { resource, id, hikeId, onDirtyChange }
+  return id ? (
+    <EditorRecord key={adminHref(name, id, ...(hikeId ? [hikeId] : []))} read={read}>
+      {(data, refresh, refreshing) => (
+        <Editor {...props} saved={data} refresh={refresh} refreshing={refreshing} />
+      )}
+    </EditorRecord>
+  ) : (
+    <Editor {...props} saved={null} />
   )
 }
 
@@ -166,10 +129,18 @@ function Editor({
   onDirtyChange,
   saved,
   hikeId,
-  ongoingUnavailable,
-  back,
-}: Omit<EditorProps, 'recordId'> & EditorData & { id: string; back: React.ReactNode }) {
-  const source = record(saved)
+  refresh,
+  refreshing = false,
+}: Omit<EditorProps, 'recordId'> & {
+  saved: Json
+  id: string
+  refresh?: () => void
+  refreshing?: boolean
+}) {
+  const [source, setSource] = useState(() => record(saved))
+  const needsDiscovery = resource.kind === 'hike' && source.status !== 'ongoing'
+  const discovery = useEditorRead(needsDiscovery ? readOngoingHike : undefined)
+  const ongoingUnavailable = needsDiscovery && (discovery.data ?? true)
   const entity = resourceIdentity(resource.name, source.kind)
   const [published, setPublished] = useState(source.published !== false)
   const [translationLocales, setTranslationLocales] = useState(() =>
@@ -195,31 +166,57 @@ function Editor({
     achievementsDirty ||
     overnightsDirty ||
     stagesDirty
+  // Multiple related rows can save independently. Protect writes without labelling reads as edits.
+  const [relatedWrites, setRelatedWrites] = useState(0)
+  const trackRelatedWrite = useCallback((started: boolean) => {
+    setRelatedWrites((count) => count + (started ? 1 : -1))
+  }, [])
+  const guardChanges = dirty || relatedWrites > 0
   const [imageVersion, setImageVersion] = useState(Date.now)
   const [hasImage, setHasImage] = useState(
-    resource.kind === 'hike' ? Boolean(source.cover_image_url) : Boolean(id && resource.image),
+    resource.kind === 'hike' ? Boolean(source.cover_image_url) : Boolean(source.logo_url),
   )
   const [failedCoverPreview, setFailedCoverPreview] = useState<number>()
   const [hasGeographicLabel, setHasGeographicLabel] = useState(source.has_geographic_label === true)
-  const [busy, setBusy] = useState(false)
+  const [writing, setWriting] = useState(false)
+  const busy = writing || refreshing
   const { feedback, show: setMessage } = useAdminFeedback()
   const {
     status: hikeStatus,
     location_id: hikeLocation,
     track_collection_id: hikeTemplate,
   } = record(savedValue)
+  // A new server snapshot updates the baseline without replacing mounted form controls.
+  const [previousSnapshot, setPreviousSnapshot] = useState(saved)
+  if (saved !== previousSnapshot) {
+    setPreviousSnapshot(saved)
+    const next = record(saved)
+    const managed = next.overnight_stays_recorded === true
+    const baseline = writeValue(editorSchema(resource, managed), next)
+    setSource(next)
+    setValue(retainEdits(value, savedValue, baseline))
+    setSavedValue(baseline)
+    setHasManagedOvernights(managed)
+    setHasGeographicLabel(next.has_geographic_label === true)
+    setPublished(next.published !== false)
+    setTranslationLocales(hikeTranslationLocales(next.available_translations))
+    setHasImage(resource.kind === 'hike' ? Boolean(next.cover_image_url) : Boolean(next.logo_url))
+  }
   const templateEditable = hikeStatus !== 'ongoing'
   useEffect(() => {
-    onDirtyChange(dirty)
+    onDirtyChange(guardChanges)
     return () => {
       onDirtyChange(false)
     }
-  }, [dirty, onDirtyChange])
+  }, [guardChanges, onDirtyChange])
 
   async function save(event: React.SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) {
+      return
+    }
     const submitted = prepareWrite(schema, value)
-    setBusy(true)
+    setWriting(true)
     setMessage('')
     try {
       const data = record(submitted)
@@ -259,6 +256,7 @@ function Editor({
         window.location.replace(adminHref('hikes', text(saved.hike_id), resource.name, id))
         return
       }
+      setSource(saved)
       setPublished(saved.published !== false)
       setHasGeographicLabel(saved.has_geographic_label === true)
       setHasManagedOvernights(saved.overnight_stays_recorded === true)
@@ -272,27 +270,27 @@ function Editor({
         setStageEditorVersion((version) => version + 1)
       }
       const persisted = resource.kind === 'hike' ? writeValue(schema, saved) : submitted
-      setValue(persisted)
+      setValue((current) => retainEdits(current, value, persisted))
       setSavedValue(persisted)
       setMessage(messages.savedNoTranslationsWereQueued, 'save', 'success')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : messages.saveFailed, 'save')
     } finally {
-      setBusy(false)
+      setWriting(false)
     }
   }
   async function publish() {
     if (!window.confirm(messages.hikeWorkflow.confirmPublish)) {
       return
     }
-    setBusy(true)
+    setWriting(true)
     try {
       await api(`hike-imports/${id}/publish`, 'POST')
       setPublished(true)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : messages.saveFailed, 'publish')
     } finally {
-      setBusy(false)
+      setWriting(false)
     }
   }
 
@@ -300,7 +298,7 @@ function Editor({
     if (!window.confirm(messages.permanentlyDeleteThisRecordRelatedContent)) {
       return
     }
-    setBusy(true)
+    setWriting(true)
     setMessage('')
     try {
       await api(`${resource.name}/${id}`, 'DELETE')
@@ -313,7 +311,7 @@ function Editor({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : messages.deleteFailed, 'delete')
     } finally {
-      setBusy(false)
+      setWriting(false)
     }
   }
   async function image(file?: File) {
@@ -324,7 +322,7 @@ function Editor({
     if (!file && !window.confirm(messages.removeThisImage)) {
       return
     }
-    setBusy(true)
+    setWriting(true)
     setMessage('')
     try {
       await api(`${resource.name}/${id}/${resource.image || ''}`, file ? 'PUT' : 'DELETE', file)
@@ -334,7 +332,7 @@ function Editor({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : messages.imageOperationFailed, 'image')
     } finally {
-      setBusy(false)
+      setWriting(false)
     }
   }
   function feedbackAt(target: string) {
@@ -352,26 +350,8 @@ function Editor({
       />
     ) : null
   }
-  return (
-    <EditorSections
-      key={`${resource.name}-${id}`}
-      linked
-      numbered={resource.kind === 'hike'}
-      initialSection={hikeSection}
-    >
-      <Stack direction="row" spacing={2} alignItems="center">
-        {back}
-        {!published && <DraftBadge />}
-        <Typography
-          variant="h5"
-          component="h1"
-          sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
-        >
-          {entity && <EntityIcon entity={entity} size={22} />}
-          {id ? messages.edit : messages.create} {resource.kind}
-          {dirty ? messages.unsaved : ''}
-        </Typography>
-      </Stack>
+  function renderForm(fieldSections: ReturnType<typeof editorFieldSections>) {
+    return (
       <Stack
         component="form"
         onKeyDown={saveFormShortcut}
@@ -382,11 +362,24 @@ function Editor({
       >
         {resource.manualLocales && <Alert severity="info">{messages.pagesHelp}</Alert>}
         <Fields
-          key={`${resource.name}-${id}`}
           schema={schema}
+          sections={fieldSections}
           references={referencesFor(resource, value, id)}
           value={value}
-          context={{ schema: schema.title || '', value, ongoingUnavailable }}
+          context={{
+            regionNames: Array.isArray(source.regions)
+              ? Object.fromEntries(
+                  source.regions.map((region) => [
+                    text(record(region).id),
+                    text(record(region).name),
+                  ]),
+                )
+              : undefined,
+            durationDays: source.duration_days,
+            schema: schema.title || '',
+            value,
+            ongoingUnavailable,
+          }}
           baseline={savedValue}
           label={resource.label}
           onChange={(next) => {
@@ -396,7 +389,12 @@ function Editor({
               draft.status === 'completed' &&
               !draft.actual_end_at
             ) {
-              setValue(prepareDraft(schema, { ...draft, actual_end_at: new Date().toISOString() }))
+              setValue(
+                prepareDraft(schema, {
+                  ...draft,
+                  actual_end_at: new Date().toISOString(),
+                }),
+              )
             } else {
               setValue(prepareDraft(schema, next))
             }
@@ -407,7 +405,12 @@ function Editor({
         </Button>
         {feedbackAt('save')}
       </Stack>
-      {resource.kind === 'hike' && (
+    )
+  }
+
+  function specialist(sectionId: string) {
+    if (sectionId === 'supplementary') {
+      return (
         <EditorSection
           sectionId="supplementary"
           title={messages.hikeWorkflow.supplementary}
@@ -424,149 +427,174 @@ function Editor({
             hasTemplate={Boolean(hikeTemplate)}
             locationEditable={hikeStatus === 'planned'}
             firstAssignment={hikeStatus === 'completed' && !hikeTemplate}
-            disabled={dirty || busy}
-            onSaved={() => {
-              window.location.reload()
-            }}
+            disabled={guardChanges || busy}
+            onSaved={() => refresh?.()}
           />
         </EditorSection>
-      )}
-      {id && (
-        <>
-          {resource.overnightStays && (
-            <OvernightStaysEditor
-              hikeId={id}
-              onDirtyChange={setOvernightsDirty}
-              onRecorded={() => {
-                setHasManagedOvernights(true)
-              }}
-            />
-          )}
-          {resource.stageCompletions && hikeTemplate && (
-            <StageCompletionsEditor
-              key={stageEditorVersion}
-              path={`${resource.name}/${id}/stages`}
-              onDirtyChange={setStagesDirty}
-            />
-          )}
-          {resource.gallery && (
-            <GalleryEditor key={`gallery-${id}`} hikeId={id} onDirtyChange={setGalleryDirty} />
-          )}
-          {resource.achievements && (
-            <AchievementsEditor
-              key={`achievements-${id}`}
-              hikeId={id}
-              onDirtyChange={setAchievementsDirty}
-            />
-          )}
-          {resource.image && (
-            <EditorSection
-              sectionId="image"
-              title={messages.image}
-              progress={hasImage ? 'ready' : 'optional'}
-              summary={
-                hasImage ? messages.hikeWorkflow.coverAvailable : messages.hikeWorkflow.coverMissing
-              }
-            >
-              <Stack spacing={2}>
-                {hasImage && failedCoverPreview !== imageVersion && (
-                  <ImagePreview
-                    src={`/api/admin/backend/${resource.name}/${id}/${resource.image}?preview=${String(imageVersion)}`}
-                    alt={messages.imagePreview}
-                    width={1920}
-                    height={1080}
-                    onError={() => {
-                      if (resource.kind === 'hike') {
-                        setFailedCoverPreview(imageVersion)
-                      } else {
-                        setHasImage(false)
-                      }
-                    }}
-                  />
-                )}
-                <TextField
-                  type="file"
-                  slotProps={{ htmlInput: { accept: 'image/jpeg,image/png,image/webp' } }}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const input = event.target as HTMLInputElement
-                    const file = input.files?.[0]
-                    if (file) {
-                      void image(file)
-                      input.value = ''
+      )
+    }
+    if (!id) {
+      return null
+    }
+    switch (sectionId) {
+      case 'overnight-stays':
+        return (
+          <OvernightStaysEditor
+            hikeId={id}
+            onDirtyChange={setOvernightsDirty}
+            onRecorded={() => {
+              setHasManagedOvernights(true)
+            }}
+          />
+        )
+      case 'stage-completion':
+        return hikeTemplate ? (
+          <StageCompletionsEditor
+            key={stageEditorVersion}
+            snapshot={saved}
+            path={`${resource.name}/${id}/stages`}
+            onDirtyChange={setStagesDirty}
+          />
+        ) : (
+          <EditorSection
+            sectionId="stage-completion"
+            title={messages.stageCompletions.title}
+            disabled
+            progress="unavailable"
+            summary={messages.editor.templateFirst}
+          />
+        )
+      case 'gallery':
+        return (
+          <GalleryEditor
+            hikeId={id}
+            onDirtyChange={setGalleryDirty}
+            onWriteChange={trackRelatedWrite}
+          />
+        )
+      case 'achievements':
+        return (
+          <AchievementsEditor
+            hikeId={id}
+            onDirtyChange={setAchievementsDirty}
+            onWriteChange={trackRelatedWrite}
+          />
+        )
+      case 'image':
+        if (!resource.image) {
+          return null
+        }
+        return (
+          <EditorSection
+            sectionId="image"
+            title={messages.image}
+            progress={hasImage ? 'ready' : 'optional'}
+            summary={
+              resource.kind !== 'hike'
+                ? undefined
+                : hasImage
+                  ? messages.hikeWorkflow.coverAvailable
+                  : messages.hikeWorkflow.coverMissing
+            }
+          >
+            <Stack spacing={2}>
+              {hasImage && failedCoverPreview !== imageVersion && (
+                <ImagePreview
+                  src={`/api/admin/backend/${resource.name}/${id}/${resource.image}?preview=${String(imageVersion)}`}
+                  alt={messages.imagePreview}
+                  width={1920}
+                  height={1080}
+                  onError={() => {
+                    if (resource.kind === 'hike') {
+                      setFailedCoverPreview(imageVersion)
+                    } else {
+                      setHasImage(false)
                     }
                   }}
                 />
-                {hasImage && (
-                  <Button
-                    variant="outlined"
-                    disabled={busy}
-                    onClick={() => {
-                      void image()
-                    }}
-                  >
-                    {messages.removeImage}
-                  </Button>
-                )}
-                {feedbackAt('image')}
-              </Stack>
-            </EditorSection>
-          )}
-          {supportsTranslations(resource) &&
-            (dirty ? (
-              resource.kind === 'hike' ? (
-                <EditorSection sectionId="translations" title={messages.translations}>
-                  <Alert severity="info">{messages.saveBeforeTranslations}</Alert>
-                </EditorSection>
-              ) : (
-                <Alert severity="info">{messages.saveBeforeTranslations}</Alert>
-              )
-            ) : (
-              <TranslationEditor
-                key={`${resource.name}-${id}`}
-                resource={resource}
-                id={id}
-                sectionId="translations"
-                hikeLocales={resource.kind === 'hike' ? translationLocales : undefined}
-                onHikeLocaleSaved={(locale) => {
-                  setTranslationLocales((current) => [...new Set([...current, locale])])
+              )}
+              <TextField
+                type="file"
+                slotProps={{ htmlInput: { accept: 'image/jpeg,image/png,image/webp' } }}
+                disabled={busy}
+                onChange={(event) => {
+                  const input = event.target as HTMLInputElement
+                  const file = input.files?.[0]
+                  if (file) {
+                    void image(file)
+                    input.value = ''
+                  }
                 }}
-                source={record(value).english || null}
               />
-            ))}
-          {resource.kind === 'hike' && !dirty && hasGeographicLabel && (
-            <TranslationEditor
-              key={`geographic-label-${id}`}
-              resource={geographicLabelResource}
-              id={id}
-              source={record(value).english}
-              sectionId="geographic-label-translations"
-              title={messages.geographicLabelTranslations}
-            />
-          )}
-          {resource.kind === 'hike' && !published && (
-            <EditorSection
-              sectionId="publish"
-              title={messages.hikeWorkflow.publish}
-              summary={
-                dirty
-                  ? messages.hikeWorkflow.saveBeforePublishing
-                  : unfinishedHikeSection(savedValue, translationLocales)
-                    ? messages.hikeWorkflow.notPublishable
-                    : messages.hikeWorkflow.publishable
-              }
+              {hasImage && (
+                <Button
+                  variant="outlined"
+                  disabled={busy}
+                  onClick={() => {
+                    void image()
+                  }}
+                >
+                  {messages.removeImage}
+                </Button>
+              )}
+              {feedbackAt('image')}
+            </Stack>
+          </EditorSection>
+        )
+      case 'translations':
+        if (!supportsTranslations(resource)) {
+          return null
+        }
+        return (
+          <TranslationEditor
+            blocked={guardChanges}
+            resource={resource}
+            id={id}
+            sectionId="translations"
+            hikeLocales={resource.kind === 'hike' ? translationLocales : undefined}
+            onHikeLocaleSaved={(locale) => {
+              setTranslationLocales((current) => [...new Set([...current, locale])])
+            }}
+            source={record(value).english || null}
+          />
+        )
+      case 'geographic-label-translations':
+        return (
+          <TranslationEditor
+            blocked={guardChanges}
+            resource={geographicLabelResource}
+            id={id}
+            source={record(value).english}
+            sectionId="geographic-label-translations"
+            title={messages.geographicLabelTranslations}
+          />
+        )
+      case 'publish':
+        return (
+          <EditorSection
+            sectionId="publish"
+            title={messages.hikeWorkflow.publish}
+            summary={
+              dirty
+                ? messages.hikeWorkflow.saveBeforePublishing
+                : unfinishedHikeSection(savedValue, translationLocales)
+                  ? messages.hikeWorkflow.notPublishable
+                  : messages.hikeWorkflow.publishable
+            }
+          >
+            <Button
+              disabled={busy || guardChanges}
+              onClick={() => {
+                void publish()
+              }}
             >
-              <Button
-                disabled={busy || dirty}
-                onClick={() => {
-                  void publish()
-                }}
-              >
-                {messages.hikeImport.publish}
-              </Button>
-              {feedbackAt('publish')}
-            </EditorSection>
-          )}
+              {messages.hikeImport.publish}
+            </Button>
+            {feedbackAt('publish')}
+          </EditorSection>
+        )
+      case 'danger':
+        return (
           <EditorSection sectionId="danger" title={messages.editorSections.danger}>
             <Button
               color="error"
@@ -581,6 +609,59 @@ function Editor({
             </Button>
             {feedbackAt('delete')}
           </EditorSection>
+        )
+      default:
+        return null
+    }
+  }
+  const groups = editorFieldSections(schema, value)
+  return (
+    <EditorSections
+      linked
+      initialSection={hikeSection}
+      structure={editorStructure(resource, groups, {
+        existing: Boolean(id),
+        published,
+        hasGeographicLabel,
+      })}
+      heading={
+        <EntityHeader
+          entity={entity}
+          draft={!published}
+          unsaved={dirty}
+          status={resource.kind === 'hike' ? source.status : undefined}
+          name={
+            id
+              ? text(
+                  source.english_title ||
+                    source.name ||
+                    source.title ||
+                    record(source.translation).title ||
+                    record(source.content).title ||
+                    source.alt,
+                ) || resource.label
+              : messages.create + ' ' + resource.kind
+          }
+        />
+      }
+    >
+      {(orderedGroups) => (
+        <>
+          <EditorRelationships resource={resource.name} saved={source} />
+          {needsDiscovery && discovery.error && (
+            <ReadError message={discovery.error} retry={discovery.refresh} />
+          )}
+          {orderedGroups.length === 0 && renderForm([])}
+          {orderedGroups.map(({ label, sections }) => (
+            <EditorGroup key={label} label={label}>
+              {label === 'entityDetails' && renderForm(sections.filter(isFieldSection))}
+              {sections
+                .filter((section) => !isFieldSection(section))
+                .map(({ id: sectionId }) => (
+                  <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>
+                ))}
+            </EditorGroup>
+          ))}
         </>
       )}
     </EditorSections>

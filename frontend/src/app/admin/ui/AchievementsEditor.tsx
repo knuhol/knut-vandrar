@@ -45,6 +45,7 @@ function AchievementEditor({
   onSaved,
   onDeleted,
   onDirtyChange,
+  onWriteChange,
 }: {
   hikeId: string
   rowKey: string
@@ -53,6 +54,7 @@ function AchievementEditor({
   field: keyof Content
   onSaved: (key: string, value: Localized) => void
   onDeleted: (key: string) => void
+  onWriteChange?: (started: boolean) => void
   onDirtyChange: (key: string, dirty: boolean) => void
 }) {
   const [saved, setSaved] = useState<Localized>(initial || {})
@@ -76,14 +78,15 @@ function AchievementEditor({
     order !== saved.en.sort_order
 
   useEffect(() => {
-    onDirtyChange(rowKey, dirty || busy)
+    onDirtyChange(rowKey, dirty)
     return () => {
       onDirtyChange(rowKey, false)
     }
-  }, [rowKey, dirty, busy, onDirtyChange])
+  }, [rowKey, dirty, onDirtyChange])
 
   async function save(event: React.SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
+    onWriteChange?.(true)
     setBusy(true)
     show('')
     try {
@@ -129,6 +132,7 @@ function AchievementEditor({
     } catch (error) {
       show(error instanceof Error ? error.message : messages.saveFailed)
     } finally {
+      onWriteChange?.(false)
       setBusy(false)
     }
   }
@@ -137,6 +141,7 @@ function AchievementEditor({
     if (saved.en && !window.confirm(messages.achievementDeleteConfirmation)) {
       return
     }
+    onWriteChange?.(true)
     setBusy(true)
     show('')
     try {
@@ -147,6 +152,7 @@ function AchievementEditor({
     } catch (error) {
       show(error instanceof Error ? error.message : messages.deleteFailed)
     } finally {
+      onWriteChange?.(false)
       setBusy(false)
     }
   }
@@ -250,10 +256,13 @@ function AchievementEditor({
 export function AchievementsEditor({
   hikeId,
   onDirtyChange,
+  onWriteChange,
 }: {
   hikeId: string
+  onWriteChange?: (started: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
+  const [countKnown, setCountKnown] = useState(false)
   const [items, setItems] = useState<Record<string, Localized>>({})
   const [total, setTotal] = useState(0)
   const [loaded, setLoaded] = useState(0)
@@ -267,8 +276,8 @@ export function AchievementsEditor({
     setDirtyRows((current) => (current[key] === changed ? current : { ...current, [key]: changed }))
   }, [])
   useEffect(() => {
-    onDirtyChange(dirty || busy)
-  }, [dirty, busy, onDirtyChange])
+    onDirtyChange(dirty)
+  }, [dirty, onDirtyChange])
 
   const load = useCallback(
     async (offset: number) => {
@@ -298,6 +307,7 @@ export function AchievementsEditor({
         if (active) {
           setItems(result.next)
           setTotal(result.total)
+          setCountKnown(true)
           setLoaded(result.count)
         }
         return undefined
@@ -346,7 +356,7 @@ export function AchievementsEditor({
     <EditorSection
       sectionId={achievementSection.title}
       title={messages[achievementSection.title]}
-      {...hikeCountState('achievements', total)}
+      {...(countKnown ? hikeCountState('achievements', total) : { progress: 'unknown' })}
       dirty={dirty}
     >
       <Stack spacing={2}>
@@ -378,6 +388,7 @@ export function AchievementsEditor({
               onSaved={saved}
               onDeleted={deleted}
               onDirtyChange={trackDirty}
+              onWriteChange={onWriteChange}
             />
           ))}
         {creating && (
@@ -390,6 +401,7 @@ export function AchievementsEditor({
             onSaved={saved}
             onDeleted={deleted}
             onDirtyChange={trackDirty}
+            onWriteChange={onWriteChange}
           />
         )}
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">

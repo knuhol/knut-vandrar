@@ -21,6 +21,7 @@ export const hikeImportFields = new Set([
 ])
 
 export const fieldLabels: Partial<Record<string, string>> = {
+  ...messages.editor.fieldNames,
   discovery_bounds: messages.discovery_bounds,
   geographic_label: messages.geographicLabel,
   time_zone: messages.overnightTimeZone,
@@ -337,9 +338,6 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
         'start_longitude',
         'end_latitude',
         'end_longitude',
-        'stop_latitude',
-        'stop_longitude',
-        'stop_stage',
         'direction',
         'track_collection_id',
         'route_scope',
@@ -350,6 +348,7 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
         'end_stage',
       ],
     },
+    { title: 'stoppingPoint', fields: ['stop_latitude', 'stop_longitude', 'stop_stage'] },
     { title: 'statistics', fields: ['distance_km', 'ascent_m'] },
     { title: 'englishContent', fields: ['english'] },
     { title: 'overnights', fields: ['overnights_recorded_at', 'overnights'] },

@@ -107,17 +107,16 @@ test('status changes update fields across sections and preserve hidden stopping 
     stop_stage: '11',
   }
   render(<Editor schemaName="HikeWrite" initial={initial} />)
-  fireEvent.click(screen.getByRole('button', { name: /Route and coordinates/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Stopping point/ }))
   expect(screen.getByRole('spinbutton', { name: 'stop latitude' })).toHaveValue(59)
   expect(screen.getByRole('textbox', { name: 'stop stage' })).toHaveValue('11')
   fireEvent.click(screen.getByRole('button', { name: /Hike details/ }))
-  select('status', 'completed')
-  fireEvent.click(screen.getByRole('button', { name: /Route and coordinates/ }))
+  select('Hike status', 'completed')
+  expect(screen.getByRole('button', { name: /Stopping point/ })).toBeDisabled()
   expect(screen.queryByRole('spinbutton', { name: 'stop latitude' })).not.toBeInTheDocument()
   expect(screen.queryByRole('textbox', { name: 'stop stage' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: /Hike details/ }))
-  select('status', 'aborted')
-  fireEvent.click(screen.getByRole('button', { name: /Route and coordinates/ }))
+  select('Hike status', 'aborted')
+  fireEvent.click(screen.getByRole('button', { name: /Stopping point/ }))
   expect(screen.getByRole('textbox', { name: 'stop stage' })).toHaveValue('11')
 })
 
@@ -165,7 +164,7 @@ test('unknown practical information hides options and submission clears invalid 
     overnight_options: [],
     overnight_restrictions: [],
   })
-  fireEvent.click(screen.getByRole('button', { name: /Overnight stays and restrictions/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Overnight stays and rules/ }))
   select('overnight options status', 'known')
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'overnight options 1' }))
   const shelter = screen.getByRole('option', { name: 'Shelter' })

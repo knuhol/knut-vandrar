@@ -1,9 +1,10 @@
 import { Stack, Typography } from '@mui/material'
+import { ReadError } from '../ReadError'
 
 import { ResourceListHeader } from '../ResourceListHeader'
 import { DirectoryGroup } from '../EntityList/DirectoryParts'
 import { AppliedOptions, ListOptions, useListOptions } from '../EntityList/ListOptions'
-import { ReadError, useDirectoryItems, type Location } from '../EntityList/DirectoryRead'
+import { useDirectoryItems, type Location } from '../EntityList/DirectoryRead'
 import { LocationRow } from './LocationRow'
 import { adminHref } from '@/admin/routes'
 import type { Resource } from '@/admin/resources'
