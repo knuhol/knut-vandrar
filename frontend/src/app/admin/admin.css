@@ -111,3 +111,9 @@ body.admin-theme
     background-color: var(--admin-row-hover);
   }
 }
+
+/* The shared confirmation is portalled outside the active hike workspace. */
+body:has([data-hike-workspace]) [data-admin-confirmation] .MuiDialog-paper {
+  background-image: none;
+  background-color: color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper));
+}

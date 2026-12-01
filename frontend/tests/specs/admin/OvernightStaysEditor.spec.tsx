@@ -64,7 +64,7 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
   expect(screen.getByText(/93 m away/)).toHaveTextContent('West shelter · Shelter · 93 m away')
   expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15)
 
-  const options = screen.getAllByRole('button', { name: 'Use this accommodation' })
+  const options = screen.getAllByRole('button', { name: 'Snap to POI' })
   fireEvent.click(options[1])
   const name = screen.getByRole('textbox', { name: 'Accommodation name' })
   expect(name).toHaveValue('West shelter')

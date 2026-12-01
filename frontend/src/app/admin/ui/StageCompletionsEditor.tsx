@@ -204,7 +204,7 @@ export function StageCompletionsEditor({
         }}
       >
         {dirty && <UnsavedBadge />}
-        <Panels columns="minmax(0,1.35fr) minmax(0,1fr)">
+        <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
             <Stack sx={listingScrollSx}>
               {stages.map((stage, index) => (
@@ -241,7 +241,13 @@ export function StageCompletionsEditor({
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(0,max-content) auto minmax(0,1fr)',
+                gridTemplateColumns: 'minmax(8rem, 34%) minmax(0, 1fr)',
+                '& > .MuiStack-root': {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1,
+                },
                 alignItems: 'center',
                 columnGap: 1.5,
                 rowGap: 0.75,
@@ -249,24 +255,26 @@ export function StageCompletionsEditor({
             >
               {Number.isFinite(selected.distance_metres) && (
                 <>
-                  <Typography>{messages.editor.fieldNames.distance_km}</Typography>
-                  <Box sx={{ justifySelf: 'end' }}>
+                  <Stack>
+                    <Typography>{messages.editor.fieldNames.distance_km}</Typography>
                     <HikeImportBadge field="stage_metric" />
-                  </Box>
+                  </Stack>
                   <Typography>{Number((selected.distance_metres / 1000).toFixed(1))}</Typography>
                 </>
               )}
               {typeof selected.ascent_metres === 'number' && (
                 <>
-                  <Typography>{messages.editor.fieldNames.ascent_m}</Typography>
-                  <Box sx={{ justifySelf: 'end' }}>
+                  <Stack>
+                    <Typography>{messages.editor.fieldNames.ascent_m}</Typography>
                     <HikeImportBadge field="stage_metric" />
-                  </Box>
+                  </Stack>
                   <Typography>{Math.round(selected.ascent_metres)}</Typography>
                 </>
               )}
-              <Typography>{labels.automaticResult}</Typography>
-              <HikeImportBadge field="automatic_date" />
+              <Stack>
+                <Typography>{labels.automaticResult}</Typography>
+                <HikeImportBadge field="automatic_date" />
+              </Stack>
               <Typography>{selected.automatic_date ?? labels.automaticDateUnavailable}</Typography>
             </Box>
             <Stack gap={1}>

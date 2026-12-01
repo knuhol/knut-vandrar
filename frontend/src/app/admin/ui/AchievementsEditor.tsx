@@ -493,7 +493,7 @@ export function AchievementsEditor({
       nestedDirty={dirty}
     >
       <Stack spacing={2}>
-        <Panels columns="minmax(0,.8fr) minmax(0,1.2fr)">
+        <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
           <Panel title={messages.hikeEditor.milestones} icon={Award}>
             <Button
               variant="outlined"

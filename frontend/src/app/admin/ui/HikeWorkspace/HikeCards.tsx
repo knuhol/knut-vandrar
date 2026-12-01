@@ -57,7 +57,7 @@ export function HikeCards({
   const addition = arrayItemSchema(schema, cards)
   return (
     <div ref={container} data-field="cards">
-      <Panels columns="minmax(0,.8fr) minmax(0,1.2fr)">
+      <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
         <Panel title={messages.hikeEditor.cardList} icon={LayoutList}>
           <Button
             variant="outlined"

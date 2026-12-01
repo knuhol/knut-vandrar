@@ -908,7 +908,13 @@ function Editor({
       </>
     )
     return hikeEditor ? (
-      <Stack direction="row" flexWrap="wrap" alignItems="flex-start" gap={2}>
+      <Stack
+        direction="row"
+        flexWrap="wrap"
+        alignItems="flex-start"
+        gap={1.5}
+        sx={{ '& > :has(> img)': { width: 'fit-content', maxWidth: 'min(320px,100%)' } }}
+      >
         {preview}
         <Stack gap={1}>{controls}</Stack>
       </Stack>
@@ -1188,7 +1194,10 @@ function Editor({
                         ? failures.geoLabel || messages.saveFailed
                         : undefined
                     }
-                    action={messages.save}
+                    action={messages.persistence.saveSection.replace(
+                      '{section}',
+                      messages.hikeEditor.geoTranslations.toLowerCase(),
+                    )}
                     submit
                     onSave={saveLabels}
                   />
@@ -1425,9 +1434,12 @@ function Editor({
             maxWidth: '100%',
             flex: '0 1 25rem',
             width: 'min(25rem,100%)',
-            '& section': { p: 1.25 },
+            '& section': { p: 1 },
             '& section > :first-child': { mb: 0.5 },
-            '& [data-persistence]': { py: 0 },
+            '& [data-persistence]': { py: 0, position: 'relative' },
+            '& [data-persistence] > :nth-child(2)': { position: 'absolute', insetInline: 0 },
+            '& [data-field="status"] legend': { width: 0, padding: 0 },
+            '& section > .MuiStack-root': { gap: 0.5 },
             '& [data-field="status"] label': {
               position: 'absolute',
               clipPath: 'inset(50%)',
@@ -1527,17 +1539,25 @@ function Editor({
     <DraftOwner.Provider value={owner}>
       {hikeEditor ? (
         <Box
+          data-hike-workspace
           sx={{
             '--admin-field-label-width': '7rem',
-            '& [data-admin-section].Mui-expanded': { marginBlockEnd: 0, marginBlockStart: 1 },
+            '& .MuiStack-root:has(> [data-admin-section])': { gap: 1 },
+            '& .MuiStack-root:has(> [data-admin-section]) > *': { margin: '0 !important' },
             '& label.MuiInputLabel-root:not(.Mui-error):not(.Mui-focused)': {
               color: 'text.secondary',
             },
             '& label.MuiInputLabel-root:has([role=img])': {
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 0.75,
+              position: 'relative',
+              pr: 5,
+              minHeight: '1.5em',
+              alignContent: 'center',
+              '& > span:has([role=img])': {
+                position: 'absolute',
+                right: 0,
+                top: '50%',
+                transform: 'translateY(-50%)',
+              },
             },
             '& [data-persistence]': { borderTop: 0 },
           }}

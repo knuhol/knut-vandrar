@@ -75,6 +75,7 @@ export function ConfirmationDialog({
   const cancel = useRef<HTMLButtonElement>(null)
   return (
     <Dialog
+      data-admin-confirmation
       slotProps={{
         transition: {
           onEntering: () => {
