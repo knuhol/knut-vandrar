@@ -27,5 +27,10 @@
   "devDependencies": {
     "maplibre-contour": "0.1.1",
     "maplibre-gl": "6.19.0"
+  },
+  "overrides": {
+    "babel-plugin-istanbul": {
+      "test-exclude": "8.0.0"
+    }
   }
 }

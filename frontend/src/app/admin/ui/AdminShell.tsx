@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Box,
   Button,
@@ -15,7 +15,7 @@ import {
 import { WorkspaceIcon } from './EntityList/DirectoryParts'
 import { resetEnvironmentPosition } from './EnvironmentIndicator'
 import { AdminMessage } from './AdminMessage'
-import { adminDestinations, adminHref } from '@/admin/routes'
+import { adminDestinations, adminHref, searchInputId } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 
 export function AdminShell({
@@ -33,6 +33,32 @@ export function AdminShell({
   const desktop = useMediaQuery(theme.breakpoints.up('md'))
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [error, setError] = useState('')
+  useEffect(() => {
+    function openSearch(event: KeyboardEvent) {
+      if (
+        event.key.toLowerCase() === 'k' &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.ctrlKey !== event.metaKey &&
+        !event.repeat &&
+        !event.isComposing &&
+        !event.defaultPrevented &&
+        !document.querySelector('[aria-modal="true"], [role="listbox"], [role="menu"]')
+      ) {
+        event.preventDefault()
+        const field = document.getElementById(searchInputId)
+        if (field) {
+          field.focus()
+        } else {
+          window.location.assign(adminHref('search'))
+        }
+      }
+    }
+    window.addEventListener('keydown', openSearch)
+    return () => {
+      window.removeEventListener('keydown', openSearch)
+    }
+  }, [])
   async function logout() {
     if (!canSignOut()) {
       return
@@ -59,9 +85,14 @@ export function AdminShell({
         {adminDestinations.map(({ name, label }) => (
           <ListItemButton
             component="a"
-            sx={{ minHeight: { xs: 'var(--admin-touch-target)', md: 0 }, py: 1, gap: 1 }}
+            sx={{
+              minHeight: { xs: 'var(--admin-touch-target)', md: 0 },
+              py: 1,
+              gap: 1,
+            }}
             key={name}
             href={adminHref(name)}
+            aria-keyshortcuts={name === 'search' ? 'Meta+K Control+K' : undefined}
             selected={name === active}
             aria-current={name === active ? 'location' : undefined}
           >

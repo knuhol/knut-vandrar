@@ -69,8 +69,8 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-unicorn": "79.0.0",
     "globals": "17.14.0",
-    "jest": "30.4.2",
-    "jest-environment-jsdom": "30.4.1",
+    "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2",
     "playwright-core": "1.65.1",
     "postcss": "8.5.32",
     "prettier": "3.9.10",
@@ -78,5 +78,10 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1",
     "zod": "4.6.7"
+  },
+  "overrides": {
+    "babel-plugin-istanbul": {
+      "test-exclude": "8.0.0"
+    }
   }
 }

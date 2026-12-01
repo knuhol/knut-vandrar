@@ -135,6 +135,7 @@ def _achievements() -> ListingQuery:
     return (
         select(
             HikeAchievement.id,
+            HikeAchievement.hike_id,
             AchievementTranslation.title,
             HikeTranslation.title.label("context"),
         )
@@ -154,6 +155,7 @@ def _photos() -> ListingQuery:
     return (
         select(
             Photo.id,
+            Photo.hike_id,
             func.coalesce(
                 func.nullif(func.trim(PhotoTranslation.alt), ""),
                 func.substr(func.trim(PhotoTranslation.caption), 1, 160),
