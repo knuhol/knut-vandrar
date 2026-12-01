@@ -6,19 +6,20 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { AccommodationOption } from './AccommodationOption'
+import { HikeDates } from './HikeDates'
+import { EditorFieldRow } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
 import { HikeImportBadge } from './HikeImportBadge'
 import { MonthField } from './MonthField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
-import { hikeSectionState } from '@/admin/hikeWorkflow'
+import { editorFieldSections } from '@/admin/editorStructure'
 import messages from '@/admin/messages/en.json'
 import { fieldApplies, variantApplies, type FieldContext } from '@/admin/fieldConditions'
 
 import {
   orderedFields,
   arrayItemSchema,
-  fieldGroups,
   fieldLabels,
   fieldWidgets,
   hikeImportFields,
@@ -39,6 +40,7 @@ const enumOptionRenderers: Partial<Record<string, ComponentType<{ value: string 
 }
 
 interface FieldProps {
+  sections?: ReturnType<typeof editorFieldSections>
   schema: Schema
   context?: FieldContext
   references?: Record<string, ReferenceOptions>
@@ -53,6 +55,7 @@ interface FieldProps {
 
 export function Fields({
   schema,
+  sections,
   value,
   baseline,
   onChange,
@@ -66,7 +69,10 @@ export function Fields({
   const field = nonNull(schema)
   const root = context ?? { schema: field.title || '', value }
   const [preview, setPreview] = useState(false)
-  const labelText = fieldLabels[label] ?? label.replaceAll('_', ' ')
+  const labelText =
+    (root.schema === 'HikeWrite' && label === 'status'
+      ? messages.entityList.lifecycle
+      : fieldLabels[label]) ?? label.replaceAll('_', ' ')
   const scopedReference = references?.[label]
   const relation = reference || scopedReference?.resource || referenceResources[label]
   if (fieldWidgets[label] === 'months') {
@@ -80,11 +86,12 @@ export function Fields({
         filters={scopedReference?.filters}
         helperText={scopedReference?.helperText}
         optionLabel={scopedReference?.optionLabel}
-        resolveSelected={scopedReference?.resolveSelected}
+        selectedName={relation === 'regions' ? root.regionNames?.[text(value)] : undefined}
+        resolveSelected={scopedReference?.resolveSelected || relation === 'regions'}
         value={value}
         onChange={onChange}
         required={required}
-        label={scopedReference?.label || label}
+        label={scopedReference?.label || labelText}
       />
     )
   }
@@ -107,6 +114,7 @@ export function Fields({
       <Stack spacing={2}>
         {options.length > 1 && (
           <TextField
+            size="small"
             select
             label={`${labelText} type`}
             value={text(current.type || selected.properties.type.const || '')}
@@ -147,25 +155,38 @@ export function Fields({
   }
   if (field.properties) {
     const current = record(value)
-    const groups = fieldGroups(field)
+    const groups = sections ?? editorFieldSections(field, value)
     if (groups.length > 0) {
       return (
         <Stack spacing={2}>
-          {groups.map((group) => {
-            const properties = Object.fromEntries(
-              group.fields
-                .filter(
-                  (key) =>
-                    field.properties &&
-                    key in field.properties &&
-                    fieldApplies(field, key, value, root),
-                )
-                .map((key) => [key, field.properties?.[key] || {}]),
-            )
-            const entries = Object.entries(properties)
-            if (entries.length === 0) {
-              return null
+          {groups.map(({ group, fields, title, progress, summary, disabled }) => {
+            if (disabled) {
+              return (
+                <EditorSection
+                  key={group.title}
+                  sectionId={group.title}
+                  title={title}
+                  disabled
+                  progress={progress}
+                  summary={summary}
+                />
+              )
             }
+            const properties = Object.fromEntries(
+              fields.map((key) => [key, field.properties?.[key] ?? {}]),
+            )
+            const journey = field.title === 'HikeWrite' && group.title === 'journey'
+            if (journey) {
+              for (const key of [
+                'planned_start_at',
+                'planned_end_at',
+                'actual_start_at',
+                'actual_end_at',
+              ]) {
+                delete properties[key]
+              }
+            }
+            const entries = Object.entries(properties)
             const single =
               entries.length === 1 &&
               (nonNull(entries[0][1]).properties || nonNull(entries[0][1]).oneOf)
@@ -175,10 +196,9 @@ export function Fields({
               <EditorSection
                 key={group.title}
                 sectionId={field.title === root.schema ? group.title : undefined}
-                {...(field.title === 'HikeWrite'
-                  ? hikeSectionState(group.title, current)
-                  : undefined)}
-                title={messages.editorSections[group.title]}
+                progress={sections ? undefined : progress}
+                summary={sections ? undefined : summary}
+                title={title}
                 dirty={
                   baseline !== undefined &&
                   group.fields.some((key) => !valuesEqual(current[key], record(baseline)[key]))
@@ -198,6 +218,9 @@ export function Fields({
                   }}
                   bare
                 />
+                {journey && (
+                  <HikeDates schema={field} value={value} root={root} onChange={onChange} />
+                )}
               </EditorSection>
             )
           })}
@@ -209,9 +232,9 @@ export function Fields({
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+          gridTemplateColumns: 'minmax(0,1fr)',
           columnGap: 3,
-          rowGap: showImportBadges ? 0 : 3,
+          rowGap: 1.5,
         }}
       >
         {orderedFields(field)
@@ -220,33 +243,13 @@ export function Fields({
               resolve(child).const === undefined && fieldApplies(field, key, value, root),
           )
           .map(([key, child]) => (
-            <Box
-              key={key}
-              sx={{
-                minWidth: 0,
-                ...(showImportBadges && {
-                  display: 'grid',
-                  gridRow: 'span 2',
-                  gridTemplateRows: 'subgrid',
-                }),
-                gridColumn:
-                  nonNull(child).properties ||
-                  nonNull(child).type === 'array' ||
-                  key.includes('markdown')
-                    ? '1 / -1'
-                    : undefined,
-              }}
-            >
-              {showImportBadges && (
-                <Box>
-                  {hikeImportFields.has(key) && (
-                    <Box sx={{ pb: 1 }}>
-                      <HikeImportBadge />
-                    </Box>
-                  )}
+            <Box key={key} sx={{ minWidth: 0 }}>
+              {showImportBadges && hikeImportFields.has(key) && (
+                <Box sx={{ pb: 1 }}>
+                  <HikeImportBadge />
                 </Box>
               )}
-              <Box sx={{ minWidth: 0, alignSelf: 'start', pb: showImportBadges ? 3 : 0 }}>
+              <EditorFieldRow>
                 <Fields
                   context={root}
                   references={references}
@@ -270,7 +273,7 @@ export function Fields({
                   }
                   bare={bare && orderedFields(field).length === 1}
                 />
-              </Box>
+              </EditorFieldRow>
             </Box>
           ))}
       </Box>
@@ -337,7 +340,7 @@ export function Fields({
                 schema={selectableItems(index)}
                 reference={relation}
                 value={entry}
-                label={`${labelText} ${text(index + 1)}`}
+                label={`${label === 'region_ids' ? messages.editor.region : label === 'country_codes' ? messages.editor.countryCode : labelText} ${text(index + 1)}`}
                 onChange={(next) => {
                   onChange(current.map((item, position) => (position === index ? next : item)))
                 }}
@@ -367,6 +370,7 @@ export function Fields({
 
     return (
       <TextField
+        size="small"
         select
         label={labelText}
         required={required}
@@ -408,6 +412,7 @@ export function Fields({
   return (
     <Stack spacing={1}>
       <TextField
+        size="small"
         label={labelText}
         required={required}
         value={value ?? ''}

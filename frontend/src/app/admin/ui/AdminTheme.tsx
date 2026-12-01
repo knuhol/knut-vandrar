@@ -42,6 +42,7 @@ const theme = createTheme({
     fontFamily: 'var(--font-admin-roboto), "Helvetica", "Arial", sans-serif',
   },
   components: {
+    MuiAlert: { styleOverrides: { root: ({ theme }) => ({ ...theme.typography.body1 }) } },
     MuiButton: {
       defaultProps: { variant: 'contained' },
       styleOverrides: { root: { alignSelf: 'flex-start', width: 'fit-content', maxWidth: '100%' } },

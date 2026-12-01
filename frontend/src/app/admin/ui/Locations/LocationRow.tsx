@@ -1,13 +1,9 @@
 import { Box, ButtonBase, Stack, Typography } from '@mui/material'
 import { ChevronRight, Globe } from 'lucide-react'
+import { ReadError } from '../ReadError'
 
 import { DirectoryLink, DirectoryRow } from '../EntityList/DirectoryParts'
-import {
-  ReadError,
-  useDirectoryItems,
-  type Location,
-  type NamedLink,
-} from '../EntityList/DirectoryRead'
+import { useDirectoryItems, type Location, type NamedLink } from '../EntityList/DirectoryRead'
 import { formatCountries, RelationshipDisclosure } from '../EntityList/Relations'
 import { adminColor } from '@/admin/palette'
 import { adminHref } from '@/admin/routes'
@@ -42,6 +38,57 @@ function NamedLinks({ locationId, relation }: { locationId: string; relation: Re
   )
 }
 
+export function LocationRegions({ location }: { location: Location }) {
+  return (
+    <>
+      {location.regions?.map((region) => (
+        <ButtonBase
+          key={region.id}
+          component="a"
+          href={adminHref('regions', region.id)}
+          sx={{
+            gap: 0.5,
+            minWidth: 0,
+            maxWidth: '100%',
+            textAlign: 'left',
+            borderRadius: 1,
+            '@media (hover: hover)': { '&:hover': { bgcolor: 'action.hover' } },
+          }}
+        >
+          <Box
+            component={Globe}
+            aria-hidden
+            size={14}
+            sx={{ color: adminColor('entity', 'region') }}
+          />
+          <Typography noWrap variant="listingRelationship">
+            {region.name || messages.entityList.untitled}
+          </Typography>
+          <Box component={ChevronRight} aria-hidden size={13} sx={{ flexShrink: 0 }} />
+        </ButtonBase>
+      ))}
+    </>
+  )
+}
+
+export function LocationDisclosures({ location }: { location: Location }) {
+  const owner = location.name || messages.entityList.untitled
+  return (
+    <>
+      <RelationshipDisclosure entity="hike" count={location.hike_count ?? 0} owner={owner}>
+        <NamedLinks locationId={location.id} relation="hikes" />
+      </RelationshipDisclosure>
+      <RelationshipDisclosure
+        entity="trackCollection"
+        count={location.track_collection_count ?? 0}
+        owner={owner}
+      >
+        <NamedLinks locationId={location.id} relation="track-collections" />
+      </RelationshipDisclosure>
+    </>
+  )
+}
+
 export function LocationRow({ location }: { location: Location }) {
   const countries = formatCountries(location.country_codes ?? [])
   const owner = location.name || messages.entityList.untitled
@@ -62,44 +109,10 @@ export function LocationRow({ location }: { location: Location }) {
           }}
         >
           {countries && <Typography variant="listingMetadata">{countries}</Typography>}
-          {location.regions?.map((region) => (
-            <ButtonBase
-              key={region.id}
-              component="a"
-              href={adminHref('regions', region.id)}
-              sx={{
-                gap: 0.5,
-                minWidth: 0,
-                maxWidth: '100%',
-                textAlign: 'left',
-                borderRadius: 1,
-                '@media (hover: hover)': { '&:hover': { bgcolor: 'action.hover' } },
-              }}
-            >
-              <Box
-                component={Globe}
-                aria-hidden
-                size={14}
-                sx={{ color: adminColor('entity', 'region') }}
-              />
-              <Typography noWrap variant="listingRelationship">
-                {region.name || messages.entityList.untitled}
-              </Typography>
-              <Box component={ChevronRight} aria-hidden size={13} sx={{ flexShrink: 0 }} />
-            </ButtonBase>
-          ))}
+          <LocationRegions location={location} />
         </Stack>
       </Box>
-      <RelationshipDisclosure entity="hike" count={location.hike_count ?? 0} owner={owner}>
-        <NamedLinks locationId={location.id} relation="hikes" />
-      </RelationshipDisclosure>
-      <RelationshipDisclosure
-        entity="trackCollection"
-        count={location.track_collection_count ?? 0}
-        owner={owner}
-      >
-        <NamedLinks locationId={location.id} relation="track-collections" />
-      </RelationshipDisclosure>
+      <LocationDisclosures location={location} />
     </DirectoryRow>
   )
 }

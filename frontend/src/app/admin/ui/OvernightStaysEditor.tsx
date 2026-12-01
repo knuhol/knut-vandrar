@@ -43,6 +43,7 @@ export function OvernightStaysEditor({
   onRecorded: () => void
 }) {
   const path = overnightEditor.path(hikeId)
+  const [countKnown, setCountKnown] = useState(false)
   const [stays, setStays] = useState<OvernightStay[]>([])
   const [selection, setSelection] = useState<OvernightStay | null>()
   const [draft, setDraft] = useState<Draft>(draftFor)
@@ -65,6 +66,7 @@ export function OvernightStaysEditor({
         const result = await api(`${path}/review`)
         if (active) {
           setStays(result as OvernightStay[])
+          setCountKnown(true)
         }
       } catch {
         if (active) {
@@ -178,13 +180,13 @@ export function OvernightStaysEditor({
     <EditorSection
       sectionId="overnight-stays"
       title={messages.overnightStays}
-      {...hikeCountState('overnights', stays.length)}
+      {...(countKnown ? hikeCountState('overnights', stays.length) : { progress: 'unknown' })}
       dirty={dirty}
       canFillFromImport
     >
       <Stack spacing={2}>
         {error && <Alert severity="error">{error}</Alert>}
-        {stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
+        {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
         <Stack direction="row" gap={1} flexWrap="wrap">
           <Button
             variant="outlined"

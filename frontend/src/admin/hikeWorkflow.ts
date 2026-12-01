@@ -33,7 +33,7 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
     }
     case 'route':
       return {
-        progress: hike.track_collection_id ? ('ready' as const) : ('incomplete' as const),
+        progress: hike.track_collection_id ? ('ready' as const) : ('missing' as const),
         summary: [
           [text(hike.start_point), text(hike.end_point)].filter(Boolean).join(' → ') ||
             (hike.track_collection_id ? labels.routeSelected : ''),
@@ -45,7 +45,7 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
     case 'englishContent': {
       const title = text(record(hike.english).title).trim()
       return {
-        progress: title ? ('ready' as const) : ('incomplete' as const),
+        progress: title ? ('ready' as const) : ('missing' as const),
         summary: title,
       }
     }
@@ -97,8 +97,8 @@ export function initialHikeSection(hike: Json, saved: Json) {
 export function unfinishedHikeSection(hike: Json, translationLocales: string[]) {
   const current = record(hike)
   return (
-    ['journey', 'route', 'englishContent'].find(
-      (section) => hikeSectionState(section, current)?.progress === 'incomplete',
+    ['journey', 'route', 'englishContent'].find((section) =>
+      ['incomplete', 'missing'].includes(hikeSectionState(section, current)?.progress ?? ''),
     ) ?? (translationLocales.length === 2 ? undefined : 'translations')
   )
 }

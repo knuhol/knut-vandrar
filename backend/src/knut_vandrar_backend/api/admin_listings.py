@@ -247,10 +247,13 @@ def list_entities(
     limit: Limit = 20,
     offset: Offset = 0,
     grouped: bool = False,
+    entity_id: UUID | None = None,
 ) -> Page[AdminListItem]:
     listing = listings[resource]().subquery()
     columns = listing.c
     query = select(listing)
+    if entity_id is not None:
+        query = query.where(columns.id == entity_id)
     search_columns = [columns[key] for key in ("title", "context", "search_text") if key in columns]
     for term in q.split():
         query = query.where(

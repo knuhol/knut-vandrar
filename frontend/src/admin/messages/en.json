@@ -58,7 +58,6 @@
   },
   "adminSections": "Admin sections",
   "translationRequests": "Translation requests",
-  "backToList": "Back to list",
   "image": "Image",
   "removeImage": "Remove image",
   "delete": "Delete ",
@@ -163,7 +162,7 @@
   "queueResult": "Queued: {queued}. Skipped active duplicates: {skipped}. This reports queueing, not completion.",
   "imagePreview": "Current image",
   "fileTooLarge": "Images must be at most 5 MiB.",
-  "unsaved": " · Unsaved",
+  "unsaved": "Unsaved",
   "saveBeforeTranslations": "Save your source changes before reviewing translations.",
   "removeManualProtection": "Changing this manual translation’s review status removes its protection from future automatic translation requests. Continue?",
   "deploymentEnvironment": "Deployment environment",
@@ -231,17 +230,18 @@
     "journey": "Hike details",
     "statistics": "Distance and elevation",
     "route": "Route and coordinates",
-    "overnights": "Overnight stays and restrictions",
+    "overnights": "Overnight stays and rules",
     "cards": "Information cards",
     "geography": "Location and geography",
     "trail": "Trail information",
-    "season": "Season and information dates",
+    "season": "Hiking season",
     "water": "Water sources",
     "ratings": "Ratings",
     "details": "Details",
     "danger": "Delete entity",
     "publication": "Page and publication",
-    "englishContent": "English content"
+    "englishContent": "English content",
+    "stoppingPoint": "Stopping point"
   },
   "unsavedChanges": "Unsaved changes",
   "hikingMonthsLabel": "Available hiking months",
@@ -375,8 +375,7 @@
     "acceptNext": "Accept and next",
     "acceptAll": "Accept all valid stages",
     "finish": "Save route template",
-    "attachTrail": "Assign to existing trail",
-    "backToCollections": "Back to route templates"
+    "attachTrail": "Assign to existing trail"
   },
   "hikeWorkflow": {
     "route": "Route template and time zone",
@@ -466,8 +465,6 @@
     "noMembers": "No linked locations",
     "imports": "Import and review route templates",
     "childDetails": "Details and translation review",
-    "backToGallery": "Back to hike gallery",
-    "backToAchievements": "Back to hike achievements",
     "chooseHike": "Choose a hike",
     "photo": "Photo {number}",
     "linked": {
@@ -536,5 +533,60 @@
     },
     "close": "Close",
     "clear": "Clear search"
+  },
+  "editor": {
+    "sections": "Sections",
+    "readiness": {
+      "ready": "Ready",
+      "missing": "Missing",
+      "incomplete": "Incomplete",
+      "optional": "Optional",
+      "unavailable": "Not yet available",
+      "inapplicable": "Not applicable",
+      "unknown": "Not assessed",
+      "action": "Action"
+    },
+    "templateFirst": "Select and save a route template to manage stage completion.",
+    "noStages": "This route template has no stages.",
+    "noFields": "This section does not apply to the current selection.",
+    "afterSaving": "Save changes to edit translations.",
+    "linkedHikes": "Linked hikes",
+    "cover": "Cover image",
+    "logo": "Location logo",
+    "importData": "Import hike data",
+    "planned": "Planned",
+    "actual": "Actual",
+    "start": "Start",
+    "end": "End",
+    "noHikes": "No linked hikes",
+    "groupNames": {
+      "overnights": "Overnight totals",
+      "danger": "Delete record"
+    },
+    "fieldNames": {
+      "planned_start_at": "Planned start",
+      "planned_end_at": "Planned end",
+      "actual_start_at": "Actual start",
+      "actual_end_at": "Actual end",
+      "distance_km": "Distance (km)",
+      "ascent_m": "Ascent (m)",
+      "region_ids": "Regions",
+      "country_codes": "Country codes",
+      "kind": "Location type",
+      "hike_id": "Owning hike"
+    },
+    "stoppingReason": "Used when a hike is aborted.",
+    "managedNights": "Totals come from the recorded overnight stays.",
+    "recordedStays": "Overnight stays",
+    "noneRecorded": "Not recorded",
+    "savedDuration": "Saved duration (days)",
+    "prefilledTitle": "Prefilled from {source}. You can edit this title.",
+    "selectedNameUnavailable": "Selected record (name unavailable)",
+    "countryCode": "Country code",
+    "region": "Region",
+    "choosePage": "Choose a page to edit its content.",
+    "entityDetails": "Entity details",
+    "relatedContent": "Related content",
+    "linkedEntities": "Linked entities"
   }
 }

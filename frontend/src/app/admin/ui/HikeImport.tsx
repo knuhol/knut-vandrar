@@ -67,6 +67,7 @@ export function HikeImport({
   const requestId = useRef<string | null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
   const [title, setTitle] = useState('')
+  const [titleSource, setTitleSource] = useState<Role>()
   const [timeZone, setTimeZone] = useState<string | null>(null)
   const [status, setStatus] = useState('planned')
   const [locationName, setLocationName] = useState('')
@@ -132,7 +133,8 @@ export function HikeImport({
     if (role === 'planning') {
       setUseRecording(false)
     }
-    if (!title) {
+    if (!title && preview.title) {
+      setTitleSource(role)
       setTitle(text(preview.title))
     }
   }
@@ -169,6 +171,7 @@ export function HikeImport({
         location_name: !id && locationMode === 'area' ? locationName.trim() : '',
       }),
     )
+    requestId.current = null
     setEntries([])
     setUseRecording(false)
     await onSaved(text(result.id))
@@ -440,8 +443,13 @@ export function HikeImport({
     <>
       <TextField
         label={labels.title}
+        helperText={
+          titleSource && messages.editor.prefilledTitle.replace('{source}', labels[titleSource])
+        }
+        sx={titleSource && sourceLabelSx(titleSource)}
         value={title}
         onChange={(event) => {
+          setTitleSource(undefined)
           setTitle(event.target.value)
         }}
       />

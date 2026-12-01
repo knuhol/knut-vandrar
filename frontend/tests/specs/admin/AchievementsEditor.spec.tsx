@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Json } from '@/admin/resources'
 import { AchievementsEditor } from '@/app/admin/ui/AchievementsEditor'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
@@ -29,6 +29,27 @@ function editor(dirty = jest.fn()) {
 
 beforeEach(() => {
   request.mockReset()
+})
+
+test('pending achievement reads never report an unchanged hike as unsaved', async () => {
+  const page = Promise.withResolvers<Json>()
+  request.mockReturnValue(page.promise)
+  const dirty = editor()
+  expect(request).toHaveBeenCalled()
+  expect(dirty.mock.calls).toEqual([[false]])
+
+  await act(async () => {
+    page.resolve({ items: [source], total: 1 })
+    await page.promise
+  })
+  await screen.findByRole('heading', { name: source.title })
+  expect(dirty).not.toHaveBeenCalledWith(true)
+
+  const title = screen.getByRole('textbox', { name: messages.galleryLanguages.en })
+  fireEvent.change(title, { target: { value: 'Edited title' } })
+  expect(dirty).toHaveBeenLastCalledWith(true)
+  fireEvent.change(title, { target: { value: source.title } })
+  expect(dirty).toHaveBeenLastCalledWith(false)
 })
 
 test('saves edited source and manual translations, keeping fallback text out of untranslated fields', async () => {

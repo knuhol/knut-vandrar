@@ -116,6 +116,23 @@ export const openapi = {
               "default": false,
               "title": "Grouped"
             }
+          },
+          {
+            "name": "entity_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Id"
+            }
           }
         ],
         "responses": {
@@ -248,6 +265,23 @@ export const openapi = {
               "title": "Offset"
             },
             "description": "Number of entries to skip"
+          },
+          {
+            "name": "entity_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Id"
+            }
           }
         ],
         "responses": {

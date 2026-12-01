@@ -1,9 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { DraftBadge } from './DraftBadge'
-import { EntityIcon } from './EntityList/DirectoryParts'
+import { EditorRecord } from './EditorRecord'
+import { EditorGroup } from './EditorGroup'
+import { EditorRelationships } from './EditorRelationships'
+import { EntityHeader } from './EntityHeader'
 import { EntityList } from './EntityList/EntityList'
 import { ReferenceField } from './ReferenceField'
 import { api } from '@/admin/client'
@@ -25,10 +27,46 @@ export function TrackCollections({
   selection?: TrackSelection
   onDirtyChange: (dirty: boolean) => void
 }) {
-  const [review, setReview] = useState<Record<string, Json>>({})
-  const [collection, setCollection] = useState<Record<string, Json>>({})
-  const [baseline, setBaseline] = useState<Record<string, Json>>({})
-  const [selected, setSelected] = useState('')
+  const path = selection
+    ? `track-collections/${selection.review ? 'reviews/' : ''}${selection.id}`
+    : ''
+  const read = useCallback(
+    async (signal: AbortSignal) => record(await api(path, 'GET', undefined, signal)),
+    [path],
+  )
+  return path ? (
+    <EditorRecord key={path} read={read}>
+      {(data) => <TrackEditor initial={data} selection={selection} onDirtyChange={onDirtyChange} />}
+    </EditorRecord>
+  ) : (
+    <TrackEditor onDirtyChange={onDirtyChange} />
+  )
+}
+
+function TrackEditor({
+  selection,
+  initial,
+  onDirtyChange,
+}: {
+  selection?: TrackSelection
+  initial?: Record<string, Json>
+  onDirtyChange: (dirty: boolean) => void
+}) {
+  const [review, setReview] = useState<Record<string, Json>>(
+    selection?.review && initial ? initial : {},
+  )
+  const [collection, setCollection] = useState<Record<string, Json>>(
+    !selection?.review && initial ? initial : {},
+  )
+  const [baseline, setBaseline] = useState<Record<string, Json>>(initial ?? {})
+  const [selected, setSelected] = useState(() => {
+    const stages = rows(initial?.stages)
+    return text(
+      selection?.review
+        ? (stages.find((stage) => !stage.reviewed) ?? stages.at(0))?.source_id
+        : stages.at(0)?.id,
+    )
+  })
   const [attachTrail, setAttachTrail] = useState<Json>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -43,33 +81,6 @@ export function TrackCollections({
       onDirtyChange(false)
     }
   }, [dirty, onDirtyChange])
-
-  useEffect(() => {
-    if (!selection) {
-      return
-    }
-    let current = true
-    async function load(target: TrackSelection) {
-      try {
-        const data = await api(`track-collections/${target.review ? 'reviews/' : ''}${target.id}`)
-        if (current) {
-          if (target.review) {
-            openReview(data)
-          } else {
-            openCollection(data)
-          }
-        }
-      } catch (error_) {
-        if (current) {
-          setError(error_ instanceof Error ? error_.message : messages.loadFailed)
-        }
-      }
-    }
-    void load(selection)
-    return () => {
-      current = false
-    }
-  }, [selection])
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -165,13 +176,15 @@ export function TrackCollections({
   return (
     <Stack spacing={2}>
       {selection && (
-        <Stack direction="row" spacing={1} alignItems="center">
-          {Boolean(review.id) && <DraftBadge />}
-          <EntityIcon entity="trackCollection" size={23} />
-          <Typography variant="h5" component="h1">
-            {labels.title}
-          </Typography>
-        </Stack>
+        <EntityHeader
+          entity="trackCollection"
+          name={text(baseline.name) || labels.title}
+          draft={Boolean(review.id)}
+          unsaved={dirty}
+        />
+      )}
+      {selection && !selection.review && Boolean(baseline.id) && (
+        <EditorRelationships resource="track-collections" saved={baseline} />
       )}
       {!selection ? (
         <EntityList resource="track-collections" label={labels.title} disabled={busy}>
@@ -199,7 +212,7 @@ export function TrackCollections({
         Boolean(review.id) && upload
       )}
       {(review.id || collection.id) && (
-        <>
+        <EditorGroup label="entityDetails">
           <TextField
             label={labels.internalName}
             value={text((review.id ? review : collection).name)}
@@ -426,12 +439,7 @@ export function TrackCollections({
               )}
             </>
           )}
-        </>
-      )}
-      {selection && (
-        <Button variant="outlined" href={adminHref('track-collections')}>
-          {labels.backToCollections}
-        </Button>
+        </EditorGroup>
       )}
       {error && <Alert severity="error">{error}</Alert>}
     </Stack>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import {
   Alert,
   Button,
@@ -16,7 +16,7 @@ import { DateTimeField } from './DateTimeField'
 import { EditorSection } from './EditorSection'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
-import { api, ApiError } from '@/admin/client'
+import { api } from '@/admin/client'
 import { persistenceFeedbackSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import type { AdminStage, StageOverride } from '@/api/tracking'
@@ -35,11 +35,14 @@ function draftFor(stage?: AdminStage) {
 
 export function StageCompletionsEditor({
   path,
+  snapshot,
   onDirtyChange,
 }: {
   path: string
+  snapshot?: unknown
   onDirtyChange: (dirty: boolean) => void
 }) {
+  const [loaded, setLoaded] = useState(false)
   const [stages, setStages] = useState<AdminStage[]>([])
   const [trackId, setTrackId] = useState('')
   const [draft, setDraft] = useState<ReturnType<typeof draftFor>>(draftFor)
@@ -59,18 +62,26 @@ export function StageCompletionsEditor({
     onDirtyChange(dirty)
   }, [dirty, onDirtyChange])
 
+  const acceptStages = useEffectEvent((result: AdminStage[]) => {
+    const next = result.find((stage) => stage.track_id === trackId) ?? result.at(0)
+    setLoaded(true)
+    setStages(result)
+    setTrackId(next?.track_id ?? '')
+    if (!dirty || next?.track_id !== trackId) {
+      setDraft(draftFor(next))
+    }
+  })
+
   useEffect(() => {
     let active = true
     async function load() {
       try {
         const result = (await api(path)) as AdminStage[]
         if (active) {
-          setStages(result)
-          setTrackId(result[0]?.track_id ?? '')
-          setDraft(draftFor(result[0]))
+          acceptStages(result)
         }
-      } catch (error) {
-        if (active && !(error instanceof ApiError && error.status === 404)) {
+      } catch {
+        if (active) {
           setFeedback({ error: true, text: labels.loadFailed })
         }
       }
@@ -79,7 +90,7 @@ export function StageCompletionsEditor({
     return () => {
       active = false
     }
-  }, [path])
+  }, [path, snapshot])
 
   async function save() {
     if (!selected) {
@@ -108,7 +119,15 @@ export function StageCompletionsEditor({
   }
 
   if (!selected) {
-    return feedback ? <Alert severity="error">{feedback.text}</Alert> : null
+    return (
+      <EditorSection
+        sectionId="stage-completion"
+        title={labels.title}
+        disabled
+        progress={loaded ? 'inapplicable' : 'unknown'}
+        summary={feedback?.text ?? (loaded ? messages.editor.noStages : messages.loading)}
+      />
+    )
   }
 
   return (

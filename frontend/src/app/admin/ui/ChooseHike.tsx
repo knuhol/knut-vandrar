@@ -1,7 +1,8 @@
 import { Stack, Typography } from '@mui/material'
+import { ReadError } from './ReadError'
 
 import { DirectoryLink, DirectoryRow, DirectoryRows } from './EntityList/DirectoryParts'
-import { ReadError, useDirectoryItems } from './EntityList/DirectoryRead'
+import { useDirectoryItems } from './EntityList/DirectoryRead'
 import type { AdminListItem } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { hikeSectionHref, type ChildResource } from '@/admin/routes'

@@ -1,0 +1,90 @@
+import { useCallback } from 'react'
+import { Stack, Typography } from '@mui/material'
+import { useEditorRead } from './useEditorRead'
+import { ReadError } from './ReadError'
+
+import { type Location } from './EntityList/DirectoryRead'
+import { HikeRelationships } from './EntityList/Hikes'
+import { RegionRelationships } from './EntityList/Regions'
+import { collectionLinks } from './EntityList/CollectionDirectory'
+import { RelationshipPanel } from './EntityList/Relations'
+import { LocationDisclosures, LocationRegions } from './Locations/LocationRow'
+import { api } from '@/admin/client'
+import type { AdminListItem } from '@/admin/listings'
+import messages from '@/admin/messages/en.json'
+import { isHikeChild } from '@/admin/routes'
+import { text, type Json } from '@/admin/resources'
+
+export function EditorRelationships({
+  resource,
+  saved,
+}: {
+  resource: string
+  saved: Record<string, Json>
+}) {
+  const child = isHikeChild(resource)
+  const ownerKey = child ? 'hike_id' : 'id'
+  const entityId = text(saved[ownerKey])
+  const path = child ? 'hikes' : resource === 'locations' ? 'locations/directory' : resource
+  // A new saved snapshot may change relationships even when the entity ID stays the same.
+  const read = useCallback(
+    async (signal: AbortSignal) => {
+      const result = await api(
+        'admin-listings/' +
+          path +
+          '?limit=1&entity_id=' +
+          encodeURIComponent(text(saved[ownerKey])),
+        'GET',
+        undefined,
+        signal,
+      )
+      return (result as unknown as { items?: (AdminListItem | Location)[] }).items?.[0]
+    },
+    [path, saved, ownerKey],
+  )
+  const supported =
+    child || ['hikes', 'locations', 'regions', 'track-collections'].includes(resource)
+  const { data: row, error, refresh } = useEditorRead(entityId && supported ? read : undefined)
+  const feedback = error ? <ReadError message={error} retry={refresh} /> : null
+  if (!row || row.id !== entityId) {
+    return feedback
+  }
+  let panels
+  if ('kind' in row) {
+    if (!row.regions?.length && !row.hike_count && !row.track_collection_count) {
+      return feedback
+    }
+    const location = row
+    panels = (
+      <>
+        <Stack direction="row" flexWrap="wrap">
+          <LocationRegions location={location} />
+        </Stack>
+        <LocationDisclosures location={location} />
+      </>
+    )
+  } else if (child) {
+    panels = <RelationshipPanel links={[{ id: row.id, entity: 'hike', name: row.title }]} />
+  } else if (resource === 'track-collections') {
+    const links = collectionLinks(row)
+    if (links.length === 0) {
+      return feedback
+    }
+    panels = <RelationshipPanel links={links} />
+  } else {
+    if (row.relations.length === 0) {
+      return feedback
+    }
+    panels =
+      resource === 'hikes' ? <HikeRelationships item={row} /> : <RegionRelationships region={row} />
+  }
+  return (
+    <Stack component="section" spacing={0.75} sx={{ pb: 2 }}>
+      <Typography variant="listingName" component="h2">
+        {messages.editor.linkedEntities}
+      </Typography>
+      {panels}
+      {feedback}
+    </Stack>
+  )
+}

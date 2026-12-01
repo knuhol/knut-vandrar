@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
 import { adminDestinations, adminRoute } from '@/admin/routes'
-import { resources } from '@/admin/resources'
+import { resources, type Json } from '@/admin/resources'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 
@@ -81,7 +81,7 @@ test('an attached cover stays present if its admin preview fails', async () => {
   render(
     <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
   )
-  const section = await screen.findByRole('button', { name: messages.image })
+  const section = await screen.findByRole('button', { name: messages.editor.cover })
   expect(section).toHaveAccessibleDescription(
     expect.stringContaining(messages.hikeWorkflow.coverAvailable),
   )
@@ -176,12 +176,39 @@ test.each([true, false])(
     expect(await screen.findByDisplayValue('Kungsleden')).toBeInTheDocument()
     expect(api).toHaveBeenCalledWith(
       review ? 'track-collections/reviews/record-id' : 'track-collections/record-id',
+      'GET',
+      undefined,
+      expect.any(AbortSignal),
     )
-    expect(
-      screen.getByRole('link', { name: messages.trackCollections.backToCollections }),
-    ).toHaveAttribute('href', '/admin/track-collections')
+    expect(screen.getByRole('heading', { name: messages.editor.entityDetails })).toBeInTheDocument()
   },
 )
+
+test('a same-template route refresh retains the selected draft and a different template starts clean', async () => {
+  const request = jest
+    .mocked(api)
+    .mockImplementation((path) =>
+      Promise.resolve<Json>(
+        path.startsWith('admin-listings')
+          ? { items: [] }
+          : { id: path.split('/').at(-1) ?? '', name: path, stages: [] },
+      ),
+    )
+  const template = (id: string) => (
+    <AdminApp route={{ workspace: 'track-collections', selection: { id, review: false } }} />
+  )
+  const { rerender } = render(template('one'))
+  const name = await screen.findByDisplayValue('track-collections/one')
+  name.focus()
+  fireEvent.change(name, { target: { value: 'Local revision' } })
+  rerender(template('one'))
+  expect(name).toHaveFocus()
+  expect(name).toHaveValue('Local revision')
+  expect(request.mock.calls.filter(([path]) => path === 'track-collections/one')).toHaveLength(1)
+  rerender(template('two'))
+  expect(name).not.toBeInTheDocument()
+  await screen.findByDisplayValue('track-collections/two')
+})
 
 test('old child directories choose a hike and child bookmarks address a single record', () => {
   for (const child of ['photos', 'achievements']) {

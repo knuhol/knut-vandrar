@@ -10,6 +10,13 @@ body.admin-theme {
   --admin-environment-slot: 44px;
   --admin-touch-target: 44px;
   --admin-focus-color: var(--mui-palette-primary-main);
+  --admin-row-hover: color-mix(
+    in srgb,
+    var(--mui-palette-primary-main) 12%,
+    var(--mui-palette-background-paper)
+  );
+  --admin-destination-color: var(--mui-palette-primary-main);
+  --admin-destination-base: 66%;
   --admin-focus-width: 2px;
 }
 
@@ -95,5 +102,12 @@ body.admin-theme
   body.admin-theme *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+@media (hover: hover) {
+  body.admin-theme [data-directory-row]:has(a[data-primary-link]:hover),
+  body.admin-theme a[data-section-link]:hover {
+    background-color: var(--admin-row-hover);
   }
 }

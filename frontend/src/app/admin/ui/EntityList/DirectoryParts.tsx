@@ -28,6 +28,7 @@ export function DirectoryRow({
   return (
     <Paper
       component="li"
+      data-directory-row
       elevation={1}
       sx={{
         position: 'relative',
@@ -97,7 +98,7 @@ export function DirectoryLink({
         justifyContent: 'start',
         width: primary ? 'fit-content' : '100%',
         bgcolor: primary ? undefined : 'color-mix(in srgb, currentColor 3%, transparent)',
-        '@media (hover: hover)': { '&:hover': { bgcolor: 'action.hover' } },
+        ...(!primary && { '@media (hover: hover)': { '&:hover': { bgcolor: 'action.hover' } } }),
       }}
     >
       {leading}
