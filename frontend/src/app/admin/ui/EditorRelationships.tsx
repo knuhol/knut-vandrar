@@ -59,11 +59,15 @@ export function EditorRelationships({
         direction="row"
         flexWrap="wrap"
         gap={1}
-        sx={{ maxWidth: '100%', '& > *': { maxWidth: '100%' } }}
+        sx={{ maxWidth: '100%', '& > *': { maxWidth: 'min(22rem,100%)' } }}
         aria-label={messages.editor.linkedEntities}
       >
         {Array.from(linked.values(), (roles) => {
           const link = roles[0]
+          const name =
+            link.name
+              ?.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '')
+              .replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') || messages.entityList.untitled
           const caption =
             roles.some((r) => r.role === 'selected') &&
             row.relations.some((r) => r.entity === 'trackCollection' && r.id !== link.id)
@@ -78,11 +82,7 @@ export function EditorRelationships({
 
                 metadata={caption}
               >
-                {link.name &&
-                link.name !== link.id &&
-                !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(link.name)
-                  ? link.name
-                  : messages.entityList.untitled}
+                <span title={name}>{name}</span>
               </DirectoryLink>
             </RelationshipPanel>
           )

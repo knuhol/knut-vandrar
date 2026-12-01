@@ -114,6 +114,7 @@ body.admin-theme
 
 /* The shared confirmation is portalled outside the active hike workspace. */
 body:has([data-hike-workspace]) [data-admin-confirmation] .MuiDialog-paper {
+  min-width: min(600px, calc(100% - 64px));
   background-image: none;
   background-color: color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper));
 }
