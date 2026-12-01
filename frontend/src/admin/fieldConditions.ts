@@ -11,6 +11,8 @@ import { staticPages, type PageKey } from '@/content/staticPages'
 
 export interface FieldContext {
   schema: string
+  regionNames?: Record<string, string>
+  durationDays?: Json
   ongoingUnavailable?: boolean
   value: Json
 }

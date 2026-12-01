@@ -14,6 +14,7 @@ import {
 
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
+import { UnsavedBadge } from './UnsavedBadge'
 import { ImagePreview } from './ImagePreview'
 import { EditorSection } from './EditorSection'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -57,10 +58,13 @@ function mergePages(previous: Partial<Record<string, Photo>>, pages: LocalizedPa
 export function GalleryEditor({
   hikeId,
   onDirtyChange,
+  onWriteChange,
 }: {
   hikeId: string
+  onWriteChange?: (started: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
+  const [countKnown, setCountKnown] = useState(false)
   const [items, setItems] = useState<Photo[]>([])
   const [total, setTotal] = useState(0)
   const [drafts, setDrafts] = useState<Partial<Record<string, GalleryText>>>({})
@@ -84,8 +88,8 @@ export function GalleryEditor({
   const dirty = items.some((photo) => changedLocales(photo).length > 0)
 
   useEffect(() => {
-    onDirtyChange(dirty || busy)
-  }, [dirty, busy, onDirtyChange])
+    onDirtyChange(dirty)
+  }, [dirty, onDirtyChange])
 
   useEffect(() => {
     let active = true
@@ -97,6 +101,7 @@ export function GalleryEditor({
           setLocalized(mergePages({}, pages))
           setItems(page.items)
           setTotal(page.total)
+          setCountKnown(true)
         }
       } catch (error) {
         if (active) {
@@ -111,6 +116,10 @@ export function GalleryEditor({
   }, [hikeId, setMessage])
 
   async function run(target: string, action: () => Promise<void>) {
+    const writing = target !== 'more'
+    if (writing) {
+      onWriteChange?.(true)
+    }
     setBusy(true)
     setMessage('')
     try {
@@ -118,6 +127,9 @@ export function GalleryEditor({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : messages.saveFailed, target)
     } finally {
+      if (writing) {
+        onWriteChange?.(false)
+      }
       setBusy(false)
     }
   }
@@ -159,7 +171,7 @@ export function GalleryEditor({
     <EditorSection
       sectionId={gallerySection.title}
       title={messages[gallerySection.title]}
-      {...hikeCountState('photos', total)}
+      {...(countKnown ? hikeCountState('photos', total) : { progress: 'unknown' })}
       dirty={dirty}
     >
       <Stack spacing={2}>
@@ -236,10 +248,13 @@ export function GalleryEditor({
             >
               <CardContent>
                 <Stack spacing={2}>
-                  <Typography variant="subtitle2">
-                    {photo.alt || messages.directories.photo.replace('{number}', String(index + 1))}
-                    {changed ? messages.unsaved : ''}
-                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Typography variant="subtitle2">
+                      {photo.alt ||
+                        messages.directories.photo.replace('{number}', String(index + 1))}
+                    </Typography>
+                    {changed && <UnsavedBadge />}
+                  </Stack>
                   <Button variant="text" href={adminHref('hikes', hikeId, 'photos', photo.id)}>
                     {messages.directories.childDetails}
                   </Button>

@@ -1,10 +1,16 @@
 'use client'
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { Stack } from '@mui/material'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { Box, Stack } from '@mui/material'
 
+import { SectionIndex } from './SectionIndex'
+import { groupEditorSections, type SectionGroups, type SectionInfo } from '@/admin/editorStructure'
+
+type Report = Pick<SectionInfo, 'progress' | 'summary' | 'disabled'>
 interface SectionState {
-  expandedId: string | null
+  structure?: SectionGroups[number]['sections']
+  report: (id: string, report: Partial<Report>) => void
+  isExpanded: (id: string) => boolean
   numbered: boolean
   toggle: (id: string, expanded: boolean) => void
   claimInvalid: (id: string) => boolean
@@ -13,44 +19,137 @@ interface SectionState {
 
 const SectionsContext = createContext<SectionState | null>(null)
 
+async function settleAccordions(body: HTMLElement | null) {
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        resolve()
+      }),
+    ),
+  )
+  const transitions = (
+    typeof body?.getAnimations === 'function' ? body.getAnimations({ subtree: true }) : []
+  ).filter(
+    (animation) =>
+      'transitionProperty' in animation &&
+      /^(height|margin.*)$/.test(String(animation.transitionProperty)),
+  )
+  await Promise.allSettled(transitions.map((animation) => animation.finished))
+}
+
 export function EditorSections({
   children,
+  structure,
+  heading,
   numbered = false,
   initialSection = null,
   linked = false,
 }: {
-  children: React.ReactNode
+  structure?: SectionInfo[]
+  heading?: React.ReactNode
+  children: React.ReactNode | ((groups: SectionGroups) => React.ReactNode)
   numbered?: boolean
   linked?: boolean
   initialSection?: string | null
 }) {
   const [expandedId, setExpandedId] = useState(initialSection)
+  const navigationVersion = useRef(0)
+  const body = useRef<HTMLDivElement>(null)
+  const lastDestination = useRef<string | null>(null)
+  const flash = useRef<Animation | null>(null)
+  const cancelNavigation = useCallback(() => {
+    ++navigationVersion.current
+    flash.current?.cancel()
+  }, [])
+  const [reports, setReports] = useState<Partial<Record<string, Partial<Report>>>>({})
+  const report = useCallback((id: string, next: Partial<Report>) => {
+    setReports((current) => {
+      const previous = current[id]
+      if (
+        previous?.progress === next.progress &&
+        previous?.summary === next.summary &&
+        previous?.disabled === next.disabled
+      ) {
+        return current
+      }
+      return { ...current, [id]: next }
+    })
+  }, [])
+  const groups = groupEditorSections(structure ?? [])
+  const indexGroups = groups.map((group) => ({
+    ...group,
+    sections: group.sections.map((section) => ({ ...section, ...reports[section.id] })),
+  }))
+  const content = typeof children === 'function' ? children(groups) : children
+  const defaultSection = useRef(initialSection)
   const validating = useRef<string | null>(null)
+  function follow(id: string) {
+    const target = document.getElementById(id)
+    if (!target?.hasAttribute('data-admin-section')) {
+      return
+    }
+    const version = ++navigationVersion.current
+    setExpandedId(id)
+    flash.current?.cancel()
+    // React commits both panels together. Wait for the opening and closing height
+    // transitions before measuring the destination, including when it is disabled.
+    async function reveal(target: HTMLElement) {
+      await settleAccordions(body.current)
+      if (version !== navigationVersion.current || !target.isConnected) {
+        return
+      }
+      const heading = target.querySelector<HTMLElement>('.MuiAccordionSummary-root')
+      const focusTarget = target.dataset.unavailable ? target : heading
+      focusTarget?.focus({ preventScroll: true })
+      if (lastDestination.current !== id) {
+        target.scrollIntoView({ block: 'start', behavior: 'instant' })
+      }
+      lastDestination.current = id
+      if (typeof target.animate === 'function') {
+        const base = getComputedStyle(target).backgroundColor
+        const tint = `color-mix(in srgb, var(--admin-destination-color), ${base} var(--admin-destination-base))`
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        flash.current = target.animate(
+          [{ backgroundColor: tint }, { backgroundColor: reduced ? tint : base }],
+          { duration: 1500, easing: 'ease-out' },
+        )
+      }
+    }
+    void reveal(target)
+  }
   useEffect(() => {
     if (!linked) {
       return
     }
     function followFragment() {
       const section = window.location.hash.slice(1)
-      const target = document.getElementById(section)
-      if (target?.hasAttribute('data-admin-section')) {
-        setExpandedId(section)
-        target.scrollIntoView({ block: 'start' })
+      if (section && document.getElementById(section)?.hasAttribute('data-admin-section')) {
+        follow(section)
+      } else {
+        lastDestination.current = null
+        cancelNavigation()
+        setExpandedId(defaultSection.current)
       }
     }
+    // A bookmarked visit starts with its destination instead of the default panel.
     followFragment()
     window.addEventListener('hashchange', followFragment)
     return () => {
+      cancelNavigation()
       window.removeEventListener('hashchange', followFragment)
     }
-  }, [linked])
+  }, [linked, cancelNavigation])
 
   return (
     <SectionsContext.Provider
       value={{
-        expandedId,
+        isExpanded: (id) => expandedId === id,
+        structure: groups.flatMap((group) => group.sections),
+        report,
         numbered,
         toggle: (id, expanded) => {
+          lastDestination.current = null
+          cancelNavigation()
           validating.current = null
           setExpandedId(expanded ? id : null)
           if (linked && document.getElementById(id)?.hasAttribute('data-admin-section')) {
@@ -61,6 +160,8 @@ export function EditorSections({
         },
         claimInvalid: (id) => {
           if (validating.current === null) {
+            cancelNavigation()
+            lastDestination.current = null
             validating.current = id
             setExpandedId(id)
           }
@@ -73,12 +174,33 @@ export function EditorSections({
         },
       }}
     >
-      {numbered ? (
+      {structure ? (
+        <>
+          {heading}
+          <Box
+            sx={{
+              display: { xs: 'flex', md: 'grid' },
+              flexDirection: 'column',
+              gap: { xs: 1, md: 2 },
+              gridTemplateColumns: {
+                xs: 'minmax(0,1fr)',
+                md: 'minmax(0,1fr) clamp(13rem, 17vw, 18rem)',
+              },
+              gridTemplateAreas: { xs: '"sections" "body"', md: '"body sections"' },
+            }}
+          >
+            <SectionIndex groups={indexGroups} expandedId={expandedId} follow={follow} />
+            <Stack ref={body} spacing={1} sx={{ gridArea: 'body', minWidth: 0 }}>
+              {content}
+            </Stack>
+          </Box>
+        </>
+      ) : numbered ? (
         <Stack spacing={2} sx={{ counterReset: 'hike-section' }}>
-          {children}
+          {content}
         </Stack>
       ) : (
-        children
+        content
       )}
     </SectionsContext.Provider>
   )

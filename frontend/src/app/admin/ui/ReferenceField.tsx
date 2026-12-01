@@ -17,6 +17,7 @@ export function ReferenceField({
   helperText,
   optionLabel,
   resolveSelected = false,
+  selectedName,
   value,
   onChange,
   required,
@@ -26,6 +27,7 @@ export function ReferenceField({
   filters?: Record<string, string>
   helperText?: string
   optionLabel?: (value: Json) => string
+  selectedName?: string
   resolveSelected?: boolean
   value: Json
   onChange: (value: Json, label?: string) => void
@@ -69,7 +71,7 @@ export function ReferenceField({
   const selectedFromPage = options.find((option) => option.id === value)
   const selectedId = typeof value === 'string' ? value : null
   useEffect(() => {
-    if (!resolveSelected || !selectedId || selectedFromPage) {
+    if (!resolveSelected || selectedName || !selectedId || selectedFromPage) {
       return
     }
     let active = true
@@ -92,15 +94,18 @@ export function ReferenceField({
     return () => {
       active = false
     }
-  }, [optionLabel, resolveSelected, resource, selectedFromPage, selectedId])
+  }, [optionLabel, selectedName, resolveSelected, resource, selectedFromPage, selectedId])
 
   const selected =
     selectedFromPage ||
     (resolvedOption?.id === selectedId ? resolvedOption : undefined) ||
-    (selectedId ? { id: selectedId, label: selectedId } : null)
+    (selectedId
+      ? { id: selectedId, label: selectedName || messages.editor.selectedNameUnavailable }
+      : null)
   return (
     <Stack spacing={1}>
       <Autocomplete
+        size="small"
         options={options}
         value={selected}
         getOptionLabel={(option) => option.label}

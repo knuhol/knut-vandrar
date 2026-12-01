@@ -46,7 +46,7 @@ class AdminLocationRow(NamedLocationLink):
 
 @router.get("/directory", openapi_extra={"x-admin-only": True})
 def location_directory(
-    db: DatabaseSession, limit: Limit = 100, offset: Offset = 0
+    db: DatabaseSession, limit: Limit = 100, offset: Offset = 0, entity_id: UUID | None = None
 ) -> Page[AdminLocationRow]:
     query = (
         select(HikingLocation.id, HikingLocation.kind, LocationTranslation.name)
@@ -61,7 +61,11 @@ def location_directory(
         .limit(limit)
         .offset(offset)
     )
-    total = db.scalar(select(func.count()).select_from(HikingLocation)) or 0
+    count_query = select(func.count()).select_from(HikingLocation)
+    if entity_id is not None:
+        query = query.where(HikingLocation.id == entity_id)
+        count_query = count_query.where(HikingLocation.id == entity_id)
+    total = db.scalar(count_query) or 0
     rows = {row.id: AdminLocationRow.model_validate(row) for row in db.execute(query).mappings()}
     if rows:
         ids = list(rows)

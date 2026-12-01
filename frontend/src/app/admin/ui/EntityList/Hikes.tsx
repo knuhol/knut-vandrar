@@ -1,65 +1,16 @@
 import { useState } from 'react'
 import Image from 'next/image'
-import { Box, Stack, Typography } from '@mui/material'
-import { CalendarDays, CircleCheck, CircleStop, ImageIcon, Navigation } from 'lucide-react'
+import { Box, Stack } from '@mui/material'
+import { ImageIcon } from 'lucide-react'
 
 import { DraftBadge } from '../DraftBadge'
+import { LifecycleStatus } from '../LifecycleStatus'
 import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
 import { HikeTracks, RelationshipPanel } from './Relations'
 import type { AdminListItem } from '@/admin/listings'
-import { adminColor } from '@/admin/palette'
 import { adminHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 import { imageUrl } from '@/api/images'
-
-const statusIcons = {
-  planned: CalendarDays,
-  ongoing: Navigation,
-  completed: CircleCheck,
-  aborted: CircleStop,
-}
-type Lifecycle = keyof typeof statusIcons
-const statusLabels = (Object.keys(statusIcons) as Lifecycle[])
-  .map((status) => messages.hikeWorkflow[status])
-  .join('\n')
-
-function LifecycleStatus({ status }: { status?: Lifecycle }) {
-  return (
-    <Typography
-      component="span"
-      variant="listingMetadata"
-      sx={{
-        display: 'inline-grid',
-        gridTemplateColumns: '15px max-content',
-        alignItems: 'center',
-        columnGap: 0.5,
-        color: status && adminColor('lifecycle', status),
-      }}
-    >
-      {status && (
-        <Box component={statusIcons[status]} size={15} aria-hidden sx={{ gridArea: '1 / 1' }} />
-      )}
-      {/* Measure every supported label in the rendered font without adding height or accessible text. */}
-      <Box
-        component="span"
-        aria-hidden
-        data-labels={statusLabels}
-        sx={{
-          gridArea: '1 / 2',
-          height: 0,
-          overflow: 'hidden',
-          whiteSpace: 'pre',
-          '&::after': { content: 'attr(data-labels)' },
-        }}
-      />
-      {status && (
-        <Box component="span" sx={{ gridArea: '1 / 2' }}>
-          {messages.hikeWorkflow[status]}
-        </Box>
-      )}
-    </Typography>
-  )
-}
 
 function Cover({ url }: { url?: string | null }) {
   const [failed, setFailed] = useState(false)
@@ -109,13 +60,18 @@ function dateRange(item: AdminListItem) {
   return end && end >= start ? format.formatRange(start, end) : format.format(start)
 }
 
-function HikeRow({ item }: { item: AdminListItem }) {
-  const status =
-    item.status && Object.hasOwn(statusIcons, item.status)
-      ? (item.status as keyof typeof statusIcons)
-      : undefined
+export function HikeRelationships({ item }: { item: AdminListItem }) {
   const location = item.relations.find((link) => link.role === 'location')
   const tracks = item.relations.filter((link) => link.entity === 'trackCollection')
+  return (
+    <>
+      {location && <RelationshipPanel links={[location]} />}
+      {tracks.length > 0 && <HikeTracks links={tracks} />}
+    </>
+  )
+}
+
+function HikeRow({ item }: { item: AdminListItem }) {
   return (
     <DirectoryRow relationshipColumns>
       <Stack direction="row" spacing={1} alignItems="center">
@@ -142,14 +98,13 @@ function HikeRow({ item }: { item: AdminListItem }) {
                 },
               }}
             >
-              <LifecycleStatus status={status} />
+              <LifecycleStatus status={item.status} />
               <span>{dateRange(item)}</span>
             </Box>
           </Box>
         </Stack>
       </Stack>
-      {location && <RelationshipPanel links={[location]} />}
-      {tracks.length > 0 && <HikeTracks links={tracks} />}
+      <HikeRelationships item={item} />
     </DirectoryRow>
   )
 }

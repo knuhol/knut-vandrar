@@ -1,29 +1,33 @@
 'use client'
 
-import { useId, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
 
+import { UnsavedBadge } from './UnsavedBadge'
 import { HikeImportBadge } from './HikeImportBadge'
 import { useEditorSections } from './EditorSections'
+import type { Readiness } from '@/admin/editorStructure'
 import { adminColor, readinessChipSx, unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 export function EditorSection({
-  title,
+  title: fallbackTitle,
   children,
+  disabled: detailDisabled,
   dirty = false,
   canFillFromImport = false,
   sectionId,
-  summary,
-  progress,
+  summary: detailSummary,
+  progress: detailProgress,
 }: {
   title: string
-  children: React.ReactNode
+  disabled?: boolean
+  children?: React.ReactNode
   dirty?: boolean
   canFillFromImport?: boolean
   sectionId?: string
   summary?: string
-  progress?: 'ready' | 'incomplete' | 'optional'
+  progress?: Readiness
 }) {
   const sections = useEditorSections()
   const pendingFocus = useRef<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null>(
@@ -31,10 +35,36 @@ export function EditorSection({
   )
   const id = useId()
   const key = sectionId ?? id
-  const expanded = sections.expandedId === key
+  const definition = sections.structure?.find((section) => section.id === sectionId)
+  const title = definition?.title ?? fallbackTitle
+  const report = sections.report
+  const indexed = Boolean(definition)
+  useEffect(() => {
+    if (indexed && sectionId) {
+      report(sectionId, {
+        ...(detailProgress && { progress: detailProgress }),
+        ...(detailSummary && { summary: detailSummary }),
+        ...(detailDisabled && { disabled: detailDisabled }),
+      })
+    }
+  }, [indexed, sectionId, detailProgress, detailSummary, detailDisabled, report])
+  const disabled = detailDisabled ?? definition?.disabled
+  const progress = detailProgress ?? definition?.progress
+  const summary = detailSummary ?? definition?.summary
+  const expanded = !disabled && sections.isExpanded(key)
   return (
     <Accordion
       id={sectionId}
+      disabled={disabled}
+      data-unavailable={disabled || undefined}
+      tabIndex={disabled ? -1 : undefined}
+      aria-label={
+        disabled
+          ? [title, progress && messages.editor.readiness[progress], summary]
+              .filter(Boolean)
+              .join(' · ')
+          : undefined
+      }
       data-admin-section={sectionId ? true : undefined}
       expanded={expanded}
       data-unsaved={dirty || undefined}
@@ -98,7 +128,13 @@ export function EditorSection({
         },
       }}
       sx={{
+        scrollMarginBlockStart: {
+          xs: 'calc(env(safe-area-inset-top) + var(--admin-touch-target) + 20px)',
+          md: 8,
+        },
         minWidth: 0,
+        '&.Mui-disabled': { bgcolor: 'background.paper' },
+        '& .MuiAccordionSummary-root.Mui-disabled': { opacity: 1, color: 'text.secondary' },
         counterIncrement: sections.numbered ? 'hike-section' : undefined,
         '&::before': { display: 'none' },
         bgcolor: dirty ? unsavedSurface : undefined,
@@ -118,42 +154,50 @@ export function EditorSection({
         id={`${id}-heading`}
         aria-controls={`${id}-content`}
         aria-labelledby={
-          canFillFromImport || sections.numbered
+          canFillFromImport || sections.numbered || indexed
             ? `${id}-title${dirty ? ` ${id}-dirty` : ''}`
             : undefined
         }
         aria-describedby={
           [
             canFillFromImport ? `${id}-import` : '',
-            sections.numbered && progress ? `${id}-progress` : '',
-            sections.numbered && summary && !expanded ? `${id}-summary` : '',
+            (indexed || sections.numbered) && progress ? `${id}-progress` : '',
+            (indexed || sections.numbered) && summary && !expanded ? `${id}-summary` : '',
           ]
             .filter(Boolean)
             .join(' ') || undefined
         }
         expandIcon={<span aria-hidden="true">⌄</span>}
       >
-        {sections.numbered && (
-          <Typography
-            component="span"
-            color="text.secondary"
-            aria-hidden="true"
-            sx={{ '&::before': { content: 'counter(hike-section) "."' } }}
-          />
+        {definition ? (
+          <Typography component="span" color="text.secondary" aria-hidden>
+            {definition.number}.
+          </Typography>
+        ) : (
+          sections.numbered && (
+            <Typography
+              component="span"
+              color="text.secondary"
+              aria-hidden="true"
+              sx={{ '&::before': { content: 'counter(hike-section) "."' } }}
+            />
+          )
         )}
         <Typography variant="h6" component="span" id={`${id}-title`}>
           {title}
         </Typography>
-        {sections.numbered && progress && (
+        {(indexed || sections.numbered) && progress && (
           <Chip
             id={`${id}-progress`}
             size="small"
             variant="outlined"
-            sx={readinessChipSx(progress)}
-            label={messages.hikeWorkflow[progress]}
+            sx={readinessChipSx(
+              progress === 'action' || progress === 'unknown' ? 'optional' : progress,
+            )}
+            label={messages.editor.readiness[progress]}
           />
         )}
-        {sections.numbered && summary && !expanded && (
+        {(indexed || sections.numbered) && summary && !expanded && (
           <Typography
             id={`${id}-summary`}
             variant="body2"
@@ -169,14 +213,7 @@ export function EditorSection({
             <HikeImportBadge />
           </span>
         )}
-        {dirty && (
-          <Chip
-            id={`${id}-dirty`}
-            size="small"
-            sx={{ bgcolor: adminColor('persistence', 'unsaved'), color: 'common.black' }}
-            label={messages.unsavedChanges}
-          />
-        )}
+        {dirty && <UnsavedBadge id={`${id}-dirty`} label={messages.unsavedChanges} />}
       </AccordionSummary>
       <AccordionDetails>{children}</AccordionDetails>
     </Accordion>

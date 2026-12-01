@@ -1,10 +1,7 @@
 import { useEffect } from 'react'
 import { useInfiniteList, type CrudFilters, type BaseRecord } from '@refinedev/core'
-import { Button, Stack } from '@mui/material'
 import type { FromSchema, NormalizeOAS } from 'fets'
 
-import { AdminMessage } from '../AdminMessage'
-import messages from '@/admin/messages/en.json'
 import type { openapi } from '@/generated/openapi'
 
 type Schemas = NormalizeOAS<typeof openapi>['components']['schemas']
@@ -45,15 +42,4 @@ export function useDirectoryItems<T extends BaseRecord>(
       void (query.isFetchNextPageError ? fetchNextPage() : query.refetch())
     },
   }
-}
-
-export function ReadError({ message, retry }: { message: string; retry: () => void }) {
-  return (
-    <Stack spacing={0.5}>
-      <AdminMessage severity="error" message={message} />
-      <Button size="small" variant="text" onClick={retry}>
-        {messages.retry}
-      </Button>
-    </Stack>
-  )
 }

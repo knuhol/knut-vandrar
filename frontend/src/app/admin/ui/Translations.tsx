@@ -146,6 +146,7 @@ export function TranslationEditor({
   source,
   title = messages.translations,
   sectionId,
+  blocked = false,
   hikeLocales,
   onHikeLocaleSaved,
 }: {
@@ -154,6 +155,7 @@ export function TranslationEditor({
   source: Json
   title?: string
   sectionId?: string
+  blocked?: boolean
   hikeLocales?: string[]
   onHikeLocaleSaved?: (locale: string) => void
 }) {
@@ -161,12 +163,12 @@ export function TranslationEditor({
   const updateLabelAvailability = useCallback((language: string, available: boolean) => {
     setLabelAvailability((current) => ({ ...current, [language]: available }))
   }, [])
-  const geographicLabel = resource.kind === 'hike_geographic_label'
-  const translationCount = geographicLabel
+
+  const translationCount = !hikeLocales
     ? Object.keys(labelAvailability).length === 2
       ? Object.values(labelAvailability).filter(Boolean).length
       : undefined
-    : hikeLocales?.length
+    : hikeLocales.length
   const [locale, setLocale] = useState('sv')
   const [statusRevision, setStatusRevision] = useState(0)
   const [value, setValue] = useState<Json>(null)
@@ -257,14 +259,23 @@ export function TranslationEditor({
     <EditorSection
       title={title}
       dirty={dirty}
+      disabled={blocked}
       sectionId={sectionId}
       progress={
-        translationCount === undefined ? undefined : translationCount === 2 ? 'ready' : 'incomplete'
+        blocked
+          ? 'unavailable'
+          : translationCount === undefined
+            ? undefined
+            : translationCount === 2
+              ? 'ready'
+              : 'incomplete'
       }
       summary={
-        translationCount === undefined
-          ? undefined
-          : messages.hikeWorkflow.translations.replace('{count}', String(translationCount))
+        blocked
+          ? messages.editor.afterSaving
+          : translationCount === undefined
+            ? undefined
+            : messages.hikeWorkflow.translations.replace('{count}', String(translationCount))
       }
     >
       <Stack spacing={3}>
@@ -300,7 +311,7 @@ export function TranslationEditor({
                     resource={resource}
                     id={id}
                     locale={language.value}
-                    onAvailability={geographicLabel ? updateLabelAvailability : undefined}
+                    onAvailability={hikeLocales ? undefined : updateLabelAvailability}
                   />
                 </Stack>
               ))}
