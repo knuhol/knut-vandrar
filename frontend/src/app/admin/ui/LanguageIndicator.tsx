@@ -15,7 +15,7 @@ export function LanguageIndicator({ locale }: { locale: Locale }) {
           display: 'inline-block',
           width: theme.spacing(2.5),
           height: theme.spacing(2.5),
-          marginInlineEnd: theme.spacing(0.25),
+          marginInlineEnd: theme.spacing(0.75),
           flexShrink: 0,
           position: 'relative',
           zIndex: 2,
