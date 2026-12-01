@@ -317,6 +317,7 @@ export function GalleryEditor({
                   >
                     <Box
                       component="img"
+                      loading="lazy"
                       src={'/api/admin/backend' + photo.thumbnail_url.slice(4)}
                       alt=""
                       sx={{ width: '100%', height: 56, display: 'block', objectFit: 'cover' }}
@@ -350,6 +351,10 @@ export function GalleryEditor({
           <Panel title={messages.hikeEditor.photoDetail} icon={Camera}>
             {ordered.map((photo, index) => {
               const changed = changedLocales(photo).length > 0
+              // Keep outstanding saves mounted when selecting another thumbnail.
+              if (photo.id !== selectedPhoto && !changed && !pending.includes(photo.id)) {
+                return null
+              }
               return (
                 <Card
                   key={photo.id}

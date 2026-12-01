@@ -38,7 +38,7 @@ export function HikeDates({
       sx={{
         display: 'grid',
         gridTemplateColumns: 'auto repeat(2,minmax(0,1fr))',
-        alignItems: 'center',
+        alignItems: 'start',
         columnGap: 1.25,
         rowGap: 1,
         '& .MuiTextField-root': { width: '100%' },
@@ -57,7 +57,12 @@ export function HikeDates({
       ))}
       {(['start', 'end'] as const).map((bound) => (
         <Fragment key={bound}>
-          <Typography color="text.secondary">{messages.editor[bound]}</Typography>
+          <Typography
+            color="text.secondary"
+            sx={{ display: 'flex', alignItems: 'center', minHeight: 40 }}
+          >
+            {messages.editor[bound]}
+          </Typography>
           {periods.map((period) => {
             const key = `${period}_${bound}_at` as const
             const timestamp = text(current[key])
@@ -117,6 +122,11 @@ export function HikeDates({
           })}
         </Fragment>
       ))}
+      {root.savedStatus && root.savedStatus !== current.status && (
+        <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>
+          {messages.hikeEditor.lifecycleDates}
+        </Typography>
+      )}
       {typeof root.durationDays === 'number' && (
         <>
           <Typography color="text.secondary">{messages.hikeEditor.duration}</Typography>

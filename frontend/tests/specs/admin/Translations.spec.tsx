@@ -25,7 +25,10 @@ jest.mock('@/app/admin/ui/Fields', () => ({
     />
   ),
 }))
-jest.mock('@/app/admin/ui/TranslationStatus', () => ({ TranslationStatus: () => null }))
+jest.mock('@/app/admin/ui/TranslationStatus', () => ({
+  TranslationStatus: () => null,
+  TranslationMetadata: () => null,
+}))
 jest.mock('@/app/admin/ui/TranslationCandidates', () => ({ TranslationCandidates: () => null }))
 
 function HikeTranslations({ blocked = false }: { blocked?: boolean }) {
@@ -96,4 +99,41 @@ test('loading is scoped to the selected language and source changes preserve tra
   rerender(<HikeTranslations />)
   expect(input).toBeEnabled()
   expect(input).toHaveValue('Ny titel')
+})
+
+test('a contextual title edit sends only the changed field for the selected language', async () => {
+  const resource = resources[0]
+  if (!supportsTranslations(resource)) {
+    throw new Error('Missing hike translation schema')
+  }
+  const original = {
+    locale: 'cs',
+    title: 'Výprava',
+    slug: 'vyprava',
+    summary_markdown: 'Shrnutí',
+    description_markdown: 'Článek',
+    review_status: 'manual',
+  }
+  jest
+    .mocked(api)
+    .mockResolvedValueOnce({ translation: original })
+    .mockResolvedValueOnce({ ...original, title: 'Letní výprava' })
+  render(
+    <TranslationEditor
+      id="hike-id"
+      contextField="title"
+      fixedLocale="cs"
+      source={{ title: 'Expedition' }}
+      resource={resource}
+    />,
+  )
+  const title = await screen.findByRole('textbox', { name: 'Translated title' })
+  expect(title).toHaveValue(original.title)
+  fireEvent.change(title, { target: { value: 'Letní výprava' } })
+  fireEvent.click(screen.getByRole('button', { name: messages.saveManualTranslation }))
+  await waitFor(() => {
+    expect(api).toHaveBeenLastCalledWith('hikes/hike-id/translations/cs', 'PATCH', {
+      changes: [{ path: ['title'], before: original.title, value: 'Letní výprava' }],
+    })
+  })
 })

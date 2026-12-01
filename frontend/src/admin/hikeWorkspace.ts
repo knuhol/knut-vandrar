@@ -25,33 +25,28 @@ export const hikeSectionAliases: Record<string, string> = {
   stages: 'stage-completion',
   photos: 'gallery',
   image: 'gallery',
-  translations: 'englishContent',
+  translations: 'journey',
   'geographic-label-translations': 'geography',
   details: 'journey',
 }
 
+export const hikePanelFields = {
+  timeline: ['planned_start_at', 'planned_end_at', 'actual_start_at', 'actual_end_at'],
+  selectedRoute: ['track_collection_id', 'route_scope', 'start_stage', 'end_stage'],
+  metrics: ['distance_km', 'ascent_m'],
+  classification: ['direction', 'is_loop', 'named_route_name', 'named_route_url'],
+  stoppingPoint: ['stop_stage', 'stop_latitude', 'stop_longitude'],
+  introduction: ['english.tagline', 'english.summary_markdown'],
+  manuscript: 'english.description_markdown',
+}
+
 const scopes = {
-  journey: [
-    'english.title',
-    'location_id',
-    'time_zone',
-    'planned_start_at',
-    'planned_end_at',
-    'actual_start_at',
-    'actual_end_at',
-  ],
+  journey: ['english.title', 'location_id', 'time_zone', ...hikePanelFields.timeline],
   lifecycle: ['status'],
   route: [
-    'track_collection_id',
-    'route_scope',
-    'start_stage',
-    'end_stage',
-    'distance_km',
-    'ascent_m',
-    'direction',
-    'is_loop',
-    'named_route_name',
-    'named_route_url',
+    ...hikePanelFields.selectedRoute,
+    ...hikePanelFields.metrics,
+    ...hikePanelFields.classification,
   ],
   geography: [
     'english.geographic_label',
@@ -61,24 +56,31 @@ const scopes = {
     'start_longitude',
     'end_latitude',
     'end_longitude',
-    'stop_stage',
-    'stop_latitude',
-    'stop_longitude',
+    ...hikePanelFields.stoppingPoint,
   ],
-  englishContent: ['english.tagline', 'english.summary_markdown', 'english.description_markdown'],
+  englishContent: [...hikePanelFields.introduction, hikePanelFields.manuscript],
   cards: ['cards'],
   overnights: ['overnights_recorded_at', 'overnights'],
 }
 export type HikeFieldScope = keyof typeof scopes
 
-export function hikeFieldScopes(schema: Schema) {
+export function hikeFieldScopes(schema: Schema, changingLifecycle = false) {
   const paths = Object.entries(schema.properties ?? {}).flatMap(([key, field]) =>
     key === 'english'
       ? Object.keys(nonNull(field).properties ?? {}).map((name) => 'english.' + name)
       : [key],
   )
   const assigned = new Set(Object.values(scopes).flat())
-  return { ...scopes, journey: [...scopes.journey, ...paths.filter((path) => !assigned.has(path))] }
+  const journey = changingLifecycle
+    ? scopes.journey.filter((path) => !hikePanelFields.timeline.includes(path))
+    : scopes.journey
+  return {
+    ...scopes,
+    journey: [...journey, ...paths.filter((path) => !assigned.has(path))],
+    lifecycle: changingLifecycle
+      ? [...scopes.lifecycle, ...hikePanelFields.timeline]
+      : scopes.lifecycle,
+  }
 }
 
 export function ownsField(fields: string[], path: string[]) {

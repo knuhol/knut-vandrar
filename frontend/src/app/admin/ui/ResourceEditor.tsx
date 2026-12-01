@@ -648,7 +648,7 @@ function Editor({
   function changeValue(next: Json) {
     const changedPaths = changes(value, next)
     const touched = hikeEditor
-      ? Object.entries(hikeFieldScopes(schema))
+      ? Object.entries(hikeFieldScopes(schema, record(next).status !== hikeStatus))
           .filter(([, fields]) => changedPaths.some((edit) => ownsField(fields, edit.path)))
           .map(([id]) => ({ id }))
       : editorFieldSections(schema, next).filter((section) =>
@@ -799,6 +799,7 @@ function Editor({
           <ImagePreview
             src={`/api/admin/backend/${resource.name}/${id}/${resource.image}?preview=${String(imageVersion)}`}
             alt={messages.imagePreview}
+            fitPanel={hikeEditor}
             width={1920}
             height={1080}
             onError={() => {
@@ -809,7 +810,10 @@ function Editor({
         <TextField
           label={messages.image}
           type="file"
-          slotProps={{ htmlInput: { accept: 'image/jpeg,image/png,image/webp' } }}
+          slotProps={{
+            inputLabel: { shrink: true },
+            htmlInput: { accept: 'image/jpeg,image/png,image/webp' },
+          }}
           disabled={busy || Boolean(savingScope)}
           onChange={(event) => {
             const input = event.target as HTMLInputElement
@@ -1075,11 +1079,7 @@ function Editor({
       ? { ...section, progress: 'incomplete' as const }
       : section,
   )
-  const scopes = hikeFieldScopes(schema)
-  if (record(value).status !== record(savedValue).status && record(value).status === 'completed') {
-    scopes.lifecycle = [...scopes.lifecycle, 'actual_end_at']
-    scopes.journey = scopes.journey.filter((path) => path !== 'actual_end_at')
-  }
+  const scopes = hikeFieldScopes(schema, record(value).status !== hikeStatus)
   function scopeDirty(scope: HikeFieldScope) {
     return scopes[scope].some(
       (field) =>
@@ -1109,7 +1109,7 @@ function Editor({
         references={referencesFor(resource, value, id)}
         issues={fieldIssues}
         onChange={changeValue}
-        translations={(field) => {
+        translations={(field, label) => {
           if (field === 'geographic_label' && !hasGeographicLabel) {
             return null
           }
@@ -1118,7 +1118,7 @@ function Editor({
               field={field}
               available={field === 'title' ? translationLocales : undefined}
               issues={field === 'title' ? issues.publish : undefined}
-              label={field.replaceAll('_', ' ')}
+              label={label}
               open={setTranslationTarget}
             />
           )
@@ -1151,9 +1151,7 @@ function Editor({
         linked
         initialSection={
           hikeEditor
-            ? (hikeSection && hikeSectionAliases[hikeSection]) ||
-              (hikeSection === 'publish' ? 'journey' : hikeSection) ||
-              'journey'
+            ? (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
             : hikeSection
         }
         aliases={hikeEditor ? hikeSectionAliases : undefined}

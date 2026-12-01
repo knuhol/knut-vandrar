@@ -299,7 +299,7 @@
     }
   ],
   "gallery": "Photo gallery",
-  "galleryHelp": "Photos publish after processing. Uploads: JPEG, PNG, WebP or HEIC, up to 25 MB and 40 megapixels each. Originals stay private. Choose description or caption for all photos, then edit it in each language. Save applies all text edits for that photo, including edits to the other field. Editing translated text preserves its review status. Saving never queues paid translations. Load all photos to reorder.",
+  "galleryHelp": "Upload JPEG, PNG, WebP or HEIC files up to 25 MB and 40 megapixels each. Photos publish after processing. Originals stay private.",
   "galleryUpload": "Upload photos",
   "galleryFileTooLarge": "Photo exceeds 25 MB",
   "galleryUploaded": "Photos uploaded. No translations were queued.",
@@ -763,20 +763,14 @@
     "summary": "Summary",
     "tagline": "Tagline",
     "geoLabel": "Geographic label",
-    "start": "Start",
-    "end": "End",
     "scope": "Route scope",
     "direction": "Direction",
     "location": "Location",
-    "coordinates": "Coordinates",
-    "ascent": "Ascent",
-    "distance": "Distance",
     "translation": "{language} · {field}",
     "general": "General",
     "identity": "Hike identity",
     "timeline": "Timeline",
     "lifecycle": "Lifecycle",
-    "other": "Additional fields",
     "actions": "Hike actions",
     "noSelection": "Select a record to edit its details.",
     "timeZone": "Time zone",
@@ -789,6 +783,7 @@
     "reportingInterval": "Reporting interval",
     "minutes": "{count} min",
     "noFix": "No fix recorded.",
-    "addCard": "Add card"
+    "addCard": "Add card",
+    "lifecycleDates": "Save the lifecycle change to apply these dates."
   }
 }

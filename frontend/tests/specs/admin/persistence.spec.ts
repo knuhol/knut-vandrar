@@ -1,3 +1,4 @@
+import { hikeFieldScopes } from '@/admin/hikeWorkspace'
 import { sectionSubmission } from '@/admin/fieldConditions'
 import { schemaFor } from '@/admin/resources'
 import { changes, reconcile, type EditState } from '@/admin/persistence'
@@ -69,4 +70,24 @@ test('saving the hike identity does not submit article edits from the same Engli
   const result = sectionSubmission(schemaFor('HikeWrite'), ['english.title'], base, input)
   expect(result.scoped).toEqual([{ path: ['english', 'title'], before: 'North', value: 'South' }])
   expect(result.snapshot).toEqual({ english: { ...base.english, title: 'South' } })
+})
+
+test('a lifecycle change saves its dates together and leaves identity edits for General', () => {
+  const schema = schemaFor('HikeWrite')
+  const baseline = { status: 'planned', actual_start_at: null, english: { title: 'North' } }
+  const value = {
+    status: 'ongoing',
+    actual_start_at: '2027-07-01T10:00:00Z',
+    english: { title: 'South' },
+  }
+  const scopes = hikeFieldScopes(schema, true)
+  const lifecycle = sectionSubmission(schema, scopes.lifecycle, baseline, value)
+  expect(lifecycle.snapshot).toEqual({
+    ...baseline,
+    status: 'ongoing',
+    actual_start_at: value.actual_start_at,
+  })
+  expect(sectionSubmission(schema, scopes.journey, baseline, value).scoped).toEqual([
+    { path: ['english', 'title'], before: 'North', value: 'South' },
+  ])
 })

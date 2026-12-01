@@ -20,7 +20,7 @@ import { Panel, Panels } from './Panels'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import { nonNull, record, type ReferenceOptions, type Schema, type Json } from '@/admin/resources'
-import { hikeFieldScopes, type HikeFieldScope } from '@/admin/hikeWorkspace'
+import { hikePanelFields, hikeFieldScopes, type HikeFieldScope } from '@/admin/hikeWorkspace'
 import messages from '@/admin/messages/en.json'
 
 const c = messages.hikeEditor
@@ -55,7 +55,7 @@ export function HikeFields({
   issues: Record<string, string>
   references: Record<string, ReferenceOptions>
   onChange: (next: Json) => void
-  translations: (path: string) => ReactNode
+  translations: (path: string, label: string) => ReactNode
 }) {
   const paths = hikeFieldScopes(schema)[scope]
   function field(name: string) {
@@ -107,7 +107,7 @@ export function HikeFields({
         <Box sx={{ minWidth: 0, flex: 1 }}>
           {longText ? control : <EditorFieldRow compact>{control}</EditorFieldRow>}
         </Box>
-        {path[0] === 'english' && translations(key)}
+        {path[0] === 'english' && translations(key, fieldLabels[key] ?? key.replaceAll('_', ' '))}
       </Box>
     )
   }
@@ -117,15 +117,7 @@ export function HikeFields({
         <Panels columns="minmax(0,.96fr) minmax(0,1.04fr)">
           <Panel title={c.identity} icon={Fingerprint}>
             {paths
-              .filter(
-                (p) =>
-                  ![
-                    'planned_start_at',
-                    'planned_end_at',
-                    'actual_start_at',
-                    'actual_end_at',
-                  ].includes(p),
-              )
+              .filter((path) => !hikePanelFields.timeline.includes(path))
               .map((name) => field(name))}
           </Panel>
           <Panel title={c.timeline} icon={CalendarClock}>
@@ -144,14 +136,14 @@ export function HikeFields({
         <Stack gap={1.5}>
           <Panels>
             <Panel title={c.selectedRoute} icon={Waypoints}>
-              {paths.slice(0, 4).map((name) => field(name))}
+              {hikePanelFields.selectedRoute.map((name) => field(name))}
             </Panel>
             <Panel title={c.routeMetrics} icon={Mountain}>
-              {paths.slice(4, 6).map((name) => field(name))}
+              {hikePanelFields.metrics.map((name) => field(name))}
             </Panel>
           </Panels>
           <Panel title={c.classification} icon={Signpost}>
-            <Panels>{paths.slice(6).map((name) => field(name))}</Panels>
+            <Panels>{hikePanelFields.classification.map((name) => field(name))}</Panels>
           </Panel>
         </Stack>
       )
@@ -164,7 +156,7 @@ export function HikeFields({
             </Panel>
             <Panel title={c.stoppingPoint} icon={FlagTriangleRight}>
               {record(value).status === 'aborted' ? (
-                paths.slice(-3).map((name) => field(name))
+                hikePanelFields.stoppingPoint.map((name) => field(name))
               ) : (
                 <>
                   <Typography>{messages.editor.readiness.inapplicable}</Typography>
@@ -193,10 +185,10 @@ export function HikeFields({
       return (
         <Panels columns="minmax(0,.84fr) minmax(0,1.36fr)">
           <Panel title={c.editorial} icon={BookOpen}>
-            {paths.slice(0, 2).map((name) => field(name))}
+            {hikePanelFields.introduction.map((name) => field(name))}
           </Panel>
           <Panel title={c.manuscript} icon={FileText}>
-            {field(paths[2])}
+            {field(hikePanelFields.manuscript)}
           </Panel>
         </Panels>
       )
