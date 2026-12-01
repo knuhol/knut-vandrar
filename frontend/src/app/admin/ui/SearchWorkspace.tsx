@@ -214,17 +214,18 @@ export function SearchWorkspace() {
           }}
           slotProps={{ htmlInput: { maxLength: 120 } }}
         />
-        <IconButton
-          disabled={!query}
-          aria-label={labels.clear}
-          title={labels.clear}
-          onClick={() => {
-            changeQuery('')
-            input.current?.focus()
-          }}
-        >
-          <X aria-hidden />
-        </IconButton>
+        {query && (
+          <IconButton
+            aria-label={labels.clear}
+            title={labels.clear}
+            onClick={() => {
+              changeQuery('')
+              input.current?.focus()
+            }}
+          >
+            <X aria-hidden />
+          </IconButton>
+        )}
       </Stack>
       <Typography
         role="status"

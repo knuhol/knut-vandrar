@@ -1,7 +1,8 @@
 'use client'
 
-import { Fragment, useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Stack, TextField } from '@mui/material'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
+import { DraftOwner, draftPath, PersistenceControls, OperationStatus } from './PersistenceControls'
 
 import { EditorGroup } from './EditorGroup'
 import { EditorRecord } from './EditorRecord'
@@ -21,6 +22,10 @@ import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
 import { Fields } from './Fields'
 import { TranslationEditor } from './Translations'
+import { FieldConflicts } from './FieldConflicts'
+import { SectionSave, revealIssues, type FieldIssue } from './SectionSave'
+import { useEditableRecord } from './useEditableRecord'
+import { confirmAdmin } from '@/admin/confirm'
 import { editorStructure, editorFieldSections, isFieldSection } from '@/admin/editorStructure'
 import { saveFormShortcut } from '@/admin/shortcuts'
 import {
@@ -31,8 +36,9 @@ import {
 import { resourceIdentity } from '@/admin/entities'
 import { adminHref, isHikeChild, hikeSectionHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
-import { api } from '@/admin/client'
-import { prepareDraft, prepareWrite } from '@/admin/fieldConditions'
+import { api, ApiError } from '@/admin/client'
+import { changes, fieldAt, withField, type Change } from '@/admin/persistence'
+import { prepareDraft, prepareWrite, sectionSubmission } from '@/admin/fieldConditions'
 import {
   text,
   initialValue,
@@ -69,17 +75,6 @@ interface EditorProps {
   onDirtyChange: (dirty: boolean) => void
 }
 
-// Keep edits made since a read or save began when adopting the new server baseline.
-function retainEdits(current: Json, previous: Json, persisted: Json): Json {
-  if (valuesEqual(current, previous)) {
-    return persisted
-  }
-  const edits = Object.entries(record(current)).filter(
-    ([key, field]) => !valuesEqual(field, record(previous)[key]),
-  )
-  return { ...record(persisted), ...Object.fromEntries(edits) }
-}
-
 async function readOngoingHike(signal: AbortSignal) {
   return record(await api('settings/mapshare/discovery', 'GET', undefined, signal)).ongoing === true
 }
@@ -87,31 +82,40 @@ async function readOngoingHike(signal: AbortSignal) {
 export function ResourceEditor({ resource, recordId, hikeId, onDirtyChange }: EditorProps) {
   const id = recordId === 'new' ? '' : recordId
   const { name } = resource
+  const lastWrite = useRef<Record<string, Json> | null>(null)
+  const acknowledge = useCallback((snapshot: Record<string, Json>) => {
+    lastWrite.current = snapshot
+  }, [])
   const read = useCallback(
     async (signal: AbortSignal) => {
+      const atStart = lastWrite.current
       const saved = record(await api(`${name}/${id}?locale=en`, 'GET', undefined, signal))
-      const owner = text(saved.hike_id)
-      if (!signal.aborted && isHikeChild(name) && owner && owner !== hikeId) {
-        window.location.replace(adminHref('hikes', owner, name, id) + window.location.hash)
-        throw new Error(messages.loadFailed)
+      if (isHikeChild(name) && saved.hike_id) {
+        const owner = record(
+          await api('hikes/' + text(saved.hike_id) + '?locale=en', 'GET', undefined, signal),
+        )
+        saved.owner_published = owner.published
       }
-      return saved
+      // A retry can overlap a write. Prefer the snapshot acknowledged since this read began.
+      return atStart === lastWrite.current || !lastWrite.current ? saved : lastWrite.current
     },
-    [name, id, hikeId],
+    [name, id],
   )
   if (!id && resource.kind === 'hike') {
     return (
       <>
         <EntityHeader entity="hike" name={messages.create + ' ' + resource.kind} />
         <HikeImport
+          onDirtyChange={onDirtyChange}
           onSaved={(nextId) => {
+            onDirtyChange(false)
             window.location.replace(adminHref(resource.name, nextId))
           }}
         />
       </>
     )
   }
-  const props = { resource, id, hikeId, onDirtyChange }
+  const props = { resource, id, hikeId, onDirtyChange, acknowledge }
   return id ? (
     <EditorRecord key={adminHref(name, id, ...(hikeId ? [hikeId] : []))} read={read}>
       {(data, refresh, refreshing) => (
@@ -130,9 +134,11 @@ function Editor({
   saved,
   hikeId,
   refresh,
+  acknowledge,
   refreshing = false,
 }: Omit<EditorProps, 'recordId'> & {
   saved: Json
+  acknowledge: (snapshot: Record<string, Json>) => void
   id: string
   refresh?: () => void
   refreshing?: boolean
@@ -150,10 +156,42 @@ function Editor({
     source.overnight_stays_recorded === true,
   )
   const schema = editorSchema(resource, hasManagedOvernights)
-  const [value, setValue] = useState<Json>(() =>
-    id ? writeValue(schema, saved) : initialValue(schema),
+  const edits = useEditableRecord(() => (id ? writeValue(schema, saved) : initialValue(schema)))
+  const { value, baseline: savedValue, edit: setValue } = edits
+  const latestInput = useRef(value)
+  useLayoutEffect(() => {
+    latestInput.current = value
+  }, [value])
+  const lock = useRef(false)
+  const [savingScope, setSavingScope] = useState('')
+  const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({})
+  const [failures, setFailures] = useState<Record<string, string>>({})
+  const [translationDirty, setTranslationDirty] = useState(false)
+  const [labelDirty, setLabelDirty] = useState(false)
+  const [importDirty, setImportDirty] = useState(false)
+
+  const [imageEdit, setImageEdit] = useState<{
+    file: File | null
+    key: string
+    expected: string
+    removalApproved: boolean
+  } | null>(null)
+  const [imagePending, setImagePending] = useState(false)
+  const invalidImage = Boolean(
+    imageEdit?.file && imageEdit.file.size > (resource.imageMaxBytes || 0),
   )
-  const [savedValue, setSavedValue] = useState(value)
+  const [imageFailure, setImageFailure] = useState('')
+  const [imageConflict, setImageConflict] = useState<string>()
+  const [imageRevision, setImageRevision] = useState(text(source.image_revision) || 'none')
+  const owner =
+    resource.kind === 'hike' && !published
+      ? id
+      : isHikeChild(resource.name) && source.owner_published === false
+        ? text(source.hike_id)
+        : null
+  const draftMode =
+    Boolean(owner) || (!published && (resource.kind === 'hike' || resource.manualLocales))
+
   const hikeSection = resource.kind === 'hike' ? initialHikeSection(savedValue, saved) : undefined
   const [galleryDirty, setGalleryDirty] = useState(false)
   const [achievementsDirty, setAchievementsDirty] = useState(false)
@@ -162,6 +200,9 @@ function Editor({
   const [stageEditorVersion, setStageEditorVersion] = useState(0)
   const dirty =
     !valuesEqual(value, savedValue) ||
+    Boolean(imageEdit) ||
+    translationDirty ||
+    labelDirty ||
     galleryDirty ||
     achievementsDirty ||
     overnightsDirty ||
@@ -171,15 +212,16 @@ function Editor({
   const trackRelatedWrite = useCallback((started: boolean) => {
     setRelatedWrites((count) => count + (started ? 1 : -1))
   }, [])
-  const guardChanges = dirty || relatedWrites > 0
+  const guardChanges = dirty || importDirty || relatedWrites > 0 || Boolean(savingScope)
   const [imageVersion, setImageVersion] = useState(Date.now)
   const [hasImage, setHasImage] = useState(
     resource.kind === 'hike' ? Boolean(source.cover_image_url) : Boolean(source.logo_url),
   )
   const [failedCoverPreview, setFailedCoverPreview] = useState<number>()
   const [hasGeographicLabel, setHasGeographicLabel] = useState(source.has_geographic_label === true)
-  const [writing, setWriting] = useState(false)
-  const busy = writing || refreshing
+  const [command, setCommand] = useState<'' | 'publish' | 'delete'>('')
+  const writing = Boolean(command)
+  const busy = imagePending || writing || refreshing || relatedWrites > 0
   const { feedback, show: setMessage } = useAdminFeedback()
   const {
     status: hikeStatus,
@@ -194,8 +236,13 @@ function Editor({
     const managed = next.overnight_stays_recorded === true
     const baseline = writeValue(editorSchema(resource, managed), next)
     setSource(next)
-    setValue(retainEdits(value, savedValue, baseline))
-    setSavedValue(baseline)
+    const nextRevision = text(next.image_revision) || 'none'
+    if (nextRevision !== imageRevision) {
+      setImageVersion(Date.now())
+    }
+    setImageRevision(nextRevision)
+    setStageEditorVersion((version) => version + 1)
+    edits.accept(baseline)
     setHasManagedOvernights(managed)
     setHasGeographicLabel(next.has_geographic_label === true)
     setPublished(next.published !== false)
@@ -204,20 +251,45 @@ function Editor({
   }
   const templateEditable = hikeStatus !== 'ongoing'
   useEffect(() => {
-    onDirtyChange(guardChanges)
+    onDirtyChange(guardChanges || writing)
     return () => {
       onDirtyChange(false)
     }
-  }, [guardChanges, onDirtyChange])
+  }, [guardChanges, writing, onDirtyChange])
 
-  async function save(event: React.SyntheticEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy) {
+  // A concurrent reassignment can arrive with a refresh. Keep this editor mounted
+  // until every local change has been acknowledged before following its new owner.
+  useEffect(() => {
+    const owner = text(source.hike_id)
+    if (id && isHikeChild(resource.name) && owner && owner !== hikeId && !guardChanges && !busy) {
+      window.location.replace(adminHref('hikes', owner, resource.name, id) + window.location.hash)
+    }
+  }, [source.hike_id, id, resource.name, hikeId, guardChanges, busy])
+
+  function report(scope: string, found: FieldIssue[]) {
+    setIssues((previous) => ({ ...previous, [scope]: found }))
+  }
+  function showValidation(scope: string, found: FieldIssue[], explicit: boolean) {
+    report(scope, found)
+    if (explicit && found.length > 0) {
+      revealIssues(found)
+    }
+  }
+  async function save(scope: string, scoped: Change[], explicit: boolean, rawSnapshot = value) {
+    if (busy || lock.current) {
       return
     }
-    const submitted = prepareWrite(schema, value)
-    setWriting(true)
-    setMessage('')
+    if (id && scoped.length === 0) {
+      edits.accept(savedValue, changes(savedValue, rawSnapshot))
+      report(scope, [])
+      return
+    }
+    const submitted = id
+      ? scoped.reduce((base, edit) => withField(base, edit.path, edit.value), savedValue)
+      : prepareWrite(schema, value)
+    lock.current = true
+    setSavingScope(scope)
+    setFailures((previous) => ({ ...previous, [scope]: '' }))
     try {
       const data = record(submitted)
       if (
@@ -234,29 +306,64 @@ function Editor({
           timeZoneName: 'short',
         })
         if (
-          !window.confirm(
+          !(await confirmAdmin(
+            'complete',
             messages.confirmCompletion
               .replace('{time}', finish)
               .replace('{points}', text(preview.retained_points)),
-          )
+          ))
         ) {
           return
         }
       }
+      const context: Record<string, Json> = {}
+      if (resource.kind === 'hike' || resource.manualLocales) {
+        context.published = published
+      }
+      if (resource.manualLocales) {
+        context.page_key = record(savedValue).page_key
+        context.locale = record(savedValue).locale
+      }
+      if (resource.kind === 'hike') {
+        context.status = hikeStatus
+      }
       const saved = record(
-        await api(`${resource.name}${id ? `/${id}` : ''}`, id ? 'PUT' : 'POST', submitted || {}),
+        id
+          ? await api(
+              draftPath(
+                `${resource.name}/${id}`,
+                isHikeChild(resource.name) && !explicit ? owner : null,
+              ),
+              'PATCH',
+              {
+                changes: scoped.map((change) => ({ ...change })),
+                context,
+              },
+            )
+          : await api(
+              resource.name + (resource.manualLocales ? '/drafts' : ''),
+              'POST',
+              resource.manualLocales
+                ? {
+                    ...record(submitted),
+                    published: false,
+                    content: Object.fromEntries(
+                      Object.entries(record(record(submitted).content)).filter(
+                        ([, entry]) => entry !== null,
+                      ),
+                    ),
+                  }
+                : submitted || {},
+            ),
       )
+
       if (!id) {
         onDirtyChange(false)
         window.location.replace(adminHref(resource.name, text(saved.id)))
         return
       }
-      if (hikeId && isHikeChild(resource.name) && saved.hike_id && saved.hike_id !== hikeId) {
-        onDirtyChange(false)
-        window.location.replace(adminHref('hikes', text(saved.hike_id), resource.name, id))
-        return
-      }
-      setSource(saved)
+      acknowledge(saved)
+      setSource((previous) => ({ ...previous, ...saved }))
       setPublished(saved.published !== false)
       setHasGeographicLabel(saved.has_geographic_label === true)
       setHasManagedOvernights(saved.overnight_stays_recorded === true)
@@ -266,39 +373,145 @@ function Editor({
         resource.stageCompletions &&
         stageRouteFields.some((field) => next[field] !== previous[field])
       ) {
-        setStagesDirty(false)
         setStageEditorVersion((version) => version + 1)
       }
-      const persisted = resource.kind === 'hike' ? writeValue(schema, saved) : submitted
-      setValue((current) => retainEdits(current, value, persisted))
-      setSavedValue(persisted)
-      setMessage(messages.savedNoTranslationsWereQueued, 'save', 'success')
+      const persisted = writeValue(schema, saved)
+      // Use the raw submitted input as the acknowledgement point when the wire format was normalized.
+      const captured = scoped.map((change) => ({
+        ...change,
+        value: fieldAt(rawSnapshot, change.path),
+      }))
+      edits.accept(persisted, captured)
+      report(scope, [])
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : messages.saveFailed, 'save')
+      if (
+        error instanceof Error &&
+        'status' in error &&
+        error instanceof ApiError &&
+        error.status === 412
+      ) {
+        refresh?.()
+        setFailures((previous) => ({ ...previous, [scope]: messages.persistence.changed }))
+      } else if (
+        error instanceof Error &&
+        'status' in error &&
+        error instanceof ApiError &&
+        error.status === 422
+      ) {
+        const found =
+          error.issues.length > 0
+            ? error.issues.map((issue) => ({
+                ...issue,
+                path: issue.path.filter((part) => !['standard', 'about'].includes(part)),
+              }))
+            : [{ path: scoped[0]?.path ?? [], message: error.message }]
+        setFailures((previous) => ({ ...previous, [scope]: messages.persistence.invalid }))
+        showValidation(
+          scope,
+          found.filter((issue) =>
+            valuesEqual(fieldAt(latestInput.current, issue.path), fieldAt(value, issue.path)),
+          ),
+          explicit && latestInput.current === value,
+        )
+      } else {
+        if (
+          error instanceof TypeError ||
+          (error instanceof Error && 'status' in error && Number(error.status) >= 500)
+        ) {
+          refresh?.()
+        }
+        setFailures((previous) => ({
+          ...previous,
+          [scope]: error instanceof Error ? error.message : messages.saveFailed,
+        }))
+      }
     } finally {
-      setWriting(false)
+      lock.current = false
+      setSavingScope('')
     }
   }
   async function publish() {
-    if (!window.confirm(messages.hikeWorkflow.confirmPublish)) {
+    if (
+      !(await confirmAdmin(
+        published ? 'unpublish' : 'publish',
+        resource.manualLocales
+          ? published
+            ? messages.persistence.confirmUnpublish
+            : messages.persistence.confirmPublish
+          : messages.hikeWorkflow.confirmPublish,
+      ))
+    ) {
       return
     }
-    setWriting(true)
+    setCommand('publish')
     try {
-      await api(`hike-imports/${id}/publish`, 'POST')
-      setPublished(true)
+      if (resource.manualLocales) {
+        const next = record(await api(`${resource.name}/${id}/publication`, 'POST', source))
+        acknowledge(next)
+        setSource(next)
+        setPublished(next.published === true)
+        edits.accept(writeValue(schema, next))
+      } else {
+        await api(
+          `hike-imports/${id}/publish?expected=${encodeURIComponent(text(source.publication_revision))}`,
+          'POST',
+        )
+        setPublished(true)
+      }
+      refresh?.()
     } catch (error) {
+      if (
+        error instanceof Error &&
+        'status' in error &&
+        error instanceof ApiError &&
+        error.status === 422
+      ) {
+        const found = error.issues.map((issue) => ({
+          ...issue,
+          path: issue.path.filter((part) => !['standard', 'about'].includes(part)),
+        }))
+        showValidation('publish', found, true)
+      }
+      if (
+        error instanceof Error &&
+        'status' in error &&
+        error instanceof ApiError &&
+        error.status === 412
+      ) {
+        refresh?.()
+      }
       setMessage(error instanceof Error ? error.message : messages.saveFailed, 'publish')
     } finally {
-      setWriting(false)
+      setCommand('')
     }
   }
 
   async function remove() {
-    if (!window.confirm(messages.permanentlyDeleteThisRecordRelatedContent)) {
+    if (
+      !(await confirmAdmin(
+        'delete',
+        (resource.kind === 'hike'
+          ? messages.deleteHikeDetail
+          : messages.permanentlyDeleteThisRecordRelatedContent
+        )
+          .replace('{kind}', resource.kind)
+          .replace(
+            '{name}',
+            text(
+              source.english_title ||
+                source.name ||
+                source.title ||
+                record(source.content).title ||
+                source.alt ||
+                id,
+            ),
+          ),
+        resource.kind,
+      ))
+    ) {
       return
     }
-    setWriting(true)
+    setCommand('delete')
     setMessage('')
     try {
       await api(`${resource.name}/${id}`, 'DELETE')
@@ -311,28 +524,71 @@ function Editor({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : messages.deleteFailed, 'delete')
     } finally {
-      setWriting(false)
+      setCommand('')
     }
   }
-  async function image(file?: File) {
-    if (file && file.size > (resource.imageMaxBytes || 0)) {
-      setMessage(messages[resource.imageLimitMessage || 'fileTooLarge'], 'image')
+  async function stageImage(file: File | null) {
+    const removalApproved = !file && Boolean(draftMode)
+    if (removalApproved && !(await confirmAdmin('image', messages.removeThisImage))) {
       return
     }
-    if (!file && !window.confirm(messages.removeThisImage)) {
+    setImageConflict(undefined)
+    setImageFailure('')
+    setImageEdit({ file, key: crypto.randomUUID(), expected: imageRevision, removalApproved })
+  }
+  async function saveImage(explicit: boolean) {
+    if (!imageEdit || imagePending) {
       return
     }
-    setWriting(true)
-    setMessage('')
+    const { file } = imageEdit
+    if (invalidImage) {
+      return
+    }
+    if (
+      imageConflict !== undefined &&
+      (!explicit || !(await confirmAdmin('conflict', messages.persistence.imageConflict)))
+    ) {
+      return
+    }
+    if (
+      !file &&
+      !imageEdit.removalApproved &&
+      imageConflict === undefined &&
+      !(await confirmAdmin('image', messages.removeThisImage))
+    ) {
+      return
+    }
+    setImagePending(true)
+    setImageFailure('')
     try {
-      await api(`${resource.name}/${id}/${resource.image || ''}`, file ? 'PUT' : 'DELETE', file)
+      const expected = imageConflict ?? imageEdit.expected
+      const result = record(
+        await api(
+          draftPath(
+            `${resource.name}/${id}/${resource.image || ''}?expected=${encodeURIComponent(expected)}`,
+            owner,
+          ),
+          file ? 'PUT' : 'DELETE',
+          file ?? undefined,
+        ),
+      )
+      setImageRevision(text(result.image_revision) || 'none')
       setHasImage(Boolean(file))
       setImageVersion(Date.now())
-      setMessage(file ? messages.imageUploaded : messages.imageRemoved, 'image', 'success')
+      setImageEdit(null)
+      setImageConflict(undefined)
+      refresh?.()
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : messages.imageOperationFailed, 'image')
+      if (error instanceof ApiError && error.status === 412) {
+        const conflict = error.issues.find((issue) => issue.path[0] === 'image')
+        if (conflict) {
+          setImageConflict(text(conflict.current) || 'none')
+        }
+        refresh?.()
+      }
+      setImageFailure(error instanceof Error ? error.message : messages.imageOperationFailed)
     } finally {
-      setWriting(false)
+      setImagePending(false)
     }
   }
   function feedbackAt(target: string) {
@@ -350,60 +606,163 @@ function Editor({
       />
     ) : null
   }
+  useEffect(() => {
+    function staleOwner() {
+      refresh?.()
+    }
+    window.addEventListener('admin-draft-owner-changed', staleOwner)
+    return () => {
+      window.removeEventListener('admin-draft-owner-changed', staleOwner)
+    }
+  }, [refresh])
+  const fieldIssues = Object.fromEntries(
+    Object.values(issues)
+      .flat()
+      .map((issue) => [issue.path.join('.'), issue.message]),
+  )
   function renderForm(fieldSections: ReturnType<typeof editorFieldSections>) {
+    const formFields = (
+      <Fields
+        schema={schema}
+        issues={fieldIssues}
+        sectionForm={
+          id
+            ? (section, children) => {
+                const scope = section.id
+                const { snapshot, raw, scoped } = sectionSubmission(
+                  schema,
+                  section.group.fields,
+                  savedValue,
+                  value,
+                )
+                const overlap = edits.conflicts.filter((path) =>
+                  section.group.fields.includes(path[0]),
+                )
+                const routeBlocked =
+                  stagesDirty &&
+                  raw.some((change) => stageRouteFields.some((key) => key === change.path[0]))
+                const automatic = Boolean(
+                  draftMode &&
+                  !raw.some((change) => ['status', 'hike_id'].includes(change.path[0])),
+                )
+                return (
+                  <SectionSave
+                    isLocked={() => lock.current}
+                    title={section.title}
+                    signature={raw.length > 0 ? JSON.stringify(raw) : ''}
+                    autosave={automatic}
+                    pending={savingScope === scope}
+                    busy={busy || Boolean(savingScope)}
+                    blocked={overlap.length > 0 || routeBlocked}
+                    failure={
+                      routeBlocked
+                        ? messages.persistence.stageGuard
+                        : raw.length > 0
+                          ? failures[scope]
+                          : undefined
+                    }
+                    save={(explicit) => save(scope, scoped, explicit, snapshot)}
+                    report={(found) => {
+                      report(scope, found)
+                    }}
+                    conflicts={
+                      <FieldConflicts state={edits} paths={overlap} resolve={edits.resolve} />
+                    }
+                  >
+                    {children}
+                  </SectionSave>
+                )
+              }
+            : undefined
+        }
+        sections={fieldSections}
+        references={referencesFor(resource, value, id)}
+        value={value}
+        context={{
+          draftStorage: Boolean(draftMode || (!id && resource.manualLocales)),
+          regionNames: Array.isArray(source.regions)
+            ? Object.fromEntries(
+                source.regions.map((region) => [
+                  text(record(region).id),
+                  text(record(region).name),
+                ]),
+              )
+            : undefined,
+          durationDays: source.duration_days,
+          schema: schema.title || '',
+          value,
+          ongoingUnavailable,
+        }}
+        baseline={savedValue}
+        label={resource.label}
+        onChange={(next) => {
+          const changedPaths = changes(value, next)
+          const touched = editorFieldSections(schema, next).filter((section) =>
+            changedPaths.some((edit) => section.group.fields.includes(edit.path[0])),
+          )
+          setFailures((previous) => ({
+            ...previous,
+            ...Object.fromEntries(touched.map((section) => [section.id, ''])),
+          }))
+
+          setIssues((previous) =>
+            Object.fromEntries(
+              Object.entries(previous).map(([scope, items]) => [
+                scope,
+                items.filter(
+                  (issue) =>
+                    !changedPaths.some(
+                      (change) =>
+                        change.path.every((part, index) => issue.path[index] === part) ||
+                        issue.path.every((part, index) => change.path[index] === part),
+                    ),
+                ),
+              ]),
+            ),
+          )
+          const draft = record(next)
+          if (
+            record(value).status === 'ongoing' &&
+            draft.status === 'completed' &&
+            !draft.actual_end_at
+          ) {
+            setValue(
+              prepareDraft(schema, {
+                ...draft,
+                actual_end_at: new Date().toISOString(),
+              }),
+            )
+          } else {
+            setValue(prepareDraft(schema, next))
+          }
+        }}
+      />
+    )
+    if (id) {
+      return formFields
+    }
     return (
       <Stack
         component="form"
+        spacing={2}
         onKeyDown={saveFormShortcut}
-        spacing={3}
         onSubmit={(event) => {
-          void save(event)
+          event.preventDefault()
+          void save('create', [], true)
         }}
       >
-        {resource.manualLocales && <Alert severity="info">{messages.pagesHelp}</Alert>}
-        <Fields
-          schema={schema}
-          sections={fieldSections}
-          references={referencesFor(resource, value, id)}
-          value={value}
-          context={{
-            regionNames: Array.isArray(source.regions)
-              ? Object.fromEntries(
-                  source.regions.map((region) => [
-                    text(record(region).id),
-                    text(record(region).name),
-                  ]),
-                )
-              : undefined,
-            durationDays: source.duration_days,
-            schema: schema.title || '',
-            value,
-            ongoingUnavailable,
-          }}
-          baseline={savedValue}
-          label={resource.label}
-          onChange={(next) => {
-            const draft = record(next)
-            if (
-              record(value).status === 'ongoing' &&
-              draft.status === 'completed' &&
-              !draft.actual_end_at
-            ) {
-              setValue(
-                prepareDraft(schema, {
-                  ...draft,
-                  actual_end_at: new Date().toISOString(),
-                }),
-              )
-            } else {
-              setValue(prepareDraft(schema, next))
-            }
-          }}
-        />
-        <Button type="submit" disabled={busy}>
-          {busy ? messages.working : messages.save}
+        <Box
+          component="fieldset"
+          disabled={Boolean(savingScope)}
+          sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}
+        >
+          {formFields}
+        </Box>
+        <Button variant="contained" type="submit" disabled={Boolean(savingScope)}>
+          {resource.manualLocales ? messages.persistence.createDraft : messages.save}
         </Button>
-        {feedbackAt('save')}
+        {savingScope && <OperationStatus label={messages.persistence.saving} />}
+        {failures.create && <Alert severity="error">{failures.create}</Alert>}
       </Stack>
     )
   }
@@ -420,14 +779,18 @@ function Editor({
           }
         >
           <HikeImport
-            key={JSON.stringify([id, hikeStatus, hikeLocation, hikeTemplate])}
+            key={id}
+            revision={text(source.publication_revision)}
+            onStale={refresh}
+            onWriteChange={trackRelatedWrite}
             savedLocationId={text(hikeLocation)}
             id={id || undefined}
             planningAllowed={templateEditable}
             hasTemplate={Boolean(hikeTemplate)}
             locationEditable={hikeStatus === 'planned'}
             firstAssignment={hikeStatus === 'completed' && !hikeTemplate}
-            disabled={guardChanges || busy}
+            onDirtyChange={setImportDirty}
+            disabled={dirty || busy || Boolean(savingScope)}
             onSaved={() => refresh?.()}
           />
         </EditorSection>
@@ -441,6 +804,7 @@ function Editor({
         return (
           <OvernightStaysEditor
             hikeId={id}
+            onWriteChange={trackRelatedWrite}
             onDirtyChange={setOvernightsDirty}
             onRecorded={() => {
               setHasManagedOvernights(true)
@@ -448,11 +812,11 @@ function Editor({
           />
         )
       case 'stage-completion':
-        return hikeTemplate ? (
+        return hikeTemplate || stagesDirty ? (
           <StageCompletionsEditor
-            key={stageEditorVersion}
-            snapshot={saved}
+            snapshot={stageEditorVersion}
             path={`${resource.name}/${id}/stages`}
+            onWriteChange={trackRelatedWrite}
             onDirtyChange={setStagesDirty}
           />
         ) : (
@@ -487,6 +851,7 @@ function Editor({
         return (
           <EditorSection
             sectionId="image"
+            dirty={Boolean(imageEdit)}
             title={messages.image}
             progress={hasImage ? 'ready' : 'optional'}
             summary={
@@ -505,23 +870,20 @@ function Editor({
                   width={1920}
                   height={1080}
                   onError={() => {
-                    if (resource.kind === 'hike') {
-                      setFailedCoverPreview(imageVersion)
-                    } else {
-                      setHasImage(false)
-                    }
+                    setFailedCoverPreview(imageVersion)
                   }}
                 />
               )}
               <TextField
+                label={messages.image}
                 type="file"
                 slotProps={{ htmlInput: { accept: 'image/jpeg,image/png,image/webp' } }}
-                disabled={busy}
+                disabled={busy || Boolean(savingScope)}
                 onChange={(event) => {
                   const input = event.target as HTMLInputElement
                   const file = input.files?.[0]
                   if (file) {
-                    void image(file)
+                    void stageImage(file)
                     input.value = ''
                   }
                 }}
@@ -529,15 +891,47 @@ function Editor({
               {hasImage && (
                 <Button
                   variant="outlined"
-                  disabled={busy}
+                  disabled={busy || Boolean(savingScope)}
                   onClick={() => {
-                    void image()
+                    void stageImage(null)
                   }}
                 >
                   {messages.removeImage}
                 </Button>
               )}
-              {feedbackAt('image')}
+              {imageEdit && (
+                <Stack direction="row" alignItems="center">
+                  {imageEdit.file?.name ?? messages.persistence.selectedRemoval}
+                  {invalidImage && (
+                    <Typography color="error">{messages[resource.imageLimitMessage]}</Typography>
+                  )}
+                  <Button
+                    disabled={imagePending}
+                    onClick={() => {
+                      setImageEdit(null)
+                      setImageFailure('')
+                      setImageConflict(undefined)
+                    }}
+                  >
+                    {messages.cancel}
+                  </Button>
+                </Stack>
+              )}
+              <PersistenceControls
+                automatic={Boolean(
+                  draftMode && (imageEdit?.file !== null || imageEdit.removalApproved),
+                )}
+                signature={imageEdit?.key ?? ''}
+                pending={imagePending}
+                blocked={writing || Boolean(savingScope)}
+                operation={
+                  imageEdit?.file ? messages.persistence.uploading : messages.persistence.deleting
+                }
+                action={messages.persistence.saveImage}
+                invalid={invalidImage}
+                failure={invalidImage ? undefined : imageFailure}
+                onSave={saveImage}
+              />
             </Stack>
           </EditorSection>
         )
@@ -547,7 +941,10 @@ function Editor({
         }
         return (
           <TranslationEditor
-            blocked={guardChanges}
+            blocked={!valuesEqual(record(value).english, record(savedValue).english)}
+            publicationIssues={issues.publish}
+            onWriteChange={trackRelatedWrite}
+            onDirtyChange={setTranslationDirty}
             resource={resource}
             id={id}
             sectionId="translations"
@@ -561,7 +958,9 @@ function Editor({
       case 'geographic-label-translations':
         return (
           <TranslationEditor
-            blocked={guardChanges}
+            blocked={!valuesEqual(record(value).english, record(savedValue).english)}
+            onWriteChange={trackRelatedWrite}
+            onDirtyChange={setLabelDirty}
             resource={geographicLabelResource}
             id={id}
             source={record(value).english}
@@ -575,21 +974,32 @@ function Editor({
             sectionId="publish"
             title={messages.hikeWorkflow.publish}
             summary={
-              dirty
-                ? messages.hikeWorkflow.saveBeforePublishing
-                : unfinishedHikeSection(savedValue, translationLocales)
-                  ? messages.hikeWorkflow.notPublishable
-                  : messages.hikeWorkflow.publishable
+              resource.manualLocales
+                ? undefined
+                : dirty
+                  ? messages.hikeWorkflow.saveBeforePublishing
+                  : unfinishedHikeSection(savedValue, translationLocales)
+                    ? messages.hikeWorkflow.notPublishable
+                    : messages.hikeWorkflow.publishable
             }
           >
             <Button
+              variant="contained"
               disabled={busy || guardChanges}
               onClick={() => {
                 void publish()
               }}
             >
-              {messages.hikeImport.publish}
+              {resource.manualLocales
+                ? published
+                  ? messages.persistence.unpublish
+                  : messages.persistence.publish
+                : messages.hikeImport.publish}
             </Button>
+            {command === 'publish' && <OperationStatus label={messages.persistence.processing} />}
+            {guardChanges && !busy && (
+              <Alert severity="info">{messages.persistence.saveFirst}</Alert>
+            )}
             {feedbackAt('publish')}
           </EditorSection>
         )
@@ -599,7 +1009,7 @@ function Editor({
             <Button
               color="error"
               variant="outlined"
-              disabled={busy}
+              disabled={busy || Boolean(savingScope)}
               onClick={() => {
                 void remove()
               }}
@@ -607,6 +1017,7 @@ function Editor({
               {messages.delete}
               {resource.kind}
             </Button>
+            {command === 'delete' && <OperationStatus label={messages.persistence.deleting} />}
             {feedbackAt('delete')}
           </EditorSection>
         )
@@ -614,56 +1025,70 @@ function Editor({
         return null
     }
   }
-  const groups = editorFieldSections(schema, value)
+  const groups = editorFieldSections(schema, value).map((section) =>
+    Object.keys(fieldIssues).some((path) => section.fields.includes(path.split('.')[0])) &&
+    section.progress !== 'missing'
+      ? { ...section, progress: 'incomplete' as const }
+      : section,
+  )
   return (
-    <EditorSections
-      linked
-      initialSection={hikeSection}
-      structure={editorStructure(resource, groups, {
-        existing: Boolean(id),
-        published,
-        hasGeographicLabel,
-      })}
-      heading={
-        <EntityHeader
-          entity={entity}
-          draft={!published}
-          unsaved={dirty}
-          status={resource.kind === 'hike' ? source.status : undefined}
-          name={
-            id
-              ? text(
-                  source.english_title ||
-                    source.name ||
-                    source.title ||
-                    record(source.translation).title ||
-                    record(source.content).title ||
-                    source.alt,
-                ) || resource.label
-              : messages.create + ' ' + resource.kind
-          }
-        />
-      }
-    >
-      {(orderedGroups) => (
-        <>
-          <EditorRelationships resource={resource.name} saved={source} />
-          {needsDiscovery && discovery.error && (
-            <ReadError message={discovery.error} retry={discovery.refresh} />
-          )}
-          {orderedGroups.length === 0 && renderForm([])}
-          {orderedGroups.map(({ label, sections }) => (
-            <EditorGroup key={label} label={label}>
-              {label === 'entityDetails' && renderForm(sections.filter(isFieldSection))}
-              {sections
-                .filter((section) => !isFieldSection(section))
-                .map(({ id: sectionId }) => (
-                  <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>
-                ))}
-            </EditorGroup>
-          ))}
-        </>
-      )}
-    </EditorSections>
+    <DraftOwner.Provider value={owner}>
+      <EditorSections
+        linked
+        initialSection={hikeSection}
+        structure={editorStructure(resource, groups, {
+          existing: Boolean(id),
+          published,
+          hasGeographicLabel,
+        })}
+        heading={
+          <EntityHeader
+            entity={entity}
+            draft={!published}
+            unsaved={dirty || importDirty}
+            persistence={
+              id
+                ? savingScope || imagePending || relatedWrites > 0 || writing
+                  ? messages.persistence.saving
+                  : messages.persistence.saved
+                : undefined
+            }
+            status={resource.kind === 'hike' ? source.status : undefined}
+            name={
+              id
+                ? text(
+                    source.english_title ||
+                      source.name ||
+                      source.title ||
+                      record(source.translation).title ||
+                      record(source.content).title ||
+                      source.alt,
+                  ) || resource.label
+                : messages.create + ' ' + resource.kind
+            }
+          />
+        }
+      >
+        {(orderedGroups) => (
+          <>
+            <EditorRelationships resource={resource.name} saved={source} />
+            {needsDiscovery && discovery.error && (
+              <ReadError message={discovery.error} retry={discovery.refresh} />
+            )}
+            {orderedGroups.length === 0 && renderForm([])}
+            {orderedGroups.map(({ label, sections }) => (
+              <EditorGroup key={label} label={label}>
+                {label === 'entityDetails' && renderForm(sections.filter(isFieldSection))}
+                {sections
+                  .filter((section) => !isFieldSection(section))
+                  .map(({ id: sectionId }) => (
+                    <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>
+                  ))}
+              </EditorGroup>
+            ))}
+          </>
+        )}
+      </EditorSections>
+    </DraftOwner.Provider>
   )
 }

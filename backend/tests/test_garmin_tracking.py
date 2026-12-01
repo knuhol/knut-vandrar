@@ -478,3 +478,22 @@ def test_overnight_worker_keeps_projected_hike_ongoing_and_keeps_confirmed_night
         (stay,) = read_stays(db, hike_id)
         assert stay.overnight_dates == ["2026-09-17"]
         assert stay.provisional_date is None
+
+
+def test_settings_patch_compares_only_edited_fields(client: TestClient) -> None:
+    path = "/api/settings/mapshare"
+
+    def change(field: str, before: object, value: object) -> int:
+        return client.patch(
+            path, json={"changes": [{"path": [field], "before": before, "value": value}]}
+        ).status_code
+
+    assert change("password", "", "fixture") == 200
+    assert change("tracking_interval_minutes", 10, 15) == 200
+    assert change("password", "", "another") == 412
+    assert change("tracking_interval_minutes", 15, False) == 422
+    assert client.get(path).json() == {
+        "password": "fixture",
+        "active": False,
+        "tracking_interval_minutes": 15,
+    }

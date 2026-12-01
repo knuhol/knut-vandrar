@@ -15,6 +15,7 @@ from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.editing import SectionPatch, editable_fields, require_draft_owner
 from knut_vandrar_backend.api.image_uploads import PhotoBody, optimize_image
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.api.schemas.photo import PhotoOrder, PhotoRead, PhotoWrite
@@ -133,7 +134,13 @@ def list_photos(
         }
     },
 )
-def upload_photo(hike_id: UUID, content: PhotoBody, db: DatabaseSession) -> Any:
+def upload_photo(
+    hike_id: UUID,
+    content: PhotoBody,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
+    request_id: UUID | None = None,
+) -> Any:
     # Decode/validate and generate all derivatives before publishing any metadata.
     variants = {
         name: optimize_image(content, max_dimension=size, allow_heif=True)[0]
@@ -148,15 +155,21 @@ def upload_photo(hike_id: UUID, content: PhotoBody, db: DatabaseSession) -> Any:
     with Image.open(BytesIO(variants["fullscreen"])) as image:
         width, height = image.size
     lock_hike(db, hike_id)
+    require_draft_owner(db, draft_owner, hike_id)
+    digest = hashlib.sha256(content).hexdigest()
+    if request_id is not None and (saved := db.get(Photo, request_id)) is not None:
+        if saved.hike_id != hike_id or saved.digest != digest:
+            raise HTTPException(409, "This upload identifier already belongs to another photo.")
+        return read_photo(db, saved, "en")
     order = db.scalar(select(func.max(Photo.sort_order)).where(Photo.hike_id == hike_id))
     photo = Photo(
-        id=uuid4(),
+        id=request_id or uuid4(),
         hike_id=hike_id,
         sort_order=0 if order is None else order + 1,
         width=width,
         height=height,
         original_type=original_type,
-        digest=hashlib.sha256(content).hexdigest(),
+        digest=digest,
     )
     directory = photo_directory(photo.id)
     try:
@@ -180,6 +193,18 @@ def get_photo(photo_id: UUID, db: DatabaseSession, locale: Literal["en", "sv", "
     return read_photo(db, require_photo(db, photo_id), locale)
 
 
+@router.patch("/photos/{photo_id}", response_model=PhotoRead)
+def patch_photo(
+    photo_id: UUID, patch: SectionPatch, db: DatabaseSession, draft_owner: UUID | None = None
+) -> Any:
+    photo = require_photo(db, photo_id)
+    lock_hike(db, photo.hike_id)
+    db.refresh(photo, with_for_update=True)
+    require_draft_owner(db, draft_owner, photo.hike_id)
+    current = editable_fields(PhotoWrite, read_photo(db, photo, "en"))
+    return update_photo(photo_id, patch.validate_values(PhotoWrite, patch.apply(current)), db)
+
+
 @router.put("/photos/{photo_id}", response_model=PhotoRead)
 def update_photo(photo_id: UUID, payload: PhotoWrite, db: DatabaseSession) -> Any:
     photo = require_photo(db, photo_id)
@@ -191,9 +216,18 @@ def update_photo(photo_id: UUID, payload: PhotoWrite, db: DatabaseSession) -> An
 
 
 @router.put("/hikes/{hike_id}/photos/order", status_code=204)
-def reorder_photos(hike_id: UUID, payload: PhotoOrder, db: DatabaseSession) -> Response:
+def reorder_photos(
+    hike_id: UUID, payload: PhotoOrder, db: DatabaseSession, draft_owner: UUID | None = None
+) -> Response:
     lock_hike(db, hike_id)
-    photos = list(db.scalars(select(Photo).where(Photo.hike_id == hike_id)))
+    require_draft_owner(db, draft_owner, hike_id)
+    photos = list(
+        db.scalars(
+            select(Photo).where(Photo.hike_id == hike_id).order_by(Photo.sort_order, Photo.id)
+        )
+    )
+    if payload.expected is not None and payload.expected != [photo.id for photo in photos]:
+        raise HTTPException(412, {"code": "order_changed"})
     if len(set(payload.ids)) != len(payload.ids) or set(payload.ids) != {
         photo.id for photo in photos
     }:

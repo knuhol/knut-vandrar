@@ -1,0 +1,64 @@
+import { sectionSubmission } from '@/admin/fieldConditions'
+import { schemaFor } from '@/admin/resources'
+import { changes, reconcile, type EditState } from '@/admin/persistence'
+
+test('acknowledges exactly the submitted fields while retaining later typing, including a revert during a write', () => {
+  const base = { english: { title: 'Old', tagline: 'Old tagline' }, order: 0 }
+  const sent = changes(base, { ...base, english: { ...base.english, title: 'Submitted ' } })
+  const state: EditState = {
+    baseline: base,
+    value: { english: { title: 'Old', tagline: 'New tagline' }, order: 0 },
+    conflicts: [],
+  }
+  const saved = { english: { title: 'Submitted', tagline: 'Old tagline' }, order: 3 }
+  const next = reconcile(state, saved, sent)
+  expect(next.value).toEqual({ english: { title: 'Old', tagline: 'New tagline' }, order: 3 })
+  expect(next.conflicts).toEqual([])
+  expect(next.baseline).toEqual(saved)
+})
+
+test('merges disjoint nested edits, retains both sides of an overlap across refreshes and treats ordered arrays atomically', () => {
+  const state = {
+    baseline: { english: { title: 'Old', tagline: 'A' }, cards: [1, 2] },
+    value: { english: { title: 'Mine', tagline: 'A' }, cards: [2, 1] },
+    conflicts: [],
+  }
+  const remote = { english: { title: 'Theirs', tagline: 'B' }, cards: [1, 3] }
+  const result = reconcile(state, remote)
+  expect(result.value).toEqual({ english: { title: 'Mine', tagline: 'B' }, cards: [2, 1] })
+  expect(result.conflicts).toEqual([['english', 'title'], ['cards']])
+  expect(reconcile(result, remote)).toEqual(result)
+})
+
+test('uses canonical values when a save normalizes an input', () => {
+  const base = { name: 'untitled', regions: ['b', 'a'] }
+  const submitted = { ...base, name: 'New title ' }
+  const saved = { name: 'New title', regions: ['a', 'b'] }
+  expect(
+    reconcile({ baseline: base, value: submitted, conflicts: [] }, saved, changes(base, submitted)),
+  ).toEqual({ baseline: saved, value: saved, conflicts: [] })
+})
+
+test('ignores object key order when comparing equivalent server responses', () => {
+  expect(
+    changes(
+      { fields: { title: 'Hike', alt: 'Trail' } },
+      { fields: { alt: 'Trail', title: 'Hike' } },
+    ),
+  ).toEqual([])
+})
+
+test('a section save sends its dependent clears and preserves pending edits in other sections', () => {
+  const base = {
+    kind: 'area',
+    discovery_bounds: { south: 60, north: 61, east: 17, west: 16 },
+    english: { name: 'First area' },
+  }
+  const working = { ...base, kind: 'trail', english: { name: 'Still editing' } }
+  const result = sectionSubmission(schemaFor('LocationWrite'), ['kind'], base, working)
+  expect(result.scoped).toEqual([
+    { path: ['kind'], before: 'area', value: 'trail' },
+    { path: ['discovery_bounds'], before: base.discovery_bounds, value: null },
+  ])
+  expect(working.english.name).toBe('Still editing')
+})

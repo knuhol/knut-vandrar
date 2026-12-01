@@ -145,7 +145,12 @@ export function ListOptions({ options, label }: { options: Options; label: strin
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button variant="text" disabled={!options.active} onClick={options.reset}>
+          {!options.active && (
+            <Typography variant="caption" color="text.secondary">
+              {messages.persistence.filterDefault}
+            </Typography>
+          )}
+          <Button variant="outlined" disabled={!options.active} onClick={options.reset}>
             {labels.reset}
           </Button>
           <Button
@@ -170,7 +175,7 @@ export function AppliedOptions({ options, total }: { options: Options; total: nu
           options.active,
         ].join(messages.separator)}
       </Typography>
-      <Button size="small" variant="text" onClick={options.reset}>
+      <Button size="small" variant="outlined" onClick={options.reset}>
         {labels.reset}
       </Button>
     </Stack>

@@ -100,7 +100,7 @@ def _recover_abandoned_jobs() -> None:
 def _process(job_id: UUID, translate: Callable[..., TranslationResult]) -> None:
     with SessionLocal() as db:
         job = db.get(TranslationJob, job_id)
-        if job is None:
+        if job is None or job.status == "superseded":
             return
         if job.reason not in EXPLICIT_REASONS:
             job.status = "superseded"
@@ -174,6 +174,9 @@ def _publish_result(job_id: UUID, result: TranslationResult) -> None:
         if job is None:
             return
         hike = db.scalar(select(Hike).where(Hike.id == job.entity_id).with_for_update())
+        db.refresh(job)
+        if job.status == "superseded":
+            return
         if hike is None:
             job.status = "superseded"
             return
@@ -265,8 +268,8 @@ def _publish_result(job_id: UUID, result: TranslationResult) -> None:
 
 def _record_failure(job_id: UUID, error: Exception) -> None:
     with SessionLocal.begin() as db:
-        job = db.get(TranslationJob, job_id)
-        if job is None:
+        job = db.get(TranslationJob, job_id, with_for_update=True)
+        if job is None or job.status == "superseded":
             return
         job.last_error = str(error)[:1000]
         if job.attempts >= MAX_ATTEMPTS:

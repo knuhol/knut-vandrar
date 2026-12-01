@@ -28,4 +28,5 @@ class PhotoRead(BaseModel):
 
 
 class PhotoOrder(BaseModel):
+    expected: list[UUID] | None = Field(default=None, max_length=10000)
     ids: list[UUID] = Field(min_length=1, max_length=10000)

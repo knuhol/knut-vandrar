@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { TextField } from '@mui/material'
 
 import { hikeLocalTime, hikeUtcTime, localDateTime, utcDateTime } from '@/admin/dateTime'
@@ -12,6 +12,9 @@ const serverTimezone = () => ''
 
 function LocalInput({
   value,
+  message,
+  hint,
+  onMalformed,
   label,
   required,
   disabled,
@@ -19,6 +22,9 @@ function LocalInput({
   timezone,
   hikeZone,
 }: {
+  onMalformed?: (raw: string) => void
+  message?: string
+  hint?: string
   value: string | null
   label: string
   required: boolean
@@ -27,40 +33,75 @@ function LocalInput({
   hikeZone?: string
   timezone: string
 }) {
-  const [draft, setDraft] = useState(
-    value ? (hikeZone ? hikeLocalTime(value, hikeZone) : localDateTime(value)) : '',
-  )
-  const [invalid, setInvalid] = useState(false)
-
+  const control = useRef<HTMLInputElement>(null)
+  const reported = useRef(value)
+  const [invalidMessage, setInvalidMessage] = useState(messages.invalidLocalDateTime)
+  const [invalidValue, setInvalidValue] = useState<string | null | undefined>()
+  const invalid = invalidValue !== undefined && invalidValue === value
+  const displayed =
+    value && /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value))
+      ? hikeZone
+        ? hikeLocalTime(value, hikeZone)
+        : localDateTime(value)
+      : (value ?? '')
+  useLayoutEffect(() => {
+    if (control.current && reported.current !== value) {
+      control.current.value = displayed
+      control.current.setCustomValidity('')
+      reported.current = value
+    }
+  }, [value, displayed])
+  function read(input: HTMLInputElement) {
+    const next = input.value
+    const timestamp = next
+      ? hikeZone
+        ? hikeUtcTime(next, hikeZone)
+        : utcDateTime(next)
+      : undefined
+    const bad = input.validity.badInput || (Boolean(next) && !timestamp)
+    const wall = Date.parse(next + 'Z')
+    // Native datetime-local supplies a complete valid calendar value before zone conversion.
+    const skipped =
+      bad &&
+      !input.validity.badInput &&
+      Number.isFinite(wall) &&
+      new Date(wall).toISOString().startsWith(next)
+    const problem = skipped ? messages.persistence.dst : messages.invalidLocalDateTime
+    setInvalidMessage(problem)
+    input.setCustomValidity(bad ? problem : '')
+    setInvalidValue(bad ? (onMalformed ? next || 'invalid' : value) : undefined)
+    if (bad) {
+      reported.current = next || 'invalid'
+      onMalformed?.(reported.current)
+    } else {
+      reported.current = timestamp ?? null
+      onChange(reported.current)
+    }
+  }
   return (
     <TextField
       label={label}
       type="datetime-local"
-      value={draft}
+      inputRef={control}
+      defaultValue={displayed}
+      onInput={(event) => {
+        const input = event.target as HTMLInputElement
+        if (input.validity.badInput) {
+          read(input)
+        }
+      }}
       required={required}
       disabled={disabled}
-      error={invalid}
+      error={invalid || Boolean(message)}
       helperText={
-        invalid
-          ? messages.invalidLocalDateTime
-          : messages.localDateTimeZone.replace('{timezone}', timezone)
+        message ||
+        (invalid
+          ? invalidMessage
+          : hint || messages.localDateTimeZone.replace('{timezone}', timezone))
       }
       slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: '0.001' } }}
       onChange={(event) => {
-        const input = event.target
-        const next = input.value
-        setDraft(next)
-        const timestamp = next
-          ? hikeZone
-            ? hikeUtcTime(next, hikeZone)
-            : utcDateTime(next)
-          : undefined
-        const bad = input.validity.badInput || (Boolean(next) && !timestamp)
-        input.setCustomValidity(bad ? messages.invalidLocalDateTime : '')
-        setInvalid(bad)
-        if (!bad) {
-          onChange(timestamp || null)
-        }
+        read(event.target as HTMLInputElement)
       }}
     />
   )
@@ -68,12 +109,18 @@ function LocalInput({
 
 export function DateTimeField({
   value,
+  message,
+  hint,
+  onMalformed,
   label,
   required,
   disabled = false,
   hikeZone,
   onChange,
 }: {
+  onMalformed?: (raw: string) => void
+  message?: string
+  hint?: string
   value: string | null
   label: string
   required: boolean
@@ -82,11 +129,31 @@ export function DateTimeField({
   onChange: (value: string | null) => void
 }) {
   const timezone = useSyncExternalStore(subscribe, browserTimezone, serverTimezone)
+  if (hikeZone) {
+    try {
+      new Intl.DateTimeFormat(undefined, { timeZone: hikeZone })
+    } catch {
+      return (
+        <TextField
+          label={label}
+          type="datetime-local"
+          value=""
+          disabled
+          error
+          helperText={messages.persistence.zone}
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+      )
+    }
+  }
   return timezone ? (
     <LocalInput
       key={hikeZone}
       hikeZone={hikeZone}
       timezone={hikeZone || timezone}
+      onMalformed={onMalformed}
+      message={message}
+      hint={hint}
       value={value}
       label={label}
       required={required}

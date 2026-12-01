@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, HttpUrl, model_validator
 
+from knut_vandrar_backend.api.editing import FieldProblem
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
     AchievementIcon,
@@ -93,7 +94,10 @@ class DiscoveryBounds(BaseModel):
     @model_validator(mode="after")
     def validate_order(self) -> "DiscoveryBounds":
         if self.south >= self.north or self.west == self.east:
-            raise ValueError("Discovery bounds must enclose an area")
+            raise FieldProblem(
+                "north" if self.south >= self.north else "east",
+                "Discovery bounds must enclose an area",
+            )
         return self
 
 
@@ -129,7 +133,7 @@ class LocationWrite(BaseModel):
             len(code) != 2 or not code.isascii() or not code.isalpha()
             for code in self.country_codes
         ):
-            raise ValueError("Country codes must be two ASCII letters")
+            raise FieldProblem("country_codes", "Country codes must be two ASCII letters")
         collections: list[list[Any]] = [
             self.country_codes,
             self.terrains,
@@ -142,7 +146,9 @@ class LocationWrite(BaseModel):
             if not self.hiking_months or any(
                 month < 1 or month > 12 for month in self.hiking_months
             ):
-                raise ValueError("Known hiking months must contain values from 1 to 12")
+                raise FieldProblem(
+                    "hiking_months", "Known hiking months must contain values from 1 to 12"
+                )
             collections.append(self.hiking_months)
         if any(len(items) != len(set(items)) for items in collections):
             raise ValueError("Collection values must be unique")
@@ -154,7 +160,7 @@ class LocationWrite(BaseModel):
             if status == InformationStatus.UNKNOWN and values:
                 raise ValueError("Unknown information cannot have recorded options")
         if self.kind == LocationKind.AREA and self.is_loop is not None:
-            raise ValueError("Loop status applies only to trails")
+            raise FieldProblem("is_loop", "Loop status applies only to trails")
         return self
 
 
@@ -164,6 +170,7 @@ class LocationRead(LocationEnglish):
     id: UUID
     kind: LocationKind
     official_url: str | None
+    image_revision: str | None = None
     logo_url: str | None
     waymarking: Waymarking | None
     is_loop: bool | None

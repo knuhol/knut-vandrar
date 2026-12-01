@@ -56,7 +56,7 @@ export function MonthField({ value, onChange }: { value: Json; onChange: (value:
         <Stack direction="row" spacing={1}>
           <Button
             variant="outlined"
-            disabled={enabled}
+            sx={{ display: enabled ? 'none' : undefined }}
             onClick={() => {
               onChange([])
             }}
@@ -67,7 +67,7 @@ export function MonthField({ value, onChange }: { value: Json; onChange: (value:
           <Button
             variant="outlined"
             color="error"
-            disabled={!enabled}
+            sx={{ display: enabled ? undefined : 'none' }}
             onClick={() => {
               onChange(null)
             }}

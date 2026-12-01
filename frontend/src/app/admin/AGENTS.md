@@ -16,3 +16,8 @@ Read and follow [the admin UI guidelines](../../../../docs/admin-ui.md) before c
 - Use the owner-approved Locations workspace as the reference for listing typography, density, native relationship links and on-demand list options. Compose each entity around its actual relationships as described in the admin UI guidelines.
 
 - Use the shared record-loading boundary and group headings for entity editors. Keep the same entity mounted during refresh and retry. Key the boundary by record identity and preserve local drafts when applying a fresh read.
+
+- Use canonical server baselines for conditional section saves. Keep malformed input and in-flight writes guarded. Autosave and background validation preserve focus, scroll and the open accordion. Only explicit Save or Publish may reveal and focus an error.
+
+- Use `PersistenceControls` for each saved scope. Nested records inherit the owner’s policy and have independent working values, baselines and pending states. Follow the parent and child tint conventions in the permanent guidelines. Translation content edits preserve review status.
+- Link Missing indicators to visible field feedback. Keep explicit Save available for validation of unchanged input. Use the shared MUI confirmation dialog for consequential actions and the native unload guard for closing or reloading a tab.

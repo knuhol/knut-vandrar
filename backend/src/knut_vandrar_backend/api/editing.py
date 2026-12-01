@@ -1,0 +1,129 @@
+"""Field-level compare-and-set for editor writes. Call under the owner's row lock."""
+
+from copy import deepcopy
+from typing import Any
+from uuid import UUID
+
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from sqlalchemy.orm import Session
+
+from knut_vandrar_backend.models.hike import Hike
+
+
+def require_draft_owner(db: Session, expected: UUID | None, owner: UUID | None) -> None:
+    if expected is None:
+        return
+    if (
+        expected != owner
+        or (hike := db.get(Hike, expected, with_for_update=True)) is None
+        or hike.published
+    ):
+        raise HTTPException(412, {"code": "context_changed"})
+
+
+def check_image_revision(expected: str | None, current: str | None) -> None:
+    if expected is not None and expected != (current or "none"):
+        raise HTTPException(
+            412, [{"loc": ["image"], "msg": "The saved image changed.", "current": current}]
+        )
+
+
+class FieldProblem(ValueError):
+    """Point a cross-field constraint at the control that can resolve it."""
+
+    def __init__(self, field: str, message: str):
+        super().__init__(message)
+        self.field = field
+
+
+class FieldChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: list[str] = Field(min_length=1, max_length=12)
+    before: JsonValue
+    value: JsonValue
+
+
+class SectionPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    changes: list[FieldChange] = Field(min_length=1, max_length=512)
+    # Publication/lifecycle changes can change whether a background write is permissible.
+    context: dict[str, JsonValue] = Field(default_factory=dict)
+
+    def apply(
+        self, current: dict[str, Any], *, context: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        if self.context != (context or {}):
+            raise HTTPException(412, {"code": "context_changed"})
+        result = deepcopy(current)
+        conflicts = []
+        paths: set[tuple[str, ...]] = set()
+        for change in self.changes:
+            path = tuple(change.path)
+            if any(path[: len(other)] == other or other[: len(path)] == path for other in paths):
+                raise HTTPException(422, "Each editable field can appear only once")
+            paths.add(path)
+            target = result
+            for key in path[:-1]:
+                child = target.get(key)
+                if not isinstance(child, dict):
+                    raise HTTPException(412, {"code": "structure_changed"})
+                target = child
+            key = path[-1]
+            if key not in target:
+                raise HTTPException(422, [{"loc": path, "msg": "Unknown editable field"}])
+            if target[key] != change.before and target[key] != change.value:
+                conflicts.append(
+                    {
+                        "loc": path,
+                        "msg": "Changed since you opened this record",
+                        "current": target[key],
+                    }
+                )
+            target[key] = change.value
+        if conflicts:
+            raise HTTPException(412, conflicts)
+        return result
+
+    def validate_values[M: BaseModel](self, model: type[M], values: dict[str, Any]) -> M:
+        try:
+            return model.model_validate(values, extra="forbid")
+        except ValidationError as error:
+            raise validation_response(error, self.changes[0].path) from error
+
+
+def validation_response(error: ValidationError, fallback: list[str] | None = None) -> HTTPException:
+    issues = []
+    for item in error.errors():
+        location = list(item["loc"])
+        cause = item.get("ctx", {}).get("error")
+        if isinstance(cause, FieldProblem):
+            location.append(cause.field)
+        issues.append(
+            {
+                "loc": location or fallback,
+                "msg": item["msg"].removeprefix("Value error, "),
+                "type": item["type"],
+                "ctx": {
+                    key: value
+                    for key, value in item.get("ctx", {}).items()
+                    if isinstance(value, (int, float, str))
+                },
+            }
+        )
+    return HTTPException(422, issues)
+
+
+def editable_fields(model: type[BaseModel], detail: dict[str, Any]) -> dict[str, Any]:
+    """Project the canonical English detail onto its writable schema."""
+    source = dict(detail)
+    if "english" in model.model_fields:
+        english = model.model_fields["english"].annotation
+        assert isinstance(english, type) and issubclass(english, BaseModel)
+        fields = detail["translation"] if "english_title" in detail else detail
+        source["english"] = {key: fields.get(key) for key in english.model_fields}
+    if "location_id" in model.model_fields:
+        source["location_id"] = (detail.get("location") or {}).get("id")
+    if "region_ids" in model.model_fields:
+        source["region_ids"] = [region["id"] for region in detail["regions"]]
+    return {key: source.get(key) for key in model.model_fields}

@@ -10,6 +10,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -153,4 +154,57 @@ def test_privacy_policy_is_published_editable_and_not_indexable(client: TestClie
     assert (
         client.get("/api/pages/privacy-policy?locale=en").json()["content"]["title"]
         == "Updated privacy policy"
+    )
+
+
+def test_conditional_draft_storage_and_publication(client: TestClient) -> None:
+    path = "/api/page-locales"
+    draft = client.post(
+        path + "/drafts",
+        headers=HEADERS,
+        json={
+            "page_key": "czech-translation-notes",
+            "locale": "en",
+            "content": {"type": "standard"},
+        },
+    )
+    assert draft.status_code == 201, draft.text
+    path += "/" + draft.json()["id"]
+
+    def write(key: str, before: str, value: str) -> Response:
+        return client.patch(
+            path,
+            headers=HEADERS,
+            json={
+                "changes": [{"path": ["content", key], "before": before, "value": value}],
+                "context": {
+                    "published": False,
+                    "locale": "en",
+                    "page_key": "czech-translation-notes",
+                },
+            },
+        )
+
+    assert write("title", "", "First").status_code == 200
+    independent = write("body_markdown", "", "Independent edit")
+    assert independent.json()["content"]["title"] == "First"
+    assert write("title", "", "Other tab").status_code == 412
+    assert write("title", "", "First").status_code == 200  # acknowledgement lost
+    assert client.get("/api/pages/czech-translation-notes?locale=en").status_code == 404
+    blocked = client.post(path + "/publication", headers=HEADERS, json=independent.json())
+    assert blocked.status_code == 422
+    assert any(item["loc"][-1] == "eyebrow" for item in blocked.json()["detail"])
+    assert write("eyebrow", "", "Language").status_code == 200
+    ready = write("introduction", "", "Introduction")
+    assert (
+        client.post(path + "/publication", headers=HEADERS, json=independent.json()).status_code
+        == 412
+    )
+    assert client.post(path + "/publication", headers=HEADERS, json=ready.json()).json()[
+        "published"
+    ]
+    assert write("title", "First", "Late autosave").status_code == 412
+    assert (
+        client.get("/api/pages/czech-translation-notes?locale=en").json()["content"]["title"]
+        == "First"
     )

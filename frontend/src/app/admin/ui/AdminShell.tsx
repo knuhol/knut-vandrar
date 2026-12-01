@@ -26,7 +26,7 @@ export function AdminShell({
 }: {
   active: string
   onSignedOut: () => void
-  canSignOut: () => boolean
+  canSignOut: () => boolean | Promise<boolean>
   children: ReactNode
 }) {
   const theme = useTheme()
@@ -50,7 +50,7 @@ export function AdminShell({
         if (field) {
           field.focus()
         } else {
-          window.location.assign(adminHref('search'))
+          document.querySelector<HTMLAnchorElement>(`a[href="${adminHref('search')}"]`)?.click()
         }
       }
     }
@@ -60,7 +60,7 @@ export function AdminShell({
     }
   }, [])
   async function logout() {
-    if (!canSignOut()) {
+    if (!(await canSignOut())) {
       return
     }
     try {

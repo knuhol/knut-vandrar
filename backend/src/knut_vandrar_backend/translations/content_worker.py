@@ -23,7 +23,7 @@ from knut_vandrar_backend.translations.policy import EXPLICIT_REASONS
 def process_content(job_id: UUID, translate: Any) -> None:
     with SessionLocal() as db:
         job = db.get(TranslationJob, job_id)
-        if job is None:
+        if job is None or job.status == "superseded":
             return
         if job.reason not in EXPLICIT_REASONS:
             job.status = "superseded"
@@ -67,6 +67,9 @@ def process_content(job_id: UUID, translate: Any) -> None:
         entity = db.scalar(
             select(spec.entity).where(spec.entity.id == job.entity_id).with_for_update()
         )
+        db.refresh(job)
+        if job.status == "superseded":
+            return
         target = translation_for(db, job.entity_type, job.entity_id, job.target_locale)
         if entity is None or (target and target.review_status == TranslationReviewStatus.MANUAL):
             job.status = "superseded"
