@@ -7,7 +7,7 @@ import {
   type Json,
   type Schema,
 } from './resources'
-import { changes } from './persistence'
+import { changes, withField, fieldAt } from './persistence'
 import { staticPages, type PageKey } from '@/content/staticPages'
 
 export interface FieldContext {
@@ -159,10 +159,11 @@ export function prepareWrite(schema: Schema, value: Json, context?: FieldContext
 
 /** Build a write from the acknowledged record plus just this group's working fields. */
 export function sectionSubmission(schema: Schema, fields: string[], baseline: Json, working: Json) {
-  const snapshot = { ...record(baseline) }
-  for (const key of fields) {
-    if (key in snapshot) {
-      snapshot[key] = record(working)[key]
+  let snapshot = baseline
+  for (const field of fields) {
+    const path = field.split('.')
+    if (path[0] in record(baseline)) {
+      snapshot = withField(snapshot, path, fieldAt(working, path))
     }
   }
   const draft = prepareDraft(schema, snapshot)

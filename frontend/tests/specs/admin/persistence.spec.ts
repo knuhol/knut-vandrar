@@ -62,3 +62,11 @@ test('a section save sends its dependent clears and preserves pending edits in o
   ])
   expect(working.english.name).toBe('Still editing')
 })
+
+test('saving the hike identity does not submit article edits from the same English object', () => {
+  const base = { english: { title: 'North', tagline: 'Trail', geographic_label: null } }
+  const input = { english: { title: 'South', tagline: 'Coast', geographic_label: 'Sweden' } }
+  const result = sectionSubmission(schemaFor('HikeWrite'), ['english.title'], base, input)
+  expect(result.scoped).toEqual([{ path: ['english', 'title'], before: 'North', value: 'South' }])
+  expect(result.snapshot).toEqual({ english: { ...base.english, title: 'South' } })
+})
