@@ -22,11 +22,12 @@ import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControl
 
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
+import { HikeImportBadge } from './HikeImportBadge'
 import { UnsavedBadge } from './UnsavedBadge'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
-import { adminColor, nestedRecordSx } from '@/admin/palette'
+import { nestedRecordSx } from '@/admin/palette'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
@@ -270,27 +271,18 @@ export function StageCompletionsEditor({
             </Typography>
             {Number.isFinite(selected.distance_metres) && (
               <Typography variant="body2">
-                <Waypoints
-                  aria-label={messages.hikeEditor.selectedRoute}
-                  size={15}
-                  color={adminColor('provenance', 'planning')}
-                />{' '}
-                {messages.editor.fieldNames.distance_km} ·{' '}
+                <HikeImportBadge field="stage_metric" /> {messages.editor.fieldNames.distance_km} ·{' '}
                 {Number((selected.distance_metres / 1000).toFixed(1))}
               </Typography>
             )}
             {typeof selected.ascent_metres === 'number' && (
               <Typography variant="body2">
-                <Waypoints
-                  aria-label={messages.hikeEditor.selectedRoute}
-                  size={15}
-                  color={adminColor('provenance', 'planning')}
-                />{' '}
-                {messages.editor.fieldNames.ascent_m} · {Math.round(selected.ascent_metres)}
+                <HikeImportBadge field="stage_metric" /> {messages.editor.fieldNames.ascent_m} ·{' '}
+                {Math.round(selected.ascent_metres)}
               </Typography>
             )}
             <Typography variant="body2">
-              {labels.automaticResult} ·{' '}
+              {labels.automaticResult} <HikeImportBadge field="automatic_date" /> ·{' '}
               {selected.automatic_date ?? labels.automaticDateUnavailable}
             </Typography>
             <Stack gap={1}>

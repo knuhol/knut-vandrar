@@ -804,6 +804,12 @@
     "hikeTranslations": "Hike translations",
     "geoTranslations": "Geolocation translations",
     "editorTab": "Hike editor",
-    "saveGeoSource": "Save an English geographic label to edit its translations."
+    "saveGeoSource": "Save an English geographic label to edit its translations.",
+    "imports": "Route files and import",
+    "derivable": {
+      "planning": "Can be filled from route template",
+      "recorded": "Can be filled from recorded GPX",
+      "mapshare": "Can be filled from Garmin inReach"
+    }
   }
 }

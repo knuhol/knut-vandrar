@@ -11,6 +11,7 @@ import {
   Typography,
 } from '@mui/material'
 import { Tent, MapPin } from 'lucide-react'
+import { HikeImportBadge } from './HikeImportBadge'
 import { Panel, Panels } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
@@ -449,6 +450,7 @@ export function OvernightStaysEditor({
                             ? messages.overnightLatitude
                             : messages.overnightLongitude
                         }
+                        labelAdornment={<HikeImportBadge field={field} />}
                         value={
                           draft[field] === ''
                             ? null
@@ -472,10 +474,17 @@ export function OvernightStaysEditor({
                     size="small"
                     type="date"
                     {...validation.field('overnight_dates')}
-                    label={messages.overnightFirstDate}
+                    label={
+                      <>
+                        {messages.overnightFirstDate} <HikeImportBadge field="overnight_dates" />
+                      </>
+                    }
                     required
                     value={draft.firstDate}
-                    slotProps={{ inputLabel: { shrink: true } }}
+                    slotProps={{
+                      inputLabel: { shrink: true },
+                      htmlInput: { 'aria-label': messages.overnightFirstDate },
+                    }}
                     onChange={(event) => {
                       change('firstDate', event.target.value)
                     }}
@@ -484,10 +493,20 @@ export function OvernightStaysEditor({
                     size="small"
                     type="number"
                     {...validation.field('nights')}
-                    label={messages.overnightCount}
+                    label={
+                      <>
+                        {messages.overnightCount} <HikeImportBadge field="overnight_dates" />
+                      </>
+                    }
                     required
                     value={draft.nights}
-                    slotProps={{ htmlInput: { min: 1, max: overnightEditor.maxDates } }}
+                    slotProps={{
+                      htmlInput: {
+                        'aria-label': messages.overnightCount,
+                        min: 1,
+                        max: overnightEditor.maxDates,
+                      },
+                    }}
                     onChange={(event) => {
                       change('nights', event.target.value)
                     }}
@@ -503,6 +522,7 @@ export function OvernightStaysEditor({
                         change('arrival_at', value)
                       }}
                       label={messages.overnightArrival}
+                      labelAdornment={<HikeImportBadge field="arrival_at" />}
                       value={draft.arrival_at ?? null}
                       required={false}
                       onChange={(value) => {
@@ -519,6 +539,7 @@ export function OvernightStaysEditor({
                         change('departure_at', value)
                       }}
                       label={messages.overnightDeparture}
+                      labelAdornment={<HikeImportBadge field="departure_at" />}
                       value={draft.departure_at ?? null}
                       required={false}
                       onChange={(value) => {

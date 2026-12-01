@@ -13,8 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { Satellite, Footprints, Waypoints } from 'lucide-react'
-import { Panel, Panels } from './HikeWorkspace/Panels'
-import { TrackingFix } from './HikeWorkspace/TrackingFix'
+import { Panel } from './HikeWorkspace/Panels'
 import { OperationStatus } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
@@ -57,7 +56,6 @@ export function HikeImport({
   hasTemplate = false,
   locationEditable = true,
   savedLocationId = '',
-  trackingZone,
 }: {
   revision?: string
   onStale?: () => void
@@ -69,7 +67,6 @@ export function HikeImport({
   hasTemplate?: boolean
   locationEditable?: boolean
   savedLocationId?: string
-  trackingZone?: string
   id?: string
   onSaved: (id: string) => void | Promise<void>
 }) {
@@ -243,6 +240,7 @@ export function HikeImport({
       return (
         <Stack key={role} spacing={1}>
           <TextField
+            size={id ? 'small' : undefined}
             type="file"
             label={
               id ? (
@@ -373,6 +371,7 @@ export function HikeImport({
       {planningAllowed && (
         <TextField
           select
+          size={id ? 'small' : undefined}
           label={labels.routeMode}
           sx={sourceLabelSx('planning')}
           value={mode}
@@ -586,40 +585,18 @@ export function HikeImport({
           spacing={2}
           sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
         >
-          <Panels
-            columns={
-              trackingZone
-                ? 'minmax(0,.72fr) minmax(0,1.28fr)'
-                : 'minmax(12rem,.45fr) minmax(0,1.55fr)'
-            }
-          >
-            <Panel title={messages.hikeEditor.liveFeed} icon={Satellite}>
-              {trackingZone ? (
-                <>
-                  <Typography variant="body2" color="text.secondary">
-                    {messages.hikeEditor.trackingSource}
-                  </Typography>
-                  <TrackingFix id={id} zone={trackingZone} />
-                </>
-              ) : (
-                <Typography color="text.secondary">
-                  {messages.editor.readiness.inapplicable}
-                </Typography>
-              )}
-            </Panel>
-            <Panel rows title={messages.hikeEditor.historical} icon={Footprints}>
-              {recordedFiles}
-            </Panel>
-          </Panels>
-          {planningAllowed && (
-            <Panel rows title={messages.hikeEditor.selectedRoute} icon={Waypoints}>
-              {routeMode}
-              {locationFields}
-              {collectionFields}
-              {planningFiles}
-            </Panel>
-          )}
-          {!planningAllowed && locationFields}
+          <Panel rows title={messages.hikeEditor.imports} icon={Footprints}>
+            {recordedFiles}
+            {planningAllowed && routeMode}
+            {locationFields}
+            {planningAllowed && (
+              <>
+                {collectionFields}
+                {planningFiles}
+              </>
+            )}
+            {actions}
+          </Panel>
           <ConfirmationDialog
             open={pendingReplacement !== null}
             title={labels.replaceTemplate}
@@ -639,7 +616,6 @@ export function HikeImport({
             }}
           />
         </Stack>
-        {actions}
       </Stack>
     )
   }

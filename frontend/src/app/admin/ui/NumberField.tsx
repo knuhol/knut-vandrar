@@ -8,6 +8,7 @@ export function NumberField({
   value,
   onChange,
   label,
+  labelAdornment,
   required,
   error,
   help,
@@ -18,6 +19,7 @@ export function NumberField({
   value: Json
   onChange: (next: number | 'invalid' | null) => void
   label: string
+  labelAdornment?: React.ReactNode
   required: boolean
   error?: string
   help?: string
@@ -47,14 +49,27 @@ export function NumberField({
       type="number"
       size="small"
       inputRef={input}
-      label={label}
+      label={
+        labelAdornment ? (
+          <>
+            {label} {labelAdornment}
+          </>
+        ) : (
+          label
+        )
+      }
       required={required}
       error={Boolean(error)}
       helperText={error || help}
       defaultValue={typeof value === 'number' ? value : ''}
       slotProps={{
         inputLabel: { shrink: true },
-        htmlInput: { min, max, step: integer ? 1 : 'any' },
+        htmlInput: {
+          'aria-label': labelAdornment ? label : undefined,
+          min,
+          max,
+          step: integer ? 1 : 'any',
+        },
       }}
       onInput={(event) => {
         const element = event.target as HTMLInputElement

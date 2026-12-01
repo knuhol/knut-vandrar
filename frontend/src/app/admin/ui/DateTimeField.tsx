@@ -17,6 +17,7 @@ function LocalInput({
   hint,
   onMalformed,
   label,
+  labelAdornment,
   required,
   disabled,
   onChange,
@@ -29,6 +30,7 @@ function LocalInput({
   hint?: string
   value: string | null
   label: string
+  labelAdornment?: React.ReactNode
   required: boolean
   disabled: boolean
   onChange: (value: string | null) => void
@@ -83,7 +85,15 @@ function LocalInput({
   return (
     <TextField
       size={compact ? 'small' : undefined}
-      label={label}
+      label={
+        labelAdornment ? (
+          <>
+            {label} {labelAdornment}
+          </>
+        ) : (
+          label
+        )
+      }
       type="datetime-local"
       inputRef={control}
       defaultValue={displayed}
@@ -102,7 +112,13 @@ function LocalInput({
           ? invalidMessage
           : hint || (!compact && messages.localDateTimeZone.replace('{timezone}', timezone)))
       }
-      slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: compact ? 'any' : '0.001' } }}
+      slotProps={{
+        inputLabel: { shrink: true },
+        htmlInput: {
+          'aria-label': labelAdornment ? label : undefined,
+          step: compact ? 'any' : '0.001',
+        },
+      }}
       onChange={(event) => {
         read(event.target as HTMLInputElement)
       }}
@@ -117,6 +133,7 @@ export function DateTimeField({
   hint,
   onMalformed,
   label,
+  labelAdornment,
   required,
   disabled = false,
   hikeZone,
@@ -128,6 +145,7 @@ export function DateTimeField({
   hint?: string
   value: string | null
   label: string
+  labelAdornment?: React.ReactNode
   required: boolean
   hikeZone?: string
   disabled?: boolean
@@ -141,13 +159,24 @@ export function DateTimeField({
       return (
         <TextField
           size={compact ? 'small' : undefined}
-          label={label}
+          label={
+            labelAdornment ? (
+              <>
+                {label} {labelAdornment}
+              </>
+            ) : (
+              label
+            )
+          }
           type="datetime-local"
           value=""
           disabled
           error
           helperText={messages.persistence.zone}
-          slotProps={{ inputLabel: { shrink: true } }}
+          slotProps={{
+            inputLabel: { shrink: true },
+            htmlInput: { 'aria-label': labelAdornment ? label : undefined },
+          }}
         />
       )
     }
@@ -163,6 +192,7 @@ export function DateTimeField({
       hint={hint}
       value={value}
       label={label}
+      labelAdornment={labelAdornment}
       required={required}
       disabled={disabled}
       onChange={onChange}
@@ -170,11 +200,22 @@ export function DateTimeField({
   ) : (
     <TextField
       size={compact ? 'small' : undefined}
-      label={label}
+      label={
+        labelAdornment ? (
+          <>
+            {label} {labelAdornment}
+          </>
+        ) : (
+          label
+        )
+      }
       type="datetime-local"
       value=""
       disabled
-      slotProps={{ inputLabel: { shrink: true } }}
+      slotProps={{
+        inputLabel: { shrink: true },
+        htmlInput: { 'aria-label': labelAdornment ? label : undefined },
+      }}
     />
   )
 }

@@ -20,6 +20,7 @@ import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
 import { useExplicitFieldErrors } from './SectionSave'
 import { UnsavedBadge } from './UnsavedBadge'
+import { EditorFieldRow } from './EditorFieldRow'
 import { LocalizedField } from './HikeWorkspace/LocalizedField'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
@@ -280,7 +281,7 @@ export function GalleryEditor({
     >
       <Panels columns="minmax(0,.76fr) minmax(0,1.24fr)">
         <Panel title={messages.hikeEditor.cover} icon={ImageIcon}>
-          {cover}
+          <EditorFieldRow compact>{cover}</EditorFieldRow>
         </Panel>
         <Stack spacing={1.5}>
           <Panel title={messages.hikeEditor.gallery} icon={Images}>
@@ -401,7 +402,10 @@ export function GalleryEditor({
                               multiline
                               data-field={key + '.' + field}
                               error={Boolean(validation.issues[key + '.' + field])}
-                              helperText={validation.issues[key + '.' + field] ?? status}
+                              helperText={
+                                validation.issues[key + '.' + field] ??
+                                (locale === 'en' ? undefined : status)
+                              }
                               slotProps={{
                                 htmlInput: {
                                   'aria-label':

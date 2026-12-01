@@ -13,6 +13,8 @@ export const hikeWorkspaceSections = [
   ['stage-completion', names.stages],
   ['gallery', names.photos],
   ['achievements', names.achievements],
+  ['translations', messages.hikeEditor.hikeTranslations],
+  ['geographic-label-translations', messages.hikeEditor.geoTranslations],
 ] as const
 
 export const hikeSectionAliases: Record<string, string> = {

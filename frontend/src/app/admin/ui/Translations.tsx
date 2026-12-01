@@ -3,6 +3,7 @@
 import { useContext, useCallback, useState, useRef, useEffect, useEffectEvent } from 'react'
 import {
   Alert,
+  Box,
   Button,
   FormControl,
   FormControlLabel,
@@ -181,6 +182,7 @@ export function TranslationEditor({
   onHikeLocaleSaved,
   inline = false,
   fixedLocale,
+  onAvailability,
 }: {
   onWriteChange?: (started: boolean) => void
   publicationIssues?: FieldIssue[]
@@ -192,6 +194,7 @@ export function TranslationEditor({
   sectionId?: string
   blocked?: boolean
   inline?: boolean
+  onAvailability?: (locale: string, available: boolean) => void
   fixedLocale?: string
   hikeLocales?: string[]
   onHikeLocaleSaved?: (locale: string) => void
@@ -216,6 +219,14 @@ export function TranslationEditor({
   const dirty = !valuesEqual(value, savedValue)
   const [metadata, setMetadata] = useState<Record<string, Json>>({})
   const { feedback, show: setMessage } = useAdminFeedback()
+  useEffect(() => {
+    if (fixedLocale && metadata.locale) {
+      onAvailability?.(
+        fixedLocale,
+        metadata.locale === fixedLocale && metadata.review_status !== 'missing',
+      )
+    }
+  }, [fixedLocale, metadata, onAvailability])
   const [busy, setBusy] = useState(Boolean(fixedLocale))
   const [writing, setWriting] = useState(false)
   useEffect(() => {
@@ -429,7 +440,7 @@ export function TranslationEditor({
           </RadioGroup>
         </FormControl>
       )}
-      {fixedLocale && value !== null && <TranslationMetadata metadata={metadata} locale={locale} />}
+
       {(!fixedLocale || (!busy && value === null)) && (
         <Button
           disabled={busy}
@@ -504,7 +515,7 @@ export function TranslationEditor({
                 {inline ? (
                   <Stack gap={1.5}>
                     {Object.entries(schema.properties ?? {}).map(([field, shape]) => (
-                      <EditorFieldRow key={field} stacked>
+                      <EditorFieldRow key={field} compact stacked={field.includes('markdown')}>
                         <div data-field={field}>
                           <Fields
                             schema={shape}
@@ -524,6 +535,24 @@ export function TranslationEditor({
                       </EditorFieldRow>
                     ))}
                   </Stack>
+                ) : fixedLocale && schema.properties?.geographic_label ? (
+                  <EditorFieldRow compact>
+                    <div data-field="geographic_label">
+                      <Fields
+                        bare
+                        compact
+                        schema={schema.properties.geographic_label}
+                        path="geographic_label"
+                        label="geographic_label"
+                        displayLabel={fixedLocale === 'sv' ? messages.swedish : messages.czech}
+                        issues={validation.issues}
+                        value={record(value).geographic_label ?? null}
+                        onChange={(next) => {
+                          setValue({ ...record(value), geographic_label: next })
+                        }}
+                      />
+                    </div>
+                  </EditorFieldRow>
                 ) : (
                   <Fields
                     bare={Boolean(fixedLocale)}
@@ -538,6 +567,11 @@ export function TranslationEditor({
               </fieldset>
             </Stack>
           </Stack>
+          {fixedLocale && (
+            <Box sx={{ paddingInlineStart: 'calc(var(--admin-field-label-width) + 12px)' }}>
+              <TranslationMetadata metadata={metadata} locale={locale} />
+            </Box>
+          )}
           <fieldset disabled={blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <FieldConflicts state={edits} resolve={edits.resolve} />
           </fieldset>
@@ -591,7 +625,7 @@ export function TranslationEditor({
       )}
     </Stack>
   )
-  if (fixedLocale || inline) {
+  if (fixedLocale || (inline && !sectionId)) {
     return contents
   }
   return (

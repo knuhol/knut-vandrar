@@ -9,9 +9,11 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Alert, Box, Paper, Button, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
 
-import { HikeWorkspaceTabs } from './HikeWorkspace/HikeWorkspaceTabs'
+import { Languages } from 'lucide-react'
+import { EditorFieldRow } from './EditorFieldRow'
+import { Panel } from './HikeWorkspace/Panels'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 
 import { DraftOwner, draftPath, PersistenceControls, OperationStatus } from './PersistenceControls'
@@ -65,6 +67,7 @@ import {
   referencesFor,
   editorSchema,
   supportsTranslations,
+  hikeImportFields,
   writeValue,
   valuesEqual,
   type Json,
@@ -289,30 +292,9 @@ function Editor({
   function report(scope: string, found: FieldIssue[]) {
     setIssues((previous) => ({ ...previous, [scope]: found }))
   }
-  const pendingTabIssues = useRef<FieldIssue[]>([])
-  const revealTabIssues = useCallback(() => {
-    if (pendingTabIssues.current.length > 0) {
-      revealIssues(pendingTabIssues.current)
-      pendingTabIssues.current = []
-    }
-  }, [])
   function showValidation(scope: string, found: FieldIssue[], explicit: boolean) {
     report(scope, found)
     if (explicit && found.length > 0) {
-      if (id && resource.kind === 'hike') {
-        const path = found[0].path
-        const pane =
-          path[0] === 'translations'
-            ? 'translations'
-            : path.join('.') === 'english.geographic_label'
-              ? 'geographic-label-translations'
-              : 'editor'
-        if (document.getElementById('pane-' + pane)?.hidden) {
-          pendingTabIssues.current = found
-          window.location.hash = pane
-          return
-        }
-      }
       revealIssues(found)
     }
   }
@@ -826,6 +808,7 @@ function Editor({
         )}
         <TextField
           label={messages.image}
+          size={hikeEditor ? 'small' : undefined}
           type="file"
           slotProps={{
             inputLabel: { shrink: true },
@@ -886,6 +869,15 @@ function Editor({
       </Stack>
     )
   }
+  const sourceEnglish = record(value).english
+  const labelChanged =
+    record(sourceEnglish).geographic_label !== record(record(savedValue).english).geographic_label
+  const [geoAvailability, setGeoAvailability] = useState<Partial<Record<string, boolean>>>({})
+  const reportGeoAvailability = useCallback((language: string, available: boolean) => {
+    setGeoAvailability((previous) =>
+      previous[language] === available ? previous : { ...previous, [language]: available },
+    )
+  }, [])
   function specialist(sectionId: string) {
     if (sectionId === 'supplementary') {
       return (
@@ -904,11 +896,6 @@ function Editor({
             onWriteChange={trackRelatedWrite}
             savedLocationId={text(hikeLocation)}
             id={id || undefined}
-            trackingZone={
-              hikeStatus === 'planned' || hikeStatus === 'ongoing'
-                ? text(source.time_zone) || 'UTC'
-                : undefined
-            }
             planningAllowed={templateEditable}
             hasTemplate={Boolean(hikeTemplate)}
             locationEditable={hikeStatus === 'planned'}
@@ -1000,6 +987,52 @@ function Editor({
             {imageControls()}
           </EditorSection>
         )
+      case 'geographic-label-translations':
+        return (
+          <EditorSection
+            sectionId={sectionId}
+            title={messages.hikeEditor.geoTranslations}
+            nestedDirty={labelDirty || czechLabelDirty || scopeDirty('geoLabel')}
+            progress={
+              !hasGeographicLabel
+                ? 'optional'
+                : Object.keys(geoAvailability).length < 2
+                  ? 'unknown'
+                  : geoAvailability.sv && geoAvailability.cs
+                    ? 'ready'
+                    : 'incomplete'
+            }
+          >
+            <Panel title={messages.geographicLabel} icon={Languages}>
+              {hikeForm('geoLabel', messages.geographicLabel)}
+              {(['sv', 'cs'] as const).map((locale) =>
+                hasGeographicLabel ? (
+                  <TranslationEditor
+                    key={locale}
+                    fixedLocale={locale}
+                    id={id}
+                    resource={geographicLabelResource}
+                    source={sourceEnglish}
+                    blocked={labelChanged}
+                    onAvailability={reportGeoAvailability}
+                    onDirtyChange={locale === 'sv' ? setLabelDirty : setCzechLabelDirty}
+                    onWriteChange={trackRelatedWrite}
+                  />
+                ) : (
+                  <EditorFieldRow key={locale} compact>
+                    <TextField
+                      fullWidth
+                      disabled
+                      size="small"
+                      label={messages.galleryLanguages[locale]}
+                      helperText={messages.hikeEditor.saveGeoSource}
+                    />
+                  </EditorFieldRow>
+                ),
+              )}
+            </Panel>
+          </EditorSection>
+        )
       case 'translations':
         if (!supportsTranslations(resource)) {
           return null
@@ -1007,6 +1040,7 @@ function Editor({
         return (
           <TranslationEditor
             inline={hikeEditor}
+            title={hikeEditor ? messages.hikeEditor.hikeTranslations : messages.translations}
             blocked={changes(
               record(savedValue).english ?? null,
               record(value).english ?? null,
@@ -1237,9 +1271,7 @@ function Editor({
       linked
       initialSection={
         hikeEditor
-          ? hikeSection === 'translations'
-            ? 'journey'
-            : (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
+          ? (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
           : hikeSection
       }
       aliases={hikeEditor ? hikeSectionAliases : undefined}
@@ -1255,6 +1287,7 @@ function Editor({
     >
       {(orderedGroups) => (
         <>
+          {workspaceHeader}
           {!hikeEditor && <EditorRelationships resource={resource.name} saved={source} />}
           {needsDiscovery && discovery.error && (
             <ReadError message={discovery.error} retry={discovery.refresh} />
@@ -1269,6 +1302,9 @@ function Editor({
                 return (
                   <EditorSection
                     key={scope}
+                    canFillFromImport={scopes[scope].some(
+                      (key) => hikeImportFields.has(key) || key === 'english.title',
+                    )}
                     sectionId={scope}
                     title={title}
                     progress={progress}
@@ -1296,64 +1332,12 @@ function Editor({
       )}
     </EditorSections>
   )
-  const sourceEnglish = record(value).english
-  const labelChanged =
-    record(sourceEnglish).geographic_label !== record(record(savedValue).english).geographic_label
   return (
     <DraftOwner.Provider value={owner}>
-      {hikeEditor && supportsTranslations(resource) ? (
-        <HikeWorkspaceTabs
-          initial={hikeSection === 'translations' ? 'translations' : 'editor'}
-          onPaneReady={revealTabIssues}
-          header={workspaceHeader}
-          editor={editor}
-          translations={specialist('translations')}
-          geography={
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,19rem),1fr))',
-                gap: 1.5,
-                alignItems: 'start',
-              }}
-            >
-              {(['en', 'sv', 'cs'] as const).map((locale) => (
-                <Paper
-                  variant="outlined"
-                  key={locale}
-                  component="section"
-                  aria-label={messages.galleryLanguages[locale]}
-                  sx={{ p: 2, minWidth: 0 }}
-                >
-                  <Typography variant="subtitle1" mb={1}>
-                    {messages.galleryLanguages[locale]}
-                  </Typography>
-                  {locale === 'en' ? (
-                    hikeForm('geoLabel', messages.geographicLabel)
-                  ) : hasGeographicLabel ? (
-                    <TranslationEditor
-                      fixedLocale={locale}
-                      id={id}
-                      resource={geographicLabelResource}
-                      source={sourceEnglish}
-                      blocked={labelChanged}
-                      onDirtyChange={locale === 'sv' ? setLabelDirty : setCzechLabelDirty}
-                      onWriteChange={trackRelatedWrite}
-                    />
-                  ) : (
-                    <TextField
-                      disabled
-                      size="small"
-                      fullWidth
-                      label={messages.geographicLabel}
-                      helperText={messages.hikeEditor.saveGeoSource}
-                    />
-                  )}
-                </Paper>
-              ))}
-            </Box>
-          }
-        />
+      {hikeEditor ? (
+        <Box sx={{ '--admin-field-label-width': '7rem', '& [data-persistence]': { borderTop: 0 } }}>
+          {editor}
+        </Box>
       ) : (
         editor
       )}

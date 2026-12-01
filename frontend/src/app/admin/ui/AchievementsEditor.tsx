@@ -319,7 +319,9 @@ function AchievementEditor({
                     validation.issues[locale + '.' + field] ??
                     (validation.issues[locale + '.title']
                       ? messages.achievementTitleRequired
-                      : status)
+                      : locale === 'en'
+                        ? undefined
+                        : status)
                   }
                   slotProps={{
                     htmlInput: {

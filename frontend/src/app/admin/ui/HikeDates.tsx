@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
+import { HikeImportBadge } from './HikeImportBadge'
 import { DateTimeField } from './DateTimeField'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import { record, text, type Schema, type Json } from '@/admin/resources'
@@ -54,7 +55,8 @@ export function HikeDates({
           color="text.secondary"
           sx={{ gridColumn: index + 2 }}
         >
-          {messages.editor[period]}
+          {messages.editor[period]}{' '}
+          {period === 'actual' && <HikeImportBadge field="actual_start_at" />}
         </Typography>
       ))}
       {(['start', 'end'] as const).map((bound) => (

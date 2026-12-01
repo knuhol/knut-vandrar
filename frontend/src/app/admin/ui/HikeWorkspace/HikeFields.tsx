@@ -12,6 +12,7 @@ import {
   Signpost,
   Waypoints,
 } from 'lucide-react'
+import { HikeImportBadge } from '../HikeImportBadge'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
@@ -22,6 +23,7 @@ import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import {
   text,
   nonNull,
+  hikeImportFields,
   record,
   type ReferenceOptions,
   type Schema,
@@ -72,6 +74,7 @@ export function HikeFields({
       return null
     }
     const longText = key.includes('markdown')
+    const importLabel = !comparison && (hikeImportFields.has(key) || name === 'english.title')
     const control = (
       <Fields
         compact
@@ -84,7 +87,9 @@ export function HikeFields({
         references={references}
         issues={issues}
         label={key}
-        displayLabel={caption ?? fieldLabels[key]}
+        displayLabel={
+          scope === 'geoLabel' ? messages.galleryLanguages.en : (caption ?? fieldLabels[key])
+        }
         required={
           parent.required?.includes(key) && !(context.draftStorage && name === 'english.title')
         }
@@ -94,14 +99,40 @@ export function HikeFields({
       />
     )
     return (
-      <Box key={name} data-field={name} sx={{ minWidth: 0 }}>
-        {comparison ? (
-          control
-        ) : (
-          <EditorFieldRow compact stacked={longText}>
-            {control}
-          </EditorFieldRow>
+      <Box
+        key={name}
+        data-field={name}
+        sx={{
+          minWidth: 0,
+          position: 'relative',
+          ...((scope === 'journey' || scope === 'route') && {
+            '--admin-field-label-width': '9rem',
+          }),
+          ...(importLabel && { '& .MuiInputLabel-root': { pr: 6 } }),
+        }}
+      >
+        {importLabel && (
+          <Box
+            sx={{
+              position: 'absolute',
+              insetInlineStart: 'var(--admin-field-label-width)',
+              transform: 'translateX(-100%)',
+              top: 10,
+              zIndex: 1,
+            }}
+          >
+            <HikeImportBadge field={key} />
+          </Box>
         )}
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          {comparison ? (
+            control
+          ) : (
+            <EditorFieldRow compact stacked={longText}>
+              {control}
+            </EditorFieldRow>
+          )}
+        </Box>
       </Box>
     )
   }
@@ -188,7 +219,8 @@ export function HikeFields({
               {(['point', 'latitude', 'longitude'] as const).map((key) => (
                 <Fragment key={key}>
                   <Typography variant="body2" color="text.secondary">
-                    {key === 'point' ? c.placeName : c[key]}
+                    {key === 'point' ? c.placeName : c[key]}{' '}
+                    <HikeImportBadge field={'start_' + key} />
                   </Typography>
                   {['start', 'end'].map((bound) => field(bound + '_' + key, undefined, true))}
                 </Fragment>
