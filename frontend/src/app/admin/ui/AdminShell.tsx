@@ -12,11 +12,10 @@ import {
   useTheme,
 } from '@mui/material'
 
-import { GlobalSearch } from './GlobalSearch'
 import { WorkspaceIcon } from './EntityList/DirectoryParts'
 import { resetEnvironmentPosition } from './EnvironmentIndicator'
 import { AdminMessage } from './AdminMessage'
-import { adminDestinations, adminHref } from '@/admin/routes'
+import { adminDestinations, adminHref, searchInputId } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 
 export function AdminShell({
@@ -34,22 +33,25 @@ export function AdminShell({
   const desktop = useMediaQuery(theme.breakpoints.up('md'))
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [error, setError] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
   useEffect(() => {
     function openSearch(event: KeyboardEvent) {
       if (
-        event.code === 'KeyK' &&
-        event.altKey &&
-        event.shiftKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
+        event.key.toLowerCase() === 'k' &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.ctrlKey !== event.metaKey &&
         !event.repeat &&
         !event.isComposing &&
         !event.defaultPrevented &&
         !document.querySelector('[aria-modal="true"], [role="listbox"], [role="menu"]')
       ) {
         event.preventDefault()
-        setSearchOpen(true)
+        const field = document.getElementById(searchInputId)
+        if (field) {
+          field.focus()
+        } else {
+          window.location.assign(adminHref('search'))
+        }
       }
     }
     window.addEventListener('keydown', openSearch)
@@ -57,18 +59,6 @@ export function AdminShell({
       window.removeEventListener('keydown', openSearch)
     }
   }, [])
-  const searchButton = (
-    <Button
-      variant="outlined"
-      aria-haspopup="dialog"
-      aria-keyshortcuts="Alt+Shift+K"
-      onClick={() => {
-        setSearchOpen(true)
-      }}
-    >
-      {messages.globalSearch.title}
-    </Button>
-  )
   async function logout() {
     if (!canSignOut()) {
       return
@@ -91,14 +81,18 @@ export function AdminShell({
       <Typography variant="h6" fontWeight="bold">
         {messages.knutVandrarAdmin}
       </Typography>
-      {desktop && searchButton}
       <Box>
         {adminDestinations.map(({ name, label }) => (
           <ListItemButton
             component="a"
-            sx={{ minHeight: { xs: 'var(--admin-touch-target)', md: 0 }, py: 1, gap: 1 }}
+            sx={{
+              minHeight: { xs: 'var(--admin-touch-target)', md: 0 },
+              py: 1,
+              gap: 1,
+            }}
             key={name}
             href={adminHref(name)}
+            aria-keyshortcuts={name === 'search' ? 'Meta+K Control+K' : undefined}
             selected={name === active}
             aria-current={name === active ? 'location' : undefined}
           >
@@ -154,7 +148,6 @@ export function AdminShell({
         >
           {messages.navigation}
         </Button>
-        {searchButton}
         <Drawer
           open={drawerOpen && !desktop}
           onClose={() => {
@@ -180,12 +173,6 @@ export function AdminShell({
           </Box>
         </Drawer>
       </Box>
-      <GlobalSearch
-        open={searchOpen}
-        onClose={() => {
-          setSearchOpen(false)
-        }}
-      />
       <Stack component="main" spacing={2} sx={{ minWidth: 0, p: { xs: 2, md: 3 } }}>
         {children}
       </Stack>

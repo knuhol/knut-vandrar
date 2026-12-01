@@ -56,24 +56,6 @@ export function EnvironmentIndicator({
     } catch {
       // The default position is available before hydration and without storage.
     }
-    const visual = window.visualViewport
-    if (!visual) {
-      return
-    }
-    const update = () => {
-      const style = viewport.current?.style
-      style?.setProperty('--viewport-left', `${String(visual.offsetLeft)}px`)
-      style?.setProperty('--viewport-top', `${String(visual.offsetTop)}px`)
-      style?.setProperty('--viewport-width', `${String(visual.width)}px`)
-      style?.setProperty('--viewport-height', `${String(visual.height)}px`)
-    }
-    update()
-    visual.addEventListener('resize', update)
-    visual.addEventListener('scroll', update)
-    return () => {
-      visual.removeEventListener('resize', update)
-      visual.removeEventListener('scroll', update)
-    }
   }, [])
 
   function start(event: PointerEvent<HTMLElement>) {

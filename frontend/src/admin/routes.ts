@@ -1,10 +1,14 @@
+import { entityResources, type Identity } from './entities'
 import messages from './messages/en.json'
 import { resources, type Resource } from './resources'
+
+export const searchInputId = 'admin-search-query'
 
 const tools = [
   { name: 'track-collections', label: messages.trackCollections.title },
   { name: 'translations', label: messages.translationRequests },
   { name: 'settings', label: messages.mapshareSettings },
+  { name: 'search', label: messages.globalSearch.title },
 ] as const
 
 export const childSections = { photos: 'gallery', achievements: 'achievements' } as const
@@ -32,6 +36,13 @@ export type AdminRoute =
 
 export function adminHref(workspace: string, ...segments: string[]) {
   return ['/admin', workspace, ...segments.map((segment) => encodeURIComponent(segment))].join('/')
+}
+
+export function entityHref(link: { entity: Identity; id: string; hike_id?: string | null }) {
+  const resource = entityResources[link.entity]
+  return link.hike_id
+    ? adminHref('hikes', link.hike_id, resource, link.id)
+    : adminHref(resource, link.id)
 }
 
 export function adminRoute(segments: string[] = []): AdminRoute | undefined {

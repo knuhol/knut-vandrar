@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { Refine } from '@refinedev/core'
 import { Typography } from '@mui/material'
 
+import { SearchWorkspace } from './SearchWorkspace'
 import { AdminShell } from './AdminShell'
 import { MapShareSettings } from './MapShareSettings'
 import { ResourceEditor } from './ResourceEditor'
@@ -54,6 +55,7 @@ export function AdminApp({ route }: { route: AdminRoute }) {
           onDirtyChange(false)
         }}
       >
+        {route.workspace === 'search' && <SearchWorkspace />}
         {route.workspace === 'resource' &&
           (route.recordId ? (
             <ResourceEditor

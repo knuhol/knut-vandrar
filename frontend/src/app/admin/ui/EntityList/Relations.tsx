@@ -3,11 +3,11 @@ import { Box, Stack, Typography } from '@mui/material'
 import { ChevronRight } from 'lucide-react'
 
 import { DirectoryLink, EntityIcon } from './DirectoryParts'
-import { entityResources, entityTint } from '@/admin/entities'
+import { entityTint, type Identity } from '@/admin/entities'
 import type { Relation } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { adminColor } from '@/admin/palette'
-import { adminHref } from '@/admin/routes'
+import { entityHref } from '@/admin/routes'
 
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
 
@@ -15,15 +15,17 @@ export function formatCountries(codes: string[]) {
   return codes.map((code) => (/^[a-z]{2}$/i.test(code) ? countryNames.of(code) : code)).join(', ')
 }
 
-export function RelationLink({ link, metadata }: { link: Relation; metadata?: string }) {
+type NamedRelation = { id: string; entity: Identity; name: string | null; hike_id?: string | null }
+
+export function RelationLink({ link, metadata }: { link: NamedRelation; metadata?: string }) {
   return (
-    <DirectoryLink href={adminHref(entityResources[link.entity], link.id)} metadata={metadata}>
+    <DirectoryLink href={entityHref(link)} metadata={metadata}>
       {link.name || messages.entityList.untitled}
     </DirectoryLink>
   )
 }
 
-function panelSurface(entity: Relation['entity']) {
+function panelSurface(entity: Identity) {
   return {
     bgcolor: entityTint(entity),
     borderInlineStart: `2px solid ${adminColor('entity', entity)}`,
@@ -113,7 +115,7 @@ export function RelationshipPanel({
   links,
   children,
 }: {
-  links: Relation[]
+  links: NamedRelation[]
   children?: ReactNode
 }) {
   const first = links.at(0)
@@ -122,7 +124,10 @@ export function RelationshipPanel({
   }
   const label = messages.directories.linked[first.entity]
   return (
-    <Stack spacing={0.25} sx={panelSurface(first.entity)}>
+    <Stack
+      spacing={0.25}
+      sx={{ ...panelSurface(first.entity), alignSelf: 'stretch', justifyContent: 'center' }}
+    >
       <Typography
         variant="listingMetadata"
         color="text.secondary"

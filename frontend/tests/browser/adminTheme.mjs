@@ -110,9 +110,22 @@ try {
   await page.keyboard.press('Tab')
   await password.focus()
   const inputRoot = page.locator('.MuiInputBase-root').first()
-  const focusRing = () => inputRoot.evaluate((node) => getComputedStyle(node).outline)
+  const focusRing = () =>
+    inputRoot.locator('fieldset').evaluate((node) => getComputedStyle(node).borderTop)
+  assert.equal(await inputRoot.evaluate((node) => getComputedStyle(node).outlineStyle), 'none')
   const ring = await focusRing()
   assert.match(ring, /2px solid/)
+
+  const label = page.locator('label').filter({ hasText: 'Password' })
+  assert.equal(await label.getAttribute('data-shrink'), 'true')
+  await password.press('Tab')
+  assert.equal(await label.getAttribute('data-shrink'), 'false')
+  assert.match(await focusRing(), /1px solid/)
+  await password.fill('fixture')
+  await password.press('Tab')
+  assert.equal(await label.getAttribute('data-shrink'), 'true')
+  await password.focus()
+  assert.equal(await focusRing(), ring)
 
   const lifecycleBefore = await inputRoot.evaluate((node) =>
     getComputedStyle(node).getPropertyValue('--mui-admin-lifecycle-planned').trim(),

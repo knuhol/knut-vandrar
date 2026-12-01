@@ -9,6 +9,7 @@ from sqlalchemy import String, and_, case, cast, func, literal, or_, select, uni
 
 from knut_vandrar_backend.api.admin_listings import DatabaseSession, ListingQuery, listings
 from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.database.search_text import search_text, search_text_column
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikeAchievement, LocationRegion
 from knut_vandrar_backend.models.photo import Photo
@@ -69,7 +70,7 @@ def _nodes() -> ListingQuery:
 
 
 def _edges() -> ListingQuery:
-    # Each edge is traversable in both directions. Multiple completed stages can
+    # Primary entities link in both directions. Multiple completed stages can
     # refer to the same template, so collapse duplicate pairs before joining names.
     pairs = union_all(
         select(
@@ -110,7 +111,7 @@ def _edges() -> ListingQuery:
     ).cte("pairs")
     forward = select(pairs).where(pairs.c.dst_id.is_not(None))
     reverse = select(pairs.c.dst, pairs.c.dst_id, pairs.c.src, pairs.c.src_id).where(
-        pairs.c.dst_id.is_not(None)
+        pairs.c.dst_id.is_not(None), pairs.c.src.not_in(("photos", "achievements"))
     )
     return select(forward.union(reverse).subquery())
 
@@ -121,19 +122,30 @@ def search(
     q: Annotated[str, Query(min_length=1, max_length=120)],
     limit: Annotated[int, Query(ge=1, le=25)] = 8,
 ) -> list[SearchHit]:
-    term = q.strip().lower()
+    term = search_text(q).strip()
     if not term:
         return []
-    nodes = _nodes().cte("nodes")
+    directory = _nodes().subquery()
+    key = search_text_column(directory.c.title, db.get_bind().dialect.name)
+    nodes = select(directory, key.label("search_key")).cte("nodes")
     edges = _edges().cte("edges")
     other = nodes.alias("related")
-    own = func.lower(nodes.c.title).contains(term, autoescape=True)
-    linked = func.lower(other.c.title).contains(term, autoescape=True)
-    # Keep one representative named relationship, preferring the one that matched.
+    own = nodes.c.search_key.contains(term, autoescape=True)
+    linked = other.c.search_key.contains(term, autoescape=True)
+    children = ("photo", "achievement")
+    match_rank = case(
+        (nodes.c.search_key == term, 0),
+        (own, 1),
+        (other.c.search_key == term, 2),
+        else_=3,
+    )
+    # Hike children are discoverable by their own names. Keep the parent as
+    # context, without expanding a matching hike into its entire gallery.
     candidates = (
         select(
             nodes,
             own.label("name_match"),
+            match_rank.label("relevance"),
             other.c.entity.label("rel_entity"),
             other.c.id.label("rel_id"),
             other.c.title.label("rel_title"),
@@ -141,18 +153,29 @@ def search(
             func.row_number()
             .over(
                 partition_by=(nodes.c.resource, nodes.c.id),
-                order_by=(case((linked, 0), else_=1), func.lower(other.c.title), other.c.id),
+                order_by=(
+                    match_rank,
+                    case((linked, 0), else_=1),
+                    func.lower(other.c.title),
+                    other.c.id,
+                ),
             )
             .label("choice"),
         )
         .select_from(nodes)
         .outerjoin(edges, and_(edges.c.src == nodes.c.resource, edges.c.src_id == nodes.c.id))
-        .outerjoin(other, and_(other.c.resource == edges.c.dst, other.c.id == edges.c.dst_id))
-        .where(or_(own, linked))
+        .outerjoin(
+            other,
+            and_(
+                other.c.resource == edges.c.dst,
+                other.c.id == edges.c.dst_id,
+            ),
+        )
+        .where(or_(own, and_(nodes.c.entity.not_in(children), linked)))
         .subquery()
     )
     ordering = (
-        case((candidates.c.name_match, 0), else_=1),
+        candidates.c.relevance,
         func.lower(candidates.c.title),
         candidates.c.id,
     )
@@ -166,9 +189,23 @@ def search(
         .where(candidates.c.choice == 1)
         .subquery()
     )
+    # Resolve equally relevant groups in workspace order. The first result
+    # determines the position of each group in the UI.
+    group_priority = case(
+        {
+            name: index
+            for index, name in enumerate(
+                ("hike", "trail", "hikingArea", "trackCollection", "region", "page", *children)
+            )
+        },
+        value=ranked.c.entity,
+        else_=8,
+    )
     hits = []
     for row in db.execute(
-        select(ranked).where(ranked.c.rank <= limit).order_by(ranked.c.entity, ranked.c.rank)
+        select(ranked)
+        .where(ranked.c.rank <= limit)
+        .order_by(ranked.c.relevance, group_priority, ranked.c.rank)
     ).mappings():
         related = (
             SearchLink(
@@ -177,7 +214,7 @@ def search(
                 title=row["rel_title"],
                 hike_id=row["rel_hike_id"],
             )
-            if row["rel_id"] and row["rel_title"]
+            if row["rel_id"] and row["rel_title"] and (not row["name_match"] or row["hike_id"])
             else None
         )
         hits.append(
