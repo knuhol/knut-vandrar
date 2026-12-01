@@ -5,20 +5,25 @@ import type { LucideIcon } from 'lucide-react'
 export function Panels({
   children,
   columns = '1fr 1fr',
+  minWidth = '48rem',
 }: {
   children: ReactNode
+  minWidth?: string
   columns?: string
 }) {
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: 'minmax(0,1fr)', md: columns },
-        gap: 1.5,
-        '& > *': { minWidth: 0 },
-      }}
-    >
-      {children}
+    <Box sx={{ containerType: 'inline-size', containerName: 'panelPair', minWidth: 0 }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0,1fr)',
+          ['@container panelPair (min-width: ' + minWidth + ')']: { gridTemplateColumns: columns },
+          gap: 1.5,
+          '& > *': { minWidth: 0 },
+        }}
+      >
+        {children}
+      </Box>
     </Box>
   )
 }

@@ -58,7 +58,7 @@ export function HikeFields({
   translations: (path: string, label: string) => ReactNode
 }) {
   const paths = hikeFieldScopes(schema)[scope]
-  function field(name: string) {
+  function field(name: string, caption?: string) {
     const path = name.split('.')
     const key = path[path.length - 1]
     const parent = path.length === 1 ? schema : nonNull(schema.properties?.english ?? {})
@@ -79,7 +79,7 @@ export function HikeFields({
         references={references}
         issues={issues}
         label={key}
-        displayLabel={fieldLabels[key]}
+        displayLabel={caption ?? fieldLabels[key]}
         required={
           parent.required?.includes(key) && !(context.draftStorage && name === 'english.title')
         }
@@ -114,7 +114,7 @@ export function HikeFields({
   switch (scope) {
     case 'journey':
       return (
-        <Panels columns="minmax(0,.96fr) minmax(0,1.04fr)">
+        <Panels minWidth="63rem" columns="minmax(0,.96fr) minmax(0,1.04fr)">
           <Panel title={c.identity} icon={Fingerprint}>
             {paths
               .filter((path) => !hikePanelFields.timeline.includes(path))
@@ -168,13 +168,18 @@ export function HikeFields({
             </Panel>
           </Panels>
           <Panel title={c.endpoints} icon={MapPin}>
-            <Panels>
+            <Panels minWidth="36rem">
               {['start', 'end'].map((bound) => (
                 <Stack key={bound} gap={1}>
                   <Typography color="text.secondary">
                     {messages.editor[bound as 'start' | 'end']}
                   </Typography>
-                  {['point', 'latitude', 'longitude'].map((key) => field(bound + '_' + key))}
+                  {['point', 'latitude', 'longitude'].map((key) =>
+                    field(
+                      bound + '_' + key,
+                      key === 'point' ? c.placeName : key === 'latitude' ? c.latitude : c.longitude,
+                    ),
+                  )}
                 </Stack>
               ))}
             </Panels>
@@ -183,7 +188,7 @@ export function HikeFields({
       )
     case 'englishContent':
       return (
-        <Panels columns="minmax(0,.84fr) minmax(0,1.36fr)">
+        <Panels minWidth="63rem" columns="minmax(0,.84fr) minmax(0,1.36fr)">
           <Panel title={c.editorial} icon={BookOpen}>
             {hikePanelFields.introduction.map((name) => field(name))}
           </Panel>

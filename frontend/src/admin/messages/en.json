@@ -784,6 +784,15 @@
     "minutes": "{count} min",
     "noFix": "No fix recorded.",
     "addCard": "Add card",
-    "lifecycleDates": "Save the lifecycle change to apply these dates."
+    "lifecycleDates": "Save the lifecycle change to apply these dates.",
+    "placeName": "Place name",
+    "latitude": "Latitude",
+    "longitude": "Longitude",
+    "awaitingStart": "Awaiting hike start",
+    "awaitingFinish": "Awaiting hike finish",
+    "published": "Published",
+    "trackingSource": "Latest position received from Garmin inReach",
+    "reviewActions": "Locale review actions",
+    "cardType": "Card type"
   }
 }

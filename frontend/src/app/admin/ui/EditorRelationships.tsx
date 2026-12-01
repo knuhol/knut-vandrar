@@ -4,6 +4,8 @@ import { useEditorRead } from './useEditorRead'
 import { ReadError } from './ReadError'
 
 import { type Location } from './EntityList/DirectoryRead'
+import { DirectoryLink, EntityIcon } from './EntityList/DirectoryParts'
+import { entityHref } from '@/admin/routes'
 import { HikeRelationships } from './EntityList/Hikes'
 import { RegionRelationships } from './EntityList/Regions'
 import { collectionLinks } from './EntityList/CollectionDirectory'
@@ -16,9 +18,11 @@ import { isHikeChild } from '@/admin/routes'
 import { text, type Json } from '@/admin/resources'
 
 export function EditorRelationships({
+  compact = false,
   resource,
   saved,
 }: {
+  compact?: boolean
   resource: string
   saved: Record<string, Json>
 }) {
@@ -48,6 +52,31 @@ export function EditorRelationships({
   const feedback = error ? <ReadError message={error} retry={refresh} /> : null
   if (!row || row.id !== entityId) {
     return feedback
+  }
+  if (compact && !('kind' in row)) {
+    const linked = Map.groupBy(row.relations, (link) => link.id)
+    return (
+      <Stack direction="row" flexWrap="wrap" gap={1} aria-label={messages.editor.linkedEntities}>
+        {Array.from(linked.values(), (roles) => {
+          const link = roles[0]
+          const caption =
+            roles.some((r) => r.role === 'stages') && !roles.some((r) => r.role === 'selected')
+              ? messages.directories.stageProgress
+              : undefined
+          return (
+            <DirectoryLink
+              key={link.id}
+              href={entityHref(link)}
+              leading={<EntityIcon entity={link.entity} />}
+              metadata={caption}
+            >
+              {link.name && link.name !== link.id ? link.name : messages.entityList.untitled}
+            </DirectoryLink>
+          )
+        })}
+        {feedback}
+      </Stack>
+    )
   }
   let panels
   if ('kind' in row) {

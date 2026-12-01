@@ -43,6 +43,8 @@ export function HikeDates({
         rowGap: 1,
         '& .MuiTextField-root': { width: '100%' },
         '& input': { minWidth: 0 },
+        '& .MuiInputLabel-root': { clipPath: 'inset(50%)', width: 1, height: 1 },
+        '& legend': { width: 0 },
       }}
     >
       {periods.map((period, index) => (
@@ -114,7 +116,9 @@ export function HikeDates({
                   {timestamp && Number.isFinite(Date.parse(timestamp))
                     ? (formatter?.format(new Date(timestamp)) ?? timestamp)
                     : future
-                      ? messages.editor.readiness.unavailable
+                      ? bound === 'start'
+                        ? messages.hikeEditor.awaitingStart
+                        : messages.hikeEditor.awaitingFinish
                       : messages.editor.noneRecorded}
                 </Typography>
               </Box>

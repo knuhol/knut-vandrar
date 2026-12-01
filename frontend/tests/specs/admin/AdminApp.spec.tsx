@@ -121,8 +121,7 @@ test('publishing a hike draft requires confirmation', async () => {
   render(
     <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
   )
-  fireEvent.click(await screen.findByRole('button', { name: messages.hikeWorkflow.publish }))
-  const publish = screen.getByRole('button', { name: messages.hikeImport.publish })
+  const publish = await screen.findByRole('button', { name: messages.hikeImport.publish })
   fireEvent.click(publish)
   expect(await screen.findByRole('dialog')).toHaveTextContent(messages.hikeWorkflow.confirmPublish)
   fireEvent.click(screen.getByRole('button', { name: messages.cancel }))
