@@ -158,7 +158,7 @@ test('each logical page exposes only its stored language variants with the publi
   ]) {
     expect(screen.getByRole('img', { name: language })).toHaveAttribute(
       'src',
-      `/api/flags/${country}`,
+      `/assets/flags/${country}.svg`,
     )
     expect(screen.queryByText(language)).not.toBeInTheDocument()
   }

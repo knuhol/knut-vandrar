@@ -12,7 +12,7 @@ export const languageCountries = { en: 'gb', sv: 'se', cs: 'cz' } as const satis
 export function Flag({ country, label = '' }: { country: string; label?: string }) {
   return (
     <Image
-      src={`/api/flags/${country.toLowerCase()}`}
+      src={`/assets/flags/${country.toLowerCase()}.svg`}
       alt={label}
       width={1}
       height={1}
