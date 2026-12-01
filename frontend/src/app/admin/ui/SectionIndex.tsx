@@ -74,7 +74,7 @@ export function SectionIndex({
               </Typography>
               {members.map((section) => {
                 const state = messages.editor.readiness[section.progress]
-                const description = [state, section.summary].filter(Boolean).join(' · ')
+                const description = [state, section.dirty && messages.unsavedChanges, section.summary].filter(Boolean).join(' · ')
                 const color = adminColor(
                   'readiness',
                   section.progress === 'action' || section.progress === 'unknown'
@@ -143,7 +143,7 @@ export function SectionIndex({
                           height: 7,
                           borderRadius: '50%',
                           flexShrink: 0,
-                          bgcolor: color,
+                          bgcolor: section.dirty ? adminColor('persistence','unsaved') : color,
                           outline: '1px solid transparent',
                         }}
                       />

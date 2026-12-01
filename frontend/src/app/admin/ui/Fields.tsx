@@ -10,6 +10,7 @@ import { HikeDates } from './HikeDates'
 import { EditorFieldRow } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
 import { HikeImportBadge } from './HikeImportBadge'
+import { LifecycleStatus } from './LifecycleStatus'
 import { MonthField } from './MonthField'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
@@ -472,7 +473,7 @@ export function Fields({
             value={text(option)}
             disabled={label === 'status' && option === 'ongoing' && root.ongoingUnavailable}
           >
-            {Option ? <Option value={text(option)} /> : text(option).replaceAll('_', ' ')}
+            {root.schema === 'HikeWrite' && label === 'status' ? <LifecycleStatus status={option} /> : Option ? <Option value={text(option)} /> : text(option).replaceAll('_', ' ')}
           </MenuItem>
         ))}
       </TextField>

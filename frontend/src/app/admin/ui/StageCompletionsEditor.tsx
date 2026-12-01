@@ -212,7 +212,7 @@ export function StageCompletionsEditor({
         <Panels columns="minmax(0,1.35fr) minmax(0,1fr)">
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
             <TableContainer sx={{ maxHeight: '52vh' }}>
-              <Table size="small" stickyHeader aria-label={messages.hikeEditor.itinerary}>
+              <Table sx={{'& .MuiTableCell-root':{borderColor:'divider'},'& .MuiTableCell-stickyHeader':{bgcolor:'color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper))'}}} size="small"  stickyHeader aria-label={messages.hikeEditor.itinerary}>
                 <TableHead>
                   <TableRow>
                     {[labels.stage, messages.hikeEditor.segment, messages.hikeEditor.status].map(

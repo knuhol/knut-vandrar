@@ -44,12 +44,13 @@ export function EditorSection({
   useEffect(() => {
     if (indexed && sectionId) {
       report(sectionId, {
+        dirty: Boolean(dirty || nestedDirty),
         ...(detailProgress && { progress: detailProgress }),
         ...(detailSummary && { summary: detailSummary }),
         ...(detailDisabled && { disabled: detailDisabled }),
       })
     }
-  }, [indexed, sectionId, detailProgress, detailSummary, detailDisabled, report])
+  }, [dirty, nestedDirty, indexed, sectionId, detailProgress, detailSummary, detailDisabled, report])
   const disabled = detailDisabled ?? definition?.disabled
   const progress = detailProgress ?? definition?.progress
   const summary = detailSummary ?? definition?.summary

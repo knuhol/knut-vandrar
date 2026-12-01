@@ -53,7 +53,7 @@ export function HikeDates({
           key={period}
           variant="body2"
           color="text.secondary"
-          sx={{ gridColumn: index + 2 }}
+          sx={{ gridColumn: index + 2, display:'flex', alignItems:'center', justifyContent:'space-between' }}
         >
           {messages.editor[period]}{' '}
           {period === 'actual' && <HikeImportBadge field="actual_start_at" />}

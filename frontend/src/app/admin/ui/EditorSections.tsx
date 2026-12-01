@@ -6,7 +6,7 @@ import { Box, Stack } from '@mui/material'
 import { SectionIndex } from './SectionIndex'
 import { groupEditorSections, type SectionGroups, type SectionInfo } from '@/admin/editorStructure'
 
-type Report = Pick<SectionInfo, 'progress' | 'summary' | 'disabled'>
+type Report = Pick<SectionInfo, 'progress' | 'summary' | 'disabled' | 'dirty'>
 interface SectionState {
   structure?: SectionGroups[number]['sections']
   report: (id: string, report: Partial<Report>) => void
@@ -70,7 +70,7 @@ export function EditorSections({
       if (
         previous?.progress === next.progress &&
         previous?.summary === next.summary &&
-        previous?.disabled === next.disabled
+        previous?.dirty === next.dirty && previous?.disabled === next.disabled
       ) {
         return current
       }

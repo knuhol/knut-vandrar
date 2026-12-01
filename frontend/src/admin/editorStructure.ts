@@ -14,6 +14,7 @@ import {
 
 export type Readiness = keyof typeof messages.editor.readiness
 export interface SectionInfo {
+  dirty?: boolean
   id: string
   title: string
   progress: Readiness

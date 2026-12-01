@@ -11,7 +11,9 @@ import {
 } from 'react'
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
 
-import { Languages } from 'lucide-react'
+import { Languages, CalendarClock } from 'lucide-react'
+import { UnsavedBadge } from './UnsavedBadge'
+import { unsavedSurface } from '@/admin/palette'
 import { EditorFieldRow } from './EditorFieldRow'
 import { Panel } from './HikeWorkspace/Panels'
 import { HikeFields } from './HikeWorkspace/HikeFields'
@@ -67,7 +69,7 @@ import {
   referencesFor,
   editorSchema,
   supportsTranslations,
-  hikeImportFields,
+
   writeValue,
   valuesEqual,
   type Json,
@@ -1114,7 +1116,7 @@ function Editor({
                 void remove()
               }}
             >
-              {messages.delete}
+              {messages.delete}{' '}
               {resource.kind}
             </Button>
             {command === 'delete' && <OperationStatus label={messages.persistence.deleting} />}
@@ -1206,7 +1208,7 @@ function Editor({
             : messages.persistence.saved
           : undefined
       }
-      status={resource.kind === 'hike' ? source.status : undefined}
+      status={!hikeEditor && resource.kind === 'hike' ? source.status : undefined}
       name={
         id
           ? text(
@@ -1234,35 +1236,26 @@ function Editor({
         bgcolor: 'background.paper',
       }}
     >
-      <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="center">
-        {identity}
-        {published && <Typography variant="caption">{messages.hikeEditor.published}</Typography>}
+      <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1} flexWrap="wrap">
+        <Stack gap={0.5}>
+          {published && <Typography variant="caption">{messages.hikeEditor.published}</Typography>}
+          {identity}
+        </Stack>
+        <Stack direction="row" flexWrap="wrap" gap={1}>
+          {!published && specialist('publish')}
+          {specialist('danger')}
+        </Stack>
       </Stack>
-      <EditorRelationships compact resource={resource.name} saved={source} />
-      <Stack
-        direction="row"
-        flexWrap="wrap"
-        alignItems="center"
-        gap={1.5}
-        sx={{
-          borderTop: 1,
-          borderColor: 'divider',
-          pt: 1,
-          '& form': {
-            display: 'flex',
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: 1.5,
-          },
-          '& form > *': { mt: '0 !important' },
-          '& form > :first-child': { minWidth: '15rem' },
-          '& #danger': { ml: 'auto' },
-        }}
-      >
-        {hikeForm('lifecycle', messages.hikeEditor.lifecycle)}
-        {!published && specialist('publish')}
-        {specialist('danger')}
+      <Stack direction="row" alignItems="flex-start" flexWrap="wrap" gap={1.5}>
+        <EditorRelationships compact resource={resource.name} saved={source} />
+        <Box sx={{ maxWidth:'100%', flex:'0 1 auto', ml:'auto', '& form':{display:'flex',flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:1.5}, '& form > *':{mt:'0 !important'}, '& form > :first-child':{ minWidth:'min(17rem, 100%)', flex:'1 1 17rem' } }}>
+          <Panel title={messages.hikeEditor.lifecycle} icon={CalendarClock}>
+            <Box sx={scopeDirty('lifecycle') ? {bgcolor:unsavedSurface,p:1} : undefined}>
+              {scopeDirty('lifecycle') && <UnsavedBadge />}
+              {hikeForm('lifecycle', messages.hikeEditor.lifecycle)}
+            </Box>
+          </Panel>
+        </Box>
       </Stack>
     </Stack>
   )
@@ -1302,9 +1295,6 @@ function Editor({
                 return (
                   <EditorSection
                     key={scope}
-                    canFillFromImport={scopes[scope].some(
-                      (key) => hikeImportFields.has(key) || key === 'english.title',
-                    )}
                     sectionId={scope}
                     title={title}
                     progress={progress}
@@ -1335,7 +1325,7 @@ function Editor({
   return (
     <DraftOwner.Provider value={owner}>
       {hikeEditor ? (
-        <Box sx={{ '--admin-field-label-width': '7rem', '& [data-persistence]': { borderTop: 0 } }}>
+        <Box sx={{ '--admin-field-label-width': '7rem',  '& [data-admin-section].Mui-expanded':{ marginBlockEnd:0, marginBlockStart:1 }, '& label.MuiInputLabel-root:not(.Mui-error):not(.Mui-focused)':{color:'text.secondary'}, '& [data-persistence]': { borderTop: 0 } }}>
           {editor}
         </Box>
       ) : (

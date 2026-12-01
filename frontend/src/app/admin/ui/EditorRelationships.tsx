@@ -4,7 +4,7 @@ import { useEditorRead } from './useEditorRead'
 import { ReadError } from './ReadError'
 
 import { type Location } from './EntityList/DirectoryRead'
-import { DirectoryLink, EntityIcon } from './EntityList/DirectoryParts'
+import { DirectoryLink } from './EntityList/DirectoryParts'
 import { HikeRelationships } from './EntityList/Hikes'
 import { RegionRelationships } from './EntityList/Regions'
 import { collectionLinks } from './EntityList/CollectionDirectory'
@@ -72,10 +72,10 @@ export function EditorRelationships({
                 ? messages.directories.stageProgress
                 : undefined
           return (
-            <DirectoryLink
+            <RelationshipPanel key={link.id} links={[link]}><DirectoryLink
               key={link.id}
               href={entityHref(link)}
-              leading={<EntityIcon entity={link.entity} />}
+
               metadata={caption}
             >
               {link.name &&
@@ -83,7 +83,7 @@ export function EditorRelationships({
               !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(link.name)
                 ? link.name
                 : messages.entityList.untitled}
-            </DirectoryLink>
+            </DirectoryLink></RelationshipPanel>
           )
         })}
         {feedback}

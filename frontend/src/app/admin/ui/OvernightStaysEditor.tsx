@@ -263,7 +263,6 @@ export function OvernightStaysEditor({
       title={messages.overnightStays}
       {...(countKnown ? hikeCountState('overnights', stays.length) : { progress: 'unknown' })}
       nestedDirty={dirty || totalsDirty}
-      canFillFromImport
     >
       <Stack spacing={2}>
         <Panels columns="minmax(0,.84fr) minmax(0,1.16fr)">
