@@ -156,6 +156,7 @@ export function PersistenceControls({
       </Box>
       {detail && (
         <Typography
+          data-background-lock={detail === labels.waitOperation || undefined}
           role={failure ? 'alert' : undefined}
           variant="body2"
           color={failure ? 'error' : 'text.secondary'}

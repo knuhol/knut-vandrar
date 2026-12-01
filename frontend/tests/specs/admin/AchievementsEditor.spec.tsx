@@ -47,7 +47,7 @@ test('pending achievement reads never report an unchanged hike as unsaved', asyn
     page.resolve({ items: [source], total: 1 })
     await page.promise
   })
-  await screen.findByRole('heading', { name: source.title })
+  await screen.findByRole('button', { name: source.title + ' tent' })
   expect(dirty).not.toHaveBeenCalledWith(true)
 
   const title = screen.getByRole('textbox', {
@@ -74,7 +74,7 @@ test('saves edited source and manual translations, keeping fallback text out of 
     })
   })
   const dirty = editor()
-  await screen.findByRole('heading', { name: source.title })
+  await screen.findByRole('button', { name: source.title + ' tent' })
   fireEvent.change(
     screen.getByRole('textbox', {
       name: messages.galleryLanguages.en + ' · ' + messages.achievementTitle,
@@ -179,7 +179,7 @@ test('deletion requires confirmation and removes the achievement inline', async 
     Promise.resolve(method ? null : { items: [source], total: 1 }),
   )
   editor()
-  await screen.findByRole('heading', { name: source.title })
+  await screen.findByRole('button', { name: source.title + ' tent' })
   fireEvent.click(screen.getByRole('button', { name: messages.hikeEditor.deleteAchievement }))
   expect(await screen.findByRole('dialog')).toHaveTextContent(
     messages.achievementDeleteConfirmation.replace('{name}', source.title),
@@ -187,7 +187,7 @@ test('deletion requires confirmation and removes the achievement inline', async 
   expect(screen.getByRole('button', { name: messages.cancel })).toHaveFocus()
   fireEvent.click(screen.getByRole('button', { name: 'Delete achievement' }))
   await waitFor(() => {
-    expect(screen.queryByRole('heading', { name: source.title })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: source.title + ' tent' })).not.toBeInTheDocument()
   })
   expect(request).toHaveBeenCalledWith('achievements/a1', 'DELETE')
 })
@@ -204,7 +204,7 @@ test('draft achievements acknowledge each row independently and retain newer typ
   const dirty = editor(jest.fn(), 'h1')
   const switchTo = (name: string) =>
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name + ' tent') }))
-  await screen.findByRole('heading', { name: source.title })
+  await screen.findByRole('button', { name: source.title + ' tent' })
   const first = screen.getByRole('textbox', {
     name: messages.galleryLanguages.en + ' · ' + messages.achievementTitle,
   })
@@ -224,7 +224,7 @@ test('draft achievements acknowledge each row independently and retain newer typ
     },
     { timeout: 2500 },
   )
-  await screen.findByRole('heading', { name: 'Second edit' })
+  await screen.findByRole('button', { name: 'Second edit tent' })
   expect(dirty).toHaveBeenLastCalledWith(true)
   switchTo(source.title)
   act(() => {

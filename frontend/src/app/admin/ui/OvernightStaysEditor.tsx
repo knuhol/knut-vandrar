@@ -13,6 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { Tent, MapPin } from 'lucide-react'
+import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { HikeImportBadge } from './HikeImportBadge'
 import { Panel, Panels, listingScrollSx } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -324,7 +325,7 @@ export function OvernightStaysEditor({
                   void save(true)
                 }}
               >
-                {dirty && <UnsavedBadge />}
+                <UnsavedBadge reserved={!dirty} />
                 {selection && selection.location_status !== 'land' && (
                   <Alert severity="warning">
                     {selection.location_status === 'water'
@@ -413,7 +414,7 @@ export function OvernightStaysEditor({
                     ))}
                   </Stack>
                 )}
-                <TextField
+                <EditingTextField
                   size="small"
                   {...validation.field('name')}
                   error={Boolean(validation.issues.name || validation.issues.accommodation_type)}

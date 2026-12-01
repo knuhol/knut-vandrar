@@ -3,6 +3,9 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { EditorFieldRow } from '../EditorFieldRow'
 
+import { UnsavedBadge } from '../UnsavedBadge'
+import { unsavedSurface } from '@/admin/palette'
+
 export const listingScrollSx = {
   flex: 1,
   minHeight: '12rem',
@@ -42,9 +45,11 @@ export function Panel({
   title,
   icon: Icon,
   rows = false,
+  dirty,
   children,
 }: {
   title: string
+  dirty?: boolean
   rows?: boolean
   icon: LucideIcon
   children: ReactNode
@@ -57,7 +62,9 @@ export function Panel({
       sx={{
         p: { xs: 1.5, lg: 2 },
         minWidth: 0,
-        bgcolor: 'color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper))',
+        bgcolor: dirty
+          ? unsavedSurface
+          : 'color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper))',
         '& .MuiListItemButton-root': { flexGrow: 0, borderRadius: 1, px: 1.5, py: 1 },
         display: 'flex',
         flexDirection: 'column',
@@ -72,6 +79,7 @@ export function Panel({
         <Typography component="h2" variant="subtitle1" fontWeight={600}>
           {title}
         </Typography>
+        {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
       </Stack>
       <Stack gap={1} flex={1}>
         {rows ? (

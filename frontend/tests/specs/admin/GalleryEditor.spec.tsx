@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
+import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
+import { HikeDraftEditing } from '@/app/admin/ui/HikeWorkspace/EditingTextField'
 import { GalleryEditor } from '@/app/admin/ui/GalleryEditor'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
@@ -103,4 +105,46 @@ test('collection retry uploads the remaining file without resubmitting acknowled
   })
   expect(apiMock.mock.calls.filter(([, method]) => method === 'PUT')).toHaveLength(1)
   expect(attempts).toBe(2)
+})
+
+test('a normalized photo acknowledgement preserves the focused text and caret', async () => {
+  const photo = {
+    id: 'p1',
+    alt: 'Forest',
+    caption: '',
+    thumbnail_url: '/thumb',
+    translation: { locale: 'en', review_status: 'source' },
+  }
+  const saving = Promise.withResolvers<typeof photo>()
+  const request = jest.mocked(api)
+  request.mockImplementation((_path, method) =>
+    method ? saving.promise : Promise.resolve({ items: [photo], total: 1 }),
+  )
+  render(
+    <DraftOwner.Provider value="h">
+      <HikeDraftEditing.Provider value>
+        <EditorSections initialSection="gallery">
+          <GalleryEditor hikeId="h" onDirtyChange={jest.fn()} />
+        </EditorSections>
+      </HikeDraftEditing.Provider>
+    </DraftOwner.Provider>,
+  )
+  const input = await screen.findByRole('textbox', { name: 'English (source) · Description' })
+  act(() => {
+    input.focus()
+  })
+  fireEvent.change(input, { target: { value: 'Forest camp. ' } })
+  await waitFor(
+    () => {
+      expect(request).toHaveBeenCalledWith('photos/p1?draft_owner=h', 'PATCH', expect.anything())
+    },
+    { timeout: 2500 },
+  )
+  await act(async () => {
+    saving.resolve({ ...photo, alt: 'Forest camp.' })
+    await saving.promise
+  })
+  expect(input).toHaveFocus()
+  expect(input).toHaveValue('Forest camp. ')
+  expect((input as HTMLTextAreaElement).selectionStart).toBe('Forest camp. '.length)
 })

@@ -190,3 +190,23 @@ test('the geolocation locales retain independent working copies and conditional 
   expect(czech).toHaveValue('Severní')
   expect(apiMock.mock.calls.filter(([, method]) => method === 'PATCH')).toHaveLength(1)
 })
+
+test('a missing geographic label leaves fallback source text out of the editable target', async () => {
+  jest.mocked(api).mockResolvedValue({
+    geographic_label: 'North',
+    translation: { locale: 'en', review_status: 'source' },
+  })
+  const dirty = jest.fn()
+  render(
+    <TranslationEditor
+      fixedLocale="sv"
+      id="hike"
+      resource={geographicLabelResource}
+      source={{ geographic_label: 'North' }}
+      onDirtyChange={dirty}
+    />,
+  )
+  expect(await screen.findByRole('textbox')).toHaveValue('')
+  expect(dirty).not.toHaveBeenCalledWith(true)
+  expect(screen.queryByText(messages.showingFallbackContentSaveToCreate)).not.toBeInTheDocument()
+})

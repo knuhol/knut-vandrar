@@ -1,6 +1,5 @@
 'use client'
 
-import { createPortal } from 'react-dom'
 import {
   useImperativeHandle,
   useContext,
@@ -193,7 +192,7 @@ export function TranslationEditor({
   inline = false,
   fixedLocale,
   saveRef,
-  footer,
+  onSignature,
   sourceExists = true,
   onAvailability,
 }: {
@@ -209,8 +208,8 @@ export function TranslationEditor({
   inline?: boolean
   onAvailability?: (locale: string, available: boolean) => void
   sourceExists?: boolean
-  footer?: HTMLElement | null
-  saveRef?: React.Ref<() => Promise<boolean>>
+  onSignature?: (signature: string) => void
+  saveRef?: React.Ref<(explicit: boolean) => Promise<boolean>>
   fixedLocale?: string
   hikeLocales?: string[]
   onHikeLocaleSaved?: (locale: string) => void
@@ -233,6 +232,9 @@ export function TranslationEditor({
   const edits = useEditableRecord(() => null)
   const { value, baseline: savedValue, edit: setValue } = edits
   const dirty = !valuesEqual(value, savedValue)
+  useEffect(() => {
+    onSignature?.(dirty ? JSON.stringify(value) : '')
+  }, [dirty, value, onSignature])
   const [metadata, setMetadata] = useState<Record<string, Json>>({})
   const { feedback, show: setMessage } = useAdminFeedback()
   useEffect(() => {
@@ -289,15 +291,24 @@ export function TranslationEditor({
       }
       setMetadata(record(result.translation))
       const loaded = writeValue(schema, resource.kind === 'hike' ? result.translation : result)
-      edits.accept(loaded)
+      const meta = record(result.translation)
+      edits.accept(
+        fixedLocale && (meta.locale !== locale || meta.review_status === 'missing')
+          ? { geographic_label: null }
+          : loaded,
+      )
       setMessage('')
     } catch (error) {
       if (signal?.aborted) {
         return
       }
       if (error instanceof ApiError && error.status === 404 && value === null) {
-        edits.accept(sourceContent)
+        edits.accept(fixedLocale ? { geographic_label: null } : sourceContent)
         setMetadata({ locale, review_status: 'missing' })
+        if (fixedLocale) {
+          setMessage('')
+          return
+        }
       }
       setMessage(error instanceof Error ? error.message : messages.translationUnavailable, 'load')
     } finally {
@@ -392,14 +403,14 @@ export function TranslationEditor({
       setBusy(false)
     }
   }
-  useImperativeHandle(saveRef, () => async () => {
+  useImperativeHandle(saveRef, () => async (explicit) => {
     if (!dirty) {
       return true
     }
     if (busy || blocked || edits.conflicts.length > 0) {
       return false
     }
-    return (await save(undefined, true)) === true
+    return (await save(undefined, explicit)) === true
   })
   async function selectValue(nextLocale: string) {
     if (dirty && !(await confirmAdmin('discard', messages.discardUnsavedChanges))) {
@@ -411,7 +422,7 @@ export function TranslationEditor({
     setMetadata({})
     setMessage('')
   }
-  const loadAction = (!fixedLocale || (!busy && value === null)) && (
+  const loadAction = ((!fixedLocale && !inline) || value === null) && (
     <Button
       variant={inline ? 'contained' : undefined}
       disabled={busy}
@@ -514,11 +525,12 @@ export function TranslationEditor({
           spacing={1.5}
           sx={{ ...nestedRecordSx(Boolean(dirty)), ...(fixedLocale && { p: 0 }) }}
         >
-          {dirty && <UnsavedBadge />}
-          {(metadata.review_status === 'missing' ||
-            (metadata.locale && metadata.locale !== locale)) && (
-            <Alert severity="info">{messages.showingFallbackContentSaveToCreate}</Alert>
-          )}
+          {(dirty || fixedLocale || inline) && <UnsavedBadge reserved={!dirty} />}
+          {!fixedLocale &&
+            (metadata.review_status === 'missing' ||
+              (metadata.locale && metadata.locale !== locale)) && (
+              <Alert severity="info">{messages.showingFallbackContentSaveToCreate}</Alert>
+            )}
           <Stack direction={{ xs: 'column', md: fixedLocale ? 'column' : 'row' }} spacing={2}>
             {!fixedLocale && !inline && (
               <Stack sx={{ flex: 1, minWidth: 0 }} gap={1}>
@@ -604,7 +616,7 @@ export function TranslationEditor({
           {saveRef && feedback.target === 'save' && feedback.message && (
             <AdminMessage message={feedback.message} severity={feedback.severity} />
           )}
-          {!inline && (footer ? createPortal(saveAction, footer) : saveAction)}
+          {!inline && saveAction}
           {!inline && !fixedLocale && (
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
               {['unreviewed', 'approved', 'needs_retranslation', 'manual'].map((status) => (

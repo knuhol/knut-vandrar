@@ -203,7 +203,7 @@ export function StageCompletionsEditor({
           void save(true)
         }}
       >
-        {dirty && <UnsavedBadge />}
+        <UnsavedBadge reserved={!dirty} />
         <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
             <Stack sx={listingScrollSx}>

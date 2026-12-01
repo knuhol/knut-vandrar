@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom'
 import { useRef, useState, type ReactNode } from 'react'
 import { Stack } from '@mui/material'
 import { PersistenceControls } from './PersistenceControls'
@@ -121,7 +120,6 @@ function invalidFields(form: HTMLFormElement | null) {
 
 export function SectionSave({
   children,
-  footer,
   title,
   autosave,
   signature,
@@ -134,7 +132,6 @@ export function SectionSave({
   report,
   conflicts,
 }: {
-  footer?: HTMLElement | null
   children: ReactNode
   title: string
   autosave: boolean
@@ -177,7 +174,7 @@ export function SectionSave({
       reason={blocked ? failure || labels.reviewFirst : undefined}
       failure={blocked || failure === labels.invalid ? undefined : failure}
       action={labels.saveSection.replace('{section}', title.toLowerCase())}
-      submit={!footer}
+      submit
       onSave={attempt}
     />
   )
@@ -195,7 +192,7 @@ export function SectionSave({
     >
       {children}
       {conflicts}
-      {footer ? createPortal(controls, footer) : controls}
+      {controls}
     </Stack>
   )
 }

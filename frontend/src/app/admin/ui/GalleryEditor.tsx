@@ -13,13 +13,13 @@ import {
   Typography,
 } from '@mui/material'
 import { Camera, Images, Image as ImageIcon, ArrowUp, ArrowDown } from 'lucide-react'
+import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { Panel, Panels } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
 import { useExplicitFieldErrors } from './SectionSave'
-import { UnsavedBadge } from './UnsavedBadge'
 import { EditorFieldRow } from './EditorFieldRow'
 import { LocalizedField } from './HikeWorkspace/LocalizedField'
 import { EditorSection } from './EditorSection'
@@ -30,7 +30,7 @@ import { hikeCountState } from '@/admin/hikeWorkflow'
 import { uploadLimits } from '@/admin/uploads'
 import { api, ApiError } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
-import { unsavedSurface } from '@/admin/palette'
+import { adminColor, unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { photoText, photoTextChanged, type GalleryText } from '@/admin/galleryText'
 import { routing, type Locale } from '@/i18n/routing'
@@ -132,6 +132,7 @@ export function GalleryEditor({
     : items
   const [field, setField] = useState<keyof GalleryText>('alt')
   const selectedPhoto = picked && byId.has(picked) ? picked : ordered[0]?.id
+  const selectedRecord = selectedPhoto ? byId.get(selectedPhoto) : undefined
   const selectedIndex = ordered.findIndex((photo) => photo.id === selectedPhoto)
   const dirty =
     Boolean(order) || uploads.length > 0 || items.some((photo) => changedLocales(photo).length > 0)
@@ -376,12 +377,14 @@ export function GalleryEditor({
               }}
             >
               {ordered.map((photo, index) => {
+                const modified = changedLocales(photo).length > 0
                 const active = photo.id === selectedPhoto
                 return (
                   <ListItemButton
                     selected={active}
                     key={photo.id}
                     aria-pressed={active}
+                    aria-description={modified ? messages.unsavedChanges : undefined}
                     onClick={() => {
                       setPicked(photo.id)
                     }}
@@ -392,7 +395,14 @@ export function GalleryEditor({
                       p: 0.5,
                       border: 1,
                       borderRadius: 1,
-                      borderColor: active ? 'primary.main' : 'divider',
+                      ...(modified && {
+                        '&.Mui-selected, &.Mui-selected:hover': { bgcolor: unsavedSurface },
+                      }),
+                      borderColor: modified
+                        ? adminColor('persistence', 'unsaved')
+                        : active
+                          ? 'primary.main'
+                          : 'divider',
                     }}
                   >
                     <Box
@@ -402,7 +412,7 @@ export function GalleryEditor({
                       alt=""
                       sx={{ width: '100%', height: 80, display: 'block', objectFit: 'cover' }}
                     />
-                    {changedLocales(photo).length > 0 && <UnsavedBadge />}
+
                     <Typography variant="body2" component="span" noWrap sx={{ display: 'block' }}>
                       {index + 1}. {photo.alt}
                     </Typography>
@@ -411,7 +421,11 @@ export function GalleryEditor({
               })}
             </Box>
           </Panel>
-          <Panel title={messages.hikeEditor.photoDetail} icon={Camera}>
+          <Panel
+            title={messages.hikeEditor.photoDetail}
+            icon={Camera}
+            dirty={Boolean(selectedRecord && changedLocales(selectedRecord).length > 0)}
+          >
             <EditorFieldRow compact>
               <TextField
                 size="small"
@@ -440,17 +454,12 @@ export function GalleryEditor({
                 return null
               }
               return (
-                <Box
-                  key={photo.id}
-                  hidden={photo.id !== selectedPhoto}
-                  sx={changed ? { bgcolor: unsavedSurface } : undefined}
-                >
+                <Box key={photo.id} hidden={photo.id !== selectedPhoto}>
                   <Stack spacing={2}>
                     <Stack direction="row" spacing={1} alignItems="center">
                       <Typography variant="subtitle2">
                         {messages.directories.photo.replace('{number}', String(index + 1))}
                       </Typography>
-                      {changed && <UnsavedBadge />}
                     </Stack>
                     <Button
                       variant="outlined"
@@ -479,7 +488,7 @@ export function GalleryEditor({
                                 ] || messages.translationStatusUnknown
                               : messages.galleryTranslationMissing
                         return (
-                          <TextField
+                          <EditingTextField
                             size="small"
                             key={locale}
                             label={messages.galleryLanguages[locale]}

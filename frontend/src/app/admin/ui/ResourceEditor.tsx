@@ -12,9 +12,9 @@ import {
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
 
 import { Languages, CalendarClock } from 'lucide-react'
+import { HikeDraftEditing } from './HikeWorkspace/EditingTextField'
 import { DraftBadge } from './DraftBadge'
 import { UnsavedBadge } from './UnsavedBadge'
-import { EditorFieldRow } from './EditorFieldRow'
 import { Panel } from './HikeWorkspace/Panels'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 
@@ -702,7 +702,6 @@ function Editor({
     )
     return (
       <SectionSave
-        footer={scope === 'geoLabel' && draftMode ? geoFooter : null}
         isLocked={() => lock.current}
         title={title}
         signature={raw.length > 0 ? JSON.stringify(raw) : ''}
@@ -925,9 +924,10 @@ function Editor({
       </Stack>
     )
   }
-  const [geoFooter, setGeoFooter] = useState<HTMLDivElement | null>(null)
-  const swedishGeoSave = useRef<() => Promise<boolean>>(null)
-  const czechGeoSave = useRef<() => Promise<boolean>>(null)
+  const [svInput, setSvInput] = useState('')
+  const [csInput, setCsInput] = useState('')
+  const swedishGeoSave = useRef<(explicit: boolean) => Promise<boolean>>(null)
+  const czechGeoSave = useRef<(explicit: boolean) => Promise<boolean>>(null)
   const [geoSaving, setGeoSaving] = useState(false)
   const [geoFailed, setGeoFailed] = useState(false)
   const sourceEnglish = record(value).english
@@ -1059,49 +1059,31 @@ function Editor({
       case 'geographic-label-translations': {
         const fields = (
           <>
-            {draftMode ? (
-              hikeForm('geoLabel', messages.geographicLabel)
-            ) : (
-              <>
-                {hikeFields('geoLabel')}
-                <FieldConflicts
-                  state={edits}
-                  paths={edits.conflicts.filter((path) => ownsField(scopes.geoLabel, path))}
-                  resolve={edits.resolve}
-                />
-              </>
-            )}
-            {(['sv', 'cs'] as const).map((locale) =>
-              hasGeographicLabel || !draftMode ? (
-                <TranslationEditor
-                  key={locale}
-                  footer={draftMode ? geoFooter : null}
-                  fixedLocale={locale}
-                  sourceExists={hasGeographicLabel}
-                  id={id}
-                  resource={geographicLabelResource}
-                  source={sourceEnglish}
-                  saveRef={draftMode ? undefined : locale === 'sv' ? swedishGeoSave : czechGeoSave}
-                  blocked={draftMode && labelChanged}
-                  onAvailability={reportGeoAvailability}
-                  onDirtyChange={locale === 'sv' ? setLabelDirty : setCzechLabelDirty}
-                  onWriteChange={trackRelatedWrite}
-                />
-              ) : (
-                <EditorFieldRow key={locale} compact>
-                  <TextField
-                    fullWidth
-                    disabled
-                    size="small"
-                    label={messages.galleryLanguages[locale]}
-                    helperText={messages.hikeEditor.saveGeoSource}
-                  />
-                </EditorFieldRow>
-              ),
-            )}
+            {hikeFields('geoLabel')}
+            <FieldConflicts
+              state={edits}
+              paths={edits.conflicts.filter((path) => ownsField(scopes.geoLabel, path))}
+              resolve={edits.resolve}
+            />
+            {(['sv', 'cs'] as const).map((locale) => (
+              <TranslationEditor
+                key={locale}
+                onSignature={locale === 'sv' ? setSvInput : setCsInput}
+                fixedLocale={locale}
+                sourceExists={hasGeographicLabel}
+                id={id}
+                resource={geographicLabelResource}
+                source={sourceEnglish}
+                saveRef={locale === 'sv' ? swedishGeoSave : czechGeoSave}
+
+                onAvailability={reportGeoAvailability}
+                onDirtyChange={locale === 'sv' ? setLabelDirty : setCzechLabelDirty}
+                onWriteChange={trackRelatedWrite}
+              />
+            ))}
           </>
         )
-        async function saveLabels() {
+        async function saveLabels(explicit: boolean) {
           if (
             geoSaving ||
             missingGeoSource ||
@@ -1121,14 +1103,14 @@ function Editor({
                 savedValue,
                 value,
               )
-              const acknowledged = await save('geoLabel', scoped, true, snapshot)
+              const acknowledged = await save('geoLabel', scoped, explicit, snapshot)
               if (!acknowledged) {
                 setGeoFailed(true)
                 return
               }
             }
-            const sv = !labelDirty || (await swedishGeoSave.current?.())
-            const cs = !czechLabelDirty || (await czechGeoSave.current?.())
+            const sv = !labelDirty || (await swedishGeoSave.current?.(explicit))
+            const cs = !czechLabelDirty || (await czechGeoSave.current?.(explicit))
             setGeoFailed(!sv || !cs)
           } finally {
             setGeoSaving(false)
@@ -1151,58 +1133,53 @@ function Editor({
             }
           >
             <>
-              {draftMode ? (
-                <>
-                  <Panel title={messages.geographicLabel} icon={Languages}>
+              <Stack
+                component="form"
+                gap={1}
+                onKeyDown={saveFormShortcut}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void saveLabels(true)
+                }}
+              >
+                <Panel title={messages.geographicLabel} icon={Languages}>
+                  <Stack
+                    component="fieldset"
+                    disabled={!draftMode && geoSaving}
+                    gap={1}
+                    sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
+                  >
                     {fields}
-                  </Panel>
-                  <Stack ref={setGeoFooter} direction="row" flexWrap="wrap" gap={2} />
-                </>
-              ) : (
-                <Stack
-                  component="form"
-                  gap={1}
-                  onKeyDown={saveFormShortcut}
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    void saveLabels()
-                  }}
-                >
-                  <Panel title={messages.geographicLabel} icon={Languages}>
-                    <Stack
-                      component="fieldset"
-                      disabled={geoSaving}
-                      gap={1}
-                      sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
-                    >
-                      {fields}
-                    </Stack>
-                  </Panel>
-                  <PersistenceControls
-                    automatic={false}
-                    signature={labelChanged || labelDirty || czechLabelDirty ? 'modified' : ''}
-                    pending={geoSaving}
-                    blocked={
-                      missingGeoSource ||
-                      busy ||
-                      Boolean(savingScope) ||
-                      edits.conflicts.some((path) => ownsField(scopes.geoLabel, path))
-                    }
-                    reason={missingGeoSource ? messages.hikeEditor.saveGeoSource : undefined}
-                    failure={
-                      (labelChanged || labelDirty || czechLabelDirty) && geoFailed
-                        ? failures.geoLabel || messages.saveFailed
-                        : undefined
-                    }
-                    action={messages.persistence.saveSection.replace(
-                      '{section}',
-                      messages.hikeEditor.geoTranslations.toLowerCase(),
-                    )}
-                    submit
-                    onSave={saveLabels}
-                  />
-                </Stack>
-              )}
+                  </Stack>
+                </Panel>
+                <PersistenceControls
+                  automatic={draftMode}
+                  signature={
+                    labelChanged || labelDirty || czechLabelDirty
+                      ? JSON.stringify([record(sourceEnglish).geographic_label, svInput, csInput])
+                      : ''
+                  }
+                  pending={geoSaving}
+                  blocked={
+                    missingGeoSource ||
+                    busy ||
+                    Boolean(savingScope) ||
+                    edits.conflicts.some((path) => ownsField(scopes.geoLabel, path))
+                  }
+                  reason={missingGeoSource ? messages.hikeEditor.saveGeoSource : undefined}
+                  failure={
+                    (labelChanged || labelDirty || czechLabelDirty) && geoFailed
+                      ? failures.geoLabel || messages.saveFailed
+                      : undefined
+                  }
+                  action={messages.persistence.saveSection.replace(
+                    '{section}',
+                    messages.hikeEditor.geoTranslations.toLowerCase(),
+                  )}
+                  submit={!draftMode}
+                  onSave={saveLabels}
+                />
+              </Stack>
             </>
           </EditorSection>
         )
@@ -1249,14 +1226,18 @@ function Editor({
                 : messages.hikeImport.publish}
             </Button>
             {command === 'publish' && <OperationStatus label={messages.persistence.processing} />}
-            {guardChanges && !busy && (
+            {!hikeEditor && guardChanges && !busy && (
               <Alert severity="info">{messages.persistence.saveFirst}</Alert>
             )}
             {feedbackAt('publish')}
           </>
         )
         return hikeEditor ? (
-          <Stack id="publish" gap={0.5}>
+          <Stack
+            id="publish"
+            gap={0.5}
+            title={guardChanges ? messages.persistence.saveFirst : undefined}
+          >
             {action}
           </Stack>
         ) : (
@@ -1371,7 +1352,7 @@ function Editor({
       compact={hikeEditor}
       entity={entity}
       draft={!hikeEditor && !published}
-      unsaved={dirty || importDirty}
+      unsaved={!hikeEditor && (dirty || importDirty)}
       persistence={
         id && !hikeEditor
           ? savingScope || imagePending || relatedWrites > 0 || writing
@@ -1414,12 +1395,15 @@ function Editor({
         gap={1}
         flexWrap="wrap"
       >
-        <Stack gap={0.5}>
-          {published ? (
-            <Typography variant="caption">{messages.hikeEditor.published}</Typography>
-          ) : (
-            <DraftBadge />
-          )}
+        <Stack gap={0.5} alignItems="flex-start">
+          <Stack direction="row" gap={1} alignItems="center">
+            {published ? (
+              <Typography variant="caption">{messages.hikeEditor.published}</Typography>
+            ) : (
+              <DraftBadge />
+            )}
+            <UnsavedBadge reserved={!(dirty || importDirty)} />
+          </Stack>
           {identity}
         </Stack>
         <Stack direction="row" flexWrap="wrap" gap={1}>
@@ -1432,8 +1416,8 @@ function Editor({
         <Box
           sx={{
             maxWidth: '100%',
-            flex: '0 1 25rem',
-            width: 'min(25rem,100%)',
+            flex: '0 1 auto',
+            width: draftMode && !scopeDirty('lifecycle') ? 'min(16rem,100%)' : 'min(25rem,100%)',
             '& section': { p: 1 },
             '& section > :first-child': { mb: 0.5 },
             '& [data-persistence]': { py: 0, position: 'relative' },
@@ -1448,7 +1432,7 @@ function Editor({
             },
             '& [data-field="status"] .MuiTextField-root': { display: 'block' },
             '& [data-field="status"] .MuiInputBase-root': { width: '100%' },
-            ml: 'auto',
+
             '& form': {
               display: 'flex',
               flexDirection: 'row',
@@ -1457,7 +1441,7 @@ function Editor({
               gap: 1,
             },
             '& form > *': { mt: '0 !important' },
-            '& form > :first-child': { minWidth: 'min(9rem, 100%)', flex: '1 1 9rem' },
+            '& form > :first-child': { minWidth: 'min(9rem, 100%)', flex: '0 1 9rem' },
           }}
         >
           <Panel title={messages.hikeEditor.lifecycle} icon={CalendarClock}>
@@ -1541,6 +1525,16 @@ function Editor({
         <Box
           data-hike-workspace
           sx={{
+            '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': {
+              minHeight: 48,
+            },
+            '& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded': {
+              my: 1.5,
+            },
+            ...(draftMode &&
+              (relatedWrites > 0 || savingScope || geoSaving) && {
+                '& [data-background-lock]': { display: 'none' },
+              }),
             '--admin-field-label-width': '7rem',
             '& .MuiStack-root:has(> [data-admin-section])': { gap: 1 },
             '& .MuiStack-root:has(> [data-admin-section]) > *': { margin: '0 !important' },
@@ -1562,7 +1556,7 @@ function Editor({
             '& [data-persistence]': { borderTop: 0 },
           }}
         >
-          {editor}
+          <HikeDraftEditing.Provider value={Boolean(draftMode)}>{editor}</HikeDraftEditing.Provider>
         </Box>
       ) : (
         editor

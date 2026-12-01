@@ -4,6 +4,7 @@ import { useState, type ComponentType } from 'react'
 import { Box, Button, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { EditingTextField } from './HikeWorkspace/EditingTextField'
 
 import { AccommodationOption } from './AccommodationOption'
 import { HikeDates } from './HikeDates'
@@ -533,7 +534,7 @@ export function Fields({
       : null
   return (
     <Stack spacing={1}>
-      <TextField
+      <EditingTextField
         size="small"
         label={labelText}
         required={required}

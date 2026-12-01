@@ -4,6 +4,7 @@ import { useContext, useCallback, useEffect, useState, useRef } from 'react'
 import { ListItemButton, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
 import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
+import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { LocalizedField } from './HikeWorkspace/LocalizedField'
 import { Panel, Panels, listingScrollSx } from './HikeWorkspace/Panels'
 import { EditorSection } from './EditorSection'
@@ -264,10 +265,7 @@ function AchievementEditor({
           void save(true)
         }}
       >
-        <Typography component="h3" variant="subtitle1">
-          {saved.en?.title || messages.newAchievement}
-        </Typography>
-        {dirty && <UnsavedBadge />}
+        <UnsavedBadge reserved={!dirty} />
         {saved.en && (
           <Button variant="outlined" href={adminHref('hikes', hikeId, 'achievements', saved.en.id)}>
             {messages.directories.childDetails}
@@ -318,7 +316,7 @@ function AchievementEditor({
                     messages.translationStatusUnknown
                   : messages.galleryTranslationMissing
             return (
-              <TextField
+              <EditingTextField
                 size="small"
                 key={locale}
                 label={messages.galleryLanguages[locale]}
@@ -346,9 +344,10 @@ function AchievementEditor({
                   },
                 }}
                 onChange={(event) => {
+                  const entered = event.target.value
                   setDrafts((current) => ({
                     ...current,
-                    [locale]: { ...current[locale], [field]: event.target.value },
+                    [locale]: { ...current[locale], [field]: entered },
                   }))
                 }}
               />
