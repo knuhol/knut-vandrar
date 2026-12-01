@@ -25,8 +25,6 @@ export const hikeSectionAliases: Record<string, string> = {
   stages: 'stage-completion',
   photos: 'gallery',
   image: 'gallery',
-  translations: 'journey',
-  'geographic-label-translations': 'geography',
   details: 'journey',
 }
 
@@ -48,8 +46,8 @@ const scopes = {
     ...hikePanelFields.metrics,
     ...hikePanelFields.classification,
   ],
+  geoLabel: ['english.geographic_label'],
   geography: [
-    'english.geographic_label',
     'start_point',
     'end_point',
     'start_latitude',

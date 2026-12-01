@@ -47,7 +47,6 @@ test.each(['hikes', 'locations'])(
     const structure = editorStructure(resource, fields, {
       existing: true,
       published: false,
-      hasGeographicLabel: false,
     })
     const groups = groupEditorSections(structure)
     expect(groups.map((group) => group.label)).toEqual(['entityDetails', 'relatedContent'])
@@ -57,6 +56,8 @@ test.each(['hikes', 'locations'])(
       fields.map((field) => field.id),
     )
     expect(groups[0].sections.at(-1)?.id).toBe('danger')
-    expect(groups[1].sections.some((section) => section.id === 'translations')).toBe(true)
+    expect(groups[1].sections.some((section) => section.id === 'translations')).toBe(
+      name !== 'hikes',
+    )
   },
 )

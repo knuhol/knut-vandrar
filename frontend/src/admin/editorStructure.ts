@@ -147,11 +147,7 @@ export function editorFieldSections(schema: Schema, value: Json): FieldSection[]
 export function editorStructure(
   resource: Resource,
   groups: SectionInfo[],
-  {
-    existing,
-    published,
-    hasGeographicLabel,
-  }: { existing: boolean; published: boolean; hasGeographicLabel: boolean },
+  { existing, published }: { existing: boolean; published: boolean },
 ): SectionInfo[] {
   const hike = resource.kind === 'hike'
   const sections = [...groups]
@@ -194,11 +190,8 @@ export function editorStructure(
   if (resource.achievements) {
     related('achievements', messages.achievements)
   }
-  if (supportsTranslations(resource)) {
+  if (!hike && supportsTranslations(resource)) {
     related('translations', messages.translations)
-  }
-  if (hike && hasGeographicLabel) {
-    related('geographic-label-translations', messages.geographicLabelTranslations)
   }
   return sections
 }

@@ -294,13 +294,7 @@ function AchievementEditor({
         {(['title', 'description'] as const).map((field) => (
           <LocalizedField
             key={field}
-            available={(locale) =>
-              saved[locale]?.translation.locale === locale && Boolean(saved[locale][field]?.trim())
-            }
             label={messages[achievementTextFields[field].label]}
-            errorLocales={locales.filter((locale) =>
-              Boolean(validation.issues[locale + '.' + field]),
-            )}
             render={(locale) => {
               const modified = changedLocales.includes(locale)
               const metadata = saved[locale]?.translation
@@ -315,7 +309,7 @@ function AchievementEditor({
                 <TextField
                   size="small"
                   key={locale}
-                  label={locale === 'en' ? undefined : messages.galleryLanguages[locale]}
+                  label={messages.galleryLanguages[locale]}
                   value={drafts[locale][field]}
                   multiline
                   required={field === 'title' && (locale === 'en' || modified)}
@@ -330,7 +324,9 @@ function AchievementEditor({
                   slotProps={{
                     htmlInput: {
                       'aria-label':
-                        locale === 'en' ? messages[achievementTextFields[field].label] : undefined,
+                        messages.galleryLanguages[locale] +
+                        ' · ' +
+                        messages[achievementTextFields[field].label],
                       lang: locale,
                       maxLength: achievementTextFields[field].maxLength,
                     },

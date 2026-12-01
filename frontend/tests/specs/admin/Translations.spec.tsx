@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
-import { resources, supportsTranslations } from '@/admin/resources'
+import { geographicLabelResource, resources, supportsTranslations } from '@/admin/resources'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { TranslationEditor } from '@/app/admin/ui/Translations'
 
@@ -12,20 +12,32 @@ jest.mock('@/app/admin/ui/Fields', () => ({
   Fields: ({
     value,
     onChange,
+    label,
   }: {
-    value: string | { title: string }
-    onChange: (value: string | { title: string }) => void
-  }) => (
-    <input
-      aria-label="Translated title"
-      value={typeof value === 'string' ? value : value.title}
-      onChange={(event) => {
-        onChange(
-          typeof value === 'string' ? event.target.value : { ...value, title: event.target.value },
-        )
-      }}
-    />
-  ),
+    value: string | null | Record<string, string>
+    label: string
+    onChange: (next: string | Record<string, string>) => void
+  }) => {
+    const object = value !== null && typeof value === 'object'
+    const key = object && 'geographic_label' in value ? 'geographic_label' : 'title'
+    return (
+      <input
+        aria-label={
+          object
+            ? key === 'title'
+              ? 'Translated title'
+              : 'Geographic label'
+            : label === 'title'
+              ? 'Translated title'
+              : label
+        }
+        value={(object ? value[key] : value) ?? ''}
+        onChange={(event) => {
+          onChange(object ? { ...value, [key]: event.target.value } : event.target.value)
+        }}
+      />
+    )
+  },
 }))
 jest.mock('@/app/admin/ui/TranslationStatus', () => ({
   TranslationStatus: () => null,
@@ -103,7 +115,7 @@ test('loading is scoped to the selected language and source changes preserve tra
   expect(input).toHaveValue('Ny titel')
 })
 
-test('a contextual title edit sends only the changed field for the selected language', async () => {
+test('an edit within a locale sends only the changed field for the selected language', async () => {
   const resource = resources[0]
   if (!supportsTranslations(resource)) {
     throw new Error('Missing hike translation schema')
@@ -121,14 +133,10 @@ test('a contextual title edit sends only the changed field for the selected lang
     .mockResolvedValueOnce({ translation: original })
     .mockResolvedValueOnce({ ...original, title: 'Letní výprava' })
   render(
-    <TranslationEditor
-      id="hike-id"
-      contextField="title"
-      fixedLocale="cs"
-      source={{ title: 'Expedition' }}
-      resource={resource}
-    />,
+    <TranslationEditor id="hike-id" inline source={{ title: 'Expedition' }} resource={resource} />,
   )
+  fireEvent.click(screen.getByRole('radio', { name: messages.czech }))
+  fireEvent.click(screen.getByRole('button', { name: messages.loadTranslation }))
   const title = await screen.findByRole('textbox', { name: 'Translated title' })
   expect(title).toHaveValue(original.title)
   fireEvent.change(title, { target: { value: 'Letní výprava' } })
@@ -138,4 +146,47 @@ test('a contextual title edit sends only the changed field for the selected lang
       changes: [{ path: ['title'], before: original.title, value: 'Letní výprava' }],
     })
   })
+})
+
+test('the geolocation locales retain independent working copies and conditional saves', async () => {
+  const apiMock = jest.mocked(api)
+  apiMock.mockImplementation((path, method) => {
+    const locale = path.endsWith('sv') ? 'sv' : 'cs'
+    return Promise.resolve({
+      geographic_label: method === 'PATCH' ? 'Norr' : locale === 'sv' ? 'Nord' : 'Sever',
+      translation: { locale, review_status: 'manual' },
+    })
+  })
+  render(
+    <>
+      {['sv', 'cs'].map((locale) => (
+        <section aria-label={locale} key={locale}>
+          <TranslationEditor
+            fixedLocale={locale}
+            id="hike-id"
+            resource={geographicLabelResource}
+            source={{ geographic_label: 'North' }}
+          />
+        </section>
+      ))}
+    </>,
+  )
+  const sv = within(screen.getByRole('region', { name: 'sv' })),
+    cs = within(screen.getByRole('region', { name: 'cs' }))
+  const swedish = await sv.findByRole('textbox'),
+    czech = await cs.findByRole('textbox')
+  expect(swedish).toHaveValue('Nord')
+  expect(czech).toHaveValue('Sever')
+  fireEvent.change(czech, { target: { value: 'Severní' } })
+  fireEvent.change(swedish, { target: { value: 'Norr' } })
+  fireEvent.click(sv.getByRole('button', { name: messages.saveManualTranslation }))
+  await waitFor(() => {
+    expect(apiMock).toHaveBeenCalledWith(
+      'hike-geographic-labels/hike-id/translations/sv',
+      'PATCH',
+      { changes: [{ path: ['geographic_label'], before: 'Nord', value: 'Norr' }] },
+    )
+  })
+  expect(czech).toHaveValue('Severní')
+  expect(apiMock.mock.calls.filter(([, method]) => method === 'PATCH')).toHaveLength(1)
 })

@@ -21,6 +21,7 @@ import { AdminMessage } from './AdminMessage'
 import { EditorSection } from './EditorSection'
 import { UnsavedBadge } from './UnsavedBadge'
 import { Fields } from './Fields'
+import { EditorFieldRow } from './EditorFieldRow'
 import { TranslationStatus, TranslationMetadata } from './TranslationStatus'
 import { TranslationCandidates } from './TranslationCandidates'
 import { useExplicitFieldErrors, type FieldIssue } from './SectionSave'
@@ -38,11 +39,19 @@ import {
   record,
   translationResources,
   schemaFor,
+  fieldLabels,
   writeValue,
   valuesEqual,
   type Json,
   type TranslationResource,
 } from '@/admin/resources'
+
+const hikeContentLabels: Partial<Record<string, string>> = {
+  title: messages.hikeEditor.title,
+  tagline: messages.hikeEditor.tagline,
+  summary_markdown: messages.hikeEditor.summary,
+  description_markdown: messages.hikeEditor.article,
+}
 
 export function TranslationRequest({
   onDirtyChange,
@@ -170,7 +179,7 @@ export function TranslationEditor({
   blocked = false,
   hikeLocales,
   onHikeLocaleSaved,
-  contextField,
+  inline = false,
   fixedLocale,
 }: {
   onWriteChange?: (started: boolean) => void
@@ -182,14 +191,14 @@ export function TranslationEditor({
   title?: string
   sectionId?: string
   blocked?: boolean
-  contextField?: string
+  inline?: boolean
   fixedLocale?: string
   hikeLocales?: string[]
   onHikeLocaleSaved?: (locale: string) => void
 }) {
   const owner = useContext(DraftOwner)
   const form = useRef<HTMLDivElement>(null)
-  const validation = useExplicitFieldErrors(sectionId, fixedLocale ? form : undefined)
+  const validation = useExplicitFieldErrors(sectionId, fixedLocale || inline ? form : undefined)
   const [labelAvailability, setLabelAvailability] = useState<Record<string, boolean>>({})
   const updateLabelAvailability = useCallback((language: string, available: boolean) => {
     setLabelAvailability((current) => ({ ...current, [language]: available }))
@@ -236,6 +245,7 @@ export function TranslationEditor({
       }
     : contentSchema
   const sourceContent = writeValue(schema, source)
+  const reviewDisclosure = inline || Boolean(fixedLocale)
   async function readLocale(signal?: AbortSignal) {
     try {
       const result = record(
@@ -444,45 +454,80 @@ export function TranslationEditor({
             <Alert severity="info">{messages.showingFallbackContentSaveToCreate}</Alert>
           )}
           <Stack
-            direction={{
-              xs: 'column',
-              md: contextField && !contextField.includes('markdown') ? 'column' : 'row',
-            }}
-            spacing={1.5}
+            direction={{ xs: 'column', md: fixedLocale ? 'column' : 'row' }}
+            spacing={2}
+            sx={
+              inline
+                ? {
+                    '& > .MuiStack-root': {
+                      bgcolor: 'background.paper',
+                      border: 1,
+                      borderColor: 'divider',
+                      borderRadius: 1,
+                      p: 1.5,
+                    },
+                  }
+                : undefined
+            }
           >
-            <Stack sx={{ flex: 1, minWidth: 0 }}>
-              <Typography variant="h6">{messages.englishSource}</Typography>
-              {contextField ? (
-                <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                  {text(record(sourceContent)[contextField])}
+            {!fixedLocale && (
+              <Stack sx={{ flex: 1, minWidth: 0 }} gap={1}>
+                <Typography variant="subtitle1">{messages.englishSource}</Typography>
+                {inline ? (
+                  Object.entries(record(sourceContent)).map(([key, entry]) => (
+                    <Stack key={key} gap={0.5}>
+                      <Typography color="text.secondary" variant="body2">
+                        {hikeContentLabels[key] ?? fieldLabels[key] ?? key.replaceAll('_', ' ')}
+                      </Typography>
+                      <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                        {text(entry) || '—'}
+                      </Typography>
+                    </Stack>
+                  ))
+                ) : (
+                  <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                    {JSON.stringify(sourceContent, null, 2)}
+                  </pre>
+                )}
+              </Stack>
+            )}
+            <Stack sx={{ flex: 1, minWidth: 0 }} gap={1}>
+              {inline && (
+                <Typography variant="subtitle1">
+                  {locale === 'sv' ? messages.swedish : messages.czech}
                 </Typography>
-              ) : (
-                <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                  {JSON.stringify(sourceContent, null, 2)}
-                </pre>
               )}
-            </Stack>
-            <Stack sx={{ flex: 1, minWidth: 0 }}>
               <fieldset
                 disabled={blocked}
                 style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
               >
-                {contextField && schema.properties?.[contextField] ? (
-                  <Fields
-                    schema={schema.properties[contextField]}
-                    path={contextField}
-                    issues={validation.issues}
-                    value={record(value)[contextField] ?? null}
-                    compact
-                    bare
-                    onChange={(next) => {
-                      setValue({ ...record(value), [contextField]: next })
-                    }}
-                    required={schema.required?.includes(contextField)}
-                    label={contextField}
-                  />
+                {inline ? (
+                  <Stack gap={1.5}>
+                    {Object.entries(schema.properties ?? {}).map(([field, shape]) => (
+                      <EditorFieldRow key={field} stacked>
+                        <div data-field={field}>
+                          <Fields
+                            schema={shape}
+                            compact
+                            bare
+                            path={field}
+                            label={field}
+                            displayLabel={hikeContentLabels[field]}
+                            required={schema.required?.includes(field)}
+                            issues={validation.issues}
+                            value={record(value)[field] ?? null}
+                            onChange={(next) => {
+                              setValue({ ...record(value), [field]: next })
+                            }}
+                          />
+                        </div>
+                      </EditorFieldRow>
+                    ))}
+                  </Stack>
                 ) : (
                   <Fields
+                    bare={Boolean(fixedLocale)}
+                    compact={Boolean(fixedLocale)}
                     schema={schema}
                     issues={validation.issues}
                     value={value}
@@ -493,7 +538,6 @@ export function TranslationEditor({
               </fieldset>
             </Stack>
           </Stack>
-
           <fieldset disabled={blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <FieldConflicts state={edits} resolve={edits.resolve} />
           </fieldset>
@@ -514,13 +558,13 @@ export function TranslationEditor({
             }
             onSave={(explicit) => save(undefined, explicit)}
           />
-          <Stack component={fixedLocale ? 'details' : 'div'}>
-            {fixedLocale && (
+          <Stack component={reviewDisclosure ? 'details' : 'div'}>
+            {reviewDisclosure && (
               <Typography component="summary" variant="body2" sx={{ cursor: 'pointer', py: 0.5 }}>
                 {messages.hikeEditor.reviewActions}
               </Typography>
             )}
-            {fixedLocale && (
+            {reviewDisclosure && (
               <Typography variant="caption" color="text.secondary">
                 {messages.hikeEditor.localeReview}
               </Typography>
@@ -547,7 +591,7 @@ export function TranslationEditor({
       )}
     </Stack>
   )
-  if (fixedLocale) {
+  if (fixedLocale || inline) {
     return contents
   }
   return (

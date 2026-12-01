@@ -375,14 +375,7 @@ export function GalleryEditor({
                     {(['alt', 'caption'] as const).map((field) => (
                       <LocalizedField
                         key={field}
-                        available={(locale) =>
-                          localized[photo.id + ':' + locale]?.translation.locale === locale &&
-                          Boolean(localized[photo.id + ':' + locale]?.[field]?.trim())
-                        }
                         label={messages[galleryTextFields[field].label]}
-                        errorLocales={locales.filter((locale) =>
-                          Boolean(validation.issues[photo.id + ':' + locale + '.' + field]),
-                        )}
                         render={(locale) => {
                           const key = `${photo.id}:${locale}`
                           const saved = baseline(photo, locale)
@@ -403,9 +396,7 @@ export function GalleryEditor({
                             <TextField
                               size="small"
                               key={locale}
-                              label={
-                                locale === 'en' ? undefined : messages.galleryLanguages[locale]
-                              }
+                              label={messages.galleryLanguages[locale]}
                               value={draft[field]}
                               multiline
                               data-field={key + '.' + field}
@@ -414,9 +405,9 @@ export function GalleryEditor({
                               slotProps={{
                                 htmlInput: {
                                   'aria-label':
-                                    locale === 'en'
-                                      ? messages[galleryTextFields[field].label]
-                                      : undefined,
+                                    messages.galleryLanguages[locale] +
+                                    ' · ' +
+                                    messages[galleryTextFields[field].label],
                                   lang: locale,
                                   maxLength: galleryTextFields[field].maxLength,
                                 },

@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { Box, Stack, Typography } from '@mui/material'
+import { Box, Button, Stack, Typography } from '@mui/material'
 import {
   BookOpen,
   CalendarClock,
@@ -12,7 +12,6 @@ import {
   Signpost,
   Waypoints,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
@@ -20,7 +19,14 @@ import { HikeCards } from './HikeCards'
 import { Panel, Panels } from './Panels'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
-import { nonNull, record, type ReferenceOptions, type Schema, type Json } from '@/admin/resources'
+import {
+  text,
+  nonNull,
+  record,
+  type ReferenceOptions,
+  type Schema,
+  type Json,
+} from '@/admin/resources'
 import { hikePanelFields, hikeFieldScopes, type HikeFieldScope } from '@/admin/hikeWorkspace'
 import messages from '@/admin/messages/en.json'
 
@@ -46,7 +52,6 @@ export function HikeFields({
   issues,
   references,
   onChange,
-  translations,
 }: {
   scope: HikeFieldScope
   schema: Schema
@@ -56,7 +61,6 @@ export function HikeFields({
   issues: Record<string, string>
   references: Record<string, ReferenceOptions>
   onChange: (next: Json) => void
-  translations: (path: string, label: string) => ReactNode
 }) {
   const paths = hikeFieldScopes(schema)[scope]
   function field(name: string, caption?: string, comparison = false) {
@@ -90,31 +94,14 @@ export function HikeFields({
       />
     )
     return (
-      <Box
-        key={name}
-        data-field={name}
-        sx={{
-          minWidth: 0,
-          display: 'flex',
-          gap: 0.5,
-          alignItems: 'flex-start',
-          ...(longText && {
-            flexDirection: 'column-reverse',
-            '& > :first-child': { width: '100%' },
-            '& > :last-child': { alignSelf: 'flex-end' },
-          }),
-        }}
-      >
-        <Box sx={{ minWidth: 0, flex: 1 }}>
-          {comparison ? (
-            control
-          ) : (
-            <EditorFieldRow compact stacked={longText}>
-              {control}
-            </EditorFieldRow>
-          )}
-        </Box>
-        {path[0] === 'english' && translations(key, fieldLabels[key] ?? key.replaceAll('_', ' '))}
+      <Box key={name} data-field={name} sx={{ minWidth: 0 }}>
+        {comparison ? (
+          control
+        ) : (
+          <EditorFieldRow compact stacked={longText}>
+            {control}
+          </EditorFieldRow>
+        )}
       </Box>
     )
   }
@@ -159,7 +146,13 @@ export function HikeFields({
         <Stack gap={1.5}>
           <Panels>
             <Panel title={c.placeNames} icon={Compass}>
-              {field('english.geographic_label')}
+              <Typography>
+                {text(record(record(value).english).geographic_label) ||
+                  messages.editor.noneRecorded}
+              </Typography>
+              <Button href="#geographic-label-translations" size="small">
+                {c.geoTranslations}
+              </Button>
             </Panel>
             <Panel title={c.stoppingPoint} icon={FlagTriangleRight}>
               {record(value).status === 'aborted' ? (
@@ -227,6 +220,7 @@ export function HikeFields({
           }}
         />
       )
+    case 'geoLabel':
     case 'overnights':
     case 'lifecycle':
       return <Stack gap={1}>{paths.map((name) => field(name))}</Stack>

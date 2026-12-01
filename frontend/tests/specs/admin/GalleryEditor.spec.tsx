@@ -31,15 +31,14 @@ test('switching gallery photos preserves the correct caption, translation and co
   )
   const first = await screen.findByRole('button', { name: '1. Lake' })
   const second = screen.getByRole('button', { name: '2. Ridge' })
-  const caption = () => screen.getByRole('textbox', { name: messages.galleryCaptionField })
+  const caption = () =>
+    screen.getByRole('textbox', {
+      name: messages.galleryLanguages.en + ' · ' + messages.galleryCaptionField,
+    })
   fireEvent.change(caption(), { target: { value: 'Below the ridge' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Swedish · Description' }))
-  fireEvent.change(screen.getByRole('textbox', { name: messages.galleryLanguages.sv }), {
+  expect(screen.getByRole('textbox', { name: 'Czech · Description' })).toBeVisible()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Swedish · Description' }), {
     target: { value: 'Sjön' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: messages.globalSearch.close }))
-  await waitFor(() => {
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
   fireEvent.click(second)
   expect(caption()).toHaveValue('')

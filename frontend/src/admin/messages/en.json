@@ -150,7 +150,6 @@
   "translation": "Translation",
   "geographicLabel": "Geographic label",
   "geographicLabels": "Geographic labels",
-  "geographicLabelTranslations": "Geographic label translations",
   "saveManualTranslation": "Save translation",
   "save": "Save",
   "working": "Working…",
@@ -766,7 +765,6 @@
     "scope": "Route scope",
     "direction": "Direction",
     "location": "Location",
-    "translation": "{language} · {field}",
     "general": "General",
     "identity": "Hike identity",
     "timeline": "Timeline",
@@ -802,6 +800,10 @@
       "progress": "Hike progress",
       "social_feed": "Social feed",
       "youtube_video": "YouTube video"
-    }
+    },
+    "hikeTranslations": "Hike translations",
+    "geoTranslations": "Geolocation translations",
+    "editorTab": "Hike editor",
+    "saveGeoSource": "Save an English geographic label to edit its translations."
   }
 }

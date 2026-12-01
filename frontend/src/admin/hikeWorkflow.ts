@@ -93,8 +93,8 @@ export function initialHikeSection(hike: Json, saved: Json) {
   }
 
   const next = unfinishedHikeSection(hike, hikeTranslationLocales(source.available_translations))
-  // Titles and the language controls for creating a missing translation now live in General.
-  return next === 'englishContent' || next === 'translations' ? 'journey' : (next ?? 'publish')
+  // English titles are edited in General.
+  return next === 'englishContent' ? 'journey' : (next ?? 'publish')
 }
 
 export function unfinishedHikeSection(hike: Json, translationLocales: string[]) {

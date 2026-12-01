@@ -9,13 +9,9 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Paper, Button, Stack, TextField, Typography } from '@mui/material'
 
-import {
-  HikeTranslationDialog,
-  LanguageActions,
-  type TranslationTarget,
-} from './HikeWorkspace/HikeTranslations'
+import { HikeWorkspaceTabs } from './HikeWorkspace/HikeWorkspaceTabs'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 
 import { DraftOwner, draftPath, PersistenceControls, OperationStatus } from './PersistenceControls'
@@ -189,7 +185,7 @@ function Editor({
   const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({})
   const [failures, setFailures] = useState<Record<string, string>>({})
   const [translationDirty, setTranslationDirty] = useState(false)
-  const [translationTarget, setTranslationTarget] = useState<TranslationTarget | null>(null)
+  const [czechLabelDirty, setCzechLabelDirty] = useState(false)
   const [labelDirty, setLabelDirty] = useState(false)
   const [importDirty, setImportDirty] = useState(false)
 
@@ -225,6 +221,7 @@ function Editor({
     !valuesEqual(value, savedValue) ||
     Boolean(imageEdit) ||
     translationDirty ||
+    czechLabelDirty ||
     labelDirty ||
     galleryDirty ||
     achievementsDirty ||
@@ -292,9 +289,30 @@ function Editor({
   function report(scope: string, found: FieldIssue[]) {
     setIssues((previous) => ({ ...previous, [scope]: found }))
   }
+  const pendingTabIssues = useRef<FieldIssue[]>([])
+  const revealTabIssues = useCallback(() => {
+    if (pendingTabIssues.current.length > 0) {
+      revealIssues(pendingTabIssues.current)
+      pendingTabIssues.current = []
+    }
+  }, [])
   function showValidation(scope: string, found: FieldIssue[], explicit: boolean) {
     report(scope, found)
     if (explicit && found.length > 0) {
+      if (id && resource.kind === 'hike') {
+        const path = found[0].path
+        const pane =
+          path[0] === 'translations'
+            ? 'translations'
+            : path.join('.') === 'english.geographic_label'
+              ? 'geographic-label-translations'
+              : 'editor'
+        if (document.getElementById('pane-' + pane)?.hidden) {
+          pendingTabIssues.current = found
+          window.location.hash = pane
+          return
+        }
+      }
       revealIssues(found)
     }
   }
@@ -988,7 +1006,11 @@ function Editor({
         }
         return (
           <TranslationEditor
-            blocked={!valuesEqual(record(value).english, record(savedValue).english)}
+            inline={hikeEditor}
+            blocked={changes(
+              record(savedValue).english ?? null,
+              record(value).english ?? null,
+            ).some((change) => !resource.excludedTranslationFields?.includes(change.path[0]))}
             publicationIssues={issues.publish}
             onWriteChange={trackRelatedWrite}
             onDirtyChange={setTranslationDirty}
@@ -1000,19 +1022,6 @@ function Editor({
               setTranslationLocales((current) => [...new Set([...current, locale])])
             }}
             source={record(value).english || null}
-          />
-        )
-      case 'geographic-label-translations':
-        return (
-          <TranslationEditor
-            blocked={!valuesEqual(record(value).english, record(savedValue).english)}
-            onWriteChange={trackRelatedWrite}
-            onDirtyChange={setLabelDirty}
-            resource={geographicLabelResource}
-            id={id}
-            source={record(value).english}
-            sectionId="geographic-label-translations"
-            title={messages.geographicLabelTranslations}
           />
         )
       case 'publish': {
@@ -1128,20 +1137,6 @@ function Editor({
         references={referencesFor(resource, value, id)}
         issues={fieldIssues}
         onChange={changeValue}
-        translations={(field, label) => {
-          if (field === 'geographic_label' && !hasGeographicLabel) {
-            return null
-          }
-          return (
-            <LanguageActions
-              field={field}
-              available={field === 'title' ? translationLocales : undefined}
-              issues={field === 'title' ? issues.publish : undefined}
-              label={label}
-              open={setTranslationTarget}
-            />
-          )
-        }}
       />,
     )
   }
@@ -1192,134 +1187,176 @@ function Editor({
       }
     />
   )
+  const workspaceHeader = hikeEditor && (
+    <Stack
+      component="section"
+      aria-label={messages.hikeEditor.actions}
+      gap={1.25}
+      sx={{
+        p: 1.75,
+        border: 1,
+        borderColor: 'divider',
+        borderRadius: 1,
+        bgcolor: 'background.paper',
+      }}
+    >
+      <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="center">
+        {identity}
+        {published && <Typography variant="caption">{messages.hikeEditor.published}</Typography>}
+      </Stack>
+      <EditorRelationships compact resource={resource.name} saved={source} />
+      <Stack
+        direction="row"
+        flexWrap="wrap"
+        alignItems="center"
+        gap={1.5}
+        sx={{
+          borderTop: 1,
+          borderColor: 'divider',
+          pt: 1,
+          '& form': {
+            display: 'flex',
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 1.5,
+          },
+          '& form > *': { mt: '0 !important' },
+          '& form > :first-child': { minWidth: '15rem' },
+          '& #danger': { ml: 'auto' },
+        }}
+      >
+        {hikeForm('lifecycle', messages.hikeEditor.lifecycle)}
+        {!published && specialist('publish')}
+        {specialist('danger')}
+      </Stack>
+    </Stack>
+  )
+  const editor = (
+    <EditorSections
+      linked
+      initialSection={
+        hikeEditor
+          ? hikeSection === 'translations'
+            ? 'journey'
+            : (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
+          : hikeSection
+      }
+      aliases={hikeEditor ? hikeSectionAliases : undefined}
+      structure={
+        hikeEditor
+          ? workspace
+          : editorStructure(resource, groups, {
+              existing: Boolean(id),
+              published,
+            })
+      }
+      heading={hikeEditor ? undefined : identity}
+    >
+      {(orderedGroups) => (
+        <>
+          {!hikeEditor && <EditorRelationships resource={resource.name} saved={source} />}
+          {needsDiscovery && discovery.error && (
+            <ReadError message={discovery.error} retry={discovery.refresh} />
+          )}
+          {hikeEditor && (
+            <>
+              {workspace.map(({ id: sectionId, title, progress }) => {
+                if (!Object.hasOwn(scopes, sectionId)) {
+                  return <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>
+                }
+                const scope = sectionId as HikeFieldScope
+                return (
+                  <EditorSection
+                    key={scope}
+                    sectionId={scope}
+                    title={title}
+                    progress={progress}
+                    dirty={scopeDirty(scope) || undefined}
+                  >
+                    {hikeForm(scope, title)}
+                  </EditorSection>
+                )
+              })}
+            </>
+          )}
+          {!hikeEditor && orderedGroups.length === 0 && renderForm([])}
+          {!hikeEditor &&
+            orderedGroups.map(({ label, sections }) => (
+              <EditorGroup key={label} label={label}>
+                {label === 'entityDetails' && renderForm(sections.filter(isFieldSection))}
+                {sections
+                  .filter((section) => !isFieldSection(section))
+                  .map(({ id: sectionId }) => (
+                    <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>
+                  ))}
+              </EditorGroup>
+            ))}
+        </>
+      )}
+    </EditorSections>
+  )
+  const sourceEnglish = record(value).english
+  const labelChanged =
+    record(sourceEnglish).geographic_label !== record(record(savedValue).english).geographic_label
   return (
     <DraftOwner.Provider value={owner}>
-      <EditorSections
-        linked
-        initialSection={
-          hikeEditor
-            ? (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
-            : hikeSection
-        }
-        aliases={hikeEditor ? hikeSectionAliases : undefined}
-        structure={
-          hikeEditor
-            ? workspace
-            : editorStructure(resource, groups, {
-                existing: Boolean(id),
-                published,
-                hasGeographicLabel,
-              })
-        }
-        heading={hikeEditor ? undefined : identity}
-      >
-        {(orderedGroups) => (
-          <>
-            {hikeEditor ? (
-              <Stack
-                component="section"
-                aria-label={messages.hikeEditor.actions}
-                gap={1.25}
-                sx={{
-                  p: 1.75,
-                  border: 1,
-                  borderColor: 'divider',
-                  borderRadius: 1,
-                  bgcolor: 'background.paper',
-                }}
-              >
-                <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="center">
-                  {identity}
-                  {published && (
-                    <Typography variant="caption">{messages.hikeEditor.published}</Typography>
-                  )}
-                </Stack>
-                <EditorRelationships compact resource={resource.name} saved={source} />
-                <Stack
-                  direction="row"
-                  flexWrap="wrap"
-                  alignItems="center"
-                  gap={1.5}
-                  sx={{
-                    borderTop: 1,
-                    borderColor: 'divider',
-                    pt: 1,
-                    '& form': {
-                      display: 'flex',
-                      flexDirection: 'row',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      gap: 1.5,
-                    },
-                    '& form > *': { mt: '0 !important' },
-                    '& form > :first-child': { minWidth: '15rem' },
-                    '& #danger': { ml: 'auto' },
-                  }}
+      {hikeEditor && supportsTranslations(resource) ? (
+        <HikeWorkspaceTabs
+          initial={hikeSection === 'translations' ? 'translations' : 'editor'}
+          onPaneReady={revealTabIssues}
+          header={workspaceHeader}
+          editor={editor}
+          translations={specialist('translations')}
+          geography={
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,19rem),1fr))',
+                gap: 1.5,
+                alignItems: 'start',
+              }}
+            >
+              {(['en', 'sv', 'cs'] as const).map((locale) => (
+                <Paper
+                  variant="outlined"
+                  key={locale}
+                  component="section"
+                  aria-label={messages.galleryLanguages[locale]}
+                  sx={{ p: 2, minWidth: 0 }}
                 >
-                  {hikeForm('lifecycle', messages.hikeEditor.lifecycle)}
-                  {!published && specialist('publish')}
-                  {specialist('danger')}
-                </Stack>
-              </Stack>
-            ) : (
-              <EditorRelationships resource={resource.name} saved={source} />
-            )}
-            {needsDiscovery && discovery.error && (
-              <ReadError message={discovery.error} retry={discovery.refresh} />
-            )}
-            {hikeEditor && (
-              <>
-                {workspace.map(({ id: sectionId, title, progress }) => {
-                  if (!Object.hasOwn(scopes, sectionId)) {
-                    return <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>
-                  }
-                  const scope = sectionId as HikeFieldScope
-                  return (
-                    <EditorSection
-                      key={scope}
-                      sectionId={scope}
-                      title={title}
-                      progress={progress}
-                      dirty={scopeDirty(scope) || undefined}
-                    >
-                      {hikeForm(scope, title)}
-                    </EditorSection>
-                  )
-                })}
-                {translationTarget && supportsTranslations(resource) && (
-                  <HikeTranslationDialog
-                    target={translationTarget}
-                    close={() => {
-                      setTranslationTarget(null)
-                    }}
-                    id={id}
-                    source={record(value).english ?? null}
-                    resource={resource}
-                    blocked={!valuesEqual(record(value).english, record(savedValue).english)}
-                    onDirtyChange={setTranslationDirty}
-                    onWriteChange={trackRelatedWrite}
-                    onHikeLocaleSaved={(locale) => {
-                      setTranslationLocales((current) => [...new Set([...current, locale])])
-                    }}
-                  />
-                )}
-              </>
-            )}
-            {!hikeEditor && orderedGroups.length === 0 && renderForm([])}
-            {!hikeEditor &&
-              orderedGroups.map(({ label, sections }) => (
-                <EditorGroup key={label} label={label}>
-                  {label === 'entityDetails' && renderForm(sections.filter(isFieldSection))}
-                  {sections
-                    .filter((section) => !isFieldSection(section))
-                    .map(({ id: sectionId }) => (
-                      <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>
-                    ))}
-                </EditorGroup>
+                  <Typography variant="subtitle1" mb={1}>
+                    {messages.galleryLanguages[locale]}
+                  </Typography>
+                  {locale === 'en' ? (
+                    hikeForm('geoLabel', messages.geographicLabel)
+                  ) : hasGeographicLabel ? (
+                    <TranslationEditor
+                      fixedLocale={locale}
+                      id={id}
+                      resource={geographicLabelResource}
+                      source={sourceEnglish}
+                      blocked={labelChanged}
+                      onDirtyChange={locale === 'sv' ? setLabelDirty : setCzechLabelDirty}
+                      onWriteChange={trackRelatedWrite}
+                    />
+                  ) : (
+                    <TextField
+                      disabled
+                      size="small"
+                      fullWidth
+                      label={messages.geographicLabel}
+                      helperText={messages.hikeEditor.saveGeoSource}
+                    />
+                  )}
+                </Paper>
               ))}
-          </>
-        )}
-      </EditorSections>
+            </Box>
+          }
+        />
+      ) : (
+        editor
+      )}
     </DraftOwner.Provider>
   )
 }
