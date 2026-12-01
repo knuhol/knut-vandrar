@@ -156,7 +156,7 @@ test('the language menu uses decorative flags and preserves the selected option'
 
   const trigger = screen.getByRole('button', { name: messages.en.Site.language })
   expect(trigger.querySelector('img')).toMatchObject({ alt: '' })
-  expect(trigger.querySelector('img')).toHaveAttribute('src', '/api/flags/gb')
+  expect(trigger.querySelector('img')).toHaveAttribute('src', '/assets/flags/gb.svg')
   fireEvent.keyDown(trigger, { key: 'ArrowDown' })
 
   for (const [locale, country] of [
@@ -166,7 +166,7 @@ test('the language menu uses decorative flags and preserves the selected option'
   ] as const) {
     const option = await screen.findByRole('menuitem', { name: messages.en.Site.languages[locale] })
     expect(option.querySelector('img')).toMatchObject({ alt: '' })
-    expect(option.querySelector('img')).toHaveAttribute('src', `/api/flags/${country}`)
+    expect(option.querySelector('img')).toHaveAttribute('src', `/assets/flags/${country}.svg`)
     expect(option.getAttribute('aria-current')).toBe(locale === 'en' ? 'true' : null)
   }
 })
