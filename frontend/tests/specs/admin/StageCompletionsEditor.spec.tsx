@@ -1,4 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
+import messages from '@/admin/messages/en.json'
 
 import { api } from '@/admin/client'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
@@ -35,18 +37,58 @@ test('upgrades a date-only completion to a full timestamp', async () => {
     expect(section).toBeEnabled()
   })
   fireEvent.click(section)
-  expect(screen.getByLabelText('Completion date')).toHaveValue('2025-06-26')
+  expect(screen.getByLabelText(/^Completion date/)).toHaveValue('2025-06-26')
   fireEvent.click(screen.getByRole('checkbox', { name: 'Include time' }))
   const input = screen.getByLabelText(/Completion date and time/)
   fireEvent.change(input, { target: { value: '2025-06-26T14:07:48' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStage }))
 
   await waitFor(() => {
-    expect(request).toHaveBeenLastCalledWith('hikes/hike-id/stages/track-id', 'PUT', {
-      status: 'completed',
-      completion_date: null,
-      completion_at: timestamp,
+    expect(request).toHaveBeenLastCalledWith('hikes/hike-id/stages/track-id', 'PATCH', {
+      changes: [
+        { path: ['completion_date'], before: '2025-06-26', value: null },
+        { path: ['completion_at'], before: null, value: timestamp },
+      ],
     })
   })
-  expect(await screen.findByText('Stage completion saved.')).toBeVisible()
+  expect(await screen.findByText('Saved')).toBeVisible()
+})
+
+test('completion waits for a date before draft autosave', async () => {
+  const request = jest.mocked(api)
+  const stage = { track_id: 'track', number: '1', status: 'planned', override: {} }
+  request
+    .mockReset()
+    .mockResolvedValueOnce([stage])
+    .mockResolvedValueOnce({
+      ...stage,
+      override: { status: 'completed', completion_date: '2025-06-26' },
+    })
+  render(
+    <DraftOwner.Provider value="h">
+      <EditorSections>
+        <StageCompletionsEditor path="hikes/h/stages" onDirtyChange={jest.fn()} />
+      </EditorSections>
+    </DraftOwner.Provider>,
+  )
+  const section = await screen.findByRole('button', { name: 'Stage completion' })
+  await waitFor(() => {
+    expect(section).toBeEnabled()
+  })
+  fireEvent.click(section)
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.stageCompletions.override }))
+  fireEvent.click(
+    screen.getByRole('option', { name: messages.stageCompletions.statuses.completed }),
+  )
+  expect(screen.getByText(messages.persistence.waitStage)).toBeVisible()
+  jest.useFakeTimers()
+  try {
+    await act(() => jest.advanceTimersByTimeAsync(1000))
+    expect(request).toHaveBeenCalledTimes(1)
+    fireEvent.change(screen.getByLabelText(/^Completion date/), { target: { value: '2025-06-26' } })
+    await act(() => jest.advanceTimersByTimeAsync(800))
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally {
+    jest.useRealTimers()
+  }
 })

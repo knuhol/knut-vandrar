@@ -14,6 +14,13 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from knut_vandrar_backend.api.authored import read_authored
+from knut_vandrar_backend.api.editing import (
+    FieldProblem,
+    SectionPatch,
+    check_image_revision,
+    editable_fields,
+    require_draft_owner,
+)
 from knut_vandrar_backend.api.hike_categories import long_distance_condition
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
@@ -23,6 +30,7 @@ from knut_vandrar_backend.api.image_uploads import (
 )
 from knut_vandrar_backend.api.locations import read_location
 from knut_vandrar_backend.api.schemas.hike import (
+    DraftHikeWrite,
     HikeCoverSources,
     HikeEnglishContent,
     HikeLocalizedRead,
@@ -302,6 +310,28 @@ def completion_preview(
     )
 
 
+@router.patch("/{hike_id}", response_model=HikeRead)
+def patch_hike(
+    hike_id: UUID, patch: SectionPatch, request: Request, db: DatabaseSession
+) -> HikeRead:
+    hike = db.get(Hike, hike_id, with_for_update=True)
+    if hike is None:
+        raise HTTPException(404, "Hike not found")
+    detail = get_hike(hike_id, request, db).model_dump(mode="json")
+    model = HikeWrite if hike.published else DraftHikeWrite
+    current = editable_fields(model, detail)
+    values = patch.apply(
+        current, context={"published": hike.published, "status": hike.status.value}
+    )
+    changed = {item.path[0] for item in patch.changes}
+    if hike.overnight_stays_recorded:
+        if changed & {"overnights", "overnights_recorded_at"}:
+            raise HTTPException(409, "Overnight stays are now managed individually")
+        values.update(overnights=[], overnights_recorded_at=None)
+    payload = patch.validate_values(model, values)
+    return save_hike(hike, payload, request, db, changed)
+
+
 @router.put("/{hike_id}", response_model=HikeRead)
 def replace_hike(
     hike_id: UUID, payload: HikeWrite, request: Request, db: DatabaseSession
@@ -309,13 +339,21 @@ def replace_hike(
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(status_code=404, detail="Hike not found")
+    return save_hike(hike, payload, request, db)
+
+
+def save_hike(
+    hike: Hike, payload: HikeWrite, request: Request, db: Session, changed: set[str] | None = None
+) -> HikeRead:
     completing = hike.status == HikeStatus.ONGOING and payload.status == HikeStatus.COMPLETED
     if completing and payload.actual_end_at is None:
         payload.actual_end_at = datetime.now(UTC)
     if hike.published:
         try:
             payload.require_lifecycle_dates()
-        except ValueError as error:
+        except FieldProblem as error:
+            if changed is not None:
+                raise HTTPException(422, [{"loc": [error.field], "msg": str(error)}]) from error
             raise HTTPException(422, str(error)) from error
     _validate_location(db, payload.location_id)
     english = _translation(db, hike.id, SOURCE_LOCALE)
@@ -374,7 +412,8 @@ def replace_hike(
     if content_changed:
         hike.source_revision += 1
         _set_translation_text(english, payload)
-        _set_generated_slug(db, english, payload.english.title)
+        if payload.english.title.strip():
+            _set_generated_slug(db, english, payload.english.title)
         english.source_revision = hike.source_revision
         english.review_status = TranslationReviewStatus.SOURCE
     try:
@@ -382,8 +421,9 @@ def replace_hike(
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     hike.track_collection_id = payload.track_collection_id
-    _replace_extra(db, hike, payload)
-    _replace_cards(db, hike, payload)
+    _replace_extra(db, hike, payload, changed)
+    if changed is None or "cards" in changed:
+        _replace_cards(db, hike, payload)
     if completing:
         complete(db, hike, payload.actual_end_at or datetime.now(UTC))
     db.commit()
@@ -420,7 +460,12 @@ def delete_hike(hike_id: UUID, db: DatabaseSession) -> Response:
     },
 )
 def upload_hike_cover_image(
-    hike_id: UUID, content: PhotoBody, request: Request, db: DatabaseSession
+    hike_id: UUID,
+    content: PhotoBody,
+    request: Request,
+    db: DatabaseSession,
+    expected: str | None = None,
+    draft_owner: UUID | None = None,
 ) -> HikeRead:
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
@@ -428,6 +473,8 @@ def upload_hike_cover_image(
     translation = _translation(db, hike.id, SOURCE_LOCALE)
     if translation is None:
         raise HTTPException(status_code=409, detail="English source translation is missing")
+    require_draft_owner(db, draft_owner, hike_id)
+    check_image_revision(expected, hike.cover_image.sha256 if hike.cover_image else None)
     variants, content_type = optimize_images(
         content, COVER_VARIANTS, avif_variants=AVIF_COVER_VARIANTS
     )
@@ -451,10 +498,14 @@ def upload_hike_cover_image(
 
 
 @router.delete("/{hike_id}/cover-image", status_code=status.HTTP_204_NO_CONTENT)
-def delete_hike_cover_image(hike_id: UUID, db: DatabaseSession) -> Response:
+def delete_hike_cover_image(
+    hike_id: UUID, db: DatabaseSession, expected: str | None = None, draft_owner: UUID | None = None
+) -> Response:
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(status_code=404, detail="Hike not found")
+    require_draft_owner(db, draft_owner, hike_id)
+    check_image_revision(expected, hike.cover_image.sha256 if hike.cover_image else None)
     if hike.cover_image is not None:
         hike.cover_image = None
         db.commit()
@@ -476,6 +527,8 @@ def update_translation_review(
     translation = _translation(db, hike_id, locale)
     if translation is None:
         raise HTTPException(status_code=404, detail="Hike translation not found")
+    if payload.expected is not None and translation.review_status != payload.expected:
+        raise HTTPException(412, {"code": "context_changed"})
     translation.review_status = TranslationReviewStatus(payload.review_status)
     db.commit()
     db.refresh(translation)
@@ -511,6 +564,25 @@ def _display_translation(db: Session, hike: Hike, locale: str) -> HikeTranslatio
     return translation
 
 
+def publication_revision(hike: Hike) -> str:
+    fields = [
+        str(hike.updated_at),
+        str(hike.source_revision),
+        str(hike.published),
+        str(hike.status),
+        str(hike.track_collection_id),
+        *(
+            str(getattr(hike, key))
+            for key in ("planned_start_at", "planned_end_at", "actual_start_at", "actual_end_at")
+        ),
+        *(
+            repr((row.locale_code, row.title, row.slug))
+            for row in sorted(hike.translations, key=lambda row: row.locale_code)
+        ),
+    ]
+    return hashlib.sha256(repr(fields).encode()).hexdigest()
+
+
 def _detail(db: Session, hike: Hike, translation: HikeTranslation, request: Request) -> HikeRead:
     card_adapter = TypeAdapter(InfoCard)
     card_order = (
@@ -538,6 +610,7 @@ def _detail(db: Session, hike: Hike, translation: HikeTranslation, request: Requ
             type="live_position", state="active" if mapshare_url else "inactive"
         )
     return HikeRead(
+        publication_revision=publication_revision(hike),
         published=hike.published,
         id=hike.id,
         track_collection_id=hike.track_collection_id,
@@ -560,6 +633,7 @@ def _detail(db: Session, hike: Hike, translation: HikeTranslation, request: Requ
         start_point=hike.start_point,
         end_point=hike.end_point,
         duration_days=_duration_days(hike),
+        image_revision=hike.cover_image.sha256 if hike.cover_image else None,
         cover_image_url=(
             str(request.url_for("get_hike_cover_image", hike_id=str(hike.id)))
             if hike.cover_image is not None
@@ -773,15 +847,17 @@ EXTRA_FIELDS = (
 )
 
 
-def _replace_extra(db: Session, hike: Hike, payload: HikeWrite) -> None:
+def _replace_extra(db: Session, hike: Hike, payload: HikeWrite, changed: set[str] | None) -> None:
     from sqlalchemy import delete
 
     for key in EXTRA_FIELDS:
+        if changed is not None and key not in changed:
+            continue
         if key == "overnights_recorded_at" and hike.overnight_stays_recorded:
             continue
         value = getattr(payload, key)
         setattr(hike, key, str(value) if key == "named_route_url" and value else value)
-    if hike.overnight_stays_recorded:
+    if hike.overnight_stays_recorded or (changed is not None and "overnights" not in changed):
         return
     db.execute(delete(HikeOvernight).where(HikeOvernight.hike_id == hike.id))
     for overnight in payload.overnights:
@@ -811,9 +887,47 @@ def _extra_read(db: Session, hike: Hike) -> dict[str, Any]:
     return values
 
 
+@router.patch("/{hike_id}/translations/{locale}", response_model=HikeLocalizedRead)
+def patch_translation(
+    hike_id: UUID,
+    locale: str,
+    patch: SectionPatch,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
+) -> HikeLocalizedRead:
+    if db.get(Hike, hike_id, with_for_update=True) is None:
+        raise HTTPException(404, "Hike not found")
+    require_draft_owner(db, draft_owner, hike_id)
+    row = _translation(db, hike_id, locale)
+    current = editable_fields(
+        HikeWrite,
+        {
+            "english_title": None,
+            "translation": _localized(db, row).model_dump(mode="json") if row else {},
+        },
+    )["english"]
+    values = patch.apply(current)
+    if not any(change.path[0] == "geographic_label" for change in patch.changes):
+        values.pop("geographic_label", None)
+    return _store_translation(
+        hike_id, locale, patch.validate_values(HikeEnglishContent, values), db, preserve_review=True
+    )
+
+
 @router.put("/{hike_id}/translations/{locale}", response_model=HikeLocalizedRead)
 def override_hike_translation(
     hike_id: UUID, locale: str, payload: HikeEnglishContent, db: DatabaseSession
+) -> HikeLocalizedRead:
+    return _store_translation(hike_id, locale, payload, db, preserve_review=False)
+
+
+def _store_translation(
+    hike_id: UUID,
+    locale: str,
+    payload: HikeEnglishContent,
+    db: DatabaseSession,
+    *,
+    preserve_review: bool,
 ) -> HikeLocalizedRead:
     _require_locale(db, locale)
     if locale == SOURCE_LOCALE:
@@ -833,7 +947,15 @@ def override_hike_translation(
     for key, value in payload.model_dump(exclude={"geographic_label"}).items():
         setattr(translation, key, value)
     _set_generated_slug(db, translation, payload.title)
-    translation.review_status = TranslationReviewStatus.MANUAL
+    from knut_vandrar_backend.translations.content import supersede_target_jobs
+
+    if not preserve_review or translation.review_status is None:
+        translation.review_status = (
+            TranslationReviewStatus.UNREVIEWED
+            if preserve_review
+            else TranslationReviewStatus.MANUAL
+        )
+    supersede_target_jobs(db, "hike", hike.id, locale)
     translation.source_revision = hike.source_revision
     translation.profile_fingerprint = profile_fingerprint(db, "hike", locale)[1]
     if "geographic_label" in payload.model_fields_set:
@@ -845,6 +967,7 @@ def override_hike_translation(
                 entity,
                 locale,
                 {"geographic_label": payload.geographic_label},
+                preserve_review=preserve_review,
             )
     db.commit()
     return _localized(db, translation)

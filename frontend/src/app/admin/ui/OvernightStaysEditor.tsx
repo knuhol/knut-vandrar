@@ -1,14 +1,22 @@
 'use client'
 
-import { useEffect, useState, type SyntheticEvent } from 'react'
+import { useContext, useEffect, useState, useRef } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AccommodationOption } from './AccommodationOption'
+import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
+import { useExplicitFieldErrors } from './SectionSave'
+import { UnsavedBadge } from './UnsavedBadge'
 import { EditorSection } from './EditorSection'
+import { confirmAdmin } from '@/admin/confirm'
+import { acknowledgedFields } from '@/admin/persistence'
+import { nestedRecordSx } from '@/admin/palette'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
+import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
 import { overnightEditor } from '@/admin/resources'
 import type { OvernightPoi, OvernightStay, OvernightStayWrite } from '@/api/tracking'
@@ -36,18 +44,32 @@ function draftFor(stay?: OvernightStay): Draft {
 export function OvernightStaysEditor({
   hikeId,
   onDirtyChange,
+  onWriteChange,
   onRecorded,
 }: {
   hikeId: string
+  onWriteChange?: (pending: boolean) => void
   onDirtyChange: (dirty: boolean) => void
   onRecorded: () => void
 }) {
+  const owner = useContext(DraftOwner)
+  const creationId = useRef<string>('')
+  const form = useRef<HTMLFormElement>(null)
+  const validation = useExplicitFieldErrors('overnight-stays')
   const path = overnightEditor.path(hikeId)
   const [countKnown, setCountKnown] = useState(false)
   const [stays, setStays] = useState<OvernightStay[]>([])
   const [selection, setSelection] = useState<OvernightStay | null>()
   const [draft, setDraft] = useState<Draft>(draftFor)
-  const [busy, setBusy] = useState(false)
+  const [mutation, setMutation] = useState<'' | 'save' | 'delete'>('')
+  const busy = Boolean(mutation)
+  useEffect(() => {
+    if (!busy) {
+      return
+    }
+    onWriteChange?.(true)
+    return () => onWriteChange?.(false)
+  }, [busy, onWriteChange])
   const [error, setError] = useState('')
   const [poiRequest, setPoiRequest] = useState<{ id: string }>()
   const [pois, setPois] = useState<OvernightPoi[]>()
@@ -64,6 +86,9 @@ export function OvernightStaysEditor({
     async function load() {
       try {
         const result = await api(`${path}/review`)
+        if (!Array.isArray(result)) {
+          throw new TypeError(messages.loadFailed)
+        }
         if (active) {
           setStays(result as OvernightStay[])
           setCountKnown(true)
@@ -105,6 +130,10 @@ export function OvernightStaysEditor({
   }, [path, poiRequest])
 
   function resetSelection(stay: OvernightStay | null | undefined) {
+    validation.clear()
+    if (stay === null) {
+      creationId.current = crypto.randomUUID()
+    }
     setSelection(stay)
     setPoiRequest(undefined)
     setPois(undefined)
@@ -113,8 +142,8 @@ export function OvernightStaysEditor({
     setError('')
   }
 
-  function select(stay: OvernightStay | null | undefined) {
-    if (!dirty || window.confirm(messages.discardUnsavedChanges)) {
+  async function select(stay: OvernightStay | null | undefined) {
+    if (!dirty || (await confirmAdmin('discard', messages.discardUnsavedChanges))) {
       resetSelection(stay)
     }
   }
@@ -123,8 +152,11 @@ export function OvernightStaysEditor({
     setDraft((previous) => ({ ...previous, [key]: value }))
   }
 
-  async function save(event: SyntheticEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function save(explicit: boolean) {
+    if (!validation.validate(form.current, explicit) || (!dirty && !selection?.provisional_date)) {
+      return
+    }
+    validation.clear()
     const { firstDate, nights, latitude, longitude, ...details } = draft
     const first = new Date(firstDate)
     const dates = Array.from({ length: Number(nights) }, (_, offset) => {
@@ -139,30 +171,57 @@ export function OvernightStaysEditor({
       longitude: Number(longitude),
       overnight_dates: dates,
     }
-    setBusy(true)
+    setMutation('save')
     setError('')
     try {
       const id = selection?.id
-      const result = (await api(
-        id ? `${path}/${id}` : path,
-        id ? 'PUT' : 'POST',
-        payload,
-      )) as OvernightStay
+      const result = (
+        id
+          ? await saveFields(
+              draftPath(`${path}/${id}`, owner),
+              {
+                name: selection.name ?? null,
+                latitude: selection.latitude,
+                longitude: selection.longitude,
+                accommodation_type: selection.accommodation_type,
+                arrival_at: selection.arrival_at ?? null,
+                departure_at: selection.departure_at ?? null,
+                overnight_dates: selection.overnight_dates,
+              },
+              payload,
+              explicit,
+              selection,
+            )
+          : await api(draftPath(path + '?request_id=' + creationId.current, owner), 'POST', payload)
+      ) as OvernightStay
       setStays((previous) => [...previous.filter((stay) => stay.id !== result.id), result])
-      resetSelection(result)
+      setSelection(result)
+      setDraft((current) => acknowledgedFields(draft, current, draftFor(result)))
       onRecorded()
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : messages.overnightSaveError)
+      if (!validation.report(error_, explicit)) {
+        setError(error_ instanceof Error ? error_.message : messages.overnightSaveError)
+      }
     } finally {
-      setBusy(false)
+      setMutation('')
     }
   }
 
   async function remove() {
-    if (!selection?.id || !window.confirm(messages.overnightDeleteConfirmation)) {
+    if (
+      !selection?.id ||
+      !(await confirmAdmin(
+        'delete',
+        messages.overnightDeleteConfirmation.replace(
+          '{name}',
+          selection.name || selection.overnight_dates.join(', ') || selection.id,
+        ),
+        messages.deletionSubjects.stay,
+      ))
+    ) {
       return
     }
-    setBusy(true)
+    setMutation('delete')
     setError('')
     try {
       const id = selection.id
@@ -172,7 +231,7 @@ export function OvernightStaysEditor({
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : messages.deleteFailed)
     } finally {
-      setBusy(false)
+      setMutation('')
     }
   }
 
@@ -181,18 +240,18 @@ export function OvernightStaysEditor({
       sectionId="overnight-stays"
       title={messages.overnightStays}
       {...(countKnown ? hikeCountState('overnights', stays.length) : { progress: 'unknown' })}
-      dirty={dirty}
+      nestedDirty={dirty}
       canFillFromImport
     >
       <Stack spacing={2}>
-        {error && <Alert severity="error">{error}</Alert>}
+        {error && selection === undefined && <Alert severity="error">{error}</Alert>}
         {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
         <Stack direction="row" gap={1} flexWrap="wrap">
           <Button
-            variant="outlined"
+            variant="contained"
             disabled={busy}
             onClick={() => {
-              select(null)
+              void select(null)
             }}
           >
             {messages.overnightAdd}
@@ -209,7 +268,7 @@ export function OvernightStaysEditor({
                 variant={selection?.id === stay.id ? 'contained' : 'outlined'}
                 disabled={busy}
                 onClick={() => {
-                  select(stay)
+                  void select(stay)
                 }}
               >
                 {stay.overnight_dates.at(0) ?? stay.provisional_date} ·{' '}
@@ -224,11 +283,16 @@ export function OvernightStaysEditor({
         {selection !== undefined && (
           <Stack
             component="form"
+            ref={form}
+            noValidate
+            sx={nestedRecordSx(Boolean(dirty))}
             spacing={2}
             onSubmit={(event) => {
-              void save(event)
+              event.preventDefault()
+              void save(true)
             }}
           >
+            <UnsavedBadge reserved={!dirty} />
             {selection && selection.location_status !== 'land' && (
               <Alert severity="warning">
                 {selection.location_status === 'water'
@@ -252,6 +316,9 @@ export function OvernightStaysEditor({
                 >
                   {messages.overnightFindPois}
                 </Button>
+                {poiRequest && !pois && !poiError && (
+                  <Typography role="status">{messages.loading}</Typography>
+                )}
                 {poiError && <Alert severity="warning">{messages.overnightPoiLoadFailed}</Alert>}
                 {pois?.length === 0 && <Typography>{messages.overnightNoPois}</Typography>}
                 {pois?.map((poi) => (
@@ -305,6 +372,7 @@ export function OvernightStaysEditor({
               </Stack>
             )}
             <TextField
+              {...validation.field('name')}
               label={messages.overnightName}
               value={draft.name ?? ''}
               slotProps={{ htmlInput: { maxLength: overnightEditor.nameLength } }}
@@ -314,6 +382,7 @@ export function OvernightStaysEditor({
             />
             <TextField
               select
+              {...validation.field('accommodation_type')}
               label={messages.overnightKind}
               value={draft.accommodation_type}
               onChange={(event) => {
@@ -328,24 +397,36 @@ export function OvernightStaysEditor({
             </TextField>
             <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
               {(['latitude', 'longitude'] as const).map((field) => (
-                <TextField
-                  key={field}
-                  label={
-                    field === 'latitude' ? messages.overnightLatitude : messages.overnightLongitude
-                  }
-                  type="number"
-                  required
-                  value={draft[field]}
-                  slotProps={{ htmlInput: { ...overnightEditor.bounds[field], step: 'any' } }}
-                  onChange={(event) => {
-                    change(field, event.target.value)
-                  }}
-                />
+                <div key={field} data-field={field}>
+                  <NumberField
+                    error={validation.issues[field]}
+                    label={
+                      field === 'latitude'
+                        ? messages.overnightLatitude
+                        : messages.overnightLongitude
+                    }
+                    value={
+                      draft[field] === ''
+                        ? null
+                        : draft[field] === 'invalid'
+                          ? 'invalid'
+                          : Number(draft[field])
+                    }
+                    required
+                    integer={false}
+                    min={overnightEditor.bounds[field].min}
+                    max={overnightEditor.bounds[field].max}
+                    onChange={(next) => {
+                      change(field, next === null ? '' : String(next))
+                    }}
+                  />
+                </div>
               ))}
             </Stack>
             <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
               <TextField
                 type="date"
+                {...validation.field('overnight_dates')}
                 label={messages.overnightFirstDate}
                 required
                 value={draft.firstDate}
@@ -356,6 +437,7 @@ export function OvernightStaysEditor({
               />
               <TextField
                 type="number"
+                {...validation.field('nights')}
                 label={messages.overnightCount}
                 required
                 value={draft.nights}
@@ -366,29 +448,61 @@ export function OvernightStaysEditor({
               />
             </Stack>
             <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
-              <DateTimeField
-                key={`arrival-${baseline.arrival_at ?? ''}`}
-                label={messages.overnightArrival}
-                value={draft.arrival_at ?? null}
-                required={false}
-                onChange={(value) => {
-                  change('arrival_at', value)
-                }}
-              />
-              <DateTimeField
-                key={`departure-${baseline.departure_at ?? ''}`}
-                label={messages.overnightDeparture}
-                value={draft.departure_at ?? null}
-                required={false}
-                onChange={(value) => {
-                  change('departure_at', value)
-                }}
-              />
+              <div data-field="arrival_at">
+                <DateTimeField
+                  message={validation.issues.arrival_at}
+
+                  onMalformed={(value) => {
+                    change('arrival_at', value)
+                  }}
+                  label={messages.overnightArrival}
+                  value={draft.arrival_at ?? null}
+                  required={false}
+                  onChange={(value) => {
+                    change('arrival_at', value)
+                  }}
+                />
+              </div>
+              <div data-field="departure_at">
+                <DateTimeField
+                  message={validation.issues.departure_at}
+
+                  onMalformed={(value) => {
+                    change('departure_at', value)
+                  }}
+                  label={messages.overnightDeparture}
+                  value={draft.departure_at ?? null}
+                  required={false}
+                  onChange={(value) => {
+                    change('departure_at', value)
+                  }}
+                />
+              </div>
             </Stack>
+
+            <PersistenceControls
+              persisted={Boolean(selection?.id)}
+              waiting={
+                selection === null &&
+                (!draft.latitude || !draft.longitude || !draft.firstDate || !draft.nights)
+                  ? messages.persistence.waitStay
+                  : undefined
+              }
+              automatic={Boolean(owner && !selection?.provisional_date)}
+              signature={dirty ? JSON.stringify(draft) : ''}
+              pending={busy}
+              operation={mutation === 'delete' ? messages.persistence.deleting : undefined}
+              failure={error}
+              invalid={Object.keys(validation.issues).length > 0}
+              action={
+                selection?.provisional_date
+                  ? messages.overnightConfirm
+                  : messages.persistence.saveStay
+              }
+              onSave={save}
+              submit
+            />
             <Stack direction="row" gap={1} flexWrap="wrap">
-              <Button type="submit" disabled={busy || (!dirty && !selection?.provisional_date)}>
-                {selection?.provisional_date ? messages.overnightConfirm : messages.save}
-              </Button>
               {selection?.id && (
                 <Button
                   color="error"

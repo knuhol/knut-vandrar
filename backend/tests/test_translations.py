@@ -965,3 +965,35 @@ def test_hike_manual_override_survives_inflight_result(
         )
         assert target is not None and target.title == "Manual Swedish"
         assert target.review_status == "manual"
+
+
+def test_content_edit_supersedes_an_inflight_paid_result_without_changing_review(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.translations import content_worker, worker
+
+    factory = cast(sessionmaker[Session], app.state.testing_session_local)
+    monkeypatch.setattr(worker, "SessionLocal", factory)
+    monkeypatch.setattr(content_worker, "SessionLocal", factory)
+    region = client.post("/api/regions", json={"english": {"name": "North"}}).json()
+    path = f"/api/regions/{region['id']}/translations/sv"
+    _request_translations(client, "region", region["id"])
+
+    def translate(**arguments: object) -> TranslationResult:
+        assert arguments["target_locale"] == "sv"
+        saved = client.patch(
+            path, json={"changes": [{"path": ["name"], "before": None, "value": "Norr"}]}
+        )
+        assert saved.status_code == 200
+        assert saved.json()["translation"]["review_status"] == "unreviewed"
+        return TranslationResult(
+            fields={"name": "Late result"}, model="test", input_tokens=1, output_tokens=1
+        )
+
+    assert worker.run_once(translate)
+    assert client.get(f"/api/regions/{region['id']}?locale=sv").json()["name"] == "Norr"
+    with factory() as db:
+        assert (
+            db.scalar(select(TranslationJob.status).where(TranslationJob.target_locale == "sv"))
+            == "superseded"
+        )

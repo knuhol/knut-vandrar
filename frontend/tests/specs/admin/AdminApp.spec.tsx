@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
 import { adminDestinations, adminRoute } from '@/admin/routes'
@@ -96,35 +96,36 @@ test('an attached cover stays present if its admin preview fails', async () => {
 })
 
 test('publishing a hike draft requires confirmation', async () => {
-  jest
-    .mocked(api)
-    .mockImplementation((path) =>
-      Promise.resolve(
-        path === 'hikes/hike-id?locale=en'
-          ? { id: 'hike-id', status: 'planned', published: false }
-          : [],
-      ),
+  let published = false
+  jest.mocked(api).mockImplementation((path) => {
+    if (path === 'hike-imports/hike-id/publish?expected=rev') {
+      published = true
+    }
+    return Promise.resolve(
+      path === 'hikes/hike-id?locale=en'
+        ? { id: 'hike-id', status: 'planned', published, publication_revision: 'rev' }
+        : [],
     )
-  const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
-  try {
-    render(
-      <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
-    )
-    fireEvent.click(await screen.findByRole('button', { name: messages.hikeWorkflow.publish }))
-    const publish = screen.getByRole('button', { name: messages.hikeImport.publish })
-    fireEvent.click(publish)
-    expect(confirm).toHaveBeenCalledWith(messages.hikeWorkflow.confirmPublish)
-    expect(api).not.toHaveBeenCalledWith('hike-imports/hike-id/publish', 'POST')
-    fireEvent.click(publish)
-    expect(api).toHaveBeenCalledWith('hike-imports/hike-id/publish', 'POST')
-    await waitFor(() => {
-      expect(
-        screen.queryByRole('button', { name: messages.hikeWorkflow.publish }),
-      ).not.toBeInTheDocument()
-    })
-  } finally {
-    confirm.mockRestore()
-  }
+  })
+  render(
+    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: messages.hikeWorkflow.publish }))
+  const publish = screen.getByRole('button', { name: messages.hikeImport.publish })
+  fireEvent.click(publish)
+  expect(await screen.findByRole('dialog')).toHaveTextContent(messages.hikeWorkflow.confirmPublish)
+  fireEvent.click(screen.getByRole('button', { name: messages.cancel }))
+  expect(api).not.toHaveBeenCalledWith('hike-imports/hike-id/publish?expected=rev', 'POST')
+  fireEvent.click(publish)
+  fireEvent.click(screen.getByRole('button', { name: messages.confirmActions.publish.button }))
+  await waitFor(() => {
+    expect(api).toHaveBeenCalledWith('hike-imports/hike-id/publish?expected=rev', 'POST')
+  })
+  await waitFor(() => {
+    expect(
+      screen.queryByRole('button', { name: messages.hikeWorkflow.publish }),
+    ).not.toBeInTheDocument()
+  })
 })
 
 test('Hikes exposes a stable link to each editor and every admin workspace', () => {
@@ -152,18 +153,29 @@ test('Hikes exposes a stable link to each editor and every admin workspace', () 
 
 test('failed settings saves retain the input and keep the navigation warning until retry succeeds', async () => {
   const request = jest.mocked(api)
-  request.mockResolvedValueOnce({ active: false, password: '', tracking_interval_minutes: 10 })
-  request.mockRejectedValueOnce(new Error('Offline'))
-  request.mockResolvedValueOnce({})
+  const settings = { active: false, password: '', tracking_interval_minutes: 10 }
+  let writes = 0
+  request.mockImplementation((path, method) => {
+    if (path !== 'settings/mapshare') {
+      return Promise.resolve({})
+    }
+    if (method !== 'PATCH') {
+      return Promise.resolve(settings)
+    }
+    if (++writes === 1) {
+      return Promise.reject(new Error('Offline'))
+    }
+    return Promise.resolve({ ...settings, tracking_interval_minutes: 15 })
+  })
   render(<AdminApp route={{ workspace: 'settings' }} />)
   const interval = await screen.findByRole('spinbutton')
   fireEvent.change(interval, { target: { value: '15' } })
   fireEvent.click(screen.getByRole('button', { name: messages.saveMapshareSettings }))
-  expect(await screen.findByRole('alert')).toHaveTextContent(messages.mapsharePasswordError)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Offline')
   expect(interval).toHaveValue(15)
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: messages.saveMapshareSettings }))
-  await screen.findByText(messages.mapsharePasswordSaved)
+  await screen.findByText(messages.persistence.saved)
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
 })
 
@@ -226,3 +238,124 @@ test('old child directories choose a hike and child bookmarks address a single r
     })
   }
 })
+
+test('published cover replacements remain staged and guarded until acknowledged', async () => {
+  const held = Promise.withResolvers<Json>()
+  let saved = {
+    id: 'hike-id',
+    published: true,
+    status: 'planned',
+    image_revision: 'old',
+    cover_image_url: '/cover',
+  }
+  const request = jest.mocked(api).mockImplementation((path, method) => {
+    if (method === 'PUT') {
+      return held.promise
+    }
+    return Promise.resolve(path === 'hikes/hike-id?locale=en' ? saved : [])
+  })
+  render(
+    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: messages.editor.cover }))
+  const file = new File(['cover'], 'replacement.png', { type: 'image/png' })
+  const preview = screen.getByRole('button', { name: 'Simulate preview failure' })
+  const source = preview.dataset.src
+  fireEvent.change(screen.getByLabelText(messages.image), { target: { files: [file] } })
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  expect(request.mock.calls.filter(([, method]) => method === 'PUT')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveImage }))
+  expect(screen.getByRole('progressbar', { name: messages.persistence.uploading })).toBeVisible()
+  expect(preview.dataset.src).toBe(source)
+  expect(request).toHaveBeenCalledWith('hikes/hike-id/cover-image?expected=old', 'PUT', file)
+  saved = { ...saved, image_revision: 'new' }
+  await act(async () => {
+    held.resolve(saved)
+    await held.promise
+  })
+  await waitFor(() => {
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+  })
+})
+
+test.each([true, false])(
+  'cover removal confirms at the commit point (published %s)',
+  async (published) => {
+    const acknowledgement = Promise.withResolvers<Json>()
+    let present = true
+    const path =
+      'hikes/hike-id/cover-image?expected=old' + (published ? '' : '&draft_owner=hike-id')
+    const request = jest.mocked(api).mockImplementation((endpoint, method) => {
+      if (method === 'DELETE') {
+        return acknowledgement.promise
+      }
+      return Promise.resolve(
+        endpoint === 'hikes/hike-id?locale=en'
+          ? {
+              id: 'hike-id',
+              published,
+              status: 'planned',
+              image_revision: present ? 'old' : null,
+              cover_image_url: present ? '/cover' : null,
+            }
+          : [],
+      )
+    })
+    const app = (
+      <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />
+    )
+    function visitEditor() {
+      window.history.replaceState(null, '', window.location.pathname)
+      return render(app)
+    }
+    const mounted = visitEditor()
+    fireEvent.click(await screen.findByRole('button', { name: messages.editor.cover }))
+    const preview = screen.getByRole('button', { name: 'Simulate preview failure' })
+    const remove = screen.getByRole('button', { name: messages.removeImage })
+    fireEvent.click(remove)
+    if (published) {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByText(messages.persistence.selectedRemoval)).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: messages.cancel }))
+      expect(screen.queryByText(messages.persistence.selectedRemoval)).not.toBeInTheDocument()
+      fireEvent.click(remove)
+      fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveImage }))
+    }
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: messages.cancel }))
+    await waitFor(() => {
+      expect(dialog).not.toBeInTheDocument()
+    })
+    expect(request).not.toHaveBeenCalledWith(path, 'DELETE', undefined)
+    fireEvent.click(
+      published ? screen.getByRole('button', { name: messages.persistence.saveImage }) : remove,
+    )
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: messages.confirmActions.image.button,
+      }),
+    )
+    await waitFor(
+      () => {
+        expect(request).toHaveBeenCalledWith(path, 'DELETE', undefined)
+      },
+      {
+        timeout: 2500,
+      },
+    )
+    expect(preview).toBeVisible()
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    await act(async () => {
+      present = false
+      acknowledgement.resolve(null)
+      await acknowledgement.promise
+    })
+    await waitFor(() => {
+      expect(preview).not.toBeInTheDocument()
+    })
+    mounted.unmount()
+    visitEditor()
+    fireEvent.click(await screen.findByRole('button', { name: messages.editor.cover }))
+    expect(screen.queryByRole('button', { name: messages.removeImage })).not.toBeInTheDocument()
+  },
+)

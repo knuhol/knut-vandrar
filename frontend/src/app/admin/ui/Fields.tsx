@@ -11,6 +11,7 @@ import { EditorFieldRow } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
 import { HikeImportBadge } from './HikeImportBadge'
 import { MonthField } from './MonthField'
+import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
 import { editorFieldSections } from '@/admin/editorStructure'
@@ -40,6 +41,13 @@ const enumOptionRenderers: Partial<Record<string, ComponentType<{ value: string 
 }
 
 interface FieldProps {
+  path?: string
+  issues?: Record<string, string>
+  sectionForm?: (
+    group: ReturnType<typeof editorFieldSections>[number],
+    children: React.ReactNode,
+  ) => React.ReactNode
+
   sections?: ReturnType<typeof editorFieldSections>
   schema: Schema
   context?: FieldContext
@@ -55,6 +63,9 @@ interface FieldProps {
 
 export function Fields({
   schema,
+  path = '',
+  issues,
+  sectionForm,
   sections,
   value,
   baseline,
@@ -66,6 +77,9 @@ export function Fields({
   bare = false,
   context,
 }: FieldProps) {
+  const issue = issues?.[path]
+  const readiness = !issue && context?.readinessFields?.includes(path)
+  const hint = issue || (readiness ? messages.persistence.missing : undefined)
   const field = nonNull(schema)
   const root = context ?? { schema: field.title || '', value }
   const [preview, setPreview] = useState(false)
@@ -76,7 +90,16 @@ export function Fields({
   const scopedReference = references?.[label]
   const relation = reference || scopedReference?.resource || referenceResources[label]
   if (fieldWidgets[label] === 'months') {
-    return <MonthField value={value} onChange={onChange} />
+    return (
+      <Stack>
+        <MonthField value={value} onChange={onChange} />
+        {hint && (
+          <Typography color={readiness ? 'warning.main' : 'error'} variant="body2">
+            {hint}
+          </Typography>
+        )}
+      </Stack>
+    )
   }
   if (relation && field.type !== 'array') {
     return (
@@ -84,12 +107,17 @@ export function Fields({
         key={`${relation}:${JSON.stringify(scopedReference?.filters || {})}`}
         resource={relation}
         filters={scopedReference?.filters}
-        helperText={scopedReference?.helperText}
+        error={Boolean(issue)}
+        helperText={hint || scopedReference?.helperText}
         optionLabel={scopedReference?.optionLabel}
         selectedName={relation === 'regions' ? root.regionNames?.[text(value)] : undefined}
         resolveSelected={scopedReference?.resolveSelected || relation === 'regions'}
         value={value}
         onChange={onChange}
+        mandatory={
+          required ||
+          (root.schema === 'HikeWrite' && ['location_id', 'track_collection_id'].includes(label))
+        }
         required={required}
         label={scopedReference?.label || labelText}
       />
@@ -142,6 +170,8 @@ export function Fields({
         <Fields
           context={root}
           references={references}
+          path={path}
+          issues={issues}
           schema={selected}
           value={value}
           baseline={baseline}
@@ -159,7 +189,8 @@ export function Fields({
     if (groups.length > 0) {
       return (
         <Stack spacing={2}>
-          {groups.map(({ group, fields, title, progress, summary, disabled }) => {
+          {groups.map((section) => {
+            const { group, fields, title, progress, summary, disabled } = section
             if (disabled) {
               return (
                 <EditorSection
@@ -192,20 +223,13 @@ export function Fields({
               (nonNull(entries[0][1]).properties || nonNull(entries[0][1]).oneOf)
                 ? entries[0]
                 : undefined
-            return (
-              <EditorSection
-                key={group.title}
-                sectionId={field.title === root.schema ? group.title : undefined}
-                progress={sections ? undefined : progress}
-                summary={sections ? undefined : summary}
-                title={title}
-                dirty={
-                  baseline !== undefined &&
-                  group.fields.some((key) => !valuesEqual(current[key], record(baseline)[key]))
-                }
-              >
+            const sectionContext = { ...root, readinessFields: section.missingFields }
+            const inputs = (
+              <>
                 <Fields
-                  context={root}
+                  path={single ? single[0] : path}
+                  issues={issues}
+                  context={sectionContext}
                   references={references}
                   schema={
                     single ? single[1] : { type: 'object', properties, required: field.required }
@@ -219,8 +243,29 @@ export function Fields({
                   bare
                 />
                 {journey && (
-                  <HikeDates schema={field} value={value} root={root} onChange={onChange} />
+                  <HikeDates
+                    issues={issues}
+                    schema={field}
+                    value={value}
+                    root={sectionContext}
+                    onChange={onChange}
+                  />
                 )}
+              </>
+            )
+            return (
+              <EditorSection
+                key={group.title}
+                sectionId={field.title === root.schema ? group.title : undefined}
+                progress={sections ? undefined : progress}
+                summary={sections ? undefined : summary}
+                title={title}
+                dirty={
+                  baseline !== undefined &&
+                  group.fields.some((key) => !valuesEqual(current[key], record(baseline)[key]))
+                }
+              >
+                {sectionForm ? sectionForm(section, inputs) : inputs}
               </EditorSection>
             )
           })}
@@ -243,7 +288,17 @@ export function Fields({
               resolve(child).const === undefined && fieldApplies(field, key, value, root),
           )
           .map(([key, child]) => (
-            <Box key={key} sx={{ minWidth: 0 }}>
+            <Box
+              key={key}
+              data-field={[path, key].filter(Boolean).join('.')}
+              sx={{
+                minWidth: 0,
+                ...(root.readinessFields?.includes([path, key].filter(Boolean).join('.')) &&
+                  !issues?.[[path, key].filter(Boolean).join('.')] && {
+                    '& .MuiFormHelperText-root': { color: 'warning.main' },
+                  }),
+              }}
+            >
               {showImportBadges && hikeImportFields.has(key) && (
                 <Box sx={{ pb: 1 }}>
                   <HikeImportBadge />
@@ -253,6 +308,8 @@ export function Fields({
                 <Fields
                   context={root}
                   references={references}
+                  path={[path, key].filter(Boolean).join('.')}
+                  issues={issues}
                   schema={child}
                   value={current[key] ?? null}
                   baseline={record(baseline)[key]}
@@ -267,6 +324,12 @@ export function Fields({
                   }}
                   label={key}
                   required={
+                    !(
+                      root.draftStorage &&
+                      ((root.schema === 'PageWrite' &&
+                        (path === 'content' || path.startsWith('content.'))) ||
+                        (path === 'english' && key === 'title'))
+                    ) &&
                     field.required?.includes(key) &&
                     (label !== 'discovery_bounds' ||
                       Object.values(current).some((coordinate) => coordinate != null))
@@ -321,8 +384,13 @@ export function Fields({
       </Button>
     )
     return (
-      <Stack spacing={2}>
+      <Stack spacing={2} data-field={path}>
         {!bare && <Typography component="h3">{labelText}</Typography>}
+        {hint && (
+          <Typography color={readiness ? 'warning.main' : 'error'} variant="body2">
+            {hint}
+          </Typography>
+        )}
         {current.map((entry, index) => {
           const itemSchema = nonNull(items)
           const selected = itemSchema.oneOf?.find(
@@ -333,10 +401,12 @@ export function Fields({
             return null
           }
           return (
-            <Stack key={index} spacing={1}>
+            <Stack key={index} spacing={1} data-field={[path, index].join('.')}>
               <Fields
                 context={root}
                 references={references}
+                path={[path, index].join('.')}
+                issues={issues}
                 schema={selectableItems(index)}
                 reference={relation}
                 value={entry}
@@ -360,6 +430,11 @@ export function Fields({
             </Stack>
           )
         })}
+        {!canAdd && (
+          <Typography variant="caption" color="text.secondary">
+            {messages.persistence.addLimit}
+          </Typography>
+        )}
         <Stack direction="row">{addButton}</Stack>
       </Stack>
     )
@@ -372,6 +447,9 @@ export function Fields({
       <TextField
         size="small"
         select
+        error={Boolean(issue)}
+        sx={readiness ? { '& .MuiFormHelperText-root': { color: 'warning.main' } } : undefined}
+        helperText={hint}
         label={labelText}
         required={required}
         value={value === null ? '' : text(value)}
@@ -379,7 +457,9 @@ export function Fields({
           onChange(enumValues.find((option) => text(option) === event.target.value) ?? null)
         }}
       >
-        {!required && <MenuItem value="">{messages.notSpecified}</MenuItem>}
+        {!required && resolve(schema).anyOf?.some((option) => resolve(option).type === 'null') && (
+          <MenuItem value="">{messages.notSpecified}</MenuItem>
+        )}
         {enumValues.map((option) => (
           <MenuItem
             key={text(option)}
@@ -395,6 +475,9 @@ export function Fields({
   if (field.format === 'date-time') {
     return (
       <DateTimeField
+        message={issue}
+        hint={readiness ? messages.persistence.missing : undefined}
+        onMalformed={onChange}
         hikeZone={
           typeof record(root.value).time_zone === 'string'
             ? text(record(root.value).time_zone)
@@ -408,7 +491,33 @@ export function Fields({
     )
   }
   const markdown = label.includes('markdown')
-  const numeric = field.type === 'number' || field.type === 'integer'
+  if (field.type === 'number' || field.type === 'integer') {
+    return (
+      <NumberField
+        value={value}
+        onChange={onChange}
+        required={required}
+        label={labelText}
+        error={issue}
+        help={
+          readiness
+            ? messages.persistence.missing
+            : resolve(schema).description || field.description
+        }
+        min={field.minimum}
+        max={field.maximum}
+        integer={field.type === 'integer'}
+      />
+    )
+  }
+  const empty =
+    field.type === 'string' &&
+    (required ||
+      path.startsWith('content.') ||
+      path === 'english.title' ||
+      path === 'english.summary_markdown')
+      ? ''
+      : null
   return (
     <Stack spacing={1}>
       <TextField
@@ -416,10 +525,11 @@ export function Fields({
         label={labelText}
         required={required}
         value={value ?? ''}
-        helperText={resolve(schema).description || field.description}
+        error={Boolean(issue)}
+        helperText={hint || resolve(schema).description || field.description}
         multiline={markdown || label.includes('note') || label === 'description'}
         minRows={markdown ? 4 : undefined}
-        type={numeric ? 'number' : field.format === 'date' ? 'date' : 'text'}
+        type={field.format === 'date' ? 'date' : 'text'}
         slotProps={{
           inputLabel: { shrink: true },
           htmlInput: {
@@ -427,23 +537,16 @@ export function Fields({
             max: field.maximum,
             minLength: field.minLength,
             maxLength: field.maxLength,
-            step: field.type === 'integer' ? 1 : 'any',
           },
         }}
         onChange={(event) => {
-          onChange(
-            event.target.value === ''
-              ? null
-              : numeric
-                ? Number(event.target.value)
-                : event.target.value,
-          )
+          onChange(event.target.value === '' ? empty : event.target.value)
         }}
       />
       {markdown && (
         <>
           <Button
-            variant="text"
+            variant="outlined"
             onClick={() => {
               setPreview(!preview)
             }}

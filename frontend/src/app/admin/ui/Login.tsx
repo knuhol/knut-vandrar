@@ -54,7 +54,7 @@ export function Login() {
             autoComplete="current-password"
             required
           />
-          <Button type="submit" disabled={busy}>
+          <Button variant="contained" type="submit" disabled={busy}>
             {busy ? messages.signingIn : messages.signIn}
           </Button>
         </Stack>

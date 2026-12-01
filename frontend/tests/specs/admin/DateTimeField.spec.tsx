@@ -38,11 +38,11 @@ describe('DateTimeField', () => {
     fireEvent.change(input, { target: { value: '2026-03-29T02:30' } })
     expect(onChange).not.toHaveBeenCalled()
     expect(input).toBeInvalid()
-    expect(screen.getByText(messages.invalidLocalDateTime)).toBeInTheDocument()
+    expect(screen.getByText(messages.persistence.dst)).toBeInTheDocument()
 
     fireEvent.change(input, { target: { value: '2026-03-29T03:30' } })
     expect(onChange).toHaveBeenCalledWith('2026-03-29T01:30:00.000Z')
     expect(input).toBeValid()
-    expect(screen.queryByText(messages.invalidLocalDateTime)).not.toBeInTheDocument()
+    expect(screen.queryByText(messages.persistence.dst)).not.toBeInTheDocument()
   })
 })

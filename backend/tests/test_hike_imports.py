@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from pydantic import SecretStr
 from pytest import MonkeyPatch, mark
 
@@ -494,6 +495,44 @@ def test_collection_review_and_rename_propagate_to_shared_hikes(
     stage = {**draft["stages"][0], "stage": "7A", "name": "Forest crossing", "start": "Trailhead"}
     assert client.put(review_path, json={"stage": stage}).status_code == 200
     assert client.get(review_path).json()["stages"][0]["stage"] == ("7A" if staged else "")
+    checkpoint = {
+        "changes": [
+            {
+                "path": ["stages", stage["source_id"], "name"],
+                "before": "Forest crossing",
+                "value": "New checkpoint",
+            }
+        ]
+    }
+    fresh = client.patch(review_path, json=checkpoint)
+    assert fresh.status_code == 200, fresh.text
+    assert fresh.json()["stages"][0]["reviewed"] is False
+    assert (
+        client.patch(
+            review_path,
+            json={
+                "changes": [
+                    {
+                        "path": ["direction"],
+                        "before": draft["direction"],
+                        "value": draft["direction"],
+                    }
+                ]
+            },
+        ).status_code
+        == 200
+    )
+    checkpoint["changes"][0]["value"] = "Stale edit"
+    assert client.patch(review_path, json=checkpoint).status_code == 412
+    assert client.get(review_path).json()["stages"][0]["name"] == "New checkpoint"
+    assert (
+        client.post(
+            f"{path}/reviews",
+            params={"draft_id": draft["id"], "expected": draft["revision"]},
+            content=input_bytes,
+        ).status_code
+        == 412
+    )
     accepted = client.put(review_path, json={"accept_all": True}).json()
     assert accepted["stages"][0]["reviewed"] is True
     saved = client.post(f"{review_path}/finish")
@@ -599,3 +638,50 @@ def test_only_unattached_collections_can_be_deleted(client: TestClient) -> None:
     assert client.get(f"{path}/{unattached_id}").status_code == 404
     with app.state.testing_session_local() as db:
         assert db.get(TrackRoute, route_id) is None
+
+
+def test_conditional_hike_edits_preserve_incomplete_draft_and_other_sections(
+    client: TestClient, tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from knut_vandrar_backend.api import hike_imports
+    from tests.helpers import _get_jobs
+
+    monkeypatch.setattr(hike_imports, "settings", replace(settings, media_root=tmp_path))
+    gpx = '<gpx xmlns="http://www.topografix.com/GPX/1/1" creator="plotaroute"><trk><trkseg><trkpt lat="59" lon="15"/><trkpt lat="59" lon="15.01"/></trkseg></trk></gpx>'
+    created = client.post(
+        "/api/hike-imports",
+        json={
+            "location_name": "Test area",
+            "status": "planned",
+            "time_zone": "Europe/Stockholm",
+            "files": [{"role": "planning", "name": "route.gpx", "content": gpx}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    path = "/api/hikes/" + created.json()["id"]
+    context = {"published": False, "status": "planned"}
+
+    def change(field: list[str], before: object, value: object) -> dict[str, object]:
+        return {"path": field, "before": before, "value": value}
+
+    def patch(*edits: dict[str, object]) -> Response:
+        return client.patch(path, json={"changes": edits, "context": context})
+
+    first = patch(change(["english", "summary_markdown"], "", "Draft notes"))
+    assert first.status_code == 200, first.text
+    assert first.json()["translation"]["title"] == ""
+    other = patch(change(["english", "tagline"], None, "From another window"))
+    assert other.json()["translation"]["summary_markdown"] == "Draft notes"
+    assert (
+        patch(
+            change(["english", "summary_markdown"], "", "stale"), change(["ascent_m"], None, 30)
+        ).status_code
+        == 412
+    )
+    assert client.get(path).json()["ascent_m"] is None
+    invalid = patch(change(["start_stage"], None, 1))
+    assert invalid.status_code == 422 and invalid.json()["detail"][0]["loc"] == ["end_stage"]
+    assert client.get(path).json()["start_stage"] is None
+    assert _get_jobs(client) == []

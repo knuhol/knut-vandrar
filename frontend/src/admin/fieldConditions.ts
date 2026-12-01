@@ -7,12 +7,15 @@ import {
   type Json,
   type Schema,
 } from './resources'
+import { changes } from './persistence'
 import { staticPages, type PageKey } from '@/content/staticPages'
 
 export interface FieldContext {
+  readinessFields?: string[]
   schema: string
   regionNames?: Record<string, string>
   durationDays?: Json
+  draftStorage?: boolean
   ongoingUnavailable?: boolean
   value: Json
 }
@@ -152,4 +155,25 @@ export function prepareWrite(schema: Schema, value: Json, context?: FieldContext
     return value.map((item) => prepareWrite(items, item, root))
   }
   return value
+}
+
+/** Build a write from the acknowledged record plus just this group's working fields. */
+export function sectionSubmission(schema: Schema, fields: string[], baseline: Json, working: Json) {
+  const snapshot = { ...record(baseline) }
+  for (const key of fields) {
+    if (key in snapshot) {
+      snapshot[key] = record(working)[key]
+    }
+  }
+  const draft = prepareDraft(schema, snapshot)
+  const raw = changes(baseline, draft)
+  if (raw.length === 0) {
+    return { snapshot: draft, raw, scoped: raw }
+  }
+  const normalized = prepareWrite(schema, draft)
+  const affected = new Set(
+    [...raw, ...changes(prepareWrite(schema, baseline), normalized)].map((edit) => edit.path[0]),
+  )
+  const scoped = changes(baseline, normalized).filter((edit) => affected.has(edit.path[0]))
+  return { snapshot: draft, raw, scoped }
 }

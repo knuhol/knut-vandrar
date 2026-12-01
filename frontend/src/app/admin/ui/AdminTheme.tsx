@@ -44,7 +44,7 @@ const theme = createTheme({
   components: {
     MuiAlert: { styleOverrides: { root: ({ theme }) => ({ ...theme.typography.body1 }) } },
     MuiButton: {
-      defaultProps: { variant: 'contained' },
+      defaultProps: { variant: 'outlined' },
       styleOverrides: { root: { alignSelf: 'flex-start', width: 'fit-content', maxWidth: '100%' } },
     },
     MuiTextField: { defaultProps: { fullWidth: true } },

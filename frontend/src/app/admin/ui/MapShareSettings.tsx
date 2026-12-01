@@ -1,170 +1,185 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { Alert, Button, FormControlLabel, Stack, Switch, TextField } from '@mui/material'
+import { PersistenceControls } from './PersistenceControls'
+import { useEditableRecord } from './useEditableRecord'
+import { NumberField } from './NumberField'
+import { useExplicitFieldErrors } from './SectionSave'
+import { FieldConflicts } from './FieldConflicts'
 import { saveFormShortcut } from '@/admin/shortcuts'
-
-import { api } from '@/admin/client'
-import { persistenceFeedbackSx } from '@/admin/palette'
+import { api, ApiError } from '@/admin/client'
+import { changes } from '@/admin/persistence'
 import messages from '@/admin/messages/en.json'
-import { record, text } from '@/admin/resources'
+import { record, text, valuesEqual, schemaFor, type Json } from '@/admin/resources'
 
-const maxIntervalMinutes = 2_147_483_647
+function formValues(data: Json) {
+  const settings = record(data)
+  return {
+    password: text(settings.password),
+    active: settings.active === true,
+    tracking_interval_minutes: settings.tracking_interval_minutes,
+  }
+}
 
 export function MapShareSettings({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
-  const [password, setPassword] = useState<string>()
-  const [intervalInput, setIntervalInput] = useState('')
-  const intervalMinutes = Number(intervalInput)
-  const validInterval =
-    Number.isInteger(intervalMinutes) &&
-    intervalMinutes > 0 &&
-    intervalMinutes <= maxIntervalMinutes
-  const [active, setActive] = useState(false)
-  const [busy, setBusy] = useState(true)
-  const [feedback, setFeedback] = useState<'error' | 'success'>()
-
-  const [baseline, setBaseline] = useState({ password: '', active: false, interval: '' })
-  const dirty =
-    password !== undefined &&
-    (password !== baseline.password ||
-      active !== baseline.active ||
-      intervalInput !== baseline.interval)
+  const form = useRef<HTMLFormElement>(null)
+  const state = useEditableRecord(() => null)
+  const value = record(state.value)
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const validation = useExplicitFieldErrors(undefined, form)
+  const constraints = schemaFor('MapShareSettings').properties ?? {}
+  const [attempt, setAttempt] = useState(0)
+  const dirty = !valuesEqual(state.baseline, state.value)
   useEffect(() => {
-    onDirtyChange(dirty)
+    onDirtyChange(dirty || busy)
     return () => {
       onDirtyChange(false)
     }
-  }, [dirty, onDirtyChange])
-
-  const [attempt, setAttempt] = useState(0)
+  }, [dirty, busy, onDirtyChange])
+  const accept = state.accept
   useEffect(() => {
-    let current = true
-    async function load() {
+    const controller = new AbortController()
+    async function read() {
       try {
-        const settings = record(await api('settings/mapshare'))
-        if (!current) {
-          return
+        const result = await api('settings/mapshare', 'GET', undefined, controller.signal)
+        if (!controller.signal.aborted) {
+          accept(formValues(result))
         }
-        const savedInterval = settings.tracking_interval_minutes
-        const saved = {
-          password: text(settings.password),
-          active: settings.active === true,
-          interval: typeof savedInterval === 'number' ? String(savedInterval) : '',
-        }
-        setBaseline(saved)
-        setPassword(saved.password)
-        setIntervalInput(saved.interval)
-        setActive(saved.active)
       } catch {
-        if (current) {
-          setFeedback('error')
-        }
-      } finally {
-        if (current) {
-          setBusy(false)
+        if (!controller.signal.aborted) {
+          setFeedback(messages.mapsharePasswordError)
         }
       }
     }
-    void load()
+    void read()
     return () => {
-      current = false
+      controller.abort()
     }
-  }, [attempt])
-
-  async function save(event: React.SyntheticEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (password === undefined || !validInterval || (active && !password.trim())) {
+  }, [attempt, accept])
+  function change(key: string, next: Json) {
+    validation.clear()
+    state.edit({ ...value, [key]: next })
+    setFeedback('')
+  }
+  async function save() {
+    if (!validation.validate(form.current, true)) {
+      return
+    }
+    const sent = changes(state.baseline, state.value)
+    if (sent.length === 0 || busy || state.conflicts.length > 0) {
       return
     }
     setBusy(true)
-    setFeedback(undefined)
+    setFeedback('')
     try {
-      await api('settings/mapshare', 'PUT', {
-        password,
-        active,
-        tracking_interval_minutes: intervalMinutes,
+      const result = await api('settings/mapshare', 'PATCH', {
+        changes: sent,
       })
-      setBaseline({ password, active, interval: intervalInput })
-      setFeedback('success')
-    } catch {
-      setFeedback('error')
+      state.accept(formValues(result), sent)
+      setFeedback('')
+    } catch (error) {
+      if (validation.report(error)) {
+        setFeedback(messages.persistence.invalid)
+        return
+      }
+      if (
+        error instanceof Error &&
+        'status' in error &&
+        error instanceof ApiError &&
+        error.status === 412
+      ) {
+        try {
+          state.accept(formValues(await api('settings/mapshare')))
+        } catch {
+          setFeedback(messages.mapsharePasswordError)
+        }
+      }
+      setFeedback(error instanceof Error ? error.message : messages.mapsharePasswordError)
     } finally {
       setBusy(false)
     }
   }
-
   return (
     <Stack spacing={2} alignItems="flex-start">
-      {password === undefined ? (
+      {state.value === null ? (
         <Button
-          disabled={busy}
           onClick={() => {
-            setBusy(true)
-            setFeedback(undefined)
-            setAttempt(attempt + 1)
+            setAttempt((previous) => previous + 1)
           }}
         >
-          {busy ? messages.loading : messages.retry}
+          {feedback ? messages.retry : messages.loading}
         </Button>
       ) : (
         <Stack
           component="form"
-          onKeyDown={saveFormShortcut}
+          ref={form}
           spacing={2}
-          onSubmit={(event: React.SyntheticEvent<HTMLFormElement>) => {
-            void save(event)
+          onKeyDown={saveFormShortcut}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            void save()
           }}
         >
           <FormControlLabel
             label={messages.mapshareActive}
             control={
               <Switch
-                checked={active}
-                disabled={busy}
+                checked={value.active === true}
                 onChange={(_, checked) => {
-                  setActive(checked)
+                  change('active', checked)
                 }}
               />
             }
           />
           <TextField
-            disabled={busy}
             type="password"
             autoComplete="off"
             label={messages.mapsharePassword}
-            helperText={messages.mapsharePasswordHelp}
-            value={password}
-            slotProps={{ htmlInput: { maxLength: 256 } }}
+            {...validation.field('password')}
+            helperText={validation.issues.password || messages.mapsharePasswordHelp}
+            value={text(value.password)}
+            slotProps={{ htmlInput: { maxLength: constraints.password.maxLength } }}
             onChange={(event) => {
-              setPassword(event.target.value)
+              change('password', event.target.value)
             }}
           />
-          <TextField
-            required
-            disabled={busy}
-            type="number"
-            label={messages.mapshareTrackingInterval}
-            value={intervalInput}
-            slotProps={{ htmlInput: { min: 1, max: maxIntervalMinutes, step: 1 } }}
-            onChange={(event) => {
-              setIntervalInput(event.target.value)
-            }}
+          <div data-field="tracking_interval_minutes">
+            <NumberField
+              required
+              integer
+              label={messages.mapshareTrackingInterval}
+              error={validation.issues.tracking_interval_minutes}
+              value={value.tracking_interval_minutes}
+              min={(constraints.tracking_interval_minutes.exclusiveMinimum ?? 0) + 1}
+              max={constraints.tracking_interval_minutes.maximum}
+              onChange={(next) => {
+                change('tracking_interval_minutes', next)
+              }}
+            />
+          </div>
+          <FieldConflicts state={state} resolve={state.resolve} />
+
+          <PersistenceControls
+            automatic={false}
+            pending={busy}
+            blocked={state.conflicts.length > 0}
+            action={messages.saveMapshareSettings}
+            signature={dirty ? JSON.stringify(value) : ''}
+            failure={feedback === messages.persistence.invalid ? undefined : feedback}
+            invalid={Object.keys(validation.issues).length > 0}
+            onSave={save}
+            submit
           />
           <Stack direction="row" spacing={1}>
             <Button
-              type="submit"
-              variant="contained"
-              disabled={busy || !validInterval || (active && !password.trim())}
-            >
-              {messages.saveMapshareSettings}
-            </Button>
-            <Button
               disabled={busy}
               onClick={() => {
-                setPassword(baseline.password)
-                setIntervalInput(baseline.interval)
-                setActive(baseline.active)
-                setFeedback(undefined)
+                state.edit(state.baseline)
+                validation.clear()
+                setFeedback('')
               }}
             >
               {messages.cancel}
@@ -172,18 +187,7 @@ export function MapShareSettings({ onDirtyChange }: { onDirtyChange: (dirty: boo
           </Stack>
         </Stack>
       )}
-      {feedback && (
-        <Alert
-          severity={feedback}
-          sx={
-            password === undefined
-              ? undefined
-              : persistenceFeedbackSx(feedback === 'success' ? 'saved' : 'failed')
-          }
-        >
-          {feedback === 'success' ? messages.mapsharePasswordSaved : messages.mapsharePasswordError}
-        </Alert>
-      )}
+      {feedback && state.value === null && <Alert severity="error">{feedback}</Alert>}
     </Stack>
   )
 }

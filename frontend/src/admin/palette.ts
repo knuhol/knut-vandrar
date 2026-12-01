@@ -18,13 +18,19 @@ export const adminColors = {
   readiness: {
     ready: green[300],
     incomplete: orange[400],
-    missing: red[400],
+    missing: amber[500],
     optional: 'var(--mui-palette-text-secondary)',
     unavailable: 'var(--mui-palette-text-disabled)',
     inapplicable: 'var(--mui-palette-text-disabled)',
   },
   validation: { error: red[400] },
-  persistence: { saved: green[300], unsaved: amber[500], saving: blue[200], failed: red[400] },
+  persistence: {
+    unpersisted: 'var(--mui-palette-text-secondary)',
+    saved: green[300],
+    unsaved: amber[500],
+    saving: blue[200],
+    failed: red[400],
+  },
 } as const
 
 declare module '@mui/material/styles' {
@@ -63,6 +69,10 @@ export function readinessChipSx(role: keyof typeof adminColors.readiness, outlin
 }
 
 export const unsavedSurface = `color-mix(in srgb, ${adminColor('persistence', 'unsaved')} 14%, transparent)`
+
+export function nestedRecordSx(dirty: boolean) {
+  return { p: 2, bgcolor: dirty ? unsavedSurface : undefined }
+}
 
 export function persistenceFeedbackSx(state: 'saved' | 'failed') {
   const color = adminColor('persistence', state)

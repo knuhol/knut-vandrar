@@ -1,23 +1,20 @@
 'use client'
 
-import { useEffect, useEffectEvent, useState } from 'react'
-import {
-  Alert,
-  Button,
-  Checkbox,
-  FormControlLabel,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material'
+import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { DateTimeField } from './DateTimeField'
+import { useExplicitFieldErrors } from './SectionSave'
+import { UnsavedBadge } from './UnsavedBadge'
 import { EditorSection } from './EditorSection'
+import { confirmAdmin } from '@/admin/confirm'
+import { acknowledgedFields } from '@/admin/persistence'
+import { nestedRecordSx } from '@/admin/palette'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
-import { persistenceFeedbackSx } from '@/admin/palette'
+import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
 import type { AdminStage, StageOverride } from '@/api/tracking'
 
@@ -37,16 +34,29 @@ export function StageCompletionsEditor({
   path,
   snapshot,
   onDirtyChange,
+  onWriteChange,
 }: {
   path: string
   snapshot?: unknown
+  onWriteChange?: (pending: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
+  const writeGeneration = useRef(0)
+  const owner = useContext(DraftOwner)
+  const form = useRef<HTMLFormElement>(null)
+  const validation = useExplicitFieldErrors('stage-completion')
   const [loaded, setLoaded] = useState(false)
   const [stages, setStages] = useState<AdminStage[]>([])
   const [trackId, setTrackId] = useState('')
   const [draft, setDraft] = useState<ReturnType<typeof draftFor>>(draftFor)
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!busy) {
+      return
+    }
+    onWriteChange?.(true)
+    return () => onWriteChange?.(false)
+  }, [busy, onWriteChange])
   const [feedback, setFeedback] = useState<{ error?: boolean; text: string }>()
   const selected = stages.find((stage) => stage.track_id === trackId)
   const baseline = draftFor(selected)
@@ -65,6 +75,15 @@ export function StageCompletionsEditor({
   const acceptStages = useEffectEvent((result: AdminStage[]) => {
     const next = result.find((stage) => stage.track_id === trackId) ?? result.at(0)
     setLoaded(true)
+    if (dirty && selected) {
+      // Preserve the override the editor actually saw for a later conditional save.
+      setStages(
+        result.some((stage) => stage.track_id === trackId)
+          ? result.map((stage) => (stage.track_id === trackId ? selected : stage))
+          : [...result, selected],
+      )
+      return
+    }
     setStages(result)
     setTrackId(next?.track_id ?? '')
     if (!dirty || next?.track_id !== trackId) {
@@ -73,15 +92,20 @@ export function StageCompletionsEditor({
   })
 
   useEffect(() => {
+    const generation = writeGeneration.current
     let active = true
     async function load() {
       try {
-        const result = (await api(path)) as AdminStage[]
-        if (active) {
+        const response = await api(path)
+        if (!Array.isArray(response)) {
+          throw new TypeError(labels.loadFailed)
+        }
+        const result = response as AdminStage[]
+        if (active && generation === writeGeneration.current) {
           acceptStages(result)
         }
       } catch {
-        if (active) {
+        if (active && generation === writeGeneration.current) {
           setFeedback({ error: true, text: labels.loadFailed })
         }
       }
@@ -92,10 +116,12 @@ export function StageCompletionsEditor({
     }
   }, [path, snapshot])
 
-  async function save() {
-    if (!selected) {
+  async function save(explicit: boolean) {
+    if (!validation.validate(form.current, explicit) || !dirty || !selected) {
       return
     }
+    validation.clear()
+    ++writeGeneration.current
     setBusy(true)
     setFeedback(undefined)
     const override: StageOverride = {
@@ -105,14 +131,23 @@ export function StageCompletionsEditor({
       completion_at: draft.status === 'completed' && draft.includeTime ? draft.timestamp : null,
     }
     try {
-      const saved = (await api(`${path}/${selected.track_id}`, 'PUT', override)) as AdminStage
+      const saved = (await saveFields(
+        draftPath(`${path}/${selected.track_id}`, owner),
+        selected.override,
+        override,
+        explicit,
+      )) as AdminStage
       setStages((current) =>
         current.map((stage) => (stage.track_id === saved.track_id ? saved : stage)),
       )
-      setDraft(draftFor(saved))
-      setFeedback({ text: labels.saved })
-    } catch {
-      setFeedback({ error: true, text: labels.saveFailed })
+      setDraft((current) => acknowledgedFields(draft, current, draftFor(saved)))
+    } catch (error) {
+      if (!validation.report(error, explicit)) {
+        setFeedback({
+          error: true,
+          text: error instanceof Error ? error.message : labels.saveFailed,
+        })
+      }
     } finally {
       setBusy(false)
     }
@@ -130,34 +165,41 @@ export function StageCompletionsEditor({
     )
   }
 
+  async function selectValue(nextId: string) {
+    if (!dirty || (await confirmAdmin('discard', messages.discardUnsavedChanges))) {
+      setTrackId(nextId)
+      setDraft(draftFor(stages.find((stage) => stage.track_id === nextId)))
+      setFeedback(undefined)
+    }
+  }
   return (
     <EditorSection
       sectionId="stage-completion"
       title={labels.title}
       {...hikeCountState('stages', stages.length)}
-      dirty={dirty}
+      nestedDirty={dirty}
       canFillFromImport
     >
       <Stack
         component="form"
+        ref={form}
+        noValidate
+        sx={nestedRecordSx(Boolean(dirty))}
         spacing={2}
         onSubmit={(event) => {
           event.preventDefault()
-          void save()
+          void save(true)
         }}
       >
+        <UnsavedBadge reserved={!dirty} />
         <TextField
           select
           label={labels.stage}
           value={trackId}
           disabled={busy}
+
           onChange={(event) => {
-            if (!dirty || window.confirm(messages.discardUnsavedChanges)) {
-              const nextId = event.target.value
-              setTrackId(nextId)
-              setDraft(draftFor(stages.find((stage) => stage.track_id === nextId)))
-              setFeedback(undefined)
-            }
+            void selectValue(event.target.value)
           }}
         >
           {stages.map((stage) => (
@@ -179,9 +221,10 @@ export function StageCompletionsEditor({
         <Stack direction="row" useFlexGap flexWrap="wrap" gap={2}>
           <TextField
             select
+            {...validation.field('status')}
             label={labels.override}
             value={draft.status}
-            disabled={busy}
+
             onChange={(event) => {
               const status = event.target.value as Choice
               setDraft({
@@ -204,7 +247,7 @@ export function StageCompletionsEditor({
               control={
                 <Checkbox
                   checked={draft.includeTime}
-                  disabled={busy}
+
                   onChange={(_, includeTime) => {
                     setDraft({ ...draft, includeTime })
                   }}
@@ -215,39 +258,53 @@ export function StageCompletionsEditor({
         </Stack>
         {draft.status === 'completed' &&
           (draft.includeTime ? (
-            <DateTimeField
-              key={trackId}
-              label={labels.completionTimestamp}
-              value={draft.timestamp}
-              disabled={busy}
-              required
-              onChange={(timestamp) => {
-                setDraft({ ...draft, timestamp })
-              }}
-            />
+            <div data-field="completion_at">
+              <DateTimeField
+                message={validation.issues.completion_at}
+                key={trackId}
+                label={labels.completionTimestamp}
+                value={draft.timestamp}
+                onMalformed={(timestamp) => {
+                  setDraft({ ...draft, timestamp })
+                }}
+
+                required
+                onChange={(timestamp) => {
+                  setDraft({ ...draft, timestamp })
+                }}
+              />
+            </div>
           ) : (
             <TextField
               type="date"
+              required
+              {...validation.field('completion_date')}
               label={labels.completionDate}
               value={draft.date}
-              disabled={busy}
+
               onChange={(event) => {
                 setDraft({ ...draft, date: event.target.value })
               }}
               slotProps={{ inputLabel: { shrink: true } }}
             />
           ))}
-        <Button type="submit" disabled={busy || !dirty}>
-          {busy ? messages.working : messages.save}
-        </Button>
-        {feedback && (
-          <Alert
-            severity={feedback.error ? 'error' : 'success'}
-            sx={persistenceFeedbackSx(feedback.error ? 'failed' : 'saved')}
-          >
-            {feedback.text}
-          </Alert>
-        )}
+        <PersistenceControls
+          persisted={Boolean(selected)}
+          action={messages.persistence.saveStage}
+          waiting={
+            dirty &&
+            draft.status === 'completed' &&
+            !(draft.includeTime ? draft.timestamp : draft.date)
+              ? messages.persistence.waitStage
+              : undefined
+          }
+          signature={dirty ? JSON.stringify([trackId, draft]) : ''}
+          pending={busy}
+          failure={feedback?.error ? feedback.text : undefined}
+          invalid={Object.keys(validation.issues).length > 0}
+          onSave={save}
+          submit
+        />
       </Stack>
     </EditorSection>
   )

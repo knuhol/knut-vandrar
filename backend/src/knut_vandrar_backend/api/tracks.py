@@ -1,10 +1,12 @@
 """Admin endpoints for reviewing, managing, and selecting track collections."""
 
 import copy
+import hashlib
+import json
 import logging
 import shutil
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 from xml.etree.ElementTree import ParseError
 
@@ -15,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.editing import SectionPatch
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.models.enums import LocationKind
@@ -133,6 +136,7 @@ class StageReview(BaseModel):
 
 
 class CollectionReview(BaseModel):
+    revision: str
     id: UUID
     name: str
     direction: Literal["forward", "backward"]
@@ -146,6 +150,7 @@ class ReviewWrite(BaseModel):
     direction: Literal["forward", "backward"] | None = None
     stage: StageReview | None = None
     accept_all: bool = False
+    expected: CollectionReview | None = None
 
 
 class StageRename(BaseModel):
@@ -233,6 +238,7 @@ def review_detail(draft: TrackDraft) -> CollectionReview:
             )
         )
     return CollectionReview(
+        revision=hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest(),
         id=draft.id,
         name=data["name"],
         direction=data["direction"],
@@ -302,7 +308,7 @@ def get_review(draft_id: UUID, db: DatabaseSession) -> CollectionReview:
 
 @router.post("/reviews")
 async def upload_review(
-    request: Request, db: DatabaseSession, draft_id: UUID | None = None
+    request: Request, db: DatabaseSession, draft_id: UUID | None = None, expected: str | None = None
 ) -> CollectionReview:
     raw = bytearray()
     async for chunk in request.stream():
@@ -314,6 +320,8 @@ async def upload_review(
         if draft_id
         else TrackDraft(id=uuid4(), source_id="", data={})
     )
+    if draft_id and expected is not None and review_detail(draft).revision != expected:
+        raise HTTPException(412, {"code": "context_changed"})
     data = copy.deepcopy(draft.data) or {
         "admin_library": True,
         "routes": {},
@@ -334,23 +342,71 @@ async def upload_review(
     return review_detail(draft)
 
 
+@router.patch("/reviews/{draft_id}", response_model=CollectionReview)
+def patch_review(draft_id: UUID, patch: SectionPatch, db: DatabaseSession) -> CollectionReview:
+    draft = require_review(db, draft_id, lock=True)
+    review = review_detail(draft)
+    stages = {stage.source_id: stage for stage in review.stages}
+    current = {
+        "name": review.name,
+        "direction": review.direction,
+        "stages": {key: stage.model_dump(include=set(FIELDS)) for key, stage in stages.items()},
+    }
+    for change in patch.changes:
+        if change.path[0] == "stages" and (len(change.path) != 3 or change.path[1] not in stages):
+            raise HTTPException(412, {"code": "structure_changed"})
+    values = patch.apply(current)
+    metadata = patch.validate_values(
+        ReviewWrite, {key: values[key] for key in ("name", "direction")}
+    )
+    data = copy.deepcopy(draft.data)
+    if not metadata.name or not metadata.name.strip():
+        raise HTTPException(422, [{"loc": ["name"], "msg": "Enter a route template name"}])
+    data["name"] = checked_name(metadata.name)
+    data["direction"] = metadata.direction
+    for identifier in {c.path[1] for c in patch.changes if c.path[0] == "stages"}:
+        stage = patch.validate_values(
+            StageReview, {**stages[identifier].model_dump(), **values["stages"][identifier]}
+        )
+        if not stage.name.strip() or len(stage.name.strip()) > 300:
+            raise HTTPException(
+                422,
+                [
+                    {
+                        "loc": ["stages", identifier, "name"],
+                        "msg": "Enter a stage name of 1 to 300 characters",
+                    }
+                ],
+            )
+        write_review_stage(data, stage)
+    draft.data = data
+    db.commit()
+    return review_detail(draft)
+
+
+def write_review_stage(data: dict[str, Any], stage: StageReview) -> None:
+    route = data["routes"].get(stage.source_id)
+    if not route:
+        raise HTTPException(404, "Stage not found")
+    route["overrides"] = {field: getattr(stage, field) for field in FIELDS}
+    route["overrides"]["name"] = checked_name(stage.name)
+    if data.get("expected", len(data["routes"])) == 1:
+        route["overrides"]["stage"] = ""
+    route["reviewed"] = stage.reviewed
+
+
 @router.put("/reviews/{draft_id}")
 def save_review(draft_id: UUID, payload: ReviewWrite, db: DatabaseSession) -> CollectionReview:
     draft = require_review(db, draft_id, lock=True)
     data = copy.deepcopy(draft.data)
+    if payload.expected is not None and review_detail(draft) != payload.expected:
+        raise HTTPException(412, {"code": "context_changed"})
     if payload.name is not None:
         data["name"] = checked_name(payload.name)
     if payload.direction:
         data["direction"] = payload.direction
     if payload.stage:
-        route = data["routes"].get(payload.stage.source_id)
-        if not route:
-            raise HTTPException(404, "Stage not found")
-        route["overrides"] = {field: getattr(payload.stage, field) for field in FIELDS}
-        route["overrides"]["name"] = checked_name(payload.stage.name)
-        if data.get("expected", len(data["routes"])) == 1:
-            route["overrides"]["stage"] = ""
-        route["reviewed"] = payload.stage.reviewed
+        write_review_stage(data, payload.stage)
     if payload.accept_all:
         for identifier, route in data["routes"].items():
             if identifier not in data["errors"]:
@@ -378,8 +434,12 @@ def delete_review(draft_id: UUID, db: DatabaseSession) -> Response:
 
 
 @router.post("/reviews/{draft_id}/finish", status_code=201)
-def finish_review(draft_id: UUID, db: DatabaseSession) -> TrackCollectionDetail:
+def finish_review(
+    draft_id: UUID, db: DatabaseSession, expected: CollectionReview | None = None
+) -> TrackCollectionDetail:
     draft = require_review(db, draft_id, lock=True)
+    if expected is not None and review_detail(draft) != expected:
+        raise HTTPException(412, {"code": "context_changed"})
     if draft.data["errors"] or not draft.data.get("membership_complete"):
         raise HTTPException(422, "Resolve the missing or invalid stages before saving")
     draft.data = {**draft.data, "name": checked_name(draft.data["name"])}
@@ -401,6 +461,36 @@ def get_collection(collection_id: UUID, db: DatabaseSession) -> TrackCollectionD
     if not collection:
         raise HTTPException(404, "Route template not found")
     return collection_detail(db, collection)
+
+
+@router.patch("/{collection_id}", response_model=TrackCollectionDetail)
+def patch_collection(
+    collection_id: UUID, patch: SectionPatch, db: DatabaseSession
+) -> TrackCollectionDetail:
+    collection = db.get(TrackCollection, collection_id, with_for_update=True)
+    if collection is None:
+        raise HTTPException(404, "Route template not found")
+    detail = collection_detail(db, collection)
+    current = {
+        "name": detail.name,
+        "stages": {str(stage.id): {"name": stage.name} for stage in detail.stages},
+        "attach_trail_id": str(collection.location_id) if collection.location_id else None,
+    }
+    for change in patch.changes:
+        if change.path[0] == "stages" and len(change.path) != 3:
+            raise HTTPException(422, "Edit a stage by ID")
+    values = patch.apply(current)
+    payload = patch.validate_values(
+        TrackCollectionWrite,
+        {
+            "name": values["name"],
+            "attach_trail_id": values["attach_trail_id"]
+            if any(c.path == ["attach_trail_id"] for c in patch.changes)
+            else None,
+            "stages": [{"id": key, **stage} for key, stage in values["stages"].items()],
+        },
+    )
+    return edit_collection(collection_id, payload, db)
 
 
 @router.put("/{collection_id}")

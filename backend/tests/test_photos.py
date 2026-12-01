@@ -40,6 +40,13 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
     order_url = f"/api/hikes/{hike['id']}/photos/order"
     assert client.put(order_url, json={"ids": [other["id"], photo["id"]]}).status_code == 204
     assert client.put(order_url, json={"ids": [photo["id"], photo["id"]]}).status_code == 422
+    assert (
+        client.put(
+            order_url,
+            json={"expected": [photo["id"], other["id"]], "ids": [photo["id"], other["id"]]},
+        ).status_code
+        == 412
+    )
     page = client.get(f"/api/hikes/{hike['id']}/photos?limit=1").json()
     assert page["total"] == 2 and page["items"][0]["id"] == other["id"]
     assert (
@@ -219,5 +226,66 @@ def test_photo_manual_edit_preserves_other_text_and_never_queues(client: TestCli
     assert saved.json()["translation"]["review_status"] == "manual"
     assert client.get(path).json()["caption"] == "First night"
     assert client.get(path + "?locale=cs").json()["translation"]["locale"] == "en"
+    with app.state.testing_session_local() as db:
+        assert not db.scalars(select(TranslationJob)).all()
+
+
+def test_conditional_images_and_draft_owner_preconditions(client: TestClient) -> None:
+    from uuid import uuid4
+
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    path = f"/api/hikes/{hike['id']}"
+    content = _png_image((20, 20))
+    assert (
+        client.put(
+            path + f"/cover-image?draft_owner={hike['id']}&expected=none", content=content
+        ).status_code
+        == 412
+    )
+    saved = client.put(path + "/cover-image?expected=none", content=content)
+    assert saved.status_code == 200
+    revision = saved.json()["image_revision"]
+    assert client.delete(path + "/cover-image?expected=none").status_code == 412
+    assert client.get(path).json()["image_revision"] == revision
+    replacement = client.put(
+        path + f"/cover-image?expected={revision}", content=_png_image((30, 20))
+    )
+    assert replacement.status_code == 200
+    updated = replacement.json()["image_revision"]
+    assert updated != revision
+    assert client.delete(path + f"/cover-image?expected={revision}").status_code == 412
+    assert client.get(path).json()["image_revision"] == updated
+    assert client.delete(path + f"/cover-image?expected={updated}").status_code == 204
+
+    reloaded = client.get(path).json()
+    assert reloaded["cover_image_url"] is None
+    assert reloaded["image_revision"] is None
+    assert client.get(path + "/cover-image").status_code == 404
+
+    key = uuid4()
+    photo_path = path + f"/photos?request_id={key}"
+    assert (
+        client.post(photo_path + f"&draft_owner={hike['id']}", content=content).status_code == 412
+    )
+    first = client.post(photo_path, content=content)
+    assert first.status_code == 201
+    assert client.post(photo_path, content=content).json()["id"] == first.json()["id"]
+    assert client.get(path + "/photos").json()["total"] == 1
+
+
+def test_translation_patch_preserves_review_and_never_queues(client: TestClient) -> None:
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((20, 20))).json()
+    path = f"/api/photos/{photo['id']}/translations/sv"
+    create = {"changes": [{"path": ["alt"], "before": None, "value": "Skog"}]}
+    assert client.patch(path + f"?draft_owner={hike['id']}", json=create).status_code == 412
+    saved = client.patch(path, json=create)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["translation"]["review_status"] == "unreviewed"
+    assert client.put(path + "/review", json={"review_status": "approved"}).status_code == 200
+    saved = client.patch(
+        path, json={"changes": [{"path": ["alt"], "before": "Skog", "value": "Stig"}]}
+    )
+    assert saved.json()["translation"]["review_status"] == "approved"
     with app.state.testing_session_local() as db:
         assert not db.scalars(select(TranslationJob)).all()

@@ -6,10 +6,12 @@ import messages from '@/admin/messages/en.json'
 
 export function HikeDates({
   schema,
+  issues,
   value,
   root,
   onChange,
 }: {
+  issues?: Record<string, string>
   schema: Schema
   value: Json
   root: FieldContext
@@ -46,24 +48,34 @@ export function HikeDates({
 
               if (fieldApplies(schema, key, value, root)) {
                 return (
-                  <DateTimeField
-                    key={key}
-                    label={messages.editor.fieldNames[key]}
-                    value={text(current[key]) || null}
-                    required={false}
-                    disabled={!formatter}
-                    hikeZone={formatter ? zone : undefined}
-                    onChange={(next) => {
-                      onChange({ ...current, [key]: next })
-                    }}
-                  />
+                  <Box key={key} data-field={key}>
+                    <DateTimeField
+                      message={issues?.[key]}
+                      onMalformed={(raw) => {
+                        onChange({ ...current, [key]: raw })
+                      }}
+                      label={messages.editor.fieldNames[key]}
+                      value={text(current[key]) || null}
+                      required={false}
+                      disabled={!formatter}
+                      hikeZone={formatter ? zone : undefined}
+                      onChange={(next) => {
+                        onChange({ ...current, [key]: next })
+                      }}
+                    />
+                    {!issues?.[key] && root.readinessFields?.includes(key) && (
+                      <Typography color="warning.main" variant="body2">
+                        {messages.persistence.missing}
+                      </Typography>
+                    )}
+                  </Box>
                 )
               }
               const timestamp = text(current[key])
               return (
                 <Typography key={key} variant="listingMetadata" color="text.secondary">
                   {messages.editor[bound]} ·{' '}
-                  {timestamp
+                  {timestamp && Number.isFinite(Date.parse(timestamp))
                     ? (formatter?.format(new Date(timestamp)) ?? timestamp)
                     : period === 'planned'
                       ? messages.editor.noneRecorded

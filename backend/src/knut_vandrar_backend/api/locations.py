@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.api.editing import SectionPatch, check_image_revision, editable_fields
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
     ImageBody,
@@ -91,7 +92,11 @@ def read_location(
     if not entity.hiking_months_known:
         values["hiking_months"] = None
     rating = db.get(LocationRating, entity.id)
+    logo_revision = db.scalar(
+        select(LocationLogo.sha256).where(LocationLogo.location_id == entity.id)
+    )
     return LocationRead(
+        image_revision=logo_revision,
         id=entity.id,
         kind=entity.kind,
         discovery_bounds=DiscoveryBounds.model_validate(entity.discovery_bounds)
@@ -102,7 +107,7 @@ def read_location(
         else bool(db.scalar(select(location_is_public(entity.id)))),
         official_url=entity.official_url,
         logo_url=str(request.url_for("get_location_logo", location_id=str(entity.id)))
-        if db.get(LocationLogo, entity.id)
+        if logo_revision
         else None,
         waymarking=entity.waymarking,
         is_loop=entity.is_loop,
@@ -191,6 +196,21 @@ def get_location(
     return read_location(db, require_location(db, location_id), request, locale)
 
 
+@router.patch("/{location_id}", response_model=LocationRead)
+def patch_location(
+    location_id: UUID, patch: SectionPatch, request: Request, db: DatabaseSession
+) -> LocationRead:
+    entity = db.get(HikingLocation, location_id, with_for_update=True)
+    if entity is None:
+        raise HTTPException(404, "Location not found")
+    current = editable_fields(
+        LocationWrite, read_location(db, entity, request, "en").model_dump(mode="json")
+    )
+    return update_location(
+        location_id, patch.validate_values(LocationWrite, patch.apply(current)), request, db
+    )
+
+
 @router.put("/{location_id}", response_model=LocationRead)
 def update_location(
     location_id: UUID, payload: LocationWrite, request: Request, db: DatabaseSession
@@ -225,9 +245,16 @@ def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
     },
 )
 def upload_location_logo(
-    location_id: UUID, content: ImageBody, request: Request, db: DatabaseSession
+    location_id: UUID,
+    content: ImageBody,
+    request: Request,
+    db: DatabaseSession,
+    expected: str | None = None,
 ) -> LocationRead:
     entity = require_location(db, location_id)
+    db.refresh(entity, with_for_update=True)
+    current = db.get(LocationLogo, location_id)
+    check_image_revision(expected, current.sha256 if current else None)
     content, mime = optimize_image(content, max_dimension=512, lossless=True)
     logo = db.get(LocationLogo, location_id) or LocationLogo(location_id=location_id)
     logo.content, logo.content_type, logo.sha256 = (
@@ -254,9 +281,12 @@ def get_location_logo(location_id: UUID, request: Request, db: DatabaseSession) 
 
 
 @router.delete("/{location_id}/logo", status_code=204)
-def delete_location_logo(location_id: UUID, db: DatabaseSession) -> Response:
-    require_location(db, location_id)
+def delete_location_logo(
+    location_id: UUID, db: DatabaseSession, expected: str | None = None
+) -> Response:
+    db.refresh(require_location(db, location_id), with_for_update=True)
     logo = db.get(LocationLogo, location_id)
+    check_image_revision(expected, logo.sha256 if logo else None)
     if logo:
         db.delete(logo)
     db.commit()

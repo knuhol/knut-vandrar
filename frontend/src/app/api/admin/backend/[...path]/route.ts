@@ -37,7 +37,7 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
     headers.set('Content-Type', contentType)
   }
   let body: Uint8Array | undefined
-  if (request.method !== 'GET') {
+  if (request.body !== null && request.method !== 'GET') {
     try {
       const isPhotoUpload =
         (request.method === 'POST' && /^\/api\/hikes\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)) ||
