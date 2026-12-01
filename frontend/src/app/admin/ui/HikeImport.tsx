@@ -610,8 +610,9 @@ export function HikeImport({
                 {planningFiles}
               </>
             )}
-            {actions}
+            {section !== 'tracking' && actions}
           </Panel>
+          {section === 'tracking' && actions}
           <ConfirmationDialog
             open={pendingReplacement !== null}
             title={labels.replaceTemplate}

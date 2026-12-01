@@ -125,7 +125,7 @@ export function HikeFields({
           </Box>
         )}
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          {comparison ? (
+          {comparison || (scope === 'lifecycle' && key === 'status') ? (
             control
           ) : (
             <EditorFieldRow compact stacked={longText}>

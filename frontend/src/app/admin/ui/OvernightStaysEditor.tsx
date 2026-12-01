@@ -12,7 +12,7 @@ import {
 } from '@mui/material'
 import { Tent, MapPin } from 'lucide-react'
 import { HikeImportBadge } from './HikeImportBadge'
-import { Panel, Panels } from './HikeWorkspace/Panels'
+import { Panel, Panels, listingScrollSx } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AccommodationOption } from './AccommodationOption'
@@ -278,17 +278,7 @@ export function OvernightStaysEditor({
             </Button>
             {error && selection === undefined && <Alert severity="error">{error}</Alert>}
             {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
-            <Stack
-              gap={0.5}
-              sx={{
-                flex: 1,
-                minHeight: '12rem',
-                contain: 'size',
-                '@container panelPair (max-width: 48rem)': { contain: 'none', maxHeight: '60dvh' },
-                overflowY: 'auto',
-                '& > *': { flexShrink: 0 },
-              }}
-            >
+            <Stack sx={listingScrollSx}>
               {[...stays]
                 .sort((a, b) =>
                   (a.overnight_dates.at(0) ?? a.provisional_date ?? '').localeCompare(
@@ -339,79 +329,6 @@ export function OvernightStaysEditor({
                       ? messages.overnightLocationWater
                       : messages.overnightLocationUnverified}
                   </Alert>
-                )}
-                {selection?.id && (
-                  <Stack spacing={1}>
-                    <Button
-                      type="button"
-                      variant="outlined"
-                      disabled={busy || (Boolean(poiRequest) && !pois && !poiError)}
-                      onClick={() => {
-                        if (selection.id) {
-                          setPois(undefined)
-                          setPoiError(false)
-                          setPoiRequest({ id: selection.id })
-                        }
-                      }}
-                    >
-                      {messages.overnightFindPois}
-                    </Button>
-                    {poiRequest && !pois && !poiError && (
-                      <Typography role="status">{messages.loading}</Typography>
-                    )}
-                    {poiError && (
-                      <Alert severity="warning">{messages.overnightPoiLoadFailed}</Alert>
-                    )}
-                    {pois?.length === 0 && <Typography>{messages.overnightNoPois}</Typography>}
-                    {pois?.map((poi) => (
-                      <Stack
-                        key={JSON.stringify([
-                          poi.latitude,
-                          poi.longitude,
-                          poi.name,
-                          poi.accommodation_type,
-                        ])}
-                        direction="row"
-                        gap={1}
-                        flexWrap="wrap"
-                        alignItems="center"
-                      >
-                        <Typography>
-                          {poi.name && `${poi.name} · `}
-                          <AccommodationOption value={poi.accommodation_type} /> ·{' '}
-                          {messages.overnightPoiDistance.replace(
-                            '{distance}',
-                            String(Math.round(poi.distance_metres)),
-                          )}
-                          {poi.location_status !== 'land' && (
-                            <>
-                              {' '}
-                              ·{' '}
-                              {poi.location_status === 'water'
-                                ? messages.overnightPoiWater
-                                : messages.overnightPoiUnverified}
-                            </>
-                          )}
-                        </Typography>
-                        <Button
-                          type="button"
-                          variant="outlined"
-                          disabled={busy || poi.location_status !== 'land'}
-                          onClick={() => {
-                            setDraft((previous) => ({
-                              ...previous,
-                              latitude: String(poi.latitude),
-                              longitude: String(poi.longitude),
-                              accommodation_type: poi.accommodation_type,
-                              name: poi.name ?? previous.name,
-                            }))
-                          }}
-                        >
-                          {messages.overnightSnap}
-                        </Button>
-                      </Stack>
-                    ))}
-                  </Stack>
                 )}
                 <TextField
                   size="small"
@@ -548,6 +465,79 @@ export function OvernightStaysEditor({
                   </div>
                 </Stack>
 
+                {selection?.id && (
+                  <Stack spacing={1}>
+                    <Button
+                      type="button"
+                      variant="outlined"
+                      disabled={busy || (Boolean(poiRequest) && !pois && !poiError)}
+                      onClick={() => {
+                        if (selection.id) {
+                          setPois(undefined)
+                          setPoiError(false)
+                          setPoiRequest({ id: selection.id })
+                        }
+                      }}
+                    >
+                      {messages.overnightFindPois}
+                    </Button>
+                    {poiRequest && !pois && !poiError && (
+                      <Typography role="status">{messages.loading}</Typography>
+                    )}
+                    {poiError && (
+                      <Alert severity="warning">{messages.overnightPoiLoadFailed}</Alert>
+                    )}
+                    {pois?.length === 0 && <Typography>{messages.overnightNoPois}</Typography>}
+                    {pois?.map((poi) => (
+                      <Stack
+                        key={JSON.stringify([
+                          poi.latitude,
+                          poi.longitude,
+                          poi.name,
+                          poi.accommodation_type,
+                        ])}
+                        direction="row"
+                        gap={1}
+                        flexWrap="wrap"
+                        alignItems="center"
+                      >
+                        <Typography>
+                          {poi.name && `${poi.name} · `}
+                          <AccommodationOption value={poi.accommodation_type} /> ·{' '}
+                          {messages.overnightPoiDistance.replace(
+                            '{distance}',
+                            String(Math.round(poi.distance_metres)),
+                          )}
+                          {poi.location_status !== 'land' && (
+                            <>
+                              {' '}
+                              ·{' '}
+                              {poi.location_status === 'water'
+                                ? messages.overnightPoiWater
+                                : messages.overnightPoiUnverified}
+                            </>
+                          )}
+                        </Typography>
+                        <Button
+                          type="button"
+                          variant="outlined"
+                          disabled={busy || poi.location_status !== 'land'}
+                          onClick={() => {
+                            setDraft((previous) => ({
+                              ...previous,
+                              latitude: String(poi.latitude),
+                              longitude: String(poi.longitude),
+                              accommodation_type: poi.accommodation_type,
+                              name: poi.name ?? previous.name,
+                            }))
+                          }}
+                        >
+                          {messages.overnightSnap}
+                        </Button>
+                      </Stack>
+                    ))}
+                  </Stack>
+                )}
                 <PersistenceControls
                   persisted={Boolean(selection?.id)}
                   waiting={

@@ -216,7 +216,9 @@ export function StageCompletionsEditor({
                   aria-label={labels.stage + ' ' + (stage.number || String(index + 1))}
                   sx={{ gap: 1.5 }}
                   onClick={() => {
-                    if (stage.track_id !== trackId) void selectValue(stage.track_id)
+                    if (stage.track_id !== trackId) {
+                      void selectValue(stage.track_id)
+                    }
                   }}
                 >
                   <Typography>{stage.number || index + 1}</Typography>

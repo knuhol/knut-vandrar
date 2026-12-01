@@ -1,5 +1,6 @@
 'use client'
 
+import { createPortal } from 'react-dom'
 import {
   useImperativeHandle,
   useContext,
@@ -192,6 +193,7 @@ export function TranslationEditor({
   inline = false,
   fixedLocale,
   saveRef,
+  footer,
   sourceExists = true,
   onAvailability,
 }: {
@@ -207,6 +209,7 @@ export function TranslationEditor({
   inline?: boolean
   onAvailability?: (locale: string, available: boolean) => void
   sourceExists?: boolean
+  footer?: HTMLElement | null
   saveRef?: React.Ref<() => Promise<boolean>>
   fixedLocale?: string
   hikeLocales?: string[]
@@ -408,6 +411,38 @@ export function TranslationEditor({
     setMetadata({})
     setMessage('')
   }
+  const loadAction = (!fixedLocale || (!busy && value === null)) && (
+    <Button
+      variant={inline ? 'contained' : undefined}
+      disabled={busy}
+      onClick={() => {
+        void load()
+      }}
+    >
+      {messages.loadTranslation}
+    </Button>
+  )
+  const saveAction = value !== null && !saveRef && (
+    <PersistenceControls
+      persisted={metadata.locale === locale && metadata.review_status !== 'missing'}
+      signature={dirty ? JSON.stringify([locale, value]) : ''}
+      pending={writing}
+      blocked={blocked || busy || edits.conflicts.length > 0}
+      action={messages.saveManualTranslation}
+      failure={feedback.target === 'save' ? feedback.message : undefined}
+      invalid={Object.keys(validation.issues).length > 0}
+      reason={
+        blocked
+          ? messages.persistence.sourceFirst
+          : edits.conflicts.length > 0
+            ? messages.persistence.reviewFirst
+            : undefined
+      }
+      onSave={async (explicit) => {
+        await save(undefined, explicit)
+      }}
+    />
+  )
   const contents = (
     <Stack ref={form} spacing={fixedLocale || inline ? 1.25 : 3}>
       {blocked && <Alert severity="info">{messages.persistence.sourceFirst}</Alert>}
@@ -470,16 +505,7 @@ export function TranslationEditor({
         </FormControl>
       )}
 
-      {(!fixedLocale || (!busy && value === null)) && (
-        <Button
-          disabled={busy}
-          onClick={() => {
-            void load()
-          }}
-        >
-          {messages.loadTranslation}
-        </Button>
-      )}
+      {!inline && loadAction}
       {feedback.message && feedback.target === 'load' && (
         <AdminMessage message={feedback.message} severity={feedback.severity} />
       )}
@@ -578,27 +604,7 @@ export function TranslationEditor({
           {saveRef && feedback.target === 'save' && feedback.message && (
             <AdminMessage message={feedback.message} severity={feedback.severity} />
           )}
-          {!saveRef && (
-            <PersistenceControls
-              persisted={metadata.locale === locale && metadata.review_status !== 'missing'}
-              signature={dirty ? JSON.stringify([locale, value]) : ''}
-              pending={writing}
-              blocked={blocked || busy || edits.conflicts.length > 0}
-              action={messages.saveManualTranslation}
-              failure={feedback.target === 'save' ? feedback.message : undefined}
-              invalid={Object.keys(validation.issues).length > 0}
-              reason={
-                blocked
-                  ? messages.persistence.sourceFirst
-                  : edits.conflicts.length > 0
-                    ? messages.persistence.reviewFirst
-                    : undefined
-              }
-              onSave={async (explicit) => {
-                await save(undefined, explicit)
-              }}
-            />
-          )}
+          {!inline && (footer ? createPortal(saveAction, footer) : saveAction)}
           {!inline && !fixedLocale && (
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
               {['unreviewed', 'approved', 'needs_retranslation', 'manual'].map((status) => (
@@ -623,7 +629,17 @@ export function TranslationEditor({
     </Stack>
   )
   if (fixedLocale || (inline && !sectionId)) {
-    return contents
+    return (
+      <>
+        {contents}
+        {inline && (
+          <>
+            {loadAction}
+            {saveAction}
+          </>
+        )}
+      </>
+    )
   }
   return (
     <EditorSection
@@ -642,9 +658,13 @@ export function TranslationEditor({
       }
     >
       {inline ? (
-        <Panel title={title} icon={Languages}>
-          {contents}
-        </Panel>
+        <Stack gap={2}>
+          <Panel title={title} icon={Languages}>
+            {contents}
+          </Panel>
+          {loadAction}
+          {saveAction}
+        </Stack>
       ) : (
         contents
       )}

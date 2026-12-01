@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useRef, useState, type ReactNode } from 'react'
 import { Stack } from '@mui/material'
 import { PersistenceControls } from './PersistenceControls'
@@ -120,6 +121,7 @@ function invalidFields(form: HTMLFormElement | null) {
 
 export function SectionSave({
   children,
+  footer,
   title,
   autosave,
   signature,
@@ -132,6 +134,7 @@ export function SectionSave({
   report,
   conflicts,
 }: {
+  footer?: HTMLElement | null
   children: ReactNode
   title: string
   autosave: boolean
@@ -164,6 +167,20 @@ export function SectionSave({
       await save(explicit)
     }
   }
+  const controls = (
+    <PersistenceControls
+      automatic={autosave}
+      signature={signature}
+      pending={pending}
+      blocked={busy || blocked}
+      invalid={invalid === signature || failure === labels.invalid}
+      reason={blocked ? failure || labels.reviewFirst : undefined}
+      failure={blocked || failure === labels.invalid ? undefined : failure}
+      action={labels.saveSection.replace('{section}', title.toLowerCase())}
+      submit={!footer}
+      onSave={attempt}
+    />
+  )
   return (
     <Stack
       component="form"
@@ -178,18 +195,7 @@ export function SectionSave({
     >
       {children}
       {conflicts}
-      <PersistenceControls
-        automatic={autosave}
-        signature={signature}
-        pending={pending}
-        blocked={busy || blocked}
-        invalid={invalid === signature || failure === labels.invalid}
-        reason={blocked ? failure || labels.reviewFirst : undefined}
-        failure={blocked || failure === labels.invalid ? undefined : failure}
-        action={labels.saveSection.replace('{section}', title.toLowerCase())}
-        submit
-        onSave={attempt}
-      />
+      {footer ? createPortal(controls, footer) : controls}
     </Stack>
   )
 }

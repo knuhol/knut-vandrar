@@ -113,7 +113,9 @@ function AchievementEditor({
         !drafts.en.title.trim() ||
         changedLocales.some((locale) => !drafts[locale].title.trim())
       ) {
-        if (explicit) setField('title')
+        if (explicit) {
+          setField('title')
+        }
         validation.assign(
           locales
             .filter(
@@ -207,7 +209,9 @@ function AchievementEditor({
         !validation.report(error, explicit, (path) => {
           const key = path.at(-1) ?? ''
           if (key === 'title' || key === 'description') {
-            if (explicit) setField(key)
+            if (explicit) {
+              setField(key)
+            }
             return [language, key]
           }
           return path
@@ -540,9 +544,9 @@ export function AchievementsEditor({
               size="small"
               label={messages.achievementTextField}
               value={field}
-              onChange={(event) =>
+              onChange={(event) => {
                 setField(event.target.value === 'title' ? 'title' : 'description')
-              }
+              }}
             >
               {(['title', 'description'] as const).map((key) => (
                 <MenuItem key={key} value={key}>

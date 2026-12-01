@@ -192,7 +192,6 @@ function Editor({
   const [translationDirty, setTranslationDirty] = useState(false)
   const [czechLabelDirty, setCzechLabelDirty] = useState(false)
   const [labelDirty, setLabelDirty] = useState(false)
-  const [routeImportDirty, setRouteImportDirty] = useState(false)
   const [importDirty, setImportDirty] = useState(false)
 
   const [imageEdit, setImageEdit] = useState<{
@@ -238,8 +237,7 @@ function Editor({
   const trackRelatedWrite = useCallback((started: boolean) => {
     setRelatedWrites((count) => count + (started ? 1 : -1))
   }, [])
-  const guardChanges =
-    dirty || routeImportDirty || importDirty || relatedWrites > 0 || Boolean(savingScope)
+  const guardChanges = dirty || importDirty || relatedWrites > 0 || Boolean(savingScope)
   const [imageVersion, setImageVersion] = useState(Date.now)
   const [hasImage, setHasImage] = useState(
     resource.kind === 'hike' ? Boolean(source.cover_image_url) : Boolean(source.logo_url),
@@ -704,6 +702,7 @@ function Editor({
     )
     return (
       <SectionSave
+        footer={scope === 'geoLabel' && draftMode ? geoFooter : null}
         isLocked={() => lock.current}
         title={title}
         signature={raw.length > 0 ? JSON.stringify(raw) : ''}
@@ -799,20 +798,20 @@ function Editor({
     if (!resource.image) {
       return null
     }
-    return (
-      <Stack spacing={2}>
-        {hasImage && failedCoverPreview !== imageVersion && (
-          <ImagePreview
-            src={`/api/admin/backend/${resource.name}/${id}/${resource.image}?preview=${String(imageVersion)}`}
-            alt={messages.imagePreview}
-            fitPanel={hikeEditor}
-            width={1920}
-            height={1080}
-            onError={() => {
-              setFailedCoverPreview(imageVersion)
-            }}
-          />
-        )}
+    const preview = hasImage && failedCoverPreview !== imageVersion && (
+      <ImagePreview
+        src={`/api/admin/backend/${resource.name}/${id}/${resource.image}?preview=${String(imageVersion)}`}
+        alt={messages.imagePreview}
+        fitPanel={false}
+        width={1920}
+        height={1080}
+        onError={() => {
+          setFailedCoverPreview(imageVersion)
+        }}
+      />
+    )
+    const controls = (
+      <>
         {hikeEditor ? (
           <Stack direction="row" gap={1} flexWrap="wrap">
             <Button component="label" variant="outlined" disabled={busy || Boolean(savingScope)}>
@@ -906,9 +905,21 @@ function Editor({
           failure={invalidImage ? undefined : imageFailure}
           onSave={saveImage}
         />
+      </>
+    )
+    return hikeEditor ? (
+      <Stack direction="row" flexWrap="wrap" alignItems="flex-start" gap={2}>
+        {preview}
+        <Stack gap={1}>{controls}</Stack>
+      </Stack>
+    ) : (
+      <Stack spacing={2}>
+        {preview}
+        {controls}
       </Stack>
     )
   }
+  const [geoFooter, setGeoFooter] = useState<HTMLDivElement | null>(null)
   const swedishGeoSave = useRef<() => Promise<boolean>>(null)
   const czechGeoSave = useRef<() => Promise<boolean>>(null)
   const [geoSaving, setGeoSaving] = useState(false)
@@ -926,11 +937,10 @@ function Editor({
       previous[language] === available ? previous : { ...previous, [language]: available },
     )
   }, [])
-  function importControls(section: 'route' | 'tracking') {
+  function importControls() {
     return (
       <HikeImport
-        section={section}
-        key={section}
+        section="tracking"
         revision={text(source.publication_revision)}
         onStale={refresh}
         onWriteChange={trackRelatedWrite}
@@ -940,7 +950,7 @@ function Editor({
         hasTemplate={Boolean(hikeTemplate)}
         locationEditable={hikeStatus === 'planned'}
         firstAssignment={hikeStatus === 'completed' && !hikeTemplate}
-        onDirtyChange={section === 'route' ? setRouteImportDirty : setImportDirty}
+        onDirtyChange={setImportDirty}
         disabled={dirty || busy || relatedWrites > 0 || Boolean(savingScope)}
         onSaved={() => refresh?.()}
       />
@@ -951,12 +961,12 @@ function Editor({
       return (
         <EditorSection
           sectionId="supplementary"
-          title={messages.hikeWorkflow.supplementary}
+          title={messages.hikeEditor.sections.tracking}
           progress="optional"
           nestedDirty={importDirty}
-          summary={messages.hikeWorkflow.recordedOnly}
+          summary={messages.hikeEditor.recordingsSummary}
         >
-          {importControls('tracking')}
+          {importControls()}
         </EditorSection>
       )
     }
@@ -1059,6 +1069,7 @@ function Editor({
               hasGeographicLabel || !draftMode ? (
                 <TranslationEditor
                   key={locale}
+                  footer={draftMode ? geoFooter : null}
                   fixedLocale={locale}
                   sourceExists={hasGeographicLabel}
                   id={id}
@@ -1133,9 +1144,14 @@ function Editor({
                     : 'incomplete'
             }
           >
-            <Panel title={messages.geographicLabel} icon={Languages}>
+            <>
               {draftMode ? (
-                fields
+                <>
+                  <Panel title={messages.geographicLabel} icon={Languages}>
+                    {fields}
+                  </Panel>
+                  <Stack ref={setGeoFooter} direction="row" flexWrap="wrap" gap={2} />
+                </>
               ) : (
                 <Stack
                   component="form"
@@ -1146,14 +1162,16 @@ function Editor({
                     void saveLabels()
                   }}
                 >
-                  <Stack
-                    component="fieldset"
-                    disabled={geoSaving}
-                    gap={1}
-                    sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
-                  >
-                    {fields}
-                  </Stack>
+                  <Panel title={messages.geographicLabel} icon={Languages}>
+                    <Stack
+                      component="fieldset"
+                      disabled={geoSaving}
+                      gap={1}
+                      sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
+                    >
+                      {fields}
+                    </Stack>
+                  </Panel>
                   <PersistenceControls
                     automatic={false}
                     signature={labelChanged || labelDirty || czechLabelDirty ? 'modified' : ''}
@@ -1176,7 +1194,7 @@ function Editor({
                   />
                 </Stack>
               )}
-            </Panel>
+            </>
           </EditorSection>
         )
       }
@@ -1344,7 +1362,7 @@ function Editor({
       compact={hikeEditor}
       entity={entity}
       draft={!hikeEditor && !published}
-      unsaved={dirty || routeImportDirty || importDirty}
+      unsaved={dirty || importDirty}
       persistence={
         id && !hikeEditor
           ? savingScope || imagePending || relatedWrites > 0 || writing
@@ -1405,18 +1423,29 @@ function Editor({
         <Box
           sx={{
             maxWidth: '100%',
-            flex: '0 1 22rem',
-            width: 'min(22rem,100%)',
+            flex: '0 1 25rem',
+            width: 'min(25rem,100%)',
+            '& section': { p: 1.25 },
+            '& section > :first-child': { mb: 0.5 },
+            '& [data-persistence]': { py: 0 },
+            '& [data-field="status"] label': {
+              position: 'absolute',
+              clipPath: 'inset(50%)',
+              width: 1,
+              height: 1,
+            },
+            '& [data-field="status"] .MuiTextField-root': { display: 'block' },
+            '& [data-field="status"] .MuiInputBase-root': { width: '100%' },
             ml: 'auto',
             '& form': {
               display: 'flex',
               flexDirection: 'row',
               flexWrap: 'wrap',
               alignItems: 'center',
-              gap: 1.5,
+              gap: 1,
             },
             '& form > *': { mt: '0 !important' },
-            '& form > :first-child': { minWidth: 'min(17rem, 100%)', flex: '1 1 17rem' },
+            '& form > :first-child': { minWidth: 'min(9rem, 100%)', flex: '1 1 9rem' },
           }}
         >
           <Panel title={messages.hikeEditor.lifecycle} icon={CalendarClock}>
@@ -1470,11 +1499,9 @@ function Editor({
                     sectionId={scope}
                     title={title}
                     progress={progress}
-                    nestedDirty={(scope === 'route' && routeImportDirty) || undefined}
                     dirty={scopeDirty(scope) || undefined}
                   >
                     {hikeForm(scope, title)}
-                    {scope === 'route' && templateEditable && importControls('route')}
                   </EditorSection>
                 )
               })}

@@ -58,7 +58,7 @@ export function Panel({
         p: { xs: 1.5, lg: 2 },
         minWidth: 0,
         bgcolor: 'color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper))',
-        '& .MuiListItemButton-root': { flexGrow: 0 },
+        '& .MuiListItemButton-root': { flexGrow: 0, borderRadius: 1, px: 1.5, py: 1 },
         display: 'flex',
         flexDirection: 'column',
         borderInlineStart: '3px solid slategray',
