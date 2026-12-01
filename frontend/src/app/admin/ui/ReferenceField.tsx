@@ -18,6 +18,7 @@ export function ReferenceField({
   error: invalid,
   optionLabel,
   resolveSelected = false,
+  compact = false,
   selectedName,
   value,
   onChange,
@@ -26,6 +27,7 @@ export function ReferenceField({
   label,
 }: {
   resource: string
+  compact?: boolean
   filters?: Record<string, string>
   error?: boolean
   helperText?: string
@@ -146,11 +148,11 @@ export function ReferenceField({
             label={label.replaceAll('_', ' ')}
             error={invalid}
             required={required}
-            helperText={helperText || messages.searchLoadedRecordsLoadMoreTo}
+            helperText={helperText || (!compact && messages.searchLoadedRecordsLoadMoreTo)}
           />
         )}
       />
-      {(total === undefined || options.length < total) && (
+      {((!compact && total === undefined) || (total !== undefined && options.length < total)) && (
         <Button
           disabled={busy}
           variant="outlined"

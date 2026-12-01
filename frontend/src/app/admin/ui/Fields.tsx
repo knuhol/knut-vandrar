@@ -52,6 +52,7 @@ interface FieldProps {
   schema: Schema
   context?: FieldContext
   references?: Record<string, ReferenceOptions>
+  compact?: boolean
   bare?: boolean
   reference?: string
   value: Json
@@ -74,6 +75,7 @@ export function Fields({
   reference,
   references,
   required = false,
+  compact = false,
   bare = false,
   context,
 }: FieldProps) {
@@ -105,6 +107,7 @@ export function Fields({
     return (
       <ReferenceField
         key={`${relation}:${JSON.stringify(scopedReference?.filters || {})}`}
+        compact={compact}
         resource={relation}
         filters={scopedReference?.filters}
         error={Boolean(issue)}

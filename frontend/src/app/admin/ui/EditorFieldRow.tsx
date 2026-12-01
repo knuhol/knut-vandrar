@@ -1,7 +1,13 @@
 import { Box } from '@mui/material'
 
 /** Let MUI own the label/control association and error description at both widths. */
-export function EditorFieldRow({ children }: { children: React.ReactNode }) {
+export function EditorFieldRow({
+  children,
+  compact = false,
+}: {
+  children: React.ReactNode
+  compact?: boolean
+}) {
   return (
     <Box
       sx={{
@@ -9,10 +15,14 @@ export function EditorFieldRow({ children }: { children: React.ReactNode }) {
         containerType: 'inline-size',
         containerName: 'fieldRow',
         '& .MuiTextField-root': { width: '100%' },
-        '@container fieldRow (min-width: 22rem)': {
+        [compact
+          ? '@container fieldRow (min-width: 12rem)'
+          : '@container fieldRow (min-width: 22rem)']: {
           '& .MuiTextField-root': {
             display: 'grid',
-            gridTemplateColumns: 'minmax(8rem, 34%) minmax(0, 1fr)',
+            gridTemplateColumns: compact
+              ? 'minmax(4rem, 24%) minmax(0,1fr)'
+              : 'minmax(8rem, 34%) minmax(0, 1fr)',
             alignItems: 'center',
             columnGap: 1.5,
           },

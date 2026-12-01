@@ -67,8 +67,14 @@ export function GalleryEditor({
   hikeId,
   onDirtyChange,
   onWriteChange,
+  cover,
+  coverDirty,
+  coverSummary,
 }: {
   hikeId: string
+  cover?: React.ReactNode
+  coverSummary?: string
+  coverDirty?: boolean
   onWriteChange?: (started: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
@@ -267,9 +273,13 @@ export function GalleryEditor({
       sectionId={gallerySection.title}
       title={messages[gallerySection.title]}
       {...(countKnown ? hikeCountState('photos', total) : { progress: 'unknown' })}
-      nestedDirty={dirty}
+      summary={[coverSummary, countKnown && hikeCountState('photos', total).summary]
+        .filter(Boolean)
+        .join(' · ')}
+      nestedDirty={dirty || coverDirty}
     >
       <Stack spacing={2}>
+        {cover}
         <Alert severity="info">{messages.galleryHelp}</Alert>
         <Stack spacing={1} sx={nestedRecordSx(uploads.length > 0)}>
           <UnsavedBadge reserved={uploads.length === 0} />

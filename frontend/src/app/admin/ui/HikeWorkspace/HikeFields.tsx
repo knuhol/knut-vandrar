@@ -1,0 +1,184 @@
+import { Box, Stack, Typography } from '@mui/material'
+import {
+  BookOpen,
+  CalendarClock,
+  Compass,
+  FileText,
+  Fingerprint,
+  FlagTriangleRight,
+  MapPin,
+  Mountain,
+  Signpost,
+  Waypoints,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { HikeDates } from '../HikeDates'
+import { Fields } from '../Fields'
+import { EditorFieldRow } from '../EditorFieldRow'
+import { Panel, Panels } from './Panels'
+import { fieldAt, withField } from '@/admin/persistence'
+import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
+import { nonNull, record, type ReferenceOptions, type Schema, type Json } from '@/admin/resources'
+import { hikeFieldScopes, type HikeFieldScope } from '@/admin/hikeWorkspace'
+import messages from '@/admin/messages/en.json'
+
+const c = messages.hikeEditor
+
+export function HikeFields({
+  scope,
+  schema,
+  value,
+  baseline,
+  context,
+  issues,
+  references,
+  onChange,
+  translations,
+}: {
+  scope: HikeFieldScope
+  schema: Schema
+  value: Json
+  baseline: Json
+  context: FieldContext
+  issues: Record<string, string>
+  references: Record<string, ReferenceOptions>
+  onChange: (next: Json) => void
+  translations: (path: string) => ReactNode
+}) {
+  const paths = hikeFieldScopes(schema)[scope]
+  function field(name: string) {
+    const path = name.split('.')
+    const key = path[path.length - 1]
+    const parent = path.length === 1 ? schema : nonNull(schema.properties?.english ?? {})
+    const shape = parent.properties?.[key]
+    if (!shape || !fieldApplies(parent, key, value, context)) {
+      return null
+    }
+    return (
+      <Box
+        key={name}
+        data-field={name}
+        sx={{ minWidth: 0, display: 'flex', gap: 0.5, alignItems: 'flex-start' }}
+      >
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <EditorFieldRow compact>
+            <Fields
+              compact
+              bare
+              context={context}
+              schema={shape}
+              value={fieldAt(value, path)}
+              baseline={fieldAt(baseline, path)}
+              path={name}
+              references={references}
+              issues={issues}
+              label={key}
+              required={
+                parent.required?.includes(key) &&
+                !(context.draftStorage && name === 'english.title')
+              }
+              onChange={(next) => {
+                onChange(withField(value, path, next))
+              }}
+            />
+          </EditorFieldRow>
+        </Box>
+        {path[0] === 'english' && translations(key)}
+      </Box>
+    )
+  }
+  switch (scope) {
+    case 'journey':
+      return (
+        <Panels columns="minmax(0,.96fr) minmax(0,1.04fr)">
+          <Panel title={c.identity} icon={Fingerprint}>
+            {paths
+              .filter(
+                (p) =>
+                  ![
+                    'planned_start_at',
+                    'planned_end_at',
+                    'actual_start_at',
+                    'actual_end_at',
+                  ].includes(p),
+              )
+              .map((name) => field(name))}
+          </Panel>
+          <Panel title={c.timeline} icon={CalendarClock}>
+            <HikeDates
+              schema={schema}
+              issues={issues}
+              root={context}
+              value={value}
+              onChange={onChange}
+            />
+          </Panel>
+        </Panels>
+      )
+    case 'route':
+      return (
+        <Stack gap={1.5}>
+          <Panels>
+            <Panel title={c.selectedRoute} icon={Waypoints}>
+              {paths.slice(0, 4).map((name) => field(name))}
+            </Panel>
+            <Panel title={c.routeMetrics} icon={Mountain}>
+              {paths.slice(4, 6).map((name) => field(name))}
+            </Panel>
+          </Panels>
+          <Panel title={c.classification} icon={Signpost}>
+            <Panels>{paths.slice(6).map((name) => field(name))}</Panels>
+          </Panel>
+        </Stack>
+      )
+    case 'geography':
+      return (
+        <Stack gap={1.5}>
+          <Panels>
+            <Panel title={c.placeNames} icon={Compass}>
+              {field('english.geographic_label')}
+            </Panel>
+            <Panel title={c.stoppingPoint} icon={FlagTriangleRight}>
+              {record(value).status === 'aborted' ? (
+                paths.slice(-3).map((name) => field(name))
+              ) : (
+                <>
+                  <Typography>{messages.editor.readiness.inapplicable}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {c.stopReason}
+                  </Typography>
+                </>
+              )}
+            </Panel>
+          </Panels>
+          <Panel title={c.endpoints} icon={MapPin}>
+            <Panels>
+              {['start', 'end'].map((bound) => (
+                <Stack key={bound} gap={1}>
+                  <Typography color="text.secondary">
+                    {messages.editor[bound as 'start' | 'end']}
+                  </Typography>
+                  {['point', 'latitude', 'longitude'].map((key) => field(bound + '_' + key))}
+                </Stack>
+              ))}
+            </Panels>
+          </Panel>
+        </Stack>
+      )
+    case 'englishContent':
+      return (
+        <Panels columns="minmax(0,.84fr) minmax(0,1.36fr)">
+          <Panel title={c.editorial} icon={BookOpen}>
+            {paths.slice(0, 2).map((name) => field(name))}
+          </Panel>
+          <Panel title={c.manuscript} icon={FileText}>
+            {field(paths[2])}
+          </Panel>
+        </Panels>
+      )
+    case 'cards':
+    case 'overnights':
+    case 'lifecycle':
+      return <Stack gap={1}>{paths.map((name) => field(name))}</Stack>
+  }
+}

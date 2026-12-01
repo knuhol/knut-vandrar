@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type * as SectionModule from '@/app/admin/ui/EditorSection'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
 import { adminDestinations, adminRoute } from '@/admin/routes'
@@ -28,7 +29,17 @@ jest.mock('@refinedev/core', () => ({
 }))
 jest.mock('@/admin/client', () => ({ api: jest.fn(), dataProvider: {} }))
 jest.mock('@/app/admin/ui/Fields', () => ({ Fields: () => <div>Fields</div> }))
-jest.mock('@/app/admin/ui/GalleryEditor', () => ({ GalleryEditor: () => <div>Photo editor</div> }))
+jest.mock('@/app/admin/ui/GalleryEditor', () => {
+  const { EditorSection } = jest.requireActual<typeof SectionModule>('@/app/admin/ui/EditorSection')
+  return {
+    GalleryEditor: ({ cover, coverSummary }: { cover: ReactNode; coverSummary: string }) => (
+      <EditorSection sectionId="gallery" title="Photos" summary={coverSummary}>
+        <div>Photo editor</div>
+        {cover}
+      </EditorSection>
+    ),
+  }
+})
 jest.mock('@/app/admin/ui/AchievementsEditor', () => ({
   AchievementsEditor: () => <div>Achievement editor</div>,
 }))
@@ -81,7 +92,7 @@ test('an attached cover stays present if its admin preview fails', async () => {
   render(
     <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
   )
-  const section = await screen.findByRole('button', { name: messages.editor.cover })
+  const section = await screen.findByRole('button', { name: messages.hikeEditor.sections.photos })
   expect(section).toHaveAccessibleDescription(
     expect.stringContaining(messages.hikeWorkflow.coverAvailable),
   )
@@ -257,7 +268,7 @@ test('published cover replacements remain staged and guarded until acknowledged'
   render(
     <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
   )
-  fireEvent.click(await screen.findByRole('button', { name: messages.editor.cover }))
+  fireEvent.click(await screen.findByRole('button', { name: messages.hikeEditor.sections.photos }))
   const file = new File(['cover'], 'replacement.png', { type: 'image/png' })
   const preview = screen.getByRole('button', { name: 'Simulate preview failure' })
   const source = preview.dataset.src
@@ -309,7 +320,9 @@ test.each([true, false])(
       return render(app)
     }
     const mounted = visitEditor()
-    fireEvent.click(await screen.findByRole('button', { name: messages.editor.cover }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: messages.hikeEditor.sections.photos }),
+    )
     const preview = screen.getByRole('button', { name: 'Simulate preview failure' })
     const remove = screen.getByRole('button', { name: messages.removeImage })
     fireEvent.click(remove)
@@ -355,7 +368,9 @@ test.each([true, false])(
     })
     mounted.unmount()
     visitEditor()
-    fireEvent.click(await screen.findByRole('button', { name: messages.editor.cover }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: messages.hikeEditor.sections.photos }),
+    )
     expect(screen.queryByRole('button', { name: messages.removeImage })).not.toBeInTheDocument()
   },
 )

@@ -30,19 +30,21 @@ export function HikeDates({
     /* The time zone field may contain a partial edit. */
   }
   return (
-    <Box sx={{ containerType: 'inline-size', containerName: 'datePairs', mt: 2 }}>
+    <Box sx={{ containerType: 'inline-size', containerName: 'datePairs', minWidth: 0 }}>
       <Box
         sx={{
           display: 'grid',
-          gap: 2,
-          '@container datePairs (min-width: 34rem)': {
+          gap: 1.25,
+          '@container datePairs (min-width: 21rem)': {
             gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
           },
         }}
       >
         {(['planned', 'actual'] as const).map((period) => (
           <Stack key={period} spacing={1}>
-            <Typography variant="listingName">{messages.editor[period]}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {messages.editor[period]}
+            </Typography>
             {(['start', 'end'] as const).map((bound) => {
               const key = `${period}_${bound}_at` as const
 
@@ -50,6 +52,7 @@ export function HikeDates({
                 return (
                   <Box key={key} data-field={key}>
                     <DateTimeField
+                      compact
                       message={issues?.[key]}
                       onMalformed={(raw) => {
                         onChange({ ...current, [key]: raw })

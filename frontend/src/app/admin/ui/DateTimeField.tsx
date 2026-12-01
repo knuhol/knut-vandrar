@@ -13,6 +13,7 @@ const serverTimezone = () => ''
 function LocalInput({
   value,
   message,
+  compact = false,
   hint,
   onMalformed,
   label,
@@ -24,6 +25,7 @@ function LocalInput({
 }: {
   onMalformed?: (raw: string) => void
   message?: string
+  compact?: boolean
   hint?: string
   value: string | null
   label: string
@@ -80,6 +82,7 @@ function LocalInput({
   }
   return (
     <TextField
+      size={compact ? 'small' : undefined}
       label={label}
       type="datetime-local"
       inputRef={control}
@@ -97,7 +100,7 @@ function LocalInput({
         message ||
         (invalid
           ? invalidMessage
-          : hint || messages.localDateTimeZone.replace('{timezone}', timezone))
+          : hint || (!compact && messages.localDateTimeZone.replace('{timezone}', timezone)))
       }
       slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: '0.001' } }}
       onChange={(event) => {
@@ -110,6 +113,7 @@ function LocalInput({
 export function DateTimeField({
   value,
   message,
+  compact = false,
   hint,
   onMalformed,
   label,
@@ -120,6 +124,7 @@ export function DateTimeField({
 }: {
   onMalformed?: (raw: string) => void
   message?: string
+  compact?: boolean
   hint?: string
   value: string | null
   label: string
@@ -135,6 +140,7 @@ export function DateTimeField({
     } catch {
       return (
         <TextField
+          size={compact ? 'small' : undefined}
           label={label}
           type="datetime-local"
           value=""
@@ -148,6 +154,7 @@ export function DateTimeField({
   }
   return timezone ? (
     <LocalInput
+      compact={compact}
       key={hikeZone}
       hikeZone={hikeZone}
       timezone={hikeZone || timezone}
@@ -162,6 +169,7 @@ export function DateTimeField({
     />
   ) : (
     <TextField
+      size={compact ? 'small' : undefined}
       label={label}
       type="datetime-local"
       value=""

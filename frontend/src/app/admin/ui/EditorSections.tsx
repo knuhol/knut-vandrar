@@ -41,10 +41,12 @@ export function EditorSections({
   children,
   structure,
   heading,
+  aliases,
   numbered = false,
   initialSection = null,
   linked = false,
 }: {
+  aliases?: Record<string, string>
   structure?: SectionInfo[]
   heading?: React.ReactNode
   children: React.ReactNode | ((groups: SectionGroups) => React.ReactNode)
@@ -122,7 +124,8 @@ export function EditorSections({
       return
     }
     function followFragment() {
-      const section = window.location.hash.slice(1)
+      const fragment = window.location.hash.slice(1)
+      const section = aliases?.[fragment] ?? fragment
       if (section && document.getElementById(section)?.hasAttribute('data-admin-section')) {
         follow(section)
       } else {
@@ -138,7 +141,7 @@ export function EditorSections({
       cancelNavigation()
       window.removeEventListener('hashchange', followFragment)
     }
-  }, [linked, cancelNavigation])
+  }, [linked, cancelNavigation, aliases])
 
   useEffect(() => {
     const root = body.current

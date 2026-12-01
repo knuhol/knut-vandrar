@@ -45,9 +45,13 @@ export function OvernightStaysEditor({
   hikeId,
   onDirtyChange,
   onWriteChange,
+  totals,
+  totalsDirty,
   onRecorded,
 }: {
   hikeId: string
+  totals?: React.ReactNode
+  totalsDirty?: boolean
   onWriteChange?: (pending: boolean) => void
   onDirtyChange: (dirty: boolean) => void
   onRecorded: () => void
@@ -240,10 +244,11 @@ export function OvernightStaysEditor({
       sectionId="overnight-stays"
       title={messages.overnightStays}
       {...(countKnown ? hikeCountState('overnights', stays.length) : { progress: 'unknown' })}
-      nestedDirty={dirty}
+      nestedDirty={dirty || totalsDirty}
       canFillFromImport
     >
       <Stack spacing={2}>
+        {totals}
         {error && selection === undefined && <Alert severity="error">{error}</Alert>}
         {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
         <Stack direction="row" gap={1} flexWrap="wrap">
