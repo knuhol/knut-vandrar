@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 
 from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.schemas.overnight import (
     OvernightPoiRead,
@@ -129,11 +130,48 @@ def list_nearby_overnight_pois(
 
 @router.post("", response_model=OvernightStayRead, status_code=201)
 def create_overnight_stay(
-    hike_id: UUID, payload: OvernightStayWrite, db: DatabaseSession
+    hike_id: UUID,
+    payload: OvernightStayWrite,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
+    request_id: UUID | None = None,
 ) -> OvernightStay:
     hike = _hike(db, hike_id, write=True)
-    row = OvernightStay(hike_id=hike.id, overnight_dates=[])
+    require_draft_owner(db, draft_owner, hike_id)
+    if request_id is not None and (existing := db.get(OvernightStay, request_id)) is not None:
+        canonical = OvernightStayRead.model_validate(existing, from_attributes=True).model_dump(
+            mode="json", include=set(OvernightStayWrite.model_fields)
+        )
+        if (
+            existing.hike_id != hike_id
+            or existing.deleted
+            or canonical != payload.model_dump(mode="json")
+        ):
+            raise HTTPException(
+                409,
+                "This creation request already saved different values. Reopen the saved stay to edit it.",
+            )
+        return existing
+    row = OvernightStay(id=request_id, hike_id=hike.id, overnight_dates=[])
     db.add(row)
+    return _save(payload, hike, row, db)
+
+
+@router.patch("/{stay_id}", response_model=OvernightStayRead)
+def patch_overnight(
+    hike_id: UUID,
+    stay_id: UUID,
+    patch: SectionPatch,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
+) -> OvernightStay:
+    hike = _hike(db, hike_id, write=True)
+    require_draft_owner(db, draft_owner, hike_id)
+    row = _stay(db, hike_id, stay_id)
+    current = OvernightStayRead.model_validate(row, from_attributes=True).model_dump(
+        mode="json", include=set(OvernightStayWrite.model_fields)
+    )
+    payload = patch.validate_values(OvernightStayWrite, patch.apply(current))
     return _save(payload, hike, row, db)
 
 

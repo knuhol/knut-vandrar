@@ -15,22 +15,26 @@ export function ReferenceField({
   resource,
   filters,
   helperText,
+  error: invalid,
   optionLabel,
   resolveSelected = false,
   selectedName,
   value,
   onChange,
   required,
+  mandatory = required,
   label,
 }: {
   resource: string
   filters?: Record<string, string>
+  error?: boolean
   helperText?: string
   optionLabel?: (value: Json) => string
   selectedName?: string
   resolveSelected?: boolean
   value: Json
   onChange: (value: Json, label?: string) => void
+  mandatory?: boolean
   required: boolean
   label: string
 }) {
@@ -106,6 +110,7 @@ export function ReferenceField({
     <Stack spacing={1}>
       <Autocomplete
         size="small"
+        disableClearable={mandatory && selected !== null}
         options={options}
         value={selected}
         getOptionLabel={(option) => option.label}
@@ -124,6 +129,9 @@ export function ReferenceField({
           }
         }}
         onChange={(_, option) => {
+          if (!option && mandatory) {
+            return
+          }
           onChange(option?.id || null, option?.label)
         }}
         renderInput={(params) => (
@@ -134,7 +142,9 @@ export function ReferenceField({
                 ? fieldLabelColorSx(adminColor('entity', 'trackCollection'))
                 : undefined
             }
+            slotProps={{ inputLabel: { required: mandatory } }}
             label={label.replaceAll('_', ' ')}
+            error={invalid}
             required={required}
             helperText={helperText || messages.searchLoadedRecordsLoadMoreTo}
           />
@@ -148,7 +158,7 @@ export function ReferenceField({
             void load()
           }}
         >
-          {messages.loadMoreRecords}
+          {busy ? messages.loading : messages.loadMoreRecords}
         </Button>
       )}
       {error && <AdminMessage message={error} severity="error" />}

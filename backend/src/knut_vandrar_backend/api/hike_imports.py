@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from tzfpy import get_tzs
 
-from knut_vandrar_backend.api.hikes import DatabaseSession
+from knut_vandrar_backend.api.hikes import DatabaseSession, publication_revision
 from knut_vandrar_backend.maps.geometry import distance, segments, track_segments
 from knut_vandrar_backend.models.enums import (
     HikeStatus,
@@ -838,10 +838,14 @@ def create_import(payload: HikeImport, db: DatabaseSession) -> ImportedHike:
 
 
 @router.post("/{hike_id}/sources")
-def supplement(hike_id: UUID, payload: HikeImport, db: DatabaseSession) -> ImportedHike:
+def supplement(
+    hike_id: UUID, payload: HikeImport, db: DatabaseSession, expected: str | None = None
+) -> ImportedHike:
     hike = db.get(Hike, hike_id, with_for_update=True)
     if not hike:
         raise HTTPException(404, "Hike not found")
+    if expected is not None and expected != publication_revision(hike):
+        raise HTTPException(412, {"code": "context_changed"})
     try:
         apply_import(db, hike, payload, creating=False)
     except (ValueError, ParseError, FileNotFoundError) as error:
@@ -856,10 +860,12 @@ def supplement(hike_id: UUID, payload: HikeImport, db: DatabaseSession) -> Impor
 
 
 @router.post("/{hike_id}/publish")
-def publish(hike_id: UUID, db: DatabaseSession) -> ImportedHike:
+def publish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -> ImportedHike:
     hike = db.get(Hike, hike_id, with_for_update=True)
     if not hike:
         raise HTTPException(404, "Hike not found")
+    if expected is not None and expected != publication_revision(hike):
+        raise HTTPException(412, {"code": "context_changed"})
     if not hike.published:
         translations = {row.locale_code: row for row in hike.translations}
         blockers = [
@@ -878,6 +884,23 @@ def publish(hike_id: UUID, db: DatabaseSession) -> ImportedHike:
         if not hike.track_collection_id:
             blockers.append("route")
         if blockers:
+            if expected is not None:
+
+                def issue(blocker: str) -> dict[str, Any]:
+                    if ": " in blocker:
+                        locale, key = blocker.split(": ")
+                        return {
+                            "loc": ["english", "title"]
+                            if locale == "en"
+                            else ["translations", locale],
+                            "msg": f"{locale}: {key} is required for publication",
+                        }
+                    return {
+                        "loc": ["track_collection_id" if blocker == "route" else blocker],
+                        "msg": "Required for publication",
+                    }
+
+                raise HTTPException(422, [issue(blocker) for blocker in blockers])
             raise HTTPException(422, blockers)
         hike.published = True
         db.commit()

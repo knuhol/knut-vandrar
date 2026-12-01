@@ -1,28 +1,25 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import {
   Alert,
   Box,
   Button,
   Checkbox,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   FormControlLabel,
   MenuItem,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
+import { OperationStatus } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
+import { ConfirmationDialog } from './AdminConfirmation'
 import { sourceLabelSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
-import { api } from '@/admin/client'
+import { api, ApiError } from '@/admin/client'
 import { record, text, type Json } from '@/admin/resources'
 
 const labels = messages.hikeImport
@@ -46,6 +43,10 @@ function encodeArchive(file: File): Promise<string> {
 
 export function HikeImport({
   id,
+  onDirtyChange,
+  revision,
+  onStale,
+  onWriteChange,
   onSaved,
   disabled = false,
   planningAllowed = true,
@@ -54,6 +55,10 @@ export function HikeImport({
   locationEditable = true,
   savedLocationId = '',
 }: {
+  revision?: string
+  onStale?: () => void
+  onWriteChange?: (started: boolean) => void
+  onDirtyChange?: (dirty: boolean) => void
   disabled?: boolean
   planningAllowed?: boolean
   firstAssignment?: boolean
@@ -79,8 +84,35 @@ export function HikeImport({
   const [routes, setRoutes] = useState<{ id: string; label: string }[]>([])
   const [trailTimeZones, setTrailTimeZones] = useState<string[]>([])
   const [collection, setCollection] = useState<Json>(null)
+  const [operation, setOperation] = useState(messages.persistence.processing)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const changed = Boolean(
+    entries.length > 0 ||
+    title ||
+    timeZone ||
+    locationName ||
+    location ||
+    collection ||
+    routes.length > 0 ||
+    status !== 'planned' ||
+    useRecording ||
+    mode !== (id ? 'none' : 'stageless') ||
+    locationMode !== 'existing',
+  )
+  useEffect(() => {
+    onDirtyChange?.(changed || (!onWriteChange && busy))
+    return () => {
+      onDirtyChange?.(false)
+    }
+  }, [changed, busy, onDirtyChange, onWriteChange])
+  useEffect(() => {
+    if (!busy) {
+      return
+    }
+    onWriteChange?.(true)
+    return () => onWriteChange?.(false)
+  }, [busy, onWriteChange])
   const offerRecording =
     planningAllowed &&
     (firstAssignment || hasTemplate) &&
@@ -94,12 +126,21 @@ export function HikeImport({
   const timeZones = [...new Set([...trailTimeZones, ...uploadedTimeZones])].sort()
   const suggestedTimeZone = timeZones.length === 1 ? timeZones[0] : ''
   const locationReady = locationMode === 'area' ? Boolean(locationName.trim()) : Boolean(location)
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, label = messages.persistence.processing) {
+    setOperation(label)
     setBusy(true)
     setError('')
     try {
       await action()
     } catch (error_) {
+      if (
+        error_ instanceof Error &&
+        'status' in error_ &&
+        error_ instanceof ApiError &&
+        error_.status === 412
+      ) {
+        onStale?.()
+      }
       setError(error_ instanceof Error ? error_.message : messages.saveFailed)
     } finally {
       setBusy(false)
@@ -153,26 +194,41 @@ export function HikeImport({
       }),
     )
     const result = record(
-      await api(id ? `hike-imports/${id}/sources` : 'hike-imports', 'POST', {
-        title,
-        status,
-        files,
-        use_recorded_route: useRecordedRoute,
-        confirm_template_replacement:
-          hasTemplate &&
-          Boolean(
-            collection || useRecordedRoute || entries.some(({ role }) => role === 'planning'),
-          ),
-        time_zone: id ? null : timeZone?.trim() || null,
-        request_id: requestId.current,
-        collection_id: collection,
-        route_ids: routes.map((route) => route.id),
-        location_id: location,
-        location_name: !id && locationMode === 'area' ? locationName.trim() : '',
-      }),
+      await api(
+        id
+          ? `hike-imports/${id}/sources${revision ? '?expected=' + encodeURIComponent(revision) : ''}`
+          : 'hike-imports',
+        'POST',
+        {
+          title,
+          status,
+          files,
+          use_recorded_route: useRecordedRoute,
+          confirm_template_replacement:
+            hasTemplate &&
+            Boolean(
+              collection || useRecordedRoute || entries.some(({ role }) => role === 'planning'),
+            ),
+          time_zone: id ? null : timeZone?.trim() || null,
+          request_id: requestId.current,
+          collection_id: collection,
+          route_ids: routes.map((route) => route.id),
+          location_id: location,
+          location_name: !id && locationMode === 'area' ? locationName.trim() : '',
+        },
+      ),
     )
     requestId.current = null
     setEntries([])
+    setTitle('')
+    setTimeZone(null)
+    setLocation(null)
+    setLocationName('')
+    setCollection(null)
+    setRoutes([])
+    setLocationMode('existing')
+    setStatus('planned')
+    setMode(id ? 'none' : 'stageless')
     setUseRecording(false)
     await onSaved(text(result.id))
   }
@@ -469,8 +525,19 @@ export function HikeImport({
   )
   const actions = (
     <Stack spacing={2}>
+      {busy && <OperationStatus label={operation} />}
       {error && <Alert severity="error">{error}</Alert>}
+      {(disabled ||
+        (!busy &&
+          ((!collection && entries.length === 0) ||
+            (!id && !locationReady) ||
+            (mode === 'collection' && !collection)))) && (
+        <Typography variant="caption" color="text.secondary">
+          {disabled ? messages.persistence.saveFirst : messages.persistence.chooseImport}
+        </Typography>
+      )}
       <Button
+        variant="contained"
         disabled={
           disabled ||
           busy ||
@@ -480,7 +547,7 @@ export function HikeImport({
           (!id && (locationMode === 'area' ? !locationName.trim() : !location))
         }
         onClick={() => {
-          void run(save)
+          void run(save, messages.persistence.importing)
         }}
       >
         {id ? labels.add : labels.create}
@@ -492,48 +559,37 @@ export function HikeImport({
   if (id) {
     return (
       <Stack spacing={2}>
-        {routeMode}
-        <Dialog
-          open={pendingReplacement !== null}
-          onClose={() => {
-            setPendingReplacement(null)
-          }}
-          aria-labelledby="replace-template-title"
-          aria-describedby="replace-template-warning"
+        {disabled && <Alert severity="info">{messages.persistence.saveFirst}</Alert>}
+        <Stack
+          component="fieldset"
+          disabled={disabled}
+          spacing={2}
+          sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
         >
-          <DialogTitle id="replace-template-title">{labels.replaceTemplate}</DialogTitle>
-          <DialogContent>
-            <DialogContentText id="replace-template-warning">
-              {labels.replaceTemplateWarning}
-            </DialogContentText>
-          </DialogContent>
-          <DialogActions>
-            <Button
-              onClick={() => {
-                setPendingReplacement(null)
-              }}
-            >
-              {messages.cancel}
-            </Button>
-            <Button
-              onClick={() => {
+          {routeMode}
+          <ConfirmationDialog
+            open={pendingReplacement !== null}
+            title={labels.replaceTemplate}
+            label={labels.continueReplacement}
+            detail={labels.replaceTemplateWarning}
+            destructive
+            finish={(decision) => {
+              if (decision === true && pendingReplacement) {
                 if (pendingReplacement === 'recorded') {
                   setMode('none')
                   setUseRecording(true)
-                } else if (pendingReplacement) {
+                } else {
                   changeTemplateMode(pendingReplacement)
                 }
-                setPendingReplacement(null)
-              }}
-            >
-              {labels.continueReplacement}
-            </Button>
-          </DialogActions>
-        </Dialog>
-        {locationFields}
-        {collectionFields}
-        {planningFiles}
-        {recordedFiles}
+              }
+              setPendingReplacement(null)
+            }}
+          />
+          {locationFields}
+          {collectionFields}
+          {planningFiles}
+          {recordedFiles}
+        </Stack>
         {actions}
       </Stack>
     )

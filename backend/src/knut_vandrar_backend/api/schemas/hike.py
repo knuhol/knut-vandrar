@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
+from knut_vandrar_backend.api.editing import FieldProblem
 from knut_vandrar_backend.api.schemas.location import (
     AchievementRead,
     LocationRead,
@@ -146,21 +147,29 @@ class HikeExtra(BaseModel):
     @model_validator(mode="after")
     def validate_pairs(self) -> "HikeExtra":
         for left, right in [
-            (self.stop_latitude, self.stop_longitude),
-            (self.start_latitude, self.start_longitude),
-            (self.end_latitude, self.end_longitude),
-            (self.start_stage, self.end_stage),
+            ("stop_latitude", "stop_longitude"),
+            ("start_latitude", "start_longitude"),
+            ("end_latitude", "end_longitude"),
+            ("start_stage", "end_stage"),
         ]:
-            if (left is None) != (right is None):
-                raise ValueError("Coordinates and stage ranges must be supplied as pairs")
+            left_missing = getattr(self, left) is None
+            if left_missing != (getattr(self, right) is None):
+                raise FieldProblem(
+                    left if left_missing else right,
+                    "Coordinates and stage ranges must be supplied as pairs",
+                )
         if self.stop_stage is not None and self.stop_latitude is None:
-            raise ValueError("A stopping stage requires stopping coordinates")
+            raise FieldProblem("stop_latitude", "A stopping stage requires stopping coordinates")
         if len({night.accommodation_type for night in self.overnights}) != len(self.overnights):
-            raise ValueError("Overnight types must be unique")
+            raise FieldProblem("overnights", "Overnight types must be unique")
         if self.overnights and self.overnights_recorded_at is None:
-            raise ValueError("Recorded overnight counts require overnights_recorded_at")
+            raise FieldProblem(
+                "overnights_recorded_at", "Recorded overnight counts require overnights_recorded_at"
+            )
         if self.overnights_recorded_at is not None and self.overnights_recorded_at.tzinfo is None:
-            raise ValueError("Overnight recording timestamp must include timezone")
+            raise FieldProblem(
+                "overnights_recorded_at", "Overnight recording timestamp must include timezone"
+            )
         return self
 
 
@@ -173,7 +182,7 @@ class HikeWrite(HikeExtra):
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError("Enter an IANA time zone") from exc
+            raise ValueError("Enter a valid time zone, such as Europe/Stockholm.") from exc
         return value
 
     track_collection_id: UUID | None = None
@@ -220,20 +229,37 @@ class HikeWrite(HikeExtra):
                 and end is not None
                 and (end < start or (index == 0 and end == start))
             ):
-                raise ValueError("An end timestamp must be later than its start timestamp")
+                raise FieldProblem(
+                    "planned_end_at" if index == 0 else "actual_end_at",
+                    "End time must be after start time.",
+                )
         return self
 
     def require_lifecycle_dates(self) -> None:
         if self.status == "planned" and (
             self.planned_start_at is None or self.planned_end_at is None
         ):
-            raise ValueError("Planned hikes require expected start and end timestamps")
+            raise FieldProblem(
+                "planned_start_at" if self.planned_start_at is None else "planned_end_at",
+                "Planned hikes require expected start and end timestamps",
+            )
         if self.status == "ongoing" and self.actual_start_at is None:
-            raise ValueError("Ongoing hikes require an actual start timestamp")
+            raise FieldProblem("actual_start_at", "Ongoing hikes require an actual start timestamp")
         if self.status in {"completed", "aborted"} and (
             self.actual_start_at is None or self.actual_end_at is None
         ):
-            raise ValueError("Completed and aborted hikes require actual start and end timestamps")
+            raise FieldProblem(
+                "actual_start_at" if self.actual_start_at is None else "actual_end_at",
+                "Completed and aborted hikes require actual start and end timestamps",
+            )
+
+
+class DraftHikeEnglish(HikeEnglishContent):
+    title: str = Field(default="", max_length=240)
+
+
+class DraftHikeWrite(HikeWrite):
+    english: DraftHikeEnglish
 
 
 class HikeLocalizedRead(BaseModel):
@@ -282,6 +308,7 @@ class HikeCoverSources(BaseModel):
 
 
 class HikeRead(HikeExtra):
+    publication_revision: str | None = None
     published: bool = True
     time_zone: str
     overnight_stays_recorded: bool
@@ -300,6 +327,7 @@ class HikeRead(HikeExtra):
     start_point: str | None
     end_point: str | None
     duration_days: int | None
+    image_revision: str | None = None
     cover_image_url: str | None
     cover_sources: HikeCoverSources | None = None
     translation: HikeLocalizedRead
@@ -333,4 +361,5 @@ class HikeSummaryRead(BaseModel):
 
 
 class TranslationReviewWrite(BaseModel):
+    expected: str | None = None
     review_status: Literal["unreviewed", "approved", "needs_retranslation", "manual"]

@@ -21,6 +21,7 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
       const dates = status?.dates.map((field) => text(hike[field])).filter(Boolean) || []
       const ready = Boolean(hike.location_id && status && dates.length === status.dates.length)
       return {
+        missingFields: ['location_id', ...(status?.dates ?? [])].filter((key) => !hike[key]),
         progress: ready ? ('ready' as const) : ('incomplete' as const),
         summary: [
           status?.label,
@@ -33,6 +34,7 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
     }
     case 'route':
       return {
+        missingFields: hike.track_collection_id ? [] : ['track_collection_id'],
         progress: hike.track_collection_id ? ('ready' as const) : ('missing' as const),
         summary: [
           [text(hike.start_point), text(hike.end_point)].filter(Boolean).join(' → ') ||
@@ -45,6 +47,7 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
     case 'englishContent': {
       const title = text(record(hike.english).title).trim()
       return {
+        missingFields: title ? [] : ['english.title'],
         progress: title ? ('ready' as const) : ('missing' as const),
         summary: title,
       }

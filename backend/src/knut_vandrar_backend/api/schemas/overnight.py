@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
+from knut_vandrar_backend.api.editing import FieldProblem
 from knut_vandrar_backend.models.enums import AccommodationType
 from knut_vandrar_backend.overnights.location import LocationStatus
 
@@ -25,7 +26,7 @@ class OvernightStayWrite(OvernightDetails):
     @model_validator(mode="after")
     def validate_stay(self) -> Self:
         if self.arrival_at and self.departure_at and self.departure_at < self.arrival_at:
-            raise ValueError("Departure must be on or after arrival")
+            raise FieldProblem("departure_at", "Departure must be on or after arrival")
         self.overnight_dates.sort()
         if any(
             following - previous != timedelta(days=1)
@@ -33,7 +34,7 @@ class OvernightStayWrite(OvernightDetails):
                 self.overnight_dates, self.overnight_dates[1:], strict=False
             )
         ):
-            raise ValueError("Overnight dates must be unique and consecutive")
+            raise FieldProblem("overnight_dates", "Overnight dates must be unique and consecutive")
         return self
 
 

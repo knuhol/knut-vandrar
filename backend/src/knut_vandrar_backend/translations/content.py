@@ -178,7 +178,24 @@ def snapshot(db: Session, kind: str, entity: Any, translation: Any) -> None:
     )
 
 
-def set_manual(db: Session, kind: str, entity: Any, locale: str, fields: dict[str, Any]) -> None:
+def supersede_target_jobs(db: Session, kind: str, entity_id: UUID, locale: str) -> None:
+    db.query(TranslationJob).filter(
+        TranslationJob.entity_type == kind,
+        TranslationJob.entity_id == entity_id,
+        TranslationJob.target_locale == locale,
+        TranslationJob.status.in_(("queued", "running")),
+    ).update({"status": "superseded"})
+
+
+def set_manual(
+    db: Session,
+    kind: str,
+    entity: Any,
+    locale: str,
+    fields: dict[str, Any],
+    *,
+    preserve_review: bool = False,
+) -> None:
     spec = CONTENT[kind]
     target = translation_for(db, kind, entity.id, locale)
     if target is None:
@@ -186,7 +203,13 @@ def set_manual(db: Session, kind: str, entity: Any, locale: str, fields: dict[st
         db.add(target)
     for key, value in fields.items():
         setattr(target, key, value)
-    target.review_status = TranslationReviewStatus.MANUAL
+    if not preserve_review or target.review_status is None:
+        target.review_status = (
+            TranslationReviewStatus.UNREVIEWED
+            if preserve_review
+            else TranslationReviewStatus.MANUAL
+        )
+    supersede_target_jobs(db, kind, entity.id, locale)
     target.source_revision = entity.source_revision
     target.profile_fingerprint = profile_fingerprint(db, kind, locale)[1]
     target.provider = "manual"

@@ -16,6 +16,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.editing import FieldProblem, SectionPatch, require_draft_owner
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.schemas.overnight import OvernightStayRead
 from knut_vandrar_backend.models.enums import HikeStatus
@@ -379,6 +380,32 @@ def get_admin_stages(hike_id: UUID, db: DatabaseSession) -> list[AdminStageRead]
     return read_stages(db, hike, _route(db, hike))
 
 
+@router.patch(
+    "/{hike_id:uuid}/stages/{track_id:uuid}",
+    response_model=AdminStageRead,
+    dependencies=[Depends(require_admin_auth)],
+)
+def patch_stage_override(
+    hike_id: UUID,
+    track_id: UUID,
+    patch: SectionPatch,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
+) -> AdminStageRead:
+    hike = _hike(db, hike_id, for_update=True)
+    require_draft_owner(db, draft_owner, hike_id)
+    stage = next(
+        (stage for stage in read_stages(db, hike, _route(db, hike)) if stage.track_id == track_id),
+        None,
+    )
+    if stage is None:
+        raise HTTPException(404, "Stage unavailable")
+    payload = patch.validate_values(
+        StageOverride, patch.apply(stage.override.model_dump(mode="json"))
+    )
+    return put_stage_override(hike_id, track_id, payload, db)
+
+
 @router.put(
     "/{hike_id:uuid}/stages/{track_id:uuid}",
     response_model=AdminStageRead,
@@ -667,7 +694,7 @@ class MapShareSettings(BaseModel):
     @model_validator(mode="after")
     def require_active_password(self) -> "MapShareSettings":
         if self.active and not self.password.strip():
-            raise ValueError("Active Garmin MapShare requires a password")
+            raise FieldProblem("password", "Enter a password to activate MapShare.")
         return self
 
 
@@ -690,6 +717,14 @@ def get_mapshare_settings(db: DatabaseSession) -> MapShareSettings:
         if config
         else MapShareSettings(password="", active=False)
     )
+
+
+@settings_router.patch("", response_model=MapShareSettings)
+def patch_mapshare_settings(patch: SectionPatch, db: DatabaseSession) -> MapShareSettings:
+    db.execute(insert(GarminSettings).values(id=1, password="").on_conflict_do_nothing())
+    db.get(GarminSettings, 1, with_for_update=True)
+    current = get_mapshare_settings(db).model_dump()
+    return put_mapshare_settings(patch.validate_values(MapShareSettings, patch.apply(current)), db)
 
 
 @settings_router.put("", response_model=MapShareSettings)

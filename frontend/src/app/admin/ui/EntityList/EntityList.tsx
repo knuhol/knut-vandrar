@@ -67,8 +67,8 @@ export function EntityList({
         </Stack>
         {more && (
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 1 }}>
-            <Button size="small" variant="text" disabled={fetching} onClick={loadMore}>
-              {messages.loadMoreRecords}
+            <Button size="small" variant="outlined" disabled={fetching} onClick={loadMore}>
+              {fetching ? messages.loading : messages.loadMoreRecords}
             </Button>
             <Typography variant="body2" color="text.secondary">
               {messages.entityList.pageRange

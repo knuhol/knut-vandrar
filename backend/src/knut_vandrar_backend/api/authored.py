@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.api.editing import SectionPatch, editable_fields, require_draft_owner
 from knut_vandrar_backend.api.schemas.hike import (
     HikeGeographicLabelContent,
     HikeGeographicLabelRead,
@@ -40,6 +41,7 @@ DatabaseSession = Annotated[Session, Depends(get_db)]
 
 class ReviewWrite(BaseModel):
     review_status: TranslationReviewStatus
+    expected: TranslationReviewStatus | None = None
 
 
 def read_authored(db: Session, kind: str, entity: Any, locale: str) -> dict[str, Any]:
@@ -74,8 +76,27 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
         db.flush()
         set_source(db, kind, entity, payload.english.model_dump())
 
-    def create(payload: Any, db: DatabaseSession) -> Any:
-        entity = spec.entity()
+    def create(
+        payload: Any,
+        db: DatabaseSession,
+        draft_owner: UUID | None = None,
+        request_id: UUID | None = None,
+    ) -> Any:
+        owner = getattr(payload, "hike_id", None)
+        require_draft_owner(db, draft_owner, owner)
+        if owner is not None:
+            db.get(Hike, owner, with_for_update=True)
+        if request_id is not None and (existing := db.get(spec.entity, request_id)) is not None:
+            detail = read_schema.model_validate(read_authored(db, kind, existing, "en")).model_dump(
+                mode="json"
+            )
+            if editable_fields(write_schema, detail) != payload.model_dump(mode="json"):
+                raise HTTPException(
+                    409,
+                    "This creation request already saved different values. Reopen the saved record to edit it.",
+                )
+            return detail
+        entity = spec.entity(id=request_id)
         save(db, entity, payload)
         db.commit()
         return read_authored(db, kind, entity, "en")
@@ -85,6 +106,23 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
         save(db, entity, payload)
         db.commit()
         return read_authored(db, kind, entity, "en")
+
+    @router.patch("/{entity_id}", response_model=read_schema, name=f"patch_{kind}")
+    def patch_record(
+        entity_id: UUID, patch: SectionPatch, db: DatabaseSession, draft_owner: UUID | None = None
+    ) -> Any:
+        require_draft_owner(db, draft_owner, draft_owner)
+        entity = db.get(spec.entity, entity_id, with_for_update=True)
+        if entity is None:
+            raise HTTPException(404, "Content not found")
+        require_draft_owner(db, draft_owner, getattr(entity, "hike_id", None))
+        detail = read_schema.model_validate(read_authored(db, kind, entity, "en")).model_dump(
+            mode="json"
+        )
+        payload = patch.validate_values(
+            write_schema, patch.apply(editable_fields(write_schema, detail))
+        )
+        return update(entity_id, payload, db)
 
     def listing(
         db: DatabaseSession,
@@ -169,7 +207,18 @@ def translation_router(kind: str, path: str) -> APIRouter:
         entity_id: UUID, locale: str, payload: Any, request: Request, db: DatabaseSession
     ) -> Any:
         entity = require(db, entity_id, locale)
-        set_manual(db, kind, entity, locale, payload.model_dump())
+        return store(entity, locale, payload, request, db, preserve_review=False)
+
+    def store(
+        entity: Any,
+        locale: str,
+        payload: Any,
+        request: Request,
+        db: Session,
+        *,
+        preserve_review: bool,
+    ) -> Any:
+        set_manual(db, kind, entity, locale, payload.model_dump(), preserve_review=preserve_review)
         db.commit()
         if kind == "location":
             from knut_vandrar_backend.api.locations import read_location
@@ -185,6 +234,8 @@ def translation_router(kind: str, path: str) -> APIRouter:
             raise HTTPException(404, "Translation not found")
         if payload.review_status == TranslationReviewStatus.SOURCE:
             raise HTTPException(422, "Only English is source content")
+        if payload.expected is not None and payload.expected != target.review_status:
+            raise HTTPException(412, {"code": "context_changed"})
         target.review_status = payload.review_status
         db.commit()
         return {"review_status": target.review_status}
@@ -205,6 +256,33 @@ def translation_router(kind: str, path: str) -> APIRouter:
         "hike_geographic_label": HikeGeographicLabelRead,
         "achievement": AchievementRead,
     }
+
+    @router.patch(
+        "/{entity_id}/translations/{locale}",
+        response_model=responses[kind],
+        name=f"patch_{kind}_translation",
+    )
+    def patch_translation(
+        entity_id: UUID,
+        locale: str,
+        patch: SectionPatch,
+        request: Request,
+        db: DatabaseSession,
+        draft_owner: UUID | None = None,
+    ) -> Any:
+        require_draft_owner(db, draft_owner, draft_owner)
+        entity = require(db, entity_id, locale)
+        require_draft_owner(
+            db,
+            draft_owner,
+            entity.id if kind == "hike_geographic_label" else getattr(entity, "hike_id", None),
+        )
+        row = translation_for(db, kind, entity_id, locale)
+        model = schemas[kind]
+        current = {key: getattr(row, key, None) for key in model.model_fields}
+        payload = patch.validate_values(model, patch.apply(current))
+        return store(entity, locale, payload, request, db, preserve_review=True)
+
     override.__annotations__["payload"] = schemas[kind]
     router.add_api_route(
         "/{entity_id}/translations/{locale}",

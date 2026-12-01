@@ -10,20 +10,37 @@ export function EntityHeader({
   entity,
   name,
   unsaved,
+  persistence,
   draft,
   status,
 }: {
   entity?: Identity
   name: string
+  persistence?: string
   unsaved?: boolean
   draft?: boolean
   status?: unknown
 }) {
   return (
     <Stack component="header" spacing={1} alignItems="flex-start">
-      {(unsaved || draft) && (
+      {(unsaved || draft || persistence) && (
         <Stack direction="row" spacing={1} alignItems="center">
-          {unsaved && <UnsavedBadge />}
+          {unsaved ? (
+            <UnsavedBadge />
+          ) : (
+            persistence && (
+              <Typography
+                variant="caption"
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  height: (theme) => theme.spacing(3),
+                }}
+              >
+                {persistence}
+              </Typography>
+            )
+          )}
           {draft && <DraftBadge />}
         </Stack>
       )}

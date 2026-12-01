@@ -4,12 +4,15 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.editing import SectionPatch, validation_response
 from knut_vandrar_backend.api.schemas.page import (
+    PageDraftWrite,
     PageLocaleCode,
     PageRead,
     PageSummary,
@@ -115,7 +118,7 @@ def require(db: Session, entity_id: UUID) -> PageLocale:
     return row
 
 
-def save(db: Session, row: PageLocale, payload: PageWrite) -> PageRead:
+def save(db: Session, row: PageLocale, payload: PageWrite | PageDraftWrite) -> PageRead:
     definition = db.get(PageDefinition, payload.page_key)
     if definition is None or definition.template.value != payload.content.type:
         raise HTTPException(422, "Content must match the page template")
@@ -133,6 +136,51 @@ def save(db: Session, row: PageLocale, payload: PageWrite) -> PageRead:
 @admin_router.post("", response_model=PageRead, status_code=201)
 def create(payload: PageWrite, db: DatabaseSession) -> PageRead:
     return save(db, PageLocale(), payload)
+
+
+@admin_router.post("/drafts", response_model=PageRead, status_code=201)
+def create_draft(payload: PageDraftWrite, db: DatabaseSession) -> PageRead:
+    return save(db, PageLocale(), payload)
+
+
+def locked_page(db: Session, entity_id: UUID) -> PageLocale:
+    row = db.get(PageLocale, entity_id, with_for_update=True)
+    if row is None:
+        raise HTTPException(404, "Page locale not found")
+    return row
+
+
+@admin_router.patch("/{entity_id}", response_model=PageRead)
+def patch_page(entity_id: UUID, patch: SectionPatch, db: DatabaseSession) -> PageRead:
+    row = locked_page(db, entity_id)
+    current = read(row).model_dump(mode="json", exclude={"id", "published"})
+    merged = patch.apply(
+        current,
+        context={"published": row.published, "locale": row.locale, "page_key": row.page_key},
+    )
+    values = {**merged, "published": row.published}
+    payload = (
+        patch.validate_values(PageWrite, values)
+        if row.published
+        else patch.validate_values(PageDraftWrite, values)
+    )
+    return save(db, row, payload)
+
+
+@admin_router.post("/{entity_id}/publication", response_model=PageRead)
+def change_publication(entity_id: UUID, expected: PageRead, db: DatabaseSession) -> PageRead:
+    row = locked_page(db, entity_id)
+    if read(row) != expected:
+        raise HTTPException(412, {"code": "context_changed"})
+    values = expected.model_dump(exclude={"id"})
+    values["published"] = not row.published
+    if row.published:
+        return save(db, row, PageDraftWrite.model_validate(values))
+    try:
+        payload = PageWrite.model_validate(values)
+    except ValidationError as error:
+        raise validation_response(error, ["content"]) from error
+    return save(db, row, payload)
 
 
 @admin_router.get("/{entity_id}", response_model=PageRead, openapi_extra={"x-admin-only": True})

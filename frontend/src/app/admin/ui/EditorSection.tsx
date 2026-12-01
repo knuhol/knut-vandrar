@@ -14,7 +14,8 @@ export function EditorSection({
   title: fallbackTitle,
   children,
   disabled: detailDisabled,
-  dirty = false,
+  dirty,
+  nestedDirty,
   canFillFromImport = false,
   sectionId,
   summary: detailSummary,
@@ -23,6 +24,7 @@ export function EditorSection({
   title: string
   disabled?: boolean
   children?: React.ReactNode
+  nestedDirty?: boolean
   dirty?: boolean
   canFillFromImport?: boolean
   sectionId?: string
@@ -52,6 +54,8 @@ export function EditorSection({
   const progress = detailProgress ?? definition?.progress
   const summary = detailSummary ?? definition?.summary
   const expanded = !disabled && sections.isExpanded(key)
+  const marked = dirty || nestedDirty
+  const tinted = dirty || (nestedDirty && !expanded)
   return (
     <Accordion
       id={sectionId}
@@ -67,7 +71,7 @@ export function EditorSection({
       }
       data-admin-section={sectionId ? true : undefined}
       expanded={expanded}
-      data-unsaved={dirty || undefined}
+      data-unsaved={marked || undefined}
       onChange={(_, next) => {
         sections.toggle(key, next)
       }}
@@ -133,12 +137,18 @@ export function EditorSection({
           md: 8,
         },
         minWidth: 0,
-        '&.Mui-disabled': { bgcolor: 'background.paper' },
+        '&.Mui-disabled': {
+          backgroundImage: progress === 'inapplicable' ? 'none' : undefined,
+          bgcolor:
+            progress === 'inapplicable'
+              ? 'color-mix(in srgb, var(--mui-palette-background-paper) 50%, black)'
+              : 'background.paper',
+        },
         '& .MuiAccordionSummary-root.Mui-disabled': { opacity: 1, color: 'text.secondary' },
         counterIncrement: sections.numbered ? 'hike-section' : undefined,
         '&::before': { display: 'none' },
-        bgcolor: dirty ? unsavedSurface : undefined,
-        ...(dirty
+        bgcolor: tinted ? unsavedSurface : undefined,
+        ...(tinted
           ? {
               '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {
                 color: `color-mix(in srgb, ${adminColor('validation', 'error')} 70%, white)`,
@@ -155,7 +165,7 @@ export function EditorSection({
         aria-controls={`${id}-content`}
         aria-labelledby={
           canFillFromImport || sections.numbered || indexed
-            ? `${id}-title${dirty ? ` ${id}-dirty` : ''}`
+            ? `${id}-title${marked ? ` ${id}-dirty` : ''}`
             : undefined
         }
         aria-describedby={
@@ -213,7 +223,9 @@ export function EditorSection({
             <HikeImportBadge />
           </span>
         )}
-        {dirty && <UnsavedBadge id={`${id}-dirty`} label={messages.unsavedChanges} />}
+        {(dirty !== undefined || nestedDirty !== undefined) && (
+          <UnsavedBadge reserved={!marked} id={`${id}-dirty`} label={messages.unsavedChanges} />
+        )}
       </AccordionSummary>
       <AccordionDetails>{children}</AccordionDetails>
     </Accordion>

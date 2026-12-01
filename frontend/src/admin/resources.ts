@@ -129,6 +129,7 @@ export interface Schema {
   minLength?: number
   maxLength?: number
   maxItems?: number
+  exclusiveMinimum?: number
   minimum?: number
   maximum?: number
 }
@@ -223,7 +224,7 @@ export function writeValue(schema: Schema, value: Json): Json {
       let current = source[key]
       if (key === 'english') {
         current =
-          source.translation && record(source.translation).title ? source.translation : source
+          source.translation && 'title' in record(source.translation) ? source.translation : source
       }
       if (key === 'location_id') {
         current = record(source.location).id || null
@@ -414,7 +415,30 @@ export function orderedFields(schema: Schema) {
 }
 
 export function valuesEqual(value: Json | undefined, baseline: Json | undefined): boolean {
-  return value === baseline || JSON.stringify(value) === JSON.stringify(baseline)
+  if (value === baseline) {
+    return true
+  }
+  if (
+    value === null ||
+    baseline === null ||
+    typeof value !== 'object' ||
+    typeof baseline !== 'object'
+  ) {
+    return false
+  }
+  if (Array.isArray(value) || Array.isArray(baseline)) {
+    return (
+      Array.isArray(value) &&
+      Array.isArray(baseline) &&
+      value.length === baseline.length &&
+      value.every((item, index) => valuesEqual(item, baseline[index]))
+    )
+  }
+  const keys = Object.keys(value)
+  return (
+    keys.length === Object.keys(baseline).length &&
+    keys.every((key) => Object.hasOwn(baseline, key) && valuesEqual(value[key], baseline[key]))
+  )
 }
 
 export const fieldWidgets: Partial<Record<string, 'months'>> = { hiking_months: 'months' }
@@ -457,6 +481,11 @@ export const overnightEditor = {
 
 export function editorSchema(resource: Resource, hasManagedOvernights: boolean): Schema {
   const schema = schemaFor(resource.write)
+  if (resource.manualLocales) {
+    const properties = { ...schema.properties }
+    delete properties.published
+    return { ...schema, properties }
+  }
   if (!resource.overnightStays || !hasManagedOvernights) {
     return schema
   }

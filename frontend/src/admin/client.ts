@@ -8,12 +8,64 @@ import type {
   DeleteOneParams,
 } from '@refinedev/core'
 
-import { text, type Json } from './resources'
+import messages from './messages/en.json'
+import { record, text, type Json } from './resources'
+
+function validationMessage(path: string[], item: Record<string, Json>) {
+  const key = path.at(-1) ?? ''
+  const type = text(item.type)
+  const context = record(item.ctx)
+  const labels = messages.validation
+  if (type === 'missing' || (type === 'string_too_short' && context.min_length === 1)) {
+    return messages.persistence.required
+  }
+  if (['greater_than_equal', 'less_than_equal', 'greater_than', 'less_than'].includes(type)) {
+    if (key.includes('longitude')) {
+      return labels.longitude
+    }
+    if (key.includes('latitude')) {
+      return labels.latitude
+    }
+    const limit = context.ge ?? context.le ?? context.gt ?? context.lt
+    return (
+      type === 'greater_than_equal'
+        ? labels.minimum
+        : type === 'less_than_equal'
+          ? labels.maximum
+          : type === 'greater_than'
+            ? labels.above
+            : labels.below
+    ).replace('{limit}', text(limit))
+  }
+  if (key === 'time_zone') {
+    return messages.persistence.zone
+  }
+  if (type.startsWith('datetime')) {
+    return messages.persistence.time
+  }
+  if (type.startsWith('date_')) {
+    return messages.persistence.date
+  }
+  if (type.startsWith('uuid') || type === 'enum' || type === 'literal_error') {
+    return labels.option
+  }
+  if (type === 'string_too_long') {
+    return labels.length.replace('{limit}', text(context.max_length))
+  }
+  if (type.includes('int_') || type.includes('float_') || type === 'finite_number') {
+    return messages.persistence.invalidNumber
+  }
+  if (type && type !== 'value_error') {
+    return labels.invalid
+  }
+  return text(item.msg).replace(/^Value error,\s*/i, '')
+}
 
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public issues: { path: string[]; message: string; current?: Json }[] = [],
   ) {
     super(message)
   }
@@ -34,8 +86,12 @@ export async function api(
         : { 'Content-Type': 'application/json' },
     body: body instanceof File ? body : body === undefined ? undefined : JSON.stringify(body),
   })
-  if (response.status === 401) {
-    window.location.assign('/admin')
+
+  if (response.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('admin-session-expired'))
+  }
+  if (response.ok && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('admin-session-restored'))
   }
   if (response.status === 204) {
     return null
@@ -44,13 +100,53 @@ export async function api(
   if (!response.ok) {
     const detail =
       typeof value === 'object' && value !== null && !Array.isArray(value) ? value.detail : null
+    const issues = Array.isArray(detail)
+      ? detail.flatMap((item) => {
+          if (
+            !item ||
+            typeof item !== 'object' ||
+            Array.isArray(item) ||
+            !Array.isArray(item.loc) ||
+            typeof item.msg !== 'string'
+          ) {
+            return []
+          }
+          const path = item.loc.filter((key, index) => index !== 0 || key !== 'body').map(String)
+          const affected = record(record(item.ctx).error).field
+          if (typeof affected === 'string') {
+            path.push(affected)
+          }
+          return [
+            {
+              path,
+              message: validationMessage(path, item),
+              ...('current' in item ? { current: item.current } : {}),
+            },
+          ]
+        })
+      : []
     const message =
       Array.isArray(detail) && detail.every((item) => typeof item === 'string')
         ? detail.map((item) => `• ${item}`).join('\n')
         : typeof detail === 'string'
           ? detail
-          : JSON.stringify(value)
-    throw new ApiError(message, response.status)
+          : issues.length > 0
+            ? issues.map((issue) => issue.message).join('\n')
+            : text(
+                value && typeof value === 'object' && !Array.isArray(value) ? value.error : null,
+              ) || response.statusText
+    if (
+      response.status === 412 &&
+      path.includes('draft_owner=') &&
+      record(detail).code === 'context_changed'
+    ) {
+      window.dispatchEvent(new Event('admin-draft-owner-changed'))
+    }
+    throw new ApiError(
+      response.status === 412 ? messages.persistence.changed : message,
+      response.status,
+      issues,
+    )
   }
   return value
 }

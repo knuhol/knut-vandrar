@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Alert, Chip, Stack } from '@mui/material'
+import { Chip, Stack } from '@mui/material'
 
 import { AdminMessage } from './AdminMessage'
 
@@ -15,10 +15,12 @@ export function TranslationStatus({
   id,
   locale,
   onAvailability,
+  revision = 0,
 }: {
   resource: TranslationResource
   id: string
   locale: string
+  revision?: number
   onAvailability?: (locale: string, available: boolean) => void
 }) {
   const [metadata, setMetadata] = useState<Record<string, Json>>()
@@ -31,6 +33,7 @@ export function TranslationStatus({
         const result = record(await api(`${resource.name}/${id}?locale=${locale}`))
         if (active) {
           const translation = record(result.translation)
+          setError('')
           setMetadata(translation)
           onAvailability?.(
             locale,
@@ -53,13 +56,20 @@ export function TranslationStatus({
     return () => {
       active = false
     }
-  }, [resource.name, id, locale, onAvailability])
+  }, [resource.name, id, locale, onAvailability, revision])
 
   if (error) {
     return <AdminMessage message={error} severity="error" />
   }
   if (!metadata) {
-    return <Alert severity="info">{messages.loadingTranslationStatus}</Alert>
+    return (
+      <span role="status">
+        {messages.persistence.loadingLocale.replace(
+          '{language}',
+          locale === 'sv' ? messages.swedish : messages.czech,
+        )}
+      </span>
+    )
   }
 
   const missing = metadata.review_status === 'missing' || metadata.locale !== locale

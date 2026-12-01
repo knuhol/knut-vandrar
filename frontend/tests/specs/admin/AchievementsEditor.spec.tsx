@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
+import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
 import type { Json } from '@/admin/resources'
 import { AchievementsEditor } from '@/app/admin/ui/AchievementsEditor'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
@@ -17,11 +19,14 @@ const source = {
   translation: { locale: 'en', review_status: 'source', is_outdated: false },
 }
 
-function editor(dirty = jest.fn()) {
+function editor(dirty = jest.fn(), owner: string | null = null) {
   render(
-    <EditorSections>
-      <AchievementsEditor hikeId="h1" onDirtyChange={dirty} />
-    </EditorSections>,
+    <DraftOwner.Provider value={owner}>
+      <EditorSections>
+        <AdminConfirmation />
+        <AchievementsEditor hikeId="h1" onDirtyChange={dirty} />
+      </EditorSections>
+    </DraftOwner.Provider>,
   )
   fireEvent.click(screen.getByRole('button', { name: /^Achievements/ }))
   return dirty
@@ -57,17 +62,14 @@ test('saves edited source and manual translations, keeping fallback text out of 
     if (!method) {
       return Promise.resolve({ items: [source], total: 1 })
     }
-    const body = value as { title?: string; english?: { title: string; description: string } }
-    return Promise.resolve(
-      path.endsWith('/sv')
-        ? {
-            ...source,
-            title: body.title || '',
-            description: null,
-            translation: { locale: 'sv', review_status: 'manual', is_outdated: false },
-          }
-        : { ...source, ...body.english },
-    )
+    const body = value as { changes: { path: string[]; value: Json }[] }
+    return Promise.resolve({
+      ...source,
+      ...Object.fromEntries(body.changes.map((edit) => [edit.path.at(-1), edit.value])),
+      ...(path.endsWith('/sv')
+        ? { translation: { locale: 'sv', review_status: 'manual' }, description: null }
+        : {}),
+    })
   })
   const dirty = editor()
   await screen.findByRole('heading', { name: source.title })
@@ -86,17 +88,16 @@ test('saves edited source and manual translations, keeping fallback text out of 
   await waitFor(() => {
     expect(dirty).toHaveBeenLastCalledWith(true)
   })
-  fireEvent.click(screen.getByRole('button', { name: messages.save }))
-  await screen.findByText(messages.savedNoTranslationsWereQueued)
-  expect(request).toHaveBeenCalledWith('achievements/a1', 'PUT', {
-    hike_id: 'h1',
-    icon: 'tent',
-    sort_order: 0,
-    english: { title: 'First journey', description: 'Revised description' },
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveAchievement }))
+  await screen.findByText(messages.persistence.saved)
+  expect(request).toHaveBeenCalledWith('achievements/a1', 'PATCH', {
+    changes: [
+      { path: ['english', 'title'], before: 'First tent hike', value: 'First journey' },
+      { path: ['english', 'description'], before: 'Three nights', value: 'Revised description' },
+    ],
   })
-  expect(request).toHaveBeenCalledWith('achievements/a1/translations/sv', 'PUT', {
-    title: 'Första vandringen',
-    description: null,
+  expect(request).toHaveBeenCalledWith('achievements/a1/translations/sv', 'PATCH', {
+    changes: [{ path: ['title'], before: null, value: 'Första vandringen' }],
   })
   expect(
     request.mock.calls.some(
@@ -139,9 +140,9 @@ test('creation retry after a translation failure does not create duplicate achie
   fireEvent.change(screen.getByRole('textbox', { name: messages.galleryLanguages.sv }), {
     target: { value: 'Svenska' },
   })
-  fireEvent.click(screen.getByRole('button', { name: messages.save }))
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveAchievement }))
   await screen.findByText('Translation failed')
-  fireEvent.click(screen.getByRole('button', { name: messages.save }))
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveAchievement }))
   await waitFor(() => {
     expect(screen.queryByText('Translation failed')).not.toBeInTheDocument()
   })
@@ -150,7 +151,7 @@ test('creation retry after a translation failure does not create duplicate achie
   })
   expect(request.mock.calls.filter(([, method]) => method === 'POST')).toHaveLength(1)
   expect(
-    request.mock.calls.filter(([path, method]) => path.endsWith('/sv') && method === 'PUT'),
+    request.mock.calls.filter(([path, method]) => path.endsWith('/sv') && method === 'PATCH'),
   ).toHaveLength(2)
 })
 
@@ -158,14 +159,81 @@ test('deletion requires confirmation and removes the achievement inline', async 
   request.mockImplementation((_path, method): Promise<Json> =>
     Promise.resolve(method ? null : { items: [source], total: 1 }),
   )
-  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true)
   editor()
   await screen.findByRole('heading', { name: source.title })
   fireEvent.click(screen.getByRole('button', { name: messages.delete.trim() }))
+  expect(await screen.findByRole('dialog')).toHaveTextContent(
+    messages.achievementDeleteConfirmation.replace('{name}', source.title),
+  )
+  expect(screen.getByRole('button', { name: messages.cancel })).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: 'Delete achievement' }))
   await waitFor(() => {
     expect(screen.queryByRole('heading', { name: source.title })).not.toBeInTheDocument()
   })
   expect(request).toHaveBeenCalledWith('achievements/a1', 'DELETE')
-  expect(confirm).toHaveBeenCalledWith(messages.achievementDeleteConfirmation)
-  confirm.mockRestore()
+})
+
+test('draft achievements acknowledge each row independently and retain newer typing', async () => {
+  const pending = Promise.withResolvers<Json>()
+  request.mockImplementation((path, method) =>
+    method
+      ? path.includes('a1?')
+        ? pending.promise
+        : Promise.resolve({ ...source, id: 'a2', title: 'Second edit' })
+      : Promise.resolve({ items: [source, { ...source, id: 'a2', title: 'Second' }], total: 2 }),
+  )
+  const dirty = editor(jest.fn(), 'h1')
+  await screen.findByRole('heading', { name: 'Second' })
+  const [first, second] = screen.getAllByRole('textbox', { name: messages.galleryLanguages.en })
+  first.focus()
+  fireEvent.change(first, { target: { value: 'First edit' } })
+  fireEvent.change(second, { target: { value: 'Second edit' } })
+  await waitFor(
+    () => {
+      expect(request).toHaveBeenCalledWith(
+        'achievements/a1?draft_owner=h1',
+        'PATCH',
+        expect.anything(),
+      )
+    },
+    { timeout: 2500 },
+  )
+  await screen.findByRole('heading', { name: 'Second edit' })
+  expect(dirty).toHaveBeenLastCalledWith(true)
+  fireEvent.change(first, { target: { value: 'Further typing' } })
+  await act(async () => {
+    pending.resolve({ ...source, title: 'First edit' })
+    await pending.promise
+  })
+  expect(first).toHaveValue('Further typing')
+  expect(first).toHaveFocus()
+  expect(dirty).toHaveBeenLastCalledWith(true)
+})
+
+test('a new draft achievement waits for an English title before its first write', async () => {
+  request.mockImplementation((_path, method) =>
+    Promise.resolve(method ? source : { items: [], total: 0 }),
+  )
+  editor(jest.fn(), 'h1')
+  const add = screen.getByRole('button', { name: messages.addAchievement })
+  await waitFor(() => {
+    expect(add).toBeEnabled()
+  })
+  fireEvent.click(add)
+  expect(add).toBeDisabled()
+  expect(screen.getByText(messages.persistence.unpersisted)).toBeVisible()
+  expect(screen.getByText(messages.persistence.finishNew)).toBeVisible()
+  expect(screen.getByText(messages.persistence.waitTitle)).toBeVisible()
+  jest.useFakeTimers()
+  try {
+    await act(() => jest.advanceTimersByTimeAsync(1000))
+    expect(request.mock.calls.filter(([, method]) => method)).toHaveLength(0)
+    fireEvent.change(screen.getByRole('textbox', { name: messages.galleryLanguages.en }), {
+      target: { value: source.title },
+    })
+    await act(() => jest.advanceTimersByTimeAsync(800))
+    expect(request.mock.calls.filter(([, method]) => method === 'POST')).toHaveLength(1)
+  } finally {
+    jest.useRealTimers()
+  }
 })

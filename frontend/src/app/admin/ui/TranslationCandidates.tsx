@@ -123,6 +123,11 @@ function CandidatePage({
         )
       })}
       <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }} alignItems="center">
+        {page === 0 && (
+          <Typography variant="caption" color="text.secondary">
+            {messages.persistence.firstPage}
+          </Typography>
+        )}
         <Button
           variant="outlined"
           disabled={page === 0}
@@ -136,6 +141,11 @@ function CandidatePage({
           {messages.page}
           {page + 1}
         </Typography>
+        {(page + 1) * pageSize >= total && (
+          <Typography variant="caption" color="text.secondary">
+            {messages.persistence.lastPage}
+          </Typography>
+        )}
         <Button
           variant="outlined"
           disabled={(page + 1) * pageSize >= total}

@@ -1,4 +1,4 @@
-import { fieldApplies } from './fieldConditions'
+import { fieldApplies, variantApplies, type FieldContext } from './fieldConditions'
 import { hikeSectionState } from './hikeWorkflow'
 import messages from './messages/en.json'
 import {
@@ -44,24 +44,33 @@ function present(value: Json | undefined): boolean {
   return value != null && (typeof value !== 'string' || value.trim() !== '')
 }
 
-function requiredValues(schema: Schema, value: Json | undefined): (Json | undefined)[] {
+function requiredValues(
+  schema: Schema,
+  value: Json | undefined,
+  path: string,
+  context: FieldContext,
+): { value: Json | undefined; path: string }[] {
   const shape = nonNull(schema)
   if (shape.oneOf) {
     const type = record(value).type
-    const selected = shape.oneOf.find(
-      (option) => resolve(resolve(option).properties?.type ?? {}).const === type,
-    )
-    return selected ? requiredValues(selected, value) : [undefined]
+    const options = shape.oneOf.filter((option) => variantApplies(option, context))
+    const selected =
+      options.find((option) => resolve(resolve(option).properties?.type ?? {}).const === type) ??
+      options.at(0)
+    return selected ? requiredValues(selected, value, path, context) : []
   }
   if (!shape.properties) {
-    return [value]
+    return [{ value, path }]
   }
   return (shape.required ?? [])
     .filter((key) => resolve(shape.properties?.[key] ?? {}).const === undefined)
-    .flatMap((key) => requiredValues(shape.properties?.[key] ?? {}, record(value)[key]))
+    .flatMap((key) =>
+      requiredValues(shape.properties?.[key] ?? {}, record(value)[key], path + '.' + key, context),
+    )
 }
 
 interface FieldSection extends SectionInfo {
+  missingFields?: string[]
   fields: string[]
   group: ReturnType<typeof fieldGroups>[number]
 }
@@ -111,8 +120,13 @@ export function editorFieldSections(schema: Schema, value: Json): FieldSection[]
     }
     const required = fields
       .filter((key) => schema.required?.includes(key))
-      .flatMap((key) => requiredValues(schema.properties?.[key] ?? {}, current[key]))
-    const filled = required.filter((item) => present(item)).length
+      .flatMap((key) =>
+        requiredValues(schema.properties?.[key] ?? {}, current[key], key, {
+          schema: schema.title ?? '',
+          value,
+        }),
+      )
+    const filled = required.filter((item) => present(item.value)).length
     const workflow = hike ? hikeSectionState(group.title, current) : undefined
     const progress =
       required.length > 0
@@ -122,7 +136,11 @@ export function editorFieldSections(schema: Schema, value: Json): FieldSection[]
             ? 'incomplete'
             : 'missing'
         : 'optional'
-    return [{ group, fields, id: group.title, title, progress, ...workflow }]
+    const missingFields = required.filter((item) => !present(item.value)).map((item) => item.path)
+    if (workflow && 'missingFields' in workflow && workflow.missingFields) {
+      missingFields.push(...workflow.missingFields)
+    }
+    return [{ group, fields, id: group.title, title, progress, ...workflow, missingFields }]
   })
 }
 
@@ -152,8 +170,16 @@ export function editorStructure(
   if (resource.image) {
     add('image', hike ? messages.editor.cover : messages.editor.logo)
   }
-  if (hike && !published) {
-    add('publish', messages.hikeWorkflow.publish, 'action')
+  if ((hike && !published) || resource.manualLocales) {
+    add(
+      'publish',
+      resource.manualLocales
+        ? published
+          ? messages.persistence.unpublish
+          : messages.persistence.publish
+        : messages.hikeWorkflow.publish,
+      'action',
+    )
   }
   add('danger', messages.editor.groupNames.danger, 'action')
   if (resource.overnightStays) {

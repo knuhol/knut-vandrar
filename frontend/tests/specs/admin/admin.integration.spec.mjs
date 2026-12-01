@@ -27,6 +27,10 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
       bodyBytes += chunk.length
     })
     request.on('end', () => {
+      if (request.method === 'DELETE') {
+        response.writeHead(204).end()
+        return
+      }
       response.setHeader('Content-Type', 'application/json')
       response.end(JSON.stringify({ items: [], total: 0 }))
     })
@@ -164,6 +168,15 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     // Cover images accept photos larger than 5 MiB
     expect(coverUpload.status).toBe(200)
     expect(bodyBytes).toBe(6_000_000)
+    const removal = await call(
+      '/api/admin/backend/hikes/test-hike/cover-image?expected=saved',
+      'DELETE',
+      undefined,
+      cookie,
+    )
+    expect(removal.status).toBe(204)
+    expect(lastRequestPath).toBe('/api/hikes/test-hike/cover-image?expected=saved')
+    expect(bodyBytes).toBe(0)
     const callsBeforeOversized = calls
     const logoUpload = await fetch(`${origin}/api/admin/backend/locations/test-location/logo`, {
       method: 'PUT',

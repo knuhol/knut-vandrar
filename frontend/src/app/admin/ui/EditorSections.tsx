@@ -140,6 +140,38 @@ export function EditorSections({
     }
   }, [linked, cancelNavigation])
 
+  useEffect(() => {
+    const root = body.current
+    function reveal(event: Event) {
+      if (!(event.target instanceof HTMLElement)) {
+        return
+      }
+      const section = event.target.closest<HTMLElement>('[data-admin-section]')
+      if (!section || section.dataset.unavailable) {
+        return
+      }
+      cancelNavigation()
+      const version = navigationVersion.current
+      setExpandedId(section.id)
+      const target = event.target
+      async function focusInvalid() {
+        await settleAccordions(root)
+        if (version !== navigationVersion.current || !target.isConnected) {
+          return
+        }
+        const control = target.querySelector<HTMLElement>(
+          'input:not([type=hidden]):not(:disabled), textarea, [role=combobox],button:not(:disabled)',
+        )
+        control?.focus({ preventScroll: true })
+        ;(control ?? target).scrollIntoView({ block: 'nearest' })
+      }
+      void focusInvalid()
+    }
+    root?.addEventListener('admin-reveal-error', reveal)
+    return () => {
+      root?.removeEventListener('admin-reveal-error', reveal)
+    }
+  }, [cancelNavigation])
   return (
     <SectionsContext.Provider
       value={{
