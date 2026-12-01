@@ -5,6 +5,7 @@ import { Fields } from '../Fields'
 import { Panel, Panels } from './Panels'
 import {
   arrayItemSchema,
+  cardTypeLabel,
   initialValue,
   record,
   text,
@@ -73,9 +74,7 @@ export function HikeCards({
               >
                 <Icon size={18} />
                 <Stack minWidth={0}>
-                  <Typography>
-                    {kind === 'gpx_collection' ? messages.gpxDownloads : kind.replaceAll('_', ' ')}
-                  </Typography>
+                  <Typography>{cardTypeLabel(kind)}</Typography>
                   <Typography noWrap color="text.secondary" variant="body2">
                     {text(record(entry).url)}
                   </Typography>
@@ -96,7 +95,7 @@ export function HikeCards({
             <Typography variant="caption">{messages.persistence.addLimit}</Typography>
           )}
         </Panel>
-        <Panel title={messages.hikeEditor.cardSettings} icon={LinkIcon}>
+        <Panel rows title={messages.hikeEditor.cardSettings} icon={LinkIcon}>
           {issues.cards && <Typography color="error">{issues.cards}</Typography>}
           {cards.map((entry, index) => (
             <div

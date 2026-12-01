@@ -102,7 +102,7 @@ function LocalInput({
           ? invalidMessage
           : hint || (!compact && messages.localDateTimeZone.replace('{timezone}', timezone)))
       }
-      slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: '0.001' } }}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: compact ? 'any' : '0.001' } }}
       onChange={(event) => {
         read(event.target as HTMLInputElement)
       }}

@@ -11,6 +11,11 @@ import messages from '@/admin/messages/en.json'
 import { api } from '@/admin/client'
 import { record, text, title, type Json } from '@/admin/resources'
 
+function referenceName(item: Json, label?: (value: Json) => string) {
+  const name = label ? label(item) : title(item)
+  return name && name !== record(item).id ? name : messages.entityList.untitled
+}
+
 export function ReferenceField({
   resource,
   filters,
@@ -64,7 +69,7 @@ export function ReferenceField({
         ...entries.map((item) => ({
           id: text(record(item).id),
           entity: resourceIdentity(resource, record(item).kind),
-          label: optionLabel ? optionLabel(item) : title(item),
+          label: referenceName(item, optionLabel),
         })),
       ])
       setTotal(typeof page.total === 'number' ? page.total : 0)
@@ -84,7 +89,7 @@ export function ReferenceField({
     async function loadSelected(id: string) {
       try {
         const item = await api(`${resource}/${encodeURIComponent(id)}?locale=en`)
-        const name = optionLabel ? optionLabel(item) : title(item)
+        const name = referenceName(item, optionLabel)
         if (active && name) {
           setResolvedOption({
             id,

@@ -21,6 +21,7 @@ import { fieldApplies, variantApplies, type FieldContext } from '@/admin/fieldCo
 import {
   orderedFields,
   arrayItemSchema,
+  cardTypeLabel,
   fieldLabels,
   fieldWidgets,
   hikeImportFields,
@@ -151,7 +152,7 @@ export function Fields({
           <TextField
             size="small"
             select
-            label={`${labelText} type`}
+            label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
             value={text(current.type || selected.properties.type.const || '')}
             onChange={(event) => {
               const next = options.find(
@@ -167,9 +168,7 @@ export function Fields({
                 key={text(option.properties.type.const)}
                 value={text(option.properties.type.const)}
               >
-                {option.properties.type.const === 'gpx_collection'
-                  ? messages.gpxDownloads
-                  : text(option.properties.type.const).replaceAll('_', ' ')}
+                {cardTypeLabel(text(option.properties.type.const))}
               </MenuItem>
             ))}
           </TextField>

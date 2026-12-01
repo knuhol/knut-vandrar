@@ -26,7 +26,7 @@ import { UnsavedBadge } from './UnsavedBadge'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
-import { nestedRecordSx } from '@/admin/palette'
+import { adminColor, nestedRecordSx } from '@/admin/palette'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
@@ -200,21 +200,21 @@ export function StageCompletionsEditor({
         component="form"
         ref={form}
         noValidate
-        sx={nestedRecordSx(Boolean(dirty))}
+        sx={{ ...nestedRecordSx(Boolean(dirty)), p: 0 }}
         spacing={2}
         onSubmit={(event) => {
           event.preventDefault()
           void save(true)
         }}
       >
-        <UnsavedBadge reserved={!dirty} />
+        {dirty && <UnsavedBadge />}
         <Panels columns="minmax(0,1.35fr) minmax(0,1fr)">
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
             <TableContainer sx={{ maxHeight: '52vh' }}>
               <Table size="small" stickyHeader aria-label={messages.hikeEditor.itinerary}>
                 <TableHead>
                   <TableRow>
-                    {[labels.stage, messages.hikeWorkflow.route, messages.hikeEditor.status].map(
+                    {[labels.stage, messages.hikeEditor.segment, messages.hikeEditor.status].map(
                       (label) => (
                         <TableCell key={label}>{label}</TableCell>
                       ),
@@ -223,7 +223,17 @@ export function StageCompletionsEditor({
                 </TableHead>
                 <TableBody>
                   {stages.map((stage, index) => (
-                    <TableRow selected={stage.track_id === trackId} key={stage.track_id}>
+                    <TableRow
+                      hover
+                      selected={stage.track_id === trackId}
+                      key={stage.track_id}
+                      onClick={() => {
+                        if (!busy && stage.track_id !== trackId) {
+                          void selectValue(stage.track_id)
+                        }
+                      }}
+                      sx={{ cursor: busy ? 'default' : 'pointer' }}
+                    >
                       <TableCell>
                         <Button
                           size="small"
@@ -231,8 +241,11 @@ export function StageCompletionsEditor({
                           aria-pressed={stage.track_id === trackId}
                           aria-label={labels.stage + ' ' + (stage.number || String(index + 1))}
                           disabled={busy}
-                          onClick={() => {
-                            void selectValue(stage.track_id)
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            if (stage.track_id !== trackId) {
+                              void selectValue(stage.track_id)
+                            }
                           }}
                           sx={{ minWidth: 36 }}
                         >
@@ -251,18 +264,28 @@ export function StageCompletionsEditor({
               </Table>
             </TableContainer>
           </Panel>
-          <Panel title={messages.hikeEditor.stageDetail} icon={ListChecks}>
+          <Panel rows title={messages.hikeEditor.stageDetail} icon={ListChecks}>
             <Typography>
               {selected.name || [selected.start, selected.end].filter(Boolean).join(' → ')}
             </Typography>
             {Number.isFinite(selected.distance_metres) && (
               <Typography variant="body2">
+                <Waypoints
+                  aria-label={messages.hikeEditor.selectedRoute}
+                  size={15}
+                  color={adminColor('provenance', 'planning')}
+                />{' '}
                 {messages.editor.fieldNames.distance_km} ·{' '}
                 {Number((selected.distance_metres / 1000).toFixed(1))}
               </Typography>
             )}
             {typeof selected.ascent_metres === 'number' && (
               <Typography variant="body2">
+                <Waypoints
+                  aria-label={messages.hikeEditor.selectedRoute}
+                  size={15}
+                  color={adminColor('provenance', 'planning')}
+                />{' '}
                 {messages.editor.fieldNames.ascent_m} · {Math.round(selected.ascent_metres)}
               </Typography>
             )}
@@ -270,8 +293,9 @@ export function StageCompletionsEditor({
               {labels.automaticResult} ·{' '}
               {selected.automatic_date ?? labels.automaticDateUnavailable}
             </Typography>
-            <Stack direction="row" useFlexGap flexWrap="wrap" gap={2}>
+            <Stack gap={1}>
               <TextField
+                size="small"
                 select
                 {...validation.field('status')}
                 label={labels.override}
@@ -312,6 +336,7 @@ export function StageCompletionsEditor({
               (draft.includeTime ? (
                 <div data-field="completion_at">
                   <DateTimeField
+                    compact
                     message={validation.issues.completion_at}
                     key={trackId}
                     label={labels.completionTimestamp}
@@ -328,6 +353,7 @@ export function StageCompletionsEditor({
                 </div>
               ) : (
                 <TextField
+                  size="small"
                   type="date"
                   required
                   {...validation.field('completion_date')}

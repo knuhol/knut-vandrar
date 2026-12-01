@@ -791,8 +791,17 @@
     "awaitingStart": "Awaiting hike start",
     "awaitingFinish": "Awaiting hike finish",
     "published": "Published",
-    "trackingSource": "Latest position received from Garmin inReach",
+    "trackingSource": "Latest tracking position available for this hike",
     "reviewActions": "Locale review actions",
-    "cardType": "Card type"
+    "cardType": "Card type",
+    "segment": "Trail segment",
+    "cardTypes": {
+      "equipment": "Equipment",
+      "gpx_collection": "GPX route files",
+      "route": "Route",
+      "progress": "Hike progress",
+      "social_feed": "Social feed",
+      "youtube_video": "YouTube video"
+    }
   }
 }

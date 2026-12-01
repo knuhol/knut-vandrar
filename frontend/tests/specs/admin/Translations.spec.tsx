@@ -13,14 +13,16 @@ jest.mock('@/app/admin/ui/Fields', () => ({
     value,
     onChange,
   }: {
-    value: { title: string }
-    onChange: (value: { title: string }) => void
+    value: string | { title: string }
+    onChange: (value: string | { title: string }) => void
   }) => (
     <input
       aria-label="Translated title"
-      value={value.title}
+      value={typeof value === 'string' ? value : value.title}
       onChange={(event) => {
-        onChange({ ...value, title: event.target.value })
+        onChange(
+          typeof value === 'string' ? event.target.value : { ...value, title: event.target.value },
+        )
       }}
     />
   ),

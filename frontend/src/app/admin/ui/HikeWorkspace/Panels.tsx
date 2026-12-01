@@ -1,6 +1,7 @@
 import { Box, Paper, Stack, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { EditorFieldRow } from '../EditorFieldRow'
 
 export function Panels({
   children,
@@ -31,9 +32,11 @@ export function Panels({
 export function Panel({
   title,
   icon: Icon,
+  rows = false,
   children,
 }: {
   title: string
+  rows?: boolean
   icon: LucideIcon
   children: ReactNode
 }) {
@@ -46,6 +49,9 @@ export function Panel({
         p: { xs: 1.5, lg: 2 },
         minWidth: 0,
         bgcolor: 'color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper))',
+        '& .MuiListItemButton-root': { flexGrow: 0 },
+        display: 'flex',
+        flexDirection: 'column',
         borderInlineStart: '3px solid slategray',
         '& .MuiOutlinedInput-root': {
           bgcolor: 'color-mix(in srgb,var(--mui-palette-background-default) 62%,transparent)',
@@ -58,7 +64,15 @@ export function Panel({
           {title}
         </Typography>
       </Stack>
-      <Stack gap={1}>{children}</Stack>
+      <Stack gap={1} flex={1}>
+        {rows ? (
+          <EditorFieldRow standalone>
+            <Stack gap={1}>{children}</Stack>
+          </EditorFieldRow>
+        ) : (
+          children
+        )}
+      </Stack>
     </Paper>
   )
 }

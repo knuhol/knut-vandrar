@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 
+import messages from '@/admin/messages/en.json'
 import { HikeCards } from '@/app/admin/ui/HikeWorkspace/HikeCards'
 import { Fields } from '@/app/admin/ui/Fields'
 import { record, schemaFor, type Json } from '@/admin/resources'
@@ -58,7 +59,7 @@ test('adds only unused card types, prevents duplicate type changes, and restores
   fireEvent.click(add)
   expect(types()).toEqual(['route', 'gpx_collection'])
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'cards 2 type' }))
-  expect(screen.queryByRole('option', { name: 'route' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('option', { name: 'Route' })).not.toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'GPX route files' })).toBeInTheDocument()
   fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
 
@@ -95,10 +96,10 @@ test('the hike workspace selects new cards and preserves other card settings dur
   fireEvent.click(add)
   fireEvent.click(add)
   expect(types()).toEqual(['route', 'gpx_collection'])
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Card settings type' }))
-  expect(screen.queryByRole('option', { name: 'route' })).not.toBeInTheDocument()
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.hikeEditor.cardType }))
+  expect(screen.queryByRole('option', { name: 'Route' })).not.toBeInTheDocument()
   fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
-  fireEvent.click(screen.getByRole('button', { name: 'route' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Route' }))
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
   expect(types()).toEqual(['gpx_collection'])
   fireEvent.click(add)

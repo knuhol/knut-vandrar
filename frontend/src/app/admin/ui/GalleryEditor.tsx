@@ -8,8 +8,6 @@ import {
   Button,
   Tooltip,
   IconButton,
-  Card,
-  CardContent,
   Stack,
   TextField,
   Typography,
@@ -356,283 +354,274 @@ export function GalleryEditor({
                 return null
               }
               return (
-                <Card
+                <Box
                   key={photo.id}
                   hidden={photo.id !== selectedPhoto}
-                  variant="outlined"
                   sx={changed ? { bgcolor: unsavedSurface } : undefined}
                 >
-                  <CardContent>
-                    <Stack spacing={2}>
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <Typography variant="subtitle2">
-                          {photo.alt ||
-                            messages.directories.photo.replace('{number}', String(index + 1))}
-                        </Typography>
-                        <UnsavedBadge reserved={!changed} />
-                      </Stack>
+                  <Stack spacing={2}>
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <Typography variant="subtitle2">
+                        {messages.directories.photo.replace('{number}', String(index + 1))}
+                      </Typography>
+                      {changed && <UnsavedBadge />}
+                    </Stack>
+                    <Button
+                      variant="outlined"
+                      href={adminHref('hikes', hikeId, 'photos', photo.id)}
+                    >
+                      {messages.directories.childDetails}
+                    </Button>
+                    {(['alt', 'caption'] as const).map((field) => (
+                      <LocalizedField
+                        key={field}
+                        available={(locale) =>
+                          localized[photo.id + ':' + locale]?.translation.locale === locale &&
+                          Boolean(localized[photo.id + ':' + locale]?.[field]?.trim())
+                        }
+                        label={messages[galleryTextFields[field].label]}
+                        errorLocales={locales.filter((locale) =>
+                          Boolean(validation.issues[photo.id + ':' + locale + '.' + field]),
+                        )}
+                        render={(locale) => {
+                          const key = `${photo.id}:${locale}`
+                          const saved = baseline(photo, locale)
+                          const draft = drafts[key] || saved
+                          const modified = photoTextChanged(draft, saved)
+                          const text = locale === 'en' ? photo : localized[key]
+                          const status =
+                            modified && locale !== 'en'
+                              ? messages.galleryManualOnSave
+                              : text?.translation.locale === locale
+                                ? messages.translationReviewLabels[
+                                    String(
+                                      text.translation.review_status,
+                                    ) as keyof typeof messages.translationReviewLabels
+                                  ] || messages.translationStatusUnknown
+                                : messages.galleryTranslationMissing
+                          return (
+                            <TextField
+                              size="small"
+                              key={locale}
+                              label={
+                                locale === 'en' ? undefined : messages.galleryLanguages[locale]
+                              }
+                              value={draft[field]}
+                              multiline
+                              data-field={key + '.' + field}
+                              error={Boolean(validation.issues[key + '.' + field])}
+                              helperText={validation.issues[key + '.' + field] ?? status}
+                              slotProps={{
+                                htmlInput: {
+                                  'aria-label':
+                                    locale === 'en'
+                                      ? messages[galleryTextFields[field].label]
+                                      : undefined,
+                                  lang: locale,
+                                  maxLength: galleryTextFields[field].maxLength,
+                                },
+                              }}
+                              onChange={(event) => {
+                                validation.clear(key + '.' + field)
+                                setFailures((current) => ({ ...current, [photo.id]: '' }))
+                                const next = { ...draft, [field]: event.target.value }
+                                const original =
+                                  drafts[key] && key in editBases ? editBases[key] : (text ?? null)
+                                const reverted = !photoTextChanged(
+                                  next,
+                                  photoText(original ?? undefined, locale),
+                                )
+                                setEditBases((current) => {
+                                  const result = { ...current, [key]: original }
+                                  if (reverted && !pending.includes(photo.id)) {
+                                    delete result[key]
+                                  }
+                                  return result
+                                })
+                                setDrafts((current) => {
+                                  const result = { ...current, [key]: next }
+                                  if (reverted && !pending.includes(photo.id)) {
+                                    delete result[key]
+                                  }
+                                  return result
+                                })
+                              }}
+                            />
+                          )
+                        }}
+                      />
+                    ))}
+
+                    <PersistenceControls
+                      action={messages.persistence.savePhoto}
+                      signature={
+                        changed
+                          ? JSON.stringify(
+                              changedLocales(photo).map(
+                                (locale) => drafts[photo.id + ':' + locale],
+                              ),
+                            )
+                          : ''
+                      }
+                      pending={pending.includes(photo.id)}
+                      blocked={pending.includes('upload')}
+                      invalid={failures[photo.id] === messages.persistence.invalid}
+                      failure={
+                        failures[photo.id] === messages.persistence.invalid
+                          ? undefined
+                          : failures[photo.id]
+                      }
+                      onSave={(explicit) =>
+                        run(photo.id, async () => {
+                          for (const locale of changedLocales(photo)) {
+                            const draft = drafts[`${photo.id}:${locale}`] || baseline(photo, locale)
+                            const fields = { alt: draft.alt, caption: draft.caption || null }
+                            const key = `${photo.id}:${locale}`
+                            const previous =
+                              key in editBases
+                                ? editBases[key]
+                                : locale === 'en'
+                                  ? photo
+                                  : localized[key]
+                            const before =
+                              previous?.translation.locale === locale
+                                ? { alt: previous.alt, caption: previous.caption }
+                                : { alt: null, caption: null }
+                            let saved: Photo
+                            try {
+                              saved = (await saveFields(
+                                draftPath(
+                                  locale === 'en'
+                                    ? `photos/${photo.id}`
+                                    : `photos/${photo.id}/translations/${locale}`,
+                                  owner,
+                                ),
+                                locale === 'en' ? { english: before } : before,
+                                locale === 'en' ? { english: fields } : fields,
+                                explicit,
+                              )) as unknown as Photo
+                            } catch (error) {
+                              if (
+                                validation.report(
+                                  error,
+                                  explicit,
+                                  (path) => {
+                                    const target = path.at(-1) ?? 'alt'
+                                    if (explicit && (target === 'alt' || target === 'caption')) {
+                                      setPicked(photo.id)
+                                    }
+                                    return [key, target]
+                                  },
+                                  key,
+                                )
+                              ) {
+                                throw new Error(messages.persistence.invalid, { cause: error })
+                              }
+                              throw error
+                            }
+                            validation.clear(key)
+                            setEditBases((current) => ({ ...current, [key]: saved }))
+                            setDrafts((current) => {
+                              const next = { ...current }
+                              const local = acknowledgedFields(
+                                draft,
+                                current[key] ?? baseline(photo, locale),
+                                photoText(saved, locale),
+                              )
+                              if (photoTextChanged(local, photoText(saved, locale))) {
+                                next[key] = local
+                              } else {
+                                delete next[key]
+                              }
+                              return next
+                            })
+                            if (locale === 'en') {
+                              setItems((current) =>
+                                current.map((item) => (item.id === photo.id ? saved : item)),
+                              )
+                            } else {
+                              setLocalized((current) => ({
+                                ...current,
+                                [`${photo.id}:${locale}`]: saved,
+                              }))
+                            }
+                          }
+                        })
+                      }
+                    />
+                    <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                      <Tooltip title={messages.galleryEarlier}>
+                        <span>
+                          <IconButton
+                            aria-label={messages.galleryEarlier}
+                            sx={{ minWidth: 44, minHeight: 44 }}
+                            disabled={busy || index === 0 || items.length !== total}
+                            onClick={() => {
+                              move(index, -1)
+                            }}
+                          >
+                            <ArrowUp size={18} />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                      <Tooltip title={messages.galleryLater}>
+                        <span>
+                          <IconButton
+                            aria-label={messages.galleryLater}
+                            sx={{ minWidth: 44, minHeight: 44 }}
+                            disabled={busy || index === items.length - 1 || items.length !== total}
+                            onClick={() => {
+                              move(index, 1)
+                            }}
+                          >
+                            <ArrowDown size={18} />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                      <Button
+                        component="a"
+                        href={`/api/admin/backend/photos/${photo.id}/original`}
+                        download
+                      >
+                        {messages.galleryOriginal}
+                      </Button>
                       <Button
                         variant="outlined"
-                        href={adminHref('hikes', hikeId, 'photos', photo.id)}
+                        color="error"
+                        sx={{ ml: { sm: 2 } }}
+                        disabled={busy}
+                        onClick={() => {
+                          void remove(photo.id)
+                        }}
                       >
-                        {messages.directories.childDetails}
+                        {messages.delete}
                       </Button>
-                      {(['alt', 'caption'] as const).map((field) => (
-                        <LocalizedField
-                          key={field}
-                          available={(locale) =>
-                            localized[photo.id + ':' + locale]?.translation.locale === locale &&
-                            Boolean(localized[photo.id + ':' + locale]?.[field]?.trim())
-                          }
-                          label={messages[galleryTextFields[field].label]}
-                          errorLocales={locales.filter((locale) =>
-                            Boolean(validation.issues[photo.id + ':' + locale + '.' + field]),
-                          )}
-                          render={(locale) => {
-                            const key = `${photo.id}:${locale}`
-                            const saved = baseline(photo, locale)
-                            const draft = drafts[key] || saved
-                            const modified = photoTextChanged(draft, saved)
-                            const text = locale === 'en' ? photo : localized[key]
-                            const status =
-                              modified && locale !== 'en'
-                                ? messages.galleryManualOnSave
-                                : text?.translation.locale === locale
-                                  ? messages.translationReviewLabels[
-                                      String(
-                                        text.translation.review_status,
-                                      ) as keyof typeof messages.translationReviewLabels
-                                    ] || messages.translationStatusUnknown
-                                  : messages.galleryTranslationMissing
-                            return (
-                              <TextField
-                                key={locale}
-                                size="small"
-                                label={
-                                  locale === 'en' ? undefined : messages.galleryLanguages[locale]
-                                }
-                                value={draft[field]}
-                                multiline
-                                data-field={key + '.' + field}
-                                error={Boolean(validation.issues[key + '.' + field])}
-                                helperText={validation.issues[key + '.' + field] ?? status}
-                                slotProps={{
-                                  htmlInput: {
-                                    'aria-label':
-                                      locale === 'en'
-                                        ? messages[galleryTextFields[field].label]
-                                        : undefined,
-                                    lang: locale,
-                                    maxLength: galleryTextFields[field].maxLength,
-                                  },
-                                }}
-                                onChange={(event) => {
-                                  validation.clear(key + '.' + field)
-                                  setFailures((current) => ({ ...current, [photo.id]: '' }))
-                                  const next = { ...draft, [field]: event.target.value }
-                                  const original =
-                                    drafts[key] && key in editBases
-                                      ? editBases[key]
-                                      : (text ?? null)
-                                  const reverted = !photoTextChanged(
-                                    next,
-                                    photoText(original ?? undefined, locale),
-                                  )
-                                  setEditBases((current) => {
-                                    const result = { ...current, [key]: original }
-                                    if (reverted && !pending.includes(photo.id)) {
-                                      delete result[key]
-                                    }
-                                    return result
-                                  })
-                                  setDrafts((current) => {
-                                    const result = { ...current, [key]: next }
-                                    if (reverted && !pending.includes(photo.id)) {
-                                      delete result[key]
-                                    }
-                                    return result
-                                  })
-                                }}
-                              />
-                            )
-                          }}
-                        />
-                      ))}
-
-                      <PersistenceControls
-                        action={messages.persistence.savePhoto}
-                        signature={
-                          changed
-                            ? JSON.stringify(
-                                changedLocales(photo).map(
-                                  (locale) => drafts[photo.id + ':' + locale],
-                                ),
-                              )
-                            : ''
-                        }
-                        pending={pending.includes(photo.id)}
-                        blocked={pending.includes('upload')}
-                        invalid={failures[photo.id] === messages.persistence.invalid}
-                        failure={
-                          failures[photo.id] === messages.persistence.invalid
-                            ? undefined
-                            : failures[photo.id]
-                        }
-                        onSave={(explicit) =>
-                          run(photo.id, async () => {
-                            for (const locale of changedLocales(photo)) {
-                              const draft =
-                                drafts[`${photo.id}:${locale}`] || baseline(photo, locale)
-                              const fields = { alt: draft.alt, caption: draft.caption || null }
-                              const key = `${photo.id}:${locale}`
-                              const previous =
-                                key in editBases
-                                  ? editBases[key]
-                                  : locale === 'en'
-                                    ? photo
-                                    : localized[key]
-                              const before =
-                                previous?.translation.locale === locale
-                                  ? { alt: previous.alt, caption: previous.caption }
-                                  : { alt: null, caption: null }
-                              let saved: Photo
-                              try {
-                                saved = (await saveFields(
-                                  draftPath(
-                                    locale === 'en'
-                                      ? `photos/${photo.id}`
-                                      : `photos/${photo.id}/translations/${locale}`,
-                                    owner,
-                                  ),
-                                  locale === 'en' ? { english: before } : before,
-                                  locale === 'en' ? { english: fields } : fields,
-                                  explicit,
-                                )) as unknown as Photo
-                              } catch (error) {
-                                if (
-                                  validation.report(
-                                    error,
-                                    explicit,
-                                    (path) => {
-                                      const target = path.at(-1) ?? 'alt'
-                                      if (explicit && (target === 'alt' || target === 'caption')) {
-                                        setPicked(photo.id)
-                                      }
-                                      return [key, target]
-                                    },
-                                    key,
-                                  )
-                                ) {
-                                  throw new Error(messages.persistence.invalid, { cause: error })
-                                }
-                                throw error
-                              }
-                              validation.clear(key)
-                              setEditBases((current) => ({ ...current, [key]: saved }))
-                              setDrafts((current) => {
-                                const next = { ...current }
-                                const local = acknowledgedFields(
-                                  draft,
-                                  current[key] ?? baseline(photo, locale),
-                                  photoText(saved, locale),
-                                )
-                                if (photoTextChanged(local, photoText(saved, locale))) {
-                                  next[key] = local
-                                } else {
-                                  delete next[key]
-                                }
-                                return next
-                              })
-                              if (locale === 'en') {
-                                setItems((current) =>
-                                  current.map((item) => (item.id === photo.id ? saved : item)),
-                                )
-                              } else {
-                                setLocalized((current) => ({
-                                  ...current,
-                                  [`${photo.id}:${locale}`]: saved,
-                                }))
-                              }
-                            }
-                          })
-                        }
-                      />
-                      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                        <Tooltip title={messages.galleryEarlier}>
-                          <span>
-                            <IconButton
-                              aria-label={messages.galleryEarlier}
-                              sx={{ minWidth: 44, minHeight: 44 }}
-                              disabled={busy || index === 0 || items.length !== total}
-                              onClick={() => {
-                                move(index, -1)
-                              }}
-                            >
-                              <ArrowUp size={18} />
-                            </IconButton>
-                          </span>
-                        </Tooltip>
-                        <Tooltip title={messages.galleryLater}>
-                          <span>
-                            <IconButton
-                              aria-label={messages.galleryLater}
-                              sx={{ minWidth: 44, minHeight: 44 }}
-                              disabled={
-                                busy || index === items.length - 1 || items.length !== total
-                              }
-                              onClick={() => {
-                                move(index, 1)
-                              }}
-                            >
-                              <ArrowDown size={18} />
-                            </IconButton>
-                          </span>
-                        </Tooltip>
-                        <Button
-                          component="a"
-                          href={`/api/admin/backend/photos/${photo.id}/original`}
-                          download
-                        >
-                          {messages.galleryOriginal}
-                        </Button>
-                        <Button
-                          variant="outlined"
-                          color="error"
-                          sx={{ ml: { sm: 2 } }}
-                          disabled={busy}
-                          onClick={() => {
-                            void remove(photo.id)
-                          }}
-                        >
-                          {messages.delete}
-                        </Button>
-                      </Stack>
-                      {(busy ||
-                        index === 0 ||
-                        index === items.length - 1 ||
-                        total !== items.length) && (
-                        <Typography variant="caption">
-                          {busy
-                            ? messages.persistence.waitOperation
-                            : total !== items.length
-                              ? messages.persistence.loadAll
-                              : [
-                                  index === 0 && messages.persistence.firstPhoto,
-                                  index === items.length - 1 && messages.persistence.lastPhoto,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' ')}
-                        </Typography>
-                      )}
-                      {feedbackAt(photo.id)}
                     </Stack>
-                  </CardContent>
-                </Card>
+                    {(busy ||
+                      index === 0 ||
+                      index === items.length - 1 ||
+                      total !== items.length) && (
+                      <Typography variant="caption">
+                        {busy
+                          ? messages.persistence.waitOperation
+                          : total !== items.length
+                            ? messages.persistence.loadAll
+                            : [
+                                index === 0 && messages.persistence.firstPhoto,
+                                index === items.length - 1 && messages.persistence.lastPhoto,
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                      </Typography>
+                    )}
+                    {feedbackAt(photo.id)}
+                  </Stack>
+                </Box>
               )
             })}
             {items.length > 1 && (
               <Stack spacing={1} sx={nestedRecordSx(Boolean(order))}>
-                <UnsavedBadge reserved={!order} />
+                {order && <UnsavedBadge />}
                 <PersistenceControls
                   signature={order ? JSON.stringify(order) : ''}
                   pending={pending.includes('order')}
@@ -658,7 +647,7 @@ export function GalleryEditor({
           <Panel title={messages.galleryUpload} icon={Images}>
             <Alert severity="info">{messages.galleryHelp}</Alert>
             <Stack spacing={1} sx={nestedRecordSx(uploads.length > 0)}>
-              <UnsavedBadge reserved={uploads.length === 0} />
+              {uploads.length > 0 && <UnsavedBadge />}
               <Button component="label" variant="contained" disabled={busy}>
                 {messages.galleryUpload}
                 <input

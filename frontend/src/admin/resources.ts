@@ -204,6 +204,12 @@ export function arrayItemSchema(schema: Schema, values: Json[], index?: number):
   }
 }
 
+const cardTypeLabels: Partial<Record<string, string>> = messages.hikeEditor.cardTypes
+
+export function cardTypeLabel(kind: string) {
+  return cardTypeLabels[kind] ?? kind.replaceAll('_', ' ')
+}
+
 export function title(value: Json) {
   const row = record(value)
   const translated = record(row.translation)
@@ -276,7 +282,7 @@ const referenceDefinitions: Partial<
       helperText: messages.trackCollectionHelp,
       optionLabel: (value) =>
         [
-          title(value),
+          title(value) === record(value).id ? messages.entityList.untitled : title(value),
           text(record(value).direction),
           record(value).hike_id ? messages.customHikeCollection : messages.trailCollection,
         ]

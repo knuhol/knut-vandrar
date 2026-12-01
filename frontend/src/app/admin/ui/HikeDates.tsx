@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
-import { Calculator } from 'lucide-react'
+import { Calculator, Clock } from 'lucide-react'
 import { DateTimeField } from './DateTimeField'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import { record, text, type Schema, type Json } from '@/admin/resources'
@@ -112,6 +112,9 @@ export function HikeDates({
                   borderRadius: 1,
                 }}
               >
+                {future && (
+                  <Clock size={15} aria-hidden style={{ marginInlineEnd: 6, flexShrink: 0 }} />
+                )}
                 <Typography variant="body2" color="text.secondary">
                   {timestamp && Number.isFinite(Date.parse(timestamp))
                     ? (formatter?.format(new Date(timestamp)) ?? timestamp)

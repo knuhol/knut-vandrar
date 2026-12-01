@@ -5,16 +5,15 @@ import { ReadError } from './ReadError'
 
 import { type Location } from './EntityList/DirectoryRead'
 import { DirectoryLink, EntityIcon } from './EntityList/DirectoryParts'
-import { entityHref } from '@/admin/routes'
 import { HikeRelationships } from './EntityList/Hikes'
 import { RegionRelationships } from './EntityList/Regions'
 import { collectionLinks } from './EntityList/CollectionDirectory'
 import { RelationshipPanel } from './EntityList/Relations'
 import { LocationDisclosures, LocationRegions } from './Locations/LocationRow'
+import { entityHref, isHikeChild } from '@/admin/routes'
 import { api } from '@/admin/client'
 import type { AdminListItem } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
-import { isHikeChild } from '@/admin/routes'
 import { text, type Json } from '@/admin/resources'
 
 export function EditorRelationships({
@@ -56,13 +55,22 @@ export function EditorRelationships({
   if (compact && !('kind' in row)) {
     const linked = Map.groupBy(row.relations, (link) => link.id)
     return (
-      <Stack direction="row" flexWrap="wrap" gap={1} aria-label={messages.editor.linkedEntities}>
+      <Stack
+        direction="row"
+        flexWrap="wrap"
+        gap={1}
+        sx={{ '& > a': { width: 'fit-content', maxWidth: '100%' } }}
+        aria-label={messages.editor.linkedEntities}
+      >
         {Array.from(linked.values(), (roles) => {
           const link = roles[0]
           const caption =
-            roles.some((r) => r.role === 'stages') && !roles.some((r) => r.role === 'selected')
-              ? messages.directories.stageProgress
-              : undefined
+            roles.some((r) => r.role === 'selected') &&
+            row.relations.some((r) => r.entity === 'trackCollection' && r.id !== link.id)
+              ? messages.directories.selected
+              : roles.some((r) => r.role === 'stages') && !roles.some((r) => r.role === 'selected')
+                ? messages.directories.stageProgress
+                : undefined
           return (
             <DirectoryLink
               key={link.id}
@@ -70,7 +78,11 @@ export function EditorRelationships({
               leading={<EntityIcon entity={link.entity} />}
               metadata={caption}
             >
-              {link.name && link.name !== link.id ? link.name : messages.entityList.untitled}
+              {link.name &&
+              link.name !== link.id &&
+              !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(link.name)
+                ? link.name
+                : messages.entityList.untitled}
             </DirectoryLink>
           )
         })}

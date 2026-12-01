@@ -359,7 +359,7 @@ export function TranslationEditor({
     setMessage('')
   }
   const contents = (
-    <Stack ref={form} spacing={3}>
+    <Stack ref={form} spacing={fixedLocale ? 1.25 : 3}>
       {blocked && <Alert severity="info">{messages.persistence.sourceFirst}</Alert>}
       {busy && !writing && (
         <OperationStatus
@@ -434,13 +434,22 @@ export function TranslationEditor({
         <AdminMessage message={feedback.message} severity={feedback.severity} />
       )}
       {value !== null && (
-        <Stack spacing={2} sx={nestedRecordSx(Boolean(dirty))}>
-          <UnsavedBadge reserved={!dirty} />
+        <Stack
+          spacing={1.5}
+          sx={{ ...nestedRecordSx(Boolean(dirty)), ...(fixedLocale && { p: 0 }) }}
+        >
+          {dirty && <UnsavedBadge />}
           {(metadata.review_status === 'missing' ||
             (metadata.locale && metadata.locale !== locale)) && (
             <Alert severity="info">{messages.showingFallbackContentSaveToCreate}</Alert>
           )}
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
+          <Stack
+            direction={{
+              xs: 'column',
+              md: contextField && !contextField.includes('markdown') ? 'column' : 'row',
+            }}
+            spacing={1.5}
+          >
             <Stack sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="h6">{messages.englishSource}</Typography>
               {contextField ? (
@@ -458,23 +467,29 @@ export function TranslationEditor({
                 disabled={blocked}
                 style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
               >
-                <Fields
-                  schema={
-                    contextField &&
-                    metadata.locale === locale &&
-                    metadata.review_status !== 'missing' &&
-                    schema.properties?.[contextField]
-                      ? {
-                          ...schema,
-                          properties: { [contextField]: schema.properties[contextField] },
-                        }
-                      : schema
-                  }
-                  issues={validation.issues}
-                  value={value}
-                  onChange={setValue}
-                  label={messages.translation}
-                />
+                {contextField && schema.properties?.[contextField] ? (
+                  <Fields
+                    schema={schema.properties[contextField]}
+                    path={contextField}
+                    issues={validation.issues}
+                    value={record(value)[contextField] ?? null}
+                    compact
+                    bare
+                    onChange={(next) => {
+                      setValue({ ...record(value), [contextField]: next })
+                    }}
+                    required={schema.required?.includes(contextField)}
+                    label={contextField}
+                  />
+                ) : (
+                  <Fields
+                    schema={schema}
+                    issues={validation.issues}
+                    value={value}
+                    onChange={setValue}
+                    label={messages.translation}
+                  />
+                )}
               </fieldset>
             </Stack>
           </Stack>
@@ -499,24 +514,31 @@ export function TranslationEditor({
             }
             onSave={(explicit) => save(undefined, explicit)}
           />
-          {fixedLocale && (
-            <Typography variant="caption" color="text.secondary">
-              {messages.hikeEditor.localeReview}
-            </Typography>
-          )}
-          <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
-            {['unreviewed', 'approved', 'needs_retranslation', 'manual'].map((status) => (
-              <Button
-                key={status}
-                variant="outlined"
-                disabled={busy || blocked}
-                onClick={() => {
-                  void save(status)
-                }}
-              >
-                {status.replaceAll('_', ' ')}
-              </Button>
-            ))}
+          <Stack component={fixedLocale ? 'details' : 'div'}>
+            {fixedLocale && (
+              <Typography component="summary" variant="body2" sx={{ cursor: 'pointer', py: 0.5 }}>
+                {messages.hikeEditor.reviewActions}
+              </Typography>
+            )}
+            {fixedLocale && (
+              <Typography variant="caption" color="text.secondary">
+                {messages.hikeEditor.localeReview}
+              </Typography>
+            )}
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+              {['unreviewed', 'approved', 'needs_retranslation', 'manual'].map((status) => (
+                <Button
+                  key={status}
+                  variant="outlined"
+                  disabled={busy || blocked}
+                  onClick={() => {
+                    void save(status)
+                  }}
+                >
+                  {status.replaceAll('_', ' ')}
+                </Button>
+              ))}
+            </Stack>
           </Stack>
         </Stack>
       )}

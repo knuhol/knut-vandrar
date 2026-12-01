@@ -1166,6 +1166,7 @@ function Editor({
   })
   const identity = (
     <EntityHeader
+      compact={hikeEditor}
       entity={entity}
       draft={!published}
       unsaved={dirty || importDirty}

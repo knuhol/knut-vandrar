@@ -244,7 +244,22 @@ export function HikeImport({
         <Stack key={role} spacing={1}>
           <TextField
             type="file"
-            label={labels[role]}
+            label={
+              id ? (
+                <Stack component="span" direction="row" alignItems="center" gap={0.75}>
+                  {role === 'mapshare' ? (
+                    <Satellite size={16} />
+                  ) : role === 'recorded' ? (
+                    <Footprints size={16} />
+                  ) : (
+                    <Waypoints size={16} />
+                  )}{' '}
+                  {labels[role]}
+                </Stack>
+              ) : (
+                labels[role]
+              )
+            }
             sx={sourceLabelSx(role)}
             disabled={busy}
             helperText={labels.sourceHelp[role]}
@@ -571,22 +586,33 @@ export function HikeImport({
           spacing={2}
           sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
         >
-          <Panels>
+          <Panels
+            columns={
+              trackingZone
+                ? 'minmax(0,.72fr) minmax(0,1.28fr)'
+                : 'minmax(12rem,.45fr) minmax(0,1.55fr)'
+            }
+          >
             <Panel title={messages.hikeEditor.liveFeed} icon={Satellite}>
               {trackingZone ? (
-                <TrackingFix id={id} zone={trackingZone} />
+                <>
+                  <Typography variant="body2" color="text.secondary">
+                    {messages.hikeEditor.trackingSource}
+                  </Typography>
+                  <TrackingFix id={id} zone={trackingZone} />
+                </>
               ) : (
                 <Typography color="text.secondary">
                   {messages.editor.readiness.inapplicable}
                 </Typography>
               )}
             </Panel>
-            <Panel title={messages.hikeEditor.historical} icon={Footprints}>
+            <Panel rows title={messages.hikeEditor.historical} icon={Footprints}>
               {recordedFiles}
             </Panel>
           </Panels>
           {planningAllowed && (
-            <Panel title={messages.hikeEditor.selectedRoute} icon={Waypoints}>
+            <Panel rows title={messages.hikeEditor.selectedRoute} icon={Waypoints}>
               {routeMode}
               {locationFields}
               {collectionFields}

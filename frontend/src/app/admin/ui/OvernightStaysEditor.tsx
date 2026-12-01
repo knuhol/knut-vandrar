@@ -269,7 +269,17 @@ export function OvernightStaysEditor({
           <Panel title={messages.hikeEditor.stayList} icon={Tent}>
             {error && selection === undefined && <Alert severity="error">{error}</Alert>}
             {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
-            <Stack gap={0.5} sx={{ maxHeight: '48vh', overflowY: 'auto' }}>
+            <Stack
+              gap={0.5}
+              sx={{
+                flex: 1,
+                minHeight: '12rem',
+                contain: 'size',
+                '@container panelPair (max-width: 48rem)': { contain: 'none', maxHeight: '60dvh' },
+                overflowY: 'auto',
+                '& > *': { flexShrink: 0 },
+              }}
+            >
               <Button
                 variant="contained"
                 disabled={busy || (!countKnown && !error)}
@@ -306,7 +316,7 @@ export function OvernightStaysEditor({
                 ))}
             </Stack>
           </Panel>
-          <Panel title={messages.hikeEditor.stayDetail} icon={MapPin}>
+          <Panel rows title={messages.hikeEditor.stayDetail} icon={MapPin}>
             {selection === undefined && (
               <Typography color="text.secondary">{messages.hikeEditor.noSelection}</Typography>
             )}
@@ -315,14 +325,14 @@ export function OvernightStaysEditor({
                 component="form"
                 ref={form}
                 noValidate
-                sx={nestedRecordSx(Boolean(dirty))}
+                sx={{ ...nestedRecordSx(Boolean(dirty)), p: 0 }}
                 spacing={2}
                 onSubmit={(event) => {
                   event.preventDefault()
                   void save(true)
                 }}
               >
-                <UnsavedBadge reserved={!dirty} />
+                {dirty && <UnsavedBadge />}
                 {selection && selection.location_status !== 'land' && (
                   <Alert severity="warning">
                     {selection.location_status === 'water'
@@ -404,6 +414,7 @@ export function OvernightStaysEditor({
                   </Stack>
                 )}
                 <TextField
+                  size="small"
                   {...validation.field('name')}
                   label={messages.overnightName}
                   value={draft.name ?? ''}
@@ -413,6 +424,7 @@ export function OvernightStaysEditor({
                   }}
                 />
                 <TextField
+                  size="small"
                   select
                   {...validation.field('accommodation_type')}
                   label={messages.overnightKind}
@@ -427,7 +439,7 @@ export function OvernightStaysEditor({
                     </MenuItem>
                   ))}
                 </TextField>
-                <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
+                <Stack gap={1}>
                   {(['latitude', 'longitude'] as const).map((field) => (
                     <div key={field} data-field={field}>
                       <NumberField
@@ -455,8 +467,9 @@ export function OvernightStaysEditor({
                     </div>
                   ))}
                 </Stack>
-                <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
+                <Stack gap={1}>
                   <TextField
+                    size="small"
                     type="date"
                     {...validation.field('overnight_dates')}
                     label={messages.overnightFirstDate}
@@ -468,6 +481,7 @@ export function OvernightStaysEditor({
                     }}
                   />
                   <TextField
+                    size="small"
                     type="number"
                     {...validation.field('nights')}
                     label={messages.overnightCount}
@@ -479,9 +493,10 @@ export function OvernightStaysEditor({
                     }}
                   />
                 </Stack>
-                <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
+                <Stack gap={1}>
                   <div data-field="arrival_at">
                     <DateTimeField
+                      compact
                       message={validation.issues.arrival_at}
 
                       onMalformed={(value) => {
@@ -497,6 +512,7 @@ export function OvernightStaysEditor({
                   </div>
                   <div data-field="departure_at">
                     <DateTimeField
+                      compact
                       message={validation.issues.departure_at}
 
                       onMalformed={(value) => {

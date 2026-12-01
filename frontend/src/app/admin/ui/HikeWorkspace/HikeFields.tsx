@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 import {
   BookOpen,
@@ -58,7 +59,7 @@ export function HikeFields({
   translations: (path: string, label: string) => ReactNode
 }) {
   const paths = hikeFieldScopes(schema)[scope]
-  function field(name: string, caption?: string) {
+  function field(name: string, caption?: string, comparison = false) {
     const path = name.split('.')
     const key = path[path.length - 1]
     const parent = path.length === 1 ? schema : nonNull(schema.properties?.english ?? {})
@@ -105,7 +106,13 @@ export function HikeFields({
         }}
       >
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          {longText ? control : <EditorFieldRow compact>{control}</EditorFieldRow>}
+          {comparison ? (
+            control
+          ) : (
+            <EditorFieldRow compact stacked={longText}>
+              {control}
+            </EditorFieldRow>
+          )}
         </Box>
         {path[0] === 'english' && translations(key, fieldLabels[key] ?? key.replaceAll('_', ' '))}
       </Box>
@@ -168,21 +175,32 @@ export function HikeFields({
             </Panel>
           </Panels>
           <Panel title={c.endpoints} icon={MapPin}>
-            <Panels minWidth="36rem">
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(4rem,auto) repeat(2,minmax(0,1fr))',
+                gap: 1,
+                alignItems: 'center',
+                '& .MuiInputLabel-root': { clipPath: 'inset(50%)', width: 1, height: 1 },
+                '& legend': { width: 0 },
+                '& .MuiTextField-root': { width: '100%' },
+              }}
+            >
+              <Box />
               {['start', 'end'].map((bound) => (
-                <Stack key={bound} gap={1}>
-                  <Typography color="text.secondary">
-                    {messages.editor[bound as 'start' | 'end']}
-                  </Typography>
-                  {['point', 'latitude', 'longitude'].map((key) =>
-                    field(
-                      bound + '_' + key,
-                      key === 'point' ? c.placeName : key === 'latitude' ? c.latitude : c.longitude,
-                    ),
-                  )}
-                </Stack>
+                <Typography color="text.secondary" key={bound}>
+                  {messages.editor[bound as 'start' | 'end']}
+                </Typography>
               ))}
-            </Panels>
+              {(['point', 'latitude', 'longitude'] as const).map((key) => (
+                <Fragment key={key}>
+                  <Typography variant="body2" color="text.secondary">
+                    {key === 'point' ? c.placeName : c[key]}
+                  </Typography>
+                  {['start', 'end'].map((bound) => field(bound + '_' + key, undefined, true))}
+                </Fragment>
+              ))}
+            </Box>
           </Panel>
         </Stack>
       )

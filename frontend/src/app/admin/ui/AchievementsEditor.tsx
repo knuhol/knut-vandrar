@@ -1,17 +1,7 @@
 'use client'
 
 import { useContext, useCallback, useEffect, useState, useRef } from 'react'
-import {
-  ListItemButton,
-  Box,
-  Button,
-  Card,
-  CardContent,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material'
+import { ListItemButton, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
 import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
 import { LocalizedField } from './HikeWorkspace/LocalizedField'
@@ -253,143 +243,138 @@ function AchievementEditor({
   }
 
   return (
-    <Card variant="outlined" sx={dirty ? { bgcolor: unsavedSurface } : undefined}>
-      <CardContent>
-        <Stack
-          component="form"
-          ref={form}
-          noValidate
-          spacing={2}
-          onSubmit={(event) => {
-            event.preventDefault()
-            void save(true)
-          }}
-        >
-          <Typography variant="h6">{saved.en?.title || messages.newAchievement}</Typography>
-          <UnsavedBadge reserved={!dirty} />
-          {saved.en && (
-            <Button
-              variant="outlined"
-              href={adminHref('hikes', hikeId, 'achievements', saved.en.id)}
-            >
-              {messages.directories.childDetails}
-            </Button>
-          )}
-          <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap">
-            <TextField
-              select
-              label={messages.achievementIcon}
-              value={icon}
-              onChange={(event) => {
-                setIcon(event.target.value as Achievement['icon'])
-              }}
-            >
-              {icons.map((value) => (
-                <MenuItem key={text(value)} value={text(value)}>
-                  {text(value).replaceAll('_', ' ')}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              label={messages.achievementOrder}
-              type="number"
-              value={order}
-              required
-              {...validation.field('sort_order')}
-              disabled={!allowReorder}
-              slotProps={{ htmlInput: { min: 0, step: 1 } }}
-              onChange={(event) => {
-                setOrder(event.target.value)
-              }}
-            />
-          </Stack>
-          {(['title', 'description'] as const).map((field) => (
-            <LocalizedField
-              key={field}
-              available={(locale) =>
-                saved[locale]?.translation.locale === locale &&
-                Boolean(saved[locale][field]?.trim())
-              }
-              label={messages[achievementTextFields[field].label]}
-              errorLocales={locales.filter((locale) =>
-                Boolean(validation.issues[locale + '.' + field]),
-              )}
-              render={(locale) => {
-                const modified = changedLocales.includes(locale)
-                const metadata = saved[locale]?.translation
-                const status =
-                  modified && locale !== 'en'
-                    ? messages.galleryManualOnSave
-                    : metadata?.locale === locale
-                      ? messages.translationReviewLabels[metadata.review_status] ||
-                        messages.translationStatusUnknown
-                      : messages.galleryTranslationMissing
-                return (
-                  <TextField
-                    key={locale}
-                    label={locale === 'en' ? undefined : messages.galleryLanguages[locale]}
-                    value={drafts[locale][field]}
-                    multiline
-                    required={field === 'title' && (locale === 'en' || modified)}
-                    data-field={locale + '.' + field}
-                    error={Boolean(validation.issues[locale + '.' + field])}
-                    helperText={
-                      validation.issues[locale + '.' + field] ??
-                      (validation.issues[locale + '.title']
-                        ? messages.achievementTitleRequired
-                        : status)
-                    }
-                    slotProps={{
-                      htmlInput: {
-                        'aria-label':
-                          locale === 'en'
-                            ? messages[achievementTextFields[field].label]
-                            : undefined,
-                        lang: locale,
-                        maxLength: achievementTextFields[field].maxLength,
-                      },
-                    }}
-                    onChange={(event) => {
-                      setDrafts((current) => ({
-                        ...current,
-                        [locale]: { ...current[locale], [field]: event.target.value },
-                      }))
-                    }}
-                  />
-                )
-              }}
-            />
-          ))}
-
-          <PersistenceControls
-            action={messages.persistence.saveAchievement}
-            persisted={Boolean(saved.en)}
-            waiting={
-              !saved.en && !drafts.en.title.trim() ? messages.persistence.waitTitle : undefined
-            }
-            signature={dirty ? JSON.stringify([icon, order, drafts]) : ''}
-            pending={busy}
-            operation={mutation === 'delete' ? messages.persistence.deleting : undefined}
-            failure={feedback.message}
-            invalid={Object.keys(validation.issues).length > 0}
-            onSave={save}
-            submit
+    <Box sx={dirty ? { bgcolor: unsavedSurface } : undefined}>
+      <Stack
+        component="form"
+        ref={form}
+        noValidate
+        spacing={2}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save(true)
+        }}
+      >
+        <Typography variant="h6">{saved.en?.title || messages.newAchievement}</Typography>
+        {dirty && <UnsavedBadge />}
+        {saved.en && (
+          <Button variant="outlined" href={adminHref('hikes', hikeId, 'achievements', saved.en.id)}>
+            {messages.directories.childDetails}
+          </Button>
+        )}
+        <Stack gap={1}>
+          <TextField
+            size="small"
+            select
+            label={messages.achievementIcon}
+            value={icon}
+            onChange={(event) => {
+              setIcon(event.target.value as Achievement['icon'])
+            }}
+          >
+            {icons.map((value) => (
+              <MenuItem key={text(value)} value={text(value)}>
+                {text(value).replaceAll('_', ' ')}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            size="small"
+            label={messages.achievementOrder}
+            type="number"
+            value={order}
+            required
+            {...validation.field('sort_order')}
+            disabled={!allowReorder}
+            slotProps={{ htmlInput: { min: 0, step: 1 } }}
+            onChange={(event) => {
+              setOrder(event.target.value)
+            }}
           />
-          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-            <Button
-              color="error"
-              variant="outlined"
-              disabled={busy}
-              onClick={() => {
-                void remove()
-              }}
-            >
-              {saved.en ? messages.delete : messages.remove}
-            </Button>
-          </Stack>
         </Stack>
-      </CardContent>
-    </Card>
+        {(['title', 'description'] as const).map((field) => (
+          <LocalizedField
+            key={field}
+            available={(locale) =>
+              saved[locale]?.translation.locale === locale && Boolean(saved[locale][field]?.trim())
+            }
+            label={messages[achievementTextFields[field].label]}
+            errorLocales={locales.filter((locale) =>
+              Boolean(validation.issues[locale + '.' + field]),
+            )}
+            render={(locale) => {
+              const modified = changedLocales.includes(locale)
+              const metadata = saved[locale]?.translation
+              const status =
+                modified && locale !== 'en'
+                  ? messages.galleryManualOnSave
+                  : metadata?.locale === locale
+                    ? messages.translationReviewLabels[metadata.review_status] ||
+                      messages.translationStatusUnknown
+                    : messages.galleryTranslationMissing
+              return (
+                <TextField
+                  size="small"
+                  key={locale}
+                  label={locale === 'en' ? undefined : messages.galleryLanguages[locale]}
+                  value={drafts[locale][field]}
+                  multiline
+                  required={field === 'title' && (locale === 'en' || modified)}
+                  data-field={locale + '.' + field}
+                  error={Boolean(validation.issues[locale + '.' + field])}
+                  helperText={
+                    validation.issues[locale + '.' + field] ??
+                    (validation.issues[locale + '.title']
+                      ? messages.achievementTitleRequired
+                      : status)
+                  }
+                  slotProps={{
+                    htmlInput: {
+                      'aria-label':
+                        locale === 'en' ? messages[achievementTextFields[field].label] : undefined,
+                      lang: locale,
+                      maxLength: achievementTextFields[field].maxLength,
+                    },
+                  }}
+                  onChange={(event) => {
+                    setDrafts((current) => ({
+                      ...current,
+                      [locale]: { ...current[locale], [field]: event.target.value },
+                    }))
+                  }}
+                />
+              )
+            }}
+          />
+        ))}
+
+        <PersistenceControls
+          action={messages.persistence.saveAchievement}
+          persisted={Boolean(saved.en)}
+          waiting={
+            !saved.en && !drafts.en.title.trim() ? messages.persistence.waitTitle : undefined
+          }
+          signature={dirty ? JSON.stringify([icon, order, drafts]) : ''}
+          pending={busy}
+          operation={mutation === 'delete' ? messages.persistence.deleting : undefined}
+          failure={feedback.message}
+          invalid={Object.keys(validation.issues).length > 0}
+          onSave={save}
+          submit
+        />
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+          <Button
+            color="error"
+            variant="outlined"
+            disabled={busy}
+            onClick={() => {
+              void remove()
+            }}
+          >
+            {saved.en ? messages.delete : messages.remove}
+          </Button>
+        </Stack>
+      </Stack>
+    </Box>
   )
 }
 
@@ -567,7 +552,7 @@ export function AchievementsEditor({
               )}
             </Stack>
           </Panel>
-          <Panel title={messages.hikeEditor.achievementDetails} icon={Trophy}>
+          <Panel rows title={messages.hikeEditor.achievementDetails} icon={Trophy}>
             {entries.map(([key, initial]) => (
               <div key={key} hidden={key !== active}>
                 <AchievementEditor

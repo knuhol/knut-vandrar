@@ -21,7 +21,12 @@ import { confirmAdmin } from '@/admin/confirm'
 import { geographicLabelResource, type Json, type TranslationResource } from '@/admin/resources'
 import messages from '@/admin/messages/en.json'
 
-export type TranslationTarget = { field: string; locale: 'sv' | 'cs'; anchor: HTMLButtonElement }
+export type TranslationTarget = {
+  label: string
+  field: string
+  locale: 'sv' | 'cs'
+  anchor: HTMLButtonElement
+}
 
 export function LanguageActions({
   field,
@@ -53,7 +58,7 @@ export function LanguageActions({
                 aria-label={title}
                 aria-haspopup="dialog"
                 onClick={(event) => {
-                  open({ field, locale, anchor: event.currentTarget })
+                  open({ label, field, locale, anchor: event.currentTarget })
                 }}
               >
                 <Badge
@@ -144,7 +149,7 @@ export function HikeTranslationDialog({
   const contents = (
     <>
       <DialogTitle id="hike-translation-title">
-        {messages.entityList.languages[target.locale]} · {messages.translation}
+        {messages.entityList.languages[target.locale]} · {target.label}
       </DialogTitle>
       <DialogContent>
         <TranslationEditor
@@ -189,7 +194,7 @@ export function HikeTranslationDialog({
           role: 'dialog',
           'aria-labelledby': 'hike-translation-title',
           sx: {
-            width: 'min(30rem,94vw)',
+            width: 'min(25rem,94vw)',
             maxHeight: 'calc(100dvh - 32px)',
             display: 'flex',
             flexDirection: 'column',
