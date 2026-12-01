@@ -61,3 +61,46 @@ test('switching gallery photos preserves the correct caption, translation and co
     })
   })
 })
+
+test('collection retry uploads the remaining file without resubmitting acknowledged order', async () => {
+  const photos = ['Lake', 'Ridge'].map((alt, index) => ({
+    id: String(index),
+    alt,
+    caption: null,
+    thumbnail_url: '/thumb',
+    translation: { locale: 'en', review_status: 'source' },
+  }))
+  const apiMock = jest.mocked(api)
+  let attempts = 0
+  apiMock.mockImplementation((_path, method): ReturnType<typeof api> => {
+    if (method === 'POST') {
+      attempts += 1
+      if (attempts === 1) {
+        return Promise.reject(new Error('Upload interrupted'))
+      }
+      return Promise.resolve({ ...photos[0], id: 'uploaded' })
+    }
+    return Promise.resolve({ items: photos, total: photos.length })
+  })
+  render(
+    <EditorSections initialSection="gallery">
+      <GalleryEditor hikeId="h" onDirtyChange={jest.fn()} />
+    </EditorSections>,
+  )
+  await screen.findByRole('button', { name: '1. Lake' })
+  fireEvent.click(screen.getByRole('button', { name: messages.galleryLater }))
+  fireEvent.change(screen.getByLabelText(messages.galleryUpload, { selector: 'input' }), {
+    target: { files: [new File(['test'], 'lake.jpg', { type: 'image/jpeg' })] },
+  })
+  const save = screen.getByRole('button', { name: messages.persistence.savePhotos })
+  fireEvent.click(save)
+  expect(await screen.findByText('Upload interrupted')).toBeVisible()
+  expect(save.closest('[data-persistence]')).toHaveAttribute('data-persistence', 'failed')
+  expect(screen.getByText('lake.jpg')).toBeVisible()
+  fireEvent.click(save)
+  await waitFor(() => {
+    expect(save.closest('[data-persistence]')).toHaveAttribute('data-persistence', 'saved')
+  })
+  expect(apiMock.mock.calls.filter(([, method]) => method === 'PUT')).toHaveLength(1)
+  expect(attempts).toBe(2)
+})

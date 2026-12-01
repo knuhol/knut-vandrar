@@ -30,7 +30,7 @@ import { hikeCountState } from '@/admin/hikeWorkflow'
 import { uploadLimits } from '@/admin/uploads'
 import { api, ApiError } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
-import { nestedRecordSx, unsavedSurface } from '@/admin/palette'
+import { unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { photoText, photoTextChanged, type GalleryText } from '@/admin/galleryText'
 import { routing, type Locale } from '@/i18n/routing'
@@ -220,6 +220,7 @@ export function GalleryEditor({
   }
 
   function move(index: number, direction: number) {
+    setFailures((current) => ({ ...current, collection: '' }))
     const value = ordered.map((item) => item.id)
     const moved = value[index]
     value[index] = value[index + direction]
@@ -227,24 +228,49 @@ export function GalleryEditor({
     const before = order?.before ?? items.map((item) => item.id)
     setOrder(value.every((id, index_) => id === before[index_]) ? null : { before, value })
   }
-  async function saveOrder() {
-    if (!order) {
+  async function saveCollection() {
+    if (oversized || (!order && uploads.length === 0)) {
       return
     }
-    await run('order', async () => {
-      try {
-        await api(draftPath(`hikes/${hikeId}/photos/order`, owner), 'PUT', {
-          ids: order.value,
-          expected: order.before,
-        })
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 412) {
-          await refresh()
+    await run('collection', async () => {
+      setUploadIndex(0)
+      // The order endpoint requires every persisted photo ID. Apply it before appending files.
+      if (order) {
+        try {
+          await api(draftPath(`hikes/${hikeId}/photos/order`, owner), 'PUT', {
+            ids: order.value,
+            expected: order.before,
+          })
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 412) {
+            await refresh()
+          }
+          throw error
         }
-        throw error
+        setItems(ordered)
+        setOrder(null)
       }
-      setItems(ordered)
-      setOrder(null)
+      if (uploads.length > 0) {
+        setUploadTotal(uploads.length)
+        for (const [index, item] of uploads.entries()) {
+          setUploadIndex(index + 1)
+          const saved = (await api(
+            draftPath(`hikes/${hikeId}/photos?request_id=${item.id}`, owner),
+            'POST',
+            item.file,
+          )) as unknown as Photo
+          setItems((current) =>
+            current.some((photo) => photo.id === saved.id) ? current : [...current, saved],
+          )
+          setUploads((current) => current.filter((file) => file.id !== item.id))
+          setTotal((current) => current + 1)
+        }
+        try {
+          await refresh()
+        } catch (error) {
+          setMessage(error instanceof Error ? error.message : messages.loadFailed)
+        }
+      }
     })
   }
   async function remove(id: string) {
@@ -285,8 +311,56 @@ export function GalleryEditor({
         <Panel title={messages.hikeEditor.cover} icon={ImageIcon}>
           <EditorFieldRow compact>{cover}</EditorFieldRow>
         </Panel>
-        <Panels columns="minmax(0,.8fr) minmax(0,1.2fr)">
+        <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
           <Panel title={messages.hikeEditor.gallery} icon={Images}>
+            <Button
+              component="label"
+              variant="outlined"
+              sx={{ alignSelf: 'flex-start' }}
+              disabled={busy}
+            >
+              {messages.galleryUpload}
+              <input
+                type="file"
+                aria-label={messages.galleryUpload}
+                style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                disabled={busy}
+                onChange={(event) => {
+                  const input = event.target
+                  const files = [...(input.files || [])]
+                  input.value = ''
+                  setUploads((previous) => [
+                    ...previous,
+                    ...files.map((file) => ({ id: crypto.randomUUID(), file })),
+                  ])
+                  setFailures((previous) => ({ ...previous, collection: '' }))
+                }}
+              />
+            </Button>
+            <details>
+              <summary>{messages.hikeEditor.uploadHelp}</summary>
+              {messages.galleryHelp}
+            </details>
+            {uploads.map((item) => (
+              <Stack key={item.id} direction="row" alignItems="center">
+                {item.file.name}
+                {item.file.size > uploadLimits.photo && (
+                  <Typography color="error">{messages.galleryFileTooLarge}</Typography>
+                )}
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setFailures((current) => ({ ...current, collection: '' }))
+                    setUploads((current) => current.filter((file) => file.id !== item.id))
+                  }}
+                >
+                  {messages.remove}
+                </Button>
+              </Stack>
+            ))}
+
             <Box
               sx={{
                 display: 'grid',
@@ -469,7 +543,7 @@ export function GalleryEditor({
                           : ''
                       }
                       pending={pending.includes(photo.id)}
-                      blocked={pending.includes('upload')}
+                      blocked={pending.includes('collection')}
                       invalid={failures[photo.id] === messages.persistence.invalid}
                       failure={
                         failures[photo.id] === messages.persistence.invalid
@@ -656,108 +730,36 @@ export function GalleryEditor({
           </Button>
         )}
         {failures.more && <AdminMessage severity="error" message={failures.more} />}
-        {items.length > 1 && (
-          <Stack spacing={1} sx={{ ...nestedRecordSx(Boolean(order)), p: 0 }}>
-            {order && <UnsavedBadge />}
-            <PersistenceControls
-              signature={order ? JSON.stringify(order) : ''}
-              pending={pending.includes('order')}
-              blocked={busy}
-              failure={failures.order}
-              action={messages.persistence.saveOrder}
-              onSave={saveOrder}
-            />
-            {order && (
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setOrder(null)
-                  setFailures((current) => ({ ...current, order: '' }))
-                }}
-              >
-                {messages.cancel}
-              </Button>
-            )}
-          </Stack>
-        )}
-        <details>
-          <summary>{messages.hikeEditor.uploadHelp}</summary>
-          {messages.galleryHelp}
-        </details>{' '}
-        <Stack spacing={1} sx={{ ...nestedRecordSx(uploads.length > 0), p: 0 }}>
-          {uploads.length > 0 && <UnsavedBadge />}
-          <Button component="label" variant="contained" disabled={busy}>
-            {messages.galleryUpload}
-            <input
-              type="file"
-              aria-label={messages.galleryUpload}
-              style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
-              multiple
-              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
-              disabled={busy}
-              onChange={(event) => {
-                const input = event.target
-                const files = [...(input.files || [])]
-                input.value = ''
-                setUploads((previous) => [
-                  ...previous,
-                  ...files.map((file) => ({ id: crypto.randomUUID(), file })),
-                ])
-                setFailures((previous) => ({ ...previous, upload: '' }))
-              }}
-            />
+        {order && (
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setOrder(null)
+              setFailures((current) => ({ ...current, collection: '' }))
+            }}
+          >
+            {messages.cancel}
           </Button>
-          {uploads.map((item) => (
-            <Stack key={item.id} direction="row" alignItems="center">
-              {item.file.name}
-              {item.file.size > uploadLimits.photo && (
-                <Typography color="error">{messages.galleryFileTooLarge}</Typography>
-              )}
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setUploads((current) => current.filter((file) => file.id !== item.id))
-                }}
-              >
-                {messages.remove}
-              </Button>
-            </Stack>
-          ))}
-          <PersistenceControls
-            persisted={countKnown && total > 0}
-            signature={uploadSignature}
-            pending={pending.includes('upload')}
-            blocked={busy || !countKnown}
-            invalid={oversized}
-            failure={oversized ? undefined : failures.upload}
-            action={messages.persistence.savePhotos}
-            operation={messages.persistence.files
-              .replace('{current}', String(uploadIndex))
-              .replace('{total}', String(uploadTotal))}
-            onSave={() =>
-              run('upload', async () => {
-                if (oversized || uploads.length === 0) {
-                  return
-                }
-                setUploadTotal(uploads.length)
-                for (const [index, item] of uploads.entries()) {
-                  setUploadIndex(index + 1)
-                  const saved = (await api(
-                    draftPath(`hikes/${hikeId}/photos?request_id=${item.id}`, owner),
-                    'POST',
-                    item.file,
-                  )) as unknown as Photo
-                  setItems((current) =>
-                    current.some((photo) => photo.id === saved.id) ? current : [...current, saved],
-                  )
-                  setUploads((current) => current.filter((file) => file.id !== item.id))
-                  setTotal((current) => current + 1)
-                }
-                await refresh()
-              })
-            }
-          />
-        </Stack>
+        )}
+
+        <PersistenceControls
+          persisted={countKnown && total > 0}
+          signature={order || uploads.length > 0 ? JSON.stringify([order, uploadSignature]) : ''}
+          pending={pending.includes('collection')}
+          blocked={busy || !countKnown}
+          invalid={oversized}
+          failure={failures.collection}
+          waiting={failures.collection}
+          action={messages.persistence.savePhotos}
+          operation={
+            uploadIndex
+              ? messages.persistence.files
+                  .replace('{current}', String(uploadIndex))
+                  .replace('{total}', String(uploadTotal))
+              : undefined
+          }
+          onSave={saveCollection}
+        />
         {feedbackAt('')}
       </Stack>
     </EditorSection>
