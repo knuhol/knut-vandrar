@@ -4,9 +4,7 @@ import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter'
 
 import './admin.css'
 import { AdminTheme } from './ui/AdminTheme'
-import { EnvironmentIndicator } from './ui/EnvironmentIndicator'
 
-import { serverConfig } from '@/config/server'
 import { FocusIndicator } from '@/components/FocusIndicator'
 import messages from '@/admin/messages/en.json'
 
@@ -29,7 +27,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <AppRouterCacheProvider options={{ enableCssLayer: true }}>
           <AdminTheme>
             <FocusIndicator />
-            <EnvironmentIndicator environment={serverConfig.deploymentEnvironment} />
             {children}
           </AdminTheme>
         </AppRouterCacheProvider>

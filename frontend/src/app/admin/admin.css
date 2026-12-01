@@ -24,10 +24,24 @@ body.admin-theme :where(a, button, summary) {
 }
 
 body.admin-theme :where(:focus-visible),
-body.admin-theme .MuiInputBase-root:has(:is(input, textarea, [role='combobox']):focus-visible),
+body.admin-theme
+  .MuiInputBase-root:not(.MuiOutlinedInput-root):has(
+    :is(input, textarea, [role='combobox']):focus-visible
+  ),
 body.admin-theme .MuiButtonBase-root:has(> input:focus-visible) {
   outline: var(--admin-focus-width) solid var(--admin-focus-color);
   outline-offset: var(--admin-focus-width);
+}
+
+/* The primary link's hit area spans its directory row. Match that area on focus. */
+body.admin-theme a[data-primary-link]:focus-visible {
+  outline: none;
+}
+
+:root:not([data-touch-input]) body.admin-theme a[data-primary-link]:focus-visible::after {
+  outline: var(--admin-focus-width) solid var(--admin-focus-color);
+  outline-offset: calc(-1 * var(--admin-focus-width));
+  border-radius: inherit;
 }
 
 /* Draw the ring on the visible control, including a checkbox's button wrapper. */
@@ -42,19 +56,20 @@ body.admin-theme .MuiAccordionSummary-root:focus-visible {
   outline-offset: calc(-1 * var(--admin-focus-width));
 }
 
-:root:not([data-touch-input])
-  body.admin-theme
-  .MuiOutlinedInput-root:not(.Mui-error):has(:focus-visible)
-  .MuiOutlinedInput-notchedOutline {
-  border-width: 1px;
-  border-color: var(--mui-palette-divider);
+/* Use the fieldset's label notch for outlined fields, including multiline and select. */
+body.admin-theme .MuiOutlinedInput-root:has(:focus-visible) .MuiOutlinedInput-notchedOutline {
+  border-width: var(--admin-focus-width);
+  border-color: var(--admin-focus-color);
 }
 
 body.admin-theme :is(.MuiFormLabel-root, .MuiFormHelperText-root).Mui-error {
   color: var(--mui-admin-validation-error);
 }
 
-body.admin-theme .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline {
+body.admin-theme .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline,
+body.admin-theme
+  .MuiOutlinedInput-root.Mui-error:has(:focus-visible)
+  .MuiOutlinedInput-notchedOutline {
   border-color: var(--mui-admin-validation-error);
 }
 

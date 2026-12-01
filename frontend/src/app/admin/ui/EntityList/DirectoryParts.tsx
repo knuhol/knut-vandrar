@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Box, ButtonBase, Paper, Stack, Typography } from '@mui/material'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Search } from 'lucide-react'
 
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
 import { adminColor } from '@/admin/palette'
@@ -36,7 +36,7 @@ export function DirectoryRow({
         gridTemplateColumns: columns ?? 'minmax(0,1fr)',
         '& > *': { minWidth: 0 },
         alignItems: 'center',
-        alignContent: 'center',
+        alignContent: 'stretch',
         minHeight: (theme) => theme.spacing(8),
         boxSizing: 'border-box',
         gap: 0.75,
@@ -174,6 +174,9 @@ export function DirectoryGroup({
 }
 
 export function WorkspaceIcon({ resource }: { resource: string }) {
+  if (resource === 'search') {
+    return <Search size={17} aria-hidden />
+  }
   if (resource === 'locations') {
     return (
       <Stack direction="row" spacing={0.25}>

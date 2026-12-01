@@ -8,7 +8,6 @@ import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.api import auth
@@ -23,6 +22,7 @@ from knut_vandrar_backend.api.schemas.hike import (
 )
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.enums import TranslationReviewStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
@@ -63,7 +63,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     from knut_vandrar_backend.api import photos
 
     monkeypatch.setattr(photos, "settings", replace(settings, media_root=tmp_path / "media"))
-    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    engine = create_database_engine(f"sqlite:///{tmp_path / 'test.db'}")
     Base.metadata.create_all(bind=engine)
     testing_session_local = sessionmaker[Session](bind=engine, autoflush=False)
     app.state.testing_session_local = testing_session_local

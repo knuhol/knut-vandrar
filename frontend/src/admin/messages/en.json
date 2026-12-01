@@ -494,9 +494,47 @@
         "many": "Linked route templates",
         "singular": "route template",
         "plural": "route templates"
+      },
+      "region": {
+        "one": "Linked region",
+        "many": "Linked regions"
+      },
+      "photo": {
+        "one": "Linked photo",
+        "many": "Linked photos"
+      },
+      "achievement": {
+        "one": "Linked achievement",
+        "many": "Linked achievements"
+      },
+      "page": {
+        "one": "Linked page",
+        "many": "Linked pages"
       }
     },
     "relationshipLabel": "{count} for {owner}"
   },
-  "gpxDownloads": "GPX route files"
+  "gpxDownloads": "GPX route files",
+  "globalSearch": {
+    "title": "Search",
+    "field": "Entity or related name",
+    "shortcuts": "Keyboard shortcuts",
+    "reference": "Command/Ctrl + K opens Search and focuses the field. Use the up and down arrow keys to browse results, Enter to follow a link, and Tab to reach all controls. Command/Ctrl + Enter saves the focused entity or settings form.",
+    "noResults": "No matching entities",
+    "count": "{count} results shown",
+    "limit": "Showing the first {limit} per type. Refine your search for more specific results.",
+    "error": "Search failed. Try again.",
+    "groups": {
+      "hike": "Hikes",
+      "trail": "Trails",
+      "hikingArea": "Hiking areas",
+      "region": "Regions",
+      "trackCollection": "Route templates",
+      "page": "Pages",
+      "photo": "Photos",
+      "achievement": "Achievements"
+    },
+    "close": "Close",
+    "clear": "Clear search"
+  }
 }

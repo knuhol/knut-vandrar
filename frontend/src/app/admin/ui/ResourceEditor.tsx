@@ -17,6 +17,7 @@ import { EditorSections } from './EditorSections'
 import { Fields } from './Fields'
 import { TranslationEditor } from './Translations'
 import { EntityIcon } from './EntityList/DirectoryParts'
+import { saveFormShortcut } from '@/admin/shortcuts'
 import {
   hikeTranslationLocales,
   initialHikeSection,
@@ -373,6 +374,7 @@ function Editor({
       </Stack>
       <Stack
         component="form"
+        onKeyDown={saveFormShortcut}
         spacing={3}
         onSubmit={(event) => {
           void save(event)
