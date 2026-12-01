@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, ListItemButton, Stack, Typography } from '@mui/material'
 import { Backpack, FileDown, Link as LinkIcon, LayoutList, Map, Route, Video } from 'lucide-react'
 import { Fields } from '../Fields'
-import { Panel, Panels } from './Panels'
+import { Panel, Panels, listingScrollSx } from './Panels'
 import {
   arrayItemSchema,
   cardTypeLabel,
@@ -59,30 +59,8 @@ export function HikeCards({
     <div ref={container} data-field="cards">
       <Panels columns="minmax(0,.8fr) minmax(0,1.2fr)">
         <Panel title={messages.hikeEditor.cardList} icon={LayoutList}>
-          {cards.map((entry, index) => {
-            const kind = text(record(entry).type)
-            const Icon = icons[kind] ?? LinkIcon
-            return (
-              <ListItemButton
-                key={index}
-                selected={index === selected}
-                aria-pressed={index === selected}
-                onClick={() => {
-                  setPicked(index)
-                }}
-                sx={{ gap: 1.5, minWidth: 0 }}
-              >
-                <Icon size={18} />
-                <Stack minWidth={0}>
-                  <Typography>{cardTypeLabel(kind)}</Typography>
-                  <Typography noWrap color="text.secondary" variant="body2">
-                    {text(record(entry).url)}
-                  </Typography>
-                </Stack>
-              </ListItemButton>
-            )
-          })}
           <Button
+            variant="outlined"
             disabled={!addition.oneOf?.length}
             onClick={() => {
               onChange([...cards, initialValue(addition)])
@@ -94,6 +72,31 @@ export function HikeCards({
           {!addition.oneOf?.length && (
             <Typography variant="caption">{messages.persistence.addLimit}</Typography>
           )}
+          <Stack sx={listingScrollSx}>
+            {cards.map((entry, index) => {
+              const kind = text(record(entry).type)
+              const Icon = icons[kind] ?? LinkIcon
+              return (
+                <ListItemButton
+                  key={index}
+                  selected={index === selected}
+                  aria-pressed={index === selected}
+                  onClick={() => {
+                    setPicked(index)
+                  }}
+                  sx={{ gap: 1.5, minWidth: 0 }}
+                >
+                  <Icon size={18} />
+                  <Stack minWidth={0}>
+                    <Typography>{cardTypeLabel(kind)}</Typography>
+                    <Typography noWrap color="text.secondary" variant="body2">
+                      {text(record(entry).url)}
+                    </Typography>
+                  </Stack>
+                </ListItemButton>
+              )
+            })}
+          </Stack>
         </Panel>
         <Panel rows title={messages.hikeEditor.cardSettings} icon={LinkIcon}>
           {issues.cards && <Typography color="error">{issues.cards}</Typography>}
@@ -120,12 +123,13 @@ export function HikeCards({
                 />
                 <Button
                   color="error"
+                  variant="outlined"
                   onClick={() => {
                     onChange(cards.filter((_, pos) => pos !== index))
                     setPicked(Math.max(0, index - 1))
                   }}
                 >
-                  {messages.remove}
+                  {messages.hikeEditor.deleteCard}
                 </Button>
               </Stack>
             </div>

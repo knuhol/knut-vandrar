@@ -726,6 +726,10 @@
   "deleteHikeDetail": "Deleting “{name}” permanently removes its translations, photos, achievements, overnight stays and stage overrides.",
   "hikeEditor": {
     "manageTemplate": "Route template management",
+    "recordingsSummary": "Actual route GPX/ZIP and inReach KML",
+    "deleteCard": "Delete card",
+    "deleteAchievement": "Delete achievement",
+    "deletePhoto": "Delete photo",
     "uploadHelp": "Upload requirements",
     "replaceImage": "Replace image",
     "uploadImage": "Upload image",
@@ -734,7 +738,7 @@
       "geography": "Geography",
       "article": "Article",
       "cards": "Information cards",
-      "tracking": "Tracking",
+      "tracking": "Actual route files",
       "overnights": "Overnight stays",
       "stages": "Stages",
       "photos": "Photos",
@@ -809,7 +813,7 @@
     "geoTranslations": "Geolocation translations",
     "editorTab": "Hike editor",
     "saveGeoSource": "Save an English geographic label to edit its translations.",
-    "imports": "Route files and import",
+    "imports": "Import recordings",
     "derivable": {
       "planning": "Can be filled from route template",
       "recorded": "Can be filled from recorded GPX",

@@ -88,6 +88,8 @@ test('saves edited source and manual translations, keeping fallback text out of 
   fireEvent.change(screen.getByRole('textbox', { name: 'Swedish · Title' }), {
     target: { value: 'Första vandringen' },
   })
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.achievementTextField }))
+  fireEvent.click(screen.getByRole('option', { name: messages.achievementDescription }))
   fireEvent.change(
     screen.getByRole('textbox', {
       name: messages.galleryLanguages.en + ' · ' + messages.achievementDescription,
@@ -178,7 +180,7 @@ test('deletion requires confirmation and removes the achievement inline', async 
   )
   editor()
   await screen.findByRole('heading', { name: source.title })
-  fireEvent.click(screen.getByRole('button', { name: messages.delete.trim() }))
+  fireEvent.click(screen.getByRole('button', { name: messages.hikeEditor.deleteAchievement }))
   expect(await screen.findByRole('dialog')).toHaveTextContent(
     messages.achievementDeleteConfirmation.replace('{name}', source.title),
   )

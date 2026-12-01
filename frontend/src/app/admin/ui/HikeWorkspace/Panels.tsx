@@ -3,6 +3,15 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { EditorFieldRow } from '../EditorFieldRow'
 
+export const listingScrollSx = {
+  flex: 1,
+  minHeight: '12rem',
+  contain: 'size',
+  overflowY: 'auto',
+  '& > *': { flexShrink: 0 },
+  '@container panelPair (max-width:48rem)': { contain: 'none', maxHeight: '60dvh' },
+} as const
+
 export function Panels({
   children,
   columns = '1fr 1fr',

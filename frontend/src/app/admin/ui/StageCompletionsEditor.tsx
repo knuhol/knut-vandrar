@@ -3,13 +3,7 @@
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   Box,
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
+  ListItemButton,
   Checkbox,
   FormControlLabel,
   MenuItem,
@@ -18,7 +12,7 @@ import {
   Typography,
 } from '@mui/material'
 import { ListChecks, Waypoints } from 'lucide-react'
-import { Panel, Panels } from './HikeWorkspace/Panels'
+import { Panel, Panels, listingScrollSx } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { DateTimeField } from './DateTimeField'
@@ -212,70 +206,31 @@ export function StageCompletionsEditor({
         {dirty && <UnsavedBadge />}
         <Panels columns="minmax(0,1.35fr) minmax(0,1fr)">
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
-            <TableContainer sx={{ maxHeight: '52vh' }}>
-              <Table
-                sx={{
-                  '& .MuiTableCell-root': { borderColor: 'divider' },
-                  '& .MuiTableCell-stickyHeader': {
-                    bgcolor:
-                      'color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper))',
-                  },
-                }}
-                size="small"
-                stickyHeader
-                aria-label={messages.hikeEditor.itinerary}
-              >
-                <TableHead>
-                  <TableRow>
-                    {[labels.stage, messages.hikeEditor.segment, messages.hikeEditor.status].map(
-                      (label) => (
-                        <TableCell key={label}>{label}</TableCell>
-                      ),
-                    )}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {stages.map((stage, index) => (
-                    <TableRow
-                      hover
-                      selected={stage.track_id === trackId}
-                      key={stage.track_id}
-                      onClick={() => {
-                        if (!busy && stage.track_id !== trackId) {
-                          void selectValue(stage.track_id)
-                        }
-                      }}
-                      sx={{ cursor: busy ? 'default' : 'pointer' }}
-                    >
-                      <TableCell>
-                        <Button
-                          size="small"
-                          variant={stage.track_id === trackId ? 'contained' : 'outlined'}
-                          aria-pressed={stage.track_id === trackId}
-                          aria-label={labels.stage + ' ' + (stage.number || String(index + 1))}
-                          disabled={busy}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            if (stage.track_id !== trackId) {
-                              void selectValue(stage.track_id)
-                            }
-                          }}
-                          sx={{ minWidth: 36 }}
-                        >
-                          {stage.number || index + 1}
-                        </Button>
-                      </TableCell>
-                      <TableCell>
-                        {[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
-                      </TableCell>
-                      <TableCell>
-                        {labels.statuses[stage.status]} {stage.completion_date}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <Stack sx={listingScrollSx}>
+              {stages.map((stage, index) => (
+                <ListItemButton
+                  key={stage.track_id}
+                  selected={stage.track_id === trackId}
+                  aria-pressed={stage.track_id === trackId}
+                  disabled={busy}
+                  aria-label={labels.stage + ' ' + (stage.number || String(index + 1))}
+                  sx={{ gap: 1.5 }}
+                  onClick={() => {
+                    if (stage.track_id !== trackId) void selectValue(stage.track_id)
+                  }}
+                >
+                  <Typography>{stage.number || index + 1}</Typography>
+                  <Stack>
+                    <Typography>
+                      {[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {labels.statuses[stage.status]} {stage.completion_date}
+                    </Typography>
+                  </Stack>
+                </ListItemButton>
+              ))}
+            </Stack>
           </Panel>
           <Panel rows title={messages.hikeEditor.stageDetail} icon={ListChecks}>
             <Typography>
@@ -292,29 +247,25 @@ export function StageCompletionsEditor({
             >
               {Number.isFinite(selected.distance_metres) && (
                 <>
-                  <Typography variant="body2">{messages.editor.fieldNames.distance_km}</Typography>
+                  <Typography>{messages.editor.fieldNames.distance_km}</Typography>
                   <Box sx={{ justifySelf: 'end' }}>
                     <HikeImportBadge field="stage_metric" />
                   </Box>
-                  <Typography variant="body2">
-                    {Number((selected.distance_metres / 1000).toFixed(1))}
-                  </Typography>
+                  <Typography>{Number((selected.distance_metres / 1000).toFixed(1))}</Typography>
                 </>
               )}
               {typeof selected.ascent_metres === 'number' && (
                 <>
-                  <Typography variant="body2">{messages.editor.fieldNames.ascent_m}</Typography>
+                  <Typography>{messages.editor.fieldNames.ascent_m}</Typography>
                   <Box sx={{ justifySelf: 'end' }}>
                     <HikeImportBadge field="stage_metric" />
                   </Box>
-                  <Typography variant="body2">{Math.round(selected.ascent_metres)}</Typography>
+                  <Typography>{Math.round(selected.ascent_metres)}</Typography>
                 </>
               )}
-              <Typography variant="body2">{labels.automaticResult}</Typography>
+              <Typography>{labels.automaticResult}</Typography>
               <HikeImportBadge field="automatic_date" />
-              <Typography variant="body2">
-                {selected.automatic_date ?? labels.automaticDateUnavailable}
-              </Typography>
+              <Typography>{selected.automatic_date ?? labels.automaticDateUnavailable}</Typography>
             </Box>
             <Stack gap={1}>
               <TextField
@@ -389,25 +340,25 @@ export function StageCompletionsEditor({
                   slotProps={{ inputLabel: { shrink: true } }}
                 />
               ))}
+            <PersistenceControls
+              persisted={Boolean(selected)}
+              action={messages.persistence.saveStage}
+              waiting={
+                dirty &&
+                draft.status === 'completed' &&
+                !(draft.includeTime ? draft.timestamp : draft.date)
+                  ? messages.persistence.waitStage
+                  : undefined
+              }
+              signature={dirty ? JSON.stringify([trackId, draft]) : ''}
+              pending={busy}
+              failure={feedback?.error ? feedback.text : undefined}
+              invalid={Object.keys(validation.issues).length > 0}
+              onSave={save}
+              submit
+            />{' '}
           </Panel>
         </Panels>
-        <PersistenceControls
-          persisted={Boolean(selected)}
-          action={messages.persistence.saveStage}
-          waiting={
-            dirty &&
-            draft.status === 'completed' &&
-            !(draft.includeTime ? draft.timestamp : draft.date)
-              ? messages.persistence.waitStage
-              : undefined
-          }
-          signature={dirty ? JSON.stringify([trackId, draft]) : ''}
-          pending={busy}
-          failure={feedback?.error ? feedback.text : undefined}
-          invalid={Object.keys(validation.issues).length > 0}
-          onSave={save}
-          submit
-        />
       </Stack>
     </EditorSection>
   )

@@ -267,6 +267,15 @@ export function OvernightStaysEditor({
       <Stack spacing={2}>
         <Panels columns="minmax(0,.84fr) minmax(0,1.16fr)">
           <Panel title={messages.hikeEditor.stayList} icon={Tent}>
+            <Button
+              variant="outlined"
+              disabled={busy || (!countKnown && !error)}
+              onClick={() => {
+                void select(null)
+              }}
+            >
+              {messages.overnightAdd}
+            </Button>
             {error && selection === undefined && <Alert severity="error">{error}</Alert>}
             {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
             <Stack
@@ -280,15 +289,6 @@ export function OvernightStaysEditor({
                 '& > *': { flexShrink: 0 },
               }}
             >
-              <Button
-                variant="contained"
-                disabled={busy || (!countKnown && !error)}
-                onClick={() => {
-                  void select(null)
-                }}
-              >
-                {messages.overnightAdd}
-              </Button>
               {[...stays]
                 .sort((a, b) =>
                   (a.overnight_dates.at(0) ?? a.provisional_date ?? '').localeCompare(
@@ -298,7 +298,7 @@ export function OvernightStaysEditor({
                 .map((stay) => (
                   <ListItemButton
                     key={stay.id}
-                    sx={{ gap: 0.75, flexWrap: 'wrap' }}
+                    sx={{ gap: 1.5, flexWrap: 'wrap' }}
                     selected={selection?.id === stay.id}
                     aria-pressed={selection?.id === stay.id}
                     disabled={busy}
@@ -589,9 +589,10 @@ export function OvernightStaysEditor({
           </Panel>
         </Panels>
         {totals && (
-          <Panel title={messages.editor.groupNames.overnights} icon={Tent}>
+          <Stack gap={1}>
+            <Typography variant="subtitle1">{messages.editor.groupNames.overnights}</Typography>
             {totals}
-          </Panel>
+          </Stack>
         )}
       </Stack>
     </EditorSection>

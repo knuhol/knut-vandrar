@@ -100,7 +100,7 @@ test('the hike workspace selects new cards and preserves other card settings dur
   expect(screen.queryByRole('option', { name: 'Route' })).not.toBeInTheDocument()
   fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
   fireEvent.click(screen.getByRole('button', { name: 'Route' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete card' }))
   expect(types()).toEqual(['gpx_collection'])
   fireEvent.click(add)
   expect(types()).toEqual(['gpx_collection', 'route'])
