@@ -75,7 +75,7 @@ export function MapShareSettings({ onDirtyChange }: { onDirtyChange: (dirty: boo
     setFeedback('')
     try {
       const result = await api('settings/mapshare', 'PATCH', {
-        changes: sent.map((edit) => ({ ...edit })),
+        changes: sent,
       })
       state.accept(formValues(result), sent)
       setFeedback('')

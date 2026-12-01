@@ -336,7 +336,7 @@ function Editor({
               ),
               'PATCH',
               {
-                changes: scoped.map((change) => ({ ...change })),
+                changes: scoped,
                 context,
               },
             )

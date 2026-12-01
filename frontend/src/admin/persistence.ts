@@ -2,7 +2,7 @@ import { record, valuesEqual, type Json } from './resources'
 
 export const autosaveDelayMs = 800
 
-export interface Change {
+export type Change = {
   path: string[]
   before: Json
   value: Json

@@ -42,7 +42,7 @@ The admin root imports [its own stylesheet](../frontend/src/app/admin/admin.css)
 | Provenance | Planned route geometry and template uploads use amber (#FFB74D), actual recorded routes and GPX/ZIP recordings use blue (#64B5F6), and Garmin MapShare/inReach uses red (#C94F3D). Use the same provenance tokens for route geometry, legends and source indicators. Keep source labels distinct from validation and keyboard focus. Preserve planned-then-actual reading order, with units. |
 | Readiness | Ready, incomplete, missing and optional have independent tokens. Provide an accessible dot in the section index and an explicit label in the header. Explain unavailable and inapplicable states. |
 | Validation | Show the message and field border at the affected control. Keep the error visible during keyboard focus. |
-| Persistence | Use persistence tokens for unsaved surfaces, saved, saving and failed feedback. A saved draft can still be incomplete. |
+| Persistence | Use neutral feedback for an untouched new record and persistence tokens for unsaved, saving, saved and failed states. A saved draft can still be incomplete. |
 | Editability | Keep manual and prefilled editable inputs distinguishable from derived, read-only label/value pairs. |
 | Interaction | MUI dark primary and action states own focus, hover, selection, pressed and disabled feedback. Use one admin focus ring on the visible control and preserve the native link target, keyboard order, focus restoration, touch modality, reduced motion and system focus colours. |
 

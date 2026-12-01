@@ -196,7 +196,7 @@ function TrackEditor({
     const sent = changes(state.baseline, value)
     let next = baseline
     if (sent.length > 0) {
-      next = record(await api(path, 'PATCH', { changes: sent.map((edit) => ({ ...edit })) }))
+      next = record(await api(path, 'PATCH', { changes: sent }))
       state.accept(editable(next, isReview), sent)
       setBaseline(next)
     }

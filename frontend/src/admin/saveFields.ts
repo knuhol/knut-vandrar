@@ -1,7 +1,7 @@
 import { resolveFieldConflict } from './confirm'
 import { api, ApiError } from './client'
 import messages from './messages/en.json'
-import { changes, type Change } from './persistence'
+import { changes } from './persistence'
 import type { Json } from './resources'
 
 /** Existing explicit specialist actions resolve overlapping fields before resubmitting. */
@@ -12,16 +12,10 @@ export async function saveFields<T = never>(
   explicit = true,
   canonical?: T,
 ) {
-  let edits: Change[] = changes(baseline, value)
-  if (edits.length === 0) {
-    if (canonical !== undefined) {
-      return canonical
-    }
-    throw new Error(messages.persistence.noChanges)
-  }
+  const edits = changes(baseline, value)
   while (edits.length > 0) {
     try {
-      return await api(path, 'PATCH', { changes: edits.map((edit) => ({ ...edit })) })
+      return await api(path, 'PATCH', { changes: edits })
     } catch (error) {
       if (
         !(error instanceof Error) ||
@@ -33,15 +27,14 @@ export async function saveFields<T = never>(
       ) {
         throw error
       }
-      const next = [...edits]
       for (const issue of error.issues) {
-        const index = next.findIndex(
+        const index = edits.findIndex(
           (edit) => JSON.stringify(edit.path) === JSON.stringify(issue.path),
         )
         if (index < 0 || !('current' in issue)) {
           throw error
         }
-        const local = next[index]
+        const local = edits[index]
         const choice = await resolveFieldConflict(
           [
             messages.persistence.conflict + ' · ' + issue.path.join('.'),
@@ -52,14 +45,16 @@ export async function saveFields<T = never>(
         if (choice === false) {
           throw error
         }
-        next[index] = {
+        edits[index] = {
           ...local,
           before: issue.current ?? null,
           value: choice === 'saved' ? (issue.current ?? null) : local.value,
         }
       }
-      edits = next
     }
+  }
+  if (canonical !== undefined) {
+    return canonical
   }
   throw new Error(messages.persistence.noChanges)
 }
