@@ -1,4 +1,6 @@
+import { Fragment } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
+import { Calculator } from 'lucide-react'
 import { DateTimeField } from './DateTimeField'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import { record, text, type Schema, type Json } from '@/admin/resources'
@@ -27,76 +29,109 @@ export function HikeDates({
       timeZone: zone,
     })
   } catch {
-    /* The time zone field may contain a partial edit. */
+    // A partially edited time zone cannot be used to convert a wall time.
   }
+  const periods = ['planned', 'actual'] as const
+  const savedPeriod = (root.savedStatus ?? current.status) === 'planned' ? 'planned' : 'actual'
   return (
-    <Box sx={{ containerType: 'inline-size', containerName: 'datePairs', minWidth: 0 }}>
-      <Box
-        sx={{
-          display: 'grid',
-          gap: 1.25,
-          '@container datePairs (min-width: 21rem)': {
-            gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
-          },
-        }}
-      >
-        {(['planned', 'actual'] as const).map((period) => (
-          <Stack key={period} spacing={1}>
-            <Typography variant="body2" color="text.secondary">
-              {messages.editor[period]}
-            </Typography>
-            {(['start', 'end'] as const).map((bound) => {
-              const key = `${period}_${bound}_at` as const
-
-              if (fieldApplies(schema, key, value, root)) {
-                return (
-                  <Box key={key} data-field={key}>
-                    <DateTimeField
-                      compact
-                      message={issues?.[key]}
-                      onMalformed={(raw) => {
-                        onChange({ ...current, [key]: raw })
-                      }}
-                      label={messages.editor.fieldNames[key]}
-                      value={text(current[key]) || null}
-                      required={false}
-                      disabled={!formatter}
-                      hikeZone={formatter ? zone : undefined}
-                      onChange={(next) => {
-                        onChange({ ...current, [key]: next })
-                      }}
-                    />
-                    {!issues?.[key] && root.readinessFields?.includes(key) && (
-                      <Typography color="warning.main" variant="body2">
-                        {messages.persistence.missing}
-                      </Typography>
-                    )}
-                  </Box>
-                )
-              }
-              const timestamp = text(current[key])
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: 'auto repeat(2,minmax(0,1fr))',
+        alignItems: 'center',
+        columnGap: 1.25,
+        rowGap: 1,
+        '& .MuiTextField-root': { width: '100%' },
+        '& input': { minWidth: 0 },
+      }}
+    >
+      {periods.map((period, index) => (
+        <Typography
+          key={period}
+          variant="body2"
+          color="text.secondary"
+          sx={{ gridColumn: index + 2 }}
+        >
+          {messages.editor[period]}
+        </Typography>
+      ))}
+      {(['start', 'end'] as const).map((bound) => (
+        <Fragment key={bound}>
+          <Typography color="text.secondary">{messages.editor[bound]}</Typography>
+          {periods.map((period) => {
+            const key = `${period}_${bound}_at` as const
+            const timestamp = text(current[key])
+            if (fieldApplies(schema, key, value, root)) {
               return (
-                <Typography key={key} variant="listingMetadata" color="text.secondary">
-                  {messages.editor[bound]} ·{' '}
+                <Box key={key} data-field={key} sx={{ minWidth: 0 }}>
+                  <DateTimeField
+                    compact
+                    label={messages.editor.fieldNames[key]}
+                    value={timestamp || null}
+                    message={issues?.[key]}
+                    required={false}
+                    disabled={!formatter}
+                    hikeZone={formatter ? zone : undefined}
+                    onMalformed={(raw) => {
+                      onChange({ ...current, [key]: raw })
+                    }}
+                    onChange={(next) => {
+                      onChange({ ...current, [key]: next })
+                    }}
+                  />
+                  {!issues?.[key] && root.readinessFields?.includes(key) && (
+                    <Typography color="warning.main" variant="body2">
+                      {messages.persistence.missing}
+                    </Typography>
+                  )}
+                </Box>
+              )
+            }
+            const future =
+              !timestamp &&
+              period === 'actual' &&
+              (current.status === 'planned' || current.status === 'ongoing')
+            return (
+              <Box
+                key={key}
+                sx={{
+                  px: 1.25,
+                  minHeight: 40,
+                  display: 'flex',
+                  alignItems: 'center',
+                  border: 1,
+                  borderStyle: future ? 'dashed' : 'solid',
+                  borderColor: 'divider',
+                  borderRadius: 1,
+                }}
+              >
+                <Typography variant="body2" color="text.secondary">
                   {timestamp && Number.isFinite(Date.parse(timestamp))
                     ? (formatter?.format(new Date(timestamp)) ?? timestamp)
-                    : period === 'planned'
-                      ? messages.editor.noneRecorded
-                      : messages.editor.readiness[
-                          current.status === 'planned' || current.status === 'ongoing'
-                            ? 'unavailable'
-                            : 'inapplicable'
-                        ]}
+                    : future
+                      ? messages.editor.readiness.unavailable
+                      : messages.editor.noneRecorded}
                 </Typography>
-              )
-            })}
-          </Stack>
-        ))}
-      </Box>
+              </Box>
+            )
+          })}
+        </Fragment>
+      ))}
       {typeof root.durationDays === 'number' && (
-        <Typography sx={{ mt: 1 }}>
-          {messages.editor.savedDuration} · {root.durationDays}
-        </Typography>
+        <>
+          <Typography color="text.secondary">{messages.hikeEditor.duration}</Typography>
+          <Stack
+            direction="row"
+            gap={0.75}
+            alignItems="center"
+            sx={{ gridColumn: savedPeriod === 'planned' ? 2 : 3 }}
+          >
+            <Calculator size={15} aria-label={messages.editor.savedDuration} />
+            <Typography fontWeight={600}>
+              {messages.hikeEditor.days.replace('{count}', String(root.durationDays))}
+            </Typography>
+          </Stack>
+        </>
       )}
     </Box>
   )

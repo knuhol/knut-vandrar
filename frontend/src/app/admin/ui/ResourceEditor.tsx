@@ -12,7 +12,11 @@ import {
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
 
 import { SlidersHorizontal } from 'lucide-react'
-import { HikeTranslationDialog, LanguageActions } from './HikeWorkspace/HikeTranslations'
+import {
+  HikeTranslationDialog,
+  LanguageActions,
+  type TranslationTarget,
+} from './HikeWorkspace/HikeTranslations'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 import { Panel } from './HikeWorkspace/Panels'
 import { DraftOwner, draftPath, PersistenceControls, OperationStatus } from './PersistenceControls'
@@ -186,10 +190,7 @@ function Editor({
   const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({})
   const [failures, setFailures] = useState<Record<string, string>>({})
   const [translationDirty, setTranslationDirty] = useState(false)
-  const [translationTarget, setTranslationTarget] = useState<{
-    field: string
-    locale: 'sv' | 'cs'
-  } | null>(null)
+  const [translationTarget, setTranslationTarget] = useState<TranslationTarget | null>(null)
   const [labelDirty, setLabelDirty] = useState(false)
   const [importDirty, setImportDirty] = useState(false)
 
@@ -882,6 +883,11 @@ function Editor({
             onWriteChange={trackRelatedWrite}
             savedLocationId={text(hikeLocation)}
             id={id || undefined}
+            trackingZone={
+              hikeStatus === 'planned' || hikeStatus === 'ongoing'
+                ? text(source.time_zone) || 'UTC'
+                : undefined
+            }
             planningAllowed={templateEditable}
             hasTemplate={Boolean(hikeTemplate)}
             locationEditable={hikeStatus === 'planned'}
@@ -1097,6 +1103,7 @@ function Editor({
           draftStorage: draftMode,
           ongoingUnavailable,
           durationDays: source.duration_days,
+          savedStatus: source.status,
           readinessFields: missingFields,
         }}
         references={referencesFor(resource, value, id)}
@@ -1109,6 +1116,8 @@ function Editor({
           return (
             <LanguageActions
               field={field}
+              available={field === 'title' ? translationLocales : undefined}
+              issues={field === 'title' ? issues.publish : undefined}
               label={field.replaceAll('_', ' ')}
               open={setTranslationTarget}
             />
@@ -1163,7 +1172,7 @@ function Editor({
             draft={!published}
             unsaved={dirty || importDirty}
             persistence={
-              id
+              id && !hikeEditor
                 ? savingScope || imagePending || relatedWrites > 0 || writing
                   ? messages.persistence.saving
                   : messages.persistence.saved

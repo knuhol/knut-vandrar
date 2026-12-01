@@ -21,7 +21,7 @@ export function EditorFieldRow({
           '& .MuiTextField-root': {
             display: 'grid',
             gridTemplateColumns: compact
-              ? 'minmax(4rem, 24%) minmax(0,1fr)'
+              ? '5rem minmax(0,1fr)'
               : 'minmax(8rem, 34%) minmax(0, 1fr)',
             alignItems: 'center',
             columnGap: 1.5,

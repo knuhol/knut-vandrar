@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useCallback, useState, useEffect, useEffectEvent } from 'react'
+import { useContext, useCallback, useState, useRef, useEffect, useEffectEvent } from 'react'
 import {
   Alert,
   Button,
@@ -21,7 +21,7 @@ import { AdminMessage } from './AdminMessage'
 import { EditorSection } from './EditorSection'
 import { UnsavedBadge } from './UnsavedBadge'
 import { Fields } from './Fields'
-import { TranslationStatus } from './TranslationStatus'
+import { TranslationStatus, TranslationMetadata } from './TranslationStatus'
 import { TranslationCandidates } from './TranslationCandidates'
 import { useExplicitFieldErrors, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
@@ -188,7 +188,8 @@ export function TranslationEditor({
   onHikeLocaleSaved?: (locale: string) => void
 }) {
   const owner = useContext(DraftOwner)
-  const validation = useExplicitFieldErrors(sectionId)
+  const form = useRef<HTMLDivElement>(null)
+  const validation = useExplicitFieldErrors(sectionId, fixedLocale ? form : undefined)
   const [labelAvailability, setLabelAvailability] = useState<Record<string, boolean>>({})
   const updateLabelAvailability = useCallback((language: string, available: boolean) => {
     setLabelAvailability((current) => ({ ...current, [language]: available }))
@@ -235,38 +236,47 @@ export function TranslationEditor({
       }
     : contentSchema
   const sourceContent = writeValue(schema, source)
-  async function readLocale(resultPromise: Promise<Json>) {
+  async function readLocale(signal?: AbortSignal) {
     try {
-      const result = record(await resultPromise)
+      const result = record(
+        await api(`${resource.name}/${id}?locale=${locale}`, 'GET', undefined, signal),
+      )
+      if (signal?.aborted) {
+        return
+      }
       setMetadata(record(result.translation))
       const loaded = writeValue(schema, resource.kind === 'hike' ? result.translation : result)
       edits.accept(loaded)
       setMessage('')
     } catch (error) {
+      if (signal?.aborted) {
+        return
+      }
       if (error instanceof ApiError && error.status === 404 && value === null) {
         edits.accept(sourceContent)
         setMetadata({ locale, review_status: 'missing' })
       }
       setMessage(error instanceof Error ? error.message : messages.translationUnavailable, 'load')
     } finally {
-      setBusy(false)
+      if (!signal?.aborted) {
+        setBusy(false)
+      }
     }
   }
   function load() {
     setBusy(true)
     setMessage('')
-    return readLocale(api(`${resource.name}/${id}?locale=${locale}`))
+    return readLocale()
   }
-  const loadInitial = useEffectEvent(load)
+  const loadInitial = useEffectEvent(readLocale)
   useEffect(() => {
     if (!fixedLocale) {
       return
     }
     const controller = new AbortController()
-    // Start the initial locale read once the mounted dialog is ready. Strict Mode may replay this effect.
     queueMicrotask(() => {
       if (!controller.signal.aborted) {
-        void loadInitial()
+        void loadInitial(controller.signal)
       }
     })
     return () => {
@@ -349,7 +359,7 @@ export function TranslationEditor({
     setMessage('')
   }
   const contents = (
-    <Stack spacing={3}>
+    <Stack ref={form} spacing={3}>
       {blocked && <Alert severity="info">{messages.persistence.sourceFirst}</Alert>}
       {busy && !writing && (
         <OperationStatus
@@ -409,21 +419,25 @@ export function TranslationEditor({
           </RadioGroup>
         </FormControl>
       )}
-      <Button
-        disabled={busy}
-        onClick={() => {
-          void load()
-        }}
-      >
-        {messages.loadTranslation}
-      </Button>
+      {fixedLocale && value !== null && <TranslationMetadata metadata={metadata} locale={locale} />}
+      {(!fixedLocale || (!busy && value === null)) && (
+        <Button
+          disabled={busy}
+          onClick={() => {
+            void load()
+          }}
+        >
+          {messages.loadTranslation}
+        </Button>
+      )}
       {feedback.message && feedback.target === 'load' && (
         <AdminMessage message={feedback.message} severity={feedback.severity} />
       )}
       {value !== null && (
         <Stack spacing={2} sx={nestedRecordSx(Boolean(dirty))}>
           <UnsavedBadge reserved={!dirty} />
-          {metadata.locale && metadata.locale !== locale && (
+          {(metadata.review_status === 'missing' ||
+            (metadata.locale && metadata.locale !== locale)) && (
             <Alert severity="info">{messages.showingFallbackContentSaveToCreate}</Alert>
           )}
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
@@ -446,7 +460,10 @@ export function TranslationEditor({
               >
                 <Fields
                   schema={
-                    contextField && schema.properties?.[contextField]
+                    contextField &&
+                    metadata.locale === locale &&
+                    metadata.review_status !== 'missing' &&
+                    schema.properties?.[contextField]
                       ? {
                           ...schema,
                           properties: { [contextField]: schema.properties[contextField] },
@@ -482,6 +499,11 @@ export function TranslationEditor({
             }
             onSave={(explicit) => save(undefined, explicit)}
           />
+          {fixedLocale && (
+            <Typography variant="caption" color="text.secondary">
+              {messages.hikeEditor.localeReview}
+            </Typography>
+          )}
           <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
             {['unreviewed', 'approved', 'needs_retranslation', 'manual'].map((status) => (
               <Button

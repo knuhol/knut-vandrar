@@ -54,6 +54,7 @@ interface FieldProps {
   references?: Record<string, ReferenceOptions>
   compact?: boolean
   bare?: boolean
+  displayLabel?: string
   reference?: string
   value: Json
   baseline?: Json
@@ -72,6 +73,7 @@ export function Fields({
   baseline,
   onChange,
   label,
+  displayLabel,
   reference,
   references,
   required = false,
@@ -86,9 +88,11 @@ export function Fields({
   const root = context ?? { schema: field.title || '', value }
   const [preview, setPreview] = useState(false)
   const labelText =
+    displayLabel ??
     (root.schema === 'HikeWrite' && label === 'status'
       ? messages.entityList.lifecycle
-      : fieldLabels[label]) ?? label.replaceAll('_', ' ')
+      : fieldLabels[label]) ??
+    label.replaceAll('_', ' ')
   const scopedReference = references?.[label]
   const relation = reference || scopedReference?.resource || referenceResources[label]
   if (fieldWidgets[label] === 'months') {
@@ -122,7 +126,7 @@ export function Fields({
           (root.schema === 'HikeWrite' && ['location_id', 'track_collection_id'].includes(label))
         }
         required={required}
-        label={scopedReference?.label || labelText}
+        label={displayLabel || scopedReference?.label || labelText}
       />
     )
   }
@@ -531,7 +535,8 @@ export function Fields({
         error={Boolean(issue)}
         helperText={hint || resolve(schema).description || field.description}
         multiline={markdown || label.includes('note') || label === 'description'}
-        minRows={markdown ? 4 : undefined}
+        minRows={markdown ? (compact && label === 'description_markdown' ? 8 : 4) : undefined}
+        maxRows={compact && markdown ? 15 : undefined}
         type={field.format === 'date' ? 'date' : 'text'}
         slotProps={{
           inputLabel: { shrink: true },

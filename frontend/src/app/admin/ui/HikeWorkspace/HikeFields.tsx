@@ -15,6 +15,7 @@ import type { ReactNode } from 'react'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
+import { HikeCards } from './HikeCards'
 import { Panel, Panels } from './Panels'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -23,6 +24,17 @@ import { hikeFieldScopes, type HikeFieldScope } from '@/admin/hikeWorkspace'
 import messages from '@/admin/messages/en.json'
 
 const c = messages.hikeEditor
+const fieldLabels: Partial<Record<string, string>> = {
+  title: c.title,
+  tagline: c.tagline,
+  summary_markdown: c.summary,
+  description_markdown: c.article,
+  geographic_label: c.geoLabel,
+  time_zone: c.timeZone,
+  location_id: c.location,
+  route_scope: c.scope,
+  direction: c.direction,
+}
 
 export function HikeFields({
   scope,
@@ -54,34 +66,46 @@ export function HikeFields({
     if (!shape || !fieldApplies(parent, key, value, context)) {
       return null
     }
+    const longText = key.includes('markdown')
+    const control = (
+      <Fields
+        compact
+        bare
+        context={context}
+        schema={shape}
+        value={fieldAt(value, path)}
+        baseline={fieldAt(baseline, path)}
+        path={name}
+        references={references}
+        issues={issues}
+        label={key}
+        displayLabel={fieldLabels[key]}
+        required={
+          parent.required?.includes(key) && !(context.draftStorage && name === 'english.title')
+        }
+        onChange={(next) => {
+          onChange(withField(value, path, next))
+        }}
+      />
+    )
     return (
       <Box
         key={name}
         data-field={name}
-        sx={{ minWidth: 0, display: 'flex', gap: 0.5, alignItems: 'flex-start' }}
+        sx={{
+          minWidth: 0,
+          display: 'flex',
+          gap: 0.5,
+          alignItems: 'flex-start',
+          ...(longText && {
+            flexDirection: 'column-reverse',
+            '& > :first-child': { width: '100%' },
+            '& > :last-child': { alignSelf: 'flex-end' },
+          }),
+        }}
       >
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <EditorFieldRow compact>
-            <Fields
-              compact
-              bare
-              context={context}
-              schema={shape}
-              value={fieldAt(value, path)}
-              baseline={fieldAt(baseline, path)}
-              path={name}
-              references={references}
-              issues={issues}
-              label={key}
-              required={
-                parent.required?.includes(key) &&
-                !(context.draftStorage && name === 'english.title')
-              }
-              onChange={(next) => {
-                onChange(withField(value, path, next))
-              }}
-            />
-          </EditorFieldRow>
+          {longText ? control : <EditorFieldRow compact>{control}</EditorFieldRow>}
         </Box>
         {path[0] === 'english' && translations(key)}
       </Box>
@@ -177,6 +201,17 @@ export function HikeFields({
         </Panels>
       )
     case 'cards':
+      return (
+        <HikeCards
+          schema={nonNull(schema.properties?.cards ?? {})}
+          value={record(value).cards}
+          context={context}
+          issues={issues}
+          onChange={(cards) => {
+            onChange({ ...record(value), cards })
+          }}
+        />
+      )
     case 'overnights':
     case 'lifecycle':
       return <Stack gap={1}>{paths.map((name) => field(name))}</Stack>

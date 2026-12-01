@@ -144,7 +144,21 @@ export function ReferenceField({
                 ? fieldLabelColorSx(adminColor('entity', 'trackCollection'))
                 : undefined
             }
-            slotProps={{ inputLabel: { required: mandatory } }}
+            slotProps={{
+              inputLabel: { ...params.InputLabelProps, required: mandatory },
+              ...(compact &&
+                selected?.entity && {
+                  input: {
+                    ...params.InputProps,
+                    startAdornment: (
+                      <>
+                        <EntityIcon entity={selected.entity} />
+                        {params.InputProps.startAdornment}
+                      </>
+                    ),
+                  },
+                }),
+            }}
             label={label.replaceAll('_', ' ')}
             error={invalid}
             required={required}

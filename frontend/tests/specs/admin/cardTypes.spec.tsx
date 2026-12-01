@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 
+import { HikeCards } from '@/app/admin/ui/HikeWorkspace/HikeCards'
 import { Fields } from '@/app/admin/ui/Fields'
 import { record, schemaFor, type Json } from '@/admin/resources'
 
@@ -8,7 +9,13 @@ jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 jest.mock('react-markdown', () => ({ __esModule: true, default: () => null }))
 jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }))
 
-function CardsEditor({ status = 'ongoing' }: { status?: string }) {
+function CardsEditor({
+  status = 'ongoing',
+  workspace = false,
+}: {
+  status?: string
+  workspace?: boolean
+}) {
   const [cards, setCards] = useState<Json>([])
   const schema = schemaFor('HikeWrite').properties?.cards
   if (!schema) {
@@ -16,13 +23,23 @@ function CardsEditor({ status = 'ongoing' }: { status?: string }) {
   }
   return (
     <>
-      <Fields
-        schema={schema}
-        context={{ schema: 'HikeWrite', value: { status } }}
-        value={cards}
-        label="cards"
-        onChange={setCards}
-      />
+      {workspace ? (
+        <HikeCards
+          schema={schema}
+          context={{ schema: 'HikeWrite', value: { status } }}
+          value={cards}
+          issues={{}}
+          onChange={setCards}
+        />
+      ) : (
+        <Fields
+          schema={schema}
+          context={{ schema: 'HikeWrite', value: { status } }}
+          value={cards}
+          label="cards"
+          onChange={setCards}
+        />
+      )}
       <output data-testid="cards">{JSON.stringify(cards)}</output>
     </>
   )
@@ -71,3 +88,19 @@ test.each(['planned', 'completed'] as const)(
     expect(add).toBeDisabled()
   },
 )
+
+test('the hike workspace selects new cards and preserves other card settings during removal', () => {
+  render(<CardsEditor workspace />)
+  const add = screen.getByRole('button', { name: 'Add card' })
+  fireEvent.click(add)
+  fireEvent.click(add)
+  expect(types()).toEqual(['route', 'gpx_collection'])
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Card settings type' }))
+  expect(screen.queryByRole('option', { name: 'route' })).not.toBeInTheDocument()
+  fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: 'route' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+  expect(types()).toEqual(['gpx_collection'])
+  fireEvent.click(add)
+  expect(types()).toEqual(['gpx_collection', 'route'])
+})

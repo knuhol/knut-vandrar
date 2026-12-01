@@ -14,6 +14,7 @@ export interface FieldContext {
   readinessFields?: string[]
   schema: string
   regionNames?: Record<string, string>
+  savedStatus?: Json
   durationDays?: Json
   draftStorage?: boolean
   ongoingUnavailable?: boolean

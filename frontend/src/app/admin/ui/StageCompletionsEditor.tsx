@@ -1,7 +1,23 @@
 'use client'
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import {
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Checkbox,
+  FormControlLabel,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
+import { ListChecks, Waypoints } from 'lucide-react'
+import { Panel, Panels } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { DateTimeField } from './DateTimeField'
@@ -192,102 +208,140 @@ export function StageCompletionsEditor({
         }}
       >
         <UnsavedBadge reserved={!dirty} />
-        <TextField
-          select
-          label={labels.stage}
-          value={trackId}
-          disabled={busy}
+        <Panels columns="minmax(0,1.35fr) minmax(0,1fr)">
+          <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
+            <TableContainer sx={{ maxHeight: '52vh' }}>
+              <Table size="small" stickyHeader aria-label={messages.hikeEditor.itinerary}>
+                <TableHead>
+                  <TableRow>
+                    {[labels.stage, messages.hikeWorkflow.route, messages.hikeEditor.status].map(
+                      (label) => (
+                        <TableCell key={label}>{label}</TableCell>
+                      ),
+                    )}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {stages.map((stage, index) => (
+                    <TableRow selected={stage.track_id === trackId} key={stage.track_id}>
+                      <TableCell>
+                        <Button
+                          size="small"
+                          variant={stage.track_id === trackId ? 'contained' : 'outlined'}
+                          aria-pressed={stage.track_id === trackId}
+                          aria-label={labels.stage + ' ' + (stage.number || String(index + 1))}
+                          disabled={busy}
+                          onClick={() => {
+                            void selectValue(stage.track_id)
+                          }}
+                          sx={{ minWidth: 36 }}
+                        >
+                          {stage.number || index + 1}
+                        </Button>
+                      </TableCell>
+                      <TableCell>
+                        {[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
+                      </TableCell>
+                      <TableCell>
+                        {labels.statuses[stage.status]} {stage.completion_date}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Panel>
+          <Panel title={messages.hikeEditor.stageDetail} icon={ListChecks}>
+            <Typography>
+              {selected.name || [selected.start, selected.end].filter(Boolean).join(' → ')}
+            </Typography>
+            {Number.isFinite(selected.distance_metres) && (
+              <Typography variant="body2">
+                {messages.editor.fieldNames.distance_km} ·{' '}
+                {Number((selected.distance_metres / 1000).toFixed(1))}
+              </Typography>
+            )}
+            {typeof selected.ascent_metres === 'number' && (
+              <Typography variant="body2">
+                {messages.editor.fieldNames.ascent_m} · {Math.round(selected.ascent_metres)}
+              </Typography>
+            )}
+            <Typography variant="body2">
+              {labels.automaticResult} ·{' '}
+              {selected.automatic_date ?? labels.automaticDateUnavailable}
+            </Typography>
+            <Stack direction="row" useFlexGap flexWrap="wrap" gap={2}>
+              <TextField
+                select
+                {...validation.field('status')}
+                label={labels.override}
+                value={draft.status}
 
-          onChange={(event) => {
-            void selectValue(event.target.value)
-          }}
-        >
-          {stages.map((stage) => (
-            <MenuItem value={stage.track_id} key={stage.track_id}>
-              {[
-                stage.name || (stage.number ? `${labels.stage} ${stage.number}` : labels.stage),
-                [stage.start, stage.end].filter(Boolean).join(' → '),
-                labels.statuses[stage.status],
-                stage.completion_date,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </MenuItem>
-          ))}
-        </TextField>
-        <Typography variant="body2">
-          {labels.automaticResult} · {selected.automatic_date ?? labels.automaticDateUnavailable}
-        </Typography>
-        <Stack direction="row" useFlexGap flexWrap="wrap" gap={2}>
-          <TextField
-            select
-            {...validation.field('status')}
-            label={labels.override}
-            value={draft.status}
+                onChange={(event) => {
+                  const status = event.target.value as Choice
+                  setDraft({
+                    status,
+                    date: status === 'completed' ? (selected.completion_date ?? '') : '',
+                    includeTime: status === 'completed' && Boolean(selected.completion_at),
+                    timestamp: status === 'completed' ? (selected.completion_at ?? null) : null,
+                  })
+                }}
+              >
+                {Object.entries(labels.statuses).map(([value, caption]) => (
+                  <MenuItem key={value} value={value}>
+                    {caption}
+                  </MenuItem>
+                ))}
+              </TextField>
+              {draft.status === 'completed' && (
+                <FormControlLabel
+                  label={labels.includeTime}
+                  control={
+                    <Checkbox
+                      checked={draft.includeTime}
 
-            onChange={(event) => {
-              const status = event.target.value as Choice
-              setDraft({
-                status,
-                date: status === 'completed' ? (selected.completion_date ?? '') : '',
-                includeTime: status === 'completed' && Boolean(selected.completion_at),
-                timestamp: status === 'completed' ? (selected.completion_at ?? null) : null,
-              })
-            }}
-          >
-            {Object.entries(labels.statuses).map(([value, caption]) => (
-              <MenuItem key={value} value={value}>
-                {caption}
-              </MenuItem>
-            ))}
-          </TextField>
-          {draft.status === 'completed' && (
-            <FormControlLabel
-              label={labels.includeTime}
-              control={
-                <Checkbox
-                  checked={draft.includeTime}
-
-                  onChange={(_, includeTime) => {
-                    setDraft({ ...draft, includeTime })
-                  }}
+                      onChange={(_, includeTime) => {
+                        setDraft({ ...draft, includeTime })
+                      }}
+                    />
+                  }
                 />
-              }
-            />
-          )}
-        </Stack>
-        {draft.status === 'completed' &&
-          (draft.includeTime ? (
-            <div data-field="completion_at">
-              <DateTimeField
-                message={validation.issues.completion_at}
-                key={trackId}
-                label={labels.completionTimestamp}
-                value={draft.timestamp}
-                onMalformed={(timestamp) => {
-                  setDraft({ ...draft, timestamp })
-                }}
+              )}
+            </Stack>
+            {draft.status === 'completed' &&
+              (draft.includeTime ? (
+                <div data-field="completion_at">
+                  <DateTimeField
+                    message={validation.issues.completion_at}
+                    key={trackId}
+                    label={labels.completionTimestamp}
+                    value={draft.timestamp}
+                    onMalformed={(timestamp) => {
+                      setDraft({ ...draft, timestamp })
+                    }}
 
-                required
-                onChange={(timestamp) => {
-                  setDraft({ ...draft, timestamp })
-                }}
-              />
-            </div>
-          ) : (
-            <TextField
-              type="date"
-              required
-              {...validation.field('completion_date')}
-              label={labels.completionDate}
-              value={draft.date}
+                    required
+                    onChange={(timestamp) => {
+                      setDraft({ ...draft, timestamp })
+                    }}
+                  />
+                </div>
+              ) : (
+                <TextField
+                  type="date"
+                  required
+                  {...validation.field('completion_date')}
+                  label={labels.completionDate}
+                  value={draft.date}
 
-              onChange={(event) => {
-                setDraft({ ...draft, date: event.target.value })
-              }}
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
-          ))}
+                  onChange={(event) => {
+                    setDraft({ ...draft, date: event.target.value })
+                  }}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                />
+              ))}
+          </Panel>
+        </Panels>
         <PersistenceControls
           persisted={Boolean(selected)}
           action={messages.persistence.saveStage}

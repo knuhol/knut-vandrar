@@ -1,7 +1,17 @@
 'use client'
 
 import { useContext, useEffect, useState, useRef } from 'react'
-import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import {
+  ListItemButton,
+  Alert,
+  Button,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
+import { Tent, MapPin } from 'lucide-react'
+import { Panel, Panels } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AccommodationOption } from './AccommodationOption'
@@ -94,7 +104,14 @@ export function OvernightStaysEditor({
           throw new TypeError(messages.loadFailed)
         }
         if (active) {
-          setStays(result as OvernightStay[])
+          const loaded = result as OvernightStay[]
+          setStays(loaded)
+          const first = loaded.find((stay) => stay.provisional_date) ?? loaded.at(0)
+          if (first) {
+            setSelection(first)
+            setDraft(draftFor(first))
+          }
+
           setCountKnown(true)
         }
       } catch {
@@ -248,280 +265,297 @@ export function OvernightStaysEditor({
       canFillFromImport
     >
       <Stack spacing={2}>
-        {totals}
-        {error && selection === undefined && <Alert severity="error">{error}</Alert>}
-        {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
-        <Stack direction="row" gap={1} flexWrap="wrap">
-          <Button
-            variant="contained"
-            disabled={busy}
-            onClick={() => {
-              void select(null)
-            }}
-          >
-            {messages.overnightAdd}
-          </Button>
-          {[...stays]
-            .sort((a, b) =>
-              (a.overnight_dates.at(0) ?? a.provisional_date ?? '').localeCompare(
-                b.overnight_dates.at(0) ?? b.provisional_date ?? '',
-              ),
-            )
-            .map((stay) => (
+        <Panels columns="minmax(0,.84fr) minmax(0,1.16fr)">
+          <Panel title={messages.hikeEditor.stayList} icon={Tent}>
+            {error && selection === undefined && <Alert severity="error">{error}</Alert>}
+            {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
+            <Stack gap={0.5} sx={{ maxHeight: '48vh', overflowY: 'auto' }}>
               <Button
-                key={stay.id}
-                variant={selection?.id === stay.id ? 'contained' : 'outlined'}
-                disabled={busy}
+                variant="contained"
+                disabled={busy || (!countKnown && !error)}
                 onClick={() => {
-                  void select(stay)
+                  void select(null)
                 }}
               >
-                {stay.overnight_dates.at(0) ?? stay.provisional_date} ·{' '}
-                <AccommodationOption
-                  value={stay.accommodation_type}
-                  label={stay.name ?? undefined}
-                />
-                {stay.provisional_date ? ` · ${messages.overnightPresumed}` : ''}
+                {messages.overnightAdd}
               </Button>
-            ))}
-        </Stack>
-        {selection !== undefined && (
-          <Stack
-            component="form"
-            ref={form}
-            noValidate
-            sx={nestedRecordSx(Boolean(dirty))}
-            spacing={2}
-            onSubmit={(event) => {
-              event.preventDefault()
-              void save(true)
-            }}
-          >
-            <UnsavedBadge reserved={!dirty} />
-            {selection && selection.location_status !== 'land' && (
-              <Alert severity="warning">
-                {selection.location_status === 'water'
-                  ? messages.overnightLocationWater
-                  : messages.overnightLocationUnverified}
-              </Alert>
-            )}
-            {selection?.id && (
-              <Stack spacing={1}>
-                <Button
-                  type="button"
-                  variant="outlined"
-                  disabled={busy || (Boolean(poiRequest) && !pois && !poiError)}
-                  onClick={() => {
-                    if (selection.id) {
-                      setPois(undefined)
-                      setPoiError(false)
-                      setPoiRequest({ id: selection.id })
-                    }
-                  }}
-                >
-                  {messages.overnightFindPois}
-                </Button>
-                {poiRequest && !pois && !poiError && (
-                  <Typography role="status">{messages.loading}</Typography>
-                )}
-                {poiError && <Alert severity="warning">{messages.overnightPoiLoadFailed}</Alert>}
-                {pois?.length === 0 && <Typography>{messages.overnightNoPois}</Typography>}
-                {pois?.map((poi) => (
-                  <Stack
-                    key={JSON.stringify([
-                      poi.latitude,
-                      poi.longitude,
-                      poi.name,
-                      poi.accommodation_type,
-                    ])}
-                    direction="row"
-                    gap={1}
-                    flexWrap="wrap"
-                    alignItems="center"
+              {[...stays]
+                .sort((a, b) =>
+                  (a.overnight_dates.at(0) ?? a.provisional_date ?? '').localeCompare(
+                    b.overnight_dates.at(0) ?? b.provisional_date ?? '',
+                  ),
+                )
+                .map((stay) => (
+                  <ListItemButton
+                    key={stay.id}
+                    sx={{ gap: 0.75, flexWrap: 'wrap' }}
+                    selected={selection?.id === stay.id}
+                    aria-pressed={selection?.id === stay.id}
+                    disabled={busy}
+                    onClick={() => {
+                      void select(stay)
+                    }}
                   >
-                    <Typography>
-                      {poi.name && `${poi.name} · `}
-                      <AccommodationOption value={poi.accommodation_type} /> ·{' '}
-                      {messages.overnightPoiDistance.replace(
-                        '{distance}',
-                        String(Math.round(poi.distance_metres)),
-                      )}
-                      {poi.location_status !== 'land' && (
-                        <>
-                          {' '}
-                          ·{' '}
-                          {poi.location_status === 'water'
-                            ? messages.overnightPoiWater
-                            : messages.overnightPoiUnverified}
-                        </>
-                      )}
-                    </Typography>
+                    {stay.overnight_dates.at(0) ?? stay.provisional_date} ·{' '}
+                    <AccommodationOption
+                      value={stay.accommodation_type}
+                      label={stay.name ?? undefined}
+                    />
+                    {stay.provisional_date ? ` · ${messages.overnightPresumed}` : ''}
+                  </ListItemButton>
+                ))}
+            </Stack>
+          </Panel>
+          <Panel title={messages.hikeEditor.stayDetail} icon={MapPin}>
+            {selection === undefined && (
+              <Typography color="text.secondary">{messages.hikeEditor.noSelection}</Typography>
+            )}
+            {selection !== undefined && (
+              <Stack
+                component="form"
+                ref={form}
+                noValidate
+                sx={nestedRecordSx(Boolean(dirty))}
+                spacing={2}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void save(true)
+                }}
+              >
+                <UnsavedBadge reserved={!dirty} />
+                {selection && selection.location_status !== 'land' && (
+                  <Alert severity="warning">
+                    {selection.location_status === 'water'
+                      ? messages.overnightLocationWater
+                      : messages.overnightLocationUnverified}
+                  </Alert>
+                )}
+                {selection?.id && (
+                  <Stack spacing={1}>
                     <Button
                       type="button"
                       variant="outlined"
-                      disabled={busy || poi.location_status !== 'land'}
+                      disabled={busy || (Boolean(poiRequest) && !pois && !poiError)}
                       onClick={() => {
-                        setDraft((previous) => ({
-                          ...previous,
-                          latitude: String(poi.latitude),
-                          longitude: String(poi.longitude),
-                          accommodation_type: poi.accommodation_type,
-                          name: poi.name ?? previous.name,
-                        }))
+                        if (selection.id) {
+                          setPois(undefined)
+                          setPoiError(false)
+                          setPoiRequest({ id: selection.id })
+                        }
                       }}
                     >
-                      {messages.overnightSnap}
+                      {messages.overnightFindPois}
                     </Button>
+                    {poiRequest && !pois && !poiError && (
+                      <Typography role="status">{messages.loading}</Typography>
+                    )}
+                    {poiError && (
+                      <Alert severity="warning">{messages.overnightPoiLoadFailed}</Alert>
+                    )}
+                    {pois?.length === 0 && <Typography>{messages.overnightNoPois}</Typography>}
+                    {pois?.map((poi) => (
+                      <Stack
+                        key={JSON.stringify([
+                          poi.latitude,
+                          poi.longitude,
+                          poi.name,
+                          poi.accommodation_type,
+                        ])}
+                        direction="row"
+                        gap={1}
+                        flexWrap="wrap"
+                        alignItems="center"
+                      >
+                        <Typography>
+                          {poi.name && `${poi.name} · `}
+                          <AccommodationOption value={poi.accommodation_type} /> ·{' '}
+                          {messages.overnightPoiDistance.replace(
+                            '{distance}',
+                            String(Math.round(poi.distance_metres)),
+                          )}
+                          {poi.location_status !== 'land' && (
+                            <>
+                              {' '}
+                              ·{' '}
+                              {poi.location_status === 'water'
+                                ? messages.overnightPoiWater
+                                : messages.overnightPoiUnverified}
+                            </>
+                          )}
+                        </Typography>
+                        <Button
+                          type="button"
+                          variant="outlined"
+                          disabled={busy || poi.location_status !== 'land'}
+                          onClick={() => {
+                            setDraft((previous) => ({
+                              ...previous,
+                              latitude: String(poi.latitude),
+                              longitude: String(poi.longitude),
+                              accommodation_type: poi.accommodation_type,
+                              name: poi.name ?? previous.name,
+                            }))
+                          }}
+                        >
+                          {messages.overnightSnap}
+                        </Button>
+                      </Stack>
+                    ))}
                   </Stack>
-                ))}
-              </Stack>
-            )}
-            <TextField
-              {...validation.field('name')}
-              label={messages.overnightName}
-              value={draft.name ?? ''}
-              slotProps={{ htmlInput: { maxLength: overnightEditor.nameLength } }}
-              onChange={(event) => {
-                change('name', event.target.value)
-              }}
-            />
-            <TextField
-              select
-              {...validation.field('accommodation_type')}
-              label={messages.overnightKind}
-              value={draft.accommodation_type}
-              onChange={(event) => {
-                change('accommodation_type', event.target.value as Draft['accommodation_type'])
-              }}
-            >
-              {overnightEditor.types.map((value) => (
-                <MenuItem key={value} value={value}>
-                  <AccommodationOption value={value} />
-                </MenuItem>
-              ))}
-            </TextField>
-            <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
-              {(['latitude', 'longitude'] as const).map((field) => (
-                <div key={field} data-field={field}>
-                  <NumberField
-                    error={validation.issues[field]}
-                    label={
-                      field === 'latitude'
-                        ? messages.overnightLatitude
-                        : messages.overnightLongitude
-                    }
-                    value={
-                      draft[field] === ''
-                        ? null
-                        : draft[field] === 'invalid'
-                          ? 'invalid'
-                          : Number(draft[field])
-                    }
-                    required
-                    integer={false}
-                    min={overnightEditor.bounds[field].min}
-                    max={overnightEditor.bounds[field].max}
-                    onChange={(next) => {
-                      change(field, next === null ? '' : String(next))
-                    }}
-                  />
-                </div>
-              ))}
-            </Stack>
-            <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
-              <TextField
-                type="date"
-                {...validation.field('overnight_dates')}
-                label={messages.overnightFirstDate}
-                required
-                value={draft.firstDate}
-                slotProps={{ inputLabel: { shrink: true } }}
-                onChange={(event) => {
-                  change('firstDate', event.target.value)
-                }}
-              />
-              <TextField
-                type="number"
-                {...validation.field('nights')}
-                label={messages.overnightCount}
-                required
-                value={draft.nights}
-                slotProps={{ htmlInput: { min: 1, max: overnightEditor.maxDates } }}
-                onChange={(event) => {
-                  change('nights', event.target.value)
-                }}
-              />
-            </Stack>
-            <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
-              <div data-field="arrival_at">
-                <DateTimeField
-                  message={validation.issues.arrival_at}
-
-                  onMalformed={(value) => {
-                    change('arrival_at', value)
-                  }}
-                  label={messages.overnightArrival}
-                  value={draft.arrival_at ?? null}
-                  required={false}
-                  onChange={(value) => {
-                    change('arrival_at', value)
+                )}
+                <TextField
+                  {...validation.field('name')}
+                  label={messages.overnightName}
+                  value={draft.name ?? ''}
+                  slotProps={{ htmlInput: { maxLength: overnightEditor.nameLength } }}
+                  onChange={(event) => {
+                    change('name', event.target.value)
                   }}
                 />
-              </div>
-              <div data-field="departure_at">
-                <DateTimeField
-                  message={validation.issues.departure_at}
-
-                  onMalformed={(value) => {
-                    change('departure_at', value)
-                  }}
-                  label={messages.overnightDeparture}
-                  value={draft.departure_at ?? null}
-                  required={false}
-                  onChange={(value) => {
-                    change('departure_at', value)
-                  }}
-                />
-              </div>
-            </Stack>
-
-            <PersistenceControls
-              persisted={Boolean(selection?.id)}
-              waiting={
-                selection === null &&
-                (!draft.latitude || !draft.longitude || !draft.firstDate || !draft.nights)
-                  ? messages.persistence.waitStay
-                  : undefined
-              }
-              automatic={Boolean(owner && !selection?.provisional_date)}
-              signature={dirty ? JSON.stringify(draft) : ''}
-              pending={busy}
-              operation={mutation === 'delete' ? messages.persistence.deleting : undefined}
-              failure={error}
-              invalid={Object.keys(validation.issues).length > 0}
-              action={
-                selection?.provisional_date
-                  ? messages.overnightConfirm
-                  : messages.persistence.saveStay
-              }
-              onSave={save}
-              submit
-            />
-            <Stack direction="row" gap={1} flexWrap="wrap">
-              {selection?.id && (
-                <Button
-                  color="error"
-                  variant="outlined"
-                  disabled={busy}
-                  onClick={() => {
-                    void remove()
+                <TextField
+                  select
+                  {...validation.field('accommodation_type')}
+                  label={messages.overnightKind}
+                  value={draft.accommodation_type}
+                  onChange={(event) => {
+                    change('accommodation_type', event.target.value as Draft['accommodation_type'])
                   }}
                 >
-                  {messages.overnightDelete}
-                </Button>
-              )}
-            </Stack>
-          </Stack>
+                  {overnightEditor.types.map((value) => (
+                    <MenuItem key={value} value={value}>
+                      <AccommodationOption value={value} />
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
+                  {(['latitude', 'longitude'] as const).map((field) => (
+                    <div key={field} data-field={field}>
+                      <NumberField
+                        error={validation.issues[field]}
+                        label={
+                          field === 'latitude'
+                            ? messages.overnightLatitude
+                            : messages.overnightLongitude
+                        }
+                        value={
+                          draft[field] === ''
+                            ? null
+                            : draft[field] === 'invalid'
+                              ? 'invalid'
+                              : Number(draft[field])
+                        }
+                        required
+                        integer={false}
+                        min={overnightEditor.bounds[field].min}
+                        max={overnightEditor.bounds[field].max}
+                        onChange={(next) => {
+                          change(field, next === null ? '' : String(next))
+                        }}
+                      />
+                    </div>
+                  ))}
+                </Stack>
+                <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
+                  <TextField
+                    type="date"
+                    {...validation.field('overnight_dates')}
+                    label={messages.overnightFirstDate}
+                    required
+                    value={draft.firstDate}
+                    slotProps={{ inputLabel: { shrink: true } }}
+                    onChange={(event) => {
+                      change('firstDate', event.target.value)
+                    }}
+                  />
+                  <TextField
+                    type="number"
+                    {...validation.field('nights')}
+                    label={messages.overnightCount}
+                    required
+                    value={draft.nights}
+                    slotProps={{ htmlInput: { min: 1, max: overnightEditor.maxDates } }}
+                    onChange={(event) => {
+                      change('nights', event.target.value)
+                    }}
+                  />
+                </Stack>
+                <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
+                  <div data-field="arrival_at">
+                    <DateTimeField
+                      message={validation.issues.arrival_at}
+
+                      onMalformed={(value) => {
+                        change('arrival_at', value)
+                      }}
+                      label={messages.overnightArrival}
+                      value={draft.arrival_at ?? null}
+                      required={false}
+                      onChange={(value) => {
+                        change('arrival_at', value)
+                      }}
+                    />
+                  </div>
+                  <div data-field="departure_at">
+                    <DateTimeField
+                      message={validation.issues.departure_at}
+
+                      onMalformed={(value) => {
+                        change('departure_at', value)
+                      }}
+                      label={messages.overnightDeparture}
+                      value={draft.departure_at ?? null}
+                      required={false}
+                      onChange={(value) => {
+                        change('departure_at', value)
+                      }}
+                    />
+                  </div>
+                </Stack>
+
+                <PersistenceControls
+                  persisted={Boolean(selection?.id)}
+                  waiting={
+                    selection === null &&
+                    (!draft.latitude || !draft.longitude || !draft.firstDate || !draft.nights)
+                      ? messages.persistence.waitStay
+                      : undefined
+                  }
+                  automatic={Boolean(owner && !selection?.provisional_date)}
+                  signature={dirty ? JSON.stringify(draft) : ''}
+                  pending={busy}
+                  operation={mutation === 'delete' ? messages.persistence.deleting : undefined}
+                  failure={error}
+                  invalid={Object.keys(validation.issues).length > 0}
+                  action={
+                    selection?.provisional_date
+                      ? messages.overnightConfirm
+                      : messages.persistence.saveStay
+                  }
+                  onSave={save}
+                  submit
+                />
+                <Stack direction="row" gap={1} flexWrap="wrap">
+                  {selection?.id && (
+                    <Button
+                      color="error"
+                      variant="outlined"
+                      disabled={busy}
+                      onClick={() => {
+                        void remove()
+                      }}
+                    >
+                      {messages.overnightDelete}
+                    </Button>
+                  )}
+                </Stack>
+              </Stack>
+            )}
+          </Panel>
+        </Panels>
+        {totals && (
+          <Panel title={messages.editor.groupNames.overnights} icon={Tent}>
+            {totals}
+          </Panel>
         )}
       </Stack>
     </EditorSection>

@@ -12,6 +12,9 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { Satellite, Footprints, Waypoints } from 'lucide-react'
+import { Panel, Panels } from './HikeWorkspace/Panels'
+import { TrackingFix } from './HikeWorkspace/TrackingFix'
 import { OperationStatus } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
@@ -54,6 +57,7 @@ export function HikeImport({
   hasTemplate = false,
   locationEditable = true,
   savedLocationId = '',
+  trackingZone,
 }: {
   revision?: string
   onStale?: () => void
@@ -65,6 +69,7 @@ export function HikeImport({
   hasTemplate?: boolean
   locationEditable?: boolean
   savedLocationId?: string
+  trackingZone?: string
   id?: string
   onSaved: (id: string) => void | Promise<void>
 }) {
@@ -566,7 +571,29 @@ export function HikeImport({
           spacing={2}
           sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
         >
-          {routeMode}
+          <Panels>
+            <Panel title={messages.hikeEditor.liveFeed} icon={Satellite}>
+              {trackingZone ? (
+                <TrackingFix id={id} zone={trackingZone} />
+              ) : (
+                <Typography color="text.secondary">
+                  {messages.editor.readiness.inapplicable}
+                </Typography>
+              )}
+            </Panel>
+            <Panel title={messages.hikeEditor.historical} icon={Footprints}>
+              {recordedFiles}
+            </Panel>
+          </Panels>
+          {planningAllowed && (
+            <Panel title={messages.hikeEditor.selectedRoute} icon={Waypoints}>
+              {routeMode}
+              {locationFields}
+              {collectionFields}
+              {planningFiles}
+            </Panel>
+          )}
+          {!planningAllowed && locationFields}
           <ConfirmationDialog
             open={pendingReplacement !== null}
             title={labels.replaceTemplate}
@@ -585,10 +612,6 @@ export function HikeImport({
               setPendingReplacement(null)
             }}
           />
-          {locationFields}
-          {collectionFields}
-          {planningFiles}
-          {recordedFiles}
         </Stack>
         {actions}
       </Stack>

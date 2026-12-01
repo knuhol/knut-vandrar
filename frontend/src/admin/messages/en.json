@@ -779,6 +779,16 @@
     "other": "Additional fields",
     "actions": "Hike actions",
     "noSelection": "Select a record to edit its details.",
-    "timeZone": "Time zone"
+    "timeZone": "Time zone",
+    "duration": "Duration",
+    "days": "{count} days",
+    "article": "Article",
+    "localeReview": "Review status applies to the whole translation.",
+    "status": "Status",
+    "latestFix": "Latest fix",
+    "reportingInterval": "Reporting interval",
+    "minutes": "{count} min",
+    "noFix": "No fix recorded.",
+    "addCard": "Add card"
   }
 }

@@ -50,7 +50,7 @@ test('pending achievement reads never report an unchanged hike as unsaved', asyn
   await screen.findByRole('heading', { name: source.title })
   expect(dirty).not.toHaveBeenCalledWith(true)
 
-  const title = screen.getByRole('textbox', { name: messages.galleryLanguages.en })
+  const title = screen.getByRole('textbox', { name: messages.achievementTitle })
   fireEvent.change(title, { target: { value: 'Edited title' } })
   expect(dirty).toHaveBeenLastCalledWith(true)
   fireEvent.change(title, { target: { value: source.title } })
@@ -73,16 +73,19 @@ test('saves edited source and manual translations, keeping fallback text out of 
   })
   const dirty = editor()
   await screen.findByRole('heading', { name: source.title })
-  expect(screen.getByRole('textbox', { name: messages.galleryLanguages.sv })).toHaveValue('')
-  fireEvent.change(screen.getByRole('textbox', { name: messages.galleryLanguages.en }), {
+  fireEvent.change(screen.getByRole('textbox', { name: messages.achievementTitle }), {
     target: { value: 'First journey' },
   })
+  fireEvent.click(screen.getByRole('button', { name: 'Swedish · Title' }))
+  expect(screen.getByRole('textbox', { name: messages.galleryLanguages.sv })).toHaveValue('')
   fireEvent.change(screen.getByRole('textbox', { name: messages.galleryLanguages.sv }), {
     target: { value: 'Första vandringen' },
   })
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.achievementTextField }))
-  fireEvent.click(screen.getByRole('option', { name: messages.achievementDescription }))
-  fireEvent.change(screen.getByRole('textbox', { name: messages.galleryLanguages.en }), {
+  fireEvent.click(screen.getByRole('button', { name: messages.globalSearch.close }))
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  fireEvent.change(screen.getByRole('textbox', { name: messages.achievementDescription }), {
     target: { value: 'Revised description' },
   })
   await waitFor(() => {
@@ -134,11 +137,16 @@ test('creation retry after a translation failure does not create duplicate achie
     expect(screen.getByRole('button', { name: messages.addAchievement })).toBeEnabled()
   })
   fireEvent.click(screen.getByRole('button', { name: messages.addAchievement }))
-  fireEvent.change(screen.getByRole('textbox', { name: messages.galleryLanguages.en }), {
+  fireEvent.change(screen.getByRole('textbox', { name: messages.achievementTitle }), {
     target: { value: 'New title' },
   })
+  fireEvent.click(screen.getByRole('button', { name: 'Swedish · Title' }))
   fireEvent.change(screen.getByRole('textbox', { name: messages.galleryLanguages.sv }), {
     target: { value: 'Svenska' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: messages.globalSearch.close }))
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
   fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveAchievement }))
   await screen.findByText('Translation failed')
@@ -183,10 +191,13 @@ test('draft achievements acknowledge each row independently and retain newer typ
       : Promise.resolve({ items: [source, { ...source, id: 'a2', title: 'Second' }], total: 2 }),
   )
   const dirty = editor(jest.fn(), 'h1')
-  await screen.findByRole('heading', { name: 'Second' })
-  const [first, second] = screen.getAllByRole('textbox', { name: messages.galleryLanguages.en })
-  first.focus()
+  const switchTo = (name: string) =>
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(name + ' tent') }))
+  await screen.findByRole('heading', { name: source.title })
+  const first = screen.getByRole('textbox', { name: messages.achievementTitle })
   fireEvent.change(first, { target: { value: 'First edit' } })
+  switchTo('Second')
+  const second = screen.getByRole('textbox', { name: messages.achievementTitle })
   fireEvent.change(second, { target: { value: 'Second edit' } })
   await waitFor(
     () => {
@@ -200,6 +211,10 @@ test('draft achievements acknowledge each row independently and retain newer typ
   )
   await screen.findByRole('heading', { name: 'Second edit' })
   expect(dirty).toHaveBeenLastCalledWith(true)
+  switchTo(source.title)
+  act(() => {
+    first.focus()
+  })
   fireEvent.change(first, { target: { value: 'Further typing' } })
   await act(async () => {
     pending.resolve({ ...source, title: 'First edit' })
@@ -228,7 +243,7 @@ test('a new draft achievement waits for an English title before its first write'
   try {
     await act(() => jest.advanceTimersByTimeAsync(1000))
     expect(request.mock.calls.filter(([, method]) => method)).toHaveLength(0)
-    fireEvent.change(screen.getByRole('textbox', { name: messages.galleryLanguages.en }), {
+    fireEvent.change(screen.getByRole('textbox', { name: messages.achievementTitle }), {
       target: { value: source.title },
     })
     await act(() => jest.advanceTimersByTimeAsync(800))

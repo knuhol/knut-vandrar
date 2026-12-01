@@ -2,7 +2,8 @@
 
 import { useContext, useCallback, useEffect, useState, useRef } from 'react'
 import {
-  Alert,
+  ListItemButton,
+  Box,
   Button,
   Card,
   CardContent,
@@ -12,13 +13,16 @@ import {
   Typography,
 } from '@mui/material'
 
+import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
+import { LocalizedField } from './HikeWorkspace/LocalizedField'
+import { Panel, Panels } from './HikeWorkspace/Panels'
 import { EditorSection } from './EditorSection'
 import { UnsavedBadge } from './UnsavedBadge'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
-import { unsavedSurface } from '@/admin/palette'
+import { adminColor, unsavedSurface } from '@/admin/palette'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -34,6 +38,15 @@ type Achievement = Hike['achievements'][number]
 type Content = { title: string; description: string }
 type Localized = Partial<Record<Locale, Achievement>>
 const locales: Locale[] = ['en', ...routing.locales.filter((locale) => locale !== 'en')]
+const achievementIcons = {
+  backpack: Backpack,
+  trophy: Trophy,
+  distance: Footprints,
+  arctic: Globe,
+  mountain: Mountain,
+  compass: Compass,
+  tent: Tent,
+}
 const icons = schemaFor('AchievementIcon').enum || []
 const emptyText = (): Content => ({ title: '', description: '' })
 
@@ -48,8 +61,7 @@ function AchievementEditor({
   rowKey,
   initial,
   allowReorder,
-  onField,
-  field,
+
   onSaved,
   onDeleted,
   onDirtyChange,
@@ -58,9 +70,7 @@ function AchievementEditor({
   hikeId: string
   rowKey: string
   initial?: Localized
-  onField: (field: keyof Content) => void
   allowReorder: boolean
-  field: keyof Content
   onSaved: (key: string, value: Localized) => void
   onDeleted: (key: string) => void
   onWriteChange?: (started: boolean) => void
@@ -109,9 +119,6 @@ function AchievementEditor({
         !drafts.en.title.trim() ||
         changedLocales.some((locale) => !drafts[locale].title.trim())
       ) {
-        if (explicit) {
-          onField('title')
-        }
         validation.assign(
           locales
             .filter(
@@ -205,9 +212,6 @@ function AchievementEditor({
         !validation.report(error, explicit, (path) => {
           const key = path.at(-1) ?? ''
           if (key === 'title' || key === 'description') {
-            if (explicit) {
-              onField(key)
-            }
             return [language, key]
           }
           return path
@@ -299,41 +303,63 @@ function AchievementEditor({
               }}
             />
           </Stack>
-          {locales.map((locale) => {
-            const modified = changedLocales.includes(locale)
-            const metadata = saved[locale]?.translation
-            const status =
-              modified && locale !== 'en'
-                ? messages.galleryManualOnSave
-                : metadata?.locale === locale
-                  ? messages.translationReviewLabels[metadata.review_status] ||
-                    messages.translationStatusUnknown
-                  : messages.galleryTranslationMissing
-            return (
-              <TextField
-                key={locale}
-                label={messages.galleryLanguages[locale]}
-                value={drafts[locale][field]}
-                multiline
-                required={field === 'title' && (locale === 'en' || modified)}
-                data-field={locale + '.' + field}
-                error={Boolean(validation.issues[locale + '.' + field])}
-                helperText={
-                  validation.issues[locale + '.' + field] ??
-                  (validation.issues[locale + '.title']
-                    ? messages.achievementTitleRequired
-                    : status)
-                }
-                slotProps={{ htmlInput: { maxLength: achievementTextFields[field].maxLength } }}
-                onChange={(event) => {
-                  setDrafts((current) => ({
-                    ...current,
-                    [locale]: { ...current[locale], [field]: event.target.value },
-                  }))
-                }}
-              />
-            )
-          })}
+          {(['title', 'description'] as const).map((field) => (
+            <LocalizedField
+              key={field}
+              available={(locale) =>
+                saved[locale]?.translation.locale === locale &&
+                Boolean(saved[locale][field]?.trim())
+              }
+              label={messages[achievementTextFields[field].label]}
+              errorLocales={locales.filter((locale) =>
+                Boolean(validation.issues[locale + '.' + field]),
+              )}
+              render={(locale) => {
+                const modified = changedLocales.includes(locale)
+                const metadata = saved[locale]?.translation
+                const status =
+                  modified && locale !== 'en'
+                    ? messages.galleryManualOnSave
+                    : metadata?.locale === locale
+                      ? messages.translationReviewLabels[metadata.review_status] ||
+                        messages.translationStatusUnknown
+                      : messages.galleryTranslationMissing
+                return (
+                  <TextField
+                    key={locale}
+                    label={locale === 'en' ? undefined : messages.galleryLanguages[locale]}
+                    value={drafts[locale][field]}
+                    multiline
+                    required={field === 'title' && (locale === 'en' || modified)}
+                    data-field={locale + '.' + field}
+                    error={Boolean(validation.issues[locale + '.' + field])}
+                    helperText={
+                      validation.issues[locale + '.' + field] ??
+                      (validation.issues[locale + '.title']
+                        ? messages.achievementTitleRequired
+                        : status)
+                    }
+                    slotProps={{
+                      htmlInput: {
+                        'aria-label':
+                          locale === 'en'
+                            ? messages[achievementTextFields[field].label]
+                            : undefined,
+                        lang: locale,
+                        maxLength: achievementTextFields[field].maxLength,
+                      },
+                    }}
+                    onChange={(event) => {
+                      setDrafts((current) => ({
+                        ...current,
+                        [locale]: { ...current[locale], [field]: event.target.value },
+                      }))
+                    }}
+                  />
+                )
+              }}
+            />
+          ))}
 
           <PersistenceControls
             action={messages.persistence.saveAchievement}
@@ -382,7 +408,7 @@ export function AchievementsEditor({
   const [loaded, setLoaded] = useState(0)
   const creating = Object.values(items).some((item) => !item.en)
   const [busy, setBusy] = useState(true)
-  const [field, setField] = useState<keyof Content>('title')
+  const [picked, setPicked] = useState<string>()
   const [dirtyRows, setDirtyRows] = useState<Record<string, boolean>>({})
   const { feedback, show } = useAdminFeedback()
   const dirty = Object.values(dirtyRows).some(Boolean)
@@ -460,6 +486,10 @@ export function AchievementsEditor({
     }
   }
 
+  const entries = Object.entries(items).sort(
+    ([, a], [, b]) => (a.en?.sort_order ?? 0) - (b.en?.sort_order ?? 0),
+  )
+  const active = picked && Object.hasOwn(items, picked) ? picked : entries[0]?.[0]
   return (
     <EditorSection
       sectionId={achievementSection.title}
@@ -468,80 +498,92 @@ export function AchievementsEditor({
       nestedDirty={dirty}
     >
       <Stack spacing={2}>
-        <Alert severity="info">{messages.achievementsHelp}</Alert>
-        <TextField
-          select
-          label={messages.achievementTextField}
-          value={field}
-          onChange={(event) => {
-            setField(event.target.value as keyof Content)
-          }}
-        >
-          {Object.entries(achievementTextFields).map(([key, config]) => (
-            <MenuItem key={key} value={key}>
-              {messages[config.label]}
-            </MenuItem>
-          ))}
-        </TextField>
-        {busy && <Typography role="status">{messages.loading}</Typography>}
-        {creating || loaded < total ? (
-          <Typography>
-            {creating ? messages.persistence.finishNew : messages.persistence.loadAll}
-          </Typography>
-        ) : null}
-        {Object.entries(items)
-          .sort(([, a], [, b]) => (a.en?.sort_order ?? 0) - (b.en?.sort_order ?? 0))
-          .map(([key, initial]) => (
-            <AchievementEditor
-              key={key}
-              hikeId={hikeId}
-              rowKey={key}
-              initial={initial}
-              allowReorder={loaded === total}
-              field={field}
-              onField={setField}
-              onSaved={saved}
-              onDeleted={deleted}
-              onDirtyChange={trackDirty}
-              onWriteChange={onWriteChange}
-            />
-          ))}
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-          <Button
-            variant="contained"
-            disabled={busy || creating || loaded < total}
-            onClick={() => {
-              setItems((current) => ({ ...current, [crypto.randomUUID()]: {} }))
-              setField('title')
-            }}
-          >
-            {messages.addAchievement}
-          </Button>
-          {loaded < total && (
-            <Button
-              disabled={busy}
-              onClick={() => {
-                setBusy(true)
-                show('')
-                void load(loaded)
-                  .then((result) => {
-                    setItems((current) => ({ ...current, ...result.next }))
-                    setLoaded((current) => current + result.count)
-                    setTotal(result.total)
-                    return undefined
-                  })
-                  .catch((error: unknown) => {
-                    show(error instanceof Error ? error.message : messages.loadFailed)
-                  })
-                  .finally(() => {
-                    setBusy(false)
-                  })
-              }}
-            >
-              {messages.loadMoreAchievements}
-            </Button>
-          )}
-        </Stack>
+        <Panels columns="minmax(0,.8fr) minmax(0,1.2fr)">
+          <Panel title={messages.hikeEditor.milestones} icon={Award}>
+            {entries.map(([key, item]) => (
+              <ListItemButton
+                key={key}
+                selected={key === active}
+                aria-pressed={key === active}
+                onClick={() => {
+                  setPicked(key)
+                }}
+              >
+                <Box
+                  component={achievementIcons[item.en?.icon ?? 'backpack']}
+                  size={18}
+                  aria-hidden
+                  sx={{ color: adminColor('entity', 'achievement'), mr: 1.5, flexShrink: 0 }}
+                />
+                <Stack>
+                  <Typography>{item.en?.title || messages.newAchievement}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {item.en?.icon}
+                  </Typography>
+                </Stack>
+              </ListItemButton>
+            ))}
+            {busy && <Typography role="status">{messages.loading}</Typography>}
+            {creating || loaded < total ? (
+              <Typography>
+                {creating ? messages.persistence.finishNew : messages.persistence.loadAll}
+              </Typography>
+            ) : null}
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              <Button
+                variant="contained"
+                disabled={busy || creating || loaded < total}
+                onClick={() => {
+                  const key = crypto.randomUUID()
+                  setItems((current) => ({ ...current, [key]: {} }))
+                  setPicked(key)
+                }}
+              >
+                {messages.addAchievement}
+              </Button>
+              {loaded < total && (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true)
+                    show('')
+                    void load(loaded)
+                      .then((result) => {
+                        setItems((current) => ({ ...current, ...result.next }))
+                        setLoaded((current) => current + result.count)
+                        setTotal(result.total)
+                        return undefined
+                      })
+                      .catch((error: unknown) => {
+                        show(error instanceof Error ? error.message : messages.loadFailed)
+                      })
+                      .finally(() => {
+                        setBusy(false)
+                      })
+                  }}
+                >
+                  {messages.loadMoreAchievements}
+                </Button>
+              )}
+            </Stack>
+          </Panel>
+          <Panel title={messages.hikeEditor.achievementDetails} icon={Trophy}>
+            {entries.map(([key, initial]) => (
+              <div key={key} hidden={key !== active}>
+                <AchievementEditor
+                  hikeId={hikeId}
+                  rowKey={key}
+                  initial={initial}
+                  allowReorder={loaded === total}
+                  onSaved={saved}
+                  onDeleted={deleted}
+                  onDirtyChange={trackDirty}
+                  onWriteChange={onWriteChange}
+                />
+              </div>
+            ))}
+          </Panel>
+        </Panels>
         {feedback.message && (
           <AdminMessage message={feedback.message} severity={feedback.severity} />
         )}
