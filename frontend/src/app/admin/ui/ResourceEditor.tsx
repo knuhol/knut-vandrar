@@ -12,8 +12,8 @@ import {
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
 
 import { Languages, CalendarClock } from 'lucide-react'
+import { DraftBadge } from './DraftBadge'
 import { UnsavedBadge } from './UnsavedBadge'
-import { unsavedSurface } from '@/admin/palette'
 import { EditorFieldRow } from './EditorFieldRow'
 import { Panel } from './HikeWorkspace/Panels'
 import { HikeFields } from './HikeWorkspace/HikeFields'
@@ -40,6 +40,7 @@ import { TranslationEditor } from './Translations'
 import { FieldConflicts } from './FieldConflicts'
 import { SectionSave, revealIssues, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
+import { unsavedSurface } from '@/admin/palette'
 import {
   hikeWorkspaceSections,
   hikeSectionAliases,
@@ -69,7 +70,6 @@ import {
   referencesFor,
   editorSchema,
   supportsTranslations,
-
   writeValue,
   valuesEqual,
   type Json,
@@ -192,6 +192,7 @@ function Editor({
   const [translationDirty, setTranslationDirty] = useState(false)
   const [czechLabelDirty, setCzechLabelDirty] = useState(false)
   const [labelDirty, setLabelDirty] = useState(false)
+  const [routeImportDirty, setRouteImportDirty] = useState(false)
   const [importDirty, setImportDirty] = useState(false)
 
   const [imageEdit, setImageEdit] = useState<{
@@ -237,7 +238,8 @@ function Editor({
   const trackRelatedWrite = useCallback((started: boolean) => {
     setRelatedWrites((count) => count + (started ? 1 : -1))
   }, [])
-  const guardChanges = dirty || importDirty || relatedWrites > 0 || Boolean(savingScope)
+  const guardChanges =
+    dirty || routeImportDirty || importDirty || relatedWrites > 0 || Boolean(savingScope)
   const [imageVersion, setImageVersion] = useState(Date.now)
   const [hasImage, setHasImage] = useState(
     resource.kind === 'hike' ? Boolean(source.cover_image_url) : Boolean(source.logo_url),
@@ -307,7 +309,7 @@ function Editor({
     if (id && scoped.length === 0) {
       edits.accept(savedValue, changes(savedValue, rawSnapshot))
       report(scope, [])
-      return
+      return true
     }
     const submitted = id
       ? scoped.reduce((base, edit) => withField(base, edit.path, edit.value), savedValue)
@@ -408,6 +410,7 @@ function Editor({
       }))
       edits.accept(persisted, captured)
       report(scope, [])
+      return true
     } catch (error) {
       if (
         error instanceof Error &&
@@ -715,7 +718,9 @@ function Editor({
               ? failures[scope]
               : undefined
         }
-        save={(explicit) => save(scope, scoped, explicit, snapshot)}
+        save={async (explicit) => {
+          await save(scope, scoped, explicit, snapshot)
+        }}
         report={(found) => {
           report(scope, found)
         }}
@@ -808,34 +813,67 @@ function Editor({
             }}
           />
         )}
-        <TextField
-          label={messages.image}
-          size={hikeEditor ? 'small' : undefined}
-          type="file"
-          slotProps={{
-            inputLabel: { shrink: true },
-            htmlInput: { accept: 'image/jpeg,image/png,image/webp' },
-          }}
-          disabled={busy || Boolean(savingScope)}
-          onChange={(event) => {
-            const input = event.target as HTMLInputElement
-            const file = input.files?.[0]
-            if (file) {
-              void stageImage(file)
-              input.value = ''
-            }
-          }}
-        />
-        {hasImage && (
-          <Button
-            variant="outlined"
-            disabled={busy || Boolean(savingScope)}
-            onClick={() => {
-              void stageImage(null)
-            }}
-          >
-            {messages.removeImage}
-          </Button>
+        {hikeEditor ? (
+          <Stack direction="row" gap={1} flexWrap="wrap">
+            <Button component="label" variant="outlined" disabled={busy || Boolean(savingScope)}>
+              {hasImage ? messages.hikeEditor.replaceImage : messages.hikeEditor.uploadImage}
+              <input
+                type="file"
+                aria-label={messages.image}
+                style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => {
+                  const input = event.target
+                  const file = input.files?.[0]
+                  if (file) {
+                    void stageImage(file)
+                    input.value = ''
+                  }
+                }}
+              />
+            </Button>
+            {hasImage && (
+              <Button
+                variant="outlined"
+                color="error"
+                disabled={busy || Boolean(savingScope)}
+                onClick={() => void stageImage(null)}
+              >
+                {messages.removeImage}
+              </Button>
+            )}
+          </Stack>
+        ) : (
+          <>
+            <TextField
+              label={messages.image}
+              type="file"
+              slotProps={{
+                inputLabel: { shrink: true },
+                htmlInput: { accept: 'image/jpeg,image/png,image/webp' },
+              }}
+              disabled={busy || Boolean(savingScope)}
+              onChange={(event) => {
+                const input = event.target as HTMLInputElement
+                const file = input.files?.[0]
+                if (file) {
+                  void stageImage(file)
+                  input.value = ''
+                }
+              }}
+            />
+            {hasImage && (
+              <Button
+                variant="outlined"
+                disabled={busy || Boolean(savingScope)}
+                onClick={() => {
+                  void stageImage(null)
+                }}
+              >
+                {messages.removeImage}
+              </Button>
+            )}
+          </>
         )}
         {imageEdit && (
           <Stack direction="row" alignItems="center">
@@ -871,7 +909,15 @@ function Editor({
       </Stack>
     )
   }
+  const swedishGeoSave = useRef<() => Promise<boolean>>(null)
+  const czechGeoSave = useRef<() => Promise<boolean>>(null)
+  const [geoSaving, setGeoSaving] = useState(false)
+  const [geoFailed, setGeoFailed] = useState(false)
   const sourceEnglish = record(value).english
+  const missingGeoSource =
+    !hasGeographicLabel &&
+    !text(record(sourceEnglish).geographic_label).trim() &&
+    (labelDirty || czechLabelDirty)
   const labelChanged =
     record(sourceEnglish).geographic_label !== record(record(savedValue).english).geographic_label
   const [geoAvailability, setGeoAvailability] = useState<Partial<Record<string, boolean>>>({})
@@ -880,6 +926,26 @@ function Editor({
       previous[language] === available ? previous : { ...previous, [language]: available },
     )
   }, [])
+  function importControls(section: 'route' | 'tracking') {
+    return (
+      <HikeImport
+        section={section}
+        key={section}
+        revision={text(source.publication_revision)}
+        onStale={refresh}
+        onWriteChange={trackRelatedWrite}
+        savedLocationId={text(hikeLocation)}
+        id={id || undefined}
+        planningAllowed={templateEditable}
+        hasTemplate={Boolean(hikeTemplate)}
+        locationEditable={hikeStatus === 'planned'}
+        firstAssignment={hikeStatus === 'completed' && !hikeTemplate}
+        onDirtyChange={section === 'route' ? setRouteImportDirty : setImportDirty}
+        disabled={dirty || busy || relatedWrites > 0 || Boolean(savingScope)}
+        onSaved={() => refresh?.()}
+      />
+    )
+  }
   function specialist(sectionId: string) {
     if (sectionId === 'supplementary') {
       return (
@@ -887,25 +953,10 @@ function Editor({
           sectionId="supplementary"
           title={messages.hikeWorkflow.supplementary}
           progress="optional"
-          summary={
-            templateEditable ? messages.hikeWorkflow.allSources : messages.hikeWorkflow.recordedOnly
-          }
+          nestedDirty={importDirty}
+          summary={messages.hikeWorkflow.recordedOnly}
         >
-          <HikeImport
-            key={id}
-            revision={text(source.publication_revision)}
-            onStale={refresh}
-            onWriteChange={trackRelatedWrite}
-            savedLocationId={text(hikeLocation)}
-            id={id || undefined}
-            planningAllowed={templateEditable}
-            hasTemplate={Boolean(hikeTemplate)}
-            locationEditable={hikeStatus === 'planned'}
-            firstAssignment={hikeStatus === 'completed' && !hikeTemplate}
-            onDirtyChange={setImportDirty}
-            disabled={dirty || busy || Boolean(savingScope)}
-            onSaved={() => refresh?.()}
-          />
+          {importControls('tracking')}
         </EditorSection>
       )
     }
@@ -989,12 +1040,89 @@ function Editor({
             {imageControls()}
           </EditorSection>
         )
-      case 'geographic-label-translations':
+      case 'geographic-label-translations': {
+        const fields = (
+          <>
+            {draftMode ? (
+              hikeForm('geoLabel', messages.geographicLabel)
+            ) : (
+              <>
+                {hikeFields('geoLabel')}
+                <FieldConflicts
+                  state={edits}
+                  paths={edits.conflicts.filter((path) => ownsField(scopes.geoLabel, path))}
+                  resolve={edits.resolve}
+                />
+              </>
+            )}
+            {(['sv', 'cs'] as const).map((locale) =>
+              hasGeographicLabel || !draftMode ? (
+                <TranslationEditor
+                  key={locale}
+                  fixedLocale={locale}
+                  sourceExists={hasGeographicLabel}
+                  id={id}
+                  resource={geographicLabelResource}
+                  source={sourceEnglish}
+                  saveRef={draftMode ? undefined : locale === 'sv' ? swedishGeoSave : czechGeoSave}
+                  blocked={draftMode && labelChanged}
+                  onAvailability={reportGeoAvailability}
+                  onDirtyChange={locale === 'sv' ? setLabelDirty : setCzechLabelDirty}
+                  onWriteChange={trackRelatedWrite}
+                />
+              ) : (
+                <EditorFieldRow key={locale} compact>
+                  <TextField
+                    fullWidth
+                    disabled
+                    size="small"
+                    label={messages.galleryLanguages[locale]}
+                    helperText={messages.hikeEditor.saveGeoSource}
+                  />
+                </EditorFieldRow>
+              ),
+            )}
+          </>
+        )
+        async function saveLabels() {
+          if (
+            geoSaving ||
+            missingGeoSource ||
+            busy ||
+            savingScope ||
+            edits.conflicts.some((path) => ownsField(scopes.geoLabel, path))
+          ) {
+            return
+          }
+          setGeoSaving(true)
+          setGeoFailed(false)
+          try {
+            if (labelChanged) {
+              const { scoped, snapshot } = sectionSubmission(
+                schema,
+                scopes.geoLabel,
+                savedValue,
+                value,
+              )
+              const acknowledged = await save('geoLabel', scoped, true, snapshot)
+              if (!acknowledged) {
+                setGeoFailed(true)
+                return
+              }
+            }
+            const sv = !labelDirty || (await swedishGeoSave.current?.())
+            const cs = !czechLabelDirty || (await czechGeoSave.current?.())
+            setGeoFailed(!sv || !cs)
+          } finally {
+            setGeoSaving(false)
+          }
+        }
         return (
           <EditorSection
             sectionId={sectionId}
             title={messages.hikeEditor.geoTranslations}
-            nestedDirty={labelDirty || czechLabelDirty || scopeDirty('geoLabel')}
+            dirty={scopeDirty('geoLabel') || undefined}
+            nestedDirty={labelDirty || czechLabelDirty}
             progress={
               !hasGeographicLabel
                 ? 'optional'
@@ -1006,35 +1134,52 @@ function Editor({
             }
           >
             <Panel title={messages.geographicLabel} icon={Languages}>
-              {hikeForm('geoLabel', messages.geographicLabel)}
-              {(['sv', 'cs'] as const).map((locale) =>
-                hasGeographicLabel ? (
-                  <TranslationEditor
-                    key={locale}
-                    fixedLocale={locale}
-                    id={id}
-                    resource={geographicLabelResource}
-                    source={sourceEnglish}
-                    blocked={labelChanged}
-                    onAvailability={reportGeoAvailability}
-                    onDirtyChange={locale === 'sv' ? setLabelDirty : setCzechLabelDirty}
-                    onWriteChange={trackRelatedWrite}
+              {draftMode ? (
+                fields
+              ) : (
+                <Stack
+                  component="form"
+                  gap={1}
+                  onKeyDown={saveFormShortcut}
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    void saveLabels()
+                  }}
+                >
+                  <Stack
+                    component="fieldset"
+                    disabled={geoSaving}
+                    gap={1}
+                    sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
+                  >
+                    {fields}
+                  </Stack>
+                  <PersistenceControls
+                    automatic={false}
+                    signature={labelChanged || labelDirty || czechLabelDirty ? 'modified' : ''}
+                    pending={geoSaving}
+                    blocked={
+                      missingGeoSource ||
+                      busy ||
+                      Boolean(savingScope) ||
+                      edits.conflicts.some((path) => ownsField(scopes.geoLabel, path))
+                    }
+                    reason={missingGeoSource ? messages.hikeEditor.saveGeoSource : undefined}
+                    failure={
+                      (labelChanged || labelDirty || czechLabelDirty) && geoFailed
+                        ? failures.geoLabel || messages.saveFailed
+                        : undefined
+                    }
+                    action={messages.save}
+                    submit
+                    onSave={saveLabels}
                   />
-                ) : (
-                  <EditorFieldRow key={locale} compact>
-                    <TextField
-                      fullWidth
-                      disabled
-                      size="small"
-                      label={messages.galleryLanguages[locale]}
-                      helperText={messages.hikeEditor.saveGeoSource}
-                    />
-                  </EditorFieldRow>
-                ),
+                </Stack>
               )}
             </Panel>
           </EditorSection>
         )
+      }
       case 'translations':
         if (!supportsTranslations(resource)) {
           return null
@@ -1116,8 +1261,7 @@ function Editor({
                 void remove()
               }}
             >
-              {messages.delete}{' '}
-              {resource.kind}
+              {messages.delete} {resource.kind}
             </Button>
             {command === 'delete' && <OperationStatus label={messages.persistence.deleting} />}
             {feedbackAt('delete')}
@@ -1151,11 +1295,8 @@ function Editor({
     )
   }
   const missingFields = groups.flatMap((group) => group.missingFields ?? [])
-  function hikeForm(scope: HikeFieldScope, title: string) {
-    return renderSave(
-      scope,
-      title,
-      scopes[scope],
+  function hikeFields(scope: HikeFieldScope) {
+    return (
       <HikeFields
         scope={scope}
         schema={schema}
@@ -1173,8 +1314,11 @@ function Editor({
         references={referencesFor(resource, value, id)}
         issues={fieldIssues}
         onChange={changeValue}
-      />,
+      />
     )
+  }
+  function hikeForm(scope: HikeFieldScope, title: string) {
+    return renderSave(scope, title, scopes[scope], hikeFields(scope))
   }
   const workspace = hikeWorkspaceSections.map(([sectionId, title]) => {
     const owned = Object.hasOwn(scopes, sectionId) ? scopes[sectionId as HikeFieldScope] : []
@@ -1199,8 +1343,8 @@ function Editor({
     <EntityHeader
       compact={hikeEditor}
       entity={entity}
-      draft={!published}
-      unsaved={dirty || importDirty}
+      draft={!hikeEditor && !published}
+      unsaved={dirty || routeImportDirty || importDirty}
       persistence={
         id && !hikeEditor
           ? savingScope || imagePending || relatedWrites > 0 || writing
@@ -1236,9 +1380,19 @@ function Editor({
         bgcolor: 'background.paper',
       }}
     >
-      <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1} flexWrap="wrap">
+      <Stack
+        direction="row"
+        alignItems="flex-start"
+        justifyContent="space-between"
+        gap={1}
+        flexWrap="wrap"
+      >
         <Stack gap={0.5}>
-          {published && <Typography variant="caption">{messages.hikeEditor.published}</Typography>}
+          {published ? (
+            <Typography variant="caption">{messages.hikeEditor.published}</Typography>
+          ) : (
+            <DraftBadge />
+          )}
           {identity}
         </Stack>
         <Stack direction="row" flexWrap="wrap" gap={1}>
@@ -1248,9 +1402,25 @@ function Editor({
       </Stack>
       <Stack direction="row" alignItems="flex-start" flexWrap="wrap" gap={1.5}>
         <EditorRelationships compact resource={resource.name} saved={source} />
-        <Box sx={{ maxWidth:'100%', flex:'0 1 auto', ml:'auto', '& form':{display:'flex',flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:1.5}, '& form > *':{mt:'0 !important'}, '& form > :first-child':{ minWidth:'min(17rem, 100%)', flex:'1 1 17rem' } }}>
+        <Box
+          sx={{
+            maxWidth: '100%',
+            flex: '0 1 22rem',
+            width: 'min(22rem,100%)',
+            ml: 'auto',
+            '& form': {
+              display: 'flex',
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 1.5,
+            },
+            '& form > *': { mt: '0 !important' },
+            '& form > :first-child': { minWidth: 'min(17rem, 100%)', flex: '1 1 17rem' },
+          }}
+        >
           <Panel title={messages.hikeEditor.lifecycle} icon={CalendarClock}>
-            <Box sx={scopeDirty('lifecycle') ? {bgcolor:unsavedSurface,p:1} : undefined}>
+            <Box sx={scopeDirty('lifecycle') ? { bgcolor: unsavedSurface, p: 1 } : undefined}>
               {scopeDirty('lifecycle') && <UnsavedBadge />}
               {hikeForm('lifecycle', messages.hikeEditor.lifecycle)}
             </Box>
@@ -1262,6 +1432,7 @@ function Editor({
   const editor = (
     <EditorSections
       linked
+      indicateDirty={hikeEditor}
       initialSection={
         hikeEditor
           ? (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
@@ -1295,12 +1466,15 @@ function Editor({
                 return (
                   <EditorSection
                     key={scope}
+                    canFillFromImport={scope === 'geography' && record(value).status !== 'aborted'}
                     sectionId={scope}
                     title={title}
                     progress={progress}
+                    nestedDirty={(scope === 'route' && routeImportDirty) || undefined}
                     dirty={scopeDirty(scope) || undefined}
                   >
                     {hikeForm(scope, title)}
+                    {scope === 'route' && templateEditable && importControls('route')}
                   </EditorSection>
                 )
               })}
@@ -1325,7 +1499,22 @@ function Editor({
   return (
     <DraftOwner.Provider value={owner}>
       {hikeEditor ? (
-        <Box sx={{ '--admin-field-label-width': '7rem',  '& [data-admin-section].Mui-expanded':{ marginBlockEnd:0, marginBlockStart:1 }, '& label.MuiInputLabel-root:not(.Mui-error):not(.Mui-focused)':{color:'text.secondary'}, '& [data-persistence]': { borderTop: 0 } }}>
+        <Box
+          sx={{
+            '--admin-field-label-width': '7rem',
+            '& [data-admin-section].Mui-expanded': { marginBlockEnd: 0, marginBlockStart: 1 },
+            '& label.MuiInputLabel-root:not(.Mui-error):not(.Mui-focused)': {
+              color: 'text.secondary',
+            },
+            '& label.MuiInputLabel-root:has([role=img])': {
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 0.75,
+            },
+            '& [data-persistence]': { borderTop: 0 },
+          }}
+        >
           {editor}
         </Box>
       ) : (

@@ -50,7 +50,16 @@ export function EditorSection({
         ...(detailDisabled && { disabled: detailDisabled }),
       })
     }
-  }, [dirty, nestedDirty, indexed, sectionId, detailProgress, detailSummary, detailDisabled, report])
+  }, [
+    dirty,
+    nestedDirty,
+    indexed,
+    sectionId,
+    detailProgress,
+    detailSummary,
+    detailDisabled,
+    report,
+  ])
   const disabled = detailDisabled ?? definition?.disabled
   const progress = detailProgress ?? definition?.progress
   const summary = detailSummary ?? definition?.summary

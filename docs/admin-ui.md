@@ -83,7 +83,7 @@ Use the Locations workspace as the reference for density and interactions. Compo
 - [ ] Exercise incomplete drafts, explicit saves, inline errors, failed writes, retry, unsaved navigation and publication in the workflows affected by the change.
 - [ ] Preserve permissions, existing data, imports, publication rules, multilingual editing and separately confirmed translation requests. Production content can be managed directly. Local development and test fixtures must stay independent of production content.
 
-Hike translations occupy numbered section 11 with the existing language selector and whole-locale review actions. Section 12 shows English, Swedish and Czech together. Photo and achievement editors show all three languages inline within the selected record, with saving owned by that record.
+Hike translations occupy numbered section 11 with a full-width editor for the selected target language. Section 12 shows English, Swedish and Czech together. Its manual Save submits modified geographic labels and acknowledges each successful write independently. Photo and achievement editors show all three languages inline within the selected record, with saving owned by that record.
 
 ## Global search and keyboard shortcuts
 

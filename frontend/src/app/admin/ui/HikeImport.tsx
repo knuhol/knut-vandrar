@@ -19,7 +19,7 @@ import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
 import { ConfirmationDialog } from './AdminConfirmation'
-import { sourceLabelSx } from '@/admin/palette'
+import { adminColor, sourceLabelSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { api, ApiError } from '@/admin/client'
 import { record, text, type Json } from '@/admin/resources'
@@ -44,6 +44,7 @@ function encodeArchive(file: File): Promise<string> {
 }
 
 export function HikeImport({
+  section = 'route',
   id,
   onDirtyChange,
   revision,
@@ -57,6 +58,7 @@ export function HikeImport({
   locationEditable = true,
   savedLocationId = '',
 }: {
+  section?: 'route' | 'tracking'
   revision?: string
   onStale?: () => void
   onWriteChange?: (started: boolean) => void
@@ -176,7 +178,7 @@ export function HikeImport({
     if (role === 'planning') {
       setUseRecording(false)
     }
-    if (!title && preview.title) {
+    if (!id && !title && preview.title) {
       setTitleSource(role)
       setTitle(text(preview.title))
     }
@@ -246,11 +248,11 @@ export function HikeImport({
               id ? (
                 <Stack component="span" direction="row" alignItems="center" gap={0.75}>
                   {role === 'mapshare' ? (
-                    <Satellite size={16} />
+                    <Satellite color={adminColor('provenance', 'mapshare')} size={16} />
                   ) : role === 'recorded' ? (
-                    <Footprints size={16} />
+                    <Footprints color={adminColor('provenance', 'recorded')} size={16} />
                   ) : (
-                    <Waypoints size={16} />
+                    <Waypoints color={adminColor('provenance', 'planning')} size={16} />
                   )}{' '}
                   {labels[role]}
                 </Stack>
@@ -258,7 +260,7 @@ export function HikeImport({
                 labels[role]
               )
             }
-            sx={sourceLabelSx(role)}
+            sx={id ? undefined : sourceLabelSx(role)}
             disabled={busy}
             helperText={labels.sourceHelp[role]}
             slotProps={{
@@ -281,7 +283,7 @@ export function HikeImport({
               }
             }}
           />
-          {role === 'recorded' && (
+          {role === 'recorded' && section !== 'tracking' && (
             <FormControlLabel
               disabled={disabled || busy || !offerRecording}
               control={
@@ -373,7 +375,7 @@ export function HikeImport({
           select
           size={id ? 'small' : undefined}
           label={labels.routeMode}
-          sx={sourceLabelSx('planning')}
+          sx={id ? undefined : sourceLabelSx('planning')}
           value={mode}
           disabled={busy}
           onChange={(event) => {
@@ -560,6 +562,11 @@ export function HikeImport({
         disabled={
           disabled ||
           busy ||
+          (Boolean(id) &&
+            section === 'route' &&
+            !useRecordedRoute &&
+            !collection &&
+            !entries.some((entry) => entry.role === 'planning')) ||
           (mode === 'collection' && !collection) ||
           (!id && !collection && !entries.some((entry) => entry.role !== 'mapshare')) ||
           (!collection && entries.length === 0) ||
@@ -585,11 +592,19 @@ export function HikeImport({
           spacing={2}
           sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
         >
-          <Panel rows title={messages.hikeEditor.imports} icon={Footprints}>
-            {recordedFiles}
-            {planningAllowed && routeMode}
-            {locationFields}
-            {planningAllowed && (
+          <Panel
+            rows
+            title={
+              section === 'route' ? messages.hikeEditor.manageTemplate : messages.hikeEditor.imports
+            }
+            icon={Footprints}
+          >
+            {section === 'route'
+              ? (firstAssignment || hasTemplate) && sourceFields(['recorded'])
+              : recordedFiles}
+            {section !== 'tracking' && planningAllowed && routeMode}
+            {section !== 'tracking' && locationFields}
+            {section !== 'tracking' && planningAllowed && (
               <>
                 {collectionFields}
                 {planningFiles}

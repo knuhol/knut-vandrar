@@ -218,7 +218,16 @@ export function HikeFields({
               ))}
               {(['point', 'latitude', 'longitude'] as const).map((key) => (
                 <Fragment key={key}>
-                  <Typography variant="body2" color="text.secondary" sx={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:1}}>
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 1,
+                    }}
+                  >
                     {key === 'point' ? c.placeName : c[key]}{' '}
                     <HikeImportBadge field={'start_' + key} />
                   </Typography>

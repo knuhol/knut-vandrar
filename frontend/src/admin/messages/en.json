@@ -725,6 +725,10 @@
   },
   "deleteHikeDetail": "Deleting “{name}” permanently removes its translations, photos, achievements, overnight stays and stage overrides.",
   "hikeEditor": {
+    "manageTemplate": "Route template management",
+    "uploadHelp": "Upload requirements",
+    "replaceImage": "Replace image",
+    "uploadImage": "Upload image",
     "sections": {
       "route": "Route",
       "geography": "Geography",

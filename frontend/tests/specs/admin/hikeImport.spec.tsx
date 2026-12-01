@@ -74,16 +74,18 @@ test('reviews a GPX upload before creating and opening the draft', async () => {
 })
 
 test('shows actual route and inReach tracking independently of the route template on an existing hike', () => {
-  render(<HikeImport id="hike-id" savedLocationId="forest" onSaved={jest.fn()} />)
-
+  const { rerender } = render(
+    <HikeImport section="tracking" id="hike-id" savedLocationId="forest" onSaved={jest.fn()} />,
+  )
   const labels = messages.hikeImport
-  const routeTemplate = screen.getByRole('combobox', { name: labels.routeMode })
-  expect(routeTemplate).toHaveTextContent(labels.noRouteAddition)
-  expect(screen.queryByLabelText(labels.planning)).not.toBeInTheDocument()
-  expect(screen.getByRole('checkbox', { name: messages.recordedPlanningRoute })).toBeDisabled()
+  expect(screen.queryByRole('combobox', { name: labels.routeMode })).not.toBeInTheDocument()
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   expect(screen.getByLabelText(labels.recorded)).toHaveAttribute('accept', '.gpx,.zip')
   expect(screen.getByLabelText(labels.mapshare)).toHaveAttribute('accept', '.kml')
-
+  rerender(<HikeImport section="route" id="hike-id" savedLocationId="forest" onSaved={jest.fn()} />)
+  const routeTemplate = screen.getByRole('combobox', { name: labels.routeMode })
+  expect(routeTemplate).toHaveTextContent(labels.noRouteAddition)
+  expect(screen.queryByLabelText(labels.mapshare)).not.toBeInTheDocument()
   fireEvent.mouseDown(routeTemplate)
   fireEvent.click(screen.getByRole('option', { name: labels.stageless }))
   expect(screen.getByLabelText(labels.planning)).toHaveAttribute('accept', '.gpx,.zip')
@@ -187,4 +189,18 @@ test('opens the first unfinished section when reopening a hike draft', () => {
     }),
   ).toBe('publish')
   expect(initialHikeSection(hike, { published: true })).toBeUndefined()
+})
+
+test('removing a historical recording also clears the dirty state when its preview names the hike', async () => {
+  const changed = jest.fn()
+  jest.mocked(api).mockResolvedValueOnce({ source: 'recorded', title: 'Expedition recording' })
+  render(<HikeImport section="tracking" id="hike-id" onDirtyChange={changed} onSaved={jest.fn()} />)
+  fireEvent.change(screen.getByLabelText(messages.hikeImport.recorded), {
+    target: { files: [new File(['<gpx/>'], 'recording.gpx')] },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: messages.hikeImport.remove }))
+  await waitFor(() => {
+    expect(changed).toHaveBeenLastCalledWith(false)
+  })
+  expect(screen.queryByText('recording.gpx')).not.toBeInTheDocument()
 })

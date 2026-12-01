@@ -2,6 +2,7 @@
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
+  Box,
   Button,
   Table,
   TableBody,
@@ -212,7 +213,18 @@ export function StageCompletionsEditor({
         <Panels columns="minmax(0,1.35fr) minmax(0,1fr)">
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
             <TableContainer sx={{ maxHeight: '52vh' }}>
-              <Table sx={{'& .MuiTableCell-root':{borderColor:'divider'},'& .MuiTableCell-stickyHeader':{bgcolor:'color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper))'}}} size="small"  stickyHeader aria-label={messages.hikeEditor.itinerary}>
+              <Table
+                sx={{
+                  '& .MuiTableCell-root': { borderColor: 'divider' },
+                  '& .MuiTableCell-stickyHeader': {
+                    bgcolor:
+                      'color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper))',
+                  },
+                }}
+                size="small"
+                stickyHeader
+                aria-label={messages.hikeEditor.itinerary}
+              >
                 <TableHead>
                   <TableRow>
                     {[labels.stage, messages.hikeEditor.segment, messages.hikeEditor.status].map(
@@ -269,22 +281,41 @@ export function StageCompletionsEditor({
             <Typography>
               {selected.name || [selected.start, selected.end].filter(Boolean).join(' → ')}
             </Typography>
-            {Number.isFinite(selected.distance_metres) && (
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(0,max-content) auto minmax(0,1fr)',
+                alignItems: 'center',
+                columnGap: 1.5,
+                rowGap: 0.75,
+              }}
+            >
+              {Number.isFinite(selected.distance_metres) && (
+                <>
+                  <Typography variant="body2">{messages.editor.fieldNames.distance_km}</Typography>
+                  <Box sx={{ justifySelf: 'end' }}>
+                    <HikeImportBadge field="stage_metric" />
+                  </Box>
+                  <Typography variant="body2">
+                    {Number((selected.distance_metres / 1000).toFixed(1))}
+                  </Typography>
+                </>
+              )}
+              {typeof selected.ascent_metres === 'number' && (
+                <>
+                  <Typography variant="body2">{messages.editor.fieldNames.ascent_m}</Typography>
+                  <Box sx={{ justifySelf: 'end' }}>
+                    <HikeImportBadge field="stage_metric" />
+                  </Box>
+                  <Typography variant="body2">{Math.round(selected.ascent_metres)}</Typography>
+                </>
+              )}
+              <Typography variant="body2">{labels.automaticResult}</Typography>
+              <HikeImportBadge field="automatic_date" />
               <Typography variant="body2">
-                <HikeImportBadge field="stage_metric" /> {messages.editor.fieldNames.distance_km} ·{' '}
-                {Number((selected.distance_metres / 1000).toFixed(1))}
+                {selected.automatic_date ?? labels.automaticDateUnavailable}
               </Typography>
-            )}
-            {typeof selected.ascent_metres === 'number' && (
-              <Typography variant="body2">
-                <HikeImportBadge field="stage_metric" /> {messages.editor.fieldNames.ascent_m} ·{' '}
-                {Math.round(selected.ascent_metres)}
-              </Typography>
-            )}
-            <Typography variant="body2">
-              {labels.automaticResult} <HikeImportBadge field="automatic_date" /> ·{' '}
-              {selected.automatic_date ?? labels.automaticDateUnavailable}
-            </Typography>
+            </Box>
             <Stack gap={1}>
               <TextField
                 size="small"

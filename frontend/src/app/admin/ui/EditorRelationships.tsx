@@ -59,7 +59,7 @@ export function EditorRelationships({
         direction="row"
         flexWrap="wrap"
         gap={1}
-        sx={{ '& > a': { width: 'fit-content', maxWidth: '100%' } }}
+        sx={{ maxWidth: '100%', '& > *': { maxWidth: '100%' } }}
         aria-label={messages.editor.linkedEntities}
       >
         {Array.from(linked.values(), (roles) => {
@@ -72,18 +72,19 @@ export function EditorRelationships({
                 ? messages.directories.stageProgress
                 : undefined
           return (
-            <RelationshipPanel key={link.id} links={[link]}><DirectoryLink
-              key={link.id}
-              href={entityHref(link)}
+            <RelationshipPanel key={link.id} links={[link]}>
+              <DirectoryLink
+                href={entityHref(link)}
 
-              metadata={caption}
-            >
-              {link.name &&
-              link.name !== link.id &&
-              !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(link.name)
-                ? link.name
-                : messages.entityList.untitled}
-            </DirectoryLink></RelationshipPanel>
+                metadata={caption}
+              >
+                {link.name &&
+                link.name !== link.id &&
+                !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(link.name)
+                  ? link.name
+                  : messages.entityList.untitled}
+              </DirectoryLink>
+            </RelationshipPanel>
           )
         })}
         {feedback}

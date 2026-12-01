@@ -45,6 +45,7 @@ export function EditorSections({
   numbered = false,
   initialSection = null,
   linked = false,
+  indicateDirty = false,
 }: {
   aliases?: Record<string, string>
   structure?: SectionInfo[]
@@ -52,6 +53,7 @@ export function EditorSections({
   children: React.ReactNode | ((groups: SectionGroups) => React.ReactNode)
   numbered?: boolean
   linked?: boolean
+  indicateDirty?: boolean
   initialSection?: string | null
 }) {
   const [expandedId, setExpandedId] = useState(initialSection)
@@ -70,7 +72,8 @@ export function EditorSections({
       if (
         previous?.progress === next.progress &&
         previous?.summary === next.summary &&
-        previous?.dirty === next.dirty && previous?.disabled === next.disabled
+        previous?.dirty === next.dirty &&
+        previous?.disabled === next.disabled
       ) {
         return current
       }
@@ -80,7 +83,11 @@ export function EditorSections({
   const groups = groupEditorSections(structure ?? [])
   const indexGroups = groups.map((group) => ({
     ...group,
-    sections: group.sections.map((section) => ({ ...section, ...reports[section.id] })),
+    sections: group.sections.map((section) => ({
+      ...section,
+      ...reports[section.id],
+      dirty: indicateDirty && reports[section.id]?.dirty,
+    })),
   }))
   const content = typeof children === 'function' ? children(groups) : children
   const defaultSection = useRef(initialSection)

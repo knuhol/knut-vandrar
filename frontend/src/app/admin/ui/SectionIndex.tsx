@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 
@@ -74,7 +75,13 @@ export function SectionIndex({
               </Typography>
               {members.map((section) => {
                 const state = messages.editor.readiness[section.progress]
-                const description = [state, section.dirty && messages.unsavedChanges, section.summary].filter(Boolean).join(' · ')
+                const description = [
+                  state,
+                  section.dirty && messages.unsavedChanges,
+                  section.summary,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
                 const color = adminColor(
                   'readiness',
                   section.progress === 'action' || section.progress === 'unknown'
@@ -112,7 +119,7 @@ export function SectionIndex({
                       }}
                       sx={{
                         display: 'grid',
-                        gridTemplateColumns: `${String(String(count).length + 0.5)}ch minmax(0, 1fr) 7px`,
+                        gridTemplateColumns: `${String(String(count).length + 0.5)}ch minmax(0, 1fr) ${section.dirty ? '14px ' : ''}7px`,
                         gap: 1,
                         alignItems: 'center',
                         color: 'text.primary',
@@ -135,6 +142,13 @@ export function SectionIndex({
                       <Typography noWrap component="span" variant="inherit">
                         {section.title}
                       </Typography>
+                      {section.dirty && (
+                        <Pencil
+                          aria-hidden
+                          size={14}
+                          color={adminColor('persistence', 'unsaved')}
+                        />
+                      )}
                       <Box
                         aria-hidden
                         component="span"
@@ -143,7 +157,7 @@ export function SectionIndex({
                           height: 7,
                           borderRadius: '50%',
                           flexShrink: 0,
-                          bgcolor: section.dirty ? adminColor('persistence','unsaved') : color,
+                          bgcolor: color,
                           outline: '1px solid transparent',
                         }}
                       />

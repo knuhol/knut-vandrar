@@ -473,7 +473,13 @@ export function Fields({
             value={text(option)}
             disabled={label === 'status' && option === 'ongoing' && root.ongoingUnavailable}
           >
-            {root.schema === 'HikeWrite' && label === 'status' ? <LifecycleStatus status={option} /> : Option ? <Option value={text(option)} /> : text(option).replaceAll('_', ' ')}
+            {compact && bare && root.schema === 'HikeWrite' && label === 'status' ? (
+              <LifecycleStatus status={option} />
+            ) : Option ? (
+              <Option value={text(option)} />
+            ) : (
+              text(option).replaceAll('_', ' ')
+            )}
           </MenuItem>
         ))}
       </TextField>

@@ -35,11 +35,18 @@ test('switching gallery photos preserves the correct caption, translation and co
     screen.getByRole('textbox', {
       name: messages.galleryLanguages.en + ' · ' + messages.galleryCaptionField,
     })
+  function selectField(name: string) {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.galleryTextField }))
+    fireEvent.click(screen.getByRole('option', { name }))
+  }
+  selectField(messages.galleryCaptionField)
   fireEvent.change(caption(), { target: { value: 'Below the ridge' } })
+  selectField(messages.galleryDescription)
   expect(screen.getByRole('textbox', { name: 'Czech · Description' })).toBeVisible()
   fireEvent.change(screen.getByRole('textbox', { name: 'Swedish · Description' }), {
     target: { value: 'Sjön' },
   })
+  selectField(messages.galleryCaptionField)
   fireEvent.click(second)
   expect(caption()).toHaveValue('')
   fireEvent.click(first)
