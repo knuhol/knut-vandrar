@@ -74,7 +74,7 @@ from knut_vandrar_backend.models.translation import TranslationJob
 from knut_vandrar_backend.overnights.service import clear_provisional, read_stays
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.completion import complete, retained_fixes
-from knut_vandrar_backend.tracking.discovery import prepare_start
+from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.tracks.selection import set_selected_collection, validate_selection
 from knut_vandrar_backend.translations.content import set_manual, set_source
@@ -312,6 +312,9 @@ def completion_preview(
 def patch_hike(
     hike_id: UUID, patch: SectionPatch, request: Request, db: DatabaseSession
 ) -> HikeRead:
+    changed = {item.path[0] for item in patch.changes}
+    if "status" in changed:
+        lock_tracking(db)
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(404, "Hike not found")
@@ -321,7 +324,6 @@ def patch_hike(
     values = patch.apply(
         current, context={"published": hike.published, "status": hike.status.value}
     )
-    changed = {item.path[0] for item in patch.changes}
     payload = patch.validate_values(model, values)
     return save_hike(hike, payload, request, db, changed)
 
@@ -330,6 +332,7 @@ def patch_hike(
 def replace_hike(
     hike_id: UUID, payload: HikeWrite, request: Request, db: DatabaseSession
 ) -> HikeRead:
+    lock_tracking(db)
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(status_code=404, detail="Hike not found")
@@ -421,6 +424,7 @@ def save_hike(
 
 @router.delete("/{hike_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_hike(hike_id: UUID, db: DatabaseSession) -> Response:
+    lock_tracking(db)
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(status_code=404, detail="Hike not found")
@@ -586,12 +590,13 @@ def _detail(db: Session, hike: Hike, translation: HikeTranslation, request: Requ
     live_tracking = None
     mapshare_url = None
     mapshare_password = None
-    if hike.status in {HikeStatus.PLANNED, HikeStatus.ONGOING}:
+    if hike.status == HikeStatus.ONGOING:
         mapshare = db.get(GarminSettings, 1)
         url = settings.garmin_mapshare_url
         if mapshare and mapshare.active and mapshare.password and url:
             mapshare_url = HttpUrl(url)
             mapshare_password = mapshare.password
+    if hike.status in {HikeStatus.PLANNED, HikeStatus.ONGOING}:
         live_tracking = LivePositionCard(
             type="live_position", state="active" if mapshare_url else "inactive"
         )

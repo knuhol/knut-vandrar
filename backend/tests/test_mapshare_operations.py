@@ -1,0 +1,239 @@
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from email.message import Message
+from urllib.error import HTTPError, URLError
+
+import pytest
+from fastapi.testclient import TestClient
+
+from knut_vandrar_backend.main import app
+from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.tracking import GarminPoint
+from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking import connection, worker
+from knut_vandrar_backend.tracking.garmin import Fix
+from tests.helpers import _planned_payload
+
+MAPSHARE = "/api/settings/mapshare"
+OPERATIONS = f"{MAPSHARE}/operations"
+TEST = f"{MAPSHARE}/connection-test"
+DISCOVERY = f"{MAPSHARE}/discovery"
+pytestmark = pytest.mark.usefixtures("mapshare_ready")
+
+
+def test_standalone_checks_only_saved_feed_and_invalidates_on_change(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert client.get(OPERATIONS, headers={"Authorization": ""}).status_code == 401
+    assert client.post(TEST, headers={"Authorization": ""}).status_code == 401
+    tested = client.post(TEST).json()
+    assert tested["status"] == "empty"
+    current = client.get(OPERATIONS).json()
+    assert current["verification"] == tested
+    assert current["last_poll_attempt"] is None
+    assert current["discovery"]["armed_at"] is None
+    assert current["polling_health"] == "idle"
+
+    def read_feed(_url: str, password: str, _since: datetime, end: datetime) -> list[Fix]:
+        assert end - _since == timedelta(days=1)
+        assert password == "replacement"
+        return [Fix("test", end, end, {"valid": True, "coordinates": [14, 58]})]
+
+    assert client.put(MAPSHARE, json={"password": "replacement", "active": False}).is_success
+    assert client.get(OPERATIONS).json()["verification"] is None
+    assert (
+        client.post(
+            TEST, params={"configuration_revision": current["configuration_revision"]}
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            TEST, json={"configuration_revision": current["configuration_revision"]}
+        ).status_code
+        == 409
+    )
+    monkeypatch.setattr(connection, "fetch_fixes", read_feed)
+    tested = client.post(TEST).json()
+    assert tested["status"] == "connected"
+    with app.state.testing_session_local.begin() as db:
+        assert db.query(Hike).count() == db.query(GarminPoint).count() == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "reason"),
+    [
+        (
+            HTTPError("https://example.test", 401, "", Message(), None),
+            "authentication_failed",
+            "401",
+        ),
+        (HTTPError("https://example.test", 503, "", Message(), None), "feed_failed", "503"),
+        (URLError(TimeoutError()), "feed_failed", "timed out"),
+        (ValueError("Expected a MapShare KML document"), "feed_failed", "KML"),
+    ],
+)
+def test_failed_fresh_check_leaves_activation_unchanged(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, error: Exception, status: str, reason: str
+) -> None:
+    hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    body = _planned_payload(status="ongoing", actual_start_at="2026-09-17T08:00:00Z")
+    assert client.post(TEST).json()["status"] == "empty"
+
+    def failed(*_: object) -> list[Fix]:
+        raise error
+
+    monkeypatch.setattr(connection, "fetch_fixes", failed)
+    assert client.put(DISCOVERY, json={"armed": True}).status_code == 409
+    start = client.put(f"/api/hikes/{hike_id}", json=body)
+    assert start.status_code == 409 and reason in start.json()["detail"]
+    assert client.get(f"/api/hikes/{hike_id}").json()["status"] == "planned"
+    tested = client.post(TEST).json()
+    assert tested["status"] == status and reason in tested["detail"]
+    assert client.get(OPERATIONS).json()["verification"] == tested
+    assert not client.get(OPERATIONS).json()["polling_expected"]
+
+
+def test_active_connection_edit_preserves_saved_configuration_and_lifecycle_on_failure(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    armed = client.put(DISCOVERY, json={"armed": True}).json()["armed_at"]
+    hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+
+    def verify(_url: str, password: str, *_: object) -> list[Fix]:
+        if password != "working":
+            raise HTTPError("https://example.test", 403, "", Message(), None)
+        return []
+
+    monkeypatch.setattr(connection, "fetch_fixes", verify)
+    body = {"password": "wrong", "active": True, "tracking_interval_minutes": 15}
+    assert client.put(MAPSHARE, json=body).status_code == 409
+    assert client.get(MAPSHARE).json() == {
+        "password": "fixture",
+        "active": False,
+        "tracking_interval_minutes": 10,
+    }
+    start = _planned_payload(status="ongoing", actual_start_at="2026-09-17T08:00:00Z")
+    assert client.put(f"/api/hikes/{hike_id}", json=start).status_code == 409
+    assert client.get(DISCOVERY).json()["armed_at"] == armed
+    for password in ("working", "wrong"):
+        result = client.put(MAPSHARE, json={**body, "password": password})
+        assert result.status_code == (200 if password == "working" else 409)
+
+    assert client.put(f"/api/hikes/{hike_id}", json=start).is_success
+    current = client.get(OPERATIONS).json()
+    assert current["ongoing_hike"]["id"] == hike_id
+    assert current["discovery"] == {"ongoing": True, "armed_at": None, "can_arm": False}
+    assert current["polling_expected"] and current["polling_health"] == "waiting"
+    assert client.put(DISCOVERY, json={"armed": True}).status_code == 409
+    assert (
+        client.put(DISCOVERY, json={"armed": False, "expected_armed_at": armed}).status_code == 409
+    )
+    assert client.put(MAPSHARE, json=body).status_code == 409
+    assert client.get(MAPSHARE).json()["password"] == "working"
+
+
+def test_discovery_recovers_and_hands_polling_to_the_hike(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlite3 import Connection
+
+    from sqlalchemy import event
+
+    factory = app.state.testing_session_local
+    monkeypatch.setattr(worker, "SessionLocal", factory)
+    configured = replace(settings, garmin_mapshare_username="fixture")
+    monkeypatch.setattr(worker, "settings", configured)
+    with factory.begin() as db:
+        engine = db.get_bind()
+
+    @event.listens_for(engine, "checkout")
+    def register_lock(dbapi: Connection, *_: object) -> None:
+        dbapi.create_function("pg_try_advisory_xact_lock", 1, lambda _: 1)
+
+    armed = datetime.fromisoformat(client.put(DISCOVERY, json={"armed": True}).json()["armed_at"])
+    now = armed + timedelta(minutes=5)
+    stamp = armed + timedelta(minutes=1)
+    point = Fix("recovered", stamp, now, {"valid": True, "coordinates": [14, 58]})
+
+    class Clock:
+        @classmethod
+        def now(cls, _zone: object = None) -> datetime:
+            return now
+
+    windows = []
+
+    def fetch(_url: str, _password: str, since: datetime, end: datetime) -> list[Fix]:
+        windows.append((since, end))
+        if len(windows) == 1:
+            raise TimeoutError
+        return [point]
+
+    monkeypatch.setattr(worker, "fetch_fixes", fetch)
+    monkeypatch.setattr(worker, "datetime", Clock)
+    worker.poll()
+    failed = client.get(OPERATIONS).json()
+    assert failed["polling_health"] == "failed"
+    assert failed["last_poll_attempt"] and failed["last_successful_poll"] is None
+    assert "timed out" in failed["poll_error"]
+    assert failed["discovery"]["armed_at"] and not failed["ongoing_hike"]
+    now += timedelta(seconds=configured.garmin_poll_seconds)
+    worker.poll()
+    recovered = client.get(OPERATIONS).json()
+    assert windows[0][0] == windows[1][0] == armed
+    assert recovered["polling_health"] == "healthy" and recovered["poll_error"] is None
+    assert recovered["last_successful_poll"]
+    assert datetime.fromisoformat(recovered["last_tracking_point"]) == stamp
+    assert recovered["ongoing_hike"] and recovered["discovery"]["armed_at"] is None
+    now += timedelta(seconds=configured.garmin_poll_seconds)
+    worker.poll()
+    with factory.begin() as db:
+        assert db.query(Hike).count() == db.query(GarminPoint).count() == 1
+
+
+def test_password_values_are_absent_from_validation_conflicts_and_diagnostics(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved = "private-test-value"
+    assert client.put(MAPSHARE, json={"password": saved, "active": False}).is_success
+    invalid = client.put(MAPSHARE, json={"password": saved * 20, "active": False})
+    assert invalid.status_code == 422 and saved not in invalid.text
+    conflict = client.patch(
+        MAPSHARE, json={"changes": [{"path": ["password"], "before": "old", "value": "new"}]}
+    )
+    assert conflict.status_code == 412 and saved not in conflict.text
+    assert conflict.json()["detail"][0]["loc"] == ["password"]
+
+    def fail(*_: object) -> list[Fix]:
+        raise ValueError(f"Untrusted upstream detail: {saved}")
+
+    monkeypatch.setattr(connection, "fetch_fixes", fail)
+    result = client.post(TEST)
+    assert result.json()["status"] == "feed_failed" and saved not in result.text
+    assert client.get(OPERATIONS).json()["verification"] == result.json()
+
+
+def test_planned_hike_with_imported_points_never_reports_live_tracking(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import UUID
+
+    from knut_vandrar_backend.api import tracking
+
+    monkeypatch.setattr(tracking, "settings", replace(settings, garmin_mapshare_username="fixture"))
+    assert client.put(MAPSHARE, json={"password": "fixture", "active": True}).is_success
+    hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    now = datetime.now(UTC)
+    with app.state.testing_session_local.begin() as db:
+        db.add(
+            GarminPoint(
+                hike_id=UUID(hike_id),
+                source_id="mapshare:sample",
+                recorded_at=now,
+                retrieved_at=now,
+                data={"valid": True, "coordinates": [14, 58]},
+            )
+        )
+    progress = client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
+    assert progress["status"] == "notStarted"
+    assert progress["tracking_interval_minutes"] is None

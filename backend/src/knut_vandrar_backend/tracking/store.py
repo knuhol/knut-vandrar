@@ -2,12 +2,19 @@
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminPoint
 from knut_vandrar_backend.tracking.garmin import Fix, utc
+
+
+def inreach_points() -> Select[GarminPoint]:
+    return select(GarminPoint).where(
+        GarminPoint.data["valid"].as_boolean().is_(True),
+        ~GarminPoint.source_id.startswith("recorded:"),
+    )
 
 
 def tracked_fixes(db: Session, hike: Hike, start: datetime, end: datetime) -> list[Fix]:

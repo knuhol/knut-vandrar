@@ -1,9 +1,8 @@
 {
   "confirmCompletion": "Finish the hike at {time}? Tracking points retained: {points}.",
   "discovery_bounds": "Discovery bounds",
-  "armDiscovery": "Arm hike discovery",
-  "disarmDiscovery": "Disarm hike discovery",
-  "discoveryArmed": "Waiting for the first inReach point",
+  "armDiscovery": "Arm discovery",
+  "disarmDiscovery": "Disarm discovery",
   "recordedPlanningRoute": "Optimise the actual route and use it as the route template",
   "stageCompletions": {
     "title": "Stage completion",
@@ -25,13 +24,9 @@
     "saveFailed": "Stage completion could not be saved."
   },
   "cancel": "Cancel",
-  "mapshareSettings": "Garmin MapShare settings",
-  "mapshareTrackingInterval": "inReach tracking interval (minutes)",
-  "mapshareActive": "Enable live tracking",
-  "mapsharePassword": "Garmin MapShare password",
-  "mapsharePasswordHelp": "Visitors can copy this password above the tracking card when live tracking is active.",
-  "mapsharePasswordSaved": "MapShare settings saved",
-  "mapsharePasswordError": "Could not load or save the MapShare settings",
+  "mapshareTrackingInterval": "Device tracking interval",
+  "mapshareActive": "Show tracking as active on ongoing public hikes",
+  "mapsharePassword": "Public password",
   "discardUnsavedChanges": "Your unsaved changes will be lost.",
   "retry": "Retry",
   "loadFailed": "Load failed",
@@ -45,7 +40,7 @@
   "imageOperationFailed": "Image operation failed",
   "couldNotSignOut": "Could not sign out",
   "knutVandrar": "Knut vandrar",
-  "signOut": "Sign out",
+  "signOut": "Logout",
   "closeNavigation": "Close navigation",
   "saveMapshareSettings": "Save tracking settings",
   "navigation": "Navigation",
@@ -114,7 +109,6 @@
   "previewMarkdown": "Preview Markdown",
   "unableToSignIn": "Unable to sign in",
   "knutVandrarAdmin": "Knut vandrar admin",
-  "signInToManageYourHiking": "Sign in to manage your hiking content.",
   "password": "Password",
   "signingIn": "Signing in…",
   "signIn": "Sign in",
@@ -439,6 +433,7 @@
     "metres": "m",
     "chooseFiles": "Choose route sections (default: entire template)",
     "planning": "Route template (GPX or ZIP)",
+    "actualRoute": "Actual route",
     "recorded": "Actual route (GPX or ZIP)",
     "mapshare": "inReach tracking (KML)",
     "remove": "Remove",
@@ -717,6 +712,21 @@
       "title": "Resolve concurrent edit",
       "button": "Use my value",
       "destructive": false
+    },
+    "startHike": {
+      "title": "Start this hike?",
+      "button": "Start hike",
+      "destructive": false
+    },
+    "armDiscovery": {
+      "title": "Arm automatic discovery?",
+      "button": "Arm discovery",
+      "destructive": false
+    },
+    "disarmDiscovery": {
+      "title": "Disarm automatic discovery?",
+      "button": "Disarm discovery",
+      "destructive": false
     }
   },
   "validation": {
@@ -731,7 +741,6 @@
     "length": "Use at most {limit} characters.",
     "invalid": "Enter a valid value."
   },
-  "discoveryUnavailable": "Discovery requires active MapShare tracking and no ongoing hike.",
   "deletionSubjects": {
     "achievement": "achievement",
     "photo": "photo",
@@ -832,5 +841,79 @@
     "saveGeoSource": "Save an English geographic label to edit its translations.",
     "imports": "Import recordings",
     "automaticPopulation": "Can be populated automatically."
+  },
+  "adminNavigation": {
+    "hiking": "Hiking",
+    "content": "Content",
+    "system": "System",
+    "search": "Search",
+    "shortcut": "⌘K",
+    "publicWebsite": "Public website"
+  },
+  "login": {
+    "title": "Private administration",
+    "description": "This area is for the site owner. You can browse hikes on the public website.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
+  },
+  "garmin": {
+    "title": "Garmin inReach",
+    "configuration": "MapShare connection",
+    "setup": "MapShare setup",
+    "connectionTest": "Connection test",
+    "account": "MapShare link",
+    "accountUnavailable": "Configure the MapShare account on the server.",
+    "passwordUnavailable": "Save the MapShare password to arm discovery.",
+    "copyPassword": "Copy MapShare password",
+    "copiedPassword": "Password copied",
+    "copyFailed": "Could not copy the password. Select the text to copy it.",
+    "status": "Tracking status",
+    "activity": "Tracking activity",
+    "discovering": "Watching for the first new inReach point.",
+    "armedSince": "Armed",
+    "arming": "Verifying MapShare before arming discovery…",
+    "disarming": "Disarming discovery…",
+    "lastAttempt": "Last poll attempt",
+    "lastSuccess": "Last successful poll",
+    "lastPoint": "Last tracking point",
+    "pointLate": "Point overdue",
+    "pointStale": "Point stale",
+    "refreshFailed": "Status refresh failed. Showing the last known state.",
+    "unavailable": "Could not read the Garmin inReach workspace.",
+    "waitingForStatus": "Reading Garmin inReach status…",
+    "saveBeforeArming": "Save your changes before arming discovery.",
+    "saveBeforeTest": "The test uses the saved password.",
+    "ongoingPreventsArming": "Discovery becomes available after the ongoing hike ends.",
+    "armConfirmation": "Verify the saved MapShare connection and start watching for the first new inReach point. That point will start a new hike.",
+    "disarmConfirmation": "Stop watching for the first inReach point. You can arm discovery again later.",
+    "startConfirmation": "Verify the saved MapShare connection and begin polling for this hike. Armed discovery will be disarmed.",
+    "test": "Test MapShare connection",
+    "testing": "Testing MapShare connection…",
+    "verification": {
+      "connected": "Connection successful",
+      "empty": "No tracking points received in the last 24 hours.",
+      "authentication_failed": "Authentication failed",
+      "feed_failed": "Connection or feed failed"
+    },
+    "trackingSettings": "Tracking settings",
+    "deviceSettings": "Device and visibility",
+    "idle": "Idle",
+    "idleDetail": "Polling starts when a hike begins or discovery is armed.",
+    "armed": "Discovery armed",
+    "active": "Tracking active",
+    "activeDetail": "Polling MapShare for the ongoing hike.",
+    "trackingError": "Tracking error",
+    "pollFailed": "The last poll failed. Tracking will retry automatically.",
+    "pollStale": "The server has not reported a recent poll.",
+    "pollUnavailable": "Polling is unavailable. Check the saved MapShare configuration.",
+    "pollWaiting": "Waiting for the first poll.",
+    "pollInterval": "Server polling interval",
+    "minuteUnit": "min",
+    "deviceIntervalHelp": "Match the tracking interval set on your Garmin device.",
+    "saveConnection": "Save password",
+    "saveFailed": "Could not save your changes.",
+    "lastTested": "Last tested",
+    "testFailed": "Could not test the saved connection",
+    "notTested": "The saved connection has not been tested."
   }
 }

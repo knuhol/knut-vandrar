@@ -30,6 +30,7 @@ from knut_vandrar_backend.models.reference import InfoCardType, Language
 from knut_vandrar_backend.models.translation import TranslationProfile
 from knut_vandrar_backend.overnights import location, poi
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking import connection
 from tests.helpers import TEST_WRITE_TOKEN
 
 
@@ -158,3 +159,16 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         app.dependency_overrides.pop(get_db, None)
         del app.state.testing_session_local
         engine.dispose()
+
+
+@pytest.fixture()
+def mapshare_ready(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from knut_vandrar_backend.api import mapshare
+
+    configured = replace(settings, garmin_mapshare_username="fixture")
+    monkeypatch.setattr(mapshare, "settings", configured)
+    monkeypatch.setattr(connection, "settings", configured)
+    monkeypatch.setattr(connection, "fetch_fixes", lambda *_: [])
+    assert client.put(
+        "/api/settings/mapshare", json={"active": False, "password": "fixture"}
+    ).is_success

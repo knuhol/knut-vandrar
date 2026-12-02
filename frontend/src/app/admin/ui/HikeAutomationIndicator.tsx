@@ -34,6 +34,11 @@ export function HikeAutomationIndicator({
   )
 }
 
+// The comparison grid supplies visible row and column headings. Keep each input labelled.
+export const comparisonFieldLabelSx = {
+  '& .MuiInputLabel-root': { position: 'absolute', clipPath: 'inset(50%)', width: 1, height: 1 },
+} as const
+
 const comparisonIconWidth = 14
 const comparisonGap = 0.75
 

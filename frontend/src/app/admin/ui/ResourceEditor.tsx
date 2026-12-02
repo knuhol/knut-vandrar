@@ -10,12 +10,16 @@ import {
   useState,
 } from 'react'
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
-
 import { Languages } from 'lucide-react'
+import { EditorFieldset } from './EditorFieldset'
+import { EditorActionRow } from './EditorActions'
+import { UploadButton } from './UploadButton'
+
 import { HikeDraftEditing } from './HikeWorkspace/EditingTextField'
 import { DraftBadge } from './DraftBadge'
 import { UnsavedBadge } from './UnsavedBadge'
-import { Panel, hikeSectionDensitySx } from './HikeWorkspace/Panels'
+import { Panel } from './EditorPanels'
+import { EditorWorkspace } from './EditorWorkspace'
 import { PendingUploadRow } from './PendingUploadRow'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 
@@ -42,7 +46,6 @@ import { FieldConflicts } from './FieldConflicts'
 import { SectionSave, revealIssues, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
 import { LifecycleStatus } from './LifecycleStatus'
-import { adminColor } from '@/admin/palette'
 import {
   hikeWorkspaceSections,
   hikeSectionAliases,
@@ -344,6 +347,14 @@ function Editor({
     setFailures((previous) => ({ ...previous, [scope]: '' }))
     try {
       const data = record(submitted)
+      if (
+        resource.kind === 'hike' &&
+        record(savedValue).status !== 'ongoing' &&
+        data.status === 'ongoing' &&
+        (!explicit || !(await confirmAdmin('startHike', messages.garmin.startConfirmation)))
+      ) {
+        return
+      }
       if (
         resource.kind === 'hike' &&
         record(savedValue).status === 'ongoing' &&
@@ -878,13 +889,7 @@ function Editor({
           void save('create', [], true)
         }}
       >
-        <Box
-          component="fieldset"
-          disabled={Boolean(savingScope)}
-          sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}
-        >
-          {formFields}
-        </Box>
+        <EditorFieldset disabled={Boolean(savingScope)}>{formFields}</EditorFieldset>
         <Button variant="contained" type="submit" disabled={Boolean(savingScope)}>
           {resource.manualLocales ? messages.persistence.createDraft : messages.save}
         </Button>
@@ -919,24 +924,14 @@ function Editor({
     const controls = (
       <>
         {hikeEditor ? (
-          <Stack direction="row" gap={1} flexWrap="wrap">
-            <Button component="label" variant="outlined" disabled={busy || Boolean(savingScope)}>
-              {hasImage ? messages.hikeEditor.replaceImage : messages.hikeEditor.uploadImage}
-              <input
-                type="file"
-                aria-label={messages.image}
-                style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
-                accept={photoAccept}
-                onChange={(event) => {
-                  const input = event.target
-                  const file = input.files?.[0]
-                  if (file) {
-                    void stageImage(file)
-                    input.value = ''
-                  }
-                }}
-              />
-            </Button>
+          <EditorActionRow inline>
+            <UploadButton
+              label={hasImage ? messages.hikeEditor.replaceImage : messages.hikeEditor.uploadImage}
+              inputLabel={messages.image}
+              disabled={busy || Boolean(savingScope)}
+              accept={photoAccept}
+              onFiles={([file]) => void stageImage(file)}
+            />
             {hasImage && (
               <Button
                 variant="outlined"
@@ -947,7 +942,7 @@ function Editor({
                 {messages.removeImage}
               </Button>
             )}
-          </Stack>
+          </EditorActionRow>
         ) : (
           <>
             <TextField
@@ -1249,14 +1244,9 @@ function Editor({
                   title={messages.geographicLabel}
                   icon={Languages}
                 >
-                  <Stack
-                    component="fieldset"
-                    disabled={!draftMode && geoSaving}
-                    gap={1}
-                    sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
-                  >
+                  <EditorFieldset disabled={!draftMode && geoSaving} spacing={1}>
                     {fields}
-                  </Stack>
+                  </EditorFieldset>
                 </Panel>
                 <PersistenceControls
                   automatic={draftMode}
@@ -1514,10 +1504,10 @@ function Editor({
           {identity}
           <LifecycleStatus status={source.status} />
         </Stack>
-        <Stack direction="row" flexWrap="wrap" gap={1}>
+        <EditorActionRow inline>
           {!published && specialist('publish')}
           {specialist('danger')}
-        </Stack>
+        </EditorActionRow>
       </Stack>
       <Stack direction="row" alignItems="flex-start" flexWrap="wrap" gap={1.5}>
         <EditorRelationships compact resource={resource.name} saved={source} />
@@ -1609,48 +1599,10 @@ function Editor({
   return (
     <DraftOwner.Provider value={owner}>
       {hikeEditor ? (
-        <Box
-          data-hike-workspace
-          sx={{
-            // On mobile the sticky box owns the side gutters and the gap below the control.
-            // Keep the content column inset independently so nothing scrolls through those areas.
-            '& > :has(> [data-section-index])': { rowGap: { xs: 0, md: 2 } },
-            '& [data-section-index]': (theme) => ({
-              [theme.breakpoints.down('md')]: {
-                borderStyle: 'solid',
-                borderWidth: 0,
-                borderInlineWidth: theme.spacing(2),
-                borderBottomWidth: theme.spacing(1),
-                borderColor: 'background.paper',
-                borderRadius: 0,
-                '& + *': { mx: 2 },
-              },
-            }),
-            ...hikeSectionDensitySx,
-            ...(draftMode &&
-              (relatedWrites > 0 || savingScope || geoSaving) && {
-                '& [data-background-lock]': { display: 'none' },
-              }),
-            '--admin-field-label-width': '7rem',
-            '--mui-admin-readiness-incomplete': adminColor('readiness', 'missing'),
-            '--mui-palette-warning-main': adminColor('readiness', 'missing'),
-            '& label.MuiInputLabel-root:not(.Mui-error):not(.Mui-focused)': {
-              color: 'text.secondary',
-            },
-            '& label.MuiInputLabel-root:has([role=img])': {
-              position: 'relative',
-              pr: 5,
-              minHeight: '1.5em',
-              alignContent: 'center',
-              '& > span:has([role=img])': {
-                position: 'absolute',
-                right: 0,
-                top: '50%',
-                transform: 'translateY(-50%)',
-              },
-            },
-            '& [data-persistence]': { borderTop: 0 },
-          }}
+        <EditorWorkspace
+          backgroundWritePending={Boolean(
+            draftMode && (relatedWrites > 0 || savingScope || geoSaving),
+          )}
         >
           {(showPublicationError || showPublicationFeedback || command) && (
             <Box ref={globalFeedback} tabIndex={-1} sx={{ px: { xs: 2, md: 0 }, pb: 2 }}>
@@ -1670,7 +1622,7 @@ function Editor({
             </Box>
           )}
           <HikeDraftEditing.Provider value={Boolean(draftMode)}>{editor}</HikeDraftEditing.Provider>
-        </Box>
+        </EditorWorkspace>
       ) : (
         editor
       )}

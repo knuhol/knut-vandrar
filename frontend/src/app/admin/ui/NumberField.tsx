@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { TextField } from '@mui/material'
+import { InputAdornment, TextField } from '@mui/material'
 import { type Json } from '@/admin/resources'
 
 // Browsers expose a partially typed exponent or sign as an empty value with badInput.
@@ -15,6 +15,8 @@ export function NumberField({
   min,
   max,
   integer,
+  unit,
+  compact = false,
 }: {
   value: Json
   onChange: (next: number | 'invalid' | null) => void
@@ -26,6 +28,8 @@ export function NumberField({
   min?: number
   max?: number
   integer: boolean
+  unit?: string
+  compact?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   const reported = useRef(value)
@@ -47,7 +51,6 @@ export function NumberField({
   return (
     <TextField
       type="number"
-      size="small"
       inputRef={input}
       label={label}
       required={required}
@@ -56,6 +59,10 @@ export function NumberField({
       defaultValue={typeof value === 'number' ? value : ''}
       slotProps={{
         inputLabel: { shrink: true, required: mandatory },
+        input: {
+          ...(unit && { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> }),
+          ...(compact && { sx: { width: 'min(11rem, 100%)' } }),
+        },
         htmlInput: {
           min,
           max,

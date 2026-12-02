@@ -8,7 +8,8 @@ import { EditingTextField } from './HikeWorkspace/EditingTextField'
 
 import { AccommodationOption } from './AccommodationOption'
 import { HikeDates } from './HikeDates'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
+import { EditorSectionList } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { LifecycleStatus } from './LifecycleStatus'
 import { MonthField } from './MonthField'
@@ -16,6 +17,7 @@ import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
 import { editorFieldSections } from '@/admin/editorStructure'
+import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { fieldApplies, variantApplies, type FieldContext } from '@/admin/fieldConditions'
 
@@ -65,6 +67,10 @@ interface FieldProps {
   mandatory?: boolean
 }
 
+const missingHelperSx = {
+  '& .MuiFormHelperText-root': { color: adminColor('readiness', 'missing') },
+}
+
 export function Fields({
   schema,
   path = '',
@@ -103,7 +109,10 @@ export function Fields({
       <Stack>
         <MonthField value={value} onChange={onChange} />
         {hint && (
-          <Typography color={readiness ? 'warning.main' : 'error'} variant="body2">
+          <Typography
+            color={readiness ? adminColor('readiness', 'missing') : 'error'}
+            variant="body2"
+          >
             {hint}
           </Typography>
         )}
@@ -153,7 +162,6 @@ export function Fields({
       <Stack spacing={2}>
         {options.length > 1 && (
           <TextField
-            size="small"
             select
             label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
             slotProps={{ inputLabel: { required: path.startsWith('cards.') } }}
@@ -198,7 +206,7 @@ export function Fields({
     const groups = sections ?? editorFieldSections(field, value)
     if (groups.length > 0) {
       return (
-        <Stack spacing={2}>
+        <EditorSectionList>
           {groups.map((section) => {
             const { group, fields, title, progress, summary, disabled } = section
             if (disabled) {
@@ -279,18 +287,11 @@ export function Fields({
               </EditorSection>
             )
           })}
-        </Stack>
+        </EditorSectionList>
       )
     }
     const grid = (
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0,1fr)',
-          columnGap: 3,
-          rowGap: 1.5,
-        }}
-      >
+      <EditorFieldStack>
         {orderedFields(field)
           .filter(
             ([key, child]) =>
@@ -303,9 +304,8 @@ export function Fields({
               sx={{
                 minWidth: 0,
                 ...(root.readinessFields?.includes([path, key].filter(Boolean).join('.')) &&
-                  !issues?.[[path, key].filter(Boolean).join('.')] && {
-                    '& .MuiFormHelperText-root': { color: 'warning.main' },
-                  }),
+                  !issues?.[[path, key].filter(Boolean).join('.')] &&
+                  missingHelperSx),
               }}
             >
               <EditorFieldRow>
@@ -343,7 +343,7 @@ export function Fields({
               </EditorFieldRow>
             </Box>
           ))}
-      </Box>
+      </EditorFieldStack>
     )
     if (bare) {
       return grid
@@ -391,7 +391,10 @@ export function Fields({
       <Stack spacing={2} data-field={path}>
         {!bare && <Typography component="h3">{labelText}</Typography>}
         {hint && (
-          <Typography color={readiness ? 'warning.main' : 'error'} variant="body2">
+          <Typography
+            color={readiness ? adminColor('readiness', 'missing') : 'error'}
+            variant="body2"
+          >
             {hint}
           </Typography>
         )}
@@ -449,10 +452,9 @@ export function Fields({
 
     return (
       <TextField
-        size="small"
         select
         error={Boolean(issue)}
-        sx={readiness ? { '& .MuiFormHelperText-root': { color: 'warning.main' } } : undefined}
+        sx={readiness ? missingHelperSx : undefined}
         helperText={hint}
         label={labelText}
         slotProps={{
@@ -538,16 +540,11 @@ export function Fields({
   return (
     <Stack spacing={1}>
       <EditingTextField
-        size="small"
         label={labelText}
         required={required}
         value={value ?? ''}
         error={Boolean(issue)}
-        sx={
-          root.schema === 'HikeWrite' && readiness
-            ? { '& .MuiFormHelperText-root': { color: 'warning.main' } }
-            : undefined
-        }
+        sx={root.schema === 'HikeWrite' && readiness ? missingHelperSx : undefined}
         helperText={hint || resolve(schema).description || field.description}
         multiline={markdown || label.includes('note') || label === 'description'}
         minRows={markdown ? (compact && label === 'description_markdown' ? 8 : 4) : undefined}

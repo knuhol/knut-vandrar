@@ -5,7 +5,6 @@ import { Autocomplete, Box, Button, Stack, TextField, createFilterOptions } from
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { AdminMessage } from './AdminMessage'
 import { resourceIdentity, type Identity } from '@/admin/entities'
-import { adminColor, fieldLabelColorSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 import { api } from '@/admin/client'
@@ -146,7 +145,6 @@ export function ReferenceField({
   return (
     <Stack spacing={1}>
       <Autocomplete
-        size="small"
         disabled={disabled}
         disableClearable={mandatory && selected !== null}
         options={options}
@@ -204,11 +202,6 @@ export function ReferenceField({
         renderInput={(params) => (
           <TextField
             {...params}
-            sx={
-              resource === 'track-collections'
-                ? fieldLabelColorSx(adminColor('entity', 'trackCollection'))
-                : undefined
-            }
             slotProps={{
               inputLabel: { ...params.InputLabelProps, required: mandatory },
               ...(compact &&
@@ -234,12 +227,7 @@ export function ReferenceField({
       {error && (
         <>
           <AdminMessage message={error} severity="error" />
-          <Button
-            disabled={disabled || busy}
-            variant="outlined"
-            sx={{ alignSelf: 'flex-start' }}
-            onClick={() => void load()}
-          >
+          <Button disabled={disabled || busy} variant="outlined" onClick={() => void load()}>
             {messages.retry}
           </Button>
         </>

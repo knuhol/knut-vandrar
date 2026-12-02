@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Refine } from '@refinedev/core'
-import { Alert, Button, Typography } from '@mui/material'
+import { Alert, Button } from '@mui/material'
 import { AdminConfirmation } from './AdminConfirmation'
 
 import { SearchWorkspace } from './SearchWorkspace'
 import { AdminShell } from './AdminShell'
-import { MapShareSettings } from './MapShareSettings'
+import { GarminWorkspace } from './GarminWorkspace'
+import type { DeploymentEnvironment } from './EnvironmentIndicator'
 import { ResourceEditor } from './ResourceEditor'
 import { ResourceList } from './ResourceList'
 import { TrackCollections } from './TrackCollections'
@@ -19,7 +20,13 @@ import messages from '@/admin/messages/en.json'
 import { resources } from '@/admin/resources'
 import { isHikeChild, type AdminRoute } from '@/admin/routes'
 
-export function AdminApp({ route }: { route: AdminRoute }) {
+export function AdminApp({
+  route,
+  environment,
+}: {
+  route: AdminRoute
+  environment: DeploymentEnvironment
+}) {
   const [expired, setExpired] = useState(false)
   const dirty = useRef(false)
   const onDirtyChange = useCallback((changed: boolean) => {
@@ -92,7 +99,9 @@ export function AdminApp({ route }: { route: AdminRoute }) {
         : route.resource.name
       : route.workspace === 'choose-hike'
         ? 'hikes'
-        : route.workspace
+        : route.workspace === 'translations'
+          ? 'page-locales'
+          : route.workspace
   return (
     <Refine
       dataProvider={dataProvider}
@@ -102,6 +111,7 @@ export function AdminApp({ route }: { route: AdminRoute }) {
       <AdminConfirmation />
       <AdminShell
         active={active}
+        environment={environment}
         canSignOut={async () =>
           !dirty.current || (await confirmAdmin('discard', messages.discardUnsavedChanges))
         }
@@ -132,25 +142,14 @@ export function AdminApp({ route }: { route: AdminRoute }) {
               onDirtyChange={onDirtyChange}
             />
           ) : (
-            <ResourceList
-              onPending={onDirtyChange}
-              key={route.resource.name}
-              resource={route.resource}
-            />
+            <ResourceList key={route.resource.name} resource={route.resource} />
           ))}
         {route.workspace === 'track-collections' && (
           <TrackCollections selection={route.selection} onDirtyChange={onDirtyChange} />
         )}
         {route.workspace === 'choose-hike' && <ChooseHike resource={route.child} />}
         {route.workspace === 'translations' && <TranslationRequest onDirtyChange={onDirtyChange} />}
-        {route.workspace === 'settings' && (
-          <>
-            <Typography component="h1" variant="h5">
-              {messages.mapshareSettings}
-            </Typography>
-            <MapShareSettings onDirtyChange={onDirtyChange} />
-          </>
-        )}
+        {route.workspace === 'garmin-inreach' && <GarminWorkspace onDirtyChange={onDirtyChange} />}
       </AdminShell>
     </Refine>
   )

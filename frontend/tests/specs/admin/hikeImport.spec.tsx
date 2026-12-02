@@ -40,6 +40,12 @@ test('reviews a GPX upload before creating and opening the draft', async () => {
   expect(details).toHaveAttribute('aria-expanded', 'false')
   expect(details).toHaveAccessibleDescription(expect.stringContaining('Forest area'))
   expect(route).toHaveAttribute('aria-expanded', 'true')
+  const template = screen.getByRole('region', { name: labels.collection })
+  expect(template).toContainElement(screen.getByRole('combobox', { name: labels.routeMode }))
+  expect(template).toContainElement(screen.getByLabelText(labels.planning))
+  const timeZonePanel = screen.getByRole('region', { name: labels.timeZone })
+  expect(timeZonePanel).toContainElement(screen.getByRole('textbox', { name: labels.timeZone }))
+  expect(template).not.toContainElement(timeZonePanel)
   fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.routeMode }))
   fireEvent.click(screen.getByRole('option', { name: labels.existingCollection }))
   expect(screen.getByRole('combobox', { name: labels.collection })).toBeInTheDocument()
@@ -57,6 +63,12 @@ test('reviews a GPX upload before creating and opening the draft', async () => {
   })
   fireEvent.click(route)
   expect(details).toHaveAccessibleDescription(expect.stringContaining('Forest walk'))
+  fireEvent.click(screen.getByRole('button', { name: messages.hikeWorkflow.recordedSources }))
+  const actualRoute = screen.getByRole('region', { name: labels.actualRoute })
+  expect(actualRoute).toContainElement(
+    screen.getByRole('checkbox', { name: messages.recordedPlanningRoute }),
+  )
+  expect(screen.getByRole('checkbox', { name: messages.recordedPlanningRoute })).toBeDisabled()
   fireEvent.click(create)
   await waitFor(() => {
     expect(onSaved).toHaveBeenCalledWith('draft-id')
@@ -80,6 +92,12 @@ test('shows actual route and inReach tracking independently of the route templat
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   expect(screen.getByLabelText(labels.recorded)).toHaveAttribute('accept', '.gpx,.zip')
   expect(screen.getByLabelText(labels.mapshare)).toHaveAttribute('accept', '.kml')
+  expect(screen.getByRole('region', { name: labels.actualRoute })).toContainElement(
+    screen.getByLabelText(labels.recorded),
+  )
+  expect(screen.getByRole('region', { name: messages.garmin.title })).toContainElement(
+    screen.getByLabelText(labels.mapshare),
+  )
 })
 
 test('opens the first unfinished section when reopening a hike draft', () => {

@@ -20,7 +20,7 @@ def _install_sqlite_functions(connection: Connection, _: ConnectionPoolEntry) ->
 
 
 def create_database_engine(url: str | URL) -> Engine:
-    engine = create_engine(url, pool_pre_ping=True)
+    engine = create_engine(url, pool_pre_ping=True, hide_parameters=True)
     if engine.dialect.name == "sqlite":
         event.listen(engine, "connect", _install_sqlite_functions)
     return engine

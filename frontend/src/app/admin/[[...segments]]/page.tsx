@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation'
 
 import { AdminApp } from '../ui/AdminApp'
-import { EnvironmentIndicator } from '../ui/EnvironmentIndicator'
 import { Login } from '../ui/Login'
 import { adminRoute } from '@/admin/routes'
 import { serverConfig } from '@/config/server'
@@ -15,13 +14,10 @@ export default async function AdminPage({ params }: PageProps<'/admin/[[...segme
     notFound()
   }
   const authenticated = await hasSession()
-  return (
-    <>
-      <EnvironmentIndicator
-        environment={serverConfig.deploymentEnvironment}
-        desktopWidth={authenticated ? 'sidebar' : 'full'}
-      />
-      {authenticated ? <AdminApp route={route} /> : <Login />}
-    </>
+  const environment = serverConfig.deploymentEnvironment
+  return authenticated ? (
+    <AdminApp route={route} environment={environment} />
+  ) : (
+    <Login environment={environment} />
   )
 }

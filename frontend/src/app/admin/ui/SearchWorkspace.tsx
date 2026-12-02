@@ -15,6 +15,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  InputAdornment,
   Stack,
   TextField,
   Typography,
@@ -189,10 +190,7 @@ export function SearchWorkspace() {
         </IconButton>
       </Stack>
       <Stack
-        direction="row"
         ref={header}
-        spacing={0.5}
-        alignItems="center"
         sx={{
           position: 'sticky',
           top: 'var(--viewport-top, 0px)',
@@ -212,20 +210,28 @@ export function SearchWorkspace() {
           onChange={(event) => {
             changeQuery(event.target.value)
           }}
-          slotProps={{ htmlInput: { maxLength: 120 } }}
+          slotProps={{
+            htmlInput: { maxLength: 120 },
+            input: {
+              endAdornment: query ? (
+                <InputAdornment position="end">
+                  <IconButton
+                    size="small"
+                    edge="end"
+                    aria-label={labels.clear}
+                    title={labels.clear}
+                    onClick={() => {
+                      changeQuery('')
+                      input.current?.focus()
+                    }}
+                  >
+                    <X aria-hidden />
+                  </IconButton>
+                </InputAdornment>
+              ) : undefined,
+            },
+          }}
         />
-        {query && (
-          <IconButton
-            aria-label={labels.clear}
-            title={labels.clear}
-            onClick={() => {
-              changeQuery('')
-              input.current?.focus()
-            }}
-          >
-            <X aria-hidden />
-          </IconButton>
-        )}
       </Stack>
       <Typography
         role="status"
@@ -286,7 +292,7 @@ export function SearchWorkspace() {
       >
         <DialogTitle id="admin-shortcuts-heading">{labels.shortcuts}</DialogTitle>
         <DialogContent>{labels.reference}</DialogContent>
-        <DialogActions disableSpacing>
+        <DialogActions>
           <Button
             variant="contained"
             onClick={() => {

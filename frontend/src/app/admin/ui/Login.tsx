@@ -1,13 +1,26 @@
 'use client'
 
 import { useState } from 'react'
-import { Box, Button, Container, Stack, TextField, Typography } from '@mui/material'
+import {
+  Box,
+  Button,
+  IconButton,
+  InputAdornment,
+  Link,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
+import { Eye, EyeOff } from 'lucide-react'
 import { AdminMessage } from './AdminMessage'
+import { EnvironmentBadge, type DeploymentEnvironment } from './EnvironmentIndicator'
 import messages from '@/admin/messages/en.json'
 
-export function Login() {
+export function Login({ environment }: { environment: DeploymentEnvironment }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [visible, setVisible] = useState(false)
 
   async function login(event: React.SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -33,32 +46,65 @@ export function Login() {
   }
 
   return (
-    <Container maxWidth="sm">
-      <Box sx={{ py: 8 }}>
+    <Box component="main" sx={{ flex: 1, display: 'grid', placeItems: 'center', px: 2, py: 3 }}>
+      <Paper variant="outlined" sx={{ width: '100%', maxWidth: '26rem', overflow: 'hidden' }}>
+        <EnvironmentBadge environment={environment} />
         <Stack
           component="form"
           onSubmit={(event) => {
             void login(event)
           }}
-          spacing={3}
+          spacing={2.25}
+          sx={{ p: { xs: 2.5, sm: 3.5 } }}
         >
-          <Typography variant="h4" component="h1">
-            {messages.knutVandrarAdmin}
-          </Typography>
-          <Typography>{messages.signInToManageYourHiking}</Typography>
+          <Stack spacing={0.75}>
+            <Typography variant="listingRelationship" color="text.secondary">
+              {messages.knutVandrar}
+            </Typography>
+            <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
+              {messages.login.title}
+            </Typography>
+            <Typography color="text.secondary">{messages.login.description}</Typography>
+          </Stack>
           {error && <AdminMessage message={error} severity="error" />}
           <TextField
             name="password"
             label={messages.password}
-            type="password"
+            type={visible ? 'text' : 'password'}
             autoComplete="current-password"
             required
+            slotProps={{
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      aria-label={
+                        visible ? messages.login.hidePassword : messages.login.showPassword
+                      }
+                      onMouseDown={(event) => {
+                        event.preventDefault()
+                      }}
+                      onClick={() => {
+                        setVisible(!visible)
+                      }}
+                      edge="end"
+                    >
+                      {visible ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
-          <Button variant="contained" type="submit" disabled={busy}>
+          <Button variant="contained" type="submit" disabled={busy} fullWidth>
             {busy ? messages.signingIn : messages.signIn}
           </Button>
+          <Link href="/" sx={{ alignSelf: 'center', py: 0.75 }}>
+            {messages.adminNavigation.publicWebsite}
+          </Link>
         </Stack>
-      </Box>
-    </Container>
+      </Paper>
+    </Box>
   )
 }

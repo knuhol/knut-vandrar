@@ -14,6 +14,10 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 MAX_KML_BYTES = 16 * 1024 * 1024
 
 
+class MapShareFormatError(ValueError):
+    """A fixed diagnostic safe to show to the administrator."""
+
+
 @dataclass(frozen=True)
 class Fix:
     source_id: str
@@ -47,15 +51,15 @@ def _timestamp(value: str) -> datetime:
 
 def parse_kml(raw: bytes, retrieved_at: datetime | None = None) -> list[Fix]:
     if len(raw) > MAX_KML_BYTES:
-        raise ValueError("MapShare KML exceeds the response limit")
+        raise MapShareFormatError("MapShare KML exceeds the response limit")
     # Garmin serves UTF-8. Decode before rejecting DTDs so an alternate XML encoding
     # cannot hide entity declarations from the check.
     content = raw.decode("utf-8-sig")
     if "\0" in content or "<!DOCTYPE" in content or "<!ENTITY" in content:
-        raise ValueError("MapShare KML must not contain declarations")
+        raise MapShareFormatError("MapShare KML must not contain declarations")
     root = ET.fromstring(content)
     if root.tag.rsplit("}", 1)[-1] != "kml":
-        raise ValueError("Expected a MapShare KML document")
+        raise MapShareFormatError("Expected a MapShare KML document")
     fixes = {}
     for item in root.findall(".//{*}Placemark"):
         fields = {
