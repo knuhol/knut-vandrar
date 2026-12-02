@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, ListItemButton, Stack, Typography } from '@mui/material'
+import { Button, Stack, Typography } from '@mui/material'
 import { Backpack, FileDown, Link as LinkIcon, LayoutList, Map, Route, Video } from 'lucide-react'
 import { Fields } from '../Fields'
-import { Panel, Panels, listingScrollSx } from './Panels'
+import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './Panels'
 import {
   arrayItemSchema,
   cardTypeLabel,
@@ -57,7 +57,7 @@ export function HikeCards({
   const addition = arrayItemSchema(schema, cards)
   return (
     <div ref={container} data-field="cards">
-      <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
+      <MasterDetail>
         <Panel title={messages.hikeEditor.cardList} icon={LayoutList}>
           <Button
             variant="outlined"
@@ -75,25 +75,31 @@ export function HikeCards({
           <Stack sx={listingScrollSx}>
             {cards.map((entry, index) => {
               const kind = text(record(entry).type)
+              const invalid = Object.keys(issues).some((path) =>
+                path.startsWith('cards.' + String(index) + '.'),
+              )
               const Icon = icons[kind] ?? LinkIcon
               return (
-                <ListItemButton
+                <RecordEntry
                   key={index}
                   selected={index === selected}
-                  aria-pressed={index === selected}
                   onClick={() => {
                     setPicked(index)
                   }}
-                  sx={{ gap: 1.5, minWidth: 0 }}
                 >
                   <Icon size={18} />
                   <Stack minWidth={0}>
                     <Typography>{cardTypeLabel(kind)}</Typography>
+                    {invalid && (
+                      <Typography color="error" variant="body2">
+                        {messages.persistence.invalid}
+                      </Typography>
+                    )}
                     <Typography noWrap color="text.secondary" variant="body2">
                       {text(record(entry).url)}
                     </Typography>
                   </Stack>
-                </ListItemButton>
+                </RecordEntry>
               )
             })}
           </Stack>
@@ -135,7 +141,7 @@ export function HikeCards({
             </div>
           ))}
         </Panel>
-      </Panels>
+      </MasterDetail>
     </div>
   )
 }

@@ -3,7 +3,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import {
   Box,
-  ListItemButton,
   Button,
   Tooltip,
   IconButton,
@@ -14,7 +13,7 @@ import {
 } from '@mui/material'
 import { Camera, Images, Image as ImageIcon, ArrowUp, ArrowDown } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
-import { Panel, Panels } from './HikeWorkspace/Panels'
+import { Panel, MasterDetail, RecordEntry } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AdminMessage } from './AdminMessage'
@@ -30,7 +29,6 @@ import { hikeCountState } from '@/admin/hikeWorkflow'
 import { uploadLimits } from '@/admin/uploads'
 import { api, ApiError } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
-import { adminColor, unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { photoText, photoTextChanged, type GalleryText } from '@/admin/galleryText'
 import { routing, type Locale } from '@/i18n/routing'
@@ -312,7 +310,7 @@ export function GalleryEditor({
         <Panel title={messages.hikeEditor.cover} icon={ImageIcon}>
           <EditorFieldRow compact>{cover}</EditorFieldRow>
         </Panel>
-        <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
+        <MasterDetail>
           <Panel title={messages.hikeEditor.gallery} icon={Images}>
             <Button
               component="label"
@@ -380,30 +378,14 @@ export function GalleryEditor({
                 const modified = changedLocales(photo).length > 0
                 const active = photo.id === selectedPhoto
                 return (
-                  <ListItemButton
+                  <RecordEntry
                     selected={active}
                     key={photo.id}
-                    aria-pressed={active}
-                    aria-description={modified ? messages.unsavedChanges : undefined}
+                    dirty={modified}
                     onClick={() => {
                       setPicked(photo.id)
                     }}
-                    sx={{
-                      display: 'block',
-                      textAlign: 'left',
-                      minWidth: 0,
-                      p: 0.5,
-                      border: 1,
-                      borderRadius: 1,
-                      ...(modified && {
-                        '&.Mui-selected, &.Mui-selected:hover': { bgcolor: unsavedSurface },
-                      }),
-                      borderColor: modified
-                        ? adminColor('persistence', 'unsaved')
-                        : active
-                          ? 'primary.main'
-                          : 'divider',
-                    }}
+                    thumbnail
                   >
                     <Box
                       component="img"
@@ -416,7 +398,7 @@ export function GalleryEditor({
                     <Typography variant="body2" component="span" noWrap sx={{ display: 'block' }}>
                       {index + 1}. {photo.alt}
                     </Typography>
-                  </ListItemButton>
+                  </RecordEntry>
                 )
               })}
             </Box>
@@ -447,7 +429,7 @@ export function GalleryEditor({
               </TextField>
             </EditorFieldRow>
 
-            {ordered.map((photo, index) => {
+            {ordered.map((photo) => {
               const changed = changedLocales(photo).length > 0
               // Keep outstanding saves mounted when selecting another thumbnail.
               if (photo.id !== selectedPhoto && !changed && !pending.includes(photo.id)) {
@@ -456,11 +438,6 @@ export function GalleryEditor({
               return (
                 <Box key={photo.id} hidden={photo.id !== selectedPhoto}>
                   <Stack spacing={2}>
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <Typography variant="subtitle2">
-                        {messages.directories.photo.replace('{number}', String(index + 1))}
-                      </Typography>
-                    </Stack>
                     <Button
                       variant="outlined"
                       href={adminHref('hikes', hikeId, 'photos', photo.id)}
@@ -721,7 +698,7 @@ export function GalleryEditor({
               )
             })}
           </Panel>
-        </Panels>
+        </MasterDetail>
         {items.length < total && (
           <Button
             disabled={busy}

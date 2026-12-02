@@ -2,11 +2,11 @@
 
 import { useContext, useEffect, useState, useRef } from 'react'
 import {
-  ListItemButton,
   Alert,
   Button,
   MenuItem,
   InputAdornment,
+  Radio,
   Select,
   Stack,
   TextField,
@@ -15,18 +15,16 @@ import {
 import { Tent, MapPin } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { HikeImportBadge } from './HikeImportBadge'
-import { Panel, Panels, listingScrollSx } from './HikeWorkspace/Panels'
+import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AccommodationOption } from './AccommodationOption'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
-import { UnsavedBadge } from './UnsavedBadge'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
-import { nestedRecordSx } from '@/admin/palette'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
@@ -91,6 +89,10 @@ export function OvernightStaysEditor({
   const [error, setError] = useState('')
   const [poiRequest, setPoiRequest] = useState<{ id: string }>()
   const [pois, setPois] = useState<OvernightPoi[]>()
+  const [candidateIndex, setCandidateIndex] = useState<number>()
+  const candidate =
+    pois?.length === 1 ? pois[0] : candidateIndex === undefined ? undefined : pois?.[candidateIndex]
+  const hasResults = Boolean(pois && pois.length > 0)
   const [poiError, setPoiError] = useState(false)
   const baseline = draftFor(selection ?? undefined)
   const dirty = selection !== undefined && JSON.stringify(draft) !== JSON.stringify(baseline)
@@ -268,7 +270,7 @@ export function OvernightStaysEditor({
       nestedDirty={dirty || totalsDirty}
     >
       <Stack spacing={2}>
-        <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
+        <MasterDetail>
           <Panel title={messages.hikeEditor.stayList} icon={Tent}>
             <Button
               variant="outlined"
@@ -289,11 +291,11 @@ export function OvernightStaysEditor({
                   ),
                 )
                 .map((stay) => (
-                  <ListItemButton
+                  <RecordEntry
+                    dirty={Boolean(dirty && selection?.id === stay.id)}
                     key={stay.id}
-                    sx={{ gap: 1.5, flexWrap: 'wrap' }}
+                    wrap
                     selected={selection?.id === stay.id}
-                    aria-pressed={selection?.id === stay.id}
                     disabled={busy}
                     onClick={() => {
                       void select(stay)
@@ -305,11 +307,11 @@ export function OvernightStaysEditor({
                       label={stay.name ?? undefined}
                     />
                     {stay.provisional_date ? ` · ${messages.overnightPresumed}` : ''}
-                  </ListItemButton>
+                  </RecordEntry>
                 ))}
             </Stack>
           </Panel>
-          <Panel rows title={messages.hikeEditor.stayDetail} icon={MapPin}>
+          <Panel dirty={Boolean(dirty)} rows title={messages.hikeEditor.stayDetail} icon={MapPin}>
             {selection === undefined && (
               <Typography color="text.secondary">{messages.hikeEditor.noSelection}</Typography>
             )}
@@ -318,14 +320,13 @@ export function OvernightStaysEditor({
                 component="form"
                 ref={form}
                 noValidate
-                sx={{ ...nestedRecordSx(Boolean(dirty)), p: 0 }}
+
                 spacing={2}
                 onSubmit={(event) => {
                   event.preventDefault()
                   void save(true)
                 }}
               >
-                <UnsavedBadge reserved={!dirty} />
                 {selection && selection.location_status !== 'land' && (
                   <Alert severity="warning">
                     {selection.location_status === 'water'
@@ -333,131 +334,176 @@ export function OvernightStaysEditor({
                       : messages.overnightLocationUnverified}
                   </Alert>
                 )}
-                {selection?.id && (
-                  <Stack spacing={1}>
-                    <Button
-                      type="button"
-                      variant="outlined"
-                      disabled={busy || (Boolean(poiRequest) && !pois && !poiError)}
-                      onClick={() => {
-                        if (selection.id) {
-                          setPois(undefined)
-                          setPoiError(false)
-                          setPoiRequest({ id: selection.id })
-                        }
-                      }}
-                    >
-                      {messages.overnightFindPois}
-                    </Button>
-                    {poiRequest && !pois && !poiError && (
-                      <Typography role="status">{messages.loading}</Typography>
-                    )}
-                    {poiError && (
-                      <Alert severity="warning">{messages.overnightPoiLoadFailed}</Alert>
-                    )}
-                    {pois?.length === 0 && <Typography>{messages.overnightNoPois}</Typography>}
-                    {pois?.map((poi) => (
-                      <Stack
-                        key={JSON.stringify([
-                          poi.latitude,
-                          poi.longitude,
-                          poi.name,
-                          poi.accommodation_type,
-                        ])}
-                        sx={{
-                          px: 1,
-                          py: 0.75,
-                          border: 1,
-                          borderColor: 'divider',
-                          borderRadius: 1,
-                          '& > button': { flexShrink: 0 },
-                        }}
-                        direction="row"
-                        gap={1}
-                        flexWrap="wrap"
-                        alignItems="center"
-                      >
-                        <Typography>
-                          {poi.name && `${poi.name} · `}
-                          <AccommodationOption value={poi.accommodation_type} /> ·{' '}
-                          {messages.overnightPoiDistance.replace(
-                            '{distance}',
-                            String(Math.round(poi.distance_metres)),
-                          )}
-                          {poi.location_status !== 'land' && (
-                            <>
-                              {' '}
-                              ·{' '}
-                              {poi.location_status === 'water'
-                                ? messages.overnightPoiWater
-                                : messages.overnightPoiUnverified}
-                            </>
-                          )}
-                        </Typography>
+                <Panel title={messages.overnightAccommodation} icon={Tent}>
+                  {selection?.id && (
+                    <Stack spacing={1}>
+                      {!hasResults && (
                         <Button
                           type="button"
                           variant="outlined"
-                          disabled={busy || poi.location_status !== 'land'}
+                          disabled={busy || (Boolean(poiRequest) && !pois && !poiError)}
                           onClick={() => {
-                            setDraft((previous) => ({
-                              ...previous,
-                              latitude: String(poi.latitude),
-                              longitude: String(poi.longitude),
-                              accommodation_type: poi.accommodation_type,
-                              name: poi.name ?? previous.name,
-                            }))
+                            if (selection.id) {
+                              setCandidateIndex(undefined)
+                              setPois(undefined)
+                              setPoiError(false)
+                              setPoiRequest({ id: selection.id })
+                            }
                           }}
                         >
-                          {messages.overnightSnap}
+                          {messages.overnightFindPois}
                         </Button>
-                      </Stack>
-                    ))}
-                  </Stack>
-                )}
-                <EditingTextField
-                  size="small"
-                  {...validation.field('name')}
-                  error={Boolean(validation.issues.name || validation.issues.accommodation_type)}
-                  helperText={validation.issues.name || validation.issues.accommodation_type}
-                  label={messages.overnightAccommodation}
-                  value={draft.name ?? ''}
-                  slotProps={{
-                    htmlInput: {
-                      maxLength: overnightEditor.nameLength,
-                      'aria-label': messages.overnightName,
-                    },
-                    input: {
-                      startAdornment: (
-                        <InputAdornment
-                          position="start"
-                          sx={{ borderRight: 1, borderColor: 'divider', pr: 0.75 }}
+                      )}
+                      {poiRequest && !pois && !poiError && (
+                        <Typography role="status">{messages.loading}</Typography>
+                      )}
+                      {poiError && (
+                        <Alert severity="warning">{messages.overnightPoiLoadFailed}</Alert>
+                      )}
+                      {pois?.length === 0 && <Typography>{messages.overnightNoPois}</Typography>}
+                      {pois?.map((poi, index) => (
+                        <Stack
+                          key={JSON.stringify([
+                            poi.latitude,
+                            poi.longitude,
+                            poi.name,
+                            poi.accommodation_type,
+                          ])}
+                          direction="row"
+                          gap={1}
+                          flexWrap="wrap"
+                          alignItems="center"
                         >
-                          <Select
-                            variant="standard"
-                            disableUnderline
-                            size="small"
-                            data-field="accommodation_type"
-                            inputProps={{ 'aria-label': messages.overnightKind }}
-                            value={draft.accommodation_type}
-                            renderValue={(value) => <AccommodationOption value={value} iconOnly />}
-                            onChange={(event) => {
-                              change('accommodation_type', event.target.value)
+                          {pois.length > 1 && (
+                            <Radio
+                              size="small"
+                              checked={candidateIndex === index}
+                              disabled={busy || poi.location_status !== 'land'}
+                              onChange={() => {
+                                setCandidateIndex(index)
+                              }}
+                              slotProps={{
+                                input: {
+                                  name: 'accommodation-poi-' + (selection.id ?? ''),
+                                  'aria-label': [
+                                    poi.name || messages.overnightTypes[poi.accommodation_type],
+                                    messages.overnightPoiDistance.replace(
+                                      '{distance}',
+                                      String(Math.round(poi.distance_metres)),
+                                    ),
+                                  ].join(' · '),
+                                },
+                              }}
+                            />
+                          )}
+                          <Typography
+                            sx={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                              columnGap: 0.5,
                             }}
                           >
-                            {overnightEditor.types.map((value) => (
-                              <MenuItem key={value} value={value}>
-                                <AccommodationOption value={value} />
-                              </MenuItem>
-                            ))}
-                          </Select>
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                  onChange={(event) => {
-                    change('name', event.target.value)
-                  }}
-                />
+                            {poi.name && `${poi.name} · `}
+                            <AccommodationOption value={poi.accommodation_type} /> ·{' '}
+                            {messages.overnightPoiDistance.replace(
+                              '{distance}',
+                              String(Math.round(poi.distance_metres)),
+                            )}
+                            {poi.location_status !== 'land' && (
+                              <>
+                                {' '}
+                                ·{' '}
+                                {poi.location_status === 'water'
+                                  ? messages.overnightPoiWater
+                                  : messages.overnightPoiUnverified}
+                              </>
+                            )}
+                          </Typography>
+                        </Stack>
+                      ))}
+                    </Stack>
+                  )}
+                  <EditingTextField
+                    size="small"
+                    {...validation.field('name')}
+                    error={Boolean(validation.issues.name || validation.issues.accommodation_type)}
+                    helperText={validation.issues.name || validation.issues.accommodation_type}
+                    label={messages.overnightAccommodation}
+                    value={draft.name ?? ''}
+                    slotProps={{
+                      htmlInput: {
+                        maxLength: overnightEditor.nameLength,
+                        'aria-label': messages.overnightName,
+                      },
+                      input: {
+                        startAdornment: (
+                          <InputAdornment
+                            position="start"
+                            sx={{ borderRight: 1, borderColor: 'divider', pr: 0.75 }}
+                          >
+                            <Select
+                              variant="standard"
+                              sx={{
+                                alignItems: 'center',
+                                '& .MuiSelect-select.MuiSelect-select': {
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  paddingRight: 0,
+                                },
+                                '& .MuiSelect-icon': {
+                                  position: 'static',
+                                  alignSelf: 'center',
+                                },
+                              }}
+                              disableUnderline
+                              size="small"
+                              data-field="accommodation_type"
+                              inputProps={{ 'aria-label': messages.overnightKind }}
+                              value={draft.accommodation_type}
+                              renderValue={(value) => (
+                                <AccommodationOption value={value} iconOnly />
+                              )}
+                              onChange={(event) => {
+                                change('accommodation_type', event.target.value)
+                              }}
+                            >
+                              {overnightEditor.types.map((value) => (
+                                <MenuItem key={value} value={value}>
+                                  <AccommodationOption value={value} />
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
+                    onChange={(event) => {
+                      change('name', event.target.value)
+                    }}
+                  />
+                  {hasResults && (
+                    <Button
+                      type="button"
+                      variant="outlined"
+                      disabled={busy || candidate?.location_status !== 'land'}
+                      onClick={() => {
+                        if (!candidate) {
+                          return
+                        }
+                        setDraft((previous) => ({
+                          ...previous,
+                          latitude: String(candidate.latitude),
+                          longitude: String(candidate.longitude),
+                          accommodation_type: candidate.accommodation_type,
+                          name: candidate.name ?? previous.name,
+                        }))
+                      }}
+                    >
+                      {messages.overnightSnap}
+                    </Button>
+                  )}
+                </Panel>
                 <Stack gap={1}>
                   {(['latitude', 'longitude'] as const).map((field) => (
                     <div key={field} data-field={field}>
@@ -606,7 +652,7 @@ export function OvernightStaysEditor({
               </Stack>
             )}
           </Panel>
-        </Panels>
+        </MasterDetail>
         {totals && (
           <Stack gap={1}>
             <Typography variant="subtitle1">{messages.editor.groupNames.overnights}</Typography>

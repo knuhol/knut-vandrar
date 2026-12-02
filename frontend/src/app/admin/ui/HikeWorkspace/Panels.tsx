@@ -1,10 +1,18 @@
-import { Box, Paper, Stack, Typography } from '@mui/material'
+import {
+  Box,
+  ListItemButton,
+  type ListItemButtonProps,
+  Paper,
+  Stack,
+  Typography,
+} from '@mui/material'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { EditorFieldRow } from '../EditorFieldRow'
 
 import { UnsavedBadge } from '../UnsavedBadge'
-import { unsavedSurface } from '@/admin/palette'
+import messages from '@/admin/messages/en.json'
+import { adminColor, unsavedSurface } from '@/admin/palette'
 
 export const listingScrollSx = {
   flex: 1,
@@ -91,5 +99,39 @@ export function Panel({
         )}
       </Stack>
     </Paper>
+  )
+}
+
+export function MasterDetail({ children }: { children: ReactNode }) {
+  return <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">{children}</Panels>
+}
+
+export function RecordEntry({
+  dirty = false,
+  selected,
+  thumbnail,
+  wrap,
+  ...props
+}: Omit<ListItemButtonProps, 'sx'> & { dirty?: boolean; thumbnail?: boolean; wrap?: boolean }) {
+  return (
+    <ListItemButton
+      {...props}
+      selected={selected}
+      aria-pressed={Boolean(selected)}
+      aria-description={dirty ? messages.unsavedChanges : undefined}
+      sx={{
+        minWidth: 0,
+        gap: 1.5,
+        flexWrap: wrap ? 'wrap' : undefined,
+        ...(thumbnail && { display: 'block', textAlign: 'left', p: 0.5 }),
+        border: 1,
+        borderColor: dirty
+          ? adminColor('persistence', 'unsaved')
+          : selected
+            ? 'primary.main'
+            : 'divider',
+        ...(dirty && { '&.Mui-selected, &.Mui-selected:hover': { bgcolor: unsavedSurface } }),
+      }}
+    />
   )
 }

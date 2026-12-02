@@ -3,7 +3,6 @@
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   Box,
-  ListItemButton,
   Checkbox,
   FormControlLabel,
   MenuItem,
@@ -12,17 +11,15 @@ import {
   Typography,
 } from '@mui/material'
 import { ListChecks, Waypoints } from 'lucide-react'
-import { Panel, Panels, listingScrollSx } from './HikeWorkspace/Panels'
+import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
 import { HikeImportBadge } from './HikeImportBadge'
-import { UnsavedBadge } from './UnsavedBadge'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
-import { nestedRecordSx } from '@/admin/palette'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
@@ -196,25 +193,23 @@ export function StageCompletionsEditor({
         component="form"
         ref={form}
         noValidate
-        sx={{ ...nestedRecordSx(Boolean(dirty)), p: 0 }}
+
         spacing={2}
         onSubmit={(event) => {
           event.preventDefault()
           void save(true)
         }}
       >
-        <UnsavedBadge reserved={!dirty} />
-        <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
+        <MasterDetail>
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
             <Stack sx={listingScrollSx}>
               {stages.map((stage, index) => (
-                <ListItemButton
+                <RecordEntry
+                  dirty={Boolean(dirty && stage.track_id === trackId)}
                   key={stage.track_id}
                   selected={stage.track_id === trackId}
-                  aria-pressed={stage.track_id === trackId}
                   disabled={busy}
                   aria-label={labels.stage + ' ' + (stage.number || String(index + 1))}
-                  sx={{ gap: 1.5 }}
                   onClick={() => {
                     if (stage.track_id !== trackId) {
                       void selectValue(stage.track_id)
@@ -230,11 +225,16 @@ export function StageCompletionsEditor({
                       {labels.statuses[stage.status]} {stage.completion_date}
                     </Typography>
                   </Stack>
-                </ListItemButton>
+                </RecordEntry>
               ))}
             </Stack>
           </Panel>
-          <Panel rows title={messages.hikeEditor.stageDetail} icon={ListChecks}>
+          <Panel
+            dirty={Boolean(dirty)}
+            rows
+            title={messages.hikeEditor.stageDetail}
+            icon={ListChecks}
+          >
             <Typography>
               {selected.name || [selected.start, selected.end].filter(Boolean).join(' → ')}
             </Typography>
@@ -368,7 +368,7 @@ export function StageCompletionsEditor({
               submit
             />{' '}
           </Panel>
-        </Panels>
+        </MasterDetail>
       </Stack>
     </EditorSection>
   )

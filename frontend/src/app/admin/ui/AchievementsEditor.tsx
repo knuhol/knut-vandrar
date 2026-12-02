@@ -1,19 +1,18 @@
 'use client'
 
 import { useContext, useCallback, useEffect, useState, useRef } from 'react'
-import { ListItemButton, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
 import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { LocalizedField } from './HikeWorkspace/LocalizedField'
-import { Panel, Panels, listingScrollSx } from './HikeWorkspace/Panels'
+import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './HikeWorkspace/Panels'
 import { EditorSection } from './EditorSection'
-import { UnsavedBadge } from './UnsavedBadge'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
-import { adminColor, unsavedSurface } from '@/admin/palette'
+import { adminColor } from '@/admin/palette'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -254,7 +253,7 @@ function AchievementEditor({
   }
 
   return (
-    <Box sx={dirty ? { bgcolor: unsavedSurface } : undefined}>
+    <Box>
       <Stack
         component="form"
         ref={form}
@@ -265,7 +264,6 @@ function AchievementEditor({
           void save(true)
         }}
       >
-        <UnsavedBadge reserved={!dirty} />
         {saved.en && (
           <Button variant="outlined" href={adminHref('hikes', hikeId, 'achievements', saved.en.id)}>
             {messages.directories.childDetails}
@@ -492,7 +490,7 @@ export function AchievementsEditor({
       nestedDirty={dirty}
     >
       <Stack spacing={2}>
-        <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">
+        <MasterDetail>
           <Panel title={messages.hikeEditor.milestones} icon={Award}>
             <Button
               variant="outlined"
@@ -507,10 +505,10 @@ export function AchievementsEditor({
             </Button>
             <Stack sx={listingScrollSx}>
               {entries.map(([key, item]) => (
-                <ListItemButton
+                <RecordEntry
+                  dirty={Boolean(dirtyRows[key])}
                   key={key}
                   selected={key === active}
-                  aria-pressed={key === active}
                   onClick={() => {
                     setPicked(key)
                   }}
@@ -527,7 +525,7 @@ export function AchievementsEditor({
                       {item.en?.icon}
                     </Typography>
                   </Stack>
-                </ListItemButton>
+                </RecordEntry>
               ))}
             </Stack>
             {busy && <Typography role="status">{messages.loading}</Typography>}
@@ -537,7 +535,12 @@ export function AchievementsEditor({
               </Typography>
             ) : null}
           </Panel>
-          <Panel rows title={messages.hikeEditor.achievementDetails} icon={Trophy}>
+          <Panel
+            dirty={Boolean(active && dirtyRows[active])}
+            rows
+            title={messages.hikeEditor.achievementDetails}
+            icon={Trophy}
+          >
             <TextField
               select
               size="small"
@@ -570,7 +573,7 @@ export function AchievementsEditor({
               </div>
             ))}
           </Panel>
-        </Panels>{' '}
+        </MasterDetail>{' '}
         {loaded < total && (
           <Button
             disabled={busy}
