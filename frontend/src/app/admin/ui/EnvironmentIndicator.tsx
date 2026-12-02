@@ -1,12 +1,13 @@
 'use client'
 
 import { useLayoutEffect, useRef, type PointerEvent } from 'react'
-import { Box, getContrastRatio, Typography } from '@mui/material'
+import { Box, getContrastRatio } from '@mui/material'
 import { green, red, yellow } from '@mui/material/colors'
 
 import messages from '@/admin/messages/en.json'
 
-const colors = { local: green[500], dev: yellow[500], prod: red[500] }
+const colors = { local: green[400], dev: yellow[700], prod: red[400] }
+export type DeploymentEnvironment = keyof typeof colors
 const positionKey = 'admin.environmentIndicator.position'
 type Point = { x: number; y: number }
 
@@ -22,13 +23,29 @@ export function resetEnvironmentPosition() {
   }
 }
 
-export function EnvironmentIndicator({
-  environment,
-  desktopWidth,
-}: {
-  environment: keyof typeof colors
-  desktopWidth: 'sidebar' | 'full'
-}) {
+function environmentStyle(environment: DeploymentEnvironment) {
+  const bgcolor = colors[environment]
+  return {
+    bgcolor,
+    color: getContrastRatio(bgcolor, '#000') >= 4.5 ? '#000' : '#fff',
+    typography: 'body2',
+    fontWeight: 700,
+  }
+}
+
+export function EnvironmentBadge({ environment }: { environment: DeploymentEnvironment }) {
+  return (
+    <Box
+      component="aside"
+      aria-label={messages.deploymentEnvironment}
+      sx={{ ...environmentStyle(environment), textAlign: 'center', px: 1.5, py: 0.75 }}
+    >
+      {messages.environmentLabels[environment].toUpperCase()}
+    </Box>
+  )
+}
+
+export function EnvironmentIndicator({ environment }: { environment: DeploymentEnvironment }) {
   const viewport = useRef<HTMLDivElement>(null)
   const bounds = useRef<HTMLDivElement>(null)
   const marker = useRef<HTMLElement>(null)
@@ -70,6 +87,7 @@ export function EnvironmentIndicator({
       y: event.clientY - rect.top,
     }
     event.currentTarget.setPointerCapture(event.pointerId)
+    event.currentTarget.dataset.dragging = 'true'
   }
 
   function move(event: PointerEvent<HTMLElement>) {
@@ -90,6 +108,7 @@ export function EnvironmentIndicator({
       return
     }
     grip.current = null
+    delete event.currentTarget.dataset.dragging
     try {
       sessionStorage.setItem(positionKey, JSON.stringify(position.current))
     } catch {
@@ -97,7 +116,6 @@ export function EnvironmentIndicator({
     }
   }
 
-  const background = colors[environment]
   return (
     <Box
       ref={viewport}
@@ -113,26 +131,24 @@ export function EnvironmentIndicator({
         '&::backdrop': { pointerEvents: 'none', background: 'transparent' },
         zIndex: theme.zIndex.tooltip + 1,
         pointerEvents: 'none',
-        left: { xs: 'var(--viewport-left, 0px)', md: 0 },
-        top: { xs: 'var(--viewport-top, 0px)', md: 0 },
-        width: {
-          xs: 'var(--viewport-width, 100%)',
-          md: desktopWidth === 'full' ? '100%' : 'var(--admin-desktop-sidebar-width)',
-        },
-        height: { xs: 'var(--viewport-height, 100dvh)', md: 'var(--admin-environment-slot)' },
+        display: { md: 'none' },
+        left: 'var(--viewport-left, 0px)',
+        top: 'var(--viewport-top, 0px)',
+        width: 'var(--viewport-width, 100%)',
+        height: 'var(--viewport-height, 100dvh)',
       })}
     >
       <Box
         ref={bounds}
         sx={{
           position: 'absolute',
-          top: { xs: 'max(8px, env(safe-area-inset-top))', md: 0 },
-          bottom: { xs: 'max(8px, env(safe-area-inset-bottom))', md: 0 },
-          left: { xs: 'max(8px, env(safe-area-inset-left))', md: 0 },
-          right: { xs: 'max(8px, env(safe-area-inset-right))', md: 0 },
+          top: 'max(8px, env(safe-area-inset-top))',
+          bottom: 'max(8px, env(safe-area-inset-bottom))',
+          left: 'max(8px, env(safe-area-inset-left))',
+          right: 'max(8px, env(safe-area-inset-right))',
         }}
       >
-        <Typography
+        <Box
           ref={marker}
           data-labels={Object.values(messages.environmentLabels).join('\n').toUpperCase()}
           component="aside"
@@ -146,19 +162,16 @@ export function EnvironmentIndicator({
           }}
           sx={(theme) => ({
             position: 'absolute',
-            left: { xs: 'var(--indicator-x, 100%)', md: 0 },
-            top: { xs: 'var(--indicator-y, 0%)', md: '50%' },
-            transform: {
-              xs: 'translate(calc(0% - var(--indicator-x, 100%)), calc(0% - var(--indicator-y, 0%)))',
-              md: 'translateY(-50%)',
-            },
-            width: { xs: 'max-content', md: '100%' },
-            aspectRatio: { xs: '1', md: 'auto' },
+            left: 'var(--indicator-x, 100%)',
+            top: 'var(--indicator-y, 0%)',
+            transform:
+              'translate(calc(0% - var(--indicator-x, 100%)), calc(0% - var(--indicator-y, 0%)))',
+            width: 'max-content',
+            aspectRatio: 1,
             boxSizing: 'border-box',
-            height: { xs: 'auto', md: '100%' },
-            px: { xs: 1.5, md: 2 },
+            px: 1.5,
             py: 1,
-            borderRadius: { xs: '50%', md: 0 },
+            borderRadius: '50%',
             '&::before': {
               content: 'attr(data-labels)',
               gridArea: '1 / 1',
@@ -169,25 +182,22 @@ export function EnvironmentIndicator({
             },
             display: 'grid',
             placeItems: 'center',
-            bgcolor: background,
-            color:
-              getContrastRatio(background, theme.palette.common.black) >= 4.5
-                ? theme.palette.common.black
-                : theme.palette.common.white,
-            fontWeight: 'bold',
-            fontSize: theme.typography.body2.fontSize,
-            boxShadow: 2,
+            ...environmentStyle(environment),
+            boxShadow: 1,
+            transition: theme.transitions.create('box-shadow', {
+              duration: theme.transitions.duration.short,
+            }),
             userSelect: 'none',
             touchAction: 'none',
-            pointerEvents: { xs: 'auto', md: 'none' },
-            cursor: { xs: 'grab', md: 'default' },
-            '&:active': { cursor: 'grabbing' },
+            pointerEvents: 'auto',
+            cursor: 'grab',
+            '&[data-dragging]': { cursor: 'grabbing', boxShadow: 4 },
           })}
         >
           <Box component="span" sx={{ gridArea: '1 / 1', pointerEvents: 'none' }}>
             {messages.environmentLabels[environment].toUpperCase()}
           </Box>
-        </Typography>
+        </Box>
       </Box>
     </Box>
   )

@@ -550,6 +550,7 @@ def test_card_display_order_follows_card_type_order(client: TestClient) -> None:
         "aborted-finished-order",
     ],
 )
+@pytest.mark.usefixtures("mapshare_ready")
 def test_card_order_uses_hike_status_for_every_detail_response(
     client: TestClient, hike_status: str, expected_types: list[str]
 ) -> None:
@@ -963,6 +964,7 @@ def test_hike_loop_independent_of_location(client: TestClient, is_loop: bool | N
     assert updated.json()["is_loop"] is (not is_loop)
 
 
+@pytest.mark.usefixtures("mapshare_ready")
 def test_hike_category_boundaries_and_independent_pagination(client: TestClient) -> None:
     start = datetime(2026, 5, 1, 9, tzinfo=UTC)
     cases = [
@@ -1004,6 +1006,7 @@ def test_hike_category_boundaries_and_independent_pagination(client: TestClient)
 
 
 @pytest.mark.parametrize("status", ["completed", "aborted", "ongoing"])
+@pytest.mark.usefixtures("mapshare_ready")
 def test_category_uses_actual_dates_for_started_hikes(client: TestClient, status: str) -> None:
     end = datetime.now(UTC)
     response = client.post(
@@ -1193,9 +1196,20 @@ def test_database_rejects_duplicate_types_only_within_the_same_hike(client: Test
         db.flush()
 
 
-@pytest.mark.parametrize("state", ["active", "inactive"])
+@pytest.mark.usefixtures("mapshare_ready")
+@pytest.mark.parametrize(
+    ("status", "enabled", "state"),
+    [
+        ("planned", True, "inactive"),
+        ("planned", False, "inactive"),
+        ("ongoing", True, "active"),
+        ("ongoing", False, "inactive"),
+    ],
+)
 def test_visible_tracking_card_uses_site_password_without_map_progress(
     client: TestClient,
+    status: str,
+    enabled: bool,
     state: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1207,13 +1221,22 @@ def test_visible_tracking_card_uses_site_password_without_map_progress(
     )
     assert (
         client.put(
-            "/api/settings/mapshare", json={"password": "trail", "active": state == "active"}
+            "/api/settings/mapshare", json={"password": "trail", "active": enabled}
         ).status_code
         == 200
     )
-    created = client.post("/_test/published-hikes", json=_planned_payload())
+    created = client.post(
+        "/_test/published-hikes",
+        json=_planned_payload(
+            status=status,
+            actual_start_at="2026-09-17T08:00:00Z" if status == "ongoing" else None,
+        ),
+    )
     assert created.status_code == 201, created.text
-    hike = client.get(f"/api/hikes/{created.json()['id']}").json()
+    slug = created.json()["translation"]["slug"]
+    response = client.get(f"/api/hikes/en/{slug}")
+    assert response.status_code == 200, response.text
+    hike = response.json()
     assert hike["live_tracking"] == {"type": "live_position", "state": state}
     assert all(card["type"] != "live_position" for card in hike["cards"])
     assert hike["mapshare_url"] == (
@@ -1222,6 +1245,7 @@ def test_visible_tracking_card_uses_site_password_without_map_progress(
     assert hike["mapshare_password"] == ("trail" if state == "active" else None)
 
 
+@pytest.mark.usefixtures("mapshare_ready")
 def test_ongoing_hike_link_requires_exactly_one_ongoing_hike(client: TestClient) -> None:
     path = "/api/hikes/ongoing?locale=en"
     assert client.get(path).json() is None

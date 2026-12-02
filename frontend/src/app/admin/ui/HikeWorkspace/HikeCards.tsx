@@ -10,7 +10,7 @@ import {
   Video,
 } from 'lucide-react'
 import { Fields } from '../Fields'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './Panels'
+import { Panel, MasterDetail, RecordEntry, listingScrollSx } from '../EditorPanels'
 import {
   arrayItemSchema,
   cardTypeLabel,

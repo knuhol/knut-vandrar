@@ -34,7 +34,12 @@ test('search restores its query and results, supports keyboard browsing and clea
   })
   const workspace = () =>
     render(
-      <AdminShell active="search" canSignOut={() => true} onSignedOut={jest.fn()}>
+      <AdminShell
+        environment="local"
+        active="search"
+        canSignOut={() => true}
+        onSignedOut={jest.fn()}
+      >
         <SearchWorkspace />
       </AdminShell>,
     )
@@ -64,6 +69,7 @@ test('search restores its query and results, supports keyboard browsing and clea
   fireEvent.keyDown(hit, { metaKey: true, key: 'k' })
   expect(input).toHaveFocus()
   fireEvent.click(screen.getByRole('button', { name: labels.clear }))
+  expect(input).toHaveFocus()
   expect(screen.queryByRole('link', { name: 'Autumn walk' })).toBeNull()
   expect(localStorage.length).toBe(0)
   fireEvent.click(screen.getByRole('button', { name: labels.shortcuts }))

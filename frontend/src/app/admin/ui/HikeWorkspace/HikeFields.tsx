@@ -13,6 +13,7 @@ import {
   Waypoints,
 } from 'lucide-react'
 import {
+  comparisonFieldLabelSx,
   HikeAutomationComparisonCell,
   HikeAutomationIndicator,
   hikeComparisonInset,
@@ -20,8 +21,8 @@ import {
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
+import { Panel, Panels } from '../EditorPanels'
 import { HikeCards } from './HikeCards'
-import { Panel, Panels } from './Panels'
 import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -159,11 +160,7 @@ export function HikeFields({
             {control}
           </HikeAutomationComparisonCell>
         ) : (
-          <EditorFieldRow
-            compact
-            stacked={longText || key === 'tagline'}
-            labelAdornment={labelAdornment}
-          >
+          <EditorFieldRow compact stacked={longText} labelAdornment={labelAdornment}>
             {control}
           </EditorFieldRow>
         )}
@@ -269,9 +266,7 @@ export function HikeFields({
                 gridTemplateColumns: 'minmax(4rem,auto) repeat(2,minmax(0,1fr))',
                 gap: 1,
                 alignItems: 'center',
-                '& .MuiInputLabel-root': { clipPath: 'inset(50%)', width: 1, height: 1 },
-                '& legend': { width: 0 },
-                '& .MuiTextField-root': { width: '100%' },
+                ...comparisonFieldLabelSx,
               }}
             >
               <Box />

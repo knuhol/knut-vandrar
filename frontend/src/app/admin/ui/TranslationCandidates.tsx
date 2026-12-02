@@ -5,8 +5,8 @@ import { Alert, Button, Chip, Paper, Stack, Typography } from '@mui/material'
 
 import { AdminMessage } from './AdminMessage'
 
+import { TranslationBadges } from './TranslationStatus'
 import { api } from '@/admin/client'
-import { readinessChipSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { record, translationResources, text, type Json } from '@/admin/resources'
 
@@ -77,13 +77,6 @@ function CandidatePage({
       {items.length === 0 && <Alert severity="info">{messages.noMatchingTranslations}</Alert>}
       {items.map((item) => {
         const row = record(item)
-        const review =
-          typeof row.review_status === 'string' &&
-          row.review_status in messages.translationReviewLabels
-            ? messages.translationReviewLabels[
-                row.review_status as keyof typeof messages.translationReviewLabels
-              ]
-            : messages.translationStatusUnknown
         return (
           <Paper
             key={`${text(row.entity_type)}-${text(row.entity_id)}-${text(row.locale)}`}
@@ -99,21 +92,11 @@ function CandidatePage({
                 · {row.locale === 'sv' ? messages.swedish : messages.czech}
               </Typography>
               <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
-                {row.is_missing ? (
-                  <Chip
-                    label={messages.translationMissing}
-                    sx={readinessChipSx('incomplete', false)}
-                  />
-                ) : (
-                  <>
-                    <Chip label={review} />
-                    <Chip
-                      label={row.is_outdated ? messages.outdated : messages.current}
-                      sx={readinessChipSx(row.is_outdated ? 'incomplete' : 'ready')}
-                      variant="outlined"
-                    />
-                  </>
-                )}
+                <TranslationBadges
+                  missing={Boolean(row.is_missing)}
+                  reviewStatus={row.review_status}
+                  outdated={Boolean(row.is_outdated)}
+                />
                 {row.already_queued && (
                   <Chip label={messages.translationAlreadyQueued} color="info" />
                 )}

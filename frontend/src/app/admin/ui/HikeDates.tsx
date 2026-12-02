@@ -1,11 +1,17 @@
 import { Fragment } from 'react'
 import { Box, FormLabel, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
-import { HikeAutomationComparisonCell, hikeComparisonInset } from './HikeAutomationIndicator'
+import {
+  comparisonFieldLabelSx,
+  HikeAutomationComparisonCell,
+  hikeComparisonInset,
+} from './HikeAutomationIndicator'
 import { DateTimeField } from './DateTimeField'
+import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import { record, text, type Schema, type Json } from '@/admin/resources'
+import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 export function HikeDates({
@@ -27,11 +33,7 @@ export function HikeDates({
   const zone = text(current.time_zone) || 'UTC'
   let formatter: Intl.DateTimeFormat | undefined
   try {
-    formatter = new Intl.DateTimeFormat('en-GB', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone: zone,
-    })
+    formatter = adminDateTimeFormatter({ timeZone: zone })
   } catch {
     // A partially edited time zone cannot be used to convert a wall time.
   }
@@ -45,10 +47,7 @@ export function HikeDates({
         alignItems: 'start',
         columnGap: 1.25,
         rowGap: 1,
-        '& .MuiTextField-root': { width: '100%' },
-        '& input': { minWidth: 0 },
-        '& .MuiInputLabel-root': { clipPath: 'inset(50%)', width: 1, height: 1 },
-        '& legend': { width: 0 },
+        ...comparisonFieldLabelSx,
       }}
     >
       {periods.map((period, index) => (
@@ -102,7 +101,7 @@ export function HikeDates({
                   }}
                 />
                 {!issues?.[key] && root.readinessFields?.includes(key) && (
-                  <Typography color="warning.main" variant="body2">
+                  <Typography color={adminColor('readiness', 'missing')} variant="body2">
                     {messages.persistence.missing}
                   </Typography>
                 )}

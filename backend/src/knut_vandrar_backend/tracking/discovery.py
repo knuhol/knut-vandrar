@@ -18,6 +18,7 @@ from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
+from knut_vandrar_backend.tracking.connection import remember_verification, require_connection
 from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.translations.core import enqueue_translation, unique_slug
 
@@ -39,15 +40,23 @@ SUMMARIES = {
 }
 
 
-def prepare_start(db: Session) -> None:
-    # Serialize starts even before the singleton Garmin settings row exists.
+def lock_tracking(db: Session) -> None:
+    # Match the worker's advisory lock before taking any settings or hike row lock.
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": DISCOVERY_LOCK})
+
+
+def prepare_start(db: Session) -> None:
     config = db.get(GarminSettings, 1, with_for_update=True)
     if db.scalar(select(Hike.id).where(Hike.status == HikeStatus.ONGOING).limit(1)):
         raise HTTPException(409, "Another hike is ongoing")
+    result = require_connection(config.password if config else "")
     if config:
+        remember_verification(config, result)
         config.armed_at = None
+        config.discovery_cursor = None
+        config.discovery_next_poll = None
+        config.poll_target = None
 
 
 def discover(
@@ -113,6 +122,8 @@ def discover(
         )
     db.add(hike)
     config.armed_at = None
+    config.discovery_cursor = None
+    config.discovery_next_poll = None
     db.flush()
     return hike
 

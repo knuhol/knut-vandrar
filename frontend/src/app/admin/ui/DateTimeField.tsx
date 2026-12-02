@@ -84,7 +84,6 @@ function LocalInput({
   }
   return (
     <TextField
-      size={compact ? 'small' : undefined}
       label={label}
       type="datetime-local"
       inputRef={control}
@@ -154,7 +153,6 @@ export function DateTimeField({
   if (!timezone || invalidZone) {
     return (
       <TextField
-        size={compact ? 'small' : undefined}
         label={label}
         type="datetime-local"
         value=""

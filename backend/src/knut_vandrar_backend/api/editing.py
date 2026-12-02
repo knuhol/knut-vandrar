@@ -51,7 +51,11 @@ class SectionPatch(BaseModel):
     context: dict[str, JsonValue] = Field(default_factory=dict)
 
     def apply(
-        self, current: dict[str, Any], *, context: dict[str, Any] | None = None
+        self,
+        current: dict[str, Any],
+        *,
+        context: dict[str, Any] | None = None,
+        private_fields: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         if self.context != (context or {}):
             raise HTTPException(412, {"code": "context_changed"})
@@ -77,7 +81,7 @@ class SectionPatch(BaseModel):
                     {
                         "loc": path,
                         "msg": "Changed since you opened this record",
-                        "current": target[key],
+                        **({} if key in private_fields else {"current": target[key]}),
                     }
                 )
             target[key] = change.value

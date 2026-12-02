@@ -12,13 +12,15 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Satellite, Footprints, Waypoints } from 'lucide-react'
-import { Panel, hikeSectionDensitySx } from './HikeWorkspace/Panels'
+import { Clock, Satellite, Footprints, Waypoints } from 'lucide-react'
+import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldset } from './EditorFieldset'
+import { EntityIcon } from './EntityList/DirectoryParts'
+import { Panel } from './EditorPanels'
 import { OperationStatus } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
-import { adminColor, sourceLabelSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { api, ApiError } from '@/admin/client'
 import { record, text, type Json } from '@/admin/resources'
@@ -210,21 +212,8 @@ export function HikeImport({
       return (
         <Stack key={role} spacing={1}>
           <TextField
-            size="small"
             type="file"
-            label={
-              <Stack component="span" direction="row" alignItems="center" gap={0.75}>
-                {role === 'mapshare' ? (
-                  <Satellite aria-hidden color={adminColor('provenance', 'mapshare')} size={16} />
-                ) : role === 'recorded' ? (
-                  <Footprints aria-hidden color={adminColor('provenance', 'recorded')} size={16} />
-                ) : (
-                  <Waypoints aria-hidden color={adminColor('provenance', 'planning')} size={16} />
-                )}
-                {labels[role]}
-              </Stack>
-            }
-            sx={id ? undefined : sourceLabelSx(role)}
+            label={labels[role]}
             disabled={busy}
             helperText={labels.sourceHelp[role]}
             slotProps={{
@@ -248,11 +237,18 @@ export function HikeImport({
             }}
           />
           {role === 'recorded' && !id && (
-            <FormControlLabel
-              disabled
-              control={<Checkbox checked={false} />}
-              label={messages.recordedPlanningRoute}
-            />
+            <EditorFieldRow controlOnly>
+              <FormControlLabel
+                disabled
+                control={<Checkbox checked={false} edge="start" />}
+                label={
+                  <Stack component="span" direction="row" gap={0.75} alignItems="center">
+                    <EntityIcon entity="trackCollection" />
+                    {messages.recordedPlanningRoute}
+                  </Stack>
+                }
+              />
+            </EditorFieldRow>
           )}
           {selected.map((entry) => {
             const preview = entry.preview
@@ -318,9 +314,7 @@ export function HikeImport({
   const routeMode = (
     <TextField
       select
-      size="small"
       label={labels.routeMode}
-      sx={sourceLabelSx('planning')}
       value={mode}
       disabled={busy}
       onChange={(event) => {
@@ -336,7 +330,6 @@ export function HikeImport({
     <>
       <TextField
         select
-        size="small"
         label={labels.locationMode}
         value={locationMode}
         disabled={busy}
@@ -351,7 +344,6 @@ export function HikeImport({
       </TextField>
       {locationMode === 'area' ? (
         <TextField
-          size="small"
           label={labels.areaName}
           required
           value={locationName}
@@ -442,12 +434,10 @@ export function HikeImport({
   const details = (
     <>
       <TextField
-        size="small"
         label={labels.title}
         helperText={
           titleSource && messages.editor.prefilledTitle.replace('{source}', labels[titleSource])
         }
-        sx={titleSource && sourceLabelSx(titleSource)}
         value={title}
         onChange={(event) => {
           setTitleSource(undefined)
@@ -456,7 +446,6 @@ export function HikeImport({
       />
       <TextField
         select
-        size="small"
         label={labels.status}
         value={status}
         onChange={(event) => {
@@ -489,7 +478,6 @@ export function HikeImport({
         )}
       <Button
         variant="contained"
-        sx={id ? undefined : { alignSelf: 'flex-start', minHeight: 44 }}
         disabled={
           disabled ||
           busy ||
@@ -507,22 +495,35 @@ export function HikeImport({
     </Stack>
   )
   const planningFiles = mode === 'stageless' ? sourceFields(['planning']) : null
-  const recordedFiles = sourceFields(['recorded', 'mapshare'])
+  const recordedPanels = (
+    <>
+      <Panel
+        rows
+        title={labels.actualRoute}
+        icon={Footprints}
+        dirty={id ? entries.some(({ role }) => role === 'recorded') : undefined}
+      >
+        {sourceFields(['recorded'])}
+      </Panel>
+      <Panel
+        rows
+        title={messages.garmin.title}
+        icon={Satellite}
+        entity="garmin"
+        dirty={id ? entries.some(({ role }) => role === 'mapshare') : undefined}
+      >
+        {sourceFields(['mapshare'])}
+      </Panel>
+    </>
+  )
   if (id) {
     return (
       <Stack spacing={2}>
         {disabled && <Alert severity="info">{messages.persistence.saveFirst}</Alert>}
-        <Stack
-          component="fieldset"
-          disabled={disabled}
-          spacing={2}
-          sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
-        >
-          <Panel dirty={changed} rows title={messages.hikeEditor.imports} icon={Footprints}>
-            {recordedFiles}
-          </Panel>
+        <EditorFieldset disabled={disabled} spacing={2}>
+          {recordedPanels}
           {actions}
-        </Stack>
+        </EditorFieldset>
       </Stack>
     )
   }
@@ -545,7 +546,6 @@ export function HikeImport({
     <Box
       sx={{
         '--admin-detail-label-width': 'minmax(9rem, 26%)',
-        ...hikeSectionDensitySx,
       }}
     >
       <EditorSections linked numbered initialSection="hike-details">
@@ -573,26 +573,29 @@ export function HikeImport({
           progress={routeReady && displayedTimeZone.trim() ? 'ready' : 'incomplete'}
           summary={[routeSummary, displayedTimeZone].filter(Boolean).join(' · ')}
         >
-          <Panel rows>
-            {routeMode}
-            {collectionFields}
-            {planningFiles}
-            <TextField
-              size="small"
-              label={labels.timeZone}
-              value={displayedTimeZone}
-              helperText={
-                timeZones.length > 1
-                  ? `${labels.multipleTimeZones} ${timeZones.join(', ')}`
-                  : suggestedTimeZone
-                    ? labels.suggestedTimeZone
-                    : labels.chooseTimeZone
-              }
-              onChange={(event) => {
-                setTimeZone(event.target.value)
-              }}
-            />
-          </Panel>
+          <Stack gap={1.5}>
+            <Panel rows title={labels.collection} icon={Waypoints} entity="trackCollection">
+              {routeMode}
+              {collectionFields}
+              {planningFiles}
+            </Panel>
+            <Panel rows title={labels.timeZone} icon={Clock}>
+              <TextField
+                label={labels.timeZone}
+                value={displayedTimeZone}
+                helperText={
+                  timeZones.length > 1
+                    ? `${labels.multipleTimeZones} ${timeZones.join(', ')}`
+                    : suggestedTimeZone
+                      ? labels.suggestedTimeZone
+                      : labels.chooseTimeZone
+                }
+                onChange={(event) => {
+                  setTimeZone(event.target.value)
+                }}
+              />
+            </Panel>
+          </Stack>
         </EditorSection>
         <EditorSection
           sectionId="recorded-sources"
@@ -600,7 +603,7 @@ export function HikeImport({
           progress={recordedSummary ? 'ready' : 'optional'}
           summary={recordedSummary || workflow.noRecordedSources}
         >
-          <Panel rows>{recordedFiles}</Panel>
+          <Stack gap={1.5}>{recordedPanels}</Stack>
         </EditorSection>
         {actions}
       </EditorSections>

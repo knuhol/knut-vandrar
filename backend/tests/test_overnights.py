@@ -212,6 +212,7 @@ def test_tile_has_poi_tags_and_excludes_buffer_copies() -> None:
     assert list(_poi_points(message(3, layer))) == [(10, 20, 4096, {"subclass": "shelter"}, None)]
 
 
+@pytest.mark.usefixtures("mapshare_ready")
 def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: TestClient) -> None:
     fields = _planned_payload(
         status="ongoing",

@@ -1,10 +1,17 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { Box, Stack } from '@mui/material'
+import { Box, styled } from '@mui/material'
 
 import { SectionIndex } from './SectionIndex'
 import { groupEditorSections, type SectionGroups, type SectionInfo } from '@/admin/editorStructure'
+
+export const EditorSectionList = styled('div')(({ theme }) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: theme.spacing(1),
+  minWidth: 0,
+}))
 
 type Report = Pick<SectionInfo, 'progress' | 'summary' | 'disabled' | 'dirty'>
 interface SectionState {
@@ -282,23 +289,19 @@ export function EditorSections({
               expandedId={expandedId}
               follow={follow}
             />
-            <Stack
+            <EditorSectionList
               ref={body}
-              spacing={1}
               sx={{
                 gridArea: 'body',
-                minWidth: 0,
                 overflowAnchor: sequentialNavigation ? 'none' : undefined,
               }}
             >
               {content}
-            </Stack>
+            </EditorSectionList>
           </Box>
         </>
       ) : numbered ? (
-        <Stack spacing={2} sx={{ counterReset: 'hike-section' }}>
-          {content}
-        </Stack>
+        <EditorSectionList sx={{ counterReset: 'hike-section' }}>{content}</EditorSectionList>
       ) : (
         content
       )}

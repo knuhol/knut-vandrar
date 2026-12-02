@@ -12,8 +12,10 @@ import {
   Typography,
 } from '@mui/material'
 import { Camera, Images, Image as ImageIcon, ArrowUp, ArrowDown } from 'lucide-react'
+import { UploadButton } from './UploadButton'
+import { EditorActionRow } from './EditorActions'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
-import { Panel, MasterDetail, RecordEntry } from './HikeWorkspace/Panels'
+import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AdminMessage } from './AdminMessage'
@@ -321,32 +323,19 @@ export function GalleryEditor({
         </Panel>
         <MasterDetail>
           <Panel dirty={collectionDirty} title={messages.hikeEditor.gallery} icon={Images}>
-            <Button
-              component="label"
-              variant="outlined"
-              sx={{ alignSelf: 'flex-start' }}
+            <UploadButton
+              label={messages.galleryUpload}
+              multiple
               disabled={busy}
-            >
-              {messages.galleryUpload}
-              <input
-                type="file"
-                aria-label={messages.galleryUpload}
-                style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
-                multiple
-                accept={photoAccept}
-                disabled={busy}
-                onChange={(event) => {
-                  const input = event.target
-                  const files = [...(input.files || [])]
-                  input.value = ''
-                  setUploads((previous) => [
-                    ...previous,
-                    ...files.map((file) => ({ id: crypto.randomUUID(), file })),
-                  ])
-                  setFailures((previous) => ({ ...previous, collection: '' }))
-                }}
-              />
-            </Button>
+              accept={photoAccept}
+              onFiles={(files) => {
+                setUploads((previous) => [
+                  ...previous,
+                  ...files.map((file) => ({ id: crypto.randomUUID(), file })),
+                ])
+                setFailures((previous) => ({ ...previous, collection: '' }))
+              }}
+            />
             <details>
               <summary>{messages.hikeEditor.uploadHelp}</summary>
               {messages.galleryHelp}
@@ -372,11 +361,7 @@ export function GalleryEditor({
                 gridTemplateColumns: 'repeat(auto-fill,minmax(min(7rem,100%),1fr))',
                 alignContent: 'start',
                 gap: 0.75,
-                overflowY: 'auto',
-                flex: 1,
-                minHeight: '12rem',
-                contain: 'size',
-                '@container panelPair (max-width:48rem)': { contain: 'none', maxHeight: '60dvh' },
+                ...listingScrollSx,
                 py: 0.5,
               }}
             >
@@ -416,7 +401,6 @@ export function GalleryEditor({
           >
             <EditorFieldRow compact>
               <TextField
-                size="small"
                 select
                 label={messages.galleryTextField}
                 value={field}
@@ -481,7 +465,6 @@ export function GalleryEditor({
                               : messages.galleryTranslationMissing
                         return (
                           <EditingTextField
-                            size="small"
                             key={locale}
                             label={messages.galleryLanguages[locale]}
                             value={draft[field]}
@@ -638,7 +621,6 @@ export function GalleryEditor({
                             <span>
                               <IconButton
                                 aria-label={messages.galleryEarlier}
-                                sx={{ minWidth: 44, minHeight: 44 }}
                                 disabled={busy || selectedIndex === 0 || items.length !== total}
                                 onClick={() => {
                                   move(selectedIndex, -1)
@@ -652,7 +634,6 @@ export function GalleryEditor({
                             <span>
                               <IconButton
                                 aria-label={messages.galleryLater}
-                                sx={{ minWidth: 44, minHeight: 44 }}
                                 disabled={
                                   busy ||
                                   selectedIndex === items.length - 1 ||
@@ -687,7 +668,7 @@ export function GalleryEditor({
                         )}
                       </>
                     )}
-                    <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                    <EditorActionRow inline>
                       <Button
                         component="a"
                         href={`/api/admin/backend/photos/${photo.id}/original`}
@@ -706,7 +687,7 @@ export function GalleryEditor({
                       >
                         {messages.hikeEditor.deletePhoto}
                       </Button>
-                    </Stack>
+                    </EditorActionRow>
                     {feedbackAt(photo.id)}
                   </Stack>
                 </Box>

@@ -1,5 +1,5 @@
-import { Pencil } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { ChevronDown, List, Pencil } from 'lucide-react'
+import { Fragment, useId, useRef, useState } from 'react'
 import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 
 import type { SectionGroups } from '@/admin/editorStructure'
@@ -18,12 +18,21 @@ export function SectionIndex({
   follow: (id: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const linksId = useId()
+  const toggle = useRef<HTMLButtonElement>(null)
   const count = groups.reduce((total, group) => total + group.sections.length, 0)
   return (
     <Box
       component="nav"
       data-section-index
       aria-label={messages.editor.sections}
+      onKeyDown={(event) => {
+        if (open && event.key === 'Escape') {
+          event.stopPropagation()
+          setOpen(false)
+          toggle.current?.focus()
+        }
+      }}
       sx={{
         gridArea: 'sections',
         alignSelf: { xs: 'stretch', md: 'start' },
@@ -34,7 +43,8 @@ export function SectionIndex({
         overflowY: { xs: 'visible', md: 'auto' },
         bgcolor: 'background.paper',
         borderRadius: 1,
-        p: 1,
+        p: { xs: 0.5, md: 1 },
+        boxShadow: { xs: 1, md: 0 },
       }}
     >
       <Typography
@@ -44,22 +54,39 @@ export function SectionIndex({
         {messages.editor.sections}
       </Typography>
       <Button
+        ref={toggle}
         aria-expanded={open}
-        aria-controls="editor-index-links"
+        aria-controls={linksId}
+        startIcon={<List size={17} aria-hidden />}
+        endIcon={<ChevronDown size={17} aria-hidden />}
         onClick={() => {
           setOpen(!open)
         }}
-        sx={{ display: { md: 'none' }, minHeight: 'var(--admin-touch-target)' }}
+        variant="text"
+        color="inherit"
+        sx={{
+          display: { md: 'none' },
+          width: '100%',
+          justifyContent: 'flex-start',
+          typography: 'listingRelationship',
+          '& .MuiButton-endIcon': {
+            ml: 'auto',
+            transition: (theme) => theme.transitions.create('transform'),
+            transform: open ? 'rotate(180deg)' : 'none',
+          },
+        }}
       >
-        {messages.editor.sections} {open ? '▴' : '▾'}
+        {messages.editor.sections}
       </Button>
       <Stack
-        id="editor-index-links"
+        id={linksId}
         sx={{
           position: { xs: 'absolute', md: 'static' },
           top: '100%',
           insetInline: 0,
           bgcolor: 'background.paper',
+          boxShadow: { xs: 4, md: 0 },
+          borderRadius: 1,
           maxHeight: { xs: '65dvh', md: 'none' },
           overflowY: { xs: 'auto', md: 'visible' },
           display: { xs: open ? 'flex' : 'none', md: 'flex' },

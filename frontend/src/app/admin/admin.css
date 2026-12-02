@@ -7,8 +7,8 @@ body.admin-theme {
   font: var(--mui-font-body1);
   --admin-sidebar-width: 224px;
   --admin-desktop-sidebar-width: 248px;
-  --admin-environment-slot: 44px;
   --admin-touch-target: 44px;
+  --admin-neutral-accent: slategray;
   --admin-focus-color: var(--mui-palette-primary-main);
   --admin-row-hover: color-mix(
     in srgb,
@@ -63,8 +63,10 @@ body.admin-theme .MuiAccordionSummary-root:focus-visible {
   outline-offset: calc(-1 * var(--admin-focus-width));
 }
 
-/* Use the fieldset's label notch for outlined fields, including multiline and select. */
-body.admin-theme .MuiOutlinedInput-root:has(:focus-visible) .MuiOutlinedInput-notchedOutline {
+/* Draw focus on the field's outline, including multiline and select. */
+body.admin-theme
+  .MuiOutlinedInput-root:has(:is(input, textarea, [role='combobox']):focus-visible)
+  .MuiOutlinedInput-notchedOutline {
   border-width: var(--admin-focus-width);
   border-color: var(--admin-focus-color);
 }
@@ -75,7 +77,7 @@ body.admin-theme :is(.MuiFormLabel-root, .MuiFormHelperText-root).Mui-error {
 
 body.admin-theme .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline,
 body.admin-theme
-  .MuiOutlinedInput-root.Mui-error:has(:focus-visible)
+  .MuiOutlinedInput-root.Mui-error:has(:is(input, textarea, [role='combobox']):focus-visible)
   .MuiOutlinedInput-notchedOutline {
   border-color: var(--mui-admin-validation-error);
 }
@@ -110,20 +112,4 @@ body.admin-theme
   body.admin-theme a[data-section-link]:hover {
     background-color: var(--admin-row-hover);
   }
-}
-
-body.admin-theme .MuiDialog-paper {
-  min-width: min(600px, calc(100% - 64px));
-  background-image: none;
-  background-color: color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper));
-}
-
-body.admin-theme .MuiDialogTitle-root {
-  padding-block-start: 12px;
-}
-
-body.admin-theme .MuiDialogActions-root {
-  padding: 8px 24px 16px;
-  flex-wrap: wrap;
-  gap: 8px;
 }

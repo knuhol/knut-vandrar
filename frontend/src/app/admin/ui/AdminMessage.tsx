@@ -1,6 +1,7 @@
 'use client'
 
-import { Alert, Box, type AlertColor } from '@mui/material'
+import { Alert, AlertTitle, Box, type AlertColor } from '@mui/material'
+import type { ReactNode } from 'react'
 
 import { persistenceFeedbackSx } from '@/admin/palette'
 
@@ -14,11 +15,15 @@ function formattedJson(message: string): string | undefined {
 }
 
 export function AdminMessage({
-  message,
+  message = '',
+  title,
+  children,
   severity = 'info',
   persistence,
 }: {
-  message: string
+  message?: string
+  title?: string
+  children?: ReactNode
   severity?: AlertColor
   persistence?: 'saved' | 'failed'
 }) {
@@ -28,12 +33,10 @@ export function AdminMessage({
       severity={severity}
       sx={{
         ...(persistence && persistenceFeedbackSx(persistence)),
-        minWidth: 0,
-        overflowWrap: 'anywhere',
         whiteSpace: 'pre-wrap',
-        '& .MuiAlert-message': { minWidth: 0, width: '100%' },
       }}
     >
+      {title && <AlertTitle>{title}</AlertTitle>}
       {json ? (
         <Box
           component="pre"
@@ -54,6 +57,7 @@ export function AdminMessage({
       ) : (
         message
       )}
+      {children}
     </Alert>
   )
 }

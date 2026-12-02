@@ -15,7 +15,12 @@ export function formatCountries(codes: string[]) {
   return codes.map((code) => (/^[a-z]{2}$/i.test(code) ? countryNames.of(code) : code)).join(', ')
 }
 
-type NamedRelation = { id: string; entity: Identity; name: string | null; hike_id?: string | null }
+type NamedRelation = {
+  id: string
+  entity: keyof typeof messages.directories.linked
+  name: string | null
+  hike_id?: string | null
+}
 
 export function RelationLink({ link, metadata }: { link: NamedRelation; metadata?: string }) {
   return (

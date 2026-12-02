@@ -653,3 +653,57 @@ def test_remove_legacy_overnight_totals_preserves_individual_stays() -> None:
             assert connection.exec_driver_sql("SELECT id FROM overnight_stays").scalar_one() == 2
     finally:
         engine.dispose()
+
+
+def test_mapshare_operations_migration_preserves_existing_configuration() -> None:
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
+    migration = ScriptDirectory.from_config(config).get_revision("045_mapshare_operations")
+    assert migration is not None
+    engine = create_engine("sqlite://")
+    try:
+        with (
+            engine.begin() as connection,
+            Operations.context(MigrationContext.configure(connection)),
+        ):
+            connection.exec_driver_sql(
+                "CREATE TABLE garmin_settings (id INTEGER PRIMARY KEY, password TEXT, "
+                "active BOOLEAN, tracking_interval_minutes INTEGER, armed_at TIMESTAMP)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO garmin_settings VALUES (1, 'fixture', true, 15, '2026-09-17')"
+            )
+            migration.module.upgrade()
+
+            columns = {
+                column["name"] for column in inspect(connection).get_columns("garmin_settings")
+            }
+            assert {
+                "verification",
+                "poll_target",
+                "poll_attempted_at",
+                "poll_succeeded_at",
+                "poll_error",
+            } <= columns
+            assert tuple(connection.exec_driver_sql("SELECT * FROM garmin_settings").one()) == (
+                1,
+                "fixture",
+                1,
+                15,
+                "2026-09-17",
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            migration.module.downgrade()
+            assert tuple(connection.exec_driver_sql("SELECT * FROM garmin_settings").one()) == (
+                1,
+                "fixture",
+                1,
+                15,
+                "2026-09-17",
+            )
+    finally:
+        engine.dispose()

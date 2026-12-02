@@ -7,7 +7,10 @@ from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from fastapi import Depends, FastAPI, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from knut_vandrar_backend.api.admin_listings import router as admin_listings_router
 from knut_vandrar_backend.api.admin_locations import router as admin_locations_router
@@ -24,12 +27,12 @@ from knut_vandrar_backend.api.health import router as health_router
 from knut_vandrar_backend.api.hike_imports import router as hike_imports_router
 from knut_vandrar_backend.api.hikes import router as hikes_router
 from knut_vandrar_backend.api.locations import router as locations_router
+from knut_vandrar_backend.api.mapshare import router as mapshare_router
 from knut_vandrar_backend.api.overnights import router as overnight_router
 from knut_vandrar_backend.api.pages import admin_router as page_admin_router
 from knut_vandrar_backend.api.pages import router as pages_router
 from knut_vandrar_backend.api.photos import router as photos_router
 from knut_vandrar_backend.api.tracking import router as tracking_router
-from knut_vandrar_backend.api.tracking import settings_router as tracking_settings_router
 from knut_vandrar_backend.api.tracks import router as tracks_router
 from knut_vandrar_backend.api.translations import router as translations_router
 from knut_vandrar_backend.database.session import engine
@@ -105,6 +108,15 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_errors(_: Request, exc: RequestValidationError) -> JSONResponse:
+    # Form clients need the field paths and constraints. Input can contain credentials.
+    issues = [
+        {key: value for key, value in issue.items() if key != "input"} for issue in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(issues)})
+
+
 @app.middleware("http")
 async def indexing_headers(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -127,7 +139,7 @@ app.include_router(photos_router)
 app.include_router(discovery_router)
 app.include_router(tracking_router)
 app.include_router(overnight_router)
-app.include_router(tracking_settings_router)
+app.include_router(mapshare_router)
 app.include_router(hike_imports_router)
 app.include_router(hikes_router)
 app.include_router(tracks_router)

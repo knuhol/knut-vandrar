@@ -83,11 +83,28 @@ export function TranslationMetadata({
   locale: string
 }) {
   const missing = metadata.review_status === 'missing' || metadata.locale !== locale
+  return (
+    <TranslationBadges
+      missing={missing}
+      reviewStatus={metadata.review_status}
+      outdated={Boolean(metadata.is_outdated)}
+    />
+  )
+}
+
+export function TranslationBadges({
+  missing,
+  reviewStatus,
+  outdated,
+}: {
+  missing: boolean
+  reviewStatus: Json | undefined
+  outdated: boolean
+}) {
   const review =
-    typeof metadata.review_status === 'string' &&
-    metadata.review_status in messages.translationReviewLabels
+    typeof reviewStatus === 'string' && reviewStatus in messages.translationReviewLabels
       ? messages.translationReviewLabels[
-          metadata.review_status as keyof typeof messages.translationReviewLabels
+          reviewStatus as keyof typeof messages.translationReviewLabels
         ]
       : messages.translationStatusUnknown
 
@@ -104,14 +121,14 @@ export function TranslationMetadata({
           <Chip
             label={review}
             sx={
-              metadata.review_status === 'manual' || metadata.review_status === 'approved'
+              reviewStatus === 'manual' || reviewStatus === 'approved'
                 ? readinessChipSx('ready', false)
                 : undefined
             }
           />
           <Chip
-            label={metadata.is_outdated ? messages.outdated : messages.current}
-            sx={readinessChipSx(metadata.is_outdated ? 'incomplete' : 'ready')}
+            label={outdated ? messages.outdated : messages.current}
+            sx={readinessChipSx(outdated ? 'incomplete' : 'ready')}
             variant="outlined"
           />
         </>

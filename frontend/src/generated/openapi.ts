@@ -2171,6 +2171,83 @@ export const openapi = {
         ]
       }
     },
+    "/api/settings/mapshare/connection-test": {
+      "post": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Test Connection",
+        "operationId": "test_connection_api_settings_mapshare_connection_test_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "configuration_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Configuration Revision"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ConnectionTestRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapShareConnection"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
     "/api/settings/mapshare/discovery": {
       "get": {
         "tags": [
@@ -2252,6 +2329,39 @@ export const openapi = {
             "AdminBearer": []
           }
         ]
+      }
+    },
+    "/api/settings/mapshare/operations": {
+      "get": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Get Operations",
+        "operationId": "get_operations_api_settings_mapshare_operations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapShareOperations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
       }
     },
     "/api/hike-imports/preview": {
@@ -8688,6 +8798,19 @@ export const openapi = {
         ],
         "title": "CompletionPreview"
       },
+      "ConnectionTestRequest": {
+        "properties": {
+          "configuration_revision": {
+            "type": "string",
+            "title": "Configuration Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configuration_revision"
+        ],
+        "title": "ConnectionTestRequest"
+      },
       "Direction": {
         "type": "string",
         "enum": [
@@ -8741,6 +8864,29 @@ export const openapi = {
           "armed": {
             "type": "boolean",
             "title": "Armed"
+          },
+          "expected_armed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Armed At"
+          },
+          "configuration_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Revision"
           }
         },
         "type": "object",
@@ -11038,6 +11184,171 @@ export const openapi = {
         ],
         "title": "MapOverlay"
       },
+      "MapShareConnection": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "empty",
+              "authentication_failed",
+              "feed_failed"
+            ],
+            "title": "Status"
+          },
+          "tested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Tested At"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "tested_at"
+        ],
+        "title": "MapShareConnection"
+      },
+      "MapShareOperations": {
+        "properties": {
+          "configuration": {
+            "$ref": "#/components/schemas/MapShareSettings"
+          },
+          "configuration_revision": {
+            "type": "string",
+            "title": "Configuration Revision"
+          },
+          "mapshare_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapshare Url"
+          },
+          "polling_interval_seconds": {
+            "type": "integer",
+            "title": "Polling Interval Seconds"
+          },
+          "discovery": {
+            "$ref": "#/components/schemas/DiscoveryState"
+          },
+          "ongoing_hike": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollingHike"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "polling_expected": {
+            "type": "boolean",
+            "title": "Polling Expected"
+          },
+          "polling_health": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "waiting",
+              "healthy",
+              "failed",
+              "stale",
+              "unavailable"
+            ],
+            "title": "Polling Health"
+          },
+          "poll_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poll Error"
+          },
+          "last_poll_attempt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Poll Attempt"
+          },
+          "last_successful_poll": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Successful Poll"
+          },
+          "last_tracking_point": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Tracking Point"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MapShareConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "configuration",
+          "configuration_revision",
+          "mapshare_url",
+          "polling_interval_seconds",
+          "discovery",
+          "ongoing_hike",
+          "polling_expected",
+          "polling_health",
+          "poll_error",
+          "last_poll_attempt",
+          "last_successful_poll",
+          "last_tracking_point",
+          "verification"
+        ],
+        "title": "MapShareOperations"
+      },
       "MapShareSettings": {
         "properties": {
           "password": {
@@ -12308,6 +12619,32 @@ export const openapi = {
           "tokens"
         ],
         "title": "PlannedMap"
+      },
+      "PollingHike": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PollingHike"
       },
       "Position": {
         "properties": {

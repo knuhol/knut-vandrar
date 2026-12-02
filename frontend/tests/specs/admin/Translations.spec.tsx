@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { api, ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { geographicLabelResource, resources, supportsTranslations } from '@/admin/resources'
+import { AdminTheme } from '@/app/admin/ui/AdminTheme'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { TranslationEditor } from '@/app/admin/ui/Translations'
 
@@ -77,6 +78,35 @@ function HikeTranslations({
     </EditorSections>
   )
 }
+
+test('Load translation and Save use the same section action size and casing', async () => {
+  const resource = resources[0]
+  if (!supportsTranslations(resource)) {
+    throw new Error('Missing hike translation schema')
+  }
+  jest.mocked(api).mockResolvedValueOnce({ translation: { locale: 'sv', title: 'Vandring' } })
+  render(
+    <AdminTheme>
+      <EditorSections numbered initialSection="translations">
+        <TranslationEditor
+          inline
+          sectionId="translations"
+          resource={resource}
+          id="hike-id"
+          source={{ title: 'Walk' }}
+        />
+      </EditorSections>
+    </AdminTheme>,
+  )
+  const load = screen.getByRole('button', { name: messages.loadTranslation })
+  const loadStyle = getComputedStyle(load)
+  expect(loadStyle.textTransform).toBe('none')
+  expect(loadStyle.minHeight).toBe('var(--admin-touch-target)')
+  fireEvent.click(load)
+  const save = await screen.findByRole('button', { name: messages.saveManualTranslation })
+  expect(getComputedStyle(save).minHeight).toBe(loadStyle.minHeight)
+  expect(getComputedStyle(save).textTransform).toBe(loadStyle.textTransform)
+})
 
 test('a saved translation counts as ready using the generated slug from the API', async () => {
   jest
