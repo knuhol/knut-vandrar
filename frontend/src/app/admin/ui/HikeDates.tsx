@@ -1,9 +1,9 @@
 import { Fragment } from 'react'
 import { Box, FormLabel, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
-import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { HikeImportBadge } from './HikeImportBadge'
 import { DateTimeField } from './DateTimeField'
+import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import { record, text, type Schema, type Json } from '@/admin/resources'
 import messages from '@/admin/messages/en.json'
@@ -69,7 +69,9 @@ export function HikeDates({
         <Fragment key={bound}>
           <FormLabel
             component="span"
-            required={periods.some((period) => requiredHikeDates(current.status).includes(period + '_' + bound + '_at'))}
+            required={periods.some((period) =>
+              requiredHikeDates(current.status).includes(period + '_' + bound + '_at'),
+            )}
             sx={{ display: 'flex', alignItems: 'center', minHeight: 40 }}
           >
             {messages.editor[bound]}
@@ -85,6 +87,7 @@ export function HikeDates({
                     label={messages.editor.fieldNames[key]}
                     value={timestamp || null}
                     message={issues?.[key]}
+                    mandatory={requiredHikeDates(current.status).includes(key)}
                     required={false}
                     disabled={!formatter}
                     hikeZone={formatter ? zone : undefined}

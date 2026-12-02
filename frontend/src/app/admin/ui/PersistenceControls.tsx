@@ -97,12 +97,13 @@ export function PersistenceControls({
     ? 'saving'
     : failure
       ? 'failed'
-      : signature
+      : signature && (persisted || !waiting)
         ? 'unsaved'
         : persisted
           ? 'saved'
           : 'unpersisted'
-  const eligibilityHint = auto && !pending && !failure && !invalid ? waiting : undefined
+  const eligibilityHint =
+    (auto || !persisted) && !pending && !failure && !invalid ? waiting : undefined
   const detail =
     failure ||
     reason ||

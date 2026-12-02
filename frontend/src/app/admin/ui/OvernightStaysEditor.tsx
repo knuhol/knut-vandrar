@@ -4,6 +4,7 @@ import { useContext, useEffect, useState, useRef } from 'react'
 import {
   Alert,
   Button,
+  FormLabel,
   MenuItem,
   InputAdornment,
   Radio,
@@ -95,6 +96,8 @@ export function OvernightStaysEditor({
   const hasResults = Boolean(pois && pois.length > 0)
   const [poiError, setPoiError] = useState(false)
   const baseline = draftFor(selection ?? undefined)
+  const awaitingInput =
+    selection === null && (!draft.latitude || !draft.longitude || !draft.firstDate || !draft.nights)
   const dirty = selection !== undefined && JSON.stringify(draft) !== JSON.stringify(baseline)
 
   useEffect(() => {
@@ -319,6 +322,13 @@ export function OvernightStaysEditor({
               <Stack
                 component="form"
                 ref={form}
+                onBlurCapture={
+                  awaitingInput
+                    ? (event) => {
+                        validation.validateInput(event.target)
+                      }
+                    : undefined
+                }
                 noValidate
 
                 spacing={2}
@@ -334,7 +344,10 @@ export function OvernightStaysEditor({
                       : messages.overnightLocationUnverified}
                   </Alert>
                 )}
-                <Stack spacing={1} sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+                <Stack
+                  spacing={1}
+                  sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}
+                >
                   {selection?.id && (
                     <Stack spacing={1}>
                       {!hasResults && (
@@ -543,13 +556,16 @@ export function OvernightStaysEditor({
                     {...validation.field('overnight_dates')}
                     label={
                       <>
-                        {messages.overnightFirstDate} <HikeImportBadge field="overnight_dates" />
+                        <FormLabel component="span" required>
+                          {messages.overnightFirstDate}
+                        </FormLabel>{' '}
+                        <HikeImportBadge field="overnight_dates" />
                       </>
                     }
                     required
                     value={draft.firstDate}
                     slotProps={{
-                      inputLabel: { shrink: true },
+                      inputLabel: { shrink: true, required: false },
                       htmlInput: { 'aria-label': messages.overnightFirstDate },
                     }}
                     onChange={(event) => {
@@ -562,12 +578,16 @@ export function OvernightStaysEditor({
                     {...validation.field('nights')}
                     label={
                       <>
-                        {messages.overnightCount} <HikeImportBadge field="overnight_dates" />
+                        <FormLabel component="span" required>
+                          {messages.overnightCount}
+                        </FormLabel>{' '}
+                        <HikeImportBadge field="overnight_dates" />
                       </>
                     }
                     required
                     value={draft.nights}
                     slotProps={{
+                      inputLabel: { required: false },
                       htmlInput: {
                         'aria-label': messages.overnightCount,
                         min: 1,
@@ -618,12 +638,7 @@ export function OvernightStaysEditor({
 
                 <PersistenceControls
                   persisted={Boolean(selection?.id)}
-                  waiting={
-                    selection === null &&
-                    (!draft.latitude || !draft.longitude || !draft.firstDate || !draft.nights)
-                      ? messages.persistence.waitStay
-                      : undefined
-                  }
+                  waiting={awaitingInput ? messages.persistence.waitStay : undefined}
                   automatic={Boolean(owner && !selection?.provisional_date)}
                   signature={dirty ? JSON.stringify(draft) : ''}
                   pending={busy}

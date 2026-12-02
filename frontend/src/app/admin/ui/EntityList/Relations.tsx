@@ -128,7 +128,12 @@ export function RelationshipPanel({
   return (
     <Stack
       spacing={0.25}
-      sx={{ ...panelSurface(first.entity), ...(padded && { py: 0.75 }), alignSelf: 'stretch', justifyContent: 'center' }}
+      sx={{
+        ...panelSurface(first.entity),
+        ...(padded && { py: 0.75 }),
+        alignSelf: 'stretch',
+        justifyContent: 'center',
+      }}
     >
       <Typography
         variant="listingMetadata"

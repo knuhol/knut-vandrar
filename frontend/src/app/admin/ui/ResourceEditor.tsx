@@ -712,6 +712,19 @@ function Editor({
   }
   function renderSave(scope: string, title: string, fields: string[], children: ReactNode) {
     const { snapshot, raw, scoped } = sectionSubmission(schema, fields, savedValue, value)
+    const cards = record(value).cards
+    const savedCards = record(savedValue).cards
+    // initialValue leaves the required URL null. Clearing a typed URL yields an empty string
+    // and follows the normal validation path, even before the first successful save.
+    const waitingForCard =
+      hikeEditor &&
+      scope === 'cards' &&
+      Array.isArray(cards) &&
+      cards.some(
+        (card) =>
+          record(card).url === null &&
+          !(Array.isArray(savedCards) && savedCards.some((saved) => valuesEqual(saved, card))),
+      )
     const overlap = edits.conflicts.filter((path) => ownsField(fields, path))
     const routeBlocked =
       stagesDirty && raw.some((change) => stageRouteFields.some((key) => key === change.path[0]))
@@ -721,6 +734,8 @@ function Editor({
     return (
       <SectionSave
         embedded={hikeEditor && scope === 'lifecycle'}
+        reportedIssues={hikeEditor && scope === 'cards' ? (issues[scope] ?? []) : undefined}
+        waiting={waitingForCard ? messages.persistence.waitCardUrl : undefined}
         isLocked={() => lock.current}
         title={title}
         signature={raw.length > 0 ? JSON.stringify(raw) : ''}
@@ -1160,7 +1175,11 @@ function Editor({
                   void saveLabels(true)
                 }}
               >
-                <Panel dirty={scopeDirty('geoLabel') || labelDirty || czechLabelDirty} title={messages.geographicLabel} icon={Languages}>
+                <Panel
+                  dirty={scopeDirty('geoLabel') || labelDirty || czechLabelDirty}
+                  title={messages.geographicLabel}
+                  icon={Languages}
+                >
                   <Stack
                     component="fieldset"
                     disabled={!draftMode && geoSaving}

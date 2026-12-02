@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { TextField } from '@mui/material'
+import { FormLabel, TextField } from '@mui/material'
 import { type Json } from '@/admin/resources'
 
 // Browsers expose a partially typed exponent or sign as an empty value with badInput.
@@ -10,6 +10,7 @@ export function NumberField({
   label,
   labelAdornment,
   required,
+  mandatory = required,
   error,
   help,
   min,
@@ -20,6 +21,7 @@ export function NumberField({
   onChange: (next: number | 'invalid' | null) => void
   label: string
   labelAdornment?: React.ReactNode
+  mandatory?: boolean
   required: boolean
   error?: string
   help?: string
@@ -52,7 +54,10 @@ export function NumberField({
       label={
         labelAdornment ? (
           <>
-            {label} {labelAdornment}
+            <FormLabel component="span" required={mandatory}>
+              {label}
+            </FormLabel>{' '}
+            {labelAdornment}
           </>
         ) : (
           label
@@ -63,7 +68,7 @@ export function NumberField({
       helperText={error || help}
       defaultValue={typeof value === 'number' ? value : ''}
       slotProps={{
-        inputLabel: { shrink: true },
+        inputLabel: { shrink: true, required: mandatory && !labelAdornment },
         htmlInput: {
           'aria-label': labelAdornment ? label : undefined,
           min,

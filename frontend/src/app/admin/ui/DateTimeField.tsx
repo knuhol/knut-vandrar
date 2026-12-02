@@ -19,6 +19,7 @@ function LocalInput({
   label,
   labelAdornment,
   required,
+  mandatory = required,
   disabled,
   onChange,
   timezone,
@@ -31,6 +32,7 @@ function LocalInput({
   value: string | null
   label: string
   labelAdornment?: React.ReactNode
+  mandatory?: boolean
   required: boolean
   disabled: boolean
   onChange: (value: string | null) => void
@@ -113,7 +115,7 @@ function LocalInput({
           : hint || (!compact && messages.localDateTimeZone.replace('{timezone}', timezone)))
       }
       slotProps={{
-        inputLabel: { shrink: true },
+        inputLabel: { shrink: true, required: mandatory },
         htmlInput: {
           'aria-label': labelAdornment ? label : undefined,
           step: compact ? 'any' : '0.001',
@@ -135,6 +137,7 @@ export function DateTimeField({
   label,
   labelAdornment,
   required,
+  mandatory = required,
   disabled = false,
   hikeZone,
   onChange,
@@ -146,6 +149,7 @@ export function DateTimeField({
   value: string | null
   label: string
   labelAdornment?: React.ReactNode
+  mandatory?: boolean
   required: boolean
   hikeZone?: string
   disabled?: boolean
@@ -174,7 +178,7 @@ export function DateTimeField({
           error
           helperText={messages.persistence.zone}
           slotProps={{
-            inputLabel: { shrink: true },
+            inputLabel: { shrink: true, required: mandatory },
             htmlInput: { 'aria-label': labelAdornment ? label : undefined },
           }}
         />
@@ -194,6 +198,7 @@ export function DateTimeField({
       label={label}
       labelAdornment={labelAdornment}
       required={required}
+      mandatory={mandatory}
       disabled={disabled}
       onChange={onChange}
     />
@@ -213,7 +218,7 @@ export function DateTimeField({
       value=""
       disabled
       slotProps={{
-        inputLabel: { shrink: true },
+        inputLabel: { shrink: true, required: mandatory },
         htmlInput: { 'aria-label': labelAdornment ? label : undefined },
       }}
     />

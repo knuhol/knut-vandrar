@@ -344,7 +344,11 @@ export function GalleryEditor({
             </details>
             {uploads.map((item) => (
               <Stack key={item.id} direction="row" alignItems="center" gap={1.5}>
-                <Typography noWrap title={item.file.name} sx={{ fontFamily: 'monospace', minWidth: 0 }}>
+                <Typography
+                  noWrap
+                  title={item.file.name}
+                  sx={{ fontFamily: 'monospace', minWidth: 0 }}
+                >
                   {item.file.name}
                 </Typography>
                 {item.file.size > uploadLimits.photo && (

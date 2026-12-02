@@ -88,6 +88,7 @@ function AchievementEditor({
   const changedLocales = locales.filter(
     (locale) => JSON.stringify(drafts[locale]) !== JSON.stringify(content(saved[locale], locale)),
   )
+  const awaitingInput = !saved.en && !drafts.en.title.trim()
   const dirty =
     changedLocales.length > 0 ||
     icon !== (saved.en?.icon ?? 'backpack') ||
@@ -257,6 +258,13 @@ function AchievementEditor({
       <Stack
         component="form"
         ref={form}
+        onBlurCapture={
+          awaitingInput
+            ? (event) => {
+                validation.validateInput(event.target)
+              }
+            : undefined
+        }
         noValidate
         spacing={2}
         onSubmit={(event) => {
@@ -357,9 +365,7 @@ function AchievementEditor({
         <PersistenceControls
           action={messages.persistence.saveAchievement}
           persisted={Boolean(saved.en)}
-          waiting={
-            !saved.en && !drafts.en.title.trim() ? messages.persistence.waitTitle : undefined
-          }
+          waiting={awaitingInput ? messages.persistence.waitTitle : undefined}
           signature={dirty ? JSON.stringify([icon, order, drafts]) : ''}
           pending={busy}
           operation={mutation === 'delete' ? messages.persistence.deleting : undefined}

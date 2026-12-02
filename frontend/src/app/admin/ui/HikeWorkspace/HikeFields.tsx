@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { Box, Button, Stack, Typography } from '@mui/material'
+import { Box, Button, FormLabel, Stack, Typography } from '@mui/material'
 import {
   BookOpen,
   CalendarClock,
@@ -74,6 +74,28 @@ export function HikeFields({
       return !valuesEqual(fieldAt(value, path), fieldAt(baseline, path))
     })
   }
+  const current = record(value)
+  const mandatory = new Set(['english.title', 'status', 'time_zone'])
+  for (const [left, right] of [
+    ['start_latitude', 'start_longitude'],
+    ['end_latitude', 'end_longitude'],
+    ['stop_latitude', 'stop_longitude'],
+    ['start_stage', 'end_stage'],
+  ]) {
+    if (current[left] != null) {
+      mandatory.add(right)
+    }
+    if (current[right] != null) {
+      mandatory.add(left)
+    }
+  }
+  if (current.stop_stage != null) {
+    mandatory.add('stop_latitude')
+    mandatory.add('stop_longitude')
+  }
+  if (Array.isArray(current.overnights) && current.overnights.length > 0) {
+    mandatory.add('overnights_recorded_at')
+  }
   function field(name: string, caption?: string, comparison = false) {
     const path = name.split('.')
     const key = path[path.length - 1]
@@ -99,6 +121,7 @@ export function HikeFields({
         displayLabel={
           scope === 'geoLabel' ? messages.galleryLanguages.en : (caption ?? fieldLabels[key])
         }
+        mandatory={mandatory.has(name) || parent.required?.includes(key)}
         required={
           parent.required?.includes(key) && !(context.draftStorage && name === 'english.title')
         }
@@ -149,11 +172,20 @@ export function HikeFields({
     case 'journey':
       return (
         <Panels minWidth="63rem" columns="minmax(0,.96fr) minmax(0,1.04fr)">
-          <Panel dirty={modified(['status', ...paths.filter((name) => !hikePanelFields.timeline.includes(name))])} title={c.identity} icon={Fingerprint}>
+          <Panel
+            dirty={modified([
+              'status',
+              ...paths.filter((name) => !hikePanelFields.timeline.includes(name)),
+            ])}
+            title={c.identity}
+            icon={Fingerprint}
+          >
             {field('english.title')}
             {lifecycle}
             {paths
-              .filter((path) => path !== 'english.title' && !hikePanelFields.timeline.includes(path))
+              .filter(
+                (path) => path !== 'english.title' && !hikePanelFields.timeline.includes(path),
+              )
               .map((name) => field(name))}
           </Panel>
           <Panel dirty={modified(hikePanelFields.timeline)} title={c.timeline} icon={CalendarClock}>
@@ -171,14 +203,22 @@ export function HikeFields({
       return (
         <Stack gap={1.5}>
           <Panels>
-            <Panel dirty={modified(hikePanelFields.selectedRoute)} title={c.selectedRoute} icon={Waypoints}>
+            <Panel
+              dirty={modified(hikePanelFields.selectedRoute)}
+              title={c.selectedRoute}
+              icon={Waypoints}
+            >
               {hikePanelFields.selectedRoute.map((name) => field(name))}
             </Panel>
             <Panel dirty={modified(hikePanelFields.metrics)} title={c.routeMetrics} icon={Mountain}>
               {hikePanelFields.metrics.map((name) => field(name))}
             </Panel>
           </Panels>
-          <Panel dirty={modified(hikePanelFields.classification)} title={c.classification} icon={Signpost}>
+          <Panel
+            dirty={modified(hikePanelFields.classification)}
+            title={c.classification}
+            icon={Signpost}
+          >
             <Panels>{hikePanelFields.classification.map((name) => field(name))}</Panels>
           </Panel>
         </Stack>
@@ -196,7 +236,11 @@ export function HikeFields({
                 {c.geoTranslations}
               </Button>
             </Panel>
-            <Panel dirty={modified(hikePanelFields.stoppingPoint)} title={c.stoppingPoint} icon={FlagTriangleRight}>
+            <Panel
+              dirty={modified(hikePanelFields.stoppingPoint)}
+              title={c.stoppingPoint}
+              icon={FlagTriangleRight}
+            >
               {record(value).status === 'aborted' ? (
                 hikePanelFields.stoppingPoint.map((name) => field(name))
               ) : (
@@ -209,7 +253,11 @@ export function HikeFields({
               )}
             </Panel>
           </Panels>
-          <Panel dirty={modified(paths.filter((path) => !hikePanelFields.stoppingPoint.includes(path)))} title={c.endpoints} icon={MapPin}>
+          <Panel
+            dirty={modified(paths.filter((path) => !hikePanelFields.stoppingPoint.includes(path)))}
+            title={c.endpoints}
+            icon={MapPin}
+          >
             <Box
               sx={{
                 display: 'grid',
@@ -239,7 +287,13 @@ export function HikeFields({
                       gap: 1,
                     }}
                   >
-                    {key === 'point' ? c.placeName : c[key]}{' '}
+                    <FormLabel
+                      component="span"
+                      required={mandatory.has('start_' + key) || mandatory.has('end_' + key)}
+                      sx={{ font: 'inherit' }}
+                    >
+                      {key === 'point' ? c.placeName : c[key]}
+                    </FormLabel>
                     <HikeImportBadge field={'start_' + key} />
                   </Typography>
                   {['start', 'end'].map((bound) => field(bound + '_' + key, undefined, true))}
@@ -255,7 +309,11 @@ export function HikeFields({
           <Panel dirty={modified(hikePanelFields.introduction)} title={c.editorial} icon={BookOpen}>
             {hikePanelFields.introduction.map((name) => field(name))}
           </Panel>
-          <Panel dirty={modified([hikePanelFields.manuscript])} title={c.manuscript} icon={FileText}>
+          <Panel
+            dirty={modified([hikePanelFields.manuscript])}
+            title={c.manuscript}
+            icon={FileText}
+          >
             {field(hikePanelFields.manuscript)}
           </Panel>
         </Panels>

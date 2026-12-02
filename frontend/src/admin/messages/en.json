@@ -636,6 +636,7 @@
     "coordinates": "Choose coordinates on land.",
     "savePhotos": "Save photos",
     "saveOrder": "Save photo order",
+    "waitCardUrl": "Enter a URL for each new card to begin autosaving.",
     "waitTitle": "Enter the achievement title to begin autosaving.",
     "waitStage": "Enter the completion date or time to autosave.",
     "waitStay": "Enter coordinates, the first date and the number of nights to autosave.",

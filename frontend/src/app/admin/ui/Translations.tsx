@@ -521,10 +521,7 @@ export function TranslationEditor({
         <AdminMessage message={feedback.message} severity={feedback.severity} />
       )}
       {value !== null && (
-        <Stack
-          spacing={1.5}
-          sx={fixedLocale ? { p: 0 } : nestedRecordSx(!inline && dirty)}
-        >
+        <Stack spacing={1.5} sx={fixedLocale ? { p: 0 } : nestedRecordSx(!inline && dirty)}>
           {!fixedLocale && !inline && dirty && <UnsavedBadge />}
           {!fixedLocale &&
             (metadata.review_status === 'missing' ||

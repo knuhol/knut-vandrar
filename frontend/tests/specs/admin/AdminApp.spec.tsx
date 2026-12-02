@@ -79,6 +79,38 @@ test('opening a hike loads the photo and achievement editors without React error
   }
 })
 
+test('adding a draft information card waits for its URL before attempting a section save', async () => {
+  const request = jest.mocked(api).mockReset()
+  request.mockImplementation((path) =>
+    Promise.resolve(
+      path === 'hikes/hike-id?locale=en'
+        ? { id: 'hike-id', status: 'planned', published: false, cards: [] }
+        : [],
+    ),
+  )
+  render(
+    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: messages.hikeEditor.sections.cards }))
+  const add = await screen.findByRole('button', { name: messages.hikeEditor.addCard })
+  jest.useFakeTimers()
+  try {
+    fireEvent.click(add)
+    await act(() => jest.advanceTimersByTimeAsync(1000))
+    const form = add.closest('form')
+    if (!form) {
+      throw new Error('Missing information cards form')
+    }
+    const section = within(form)
+    expect(section.getByText(messages.persistence.unpersisted)).toBeVisible()
+    expect(section.getByText(messages.persistence.waitCardUrl)).toBeVisible()
+    expect(section.queryByText(messages.persistence.invalid)).not.toBeInTheDocument()
+    expect(request.mock.calls.some(([, method]) => method === 'PATCH')).toBe(false)
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
 test('an attached cover stays present if its admin preview fails', async () => {
   jest
     .mocked(api)

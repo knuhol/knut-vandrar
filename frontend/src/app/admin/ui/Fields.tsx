@@ -64,6 +64,7 @@ interface FieldProps {
   onChange: (value: Json) => void
   label: string
   required?: boolean
+  mandatory?: boolean
 }
 
 export function Fields({
@@ -80,6 +81,7 @@ export function Fields({
   reference,
   references,
   required = false,
+  mandatory = required,
   compact = false,
   bare = false,
   context,
@@ -460,7 +462,11 @@ export function Fields({
         sx={readiness ? { '& .MuiFormHelperText-root': { color: 'warning.main' } } : undefined}
         helperText={hint}
         label={labelText}
-        slotProps={{ inputLabel: { required: required || (compact && root.schema === 'HikeWrite' && path === 'status') } }}
+        slotProps={{
+          inputLabel: {
+            required: mandatory,
+          },
+        }}
         required={required}
         value={value === null ? '' : text(value)}
         onChange={(event) => {
@@ -492,6 +498,7 @@ export function Fields({
     return (
       <DateTimeField
         message={issue}
+        mandatory={mandatory}
         hint={readiness ? messages.persistence.missing : undefined}
         onMalformed={onChange}
         hikeZone={
@@ -510,6 +517,7 @@ export function Fields({
   if (field.type === 'number' || field.type === 'integer') {
     return (
       <NumberField
+        mandatory={mandatory}
         value={value}
         onChange={onChange}
         required={required}
@@ -559,7 +567,10 @@ export function Fields({
               : 'text'
         }
         slotProps={{
-          inputLabel: { shrink: true, required: required || (compact && root.schema === 'HikeWrite' && ['english.title', 'time_zone'].includes(path)) },
+          inputLabel: {
+            shrink: true,
+            required: mandatory,
+          },
           htmlInput: {
             min: field.minimum,
             max: field.maximum,

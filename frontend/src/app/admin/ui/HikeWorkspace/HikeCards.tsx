@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Stack, Typography } from '@mui/material'
-import { Backpack, FileDown, Link as LinkIcon, LayoutList, Map as MapIcon, Route, Video } from 'lucide-react'
+import {
+  Backpack,
+  FileDown,
+  Link as LinkIcon,
+  LayoutList,
+  Map as MapIcon,
+  Route,
+  Video,
+} from 'lucide-react'
 import { Fields } from '../Fields'
 import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './Panels'
 import {
@@ -44,7 +52,10 @@ export function HikeCards({
   const saved = Array.isArray(baseline) ? baseline : []
   const savedByType = new Map(saved.map((card) => [record(card).type, card]))
   const modified = (card: Json) => !valuesEqual(card, savedByType.get(record(card).type) ?? null)
-  const collectionChanged = !valuesEqual(cards.map((card) => record(card).type), saved.map((card) => record(card).type))
+  const collectionChanged = !valuesEqual(
+    cards.map((card) => record(card).type),
+    saved.map((card) => record(card).type),
+  )
   const [picked, setPicked] = useState(0)
   const selected = Math.min(picked, cards.length - 1)
   const container = useRef<HTMLDivElement>(null)
@@ -112,7 +123,12 @@ export function HikeCards({
             })}
           </Stack>
         </Panel>
-        <Panel dirty={selected >= 0 && modified(cards[selected])} rows title={messages.hikeEditor.cardSettings} icon={LinkIcon}>
+        <Panel
+          dirty={selected >= 0 && modified(cards[selected])}
+          rows
+          title={messages.hikeEditor.cardSettings}
+          icon={LinkIcon}
+        >
           {issues.cards && <Typography color="error">{issues.cards}</Typography>}
           {cards.map((entry, index) => (
             <div

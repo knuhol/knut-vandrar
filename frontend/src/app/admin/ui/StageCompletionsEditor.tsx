@@ -242,7 +242,8 @@ export function StageCompletionsEditor({
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: 'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0, 1fr)',
+                gridTemplateColumns:
+                  'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0, 1fr)',
                 '& > .MuiStack-root': {
                   color: 'text.secondary',
                   flexDirection: 'row',
