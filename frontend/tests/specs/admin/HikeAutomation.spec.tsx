@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { HikeDates } from '@/app/admin/ui/HikeDates'
-import { canPopulateHikeSection, overnightStayEntryFields } from '@/admin/hikeAutomation'
+import { canPopulateHikeField, canPopulateHikeSection, overnightStayEntryFields } from '@/admin/hikeAutomation'
 import messages from '@/admin/messages/en.json'
 import { schemaFor } from '@/admin/resources'
 
@@ -43,4 +43,12 @@ test('section badges require at least one entry field and no applicable manual f
   ).toBe(false)
   expect(canPopulateHikeSection('route', ['location_id', 'track_collection_id'])).toBe(false)
   expect(canPopulateHikeSection('geography', ['start_point', 'stop_latitude'])).toBe(false)
+})
+
+test('stage completion qualifies while hike title and location stay unmarked', () => {
+  expect(canPopulateHikeField('journey', 'english.title')).toBe(false)
+  expect(canPopulateHikeField('route', 'location_id')).toBe(false)
+  expect(canPopulateHikeSection('stage-completion', ['status'])).toBe(true)
+  expect(canPopulateHikeSection('stage-completion', ['status', 'completion_at'])).toBe(true)
+  expect(canPopulateHikeSection('stage-completion', ['status', 'completion_date'])).toBe(true)
 })

@@ -53,12 +53,14 @@ export function Panel({
   title,
   icon: Icon,
   rows = false,
+  inapplicable = false,
   dirty,
   children,
 }: {
   title: string
   dirty?: boolean
   rows?: boolean
+  inapplicable?: boolean
   icon: LucideIcon
   children: ReactNode
 }) {
@@ -72,7 +74,7 @@ export function Panel({
         minWidth: 0,
         bgcolor: dirty
           ? unsavedSurface
-          : 'color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper))',
+          : `color-mix(in srgb, slategray ${inapplicable ? '7%' : '16%'}, var(--mui-palette-background-paper))`,
         '& .MuiListItemButton-root': { flexGrow: 0, borderRadius: 1, px: 1.5, py: 1 },
         display: 'flex',
         flexDirection: 'column',

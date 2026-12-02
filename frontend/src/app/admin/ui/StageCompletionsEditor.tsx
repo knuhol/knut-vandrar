@@ -19,6 +19,7 @@ import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow } from './EditorFieldRow'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorSection } from './EditorSection'
+import { canPopulateHikeSection } from '@/admin/hikeAutomation'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -188,6 +189,12 @@ export function StageCompletionsEditor({
       title={labels.title}
       {...hikeCountState('stages', stages.length)}
       nestedDirty={dirty}
+      canFillFromImport={canPopulateHikeSection(
+        'stage-completion',
+        draft.status === 'completed'
+          ? ['status', draft.includeTime ? 'completion_at' : 'completion_date']
+          : ['status'],
+      )}
     >
       <Stack
         component="form"
@@ -278,29 +285,40 @@ export function StageCompletionsEditor({
               <Typography>{selected.automatic_date ?? labels.automaticDateUnavailable}</Typography>
             </Box>
             <Stack gap={1}>
-              <TextField
-                size="small"
-                select
-                {...validation.field('status')}
-                label={labels.override}
-                value={draft.status}
-
-                onChange={(event) => {
-                  const status = event.target.value as Choice
-                  setDraft({
-                    status,
-                    date: status === 'completed' ? (selected.completion_date ?? '') : '',
-                    includeTime: status === 'completed' && Boolean(selected.completion_at),
-                    timestamp: status === 'completed' ? (selected.completion_at ?? null) : null,
-                  })
-                }}
+              <EditorFieldRow
+                standalone
+                labelAdornment={
+                  <HikeAutomationIndicator
+                    section="stage-completion"
+                    field="status"
+                    fieldLabel={labels.override}
+                  />
+                }
               >
-                {Object.entries(labels.statuses).map(([value, caption]) => (
-                  <MenuItem key={value} value={value}>
-                    {caption}
-                  </MenuItem>
-                ))}
-              </TextField>
+                <TextField
+                  size="small"
+                  select
+                  {...validation.field('status')}
+                  label={labels.override}
+                  value={draft.status}
+
+                  onChange={(event) => {
+                    const status = event.target.value as Choice
+                    setDraft({
+                      status,
+                      date: status === 'completed' ? (selected.completion_date ?? '') : '',
+                      includeTime: status === 'completed' && Boolean(selected.completion_at),
+                      timestamp: status === 'completed' ? (selected.completion_at ?? null) : null,
+                    })
+                  }}
+                >
+                  {Object.entries(labels.statuses).map(([value, caption]) => (
+                    <MenuItem key={value} value={value}>
+                      {caption}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </EditorFieldRow>
               {draft.status === 'completed' && (
                 <FormControlLabel
                   label={labels.includeTime}

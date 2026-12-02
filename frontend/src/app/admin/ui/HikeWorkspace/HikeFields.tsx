@@ -228,7 +228,8 @@ export function HikeFields({
           </Panel>
         </Stack>
       )
-    case 'geography':
+    case 'geography': {
+      const stoppingPointApplies = current.status === 'aborted'
       return (
         <Stack gap={1.5}>
           <Panels>
@@ -243,10 +244,11 @@ export function HikeFields({
             </Panel>
             <Panel
               dirty={modified(hikePanelFields.stoppingPoint)}
+              inapplicable={!stoppingPointApplies}
               title={c.stoppingPoint}
               icon={FlagTriangleRight}
             >
-              {record(value).status === 'aborted' ? (
+              {stoppingPointApplies ? (
                 hikePanelFields.stoppingPoint.map((name) => field(name))
               ) : (
                 <>
@@ -307,6 +309,7 @@ export function HikeFields({
           </Panel>
         </Stack>
       )
+    }
     case 'englishContent':
       return (
         <Panels minWidth="63rem" columns="minmax(0,.84fr) minmax(0,1.36fr)">
