@@ -10,7 +10,7 @@ import {
   Video,
 } from 'lucide-react'
 import { Fields } from '../Fields'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from '../EditorPanels'
+import { Panel, MasterDetail, RecordEntry, RecordList } from '../EditorPanels'
 import {
   arrayItemSchema,
   cardTypeLabel,
@@ -90,7 +90,7 @@ export function HikeCards({
           {!addition.oneOf?.length && (
             <Typography variant="caption">{messages.persistence.addLimit}</Typography>
           )}
-          <Stack sx={listingScrollSx}>
+          <RecordList>
             {cards.map((entry, index) => {
               const kind = text(record(entry).type)
               const invalid = Object.keys(issues).some((path) =>
@@ -121,7 +121,7 @@ export function HikeCards({
                 </RecordEntry>
               )
             })}
-          </Stack>
+          </RecordList>
         </Panel>
         <Panel
           dirty={selected >= 0 && modified(cards[selected])}

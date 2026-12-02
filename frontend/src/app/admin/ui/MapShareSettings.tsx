@@ -109,6 +109,7 @@ export function MapShareSettings({
       title={connection ? labels.setup : labels.deviceSettings}
       icon={connection ? Link2 : SlidersHorizontal}
       entity="garmin"
+      dirty={dirty}
       formWidth={connection ? 'medium' : 'compact'}
     >
       {children}

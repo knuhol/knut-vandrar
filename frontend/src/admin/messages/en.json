@@ -105,6 +105,14 @@
   "remove": "Remove",
   "add": "Add ",
   "collection": {
+    "add": {
+      "country_codes": "Add country code",
+      "region_ids": "Add region",
+      "terrains": "Add terrain",
+      "water_sources": "Add water source",
+      "overnight_options": "Add option",
+      "overnight_restrictions": "Add restriction"
+    },
     "removeValue": "Remove {value}",
     "fields": {
       "country_codes": "Country code",
@@ -444,7 +452,8 @@
   "loadMoreAchievements": "Load more achievements",
   "trackCollections": {
     "create": "Create route template",
-    "unfinishedImport": "Unfinished import",
+    "searchUnfinishedImports": "Search unfinished imports",
+    "noUnfinishedImports": "There are no unfinished imports.",
     "template": "Template and stages",
     "review": "Review route",
     "templateIdentity": "Template identity",

@@ -1,9 +1,14 @@
 'use client'
 
-import { Button, FormControl, FormHelperText, Stack, ToggleButton, Typography } from '@mui/material'
+import { Button, FormControl, FormHelperText, Stack, ToggleButton } from '@mui/material'
 
+import { pixels } from './adminFormLayout'
 import messages from '@/admin/messages/en.json'
 import type { Json } from '@/admin/resources'
+
+const monthWidth = 40
+const monthGap = 4
+export const monthRowWidth = messages.monthNames.length * (monthWidth + monthGap) - monthGap
 
 export function MonthField({ value, onChange }: { value: Json; onChange: (value: Json) => void }) {
   const enabled = Array.isArray(value)
@@ -14,11 +19,18 @@ export function MonthField({ value, onChange }: { value: Json; onChange: (value:
 
   return (
     <FormControl error={empty}>
-      <Stack spacing={2}>
-        <Typography component="h3">{messages.hikingMonthsLabel}</Typography>
+      <Stack spacing={1}>
         <Stack
           direction="row"
-          sx={{ flexWrap: 'wrap', gap: 1 }}
+          sx={{
+            flexWrap: 'wrap',
+            gap: pixels(monthGap),
+            '& > button': {
+              width: pixels(monthWidth),
+              height: 'var(--admin-field-height)',
+              p: 0,
+            },
+          }}
           role="group"
           aria-label={messages.hikingMonthsLabel}
         >

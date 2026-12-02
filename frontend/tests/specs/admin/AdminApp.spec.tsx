@@ -405,6 +405,7 @@ test.each([true, false])(
       expect.any(AbortSignal),
     )
     const index = screen.getByRole('navigation', { name: messages.editor.sections })
+    fireEvent.click(within(index).getByRole('button', { name: messages.editor.sections }))
     const links = within(index).getAllByRole('link')
     expect(links.map((link) => link.getAttribute('href'))).toEqual(
       review ? ['#review', '#source'] : ['#template'],
@@ -750,6 +751,7 @@ test('Garmin saves each panel independently and ties the connection result to th
   })
   renderGarmin()
   const index = await screen.findByRole('navigation', { name: messages.editor.sections })
+  fireEvent.click(within(index).getByRole('button', { name: messages.editor.sections }))
   expect(within(index).getAllByRole('link')).toHaveLength(3)
   expect(within(index).getByRole('link', { name: /^Tracking status/ })).toHaveAttribute(
     'aria-current',

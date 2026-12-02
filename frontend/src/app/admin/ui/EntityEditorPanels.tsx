@@ -22,6 +22,7 @@ import {
 
 import { EditorFieldStack } from './EditorFieldRow'
 import type { FormWidth } from './adminFormLayout'
+import { monthRowWidth } from './MonthField'
 import { Panel, Panels } from './EditorPanels'
 import type { FieldLayout } from './Fields'
 import type { Identity } from '@/admin/entities'
@@ -37,6 +38,7 @@ type PanelDefinition = {
   fields: string[]
   caption?: string
   width: FormWidth
+  minContentWidth?: number
 }
 type PanelRow = PanelDefinition[]
 
@@ -126,7 +128,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         { title: labels.locationName, width: 'medium', icon: Fingerprint, fields: ['name'] },
         {
           title: labels.visitorNotes,
-          width: 'medium',
+          width: 'full',
           icon: BookOpen,
           fields: ['season_note', 'overnight_restrictions_note'],
         },
@@ -166,7 +168,13 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
     ],
     season: [
       [
-        { title: labels.season, width: 'standard', icon: CalendarDays, fields: ['hiking_months'] },
+        {
+          title: labels.season,
+          width: 'standard',
+          minContentWidth: monthRowWidth,
+          icon: CalendarDays,
+          fields: ['hiking_months'],
+        },
         {
           title: labels.sourceReview,
           width: 'medium',
@@ -271,7 +279,6 @@ export function editorPanelLayout({
               title={title}
               icon={icon}
               entity={entity}
-              accentHeading
               formWidth={width}
               dirty={
                 baseline === undefined
@@ -294,6 +301,11 @@ export function editorPanelLayout({
               key={row[0].title}
               minWidth={primaryWriting ? '63rem' : undefined}
               columns={primaryWriting ? 'minmax(0,.84fr) minmax(0,1.36fr)' : undefined}
+              minContentWidths={
+                panels.length === 2
+                  ? [panels[0].minContentWidth, panels[1].minContentWidth]
+                  : undefined
+              }
               formWidths={
                 !primaryWriting && panels.length === 2
                   ? [panels[0].width, panels[1].width]

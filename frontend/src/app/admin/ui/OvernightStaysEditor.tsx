@@ -16,7 +16,7 @@ import { Tent, MapPin } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { EditorFieldRow } from './EditorFieldRow'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
+import { Panel, MasterDetail, RecordEntry, RecordList } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AccommodationOption } from './AccommodationOption'
@@ -362,7 +362,7 @@ export function OvernightStaysEditor({
             </Button>
             {error && selection === undefined && <Alert severity="error">{error}</Alert>}
             {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
-            <Stack sx={listingScrollSx}>
+            <RecordList>
               {[...stays]
                 .sort((a, b) =>
                   (a.overnight_dates.at(0) ?? a.provisional_date ?? '').localeCompare(
@@ -388,7 +388,7 @@ export function OvernightStaysEditor({
                     {stay.provisional_date ? ` · ${messages.overnightPresumed}` : ''}
                   </RecordEntry>
                 ))}
-            </Stack>
+            </RecordList>
           </Panel>
           <Stack
             component="form"

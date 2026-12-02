@@ -13,6 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { Clock, Satellite, Footprints, Waypoints } from 'lucide-react'
+import { UploadButton } from './UploadButton'
 import { EditorFieldRow } from './EditorFieldRow'
 import { EditorFieldset } from './EditorFieldset'
 import { EntityIcon } from './EntityList/DirectoryParts'
@@ -211,29 +212,18 @@ export function HikeImport({
       const selected = entries.filter((item) => item.role === role)
       return (
         <Stack key={role} spacing={1}>
-          <TextField
-            type="file"
+          <UploadButton
             label={labels[role]}
             disabled={busy}
-            helperText={labels.sourceHelp[role]}
-            slotProps={{
-              inputLabel: { shrink: true },
-              htmlInput: {
-                multiple: role === 'recorded',
-                accept: role === 'mapshare' ? '.kml' : '.gpx,.zip',
-              },
-            }}
-            onChange={(event) => {
-              const input = event.target as HTMLInputElement
-              const files = [...(input.files ?? [])]
-              input.value = ''
-              if (files.length > 0) {
-                void run(async () => {
-                  for (const file of files) {
-                    await analyse(file, role)
-                  }
-                })
-              }
+            help={labels.sourceHelp[role]}
+            multiple={role === 'recorded'}
+            accept={role === 'mapshare' ? '.kml' : '.gpx,.zip'}
+            onFiles={(files) => {
+              void run(async () => {
+                for (const file of files) {
+                  await analyse(file, role)
+                }
+              })
             }}
           />
           {role === 'recorded' && !id && (
@@ -260,7 +250,7 @@ export function HikeImport({
             return (
               <Stack key={entry.file.name}>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                  <Typography>
+                  <Typography sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     {entry.file.name}
                     {filenames.length > 0 && ` · ${archiveParts}`}
                     {typeof preview.distance_km === 'number' &&
@@ -585,7 +575,7 @@ export function HikeImport({
               {collectionFields}
               {planningFiles}
             </Panel>
-            <Panel rows formWidth="medium" title={labels.timeZone} icon={Clock}>
+            <Panel rows formWidth="medium" title={labels.timeZone} icon={Clock} entity={null}>
               <TextField
                 label={labels.timeZone}
                 value={displayedTimeZone}

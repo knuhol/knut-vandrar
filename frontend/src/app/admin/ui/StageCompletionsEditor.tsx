@@ -3,7 +3,7 @@
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { ListChecks, Waypoints } from 'lucide-react'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
+import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { DateTimeField } from './DateTimeField'
@@ -201,7 +201,7 @@ export function StageCompletionsEditor({
       >
         <MasterDetail detailWidth="standard">
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
-            <Stack sx={listingScrollSx}>
+            <RecordList>
               {stages.map((stage, index) => (
                 <RecordEntry
                   dirty={Boolean(dirty && stage.track_id === trackId)}
@@ -216,17 +216,13 @@ export function StageCompletionsEditor({
                   }}
                 >
                   <Typography>{stage.number || index + 1}</Typography>
-                  <Stack>
-                    <Typography>
-                      {[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {labels.statuses[stage.status]} {stage.completion_date}
-                    </Typography>
-                  </Stack>
+                  <RecordText
+                    primary={[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
+                    secondary={labels.statuses[stage.status] + ' ' + (stage.completion_date ?? '')}
+                  />
                 </RecordEntry>
               ))}
-            </Stack>
+            </RecordList>
           </Panel>
           <Panel
             dirty={Boolean(dirty)}

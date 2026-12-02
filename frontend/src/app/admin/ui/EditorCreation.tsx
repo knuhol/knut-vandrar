@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { EntityHeader } from './EntityHeader'
+import { EditorEntity } from './EditorPanels'
 import type { Identity } from '@/admin/entities'
 
 export function EditorCreation({
@@ -17,7 +18,7 @@ export function EditorCreation({
   return (
     <>
       <EntityHeader entity={entity} accent={accent} name={title} />
-      {children}
+      <EditorEntity.Provider value={accent ?? entity}>{children}</EditorEntity.Provider>
     </>
   )
 }

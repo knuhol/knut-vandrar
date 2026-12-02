@@ -2,15 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { Fingerprint, Flag, List, Route, Waypoints } from 'lucide-react'
+import { Fingerprint, List, Route, Waypoints } from 'lucide-react'
 
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
 import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
 import { EditorHeading } from './EditorHeading'
+import { UnfinishedImports } from './UnfinishedImports'
+import { UploadButton } from './UploadButton'
 import { EditorComparison } from './EditorComparison'
 import { DraftBadge } from './DraftBadge'
 import { UnsavedBadge } from './UnsavedBadge'
-import { CollectionList, MasterDetail, Panel, Panels, RecordEntry } from './EditorPanels'
+import {
+  CollectionList,
+  MasterDetail,
+  Panel,
+  Panels,
+  RecordEntry,
+  RecordText,
+  RecordIcon,
+} from './EditorPanels'
 import { EditorRecord } from './EditorRecord'
 import { EditorSection } from './EditorSection'
 import { EditorSections, useEditorSections } from './EditorSections'
@@ -28,7 +38,6 @@ import { confirmAdmin } from '@/admin/confirm'
 import { changes, withField } from '@/admin/persistence'
 import type { SectionInfo } from '@/admin/editorStructure'
 import { api, ApiError } from '@/admin/client'
-import { sourceLabelSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { adminHref, type TrackSelection } from '@/admin/routes'
 import { saveFormShortcut } from '@/admin/shortcuts'
@@ -86,11 +95,7 @@ export function TrackCollections({
     <TrackEditor onDirtyChange={onDirtyChange} />
   ) : (
     <EntityList resource="track-collections" label={labels.title}>
-      <EditorActionRow inline>
-        <Button href={adminHref('track-collections', 'new') + '#resume-import'}>
-          {labels.loadReviews}
-        </Button>
-      </EditorActionRow>
+      <UnfinishedImports />
     </EntityList>
   )
 }
@@ -247,36 +252,29 @@ function TrackEditor({
   }
   const signature = dirty ? JSON.stringify(changes(state.baseline, value)) : ''
   const upload = (
-    <TextField
-      type="file"
+    <UploadButton
       label={review.id ? labels.replaceZip : labels.uploadZip}
-      sx={sourceLabelSx('planning')}
+      accept=".zip"
       disabled={busy}
-      helperText={labels.zipHelp}
-      slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: '.zip' } }}
-      onChange={(event) => {
-        const input = event.target as HTMLInputElement
-        const file = input.files?.[0]
-        input.value = ''
-        if (file) {
-          void run(
-            async () => {
-              const previous = review.id ? await checkpoint() : undefined
-              const suffix = previous
-                ? `?draft_id=${text(review.id)}&expected=${encodeURIComponent(text(previous.revision))}`
-                : ''
-              const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
-              if (saved.id === review.id) {
-                openReview(saved)
-              } else {
-                onDirtyChange(false)
-                window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
-              }
-            },
-            false,
-            messages.persistence.uploading,
-          )
-        }
+      help={labels.zipHelp}
+      onFiles={([file]) => {
+        void run(
+          async () => {
+            const previous = review.id ? await checkpoint() : undefined
+            const suffix = previous
+              ? `?draft_id=${text(review.id)}&expected=${encodeURIComponent(text(previous.revision))}`
+              : ''
+            const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
+            if (saved.id === review.id) {
+              openReview(saved)
+            } else {
+              onDirtyChange(false)
+              window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
+            }
+          },
+          false,
+          messages.persistence.uploading,
+        )
       }}
     />
   )
@@ -285,35 +283,8 @@ function TrackEditor({
       <EditorCreation entity="trackCollection" title={labels.create}>
         <EditorSections linked numbered initialSection="source">
           <EditorSection sectionId="source" title={labels.source}>
-            <Panel
-              title={labels.plotaroute}
-              icon={Waypoints}
-              entity="trackCollection"
-              accentHeading
-            >
-              <EditorFieldRow stacked>{upload}</EditorFieldRow>
-            </Panel>
-          </EditorSection>
-          <EditorSection sectionId="resume-import" title={labels.loadReviews}>
-            <Panel
-              title={labels.unfinishedImport}
-              icon={Flag}
-              entity="trackCollection"
-              accentHeading
-            >
-              <EditorFieldRow>
-                <ReferenceField
-                  resource="track-collections/reviews"
-                  value={null}
-                  required={false}
-                  label={labels.loadReviews}
-                  onChange={(value) => {
-                    if (value) {
-                      window.location.assign(adminHref('track-collections', 'reviews', text(value)))
-                    }
-                  }}
-                />
-              </EditorFieldRow>
+            <Panel title={labels.plotaroute} icon={Waypoints} entity="trackCollection">
+              {upload}
             </Panel>
           </EditorSection>
         </EditorSections>
@@ -374,13 +345,20 @@ function TrackEditor({
     )
     return comparison ? fieldControl : <EditorFieldRow>{fieldControl}</EditorFieldRow>
   }
+  const identityDirty = ['name', 'direction', 'attach_trail_id'].some(
+    (field) => !valuesEqual(value[field], record(state.baseline)[field]),
+  )
+  const stageDirty = !valuesEqual(
+    record(value.stages)[selected],
+    record(record(state.baseline).stages)[selected],
+  )
   const identity = (
     <Panel
       title={labels.templateIdentity}
+      dirty={identityDirty}
       formWidth="medium"
       icon={Fingerprint}
       entity="trackCollection"
-      accentHeading
     >
       <EditorFieldRow>
         <TextField
@@ -418,7 +396,6 @@ function TrackEditor({
         <>
           {(collection.direction === 'forward' || collection.direction === 'backward') && (
             <EditorReadOnlyFields
-              compact
               rows={[{ label: labels.direction, value: labels[collection.direction] }]}
             />
           )}
@@ -442,10 +419,10 @@ function TrackEditor({
   const route = (
     <Panel
       title={staged ? labels.routeStage : labels.routeDetails}
+      dirty={stageDirty}
       formWidth="medium"
       icon={Route}
       entity="trackCollection"
-      accentHeading
     >
       {current ? (
         <>
@@ -468,7 +445,6 @@ function TrackEditor({
             </>
           ) : (
             <EditorReadOnlyFields
-              compact
               rows={[
                 ...(staged
                   ? [
@@ -506,17 +482,17 @@ function TrackEditor({
               setSelected(key)
             }}
           >
-            <Stack sx={{ minWidth: 0 }}>
-              <Typography color={hasErrors ? 'error.light' : undefined} variant="listingName">
-                {stage.stage && `${text(stage.stage)} · `}
-                {text(stage.name) || messages.entityList.untitled}
-              </Typography>
-              {isReview && !stage.reviewed && (
-                <Typography variant="listingMetadata" color="text.secondary">
-                  {labels.unreviewed}
-                </Typography>
-              )}
-            </Stack>
+            <RecordIcon icon={Route} entity="trackCollection" />
+            <RecordText
+              primary={
+                <>
+                  {stage.stage && `${text(stage.stage)} · `}
+                  {text(stage.name) || messages.entityList.untitled}
+                </>
+              }
+              secondary={isReview && !stage.reviewed ? labels.unreviewed : undefined}
+              invalid={hasErrors}
+            />
           </RecordEntry>
         )
       })}
@@ -600,7 +576,7 @@ function TrackEditor({
     </Stack>
   )
   return (
-    <EditorWorkspace keepSaveDivider>
+    <EditorWorkspace keepSaveDivider entity="trackCollection">
       <EditorSections
         linked
         sequentialNavigation
@@ -702,17 +678,12 @@ function TrackEditor({
                 key={id}
                 sectionId={id}
                 title={title}
-                dirty={id === mainSection.id && dirty ? true : undefined}
+                nestedDirty={id === mainSection.id && dirty ? true : undefined}
               >
                 {id === mainSection.id && editorForm}
                 {id === 'source' && (
-                  <Panel
-                    title={labels.plotaroute}
-                    icon={Waypoints}
-                    entity="trackCollection"
-                    accentHeading
-                  >
-                    <EditorFieldRow stacked>{upload}</EditorFieldRow>
+                  <Panel title={labels.plotaroute} icon={Waypoints} entity="trackCollection">
+                    {upload}
                     {errors.length > 0 && (
                       <Alert severity="warning">
                         {labels.invalidStages}

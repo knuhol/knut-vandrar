@@ -77,6 +77,7 @@ interface FieldProps {
 
 export type FieldLayout = (fields: Record<string, ReactNode>) => ReactNode
 
+const collectionAddLabels: Partial<Record<string, string>> = messages.collection.add
 const collectionLabels: Partial<Record<string, string>> = messages.collection.fields
 const enumLabels: Partial<Record<string, Record<string, string>>> = {
   ...messages.collection.values,
@@ -308,6 +309,9 @@ export function Fields({
                 )}
               </>
             )
+            const dirty =
+              baseline !== undefined &&
+              group.fields.some((key) => !valuesEqual(current[key], record(baseline)[key]))
             return (
               <EditorSection
                 key={group.title}
@@ -315,10 +319,8 @@ export function Fields({
                 progress={progress}
                 summary={summary}
                 title={title}
-                dirty={
-                  baseline !== undefined &&
-                  group.fields.some((key) => !valuesEqual(current[key], record(baseline)[key]))
-                }
+                dirty={!layout && dirty}
+                nestedDirty={Boolean(layout) && dirty}
               >
                 {sectionForm ? sectionForm(section, inputs) : inputs}
               </EditorSection>
@@ -336,9 +338,8 @@ export function Fields({
         const longText = Boolean(layout) && ['introduction', 'aside_text', 'cta_text'].includes(key)
         const nested = Boolean(nonNull(child).properties)
         const collection =
-          root.schema !== 'HikeWrite' &&
           nonNull(child).type === 'array' &&
-          fieldWidgets[key] !== 'months'
+          (root.schema !== 'HikeWrite' || fieldWidgets[key] === 'months')
         const control = (
           <Fields
             context={root}
@@ -395,7 +396,7 @@ export function Fields({
                 </Typography>
                 {control}
               </EditorFieldStack>
-            ) : collection ? (
+            ) : collection || fieldWidgets[key] === 'months' ? (
               control
             ) : (
               <EditorFieldRow editorial={key.includes('markdown') || longText}>
@@ -433,7 +434,7 @@ export function Fields({
         onChange([...current, initialValue(addition)])
       }
     }
-    const addLabel = messages.add + labelText
+    const addLabel = collectionAddLabels[label] ?? messages.add + labelText
     const remove = (index: number) => {
       onChange(current.filter((_, position) => position !== index))
     }

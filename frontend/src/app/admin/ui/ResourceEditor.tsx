@@ -9,9 +9,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Stack, Typography } from '@mui/material'
 import { Languages } from 'lucide-react'
-import { EditorFieldRow } from './EditorFieldRow'
 import { EditorFieldset } from './EditorFieldset'
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
 import { EditorHeading } from './EditorHeading'
@@ -956,81 +955,36 @@ function Editor({
       />
     )
     const controls = (
-      <>
-        {hikeEditor ? (
-          <EditorActionRow inline>
-            <UploadButton
-              label={hasImage ? messages.hikeEditor.replaceImage : messages.hikeEditor.uploadImage}
-              inputLabel={messages.image}
+      <Stack gap={1} alignItems="flex-start" minWidth={0}>
+        <EditorActionRow inline>
+          <UploadButton
+            label={hasImage ? messages.hikeEditor.replaceImage : messages.hikeEditor.uploadImage}
+            inputLabel={messages.image}
+            disabled={busy || Boolean(savingScope)}
+            accept={hikeEditor ? photoAccept : 'image/jpeg,image/png,image/webp'}
+            onFiles={([file]) => void stageImage(file)}
+          />
+          {hasImage && (
+            <Button
+              variant="outlined"
+              color={hikeEditor ? 'error' : 'primary'}
               disabled={busy || Boolean(savingScope)}
-              accept={photoAccept}
-              onFiles={([file]) => void stageImage(file)}
-            />
-            {hasImage && (
-              <Button
-                variant="outlined"
-                color="error"
-                disabled={busy || Boolean(savingScope)}
-                onClick={() => void stageImage(null)}
-              >
-                {messages.removeImage}
-              </Button>
-            )}
-          </EditorActionRow>
-        ) : (
-          <>
-            <EditorFieldRow stacked>
-              <TextField
-                label={messages.image}
-                type="file"
-                slotProps={{
-                  inputLabel: { shrink: true },
-                  htmlInput: { accept: 'image/jpeg,image/png,image/webp' },
-                }}
-                disabled={busy || Boolean(savingScope)}
-                onChange={(event) => {
-                  const input = event.target as HTMLInputElement
-                  const file = input.files?.[0]
-                  if (file) {
-                    void stageImage(file)
-                    input.value = ''
-                  }
-                }}
-              />
-            </EditorFieldRow>
-            {hasImage && (
-              <Button
-                variant="outlined"
-                disabled={busy || Boolean(savingScope)}
-                onClick={() => {
-                  void stageImage(null)
-                }}
-              >
-                {messages.removeImage}
-              </Button>
-            )}
-          </>
+              onClick={() => void stageImage(null)}
+            >
+              {messages.removeImage}
+            </Button>
+          )}
+        </EditorActionRow>
+        {imageEdit && (
+          <PendingUploadRow
+            name={imageEdit.file?.name ?? messages.persistence.selectedRemoval}
+            error={invalidImage ? messages[resource.imageLimitMessage] : undefined}
+            pending={imagePending}
+            removeLabel={hikeEditor && imageEdit.file ? messages.remove : messages.cancel}
+            onRemove={clearImageEdit}
+          />
         )}
-        {imageEdit &&
-          (hikeEditor && imageEdit.file ? (
-            <PendingUploadRow
-              name={imageEdit.file.name}
-              error={invalidImage ? messages[resource.imageLimitMessage] : undefined}
-              pending={imagePending}
-              onRemove={clearImageEdit}
-            />
-          ) : (
-            <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap">
-              {imageEdit.file?.name ?? messages.persistence.selectedRemoval}
-              {invalidImage && (
-                <Typography color="error">{messages[resource.imageLimitMessage]}</Typography>
-              )}
-              <Button disabled={imagePending} onClick={clearImageEdit}>
-                {messages.cancel}
-              </Button>
-            </Stack>
-          ))}
-      </>
+      </Stack>
     )
     const persistence = (
       <PersistenceControls
@@ -1055,16 +1009,16 @@ function Editor({
           sx={{ '& > :has(> img)': { width: 'fit-content', maxWidth: 'min(320px,100%)' } }}
         >
           {preview}
-          <Stack gap={1}>{controls}</Stack>
+          {controls}
         </Stack>
         {persistence}
       </Stack>
     ) : (
       <Stack>
-        <Panel title={messages.editor.logo} entity={entity} accentHeading formWidth="wide">
+        <Panel title={messages.editor.logo} entity={entity} formWidth="wide">
           <Stack direction="row" flexWrap="wrap" alignItems="flex-start" gap={1.5}>
             {preview}
-            <Stack gap={1}>{controls}</Stack>
+            {controls}
           </Stack>
         </Panel>
         {persistence}
@@ -1611,6 +1565,7 @@ function Editor({
     <DraftOwner.Provider value={owner}>
       {hikeEditor ? (
         <EditorWorkspace
+          entity="hike"
           backgroundWritePending={Boolean(
             draftMode && (relatedWrites > 0 || savingScope || geoSaving),
           )}
@@ -1635,7 +1590,9 @@ function Editor({
           <HikeDraftEditing.Provider value={Boolean(draftMode)}>{editor}</HikeDraftEditing.Provider>
         </EditorWorkspace>
       ) : id ? (
-        <EditorWorkspace keepSaveDivider>{editor}</EditorWorkspace>
+        <EditorWorkspace keepSaveDivider entity={isChild ? 'hike' : entity}>
+          {editor}
+        </EditorWorkspace>
       ) : (
         <EditorCreation
           entity={entity}

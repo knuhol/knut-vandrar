@@ -2,6 +2,8 @@ import { Box, FormLabel, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
 
 import {
+  fieldLayoutQueries,
+  firstLabelTrack,
   formColumnGap,
   formDimensions,
   formLabelWidth,
@@ -33,19 +35,22 @@ export function EditorComparison({
 }) {
   const labelledRows = rows.some(({ label }) => Boolean(label))
   const firstColumn = labelledRows ? 2 : 1
-  const labelSpace = labelledRows ? formDimensions.label + formDimensions.gap : 0
-  const pairSpace = labelSpace + formDimensions.gap + 2 * columnInset
-  const sideBySide = `@container comparison (min-width: ${pixels(pairSpace + 2 * formDimensions.inputs.compact)})`
-  const maxWidth = pairSpace + 2 * formDimensions.inputs[width]
+  const pairGap = formDimensions.gap + 2 * columnInset
+  const labelSpace = labelledRows ? formDimensions.labels[1].width + formDimensions.gap : 0
+  const sideBySide = `@container comparison (min-width: ${pixels(labelSpace + pairGap + 2 * formDimensions.inputs.compact)})`
+  const trackWidth = formDimensions.inputs[width] + columnInset
+  const labelTrack = labelledRows ? `${formLabelWidth} ` : ''
+  const remainingWidth = labelledRows
+    ? `calc((100% - ${formLabelWidth} - 2 * ${formColumnGap}) / 2)`
+    : `calc((100% - ${formColumnGap}) / 2)`
   return (
-    <Box
-      data-editor-comparison
-      sx={{ container: 'comparison / inline-size', width: '100%', maxWidth }}
-    >
+    <Box data-editor-comparison sx={{ container: 'comparison / inline-size', width: '100%' }}>
       <Box
         sx={{
           display: 'grid',
           gap: 1,
+          '--admin-field-label-width': pixels(firstLabelTrack.width),
+          ...fieldLayoutQueries('comparison'),
           '& .MuiInputLabel-root': {
             position: 'absolute',
             clipPath: 'inset(50%)',
@@ -55,11 +60,10 @@ export function EditorComparison({
           '& > [data-comparison-heading]': { display: 'none' },
           '& [data-comparison-value]': {
             minWidth: 0,
-            maxWidth: formDimensions.inputs[width] + columnInset,
+            maxWidth: trackWidth,
           },
           [sideBySide]: {
-            gridTemplateColumns:
-              (labelledRows ? formLabelWidth + ' ' : '') + 'repeat(2, minmax(0, 1fr))',
+            gridTemplateColumns: `${labelTrack}repeat(2, minmax(0, min(${pixels(trackWidth)}, ${remainingWidth})))`,
             columnGap: formColumnGap,
             alignItems: 'start',
             '& > [data-comparison-heading]': { display: 'block' },

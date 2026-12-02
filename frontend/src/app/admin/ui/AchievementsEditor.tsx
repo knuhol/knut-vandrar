@@ -7,14 +7,20 @@ import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } f
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { LocalizedField, inlineTranslationLocales } from './HikeWorkspace/LocalizedField'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
+import {
+  Panel,
+  MasterDetail,
+  RecordEntry,
+  RecordList,
+  RecordText,
+  RecordIcon,
+} from './EditorPanels'
 import { EditorFieldRow } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
-import { adminColor } from '@/admin/palette'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -524,7 +530,7 @@ export function AchievementsEditor({
             >
               {messages.addAchievement}
             </Button>
-            <Stack sx={listingScrollSx}>
+            <RecordList>
               {entries.map(([key, item]) => (
                 <RecordEntry
                   dirty={Boolean(dirtyRows[key])}
@@ -534,21 +540,14 @@ export function AchievementsEditor({
                     setPicked(key)
                   }}
                 >
-                  <Box
-                    component={achievementIcons[item.en?.icon ?? 'backpack']}
-                    size={18}
-                    aria-hidden
-                    sx={{ color: adminColor('entity', 'hike'), mr: 1.5, flexShrink: 0 }}
+                  <RecordIcon icon={achievementIcons[item.en?.icon ?? 'backpack']} entity="hike" />
+                  <RecordText
+                    primary={item.en?.title || messages.newAchievement}
+                    secondary={item.en?.icon}
                   />
-                  <Stack>
-                    <Typography>{item.en?.title || messages.newAchievement}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {item.en?.icon}
-                    </Typography>
-                  </Stack>
                 </RecordEntry>
               ))}
-            </Stack>
+            </RecordList>
             {busy && <Typography role="status">{messages.loading}</Typography>}
             {creating || loaded < total ? (
               <Typography>

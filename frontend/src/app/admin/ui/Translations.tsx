@@ -618,7 +618,7 @@ export function TranslationEditor({
   }
   const panel = (
     <Stack>
-      <Panel dirty={dirty} title={title} icon={Languages} entity={entity} accentHeading>
+      <Panel dirty={dirty} title={title} icon={Languages} entity={entity}>
         {contents}
       </Panel>
       {loadAction && <EditorActionRow>{loadAction}</EditorActionRow>}

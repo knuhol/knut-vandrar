@@ -6,13 +6,20 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { EditorFieldGrid, EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
-import { formDimensions, pixels, type FormWidth } from './adminFormLayout'
+import {
+  editorPanelChrome,
+  editorPanels,
+  formDimensions,
+  pixels,
+  type FormWidth,
+} from './adminFormLayout'
+import { recordEntrySx } from './listingPresentation'
 
 import { UnsavedBadge } from './UnsavedBadge'
-import type { Identity } from '@/admin/entities'
+import { entityHeadingColor, entityTint, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 import { adminColor, unsavedSurface } from '@/admin/palette'
 
@@ -25,19 +32,16 @@ export const listingScrollSx = {
   '@container panelPair (max-width:48rem)': { contain: 'none', maxHeight: '60dvh' },
 } as const
 
-const panelGap = 12
-const desktopPanelPadding = 16
-const panelPadding = { xs: '12px', lg: pixels(desktopPanelPadding) }
-const panelBorders = 4
+const panelPadding = { xs: '12px', lg: pixels(editorPanels.desktopPadding) }
 
-function formPanelWidth(width: Exclude<FormWidth, 'full'>) {
-  return (
-    formDimensions.label +
-    formDimensions.gap +
-    formDimensions.inputs[width] +
-    2 * desktopPanelPadding +
-    panelBorders
-  )
+function formPanelWidth(width: Exclude<FormWidth, 'full'>, minContentWidth = 0) {
+  const widths = formDimensions.labels.map(({ minimum, width: label }, index) => {
+    const required = Math.max(minimum, label + formDimensions.gap + formDimensions.inputs[width])
+    return required < (formDimensions.labels.at(index + 1)?.minimum ?? Infinity)
+      ? required
+      : Infinity
+  })
+  return Math.max(Math.min(...widths), minContentWidth) + editorPanelChrome
 }
 
 export function Panels({
@@ -45,18 +49,20 @@ export function Panels({
   columns = '1fr 1fr',
   minWidth = '48rem',
   formWidths,
+  minContentWidths,
 }: {
   children: ReactNode
   minWidth?: string
   columns?: string
   formWidths?: readonly [FormWidth, FormWidth]
+  minContentWidths?: readonly [number | undefined, number | undefined]
 }) {
   const [left, right] = formWidths ?? []
   const preferred =
     left && right && left !== 'full' && right !== 'full'
-      ? [formPanelWidth(left), formPanelWidth(right)]
+      ? [formPanelWidth(left, minContentWidths?.[0]), formPanelWidth(right, minContentWidths?.[1])]
       : undefined
-  const pairWidth = preferred ? pixels(preferred[0] + preferred[1] + panelGap) : minWidth
+  const pairWidth = preferred ? pixels(preferred[0] + preferred[1] + editorPanels.gap) : minWidth
   const tracks = preferred
     ? preferred.map((width) => `minmax(${pixels(width)}, 1fr)`).join(' ')
     : columns
@@ -67,7 +73,7 @@ export function Panels({
           display: 'grid',
           gridTemplateColumns: 'minmax(0,1fr)',
           ['@container panelPair (min-width: ' + pairWidth + ')']: { gridTemplateColumns: tracks },
-          gap: pixels(panelGap),
+          gap: pixels(editorPanels.gap),
           '& > *': { minWidth: 0 },
         }}
       >
@@ -77,11 +83,13 @@ export function Panels({
   )
 }
 
+export const EditorEntity = createContext<Identity | undefined>(undefined)
+const DirtyPanel = createContext(false)
+
 export function Panel({
   title,
   icon: Icon,
-  entity,
-  accentHeading = false,
+  entity: panelEntity,
   rows = false,
   formWidth,
   inapplicable = false,
@@ -94,10 +102,12 @@ export function Panel({
   formWidth?: FormWidth
   inapplicable?: boolean
   icon?: LucideIcon
-  entity?: Identity
-  accentHeading?: boolean
+  entity?: Identity | null
   children: ReactNode
 }) {
+  const inherited = useContext(EditorEntity)
+  const entity = panelEntity === undefined ? inherited : panelEntity
+  const parentDirty = useContext(DirtyPanel)
   const accent = entity ? adminColor('entity', entity) : 'var(--admin-neutral-accent)'
   const content = rows ? (
     <EditorFieldGrid width={formWidth}>{children}</EditorFieldGrid>
@@ -114,10 +124,26 @@ export function Panel({
       sx={{
         p: panelPadding,
         minWidth: 0,
-        bgcolor: dirty
-          ? unsavedSurface
-          : `color-mix(in srgb, ${accent} ${inapplicable ? '7%' : '16%'}, var(--mui-palette-background-paper))`,
-        '& .MuiListItemButton-root': { flexGrow: 0, borderRadius: 1, px: 1.5, py: 1 },
+        bgcolor:
+          dirty && !parentDirty
+            ? unsavedSurface
+            : parentDirty
+              ? 'transparent'
+              : entity
+                ? entityTint(
+                    entity,
+                    inapplicable
+                      ? 'var(--mui-palette-background-default)'
+                      : 'var(--mui-palette-background-paper)',
+                  )
+                : inapplicable
+                  ? 'background.default'
+                  : 'background.paper',
+        ...((dirty || parentDirty) && {
+          '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {
+            color: `color-mix(in srgb, ${adminColor('validation', 'error')} 70%, white)`,
+          },
+        }),
         display: 'flex',
         flexDirection: 'column',
         borderInlineStart: `3px solid ${accent}`,
@@ -128,7 +154,7 @@ export function Panel({
           direction="row"
           gap={1}
           alignItems="center"
-          sx={{ mb: 1.75, color: accentHeading && entity ? accent : 'text.secondary' }}
+          sx={{ mb: 1.75, color: entity ? entityHeadingColor(entity) : 'text.secondary' }}
         >
           {Icon && <Icon size={19} aria-hidden />}
           <Typography component="h2" variant="subtitle1" fontWeight={600}>
@@ -137,7 +163,9 @@ export function Panel({
           {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
         </Stack>
       )}
-      <EditorFieldStack fill>{content}</EditorFieldStack>
+      <DirtyPanel.Provider value={parentDirty || Boolean(dirty)}>
+        <EditorFieldStack fill>{content}</EditorFieldStack>
+      </DirtyPanel.Provider>
     </Paper>
   )
 }
@@ -153,11 +181,47 @@ export function MasterDetail({
   const details = detailWidth ? formPanelWidth(detailWidth) : 448
   return (
     <Panels
-      minWidth={pixels(Math.max(768, listWidth + details + panelGap))}
+      minWidth={pixels(Math.max(768, listWidth + details + editorPanels.gap))}
       columns={`minmax(${pixels(listWidth)}, 0.8fr) minmax(${pixels(details)}, 1.2fr)`}
     >
       {children}
     </Panels>
+  )
+}
+
+export function RecordList({ children }: { children: ReactNode }) {
+  return <Stack sx={listingScrollSx}>{children}</Stack>
+}
+
+export function RecordIcon({ icon: Icon, entity }: { icon: LucideIcon; entity: Identity }) {
+  return (
+    <Box
+      component={Icon}
+      size={18}
+      aria-hidden
+      sx={{ color: adminColor('entity', entity), flexShrink: 0 }}
+    />
+  )
+}
+
+export function RecordText({
+  primary,
+  secondary,
+  invalid,
+}: {
+  primary: ReactNode
+  secondary?: ReactNode
+  invalid?: boolean
+}) {
+  return (
+    <Stack minWidth={0}>
+      <Typography color={invalid ? 'error.light' : undefined}>{primary}</Typography>
+      {secondary && (
+        <Typography variant="body2" color="text.secondary">
+          {secondary}
+        </Typography>
+      )}
+    </Stack>
   )
 }
 
@@ -175,26 +239,11 @@ export function CollectionList({
   children: ReactNode
 }) {
   return (
-    <Panel title={title} icon={icon} entity={entity} accentHeading>
+    <Panel title={title} icon={icon} entity={entity}>
       {action}
-      <Stack gap={0.5} sx={listingScrollSx}>
-        {children}
-      </Stack>
+      <RecordList>{children}</RecordList>
     </Panel>
   )
-}
-
-export function recordEntrySx(dirty: boolean, selected = false) {
-  return {
-    minWidth: 0,
-    border: 1,
-    borderRadius: 1,
-    borderColor: dirty
-      ? adminColor('persistence', 'unsaved')
-      : selected
-        ? 'primary.main'
-        : 'divider',
-  } as const
 }
 
 export function RecordEntry({
@@ -204,6 +253,7 @@ export function RecordEntry({
   wrap,
   ...props
 }: Omit<ListItemButtonProps, 'sx'> & { dirty?: boolean; thumbnail?: boolean; wrap?: boolean }) {
+  const parentDirty = useContext(DirtyPanel)
   return (
     <ListItemButton
       {...props}
@@ -213,9 +263,11 @@ export function RecordEntry({
       sx={{
         ...recordEntrySx(dirty, selected),
         gap: 1.5,
+        flexGrow: 0,
         flexWrap: wrap ? 'wrap' : undefined,
         ...(thumbnail && { display: 'block', textAlign: 'left', p: 0.5 }),
-        ...(dirty && { '&.Mui-selected, &.Mui-selected:hover': { bgcolor: unsavedSurface } }),
+        ...(dirty &&
+          !parentDirty && { '&.Mui-selected, &.Mui-selected:hover': { bgcolor: unsavedSurface } }),
       }}
     />
   )

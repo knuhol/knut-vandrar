@@ -2,11 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material'
 import { List, Pencil, X } from 'lucide-react'
 
-import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
-import { CollectionList, MasterDetail, Panel, RecordEntry, recordEntrySx } from './EditorPanels'
-import { UnsavedBadge } from './UnsavedBadge'
+import { EditorFieldRow, EditorFieldStack, sharedInputWidth } from './EditorFieldRow'
+import { CollectionList, MasterDetail, Panel, RecordEntry, RecordText } from './EditorPanels'
+import { recordEntrySx } from './listingPresentation'
 import messages from '@/admin/messages/en.json'
-import { unsavedSurface } from '@/admin/palette'
 
 type Entry = {
   index: number
@@ -122,9 +121,7 @@ export function EditorCollection({
                   setPicked(entry.index)
                 }}
               >
-                <Typography color={entry.invalid ? 'error.light' : undefined}>
-                  {entry.name}
-                </Typography>
+                <RecordText primary={entry.name} invalid={entry.invalid} />
               </RecordEntry>
             ))}
             {limit}
@@ -158,7 +155,7 @@ export function EditorCollection({
       ) : (
         <EditorFieldStack>
           {add}
-          <Stack component="ul" gap={0.5} sx={{ listStyle: 'none', p: 0, m: 0 }}>
+          <Stack component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }}>
             {entries.map((entry) => {
               const removeLabel = messages.collection.removeValue.replace('{value}', entry.name)
               return (
@@ -166,37 +163,34 @@ export function EditorCollection({
                   key={entry.index}
                   component="li"
                   direction="row"
-                  alignItems="flex-start"
-                  flexWrap="wrap"
-                  useFlexGap
+                  alignItems="center"
                   gap={1}
                   data-field={path + '.' + String(entry.index)}
                   data-collection-entry={entry.index}
                   sx={{
-                    ...recordEntrySx(entry.dirty),
-                    bgcolor: entry.dirty ? unsavedSurface : undefined,
-                    px: 1.25,
-                    // Draw the row border in the panel gutter to align the field with its group.
-                    mx: (theme) => `calc(-1px - ${theme.spacing(1.25)})`,
-                    '& > [data-editor-field-row]': { flexShrink: 0 },
-                    py: 0.75,
+                    ...recordEntrySx(false),
+                    width: 'fit-content',
+                    maxWidth: '100%',
+                    '& > [data-editor-field-row]': {
+                      flex: '1 1 auto',
+                      width: sharedInputWidth,
+                      minWidth: 0,
+                    },
                   }}
                 >
-                  <EditorFieldRow>{entry.fields}</EditorFieldRow>
-                  <Stack direction="row" gap={0.5} alignItems="center">
-                    <UnsavedBadge reserved={!entry.dirty} />
-                    <Tooltip title={removeLabel}>
-                      <IconButton
-                        color="error"
-                        aria-label={removeLabel}
-                        onClick={() => {
-                          remove(entry)
-                        }}
-                      >
-                        <X size={18} aria-hidden />
-                      </IconButton>
-                    </Tooltip>
-                  </Stack>
+                  <EditorFieldRow labelHidden>{entry.fields}</EditorFieldRow>
+                  <Tooltip title={removeLabel}>
+                    <IconButton
+                      color="error"
+                      aria-label={removeLabel}
+                      sx={{ flexShrink: 0 }}
+                      onClick={() => {
+                        remove(entry)
+                      }}
+                    >
+                      <X size={18} aria-hidden />
+                    </IconButton>
+                  </Tooltip>
                 </Stack>
               )
             })}

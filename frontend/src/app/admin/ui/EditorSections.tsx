@@ -4,6 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Box, styled } from '@mui/material'
 
 import { SectionIndex } from './SectionIndex'
+import {
+  editorIndexWidth,
+  formColumnGap,
+  pixels,
+  sideIndexLayout,
+  stickySectionsScrollMargin,
+} from './adminFormLayout'
 import type { NumberedSection, SectionInfo } from '@/admin/editorStructure'
 
 export const EditorSectionList = styled('div')(({ theme }) => ({
@@ -264,33 +271,38 @@ export function EditorSections({
       }}
     >
       {structure ? (
-        <Box
-          sx={{
-            display: { xs: 'flex', md: 'grid' },
-            flexDirection: 'column',
-            gap: { xs: 1, md: 2 },
-            gridTemplateColumns: {
-              xs: 'minmax(0,1fr)',
-              md: 'minmax(0,1fr) clamp(13rem, 17vw, 18rem)',
-            },
-            gridTemplateAreas: { xs: '"sections" "body"', md: '"body sections"' },
-          }}
-        >
-          <SectionIndex
-            disableUnavailableLinks={disableUnavailableLinks}
-            sections={indexSections}
-            expandedId={expandedId}
-            follow={follow}
-          />
-          <EditorSectionList
-            ref={body}
+        <Box sx={{ container: 'editorWorkspace / inline-size', minWidth: 0 }}>
+          <Box
             sx={{
-              gridArea: 'body',
-              overflowAnchor: sequentialNavigation ? 'none' : undefined,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 1,
+              '--admin-section-scroll-margin': stickySectionsScrollMargin,
+              [sideIndexLayout]: {
+                display: 'grid',
+                gap: formColumnGap,
+                gridTemplateColumns: `minmax(0, 1fr) ${pixels(editorIndexWidth)}`,
+                gridTemplateAreas: '"body sections"',
+                '--admin-section-scroll-margin': '8px',
+              },
             }}
           >
-            {content}
-          </EditorSectionList>
+            <SectionIndex
+              disableUnavailableLinks={disableUnavailableLinks}
+              sections={indexSections}
+              expandedId={expandedId}
+              follow={follow}
+            />
+            <EditorSectionList
+              ref={body}
+              sx={{
+                gridArea: 'body',
+                overflowAnchor: sequentialNavigation ? 'none' : undefined,
+              }}
+            >
+              {content}
+            </EditorSectionList>
+          </Box>
         </Box>
       ) : numbered ? (
         <EditorSectionList ref={body} sx={{ counterReset: 'hike-section' }}>

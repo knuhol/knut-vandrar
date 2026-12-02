@@ -1,21 +1,32 @@
 import { Box, Stack, Typography } from '@mui/material'
-import { Children, Fragment, type ReactNode } from 'react'
+import { Children, type ReactNode } from 'react'
 
 import {
+  fieldLayoutQueries,
+  firstLabelTrack,
   formColumnGap,
-  formHorizontalMinimum,
   formInputWidth,
   formLabelWidth,
   pixels,
   type FormWidth,
 } from './adminFormLayout'
 
-const inputWidth = `var(--admin-form-input, ${formInputWidth('standard')})`
-const rowWidth = `calc(${formLabelWidth} + ${formColumnGap} + ${inputWidth})`
-const horizontal = `@container fieldRow (min-width: ${pixels(formHorizontalMinimum)})`
-const stackedColumns = `minmax(0, min(100%, ${inputWidth}))`
-const horizontalColumns = `${formLabelWidth} minmax(0, 1fr)`
+export const sharedInputWidth = `var(--admin-form-input, ${formInputWidth('standard')})`
+const horizontal = `@container fieldRow (min-width: ${pixels(firstLabelTrack.minimum)})`
+const stackedColumns = `minmax(0, min(100%, ${sharedInputWidth}))`
+const horizontalColumns = `${formLabelWidth} minmax(0, min(${sharedInputWidth}, calc(100% - ${formLabelWidth} - ${formColumnGap})))`
 const fieldGap = 1
+
+const horizontalLayout = {
+  ...fieldLayoutQueries('fieldRow'),
+  [horizontal]: {
+    ...fieldLayoutQueries('fieldRow')[horizontal],
+    '--admin-field-columns': horizontalColumns,
+    '--admin-field-input-column': '2',
+    '--admin-field-label-height': 'var(--admin-field-height)',
+    '--admin-field-label-inset': 'max(0px, calc((var(--admin-field-height) - 1lh) / 2))',
+  },
+}
 
 export function EditorFormGroup({
   children,
@@ -35,43 +46,41 @@ export function EditorFormGroup({
   )
 }
 
-export function EditorReadOnlyFields({
-  rows,
-  compact = false,
-}: {
-  rows: { label: string; value: ReactNode }[]
-  compact?: boolean
-}) {
+export function EditorReadOnlyFields({ rows }: { rows: { label: string; value: ReactNode }[] }) {
   return (
-    <Box
-      sx={{ container: 'fieldRow / inline-size', width: '100%', maxWidth: rowWidth, minWidth: 0 }}
-    >
-      <Box
+    <Box sx={{ container: 'fieldRow / inline-size', minWidth: 0 }}>
+      <Stack
         component="dl"
         data-editor-read-only
+        gap={fieldGap}
         sx={{
           m: 0,
-          display: 'grid',
-          gridTemplateColumns: stackedColumns,
-          rowGap: compact ? 0.5 : fieldGap,
-          alignItems: 'baseline',
-          [horizontal]: {
-            gridTemplateColumns: horizontalColumns,
-            columnGap: formColumnGap,
-          },
+          '--admin-field-columns': stackedColumns,
+          '--admin-read-only-row-height': 'var(--admin-field-height)',
+          ...horizontalLayout,
         }}
       >
         {rows.map(({ label, value }) => (
-          <Fragment key={label}>
+          <Box
+            key={label}
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'var(--admin-field-columns)',
+              gap: 0.5,
+              columnGap: formColumnGap,
+              alignItems: 'center',
+              minHeight: 'var(--admin-read-only-row-height)',
+            }}
+          >
             <Typography component="dt" color="text.secondary">
               {label}
             </Typography>
             <Typography component="dd" sx={{ m: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
               {value}
             </Typography>
-          </Fragment>
+          </Box>
         ))}
-      </Box>
+      </Stack>
     </Box>
   )
 }
@@ -103,44 +112,48 @@ export function EditorFieldRow({
   children,
   stacked = false,
   editorial = false,
+  labelHidden = false,
   labelAdornment,
   controlOnly = false,
 }: {
   children: ReactNode
   stacked?: boolean
   editorial?: boolean
+  labelHidden?: boolean
   labelAdornment?: ReactNode
   controlOnly?: boolean
 }) {
-  const vertical = stacked || editorial
+  const vertical = stacked || editorial || labelHidden
   return (
     <Box
       data-editor-field-row
       sx={{
         minWidth: 0,
         width: '100%',
-        maxWidth: vertical ? inputWidth : rowWidth,
         ...(editorial && { '--admin-form-input': formInputWidth('full') }),
         container: 'fieldRow / inline-size',
         '& .MuiTextField-root:has(> .MuiInputLabel-root)': {
           display: 'grid',
           gridTemplateColumns: 'var(--admin-field-columns)',
-          alignItems: 'center',
+          alignItems: 'start',
           columnGap: formColumnGap,
           '& > .MuiInputLabel-root': {
             gridColumn: 1,
             gridRow: 1,
             paddingInlineEnd: 'var(--admin-field-label-end-padding)',
+            paddingBlockStart: 'var(--admin-field-label-inset)',
+            ...(labelHidden && {
+              position: 'absolute',
+              width: 1,
+              height: 1,
+              clipPath: 'inset(50%)',
+            }),
             overflowWrap: 'anywhere',
           },
           '& > .MuiInputBase-root, & > .MuiFormHelperText-root': {
             gridColumn: 'var(--admin-field-input-column)',
             minWidth: 0,
             overflowWrap: 'anywhere',
-          },
-          '&:has(textarea) > .MuiInputLabel-root': {
-            alignSelf: 'start',
-            paddingBlockStart: 'var(--admin-field-multiline-label-top)',
           },
         },
       }}
@@ -152,16 +165,9 @@ export function EditorFieldRow({
           '--admin-field-columns': stackedColumns,
           '--admin-field-input-column': '1',
           '--admin-field-label-end-padding': labelAdornment ? '24px' : '0px',
-          '--admin-field-multiline-label-top': '0px',
+          '--admin-field-label-inset': '0px',
           '--admin-field-label-height': '1.5em',
-          ...(!vertical && {
-            [horizontal]: {
-              '--admin-field-columns': horizontalColumns,
-              '--admin-field-input-column': '2',
-              '--admin-field-multiline-label-top': '10px',
-              '--admin-field-label-height': 'var(--admin-field-height)',
-            },
-          }),
+          ...(!vertical && horizontalLayout),
         }}
       >
         {labelAdornment && (

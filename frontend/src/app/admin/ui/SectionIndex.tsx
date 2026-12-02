@@ -2,6 +2,7 @@ import { ChevronDown, List, Pencil } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 
+import { sideIndexLayout } from './adminFormLayout'
 import type { NumberedSection } from '@/admin/editorStructure'
 import messages from '@/admin/messages/en.json'
 import { adminColor } from '@/admin/palette'
@@ -35,21 +36,27 @@ export function SectionIndex({
       }}
       sx={{
         gridArea: 'sections',
-        alignSelf: { xs: 'stretch', md: 'start' },
+        alignSelf: 'stretch',
         position: 'sticky',
         zIndex: (theme) => theme.zIndex.appBar,
-        top: { xs: 'env(safe-area-inset-top)', md: 1 },
-        maxHeight: { md: 'calc(100dvh - 16px)' },
-        overflowY: { xs: 'visible', md: 'auto' },
+        top: 'env(safe-area-inset-top)',
         bgcolor: 'background.paper',
         borderRadius: 1,
-        p: { xs: 0.5, md: 1 },
-        boxShadow: { xs: 1, md: 0 },
+        p: 0.5,
+        boxShadow: 1,
+        [sideIndexLayout]: {
+          alignSelf: 'start',
+          top: 1,
+          maxHeight: 'calc(100dvh - 16px)',
+          overflowY: 'auto',
+          p: 1,
+          boxShadow: 0,
+        },
       }}
     >
       <Typography
         variant="listingName"
-        sx={{ display: { xs: 'none', md: 'block' }, px: 1, mb: 0.5 }}
+        sx={{ display: 'none', px: 1, mb: 0.5, [sideIndexLayout]: { display: 'block' } }}
       >
         {messages.editor.sections}
       </Typography>
@@ -65,7 +72,7 @@ export function SectionIndex({
         variant="text"
         color="inherit"
         sx={{
-          display: { md: 'none' },
+          [sideIndexLayout]: { display: 'none' },
           width: '100%',
           justifyContent: 'flex-start',
           typography: 'listingRelationship',
@@ -81,15 +88,22 @@ export function SectionIndex({
       <Stack
         id={linksId}
         sx={{
-          position: { xs: 'absolute', md: 'static' },
+          position: 'absolute',
           top: '100%',
           insetInline: 0,
           bgcolor: 'background.paper',
-          boxShadow: { xs: 4, md: 0 },
+          boxShadow: 4,
           borderRadius: 1,
-          maxHeight: { xs: '65dvh', md: 'none' },
-          overflowY: { xs: 'auto', md: 'visible' },
-          display: { xs: open ? 'flex' : 'none', md: 'flex' },
+          maxHeight: '65dvh',
+          overflowY: 'auto',
+          display: open ? 'flex' : 'none',
+          [sideIndexLayout]: {
+            position: 'static',
+            boxShadow: 0,
+            maxHeight: 'none',
+            overflowY: 'visible',
+            display: 'flex',
+          },
         }}
       >
         {sections.map((section) => {
@@ -145,7 +159,8 @@ export function SectionIndex({
                   pointerEvents: disabled ? 'none' : undefined,
                   textDecoration: 'none',
                   typography: 'listingRelationship',
-                  minHeight: { xs: 'var(--admin-touch-target)', md: 32 },
+                  minHeight: 'var(--admin-touch-target)',
+                  [sideIndexLayout]: { minHeight: 32 },
                   px: 1,
                   py: 0.375,
                   borderRadius: 1,

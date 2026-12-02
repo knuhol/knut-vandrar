@@ -406,7 +406,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
   ]
 
   return (
-    <EditorWorkspace>
+    <EditorWorkspace entity="garmin">
       <EditorSections
         linked
         sequentialNavigation

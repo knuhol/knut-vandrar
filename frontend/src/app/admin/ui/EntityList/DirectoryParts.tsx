@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Box, ButtonBase, Paper, Stack, Typography } from '@mui/material'
 import { ChevronRight, Search } from 'lucide-react'
 
+import { recordEntrySx } from '../listingPresentation'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
 import { adminColor } from '@/admin/palette'
 
@@ -37,7 +38,7 @@ export function DirectoryRow({
     <Paper
       component="li"
       data-directory-row
-      elevation={1}
+      variant="outlined"
       sx={{
         position: 'relative',
         isolation: 'isolate',
@@ -49,8 +50,7 @@ export function DirectoryRow({
         minHeight: (theme) => theme.spacing(8),
         boxSizing: 'border-box',
         gap: 0.75,
-        px: 1.25,
-        py: 0.75,
+        ...recordEntrySx(false),
         ...(relationshipColumns && {
           '@container directory (min-width: 32rem)': {
             gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
@@ -110,21 +110,10 @@ export function DirectoryLink({
       }}
     >
       {leading}
-      <Typography
-        component="span"
-        variant={primary ? 'listingName' : 'listingRelationship'}
-        fontWeight={primary ? 500 : 400}
-        noWrap
-        sx={{ flex: 1, minWidth: 0 }}
-      >
+      <Typography component="span" variant="body1" noWrap sx={{ flex: 1, minWidth: 0 }}>
         {children}
         {metadata && (
-          <Typography
-            component="span"
-            variant="listingMetadata"
-            color="text.secondary"
-            sx={{ ml: 0.75 }}
-          >
+          <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 0.75 }}>
             {' '}
             {metadata}
           </Typography>
@@ -148,7 +137,6 @@ export function DirectoryRows({ children }: { children: ReactNode }) {
         listStyle: 'none',
         p: 0,
         m: 0,
-        gap: { xs: 1, md: 0.5 },
         containerType: 'inline-size',
         containerName: 'directory',
       }}

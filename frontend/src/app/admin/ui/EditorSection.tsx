@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
 
+import { editorSectionInset, pixels, stickySectionsScrollMargin } from './adminFormLayout'
 import { UnsavedBadge } from './UnsavedBadge'
 import { useEditorSections } from './EditorSections'
 import type { Readiness } from '@/admin/editorStructure'
@@ -147,8 +148,8 @@ export function EditorSection({
       }}
       sx={{
         scrollMarginBlockStart: {
-          xs: 'calc(env(safe-area-inset-top) + var(--admin-touch-target) + 20px)',
-          md: 8,
+          xs: `var(--admin-section-scroll-margin, ${stickySectionsScrollMargin})`,
+          md: 'var(--admin-section-scroll-margin, 8px)',
         },
         minWidth: 0,
         '&.Mui-disabled': {
@@ -260,7 +261,9 @@ export function EditorSection({
           <UnsavedBadge reserved={!marked} id={`${id}-dirty`} label={messages.unsavedChanges} />
         )}
       </AccordionSummary>
-      <AccordionDetails>{children}</AccordionDetails>
+      <AccordionDetails sx={{ paddingInline: pixels(editorSectionInset) }}>
+        {children}
+      </AccordionDetails>
     </Accordion>
   )
 }
