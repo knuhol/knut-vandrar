@@ -15,7 +15,7 @@ import { Languages } from 'lucide-react'
 import { HikeDraftEditing } from './HikeWorkspace/EditingTextField'
 import { DraftBadge } from './DraftBadge'
 import { UnsavedBadge } from './UnsavedBadge'
-import { Panel } from './HikeWorkspace/Panels'
+import { Panel, hikeSectionDensitySx } from './HikeWorkspace/Panels'
 import { PendingUploadRow } from './PendingUploadRow'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 
@@ -61,6 +61,7 @@ import {
 } from '@/admin/hikeWorkflow'
 import { resourceIdentity } from '@/admin/entities'
 import { adminHref, isHikeChild, hikeSectionHref } from '@/admin/routes'
+import { photoAccept } from '@/admin/uploads'
 import messages from '@/admin/messages/en.json'
 import { api, ApiError } from '@/admin/client'
 import { changes, fieldAt, withField, type Change } from '@/admin/persistence'
@@ -185,6 +186,7 @@ function Editor({
     hikeTranslationLocales(source.available_translations),
   )
   const schema = editorSchema(resource)
+  const scopes = hikeFieldScopes(schema)
   const edits = useEditableRecord(() => (id ? writeValue(schema, saved) : initialValue(schema)))
   const { value, baseline: savedValue, edit: setValue } = edits
   const latestInput = useRef(value)
@@ -228,6 +230,8 @@ function Editor({
   const [overnightsDirty, setOvernightsDirty] = useState(false)
   const [stagesDirty, setStagesDirty] = useState(false)
   const [stageEditorVersion, setStageEditorVersion] = useState(0)
+  const [awaitingImportedSnapshot, setAwaitingImportedSnapshot] = useState(false)
+  const [overnightImportVersion, setOvernightImportVersion] = useState(0)
   const dirty =
     !valuesEqual(value, savedValue) ||
     Boolean(imageEdit) ||
@@ -254,15 +258,15 @@ function Editor({
   const writing = Boolean(command)
   const busy = imagePending || writing || refreshing || relatedWrites > 0
   const { feedback, show: setMessage } = useAdminFeedback()
-  const {
-    status: hikeStatus,
-    location_id: hikeLocation,
-    track_collection_id: hikeTemplate,
-  } = record(savedValue)
+  const { status: hikeStatus, track_collection_id: hikeTemplate } = record(savedValue)
   // A new server snapshot updates the baseline without replacing mounted form controls.
   const [previousSnapshot, setPreviousSnapshot] = useState(saved)
   if (saved !== previousSnapshot) {
     setPreviousSnapshot(saved)
+    if (awaitingImportedSnapshot) {
+      setAwaitingImportedSnapshot(false)
+      setOvernightImportVersion((version) => version + 1)
+    }
     const next = record(saved)
     const baseline = writeValue(schema, next)
     setSource(next)
@@ -278,7 +282,6 @@ function Editor({
     setTranslationLocales(hikeTranslationLocales(next.available_translations))
     setHasImage(resource.kind === 'hike' ? Boolean(next.cover_image_url) : Boolean(next.logo_url))
   }
-  const templateEditable = hikeStatus !== 'ongoing'
   useEffect(() => {
     onDirtyChange(guardChanges || writing)
     return () => {
@@ -520,8 +523,11 @@ function Editor({
         const found = error.issues.map((issue) => editorIssue(issue))
         if (hikeEditor) {
           const actionable = found.filter((issue) => isHikePublicationField(issue.path, hikeStatus))
-          report('publish', actionable)
           if (actionable.length > 0) {
+            report('publish', actionable)
+            requestAnimationFrame(() => {
+              revealIssues(actionable)
+            })
             return
           }
         } else {
@@ -535,8 +541,16 @@ function Editor({
         error.status === 412
       ) {
         refresh?.()
+        if (hikeEditor) {
+          setMessage(messages.hikeWorkflow.publicationChanged, 'publish', 'info')
+          return
+        }
       }
-      setMessage(error instanceof Error ? error.message : messages.saveFailed, 'publish')
+      setMessage(
+        error instanceof Error ? error.message : messages.saveFailed,
+        'publish',
+        hikeEditor ? 'warning' : 'error',
+      )
     } finally {
       setCommand('')
     }
@@ -679,15 +693,17 @@ function Editor({
   const hikeEditor = Boolean(id && resource.kind === 'hike')
   const globalFeedback = useRef<HTMLDivElement>(null)
   const showPublicationError = hikeEditor && issues.publish.length > 0
+  const showPublicationFeedback =
+    hikeEditor && !published && feedback.target === 'publish' && Boolean(feedback.message)
   useEffect(() => {
-    if (showPublicationError) {
+    if (showPublicationError || showPublicationFeedback) {
       globalFeedback.current?.focus()
     }
-  }, [showPublicationError])
+  }, [showPublicationError, showPublicationFeedback])
   function changeValue(next: Json) {
     const changedPaths = changes(value, next)
     const touched = hikeEditor
-      ? Object.entries(hikeFieldScopes(schema))
+      ? Object.entries(scopes)
           .filter(([, fields]) => changedPaths.some((edit) => ownsField(fields, edit.path)))
           .map(([id]) => ({ id }))
       : editorFieldSections(schema, next).filter((section) =>
@@ -910,7 +926,7 @@ function Editor({
                 type="file"
                 aria-label={messages.image}
                 style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
-                accept="image/jpeg,image/png,image/webp"
+                accept={photoAccept}
                 onChange={(event) => {
                   const input = event.target
                   const file = input.files?.[0]
@@ -1042,19 +1058,17 @@ function Editor({
   function importControls() {
     return (
       <HikeImport
-        section="tracking"
         revision={text(source.publication_revision)}
         onStale={refresh}
         onWriteChange={trackRelatedWrite}
-        savedLocationId={text(hikeLocation)}
         id={id || undefined}
-        planningAllowed={templateEditable}
-        hasTemplate={Boolean(hikeTemplate)}
-        locationEditable={hikeStatus === 'planned'}
-        firstAssignment={hikeStatus === 'completed' && !hikeTemplate}
         onDirtyChange={setImportDirty}
         disabled={dirty || busy || relatedWrites > 0 || Boolean(savingScope)}
-        onSaved={() => refresh?.()}
+        refreshingImport={awaitingImportedSnapshot && refreshing}
+        onSaved={() => {
+          setAwaitingImportedSnapshot(true)
+          refresh?.()
+        }}
       />
     )
   }
@@ -1080,6 +1094,7 @@ function Editor({
         return (
           <OvernightStaysEditor
             hikeId={id}
+            importVersion={overnightImportVersion}
             onWriteChange={trackRelatedWrite}
             onDirtyChange={setOvernightsDirty}
           />
@@ -1296,6 +1311,8 @@ function Editor({
             hikeLocales={resource.kind === 'hike' ? translationLocales : undefined}
             onHikeLocaleSaved={(locale) => {
               setTranslationLocales((current) => [...new Set([...current, locale])])
+              // Translation titles and slugs participate in the publication revision.
+              refresh?.()
               setIssues((current) => ({
                 ...current,
                 publish: current.publish.filter(
@@ -1328,7 +1345,7 @@ function Editor({
             {!hikeEditor && guardChanges && !busy && (
               <Alert severity="info">{messages.persistence.saveFirst}</Alert>
             )}
-            {feedbackAt('publish')}
+            {!hikeEditor && feedbackAt('publish')}
           </>
         )
         return hikeEditor ? (
@@ -1396,7 +1413,6 @@ function Editor({
       ? { ...section, progress: 'incomplete' as const }
       : section,
   )
-  const scopes = hikeFieldScopes(schema)
   function scopeDirty(scope: HikeFieldScope) {
     return scopes[scope].some(
       (field) =>
@@ -1610,12 +1626,7 @@ function Editor({
                 '& + *': { mx: 2 },
               },
             }),
-            '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': {
-              minHeight: 48,
-            },
-            '& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded': {
-              my: 1.5,
-            },
+            ...hikeSectionDensitySx,
             ...(draftMode &&
               (relatedWrites > 0 || savingScope || geoSaving) && {
                 '& [data-background-lock]': { display: 'none' },
@@ -1623,8 +1634,6 @@ function Editor({
             '--admin-field-label-width': '7rem',
             '--mui-admin-readiness-incomplete': adminColor('readiness', 'missing'),
             '--mui-palette-warning-main': adminColor('readiness', 'missing'),
-            '& .MuiStack-root:has(> [data-admin-section])': { gap: 1 },
-            '& .MuiStack-root:has(> [data-admin-section]) > *': { margin: '0 !important' },
             '& label.MuiInputLabel-root:not(.Mui-error):not(.Mui-focused)': {
               color: 'text.secondary',
             },
@@ -1643,11 +1652,12 @@ function Editor({
             '& [data-persistence]': { borderTop: 0 },
           }}
         >
-          {(showPublicationError || command) && (
+          {(showPublicationError || showPublicationFeedback || command) && (
             <Box ref={globalFeedback} tabIndex={-1} sx={{ px: { xs: 2, md: 0 }, pb: 2 }}>
               {showPublicationError && (
                 <AdminMessage message={messages.hikeWorkflow.notPublishable} severity="error" />
               )}
+              {showPublicationFeedback && feedbackAt('publish')}
               {command && (
                 <OperationStatus
                   label={

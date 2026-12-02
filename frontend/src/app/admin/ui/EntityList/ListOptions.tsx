@@ -14,6 +14,7 @@ import {
 } from '@mui/material'
 import { Ellipsis } from 'lucide-react'
 
+import { EditorFieldRow } from '../EditorFieldRow'
 import { listingFilters, listingSorts, type EntityListingResource } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 
@@ -93,72 +94,84 @@ export function ListOptions({ options, label }: { options: Options; label: strin
         }}
         aria-labelledby={id}
         fullWidth
-        maxWidth="xs"
+        maxWidth="sm"
       >
         <DialogTitle id={id}>{title}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            <TextField
-              size="small"
-              type="search"
-              label={labels.search.replace('{resource}', label.toLowerCase())}
-              value={options.search}
-              onChange={(event) => {
-                options.setSearch(event.target.value)
-              }}
-              slotProps={{ htmlInput: { maxLength: 120 } }}
-            />
+          <Stack spacing={2}>
+            <EditorFieldRow compact>
+              <TextField
+                size="small"
+                type="search"
+                label={labels.search.replace('{resource}', label.toLowerCase())}
+                value={options.search}
+                onChange={(event) => {
+                  options.setSearch(event.target.value)
+                }}
+                slotProps={{ htmlInput: { maxLength: 120 } }}
+              />
+            </EditorFieldRow>
             {filter && (
+              <EditorFieldRow compact>
+                <TextField
+                  size="small"
+                  select
+                  label={filter.label}
+                  value={options.status}
+                  onChange={(event) => {
+                    options.setStatus(event.target.value)
+                  }}
+                  slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+                >
+                  <MenuItem value="">{filter.all}</MenuItem>
+                  {Object.entries(filter.options).map(([value, name]) => (
+                    <MenuItem key={value} value={value}>
+                      {name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </EditorFieldRow>
+            )}
+            <EditorFieldRow compact>
               <TextField
                 size="small"
                 select
-                label={filter.label}
-                value={options.status}
+                label={labels.sort}
+                value={options.sort}
                 onChange={(event) => {
-                  options.setStatus(event.target.value)
+                  options.setSort(event.target.value)
                 }}
-                slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
               >
-                <MenuItem value="">{filter.all}</MenuItem>
-                {Object.entries(filter.options).map(([value, name]) => (
+                {Object.entries(listingSorts(options.resource)).map(([value, name]) => (
                   <MenuItem key={value} value={value}>
                     {name}
                   </MenuItem>
                 ))}
               </TextField>
+            </EditorFieldRow>
+            {!options.active && (
+              <Typography variant="caption" color="text.secondary">
+                {messages.persistence.filterDefault}
+              </Typography>
             )}
-            <TextField
-              size="small"
-              select
-              label={labels.sort}
-              value={options.sort}
-              onChange={(event) => {
-                options.setSort(event.target.value)
-              }}
-            >
-              {Object.entries(listingSorts(options.resource)).map(([value, name]) => (
-                <MenuItem key={value} value={value}>
-                  {name}
-                </MenuItem>
-              ))}
-            </TextField>
           </Stack>
         </DialogContent>
-        <DialogActions>
-          {!options.active && (
-            <Typography variant="caption" color="text.secondary">
-              {messages.persistence.filterDefault}
-            </Typography>
-          )}
-          <Button variant="outlined" disabled={!options.active} onClick={options.reset}>
-            {labels.reset}
-          </Button>
+        <DialogActions disableSpacing>
           <Button
+            variant="contained"
             onClick={() => {
               options.setOpen(false)
             }}
           >
             {messages.locationDirectory.done}
+          </Button>
+          <Button
+            variant="outlined"
+            color="inherit"
+            disabled={!options.active}
+            onClick={options.reset}
+          >
+            {labels.reset}
           </Button>
         </DialogActions>
       </Dialog>

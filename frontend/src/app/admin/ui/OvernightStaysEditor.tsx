@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useEffect, useState, useRef } from 'react'
+import { useContext, useEffect, useEffectEvent, useState, useRef } from 'react'
 import {
   Alert,
   Button,
@@ -61,15 +61,18 @@ function stayAutomation(field: string, label: string) {
 
 export function OvernightStaysEditor({
   hikeId,
+  importVersion,
   onDirtyChange,
   onWriteChange,
 }: {
   hikeId: string
+  importVersion?: number
   onWriteChange?: (pending: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
   const owner = useContext(DraftOwner)
   const creationId = useRef<string>('')
+  const writeGeneration = useRef(0)
   const form = useRef<HTMLFormElement>(null)
   const validation = useExplicitFieldErrors('overnight-stays')
   const path = overnightEditor.path(hikeId)
@@ -114,27 +117,41 @@ export function OvernightStaysEditor({
     onDirtyChange(dirty)
   }, [dirty, onDirtyChange])
 
+  const acceptStays = useEffectEvent((loaded: OvernightStay[]) => {
+    setCountKnown(true)
+    if (dirty || busy) {
+      // Retain the selected record's baseline for a conditional save.
+      setStays(
+        selection ? [...loaded.filter((stay) => stay.id !== selection.id), selection] : loaded,
+      )
+      return
+    }
+
+    setStays(loaded)
+    const previous = loaded.find((stay) => stay.id === selection?.id)
+    const next = previous ?? loaded.find((stay) => stay.provisional_date) ?? loaded.at(0)
+    if (selection?.id === next?.id && next) {
+      setSelection(next)
+      setDraft(draftFor(next))
+    } else if (selection !== null) {
+      resetSelection(next)
+    }
+  })
+
   useEffect(() => {
     let active = true
+    const generation = writeGeneration.current
     async function load() {
       try {
         const result = await api(`${path}/review`)
         if (!Array.isArray(result)) {
           throw new TypeError(messages.loadFailed)
         }
-        if (active) {
-          const loaded = result as OvernightStay[]
-          setStays(loaded)
-          const first = loaded.find((stay) => stay.provisional_date) ?? loaded.at(0)
-          if (first) {
-            setSelection(first)
-            setDraft(draftFor(first))
-          }
-
-          setCountKnown(true)
+        if (active && generation === writeGeneration.current) {
+          acceptStays(result as OvernightStay[])
         }
       } catch {
-        if (active) {
+        if (active && generation === writeGeneration.current) {
           setError(messages.loadFailed)
         }
       }
@@ -143,7 +160,7 @@ export function OvernightStaysEditor({
     return () => {
       active = false
     }
-  }, [path])
+  }, [path, importVersion])
 
   useEffect(() => {
     if (!poiRequest) {
@@ -253,6 +270,7 @@ export function OvernightStaysEditor({
       longitude: Number(longitude),
       overnight_dates: dates,
     }
+    ++writeGeneration.current
     setMutation('save')
     setError('')
     try {
@@ -304,6 +322,7 @@ export function OvernightStaysEditor({
     ) {
       return
     }
+    ++writeGeneration.current
     setMutation('delete')
     setError('')
     try {

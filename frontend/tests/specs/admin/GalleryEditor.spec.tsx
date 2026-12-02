@@ -18,7 +18,7 @@ test('switching gallery photos preserves the correct caption, translation and co
   }))
   const apiMock = jest.mocked(api)
   apiMock.mockImplementation((path, method) => {
-    if (!method) {
+    if (!method || method === 'GET') {
       return Promise.resolve({ items: photos, total: photos.length })
     }
     const saved = path.includes('/sv')
@@ -118,7 +118,7 @@ test('a normalized photo acknowledgement preserves the focused text and caret', 
   const saving = Promise.withResolvers<typeof photo>()
   const request = jest.mocked(api)
   request.mockImplementation((_path, method) =>
-    method ? saving.promise : Promise.resolve({ items: [photo], total: 1 }),
+    method && method !== 'GET' ? saving.promise : Promise.resolve({ items: [photo], total: 1 }),
   )
   render(
     <DraftOwner.Provider value="h">

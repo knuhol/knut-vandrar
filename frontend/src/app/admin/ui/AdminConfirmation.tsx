@@ -57,7 +57,7 @@ export function AdminConfirmation() {
   )
 }
 
-export function ConfirmationDialog({
+function ConfirmationDialog({
   open,
   title,
   detail,
@@ -80,7 +80,6 @@ export function ConfirmationDialog({
   const cancel = useRef<HTMLButtonElement>(null)
   return (
     <Dialog
-      data-admin-confirmation
       slotProps={{
         transition: {
           onEntering: () => {
@@ -106,7 +105,7 @@ export function ConfirmationDialog({
           {detail}
         </DialogContentText>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2, flexWrap: 'wrap', gap: 1 }}>
+      <DialogActions disableSpacing>
         <Button
           variant="contained"
           color={actionColor}
@@ -128,6 +127,8 @@ export function ConfirmationDialog({
         </Button>
         {allowSaved && (
           <Button
+            variant="outlined"
+            color="inherit"
             onClick={() => {
               finish('saved')
             }}

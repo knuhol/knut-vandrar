@@ -26,7 +26,6 @@ from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
     PhotoBody,
     image_response,
-    optimize_images,
 )
 from knut_vandrar_backend.api.locations import read_location
 from knut_vandrar_backend.api.schemas.hike import (
@@ -49,9 +48,9 @@ from knut_vandrar_backend.api.schemas.location import AchievementRead
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.media.covers import (
-    AVIF_COVER_VARIANTS,
     COVER_DERIVATIVE_TYPES,
     COVER_VARIANTS,
+    optimize_cover_images,
 )
 from knut_vandrar_backend.models.enums import HikeStatus, TranslationReviewStatus
 from knut_vandrar_backend.models.hike import (
@@ -464,9 +463,7 @@ def upload_hike_cover_image(
         raise HTTPException(status_code=409, detail="English source translation is missing")
     require_draft_owner(db, draft_owner, hike_id)
     check_image_revision(expected, hike.cover_image.sha256 if hike.cover_image else None)
-    variants, content_type = optimize_images(
-        content, COVER_VARIANTS, avif_variants=AVIF_COVER_VARIANTS
-    )
+    variants, content_type = optimize_cover_images(content, COVER_VARIANTS)
     cover_image = db.get(HikeCoverImage, hike.id, with_for_update=True) or HikeCoverImage(
         hike_id=hike.id
     )

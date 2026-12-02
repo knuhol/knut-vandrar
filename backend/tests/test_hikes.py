@@ -228,6 +228,33 @@ def test_hike_endpoints_video_and_cover_image_round_trip(client: TestClient) -> 
         assert db.get(HikeCoverAsset, (UUID(hike["id"]), "original")) is None
 
 
+def test_heic_cover_is_accepted_served_as_webp_and_can_be_backfilled(client: TestClient) -> None:
+    from pillow_heif import from_pillow
+
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    path = f"/api/hikes/{hike['id']}/cover-image"
+    upload = BytesIO()
+    from_pillow(Image.new("RGB", (36, 24), "green")).save(upload)
+    response = client.put(path, content=upload.getvalue(), headers={"Content-Type": "image/heic"})
+    assert response.status_code == 200, response.text
+    cover = client.get(path)
+    assert cover.headers["Content-Type"] == "image/webp"
+    assert Image.open(BytesIO(cover.content)).size == (36, 24)
+
+    factory = cast(sessionmaker[Session], app.state.testing_session_local)
+    with factory.begin() as db:
+        saved = db.get(HikeCoverImage, UUID(hike["id"]))
+        assert saved is not None
+        original = saved.assets["original"].content
+        wide_digest = saved.assets["wide"].sha256
+        del saved.assets["wide"]
+
+    assert original == upload.getvalue()
+    assert backfill_desktop_covers(factory) == 1
+    assert backfill_desktop_covers(factory) == 0
+    assert client.get(path + "?variant=wide").headers["ETag"] == f'"{wide_digest}"'
+
+
 @pytest.mark.parametrize("variant", [None, "card", "mobile", "desktop"])
 def test_cover_revalidation_does_not_load_image_bytes(
     client: TestClient, variant: str | None

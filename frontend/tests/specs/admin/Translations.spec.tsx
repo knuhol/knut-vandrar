@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { api } from '@/admin/client'
+import { api, ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { geographicLabelResource, resources, supportsTranslations } from '@/admin/resources'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { TranslationEditor } from '@/app/admin/ui/Translations'
 
-jest.mock('@/admin/client', () => ({ api: jest.fn() }))
+jest.mock('@/admin/client', () => ({
+  ApiError: jest.requireActual<{ ApiError: typeof ApiError }>('@/admin/client').ApiError,
+  api: jest.fn(),
+}))
 jest.mock('@/app/admin/ui/Fields', () => ({
   Fields: ({
     value,
@@ -79,13 +82,16 @@ test('a saved translation counts as ready using the generated slug from the API'
   jest
     .mocked(api)
     .mockResolvedValueOnce({ translation: { locale: 'en', title: 'Forest walk' } })
-    .mockResolvedValueOnce({ locale: 'sv', title: 'Forest walk', slug: 'forest-walk' })
+    .mockResolvedValueOnce({ locale: 'sv', title: 'Skogsvandring', slug: 'skogsvandring' })
 
   render(<HikeTranslations />)
   const section = screen.getByRole('button', { name: messages.translations })
   expect(section).toHaveAccessibleDescription(messages.hikeWorkflow.incomplete)
   fireEvent.click(screen.getByRole('button', { name: messages.loadTranslation }))
   expect(await screen.findByText(messages.persistence.unpersisted)).toBeVisible()
+  const title = screen.getByRole('textbox', { name: 'Translated title' })
+  expect(title).toHaveValue('')
+  fireEvent.change(title, { target: { value: 'Skogsvandring' } })
   fireEvent.click(await screen.findByRole('button', { name: messages.saveManualTranslation }))
   expect(await screen.findByText(messages.persistence.saved)).toBeVisible()
   await waitFor(() => {
@@ -93,7 +99,7 @@ test('a saved translation counts as ready using the generated slug from the API'
   })
   expect(api).toHaveBeenLastCalledWith('hikes/hike-id/translations/sv', 'PATCH', {
     changes: [
-      { path: ['title'], before: null, value: 'Forest walk' },
+      { path: ['title'], before: null, value: 'Skogsvandring' },
       { path: ['summary_markdown'], before: null, value: '' },
     ],
   })
@@ -215,7 +221,44 @@ test('a missing geographic label leaves fallback source text out of the editable
   )
   expect(await screen.findByRole('textbox')).toHaveValue('')
   expect(dirty).not.toHaveBeenCalledWith(true)
-  expect(screen.queryByText(messages.showingFallbackContentSaveToCreate)).not.toBeInTheDocument()
+})
+
+test.each(['fallback', '404'])('a missing hike translation opens blank (%s)', async (mode) => {
+  const resource = resources[0]
+  if (!supportsTranslations(resource)) {
+    throw new Error('Missing hike translation schema')
+  }
+  jest.mocked(api).mockReset()
+  if (mode === 'fallback') {
+    jest.mocked(api).mockResolvedValueOnce({
+      translation: {
+        locale: 'en',
+        title: 'Forest walk',
+        tagline: 'An English tagline',
+        summary_markdown: 'An English summary',
+        description_markdown: 'An English article',
+      },
+    })
+  } else {
+    jest.mocked(api).mockRejectedValueOnce(new ApiError('Translation not found', 404))
+  }
+  const dirty = jest.fn()
+  render(
+    <TranslationEditor
+      id="hike-id"
+      inline
+      onDirtyChange={dirty}
+      source={{ title: 'Forest walk', tagline: 'An English tagline' }}
+      resource={resource}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: messages.loadTranslation }))
+  expect(await screen.findByRole('textbox', { name: 'Translated title' })).toHaveValue('')
+  for (const field of screen.getAllByRole('textbox')) {
+    expect(field).toHaveValue('')
+  }
+  expect(dirty).not.toHaveBeenCalledWith(true)
+  expect(api).toHaveBeenCalledTimes(1)
 })
 
 test('a publication issue marks its translation language field and section', () => {

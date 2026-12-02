@@ -14,6 +14,13 @@ import { UnsavedBadge } from '../UnsavedBadge'
 import messages from '@/admin/messages/en.json'
 import { adminColor, unsavedSurface } from '@/admin/palette'
 
+export const hikeSectionDensitySx = {
+  '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': { minHeight: 48 },
+  '& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded': { my: 1.5 },
+  '& .MuiStack-root:has(> [data-admin-section])': { gap: 1 },
+  '& .MuiStack-root:has(> [data-admin-section]) > *': { margin: '0 !important' },
+} as const
+
 export const listingScrollSx = {
   flex: 1,
   minHeight: '12rem',
@@ -57,16 +64,16 @@ export function Panel({
   dirty,
   children,
 }: {
-  title: string
+  title?: string
   dirty?: boolean
   rows?: boolean
   inapplicable?: boolean
-  icon: LucideIcon
+  icon?: LucideIcon
   children: ReactNode
 }) {
   return (
     <Paper
-      component="section"
+      component={title ? 'section' : 'div'}
       aria-label={title}
       variant="outlined"
       sx={{
@@ -84,13 +91,20 @@ export function Panel({
         },
       }}
     >
-      <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 1.75, color: 'text.secondary' }}>
-        <Icon size={19} aria-hidden />
-        <Typography component="h2" variant="subtitle1" fontWeight={600}>
-          {title}
-        </Typography>
-        {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
-      </Stack>
+      {title && (
+        <Stack
+          direction="row"
+          gap={1}
+          alignItems="center"
+          sx={{ mb: 1.75, color: 'text.secondary' }}
+        >
+          {Icon && <Icon size={19} aria-hidden />}
+          <Typography component="h2" variant="subtitle1" fontWeight={600}>
+            {title}
+          </Typography>
+          {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
+        </Stack>
+      )}
       <Stack gap={1} flex={1}>
         {rows ? (
           <EditorFieldRow standalone>

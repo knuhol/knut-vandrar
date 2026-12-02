@@ -24,6 +24,12 @@ COVER_DERIVATIVE_TYPES = {
 }
 
 
+def optimize_cover_images(
+    content: bytes, variants: dict[str, tuple[int, int]]
+) -> tuple[dict[str, bytes], str]:
+    return optimize_images(content, variants, allow_heif=True, avif_variants=AVIF_COVER_VARIANTS)
+
+
 def backfill_desktop_covers(sessions: sessionmaker[Session]) -> int:
     missing_variant = or_(
         *(
@@ -65,7 +71,7 @@ def backfill_desktop_covers(sessions: sessionmaker[Session]) -> int:
 
                 original = cover.assets.get("original")
                 source = original.content if original is not None else cover.content
-                variants, _ = optimize_images(source, missing, avif_variants=AVIF_COVER_VARIANTS)
+                variants, _ = optimize_cover_images(source, missing)
                 for kind, image in variants.items():
                     cover.set_asset(kind, image, hashlib.sha256(image).hexdigest())
                 count += 1

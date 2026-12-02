@@ -281,7 +281,7 @@ export function TranslationEditor({
 
   async function readLocale(signal?: AbortSignal) {
     if (fixedLocale && !sourceExists) {
-      edits.accept({ geographic_label: null })
+      edits.accept(writeValue(schema, {}))
       setMetadata({ locale, review_status: 'missing' })
       setBusy(false)
       return
@@ -293,26 +293,21 @@ export function TranslationEditor({
       if (signal?.aborted) {
         return
       }
-      setMetadata(record(result.translation))
-      const loaded = writeValue(schema, resource.kind === 'hike' ? result.translation : result)
       const meta = record(result.translation)
-      edits.accept(
-        fixedLocale && (meta.locale !== locale || meta.review_status === 'missing')
-          ? { geographic_label: null }
-          : loaded,
-      )
+      const hasTranslation = meta.locale === locale && meta.review_status !== 'missing'
+      const content = resource.kind === 'hike' ? meta : result
+      setMetadata(meta)
+      edits.accept(writeValue(schema, hasTranslation ? content : {}))
       setMessage('')
     } catch (error) {
       if (signal?.aborted) {
         return
       }
       if (error instanceof ApiError && error.status === 404 && value === null) {
-        edits.accept(fixedLocale ? { geographic_label: null } : sourceContent)
+        edits.accept(writeValue(schema, {}))
         setMetadata({ locale, review_status: 'missing' })
-        if (fixedLocale) {
-          setMessage('')
-          return
-        }
+        setMessage('')
+        return
       }
       setMessage(error instanceof Error ? error.message : messages.translationUnavailable, 'load')
     } finally {
@@ -539,11 +534,6 @@ export function TranslationEditor({
       {value !== null && (
         <Stack spacing={1.5} sx={fixedLocale ? { p: 0 } : nestedRecordSx(!inline && dirty)}>
           {!fixedLocale && !inline && dirty && <UnsavedBadge />}
-          {!fixedLocale &&
-            (metadata.review_status === 'missing' ||
-              (metadata.locale && metadata.locale !== locale)) && (
-              <Alert severity="info">{messages.showingFallbackContentSaveToCreate}</Alert>
-            )}
           <Stack direction={{ xs: 'column', md: fixedLocale ? 'column' : 'row' }} spacing={2}>
             {!fixedLocale && !inline && (
               <Stack sx={{ flex: 1, minWidth: 0 }} gap={1}>

@@ -12,7 +12,11 @@ import {
   Signpost,
   Waypoints,
 } from 'lucide-react'
-import { HikeAutomationComparisonCell, HikeAutomationIndicator } from '../HikeAutomationIndicator'
+import {
+  HikeAutomationComparisonCell,
+  HikeAutomationIndicator,
+  hikeComparisonInset,
+} from '../HikeAutomationIndicator'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
@@ -272,7 +276,11 @@ export function HikeFields({
             >
               <Box />
               {['start', 'end'].map((bound) => (
-                <Typography color="text.secondary" key={bound}>
+                <Typography
+                  color="text.secondary"
+                  key={bound}
+                  sx={{ paddingInlineStart: hikeComparisonInset }}
+                >
                   {messages.editor[bound as 'start' | 'end']}
                 </Typography>
               ))}

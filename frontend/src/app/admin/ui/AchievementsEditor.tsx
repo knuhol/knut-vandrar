@@ -6,7 +6,7 @@ import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/materi
 import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
-import { LocalizedField } from './HikeWorkspace/LocalizedField'
+import { LocalizedField, inlineTranslationLocales } from './HikeWorkspace/LocalizedField'
 import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './HikeWorkspace/Panels'
 import { EditorSection } from './EditorSection'
 import { useExplicitFieldErrors } from './SectionSave'
@@ -22,13 +22,12 @@ import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
 import { achievementSection, achievementTextFields, schemaFor, text } from '@/admin/resources'
-import { routing, type Locale } from '@/i18n/routing'
+import type { Locale } from '@/i18n/routing'
 import type { Hike } from '@/api/hikes'
 
 type Achievement = Hike['achievements'][number]
 type Content = { title: string; description: string }
 type Localized = Partial<Record<Locale, Achievement>>
-const locales: Locale[] = ['en', ...routing.locales.filter((locale) => locale !== 'en')]
 const achievementIcons = {
   backpack: Backpack,
   trophy: Trophy,
@@ -78,7 +77,7 @@ function AchievementEditor({
   const [drafts, setDrafts] = useState(
     () =>
       Object.fromEntries(
-        locales.map((locale) => [locale, content(initial?.[locale], locale)]),
+        inlineTranslationLocales.map((locale) => [locale, content(initial?.[locale], locale)]),
       ) as Record<Locale, Content>,
   )
   const [icon, setIcon] = useState(initial?.en?.icon || 'backpack')
@@ -86,7 +85,7 @@ function AchievementEditor({
   const [mutation, setMutation] = useState<'' | 'save' | 'delete'>('')
   const busy = Boolean(mutation)
   const { feedback, show } = useAdminFeedback()
-  const changedLocales = locales.filter(
+  const changedLocales = inlineTranslationLocales.filter(
     (locale) => JSON.stringify(drafts[locale]) !== JSON.stringify(content(saved[locale], locale)),
   )
   const awaitingInput = !saved.en && !drafts.en.title.trim()
@@ -119,7 +118,7 @@ function AchievementEditor({
           setField('title')
         }
         validation.assign(
-          locales
+          inlineTranslationLocales
             .filter(
               (locale) =>
                 (locale === 'en' || changedLocales.includes(locale)) &&
@@ -429,12 +428,15 @@ export function AchievementsEditor({
   }, [dirty, onDirtyChange])
 
   const load = useCallback(
-    async (offset: number) => {
+    async (offset: number, signal?: AbortSignal) => {
       const pages = await Promise.all(
-        locales.map(async (locale) => ({
+        inlineTranslationLocales.map(async (locale) => ({
           locale,
           page: (await api(
             `achievements?hike_id=${hikeId}&locale=${locale}&limit=24&offset=${String(offset)}`,
+            'GET',
+            undefined,
+            signal,
           )) as unknown as { items: Achievement[]; total: number },
         })),
       )
@@ -450,10 +452,10 @@ export function AchievementsEditor({
   )
 
   useEffect(() => {
-    let active = true
-    void load(0)
+    const controller = new AbortController()
+    void load(0, controller.signal)
       .then((result) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setItems(result.next)
           setTotal(result.total)
           setCountKnown(true)
@@ -462,17 +464,17 @@ export function AchievementsEditor({
         return undefined
       })
       .catch((error: unknown) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           show(error instanceof Error ? error.message : messages.loadFailed)
         }
       })
       .finally(() => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setBusy(false)
         }
       })
     return () => {
-      active = false
+      controller.abort()
     }
   }, [load, show])
 

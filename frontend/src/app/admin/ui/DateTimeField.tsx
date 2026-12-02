@@ -17,7 +17,6 @@ function LocalInput({
   hint,
   onMalformed,
   label,
-  labelAdornment,
   required,
   mandatory = required,
   disabled,
@@ -31,7 +30,6 @@ function LocalInput({
   hint?: string
   value: string | null
   label: string
-  labelAdornment?: React.ReactNode
   mandatory?: boolean
   required: boolean
   disabled: boolean
@@ -87,15 +85,7 @@ function LocalInput({
   return (
     <TextField
       size={compact ? 'small' : undefined}
-      label={
-        labelAdornment ? (
-          <>
-            {label} {labelAdornment}
-          </>
-        ) : (
-          label
-        )
-      }
+      label={label}
       type="datetime-local"
       inputRef={control}
       defaultValue={displayed}
@@ -117,7 +107,6 @@ function LocalInput({
       slotProps={{
         inputLabel: { shrink: true, required: mandatory },
         htmlInput: {
-          'aria-label': labelAdornment ? label : undefined,
           step: compact ? 'any' : '0.001',
         },
       }}
@@ -135,7 +124,6 @@ export function DateTimeField({
   hint,
   onMalformed,
   label,
-  labelAdornment,
   required,
   mandatory = required,
   disabled = false,
@@ -148,7 +136,6 @@ export function DateTimeField({
   hint?: string
   value: string | null
   label: string
-  labelAdornment?: React.ReactNode
   mandatory?: boolean
   required: boolean
   hikeZone?: string
@@ -156,36 +143,29 @@ export function DateTimeField({
   onChange: (value: string | null) => void
 }) {
   const timezone = useSyncExternalStore(subscribe, browserTimezone, serverTimezone)
+  let invalidZone = false
   if (hikeZone) {
     try {
       new Intl.DateTimeFormat(undefined, { timeZone: hikeZone })
     } catch {
-      return (
-        <TextField
-          size={compact ? 'small' : undefined}
-          label={
-            labelAdornment ? (
-              <>
-                {label} {labelAdornment}
-              </>
-            ) : (
-              label
-            )
-          }
-          type="datetime-local"
-          value=""
-          disabled
-          error
-          helperText={messages.persistence.zone}
-          slotProps={{
-            inputLabel: { shrink: true, required: mandatory },
-            htmlInput: { 'aria-label': labelAdornment ? label : undefined },
-          }}
-        />
-      )
+      invalidZone = true
     }
   }
-  return timezone ? (
+  if (!timezone || invalidZone) {
+    return (
+      <TextField
+        size={compact ? 'small' : undefined}
+        label={label}
+        type="datetime-local"
+        value=""
+        disabled
+        error={invalidZone}
+        helperText={invalidZone ? messages.persistence.zone : undefined}
+        slotProps={{ inputLabel: { shrink: true, required: mandatory } }}
+      />
+    )
+  }
+  return (
     <LocalInput
       compact={compact}
       key={hikeZone}
@@ -196,31 +176,10 @@ export function DateTimeField({
       hint={hint}
       value={value}
       label={label}
-      labelAdornment={labelAdornment}
       required={required}
       mandatory={mandatory}
       disabled={disabled}
       onChange={onChange}
-    />
-  ) : (
-    <TextField
-      size={compact ? 'small' : undefined}
-      label={
-        labelAdornment ? (
-          <>
-            {label} {labelAdornment}
-          </>
-        ) : (
-          label
-        )
-      }
-      type="datetime-local"
-      value=""
-      disabled
-      slotProps={{
-        inputLabel: { shrink: true, required: mandatory },
-        htmlInput: { 'aria-label': labelAdornment ? label : undefined },
-      }}
     />
   )
 }

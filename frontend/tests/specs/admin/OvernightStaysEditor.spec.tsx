@@ -223,3 +223,39 @@ test('a new stay has no saved baseline until creation is acknowledged', async ()
   expect(screen.getByText(messages.persistence.saved)).toBeVisible()
   expect(dirty).toHaveBeenLastCalledWith(false)
 })
+
+test('reloads imported stays without replacing unsaved edits in the detail panel', async () => {
+  const stay = {
+    id: 'first-stay',
+    name: 'First shelter',
+    latitude: 59,
+    longitude: 15,
+    accommodation_type: 'shelter',
+    overnight_dates: ['2026-09-27'],
+    night_count: 1,
+    location_status: 'land',
+  }
+  const imported = {
+    ...stay,
+    id: 'imported-stay',
+    name: 'Imported shelter',
+    overnight_dates: ['2026-09-28'],
+  }
+  jest.mocked(api).mockReset().mockResolvedValueOnce([stay]).mockResolvedValueOnce([stay, imported])
+  const onDirtyChange = jest.fn()
+  const editor = (version: number) => (
+    <EditorSections>
+      <OvernightStaysEditor hikeId="h" importVersion={version} onDirtyChange={onDirtyChange} />
+    </EditorSections>
+  )
+  const { rerender } = render(editor(0))
+  fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
+  fireEvent.click(await screen.findByRole('button', { name: /First shelter/ }))
+  const name = screen.getByRole('textbox', { name: 'Accommodation name' })
+  fireEvent.change(name, { target: { value: 'My shelter name' } })
+
+  rerender(editor(1))
+  expect(await screen.findByRole('button', { name: /Imported shelter/ })).toBeVisible()
+  expect(name).toHaveValue('My shelter name')
+  expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+})

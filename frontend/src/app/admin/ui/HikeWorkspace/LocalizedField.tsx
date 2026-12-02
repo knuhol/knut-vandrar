@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react'
 import { Stack, Typography } from '@mui/material'
 import { EditorFieldRow } from '../EditorFieldRow'
-import type { Locale } from '@/i18n/routing'
+import { routing, type Locale } from '@/i18n/routing'
+
+export const inlineTranslationLocales: readonly Locale[] = [
+  'en',
+  ...routing.locales.filter((locale) => locale !== 'en'),
+]
 
 export function LocalizedField({
   label,
@@ -17,7 +22,7 @@ export function LocalizedField({
       <Typography component="legend" variant="subtitle2">
         {label}
       </Typography>
-      {(['en', 'sv', 'cs'] as const).map((locale) => (
+      {inlineTranslationLocales.map((locale) => (
         <EditorFieldRow compact key={locale} labelAdornment={renderLabelAdornment?.(locale)}>
           {render(locale)}
         </EditorFieldRow>

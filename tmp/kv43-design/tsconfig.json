@@ -1,6 +1,0 @@
-{
-  "extends": "../../frontend/tsconfig.json",
-  "compilerOptions": { "paths": { "@/*": ["../../frontend/src/*"] } },
-  "include": ["next-env.d.ts", "app/**/*.tsx", ".next/types/**/*.ts"],
-  "exclude": ["node_modules"]
-}

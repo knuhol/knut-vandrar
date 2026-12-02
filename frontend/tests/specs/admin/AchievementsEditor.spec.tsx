@@ -61,7 +61,7 @@ test('pending achievement reads never report an unchanged hike as unsaved', asyn
 
 test('saves edited source and manual translations, keeping fallback text out of untranslated fields', async () => {
   request.mockImplementation((path, method, value): Promise<Json> => {
-    if (!method) {
+    if (!method || method === 'GET') {
       return Promise.resolve({ items: [source], total: 1 })
     }
     const body = value as { changes: { path: string[]; value: Json }[] }
@@ -125,7 +125,7 @@ test('saves edited source and manual translations, keeping fallback text out of 
 test('creation retry after a translation failure does not create duplicate achievements', async () => {
   let fail = true
   request.mockImplementation((path, method): Promise<Json> => {
-    if (!method) {
+    if (!method || method === 'GET') {
       return Promise.resolve({ items: [], total: 0 })
     }
     if (path.endsWith('/sv')) {
@@ -176,7 +176,7 @@ test('creation retry after a translation failure does not create duplicate achie
 
 test('deletion requires confirmation and removes the achievement inline', async () => {
   request.mockImplementation((_path, method): Promise<Json> =>
-    Promise.resolve(method ? null : { items: [source], total: 1 }),
+    Promise.resolve(method && method !== 'GET' ? null : { items: [source], total: 1 }),
   )
   editor()
   await screen.findByRole('button', { name: source.title + ' tent' })
@@ -195,7 +195,7 @@ test('deletion requires confirmation and removes the achievement inline', async 
 test('draft achievements acknowledge each row independently and retain newer typing', async () => {
   const pending = Promise.withResolvers<Json>()
   request.mockImplementation((path, method) =>
-    method
+    method && method !== 'GET'
       ? path.includes('a1?')
         ? pending.promise
         : Promise.resolve({ ...source, id: 'a2', title: 'Second edit' })
@@ -242,7 +242,7 @@ test('draft achievements acknowledge each row independently and retain newer typ
 
 test('a new draft achievement waits for an English title before its first write', async () => {
   request.mockImplementation((_path, method) =>
-    Promise.resolve(method ? source : { items: [], total: 0 }),
+    Promise.resolve(method && method !== 'GET' ? source : { items: [], total: 0 }),
   )
   editor(jest.fn(), 'h1')
   const add = screen.getByRole('button', { name: messages.addAchievement })
@@ -257,7 +257,7 @@ test('a new draft achievement waits for an English title before its first write'
   jest.useFakeTimers()
   try {
     await act(() => jest.advanceTimersByTimeAsync(1000))
-    expect(request.mock.calls.filter(([, method]) => method)).toHaveLength(0)
+    expect(request.mock.calls.filter(([, method]) => method && method !== 'GET')).toHaveLength(0)
     fireEvent.change(
       screen.getByRole('textbox', {
         name: messages.galleryLanguages.en + ' · ' + messages.achievementTitle,

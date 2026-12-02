@@ -22,33 +22,40 @@ import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow } from './EditorFieldRow'
 import { PendingUploadRow } from './PendingUploadRow'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
-import { LocalizedField } from './HikeWorkspace/LocalizedField'
+import { LocalizedField, inlineTranslationLocales } from './HikeWorkspace/LocalizedField'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
-import { uploadLimits } from '@/admin/uploads'
+import { photoAccept, uploadLimits } from '@/admin/uploads'
 import { api, ApiError } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
 import { photoText, photoTextChanged, type GalleryText } from '@/admin/galleryText'
-import { routing, type Locale } from '@/i18n/routing'
+import type { Locale } from '@/i18n/routing'
 import { adminHref } from '@/admin/routes'
 import { galleryTextFields, gallerySection } from '@/admin/resources'
 import type { getPhotos } from '@/api/hikes'
 
 type PhotoPage = Awaited<ReturnType<typeof getPhotos>>
 type Photo = PhotoPage['items'][number]
-const locales: Locale[] = ['en', ...routing.locales.filter((locale) => locale !== 'en')]
 type LocalizedPage = { locale: Locale; page: PhotoPage }
 
-async function fetchPages(hikeId: string, offset: number, limit: number): Promise<LocalizedPage[]> {
+async function fetchPages(
+  hikeId: string,
+  offset: number,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<LocalizedPage[]> {
   return Promise.all(
-    locales.map(async (locale) => ({
+    inlineTranslationLocales.map(async (locale) => ({
       locale,
       page: (await api(
         `hikes/${hikeId}/photos?locale=${locale}&limit=${String(limit)}&offset=${String(offset)}`,
+        'GET',
+        undefined,
+        signal,
       )) as unknown as PhotoPage,
     })),
   )
@@ -106,7 +113,7 @@ export function GalleryEditor({
   }
 
   function changedLocales(photo: Photo) {
-    return locales.filter((locale) => {
+    return inlineTranslationLocales.filter((locale) => {
       const draft = drafts[`${photo.id}:${locale}`]
       const key = `${photo.id}:${locale}`
       return (
@@ -142,26 +149,26 @@ export function GalleryEditor({
   }, [dirty, onDirtyChange])
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
     async function load() {
       try {
-        const pages = await fetchPages(hikeId, 0, 24)
+        const pages = await fetchPages(hikeId, 0, 24, controller.signal)
         const page = pages[0].page
-        if (active) {
+        if (!controller.signal.aborted) {
           setLocalized(mergePages({}, pages))
           setItems(page.items)
           setTotal(page.total)
           setCountKnown(true)
         }
       } catch (error) {
-        if (active) {
+        if (!controller.signal.aborted) {
           setMessage(error instanceof Error ? error.message : messages.loadFailed)
         }
       }
     }
     void load()
     return () => {
-      active = false
+      controller.abort()
     }
   }, [hikeId, setMessage])
 
@@ -326,7 +333,7 @@ export function GalleryEditor({
                 aria-label={messages.galleryUpload}
                 style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
                 multiple
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                accept={photoAccept}
                 disabled={busy}
                 onChange={(event) => {
                   const input = event.target

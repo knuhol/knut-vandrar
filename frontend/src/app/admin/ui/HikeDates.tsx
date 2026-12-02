@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import { Box, FormLabel, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
-import { HikeAutomationComparisonCell } from './HikeAutomationIndicator'
+import { HikeAutomationComparisonCell, hikeComparisonInset } from './HikeAutomationIndicator'
 import { DateTimeField } from './DateTimeField'
 import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -58,9 +58,7 @@ export function HikeDates({
           color="text.secondary"
           sx={{
             gridColumn: index + 2,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
+            paddingInlineStart: showAutomation ? hikeComparisonInset : undefined,
           }}
         >
           {messages.editor[period]}
@@ -163,7 +161,10 @@ export function HikeDates({
             direction="row"
             gap={0.75}
             alignItems="center"
-            sx={{ gridColumn: savedPeriod === 'planned' ? 2 : 3 }}
+            sx={{
+              gridColumn: savedPeriod === 'planned' ? 2 : 3,
+              paddingInlineStart: showAutomation ? hikeComparisonInset : undefined,
+            }}
           >
             <Calculator size={15} aria-label={messages.editor.savedDuration} />
             <Typography fontWeight={600}>

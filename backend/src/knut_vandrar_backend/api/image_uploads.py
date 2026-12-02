@@ -99,7 +99,11 @@ def optimize_image(
     content: bytes, *, max_dimension: int, lossless: bool = False, allow_heif: bool = False
 ) -> tuple[bytes, str]:
     images, media_type = optimize_images(
-        content, {"image": (max_dimension, 82)}, lossless=lossless, allow_heif=allow_heif
+        content,
+        {"image": (max_dimension, 82)},
+        lossless=lossless,
+        allow_heif=allow_heif,
+        allow_svg=not allow_heif,
     )
     return images["image"], media_type
 
@@ -110,6 +114,7 @@ def optimize_images(
     *,
     lossless: bool = False,
     allow_heif: bool = False,
+    allow_svg: bool = True,
     avif_variants: frozenset[str] = frozenset(),
 ) -> tuple[dict[str, bytes], str]:
     """Normalize raster uploads for delivery; retain scalable SVG documents."""
@@ -122,7 +127,7 @@ def optimize_images(
         "image/heic" if allow_heif and is_supported(content) else detect_image_type(content)
     )
     if media_type == "image/svg+xml":
-        if allow_heif:
+        if not allow_svg:
             raise HTTPException(415, "Gallery photos must be raster images")
         return dict.fromkeys(variants, content), media_type
     try:
