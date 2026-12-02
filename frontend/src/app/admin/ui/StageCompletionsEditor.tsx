@@ -191,6 +191,7 @@ export function StageCompletionsEditor({
     >
       <Stack
         component="form"
+        sx={{ '--admin-detail-label-width': 'minmax(10rem, 34%)' }}
         ref={form}
         noValidate
 
@@ -241,8 +242,9 @@ export function StageCompletionsEditor({
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(8rem, 34%) minmax(0, 1fr)',
+                gridTemplateColumns: 'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0, 1fr)',
                 '& > .MuiStack-root': {
+                  color: 'text.secondary',
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'space-between',

@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
-import { Box, Stack, Typography } from '@mui/material'
+import { Box, FormLabel, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
+import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { HikeImportBadge } from './HikeImportBadge'
 import { DateTimeField } from './DateTimeField'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -66,12 +67,13 @@ export function HikeDates({
       ))}
       {(['start', 'end'] as const).map((bound) => (
         <Fragment key={bound}>
-          <Typography
-            color="text.secondary"
+          <FormLabel
+            component="span"
+            required={periods.some((period) => requiredHikeDates(current.status).includes(period + '_' + bound + '_at'))}
             sx={{ display: 'flex', alignItems: 'center', minHeight: 40 }}
           >
             {messages.editor[bound]}
-          </Typography>
+          </FormLabel>
           {periods.map((period) => {
             const key = `${period}_${bound}_at` as const
             const timestamp = text(current[key])

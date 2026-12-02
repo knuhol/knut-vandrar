@@ -47,7 +47,7 @@ export function EditorFieldRow({
               ? 'minmax(0,1fr)'
               : compact
                 ? 'var(--admin-field-label-width, 5rem) minmax(0,1fr)'
-                : 'minmax(8rem, 34%) minmax(0, 1fr)',
+                : 'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0, 1fr)',
             alignItems: 'center',
             columnGap: 1.5,
           },

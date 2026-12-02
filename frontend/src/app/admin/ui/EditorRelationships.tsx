@@ -76,7 +76,7 @@ export function EditorRelationships({
                 ? messages.directories.stageProgress
                 : undefined
           return (
-            <RelationshipPanel key={link.id} links={[link]}>
+            <RelationshipPanel padded key={link.id} links={[link]}>
               <DirectoryLink
                 href={entityHref(link)}
 

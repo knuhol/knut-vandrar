@@ -593,6 +593,7 @@ export function HikeImport({
           sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
         >
           <Panel
+            dirty={changed}
             rows
             title={
               section === 'route' ? messages.hikeEditor.manageTemplate : messages.hikeEditor.imports

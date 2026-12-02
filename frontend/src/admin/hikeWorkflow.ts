@@ -9,6 +9,10 @@ const journey: Partial<Record<string, { label: string; dates: string[] }>> = {
   aborted: { label: labels.aborted, dates: ['actual_start_at', 'actual_end_at'] },
 }
 
+export function requiredHikeDates(status: Json) {
+  return journey[text(status)]?.dates ?? []
+}
+
 export function hikeTranslationReady(value: Json | undefined) {
   const translation = record(value)
   return Boolean(text(translation.title).trim() && text(translation.slug).trim())

@@ -25,6 +25,7 @@ import {
   nonNull,
   hikeImportFields,
   record,
+  valuesEqual,
   type ReferenceOptions,
   type Schema,
   type Json,
@@ -67,6 +68,12 @@ export function HikeFields({
   onChange: (next: Json) => void
 }) {
   const paths = hikeFieldScopes(schema)[scope]
+  function modified(names: string[]) {
+    return names.some((name) => {
+      const path = name.split('.')
+      return !valuesEqual(fieldAt(value, path), fieldAt(baseline, path))
+    })
+  }
   function field(name: string, caption?: string, comparison = false) {
     const path = name.split('.')
     const key = path[path.length - 1]
@@ -142,13 +149,14 @@ export function HikeFields({
     case 'journey':
       return (
         <Panels minWidth="63rem" columns="minmax(0,.96fr) minmax(0,1.04fr)">
-          <Panel title={c.identity} icon={Fingerprint}>
-            {paths
-              .filter((path) => !hikePanelFields.timeline.includes(path))
-              .map((name) => field(name))}
+          <Panel dirty={modified(['status', ...paths.filter((name) => !hikePanelFields.timeline.includes(name))])} title={c.identity} icon={Fingerprint}>
+            {field('english.title')}
             {lifecycle}
+            {paths
+              .filter((path) => path !== 'english.title' && !hikePanelFields.timeline.includes(path))
+              .map((name) => field(name))}
           </Panel>
-          <Panel title={c.timeline} icon={CalendarClock}>
+          <Panel dirty={modified(hikePanelFields.timeline)} title={c.timeline} icon={CalendarClock}>
             <HikeDates
               schema={schema}
               issues={issues}
@@ -163,14 +171,14 @@ export function HikeFields({
       return (
         <Stack gap={1.5}>
           <Panels>
-            <Panel title={c.selectedRoute} icon={Waypoints}>
+            <Panel dirty={modified(hikePanelFields.selectedRoute)} title={c.selectedRoute} icon={Waypoints}>
               {hikePanelFields.selectedRoute.map((name) => field(name))}
             </Panel>
-            <Panel title={c.routeMetrics} icon={Mountain}>
+            <Panel dirty={modified(hikePanelFields.metrics)} title={c.routeMetrics} icon={Mountain}>
               {hikePanelFields.metrics.map((name) => field(name))}
             </Panel>
           </Panels>
-          <Panel title={c.classification} icon={Signpost}>
+          <Panel dirty={modified(hikePanelFields.classification)} title={c.classification} icon={Signpost}>
             <Panels>{hikePanelFields.classification.map((name) => field(name))}</Panels>
           </Panel>
         </Stack>
@@ -188,7 +196,7 @@ export function HikeFields({
                 {c.geoTranslations}
               </Button>
             </Panel>
-            <Panel title={c.stoppingPoint} icon={FlagTriangleRight}>
+            <Panel dirty={modified(hikePanelFields.stoppingPoint)} title={c.stoppingPoint} icon={FlagTriangleRight}>
               {record(value).status === 'aborted' ? (
                 hikePanelFields.stoppingPoint.map((name) => field(name))
               ) : (
@@ -201,7 +209,7 @@ export function HikeFields({
               )}
             </Panel>
           </Panels>
-          <Panel title={c.endpoints} icon={MapPin}>
+          <Panel dirty={modified(paths.filter((path) => !hikePanelFields.stoppingPoint.includes(path)))} title={c.endpoints} icon={MapPin}>
             <Box
               sx={{
                 display: 'grid',
@@ -244,10 +252,10 @@ export function HikeFields({
     case 'englishContent':
       return (
         <Panels minWidth="63rem" columns="minmax(0,.84fr) minmax(0,1.36fr)">
-          <Panel title={c.editorial} icon={BookOpen}>
+          <Panel dirty={modified(hikePanelFields.introduction)} title={c.editorial} icon={BookOpen}>
             {hikePanelFields.introduction.map((name) => field(name))}
           </Panel>
-          <Panel title={c.manuscript} icon={FileText}>
+          <Panel dirty={modified([hikePanelFields.manuscript])} title={c.manuscript} icon={FileText}>
             {field(hikePanelFields.manuscript)}
           </Panel>
         </Panels>
@@ -255,6 +263,7 @@ export function HikeFields({
     case 'cards':
       return (
         <HikeCards
+          baseline={record(baseline).cards}
           schema={nonNull(schema.properties?.cards ?? {})}
           value={record(value).cards}
           context={context}

@@ -523,9 +523,9 @@ export function TranslationEditor({
       {value !== null && (
         <Stack
           spacing={1.5}
-          sx={{ ...nestedRecordSx(Boolean(dirty)), ...(fixedLocale && { p: 0 }) }}
+          sx={fixedLocale ? { p: 0 } : nestedRecordSx(!inline && dirty)}
         >
-          {(dirty || fixedLocale || inline) && <UnsavedBadge reserved={!dirty} />}
+          {!fixedLocale && !inline && dirty && <UnsavedBadge />}
           {!fixedLocale &&
             (metadata.review_status === 'missing' ||
               (metadata.locale && metadata.locale !== locale)) && (
@@ -671,7 +671,7 @@ export function TranslationEditor({
     >
       {inline ? (
         <Stack gap={2}>
-          <Panel title={title} icon={Languages}>
+          <Panel dirty={dirty} title={title} icon={Languages}>
             {contents}
           </Panel>
           {loadAction}

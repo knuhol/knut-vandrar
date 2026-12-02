@@ -155,6 +155,7 @@ export function Fields({
             size="small"
             select
             label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
+            slotProps={{ inputLabel: { required: path.startsWith('cards.') } }}
             value={text(current.type || selected.properties.type.const || '')}
             onChange={(event) => {
               const next = options.find(
@@ -459,6 +460,7 @@ export function Fields({
         sx={readiness ? { '& .MuiFormHelperText-root': { color: 'warning.main' } } : undefined}
         helperText={hint}
         label={labelText}
+        slotProps={{ inputLabel: { required: required || (compact && root.schema === 'HikeWrite' && path === 'status') } }}
         required={required}
         value={value === null ? '' : text(value)}
         onChange={(event) => {
@@ -557,7 +559,7 @@ export function Fields({
               : 'text'
         }
         slotProps={{
-          inputLabel: { shrink: true },
+          inputLabel: { shrink: true, required: required || (compact && root.schema === 'HikeWrite' && ['english.title', 'time_zone'].includes(path)) },
           htmlInput: {
             min: field.minimum,
             max: field.maximum,

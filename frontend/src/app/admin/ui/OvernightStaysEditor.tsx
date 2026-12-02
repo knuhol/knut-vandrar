@@ -334,7 +334,7 @@ export function OvernightStaysEditor({
                       : messages.overnightLocationUnverified}
                   </Alert>
                 )}
-                <Panel title={messages.overnightAccommodation} icon={Tent}>
+                <Stack spacing={1} sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}>
                   {selection?.id && (
                     <Stack spacing={1}>
                       {!hasResults && (
@@ -432,6 +432,7 @@ export function OvernightStaysEditor({
                     label={messages.overnightAccommodation}
                     value={draft.name ?? ''}
                     slotProps={{
+                      inputLabel: { required: true },
                       htmlInput: {
                         maxLength: overnightEditor.nameLength,
                         'aria-label': messages.overnightName,
@@ -440,21 +441,23 @@ export function OvernightStaysEditor({
                         startAdornment: (
                           <InputAdornment
                             position="start"
-                            sx={{ borderRight: 1, borderColor: 'divider', pr: 0.75 }}
+                            sx={{ borderRight: 1, borderColor: 'divider', ml: '-14px' }}
                           >
                             <Select
                               variant="standard"
                               sx={{
-                                alignItems: 'center',
+                                width: 40,
+                                height: 40,
                                 '& .MuiSelect-select.MuiSelect-select': {
                                   display: 'flex',
                                   alignItems: 'center',
-                                  paddingRight: 0,
+                                  justifyContent: 'center',
+                                  boxSizing: 'border-box',
+                                  width: '100%',
+                                  height: '100%',
+                                  p: 0,
                                 },
-                                '& .MuiSelect-icon': {
-                                  position: 'static',
-                                  alignSelf: 'center',
-                                },
+                                '& .MuiSelect-icon': { display: 'none' },
                               }}
                               disableUnderline
                               size="small"
@@ -503,7 +506,7 @@ export function OvernightStaysEditor({
                       {messages.overnightSnap}
                     </Button>
                   )}
-                </Panel>
+                </Stack>
                 <Stack gap={1}>
                   {(['latitude', 'longitude'] as const).map((field) => (
                     <div key={field} data-field={field}>
@@ -654,10 +657,9 @@ export function OvernightStaysEditor({
           </Panel>
         </MasterDetail>
         {totals && (
-          <Stack gap={1}>
-            <Typography variant="subtitle1">{messages.editor.groupNames.overnights}</Typography>
+          <Panel dirty={totalsDirty} title={messages.editor.groupNames.overnights} icon={Tent}>
             {totals}
-          </Stack>
+          </Panel>
         )}
       </Stack>
     </EditorSection>

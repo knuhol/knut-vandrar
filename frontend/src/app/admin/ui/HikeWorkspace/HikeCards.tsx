@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Stack, Typography } from '@mui/material'
-import { Backpack, FileDown, Link as LinkIcon, LayoutList, Map, Route, Video } from 'lucide-react'
+import { Backpack, FileDown, Link as LinkIcon, LayoutList, Map as MapIcon, Route, Video } from 'lucide-react'
 import { Fields } from '../Fields'
 import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './Panels'
 import {
@@ -9,6 +9,7 @@ import {
   initialValue,
   record,
   text,
+  valuesEqual,
   type Json,
   type Schema,
 } from '@/admin/resources'
@@ -18,7 +19,7 @@ import messages from '@/admin/messages/en.json'
 const icons: Partial<Record<string, typeof LinkIcon>> = {
   equipment: Backpack,
   gpx_collection: FileDown,
-  route: Map,
+  route: MapIcon,
   progress: Route,
   youtube_video: Video,
   social_feed: LinkIcon,
@@ -26,11 +27,13 @@ const icons: Partial<Record<string, typeof LinkIcon>> = {
 
 export function HikeCards({
   schema,
+  baseline,
   value,
   context,
   issues,
   onChange,
 }: {
+  baseline?: Json
   schema: Schema
   value: Json
   context: FieldContext
@@ -38,6 +41,10 @@ export function HikeCards({
   onChange: (cards: Json[]) => void
 }) {
   const cards = Array.isArray(value) ? value : []
+  const saved = Array.isArray(baseline) ? baseline : []
+  const savedByType = new Map(saved.map((card) => [record(card).type, card]))
+  const modified = (card: Json) => !valuesEqual(card, savedByType.get(record(card).type) ?? null)
+  const collectionChanged = !valuesEqual(cards.map((card) => record(card).type), saved.map((card) => record(card).type))
   const [picked, setPicked] = useState(0)
   const selected = Math.min(picked, cards.length - 1)
   const container = useRef<HTMLDivElement>(null)
@@ -58,7 +65,7 @@ export function HikeCards({
   return (
     <div ref={container} data-field="cards">
       <MasterDetail>
-        <Panel title={messages.hikeEditor.cardList} icon={LayoutList}>
+        <Panel dirty={collectionChanged} title={messages.hikeEditor.cardList} icon={LayoutList}>
           <Button
             variant="outlined"
             disabled={!addition.oneOf?.length}
@@ -82,6 +89,7 @@ export function HikeCards({
               return (
                 <RecordEntry
                   key={index}
+                  dirty={modified(entry)}
                   selected={index === selected}
                   onClick={() => {
                     setPicked(index)
@@ -104,7 +112,7 @@ export function HikeCards({
             })}
           </Stack>
         </Panel>
-        <Panel rows title={messages.hikeEditor.cardSettings} icon={LinkIcon}>
+        <Panel dirty={selected >= 0 && modified(cards[selected])} rows title={messages.hikeEditor.cardSettings} icon={LinkIcon}>
           {issues.cards && <Typography color="error">{issues.cards}</Typography>}
           {cards.map((entry, index) => (
             <div

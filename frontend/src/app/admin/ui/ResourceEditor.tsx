@@ -1139,8 +1139,7 @@ function Editor({
           <EditorSection
             sectionId={sectionId}
             title={messages.hikeEditor.geoTranslations}
-            dirty={scopeDirty('geoLabel') || undefined}
-            nestedDirty={labelDirty || czechLabelDirty}
+            nestedDirty={scopeDirty('geoLabel') || labelDirty || czechLabelDirty}
             progress={
               !hasGeographicLabel
                 ? 'optional'
@@ -1161,7 +1160,7 @@ function Editor({
                   void saveLabels(true)
                 }}
               >
-                <Panel title={messages.geographicLabel} icon={Languages}>
+                <Panel dirty={scopeDirty('geoLabel') || labelDirty || czechLabelDirty} title={messages.geographicLabel} icon={Languages}>
                   <Stack
                     component="fieldset"
                     disabled={!draftMode && geoSaving}
@@ -1402,7 +1401,7 @@ function Editor({
       component="section"
       aria-label={messages.hikeEditor.actions}
       gap={1.25}
-      sx={{ px: 1.75, pt: 2, pb: 2.5 }}
+      sx={{ pt: 2, pb: 2.5 }}
     >
       <Stack
         direction="row"
@@ -1475,7 +1474,7 @@ function Editor({
                     sectionId={scope}
                     title={title}
                     progress={progress}
-                    dirty={
+                    nestedDirty={
                       scopeDirty(scope) ||
                       (scope === 'journey' && scopeDirty('lifecycle')) ||
                       undefined

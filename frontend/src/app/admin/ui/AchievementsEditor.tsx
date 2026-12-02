@@ -274,6 +274,7 @@ function AchievementEditor({
             size="small"
             select
             label={messages.achievementIcon}
+            slotProps={{ inputLabel: { required: true } }}
             value={icon}
             onChange={(event) => {
               setIcon(event.target.value as Achievement['icon'])

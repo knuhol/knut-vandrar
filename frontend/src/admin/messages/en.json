@@ -9,7 +9,7 @@
     "title": "Stage completion",
     "stage": "Stage",
     "override": "Completion status",
-    "automaticResult": "Recorded completion date",
+    "automaticResult": "Recorded completion",
     "automaticDateUnavailable": "Unavailable",
     "completionDate": "Completion date",
     "completionTimestamp": "Completion date and time",

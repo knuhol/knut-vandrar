@@ -132,8 +132,8 @@ export function GalleryEditor({
   const selectedPhoto = picked && byId.has(picked) ? picked : ordered[0]?.id
   const selectedRecord = selectedPhoto ? byId.get(selectedPhoto) : undefined
   const selectedIndex = ordered.findIndex((photo) => photo.id === selectedPhoto)
-  const dirty =
-    Boolean(order) || uploads.length > 0 || items.some((photo) => changedLocales(photo).length > 0)
+  const collectionDirty = Boolean(order) || uploads.length > 0
+  const dirty = collectionDirty || items.some((photo) => changedLocales(photo).length > 0)
 
   useEffect(() => {
     onDirtyChange(dirty)
@@ -307,11 +307,11 @@ export function GalleryEditor({
       nestedDirty={dirty || coverDirty}
     >
       <Stack gap={1.5}>
-        <Panel title={messages.hikeEditor.cover} icon={ImageIcon}>
+        <Panel dirty={coverDirty} title={messages.hikeEditor.cover} icon={ImageIcon}>
           <EditorFieldRow compact>{cover}</EditorFieldRow>
         </Panel>
         <MasterDetail>
-          <Panel title={messages.hikeEditor.gallery} icon={Images}>
+          <Panel dirty={collectionDirty} title={messages.hikeEditor.gallery} icon={Images}>
             <Button
               component="label"
               variant="outlined"
@@ -343,8 +343,10 @@ export function GalleryEditor({
               {messages.galleryHelp}
             </details>
             {uploads.map((item) => (
-              <Stack key={item.id} direction="row" alignItems="center">
-                {item.file.name}
+              <Stack key={item.id} direction="row" alignItems="center" gap={1.5}>
+                <Typography noWrap title={item.file.name} sx={{ fontFamily: 'monospace', minWidth: 0 }}>
+                  {item.file.name}
+                </Typography>
                 {item.file.size > uploadLimits.photo && (
                   <Typography color="error">{messages.galleryFileTooLarge}</Typography>
                 )}
