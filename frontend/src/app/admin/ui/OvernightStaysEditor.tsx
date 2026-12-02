@@ -9,7 +9,6 @@ import {
   InputAdornment,
   Radio,
   Select,
-  Snackbar,
   Stack,
   TextField,
   Typography,
@@ -95,7 +94,7 @@ export function OvernightStaysEditor({
   const candidate =
     pois?.length === 1 ? pois[0] : candidateIndex === undefined ? undefined : pois?.[candidateIndex]
   const hasResults = Boolean(pois && pois.length > 0)
-  const [showSnapReceipt, setShowSnapReceipt] = useState(false)
+  const snappedSearch = useRef<{ results: OvernightPoi[]; selectedIndex?: number }>(null)
   const [poiError, setPoiError] = useState(false)
   const baseline = draftFor(selection ?? undefined)
   const awaitingInput =
@@ -171,16 +170,30 @@ export function OvernightStaysEditor({
     }
   }, [path, poiRequest])
 
+  function resetPoiSearch() {
+    setPoiRequest(undefined)
+    setPois(undefined)
+    setCandidateIndex(undefined)
+    setPoiError(false)
+  }
+
+  function restoreSnappedSearch() {
+    const search = snappedSearch.current
+    if (search) {
+      setPois(search.results)
+      setCandidateIndex(search.selectedIndex)
+      snappedSearch.current = null
+    }
+  }
+
   function resetSelection(stay: OvernightStay | null | undefined) {
     validation.clear()
     if (stay === null) {
       creationId.current = crypto.randomUUID()
     }
-    setShowSnapReceipt(false)
+    snappedSearch.current = null
+    resetPoiSearch()
     setSelection(stay)
-    setPoiRequest(undefined)
-    setPois(undefined)
-    setPoiError(false)
     setDraft(draftFor(stay ?? undefined))
     setError('')
   }
@@ -196,24 +209,34 @@ export function OvernightStaysEditor({
   }
 
   async function snapToCandidate() {
-    setShowSnapReceipt(false)
-    if (!candidate || !(await confirmAdmin('snap', messages.overnightSnapConfirmation))) {
+    if (!candidate || !pois || !(await confirmAdmin('snap', messages.overnightSnapConfirmation))) {
       return
     }
-    setShowSnapReceipt(
-      draft.latitude === String(candidate.latitude) && draft.longitude === String(candidate.longitude),
-    )
-    setDraft((previous) => ({
-      ...previous,
+    const accommodation = {
       latitude: String(candidate.latitude),
       longitude: String(candidate.longitude),
       accommodation_type: candidate.accommodation_type,
+    }
+    const changed =
+      accommodation.latitude !== baseline.latitude ||
+      accommodation.longitude !== baseline.longitude ||
+      accommodation.accommodation_type !== baseline.accommodation_type ||
+      (candidate.name ?? draft.name) !== baseline.name
+    snappedSearch.current = changed ? { results: pois, selectedIndex: candidateIndex } : null
+    setDraft((previous) => ({
+      ...previous,
+      ...accommodation,
       name: candidate.name ?? previous.name,
     }))
+    resetPoiSearch()
   }
 
   async function save(explicit: boolean) {
-    if (!validation.validate(form.current, explicit) || (!dirty && !selection?.provisional_date)) {
+    if (!validation.validate(form.current, explicit)) {
+      restoreSnappedSearch()
+      return
+    }
+    if (!dirty && !selection?.provisional_date) {
       return
     }
     validation.clear()
@@ -257,8 +280,10 @@ export function OvernightStaysEditor({
       setStays((previous) => [...previous.filter((stay) => stay.id !== result.id), result])
       setSelection(result)
       setDraft((current) => acknowledgedFields(draft, current, draftFor(result)))
+      snappedSearch.current = null
       onRecorded()
     } catch (error_) {
+      restoreSnappedSearch()
       if (!validation.report(error_, explicit)) {
         setError(error_ instanceof Error ? error_.message : messages.overnightSaveError)
       }
@@ -508,9 +533,8 @@ export function OvernightStaysEditor({
                     disabled={busy || (Boolean(poiRequest) && !pois && !poiError)}
                     onClick={() => {
                       if (selection.id) {
-                        setCandidateIndex(undefined)
-                        setPois(undefined)
-                        setPoiError(false)
+                        snappedSearch.current = null
+                        resetPoiSearch()
                         setPoiRequest({ id: selection.id })
                       }
                     }}
@@ -530,18 +554,6 @@ export function OvernightStaysEditor({
                   >
                     {messages.overnightSnap}
                   </Button>
-                )}
-                {showSnapReceipt && (
-                  <Snackbar
-                    open
-                    autoHideDuration={4000}
-                    onClose={(_, reason) => {
-                      if (reason !== 'clickaway') {
-                        setShowSnapReceipt(false)
-                      }
-                    }}
-                    message={messages.overnightSnapMatched}
-                  />
                 )}
               </Panel>
             )}

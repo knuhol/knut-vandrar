@@ -210,7 +210,6 @@
   "overnightFindPois": "Find nearby accommodation",
   "overnightNoPois": "No eligible accommodation found within 100 m.",
   "overnightPoiLoadFailed": "Could not load nearby accommodation.",
-  "overnightSnapMatched": "Snap confirmed. The stay coordinates already match this POI.",
   "overnightSnapConfirmation": "The original stay coordinates will be permanently replaced by the selected POI coordinates when this stay is saved.",
   "overnightSnap": "Snap to POI",
   "overnightPoiDistance": "{distance} m away",

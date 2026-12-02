@@ -20,26 +20,29 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
     night_count: 1,
     location_status: 'water',
   }
+  const pois = [
+    {
+      name: null,
+      latitude: 59.001,
+      longitude: 15.001,
+      accommodation_type: 'shelter',
+      distance_metres: 28,
+      location_status: 'land',
+    },
+    {
+      name: 'West shelter',
+      latitude: 59.002,
+      longitude: 15.002,
+      accommodation_type: 'shelter',
+      distance_metres: 93,
+      location_status: 'land',
+    },
+  ]
   request
+    .mockReset()
     .mockResolvedValueOnce([stay])
-    .mockResolvedValueOnce([
-      {
-        name: null,
-        latitude: 59.001,
-        longitude: 15.001,
-        accommodation_type: 'shelter',
-        distance_metres: 28,
-        location_status: 'land',
-      },
-      {
-        name: 'West shelter',
-        latitude: 59.002,
-        longitude: 15.002,
-        accommodation_type: 'shelter',
-        distance_metres: 93,
-        location_status: 'land',
-      },
-    ])
+    .mockResolvedValueOnce(pois)
+    .mockRejectedValueOnce(new Error('Save unavailable'))
     .mockResolvedValueOnce({
       ...stay,
       name: 'West shelter',
@@ -88,16 +91,18 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
   await confirmSnap()
   const name = screen.getByRole('textbox', { name: 'Accommodation name' })
   expect(name).toHaveValue('West shelter')
-  fireEvent.click(options[0])
-  await confirmSnap()
-  expect(name).toHaveValue('West shelter')
-  fireEvent.click(options[1])
-  await confirmSnap()
-  await confirmSnap()
+  const find = screen.getByRole('button', { name: messages.overnightFindPois })
+  expect(find).toBeEnabled()
+  expect(screen.queryByRole('button', { name: messages.overnightSnap })).not.toBeInTheDocument()
   expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
   expect(request).toHaveBeenCalledTimes(2)
 
-  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStay }))
+  const save = screen.getByRole('button', { name: messages.persistence.saveStay })
+  fireEvent.click(save)
+  expect(await screen.findByText('Save unavailable')).toBeVisible()
+  expect(screen.getByRole('radio', { name: /West shelter/ })).toBeChecked()
+  expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
+  fireEvent.click(save)
   await waitFor(() => {
     expect(request).toHaveBeenLastCalledWith('hikes/hike-id/overnight-stays/stay-id', 'PATCH', {
       changes: [
@@ -122,7 +127,9 @@ test('a saved stay at the POI can cancel and confirm repeated zero-distance snap
     location_status: 'land',
   }
   const request = jest.mocked(api).mockReset()
-  request.mockResolvedValueOnce([stay]).mockResolvedValueOnce([{ ...stay, distance_metres: 0 }])
+  request
+    .mockResolvedValueOnce([stay])
+    .mockResolvedValue([{ ...stay, distance_metres: 0 }])
   render(
     <EditorSections>
       <AdminConfirmation />
@@ -130,10 +137,13 @@ test('a saved stay at the POI can cancel and confirm repeated zero-distance snap
     </EditorSections>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
-  fireEvent.click(await screen.findByRole('button', { name: messages.overnightFindPois }))
-  const snap = await screen.findByRole('button', { name: messages.overnightSnap })
-  expect(screen.getByText(/0 m away/)).toBeVisible()
-  for (const action of [messages.cancel, messages.overnightSnap, messages.overnightSnap]) {
+
+  async function findPoi() {
+    fireEvent.click(await screen.findByRole('button', { name: messages.overnightFindPois }))
+    expect(await screen.findByText(/0 m away/)).toBeVisible()
+  }
+  async function respond(action: string) {
+    const snap = screen.getByRole('button', { name: messages.overnightSnap })
     expect(snap).toBeEnabled()
     fireEvent.click(snap)
     const dialog = screen.getByRole('dialog')
@@ -141,15 +151,24 @@ test('a saved stay at the POI can cancel and confirm repeated zero-distance snap
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
-    if (action === messages.cancel) {
-      expect(screen.queryByText(messages.overnightSnapMatched)).not.toBeInTheDocument()
-    } else {
-      expect(await screen.findByText(messages.overnightSnapMatched)).toBeVisible()
-    }
     expect(screen.getByRole('spinbutton', { name: 'Latitude' })).toHaveValue(stay.latitude)
     expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(stay.longitude)
   }
-  expect(request).toHaveBeenCalledTimes(2)
+
+  await findPoi()
+  await respond(messages.cancel)
+  expect(screen.getByText(/0 m away/)).toBeVisible()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await respond(messages.overnightSnap)
+    expect(await screen.findByRole('button', { name: messages.overnightFindPois })).toBeEnabled()
+    expect(screen.queryByText(/0 m away/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    if (attempt === 0) {
+      await findPoi()
+    }
+  }
+  expect(request).toHaveBeenCalledTimes(3)
+  expect(request.mock.calls.every(([, method]) => method === undefined)).toBe(true)
 })
 
 test('a new stay has no saved baseline until creation is acknowledged', async () => {
