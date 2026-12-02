@@ -23,6 +23,7 @@ from knut_vandrar_backend.api.authored import (
     translation_router,
 )
 from knut_vandrar_backend.api.discovery import router as discovery_router
+from knut_vandrar_backend.api.field import router as field_router
 from knut_vandrar_backend.api.health import router as health_router
 from knut_vandrar_backend.api.hike_imports import router as hike_imports_router
 from knut_vandrar_backend.api.hikes import router as hikes_router
@@ -163,3 +164,4 @@ app.include_router(translations_router)
 
 app.include_router(pages_router)
 app.include_router(page_admin_router)
+app.include_router(field_router)

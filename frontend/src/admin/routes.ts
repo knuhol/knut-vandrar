@@ -9,6 +9,7 @@ const tools = [
   { name: 'translations', label: messages.translationRequests },
   { name: 'garmin-inreach', label: messages.garmin.title },
   { name: 'search', label: messages.globalSearch.title },
+  { name: 'field', label: messages.field.title },
 ] as const
 
 export const childSections = { photos: 'gallery', achievements: 'achievements' } as const

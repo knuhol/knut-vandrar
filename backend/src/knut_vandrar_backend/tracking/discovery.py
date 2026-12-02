@@ -18,7 +18,11 @@ from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
-from knut_vandrar_backend.tracking.connection import remember_verification, require_connection
+from knut_vandrar_backend.tracking.connection import (
+    remember_verification,
+    require_connection,
+    require_field_test,
+)
 from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.translations.core import enqueue_translation, unique_slug
 
@@ -46,16 +50,25 @@ def lock_tracking(db: Session) -> None:
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": DISCOVERY_LOCK})
 
 
-def prepare_start(db: Session) -> None:
+def reset_discovery(config: GarminSettings, armed_at: datetime | None = None) -> None:
+    config.armed_at = armed_at
+    config.discovery_cursor = None
+    config.discovery_next_poll = None
+
+
+def prepare_start(db: Session, *, field_revision: str | None = None) -> None:
     config = db.get(GarminSettings, 1, with_for_update=True)
     if db.scalar(select(Hike.id).where(Hike.status == HikeStatus.ONGOING).limit(1)):
         raise HTTPException(409, "Another hike is ongoing")
+    if config and config.armed_at:
+        raise HTTPException(409, "Disarm automatic discovery before starting a hike.")
+    if field_revision is not None:
+        require_field_test(config, field_revision)
     result = require_connection(config.password if config else "")
+    if field_revision is not None:
+        require_field_test(config)
     if config:
         remember_verification(config, result)
-        config.armed_at = None
-        config.discovery_cursor = None
-        config.discovery_next_poll = None
         config.poll_target = None
 
 
@@ -121,9 +134,7 @@ def discover(
             )
         )
     db.add(hike)
-    config.armed_at = None
-    config.discovery_cursor = None
-    config.discovery_next_poll = None
+    reset_discovery(config)
     db.flush()
     return hike
 

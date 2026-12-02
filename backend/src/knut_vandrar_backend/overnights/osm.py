@@ -5,7 +5,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
 
-from sqlalchemy import and_, case, func, or_, select, text, update
+from sqlalchemy import and_, case, cast, func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import JSONB
 
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.models.enums import AccommodationType
@@ -24,6 +25,7 @@ from knut_vandrar_backend.overnights.service import (
     location_key,
     project_stay_to_land,
     refresh_accommodation,
+    reviewed_nights,
     save_accommodation_lookup,
 )
 from knut_vandrar_backend.tracking.garmin import utc
@@ -78,7 +80,7 @@ def enrich_next() -> None:
         for stay in db.scalars(location_checks):
             stay.location_status = check_location(stay.latitude, stay.longitude, now)
             stay.location_checked_at = now
-            if stay.location_status == "water" and not stay.manual:
+            if stay.location_status == "water" and not stay.manual and not reviewed_nights(stay):
                 hike = db.get(Hike, stay.hike_id)
                 if hike is not None:
                     projected = project_stay_to_land(db, hike, [stay.longitude, stay.latitude], now)
@@ -95,6 +97,9 @@ def enrich_next() -> None:
             OvernightStay.deleted.is_(False),
             OvernightStay.manual.is_(False),
             OvernightStay.location_status == "land",
+            func.jsonb_path_exists(
+                cast(OvernightStay.field_nights, JSONB), "$.*.reviewed_at"
+            ).is_not(True),
         )
         # Recompute legacy keys from the stored coordinates, including pre-OpenFreeMap keys.
         outdated = select(OvernightStay).where(

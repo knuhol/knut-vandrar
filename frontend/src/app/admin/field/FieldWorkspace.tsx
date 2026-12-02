@@ -1,0 +1,275 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { IconButton, Menu, MenuItem, Typography } from '@mui/material'
+import { Ellipsis } from 'lucide-react'
+
+import { AdminMessage } from '../ui/AdminMessage'
+import { EntityHeader } from '../ui/EntityHeader'
+import { LifecycleStatus } from '../ui/LifecycleStatus'
+import { OperationStatus } from '../ui/PersistenceControls'
+import { ReadError } from '../ui/ReadError'
+import { FieldStageOverview, LiveTracking } from './FieldReadings'
+import { FieldStart } from './FieldStart'
+import { OvernightOverview } from './OvernightOverview'
+import { OvernightReview } from './OvernightReview'
+import { fill } from './fieldPresentation'
+import { useFieldWorkspace } from './useFieldWorkspace'
+import { api } from '@/admin/client'
+import { confirmAdmin } from '@/admin/confirm'
+import {
+  fieldPath,
+  type FieldNight,
+  type FieldWorkspaceRead,
+  type OngoingFieldHike,
+} from '@/admin/field'
+import { mapsharePath } from '@/admin/mapshare'
+import messages from '@/admin/messages/en.json'
+import { adminHref } from '@/admin/routes'
+
+const labels = messages.field
+const actionMenu = 'field-hike-actions'
+
+type Finish = 'completed' | 'aborted'
+type HeldReview = { hike: OngoingFieldHike; night: FieldNight }
+
+export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
+  const { snapshot, readError, pending, run, refresh } = useFieldWorkspace()
+  const [now, setNow] = useState(Date.now)
+  const [commandError, setCommandError] = useState('')
+  const [testError, setTestError] = useState('')
+  const [savedReview, setSavedReview] = useState(false)
+  const [held, setHeld] = useState<HeldReview | null>(null)
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const selectedAction = useRef<Finish | null>(null)
+  const dirty = Boolean(held || pending)
+
+  useEffect(() => {
+    const update = () => {
+      setNow(Date.now())
+    }
+    const timer = window.setInterval(update, 1000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
+
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => {
+      onDirtyChange(false)
+    }
+  }, [dirty, onDirtyChange])
+
+  async function action(write: () => Promise<unknown>) {
+    setCommandError('')
+    try {
+      return await run('action', write)
+    } catch (error) {
+      setCommandError(error instanceof Error ? error.message : messages.garmin.saveFailed)
+      return false
+    }
+  }
+
+  async function test(current: FieldWorkspaceRead) {
+    setTestError('')
+    try {
+      await run('test', () =>
+        api(mapsharePath + '/connection-test', 'POST', {
+          configuration_revision: current.connection_revision,
+        }),
+      )
+    } catch (error) {
+      setTestError(error instanceof Error ? error.message : messages.garmin.testFailed)
+    }
+  }
+
+  async function discovery(current: FieldWorkspaceRead) {
+    const armedAt = current.discovery.armed_at
+    if (
+      await confirmAdmin(
+        armedAt ? 'disarmDiscovery' : 'armDiscovery',
+        armedAt ? messages.garmin.disarmConfirmation : messages.garmin.armConfirmation,
+      )
+    ) {
+      await action(() =>
+        api(fieldPath + '/discovery', 'PUT', {
+          armed: !armedAt,
+          expected_armed_at: armedAt,
+          configuration_revision: current.configuration_revision,
+        }),
+      )
+    }
+  }
+
+  async function start(current: FieldWorkspaceRead, id: string, name: string) {
+    if (await confirmAdmin('startHike', fill(labels.startDetail, { name }))) {
+      await action(() =>
+        api(`${fieldPath}/${id}/start`, 'POST', {
+          configuration_revision: current.configuration_revision,
+        }),
+      )
+    }
+  }
+
+  async function finish(hike: OngoingFieldHike, status: Finish) {
+    const complete = status === 'completed'
+    const detail = fill(complete ? labels.completeDetail : labels.cancelDetail, {
+      name: hike.name || labels.untitled,
+    })
+    if (
+      (await confirmAdmin(
+        complete ? 'complete' : 'cancelFieldHike',
+        held ? detail + ' ' + messages.discardUnsavedChanges : detail,
+      )) &&
+      (await action(() => api(`${fieldPath}/${hike.id}/finish`, 'POST', { status })))
+    ) {
+      setHeld(null)
+      setSavedReview(false)
+    }
+  }
+
+  if (!snapshot) {
+    return readError ? (
+      <ReadError message={readError} retry={refresh} />
+    ) : (
+      <Typography role="status">{labels.loading}</Typography>
+    )
+  }
+
+  const live = snapshot.ongoing
+  const hike = held && live?.id !== held.hike.id ? held.hike : live
+  const refreshedNight =
+    held && live?.id === held.hike.id
+      ? live.attention.find((night) => night.id === held.night.id)
+      : undefined
+  const actionable = live?.attention.filter((night) => !night.confirmed || !night.ongoing) ?? []
+  const attention = held ? (refreshedNight ?? held.night) : actionable.at(0)
+
+  return (
+    <>
+      {readError && <ReadError message={readError} retry={refresh} />}
+      {commandError && <AdminMessage severity="error" message={commandError} />}
+      {pending === 'action' && <OperationStatus label={labels.writing} />}
+      {hike ? (
+        <>
+          <EntityHeader
+            entity="hike"
+            name={hike.name || labels.untitled}
+            compact
+            metadata={<LifecycleStatus status="ongoing" />}
+            actions={
+              <>
+                <IconButton
+                  aria-label={labels.actions}
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(anchor)}
+                  aria-controls={anchor ? actionMenu : undefined}
+                  onClick={(event) => {
+                    setAnchor(event.currentTarget)
+                  }}
+                  disabled={Boolean(pending) || live?.id !== hike.id}
+                >
+                  <Ellipsis aria-hidden />
+                </IconButton>
+                <Menu
+                  id={actionMenu}
+                  anchorEl={anchor}
+                  open={Boolean(anchor)}
+                  onClose={() => {
+                    setAnchor(null)
+                  }}
+                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                  slotProps={{
+                    transition: {
+                      onExited: () => {
+                        const status = selectedAction.current
+                        selectedAction.current = null
+                        if (status) {
+                          void finish(hike, status)
+                        }
+                      },
+                    },
+                  }}
+                >
+                  <MenuItem
+                    onClick={() => {
+                      selectedAction.current = 'completed'
+                      setAnchor(null)
+                    }}
+                    sx={{ minHeight: 'var(--admin-touch-target)' }}
+                  >
+                    {messages.confirmActions.complete.button}
+                  </MenuItem>
+                  <MenuItem
+                    onClick={() => {
+                      selectedAction.current = 'aborted'
+                      setAnchor(null)
+                    }}
+                    sx={{ minHeight: 'var(--admin-touch-target)', color: 'error.light' }}
+                  >
+                    {messages.confirmActions.cancelFieldHike.button}
+                  </MenuItem>
+                  <MenuItem
+                    component="a"
+                    href={adminHref('hikes', hike.id)}
+                    sx={{ minHeight: 'var(--admin-touch-target)' }}
+                  >
+                    {labels.standardEditor}
+                  </MenuItem>
+                </Menu>
+              </>
+            }
+          />
+          {savedReview && (
+            <Typography role="status" variant="body2" color="success.light">
+              {labels.saved}
+            </Typography>
+          )}
+          {attention ? (
+            <OvernightReview
+              key={attention.id}
+              hikeId={hike.id}
+              night={attention}
+              timeZone={hike.time_zone}
+              now={now}
+              remaining={actionable.filter((night) => night.id !== attention.id).length}
+              unavailable={Boolean(held && !refreshedNight && pending !== 'review')}
+              pending={Boolean(pending)}
+              onHold={(hold) => {
+                setHeld(hold ? { hike, night: attention } : null)
+                if (hold) {
+                  setSavedReview(false)
+                }
+              }}
+              onSave={async (body) => {
+                const saved = await run('review', () =>
+                  api(`${fieldPath}/${hike.id}/nights/${attention.id}`, 'PUT', body),
+                )
+                setSavedReview(saved)
+                return saved
+              }}
+            />
+          ) : (
+            <OvernightOverview hike={hike} now={now} />
+          )}
+          <LiveTracking tracking={hike.tracking} now={now} />
+          {hike.stages && <FieldStageOverview stages={hike.stages} />}
+        </>
+      ) : (
+        <FieldStart
+          snapshot={snapshot}
+          now={now}
+          pending={pending}
+          testError={testError}
+          onTest={() => void test(snapshot)}
+          onDiscovery={() => void discovery(snapshot)}
+          onStart={(hike) => void start(snapshot, hike.id, hike.name || labels.untitled)}
+        />
+      )}
+    </>
+  )
+}

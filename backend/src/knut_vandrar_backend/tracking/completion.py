@@ -29,24 +29,39 @@ def retained_fixes(db: Session, hike: Hike, cutoff: datetime) -> list[Fix]:
     return retained
 
 
-def complete(db: Session, hike: Hike, cutoff: datetime) -> None:
+def complete(db: Session, hike: Hike, cutoff: datetime, *, field: bool = False) -> None:
     cutoff = utc(cutoff)
     retained = retained_fixes(db, hike, cutoff)
     sources = dict(hike.import_sources or {})
     sources["completion_cutoff"] = cutoff.isoformat()
-    hike.actual_end_at = retained[-1].recorded_at if retained else cutoff
-    sources["actual_end_at"] = sources.get("observations", "live") if retained else "manual"
+    hike.actual_end_at = cutoff if field or not retained else retained[-1].recorded_at
+    sources["actual_end_at"] = (
+        sources.get("observations", "live") if retained and not field else "manual"
+    )
     if retained:
         if hike.end_latitude is None and hike.end_longitude is None:
             hike.end_longitude, hike.end_latitude = retained[-1].data["coordinates"]
-        hike.actual_start_at = retained[0].recorded_at
-        for field, value in zip(
+        if not field or hike.actual_start_at is None:
+            hike.actual_start_at = retained[0].recorded_at
+        for metric, value in zip(
             ("distance_km", "ascent_m"), tracking_totals(retained), strict=True
         ):
-            if sources.get(field) != "manual":
-                setattr(hike, field, value)
-                sources[field] = sources.get("observations", "live")
-        reconcile(db, hike, retained, hike.actual_end_at, live=False)
+            if sources.get(metric) != "manual":
+                setattr(hike, metric, value)
+                sources[metric] = sources.get("observations", "live")
+        if not field:
+            reconcile(db, hike, retained, hike.actual_end_at, live=False)
+    if field and retained:
+        # A lifecycle timestamp does not establish an observed arrival or departure.
+        reconcile(
+            db,
+            hike,
+            retained,
+            retained[-1].recorded_at,
+            live=True,
+            preserve_unmatched=True,
+            field_boundaries=True,
+        )
     db.execute(
         update(StageCompletion)
         .where(StageCompletion.hike_id == hike.id, StageCompletion.automatic_at > cutoff)

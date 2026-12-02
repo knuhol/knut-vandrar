@@ -54,4 +54,4 @@ def advance_hike(db: Session, hike: Hike, now: datetime) -> None:
                 setattr(hike, field, value)
                 sources[field] = "live"
         hike.import_sources = sources
-    reconcile(db, hike, fixes, end, live=hike.status == HikeStatus.ONGOING)
+    reconcile(db, hike, fixes, end, live=hike.status == HikeStatus.ONGOING, field_boundaries=True)

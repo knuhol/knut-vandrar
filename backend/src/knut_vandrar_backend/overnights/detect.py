@@ -47,6 +47,7 @@ class Stay:
     departure: datetime | None
     dates: list[date] = field(default_factory=list)
     provisional: Candidate | None = None
+    nights: dict[str, Candidate] = field(default_factory=dict)
 
 
 def _segments(
@@ -93,6 +94,7 @@ def candidates(
     zone: ZoneInfo,
     *,
     live: bool,
+    field_boundaries: bool = False,
     policy: DetectionPolicy = POLICY,
 ) -> Iterator[Candidate]:
     for anchor, next_fix in _segments(fixes, until, policy):
@@ -106,6 +108,7 @@ def candidates(
         if boundary <= arrival:
             day += ONE_DAY
             boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
+        first_night = day - ONE_DAY
         confirmed = False
         while boundary <= end:
             if boundary - arrival >= policy.confirmation_inactivity:
@@ -114,13 +117,33 @@ def candidates(
             day += ONE_DAY
             boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
 
+        if field_boundaries and not confirmed and end - arrival >= policy.confirmation_inactivity:
+            local_end = end.astimezone(zone)
+            overnight_hours = (
+                local_end.date() > local_arrival.date()
+                or local_arrival.hour < policy.confirmation_hour
+            )
+            if overnight_hours and (
+                departure is not None or local_end.hour >= policy.confirmation_hour
+            ):
+                yield Candidate(coordinates, arrival, departure, first_night)
+                confirmed = True
+
         if (
             live
             and departure is None
             and not confirmed
             and until - arrival >= policy.provisional_delay(local_arrival.hour)
         ):
-            yield Candidate(coordinates, arrival, None, day - ONE_DAY, provisional=True)
+            yield Candidate(coordinates, arrival, None, first_night, provisional=True)
+
+
+def observed_departures(fixes: Iterable[Fix], until: datetime) -> dict[datetime, datetime]:
+    return {
+        anchor.recorded_at: departure.recorded_at
+        for anchor, departure in _segments(fixes, until, POLICY)
+        if departure is not None
+    }
 
 
 def group(candidates: Iterable[Candidate]) -> list[Stay]:
@@ -134,6 +157,7 @@ def group(candidates: Iterable[Candidate]) -> list[Stay]:
             stays.append(Stay(candidate.coordinates, candidate.arrival, candidate.departure))
         stay = stays[-1]
         stay.departure = candidate.departure
+        stay.nights[candidate.day.isoformat()] = candidate
         if candidate.provisional:
             stay.provisional = candidate
         else:

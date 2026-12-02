@@ -1,12 +1,23 @@
 """Overnight accommodation records and durable OpenStreetMap lookup results."""
 
 from datetime import datetime
+from typing import TypedDict
 from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from knut_vandrar_backend.database.base import Base
+
+
+class NightEvidence(TypedDict, total=False):
+    id: str
+    detected: list[float]
+    detected_arrival: str
+    arrival: str
+    departure: str | None
+    reviewed_at: str
+    follow_departure: bool
 
 
 class OvernightStay(Base):
@@ -35,6 +46,7 @@ class OvernightStay(Base):
     deleted: Mapped[bool] = mapped_column(server_default=false(), default=False)
     suppressed_dates: Mapped[list[str]] = mapped_column(JSON, default=list)
     enrichment_key: Mapped[str | None] = mapped_column(String(50))
+    field_nights: Mapped[dict[str, NightEvidence] | None] = mapped_column(JSON)
 
     @property
     def night_count(self) -> int:
