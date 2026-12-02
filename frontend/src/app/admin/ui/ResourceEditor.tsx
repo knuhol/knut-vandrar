@@ -1529,15 +1529,20 @@ function Editor({
         <Box
           data-hike-workspace
           sx={{
-            '& [data-section-index]::before': {
-              content: '""',
-              display: { xs: 'block', md: 'none' },
-              position: 'absolute',
-              inset: (theme) => `calc(0px - env(safe-area-inset-top)) -${theme.spacing(2)} -${theme.spacing(1)}`,
-              bgcolor: 'background.paper',
-              zIndex: -1,
-              pointerEvents: 'none',
-            },
+            // On mobile the sticky box owns the side gutters and the gap below the control.
+            // Keep the content column inset independently so nothing scrolls through those areas.
+            '& > :has(> [data-section-index])': { rowGap: { xs: 0, md: 2 } },
+            '& [data-section-index]': (theme) => ({
+              [theme.breakpoints.down('md')]: {
+                borderStyle: 'solid',
+                borderWidth: 0,
+                borderInlineWidth: theme.spacing(2),
+                borderBottomWidth: theme.spacing(1),
+                borderColor: 'background.paper',
+                borderRadius: 0,
+                '& + *': { mx: 2 },
+              },
+            }),
             '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': {
               minHeight: 48,
             },

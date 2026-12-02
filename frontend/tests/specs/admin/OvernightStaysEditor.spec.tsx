@@ -110,6 +110,48 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
   })
 })
 
+test('a saved stay at the POI can cancel and confirm repeated zero-distance snaps', async () => {
+  const stay = {
+    id: 'bosjon',
+    name: 'Bosjön',
+    latitude: 58.79361618044502,
+    longitude: 14.647548794746399,
+    accommodation_type: 'shelter',
+    overnight_dates: ['2026-09-17'],
+    night_count: 1,
+    location_status: 'land',
+  }
+  const request = jest.mocked(api).mockReset()
+  request.mockResolvedValueOnce([stay]).mockResolvedValueOnce([{ ...stay, distance_metres: 0 }])
+  render(
+    <EditorSections>
+      <AdminConfirmation />
+      <OvernightStaysEditor hikeId="h" onDirtyChange={jest.fn()} onRecorded={jest.fn()} />
+    </EditorSections>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
+  fireEvent.click(await screen.findByRole('button', { name: messages.overnightFindPois }))
+  const snap = await screen.findByRole('button', { name: messages.overnightSnap })
+  expect(screen.getByText(/0 m away/)).toBeVisible()
+  for (const action of [messages.cancel, messages.overnightSnap, messages.overnightSnap]) {
+    expect(snap).toBeEnabled()
+    fireEvent.click(snap)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: action }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    if (action === messages.cancel) {
+      expect(screen.queryByText(messages.overnightSnapMatched)).not.toBeInTheDocument()
+    } else {
+      expect(await screen.findByText(messages.overnightSnapMatched)).toBeVisible()
+    }
+    expect(screen.getByRole('spinbutton', { name: 'Latitude' })).toHaveValue(stay.latitude)
+    expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(stay.longitude)
+  }
+  expect(request).toHaveBeenCalledTimes(2)
+})
+
 test('a new stay has no saved baseline until creation is acknowledged', async () => {
   const request = jest.mocked(api).mockReset().mockResolvedValueOnce([])
   const dirty = jest.fn()

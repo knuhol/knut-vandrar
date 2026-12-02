@@ -9,6 +9,7 @@ import {
   InputAdornment,
   Radio,
   Select,
+  Snackbar,
   Stack,
   TextField,
   Typography,
@@ -94,6 +95,7 @@ export function OvernightStaysEditor({
   const candidate =
     pois?.length === 1 ? pois[0] : candidateIndex === undefined ? undefined : pois?.[candidateIndex]
   const hasResults = Boolean(pois && pois.length > 0)
+  const [showSnapReceipt, setShowSnapReceipt] = useState(false)
   const [poiError, setPoiError] = useState(false)
   const baseline = draftFor(selection ?? undefined)
   const awaitingInput =
@@ -174,6 +176,7 @@ export function OvernightStaysEditor({
     if (stay === null) {
       creationId.current = crypto.randomUUID()
     }
+    setShowSnapReceipt(false)
     setSelection(stay)
     setPoiRequest(undefined)
     setPois(undefined)
@@ -193,9 +196,13 @@ export function OvernightStaysEditor({
   }
 
   async function snapToCandidate() {
+    setShowSnapReceipt(false)
     if (!candidate || !(await confirmAdmin('snap', messages.overnightSnapConfirmation))) {
       return
     }
+    setShowSnapReceipt(
+      draft.latitude === String(candidate.latitude) && draft.longitude === String(candidate.longitude),
+    )
     setDraft((previous) => ({
       ...previous,
       latitude: String(candidate.latitude),
@@ -523,6 +530,18 @@ export function OvernightStaysEditor({
                   >
                     {messages.overnightSnap}
                   </Button>
+                )}
+                {showSnapReceipt && (
+                  <Snackbar
+                    open
+                    autoHideDuration={4000}
+                    onClose={(_, reason) => {
+                      if (reason !== 'clickaway') {
+                        setShowSnapReceipt(false)
+                      }
+                    }}
+                    message={messages.overnightSnapMatched}
+                  />
                 )}
               </Panel>
             )}
