@@ -1,5 +1,7 @@
 import { amber, blue, green, orange, red } from '@mui/material/colors'
 
+const mapShareRed = '#C94F3D'
+
 // createTheme emits these as CSS variables on the admin root, including portal content.
 export const adminColors = {
   entity: {
@@ -11,13 +13,14 @@ export const adminColors = {
     region: '#B0BEC5',
     trackCollection: '#FFB74D',
     page: '#CE93D8',
+    garmin: mapShareRed,
   },
   lifecycle: { planned: '#64B5F6', ongoing: '#FFB74D', completed: '#81C784', aborted: '#EF5350' },
   publication: {
     draft: 'var(--mui-palette-text-secondary)',
     published: 'var(--mui-palette-common-white)',
   },
-  provenance: { planning: '#FFB74D', recorded: '#64B5F6', mapshare: '#C94F3D' },
+  provenance: { planning: '#FFB74D', recorded: '#64B5F6', mapshare: mapShareRed },
   readiness: {
     ready: green[300],
     incomplete: orange[400],

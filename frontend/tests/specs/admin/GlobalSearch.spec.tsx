@@ -34,7 +34,12 @@ test('search restores its query and results, supports keyboard browsing and clea
   })
   const workspace = () =>
     render(
-      <AdminShell active="search" canSignOut={() => true} onSignedOut={jest.fn()}>
+      <AdminShell
+        environment="local"
+        active="search"
+        canSignOut={() => true}
+        onSignedOut={jest.fn()}
+      >
         <SearchWorkspace />
       </AdminShell>,
     )

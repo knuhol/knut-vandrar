@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { Satellite, Footprints, Waypoints } from 'lucide-react'
-import { Panel, hikeSectionDensitySx } from './HikeWorkspace/Panels'
+import { Panel, editorSectionDensitySx } from './EditorPanels'
 import { OperationStatus } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
@@ -545,7 +545,7 @@ export function HikeImport({
     <Box
       sx={{
         '--admin-detail-label-width': 'minmax(9rem, 26%)',
-        ...hikeSectionDensitySx,
+        ...editorSectionDensitySx,
       }}
     >
       <EditorSections linked numbered initialSection="hike-details">

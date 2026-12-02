@@ -3,7 +3,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
-from xml.etree.ElementTree import ParseError
 
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -15,6 +14,7 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings, GarminSync
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
+from knut_vandrar_backend.tracking.connection import FEED_ERRORS, feed_error, poll_target
 from knut_vandrar_backend.tracking.discovery import DISCOVERY_LOCK, discover
 from knut_vandrar_backend.tracking.garmin import fetch_fixes, utc
 from knut_vandrar_backend.tracking.routes import compiled_route
@@ -38,9 +38,11 @@ def poll() -> None:
         if not db.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": LOCK_ID}):
             return
         config = db.get(GarminSettings, 1, with_for_update=True)
-        if config is None or not config.active or not config.password:
+        if config is None or not config.password.strip():
             return
         hikes = ongoing_hikes(db)
+        if len(hikes) > 1 or (hikes and config.armed_at):
+            return
         now = datetime.now(UTC)
         if not hikes and config.armed_at:
             activation = utc(config.armed_at)
@@ -53,13 +55,18 @@ def poll() -> None:
                 else activation
             )
             boundary = min(now, cursor + MAX_WINDOW)
+            config.poll_target = poll_target(config.password, "discovery")
+            config.poll_attempted_at = now
             try:
                 batch = fetch_fixes(feed_url, config.password, cursor, boundary)
-            except (OSError, ValueError, ParseError) as error:
+            except FEED_ERRORS as error:
                 if isinstance(error, HTTPError) and error.code == 429:
                     config.discovery_next_poll = now + timedelta(hours=1)
+                config.poll_error = feed_error(error)[1]
                 logger.warning("Discovery polling failed (%s)", type(error).__name__)
                 return
+            config.poll_succeeded_at = now
+            config.poll_error = None
             config.discovery_cursor = boundary
             first = min(
                 (
@@ -89,32 +96,32 @@ def poll() -> None:
         start = utc(
             hike.actual_start_at or hike.planned_start_at or (sync.started_at if sync else now)
         )
-        if sync is None:
-            sync = GarminSync(hike_id=hike.id, started_at=start)
-            db.add(sync)
-        if utc(sync.started_at) != start:
-            sync.covered_until = None
-        sync.started_at = start
-        sync.attempted_at = now
         hike_end = hike.actual_end_at
         end = min(boundary if batch is not None else now, utc(hike_end or now))
         if start > end:
             return
-        since = max(start, utc(sync.covered_until) - OVERLAP) if sync.covered_until else start
+        covered = sync.covered_until if sync and utc(sync.started_at) == start else None
+        since = max(start, utc(covered) - OVERLAP) if covered else start
         end = min(end, since + MAX_WINDOW)
         if since > end:
             return
+        if sync is None:
+            sync = GarminSync(hike_id=hike.id)
+            db.add(sync)
+        sync.started_at = start
+        sync.covered_until = covered
+        sync.attempted_at = now
+        config.poll_target = poll_target(config.password, str(hike.id))
+        config.poll_attempted_at = now
         try:
             fixes = (
                 batch if batch is not None else fetch_fixes(feed_url, config.password, since, end)
             )
-        except HTTPError as exc:
-            if exc.code == 429:
+        except FEED_ERRORS as error:
+            if isinstance(error, HTTPError) and error.code == 429:
                 sync.retry_after = now + timedelta(hours=1)
-            logger.warning("Garmin responded with HTTP %s for hike %s", exc.code, hike.id)
-            return
-        except (OSError, ValueError, ParseError) as exc:
-            logger.warning("Garmin polling failed for hike %s (%s)", hike.id, type(exc).__name__)
+            config.poll_error = feed_error(error)[1]
+            logger.warning("Garmin polling failed for hike %s (%s)", hike.id, type(error).__name__)
             return
         current = db.get(Hike, hike.id, with_for_update=True, populate_existing=True)
         if (
@@ -123,6 +130,7 @@ def poll() -> None:
             or utc(current.actual_start_at or current.planned_start_at or start) != start
             or current.actual_end_at != hike_end
         ):
+            config.poll_error = "The hike tracking window changed during the poll."
             return
         rows = [
             {
@@ -142,6 +150,8 @@ def poll() -> None:
         sync.covered_until = end
         sync.retry_after = None
         sync.succeeded_at = now
+        config.poll_succeeded_at = now
+        config.poll_error = None
         if not current.track_collection_id:
             return
         try:

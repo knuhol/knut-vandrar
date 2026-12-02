@@ -50,3 +50,8 @@ class GarminSettings(Base):
     tracking_interval_minutes: Mapped[int] = mapped_column(
         server_default=text(str(DEFAULT_TRACKING_INTERVAL_MINUTES))
     )
+    verification: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    poll_target: Mapped[str | None] = mapped_column(String(64))
+    poll_attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    poll_succeeded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    poll_error: Mapped[str | None] = mapped_column(String(256))

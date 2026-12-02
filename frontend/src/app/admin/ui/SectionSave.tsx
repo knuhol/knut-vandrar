@@ -246,7 +246,6 @@ export function SectionSave({
       ref={(node) => {
         form.current = node
       }}
-      spacing={2}
       noValidate
       onBlurCapture={
         waiting
@@ -267,8 +266,10 @@ export function SectionSave({
         void attempt(true)
       }}
     >
-      {children}
-      {conflicts}
+      <Stack spacing={2}>
+        {children}
+        {conflicts}
+      </Stack>
       {controls}
     </Stack>
   )

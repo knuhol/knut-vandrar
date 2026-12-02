@@ -7,7 +7,7 @@ export const searchInputId = 'admin-search-query'
 const tools = [
   { name: 'track-collections', label: messages.trackCollections.title },
   { name: 'translations', label: messages.translationRequests },
-  { name: 'settings', label: messages.mapshareSettings },
+  { name: 'garmin-inreach', label: messages.garmin.title },
   { name: 'search', label: messages.globalSearch.title },
 ] as const
 
@@ -22,7 +22,24 @@ export function hikeSectionHref(hikeId: string, resource: ChildResource) {
   return adminHref('hikes', hikeId) + '#' + childSections[resource]
 }
 
-export const adminDestinations = [...resources.filter((item) => !isHikeChild(item.name)), ...tools]
+const destinations = [...resources, ...tools]
+export const adminNavigation = [
+  {
+    label: messages.adminNavigation.hiking,
+    names: ['hikes', 'track-collections', 'locations', 'regions'],
+  },
+  { label: messages.adminNavigation.content, names: ['page-locales'] },
+  { label: messages.adminNavigation.system, names: ['garmin-inreach'] },
+].map(({ label, names }) => ({
+  label,
+  destinations: names.map((name) => {
+    const destination = destinations.find((item) => item.name === name)
+    if (!destination) {
+      throw new Error('Unknown admin destination ' + name)
+    }
+    return destination
+  }),
+}))
 export interface TrackSelection {
   id: string
   review: boolean
@@ -83,5 +100,8 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
     return { workspace: 'resource', resource, recordId }
   }
   const tool = tools.find((item) => item.name === name)
+  if (name === 'settings' && !recordId) {
+    return { workspace: 'garmin-inreach' }
+  }
   return tool && !recordId ? { workspace: tool.name } : undefined
 }

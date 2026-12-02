@@ -2,6 +2,17 @@ function pad(value: number, width = 2) {
   return String(value).padStart(width, '0')
 }
 
+export function adminDateTimeFormatter({
+  timeZone,
+  seconds = false,
+}: { timeZone?: string; seconds?: boolean } = {}) {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    dateStyle: 'medium',
+    timeStyle: seconds ? 'medium' : 'short',
+  })
+}
+
 export function localDateTime(value: string): string {
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) {

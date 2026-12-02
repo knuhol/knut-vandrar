@@ -13,7 +13,7 @@ import {
 } from '@mui/material'
 import { Camera, Images, Image as ImageIcon, ArrowUp, ArrowDown } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
-import { Panel, MasterDetail, RecordEntry } from './HikeWorkspace/Panels'
+import { Panel, MasterDetail, RecordEntry } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AdminMessage } from './AdminMessage'

@@ -6,6 +6,7 @@ import {
   Globe,
   Mountain,
   Route,
+  Satellite,
   Waypoints,
 } from 'lucide-react'
 
@@ -21,6 +22,7 @@ export const entityIcons = {
   region: Globe,
   trackCollection: Waypoints,
   page: FileText,
+  garmin: Satellite,
 } satisfies Record<Identity, typeof Globe>
 export const entityResources: Record<Identity, string> = {
   photo: 'photos',
@@ -31,6 +33,7 @@ export const entityResources: Record<Identity, string> = {
   region: 'regions',
   trackCollection: 'track-collections',
   page: 'page-locales',
+  garmin: 'garmin-inreach',
 }
 
 export function resourceIdentity(resource: string, kind?: unknown): Identity | undefined {

@@ -16,7 +16,7 @@ import { Tent, MapPin } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { EditorFieldRow } from './EditorFieldRow'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './HikeWorkspace/Panels'
+import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AccommodationOption } from './AccommodationOption'

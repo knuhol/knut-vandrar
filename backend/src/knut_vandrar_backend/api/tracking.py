@@ -11,12 +11,11 @@ from xml.etree.ElementTree import Element, ParseError, SubElement, tostring
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import Select, func, select
-from sqlalchemy.dialects.postgresql import insert
 
 from knut_vandrar_backend.api.auth import require_admin_auth
-from knut_vandrar_backend.api.editing import FieldProblem, SectionPatch, require_draft_owner
+from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.schemas.overnight import OvernightStayRead
 from knut_vandrar_backend.models.enums import HikeStatus
@@ -682,104 +681,3 @@ def get_tracking_replay(
         ).model_copy(update={"stage_statuses": _stage_statuses(stages)}),
         overnight_stays=mapped_stays,
     )
-
-
-class MapShareSettings(BaseModel):
-    password: str = Field(max_length=256)
-    active: bool
-    tracking_interval_minutes: int = Field(
-        default=DEFAULT_TRACKING_INTERVAL_MINUTES, strict=True, gt=0, le=2_147_483_647
-    )
-
-    @model_validator(mode="after")
-    def require_active_password(self) -> "MapShareSettings":
-        if self.active and not self.password.strip():
-            raise FieldProblem("password", "Enter a password to activate MapShare.")
-        return self
-
-
-settings_router = APIRouter(
-    prefix="/api/settings/mapshare",
-    tags=["tracking"],
-    dependencies=[Depends(require_admin_auth)],
-)
-
-
-@settings_router.get("", response_model=MapShareSettings, openapi_extra={"x-admin-only": True})
-def get_mapshare_settings(db: DatabaseSession) -> MapShareSettings:
-    config = db.get(GarminSettings, 1)
-    return (
-        MapShareSettings(
-            password=config.password,
-            active=config.active,
-            tracking_interval_minutes=config.tracking_interval_minutes,
-        )
-        if config
-        else MapShareSettings(password="", active=False)
-    )
-
-
-@settings_router.patch("", response_model=MapShareSettings)
-def patch_mapshare_settings(patch: SectionPatch, db: DatabaseSession) -> MapShareSettings:
-    db.execute(insert(GarminSettings).values(id=1, password="").on_conflict_do_nothing())
-    db.get(GarminSettings, 1, with_for_update=True)
-    current = get_mapshare_settings(db).model_dump()
-    return put_mapshare_settings(patch.validate_values(MapShareSettings, patch.apply(current)), db)
-
-
-@settings_router.put("", response_model=MapShareSettings)
-def put_mapshare_settings(body: MapShareSettings, db: DatabaseSession) -> MapShareSettings:
-    values = body.model_dump(exclude_unset=True)
-    saved = db.execute(
-        insert(GarminSettings)
-        .values(id=1, **values)
-        .on_conflict_do_update(
-            index_elements=[GarminSettings.id],
-            set_=values,
-        )
-        .returning(GarminSettings.tracking_interval_minutes)
-    ).scalar_one()
-    db.commit()
-    return body.model_copy(update={"tracking_interval_minutes": saved})
-
-
-class DiscoveryState(BaseModel):
-    ongoing: bool
-    armed_at: datetime | None
-    can_arm: bool
-
-
-class DiscoverySetting(BaseModel):
-    armed: bool
-
-
-@settings_router.get("/discovery", openapi_extra={"x-admin-only": True})
-def get_discovery(db: DatabaseSession) -> DiscoveryState:
-    config = db.get(GarminSettings, 1)
-    ongoing = bool(ongoing_hikes(db))
-    return DiscoveryState(
-        ongoing=ongoing,
-        armed_at=config.armed_at if config else None,
-        can_arm=bool(
-            config
-            and config.active
-            and config.password
-            and settings.garmin_feed_url
-            and not ongoing
-        ),
-    )
-
-
-@settings_router.put("/discovery")
-def set_discovery(body: DiscoverySetting, db: DatabaseSession) -> DiscoveryState:
-    config = db.get(GarminSettings, 1, with_for_update=True)
-    state = get_discovery(db)
-    if body.armed and not state.can_arm:
-        raise HTTPException(409, "Discovery requires active tracking and no ongoing hike")
-    if config:
-        if not config.armed_at or not body.armed:
-            config.discovery_next_poll = None
-            config.discovery_cursor = None
-        config.armed_at = (config.armed_at or datetime.now(UTC)) if body.armed else None
-    db.commit()
-    return get_discovery(db)

@@ -20,6 +20,7 @@ export function EditorSection({
   sectionId,
   summary: detailSummary,
   progress: detailProgress,
+  status,
 }: {
   title: string
   disabled?: boolean
@@ -31,6 +32,7 @@ export function EditorSection({
   sectionId?: string
   summary?: string
   progress?: Readiness
+  status?: React.ReactNode
 }) {
   const sections = useEditorSections()
   const pendingFocus = useRef<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null>(
@@ -131,6 +133,7 @@ export function EditorSection({
         }
       }}
       slotProps={{
+        region: status ? { 'aria-labelledby': `${id}-title` } : undefined,
         transition: {
           unmountOnExit: false,
           onEntered: () => {
@@ -182,8 +185,11 @@ export function EditorSection({
         aria-describedby={
           [
             canFillFromImport ? `${id}-import` : '',
+            status ? `${id}-status` : '',
             validationError ? `${id}-validation` : '',
-            (indexed || sections.numbered) && progress && !validationError ? `${id}-progress` : '',
+            (indexed || sections.numbered) && progress && !status && !validationError
+              ? `${id}-progress`
+              : '',
             (indexed || sections.numbered) && summary && !expanded ? `${id}-summary` : '',
           ]
             .filter(Boolean)
@@ -208,7 +214,8 @@ export function EditorSection({
         <Typography variant="h6" component="span" id={`${id}-title`}>
           {title}
         </Typography>
-        {(indexed || sections.numbered) && progress && !validationError && (
+        {status && <span id={`${id}-status`}>{status}</span>}
+        {(indexed || sections.numbered) && progress && !status && !validationError && (
           <Chip
             id={`${id}-progress`}
             size="small"

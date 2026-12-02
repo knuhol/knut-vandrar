@@ -3,6 +3,7 @@ import { Box, FormLabel, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
 import { HikeAutomationComparisonCell, hikeComparisonInset } from './HikeAutomationIndicator'
 import { DateTimeField } from './DateTimeField'
+import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import { record, text, type Schema, type Json } from '@/admin/resources'
@@ -27,11 +28,7 @@ export function HikeDates({
   const zone = text(current.time_zone) || 'UTC'
   let formatter: Intl.DateTimeFormat | undefined
   try {
-    formatter = new Intl.DateTimeFormat('en-GB', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone: zone,
-    })
+    formatter = adminDateTimeFormatter({ timeZone: zone })
   } catch {
     // A partially edited time zone cannot be used to convert a wall time.
   }

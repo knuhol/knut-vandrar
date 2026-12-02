@@ -7,7 +7,6 @@ body.admin-theme {
   font: var(--mui-font-body1);
   --admin-sidebar-width: 224px;
   --admin-desktop-sidebar-width: 248px;
-  --admin-environment-slot: 44px;
   --admin-touch-target: 44px;
   --admin-focus-color: var(--mui-palette-primary-main);
   --admin-row-hover: color-mix(
@@ -64,7 +63,9 @@ body.admin-theme .MuiAccordionSummary-root:focus-visible {
 }
 
 /* Use the fieldset's label notch for outlined fields, including multiline and select. */
-body.admin-theme .MuiOutlinedInput-root:has(:focus-visible) .MuiOutlinedInput-notchedOutline {
+body.admin-theme
+  .MuiOutlinedInput-root:has(:is(input, textarea, [role='combobox']):focus-visible)
+  .MuiOutlinedInput-notchedOutline {
   border-width: var(--admin-focus-width);
   border-color: var(--admin-focus-color);
 }
@@ -75,7 +76,7 @@ body.admin-theme :is(.MuiFormLabel-root, .MuiFormHelperText-root).Mui-error {
 
 body.admin-theme .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline,
 body.admin-theme
-  .MuiOutlinedInput-root.Mui-error:has(:focus-visible)
+  .MuiOutlinedInput-root.Mui-error:has(:is(input, textarea, [role='combobox']):focus-visible)
   .MuiOutlinedInput-notchedOutline {
   border-color: var(--mui-admin-validation-error);
 }

@@ -7,7 +7,7 @@ import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } f
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { LocalizedField, inlineTranslationLocales } from './HikeWorkspace/LocalizedField'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './HikeWorkspace/Panels'
+import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
 import { EditorSection } from './EditorSection'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'

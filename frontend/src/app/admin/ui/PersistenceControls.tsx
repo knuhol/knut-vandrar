@@ -1,13 +1,14 @@
-import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
-  Box,
-  Button,
-  LinearProgress,
-  Stack,
-  Typography,
-  useMediaQuery,
-  useTheme,
-} from '@mui/material'
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { Box, LinearProgress, Stack, Typography, useMediaQuery, useTheme } from '@mui/material'
+import { EditorActionButton, EditorActionRow } from './EditorActions'
 import messages from '@/admin/messages/en.json'
 import { autosaveDelayMs } from '@/admin/persistence'
 import { adminColor } from '@/admin/palette'
@@ -44,6 +45,9 @@ export function PersistenceControls({
   reason,
   waiting,
   invalid = false,
+  showMode = true,
+  divider = true,
+  secondaryActions,
 }: {
   persisted?: boolean
   signature: string
@@ -57,6 +61,9 @@ export function PersistenceControls({
   submit?: boolean
   waiting?: string
   invalid?: boolean
+  showMode?: boolean
+  divider?: boolean
+  secondaryActions?: ReactNode
   reason?: string
 }) {
   const mobile = useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -110,58 +117,68 @@ export function PersistenceControls({
     (!persisted && eligibilityHint) ||
     (blocked && !pending && labels.waitOperation)
   return (
-    <Box data-persistence={state} sx={{ pt: 2, pb: 1, borderTop: 1, borderColor: 'divider' }}>
-      <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={1.5}>
-        {(!auto || failure) && (
-          <Button
-            variant="contained"
-            sx={{ minHeight: 44 }}
-            type={submit ? 'submit' : 'button'}
-            disabled={pending || blocked}
-            onClick={
-              submit
-                ? undefined
-                : () => {
-                    void attempt(true)
-                  }
-            }
-          >
-            {auto ? messages.retry : mobile ? messages.save : action}
-          </Button>
-        )}
-        <Stack>
-          <Typography variant="caption" color="text.secondary">
-            {auto ? labels.autosave : labels.explicit}
-          </Typography>
-          <Typography
-            variant="body2"
-            sx={{
-              color:
-                invalid && !pending && !failure
-                  ? 'error.main'
-                  : persisted && eligibilityHint
-                    ? 'text.secondary'
-                    : adminColor('persistence', state),
-            }}
-          >
-            {pending
-              ? (operation ?? labels.saving)
-              : invalid && !failure
-                ? labels.invalid
-                : (persisted && eligibilityHint) || labels[state]}
-          </Typography>
+    <Box data-persistence={state} sx={{ borderTop: divider ? 1 : 0, borderColor: 'divider' }}>
+      <EditorActionRow>
+        <Stack
+          direction="row"
+          useFlexGap
+          flexWrap="wrap"
+          alignItems="center"
+          gap={1.5}
+          sx={{ minWidth: 0 }}
+        >
+          {(!auto || failure) && (
+            <EditorActionButton
+              variant="contained"
+              type={submit ? 'submit' : 'button'}
+              disabled={pending || blocked}
+              onClick={
+                submit
+                  ? undefined
+                  : () => {
+                      void attempt(true)
+                    }
+              }
+            >
+              {auto ? messages.retry : mobile ? messages.save : action}
+            </EditorActionButton>
+          )}
+          <Stack>
+            {showMode && (
+              <Typography variant="caption" color="text.secondary">
+                {auto ? labels.autosave : labels.explicit}
+              </Typography>
+            )}
+            <Typography
+              variant="body2"
+              role={!showMode ? (failure && !pending ? 'alert' : 'status') : undefined}
+              sx={{
+                color:
+                  invalid && !pending && !failure
+                    ? 'error.main'
+                    : persisted && eligibilityHint
+                      ? 'text.secondary'
+                      : adminColor('persistence', state),
+              }}
+            >
+              {pending
+                ? (operation ?? labels.saving)
+                : invalid && !failure
+                  ? labels.invalid
+                  : (!showMode && failure) || (persisted && eligibilityHint) || labels[state]}
+            </Typography>
+          </Stack>
         </Stack>
-      </Stack>
-      <Box sx={{ gridColumn: '1 / -1', pt: 1, height: 4, boxSizing: 'content-box' }}>
-        {pending && <LinearProgress aria-label={operation ?? labels.saving} />}
-      </Box>
-      {detail && (
+        {secondaryActions}
+      </EditorActionRow>
+      {pending && <LinearProgress aria-label={operation ?? labels.saving} sx={{ mt: 1 }} />}
+      {detail && (showMode || !failure) && (
         <Typography
           data-background-lock={detail === labels.waitOperation || undefined}
           role={failure ? 'alert' : undefined}
           variant="body2"
           color={failure ? 'error' : 'text.secondary'}
-          sx={{ gridColumn: '1 / -1' }}
+          sx={{ mt: 1 }}
         >
           {detail}
         </Typography>

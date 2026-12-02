@@ -52,6 +52,7 @@ export function AdminConfirmation() {
         action && 'destructivePrimary' in action && action.destructivePrimary ? 'error' : 'primary'
       }
       allowSaved={request?.allowSaved}
+      compact={request?.action === 'armDiscovery' || request?.action === 'disarmDiscovery'}
       finish={finish}
     />
   )
@@ -65,6 +66,7 @@ function ConfirmationDialog({
   destructive,
   actionColor,
   allowSaved,
+  compact,
   finish,
 }: {
   open: boolean
@@ -74,6 +76,7 @@ function ConfirmationDialog({
   destructive?: boolean
   actionColor?: 'error' | 'primary'
   allowSaved?: boolean
+  compact: boolean
   finish: (decision: Decision) => void
 }) {
   const id = useId()
@@ -81,6 +84,7 @@ function ConfirmationDialog({
   return (
     <Dialog
       slotProps={{
+        paper: compact ? { sx: { 'body.admin-theme &': { minWidth: 0, m: 2 } } } : undefined,
         transition: {
           onEntering: () => {
             cancel.current?.focus()

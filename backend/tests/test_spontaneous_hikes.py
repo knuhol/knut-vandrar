@@ -21,6 +21,7 @@ from knut_vandrar_backend.tracking.garmin import Fix, utc
 from tests.helpers import _planned_payload
 
 
+@pytest.mark.usefixtures("mapshare_ready")
 def test_first_fix_publishes_once_and_completion_clips_tracking(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -41,7 +42,10 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
     assert client.put(
         "/api/settings/mapshare", json={"active": True, "password": "fixture"}
     ).is_success
-    armed = client.put(path, json={"armed": True}).json()
+    arming = client.put(path, json={"armed": True})
+    assert arming.is_success, arming.text
+    armed = arming.json()
+    assert armed["armed_at"]
     assert client.put(path, json={"armed": True}).json() == armed
     activation = datetime.now(UTC) - timedelta(hours=1)
     with factory.begin() as db:
@@ -106,6 +110,7 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
     assert client.get(path).json()["armed_at"] is None
 
 
+@pytest.mark.usefixtures("mapshare_ready")
 def test_manually_started_hike_without_fixes_keeps_entered_end(client: TestClient) -> None:
     start = "2026-09-17T08:00:00Z"
     end = "2026-09-17T10:30:00Z"

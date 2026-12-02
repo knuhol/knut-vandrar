@@ -3,9 +3,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type * as SectionModule from '@/app/admin/ui/EditorSection'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
-import { adminDestinations, adminRoute } from '@/admin/routes'
+import { adminNavigation, adminRoute } from '@/admin/routes'
 import { resources, type Json } from '@/admin/resources'
 import { api, ApiError } from '@/admin/client'
+import { adminDateTimeFormatter } from '@/admin/dateTime'
+import type { MapShareOperations } from '@/admin/mapshare'
 import messages from '@/admin/messages/en.json'
 
 jest.mock('@refinedev/core', () => ({
@@ -82,7 +84,10 @@ test('opening a hike loads the photo and achievement editors without React error
   const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
   try {
     render(
-      <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+      <AdminApp
+        environment="local"
+        route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
+      />,
     )
     await screen.findByText('Photo editor')
     expect(screen.getByText(messages.draft)).toBeInTheDocument()
@@ -103,7 +108,10 @@ test('adding a draft information card waits for its URL before attempting a sect
     ),
   )
   render(
-    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+    <AdminApp
+      environment="local"
+      route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
+    />,
   )
   fireEvent.click(await screen.findByRole('button', { name: messages.hikeEditor.sections.cards }))
   const add = await screen.findByRole('button', { name: messages.hikeEditor.addCard })
@@ -136,7 +144,10 @@ test('an attached cover stays present if its admin preview fails', async () => {
       ),
     )
   render(
-    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+    <AdminApp
+      environment="local"
+      route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
+    />,
   )
   const section = await screen.findByRole('button', { name: messages.hikeEditor.sections.photos })
   expect(section).toHaveAccessibleDescription(
@@ -165,7 +176,10 @@ test('publishing a hike draft requires confirmation', async () => {
     )
   })
   render(
-    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+    <AdminApp
+      environment="local"
+      route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
+    />,
   )
   const publish = await screen.findByRole('button', { name: messages.hikeImport.publish })
   fireEvent.click(publish)
@@ -198,7 +212,10 @@ test('publishing uses the refreshed hike revision after a translation save', asy
       ),
     )
   render(
-    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+    <AdminApp
+      environment="local"
+      route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
+    />,
   )
   const saved = await screen.findByRole('button', { name: 'Acknowledge translation save' })
   revision = 'translated'
@@ -243,7 +260,10 @@ test('a stale publication revision refreshes the hike and a retry reveals field 
     )
   })
   render(
-    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+    <AdminApp
+      environment="local"
+      route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
+    />,
   )
   const publish = await screen.findByRole('button', { name: messages.hikeImport.publish })
   function confirmPublish() {
@@ -268,7 +288,7 @@ test('a stale publication revision refreshes the hike and a retry reveals field 
 })
 
 test('Hikes exposes a stable link to each editor and every admin workspace', () => {
-  render(<AdminApp route={{ workspace: 'resource', resource: resources[0] }} />)
+  render(<AdminApp environment="local" route={{ workspace: 'resource', resource: resources[0] }} />)
   expect(screen.getByRole('link', { name: 'Muddus' })).toHaveAttribute(
     'href',
     '/admin/hikes/hike-id',
@@ -278,23 +298,69 @@ test('Hikes exposes a stable link to each editor and every admin workspace', () 
     '/admin/hikes/new',
   )
   expect(screen.getByRole('link', { name: 'Hikes' })).toHaveAttribute('aria-current', 'location')
-  for (const resource of adminDestinations) {
+  for (const resource of adminNavigation.flatMap((group) => group.destinations)) {
     expect(screen.getByRole('link', { name: resource.label })).toHaveAttribute(
       'href',
       '/admin/' + resource.name,
     )
   }
-  expect(screen.getByRole('link', { name: messages.mapshareSettings })).toHaveAttribute(
-    'href',
-    '/admin/settings',
-  )
+  expect(adminRoute(['settings'])).toEqual({ workspace: 'garmin-inreach' })
+  const navigation = screen.getByRole('navigation', { name: messages.adminSections })
+  expect(
+    within(navigation)
+      .getAllByRole('heading')
+      .map((heading) => heading.textContent),
+  ).toEqual(['Hiking', 'Content', 'System'])
+  expect(
+    within(navigation).getByRole('link', { name: messages.adminNavigation.search }),
+  ).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K')
+  expect(
+    within(navigation).getByRole('link', { name: messages.adminNavigation.publicWebsite }),
+  ).toHaveAttribute('target', '_blank')
+  expect(
+    within(navigation).queryByRole('link', { name: messages.translationRequests }),
+  ).not.toBeInTheDocument()
 })
+
+function renderGarmin() {
+  window.history.replaceState(null, '', window.location.pathname)
+  return render(<AdminApp environment="local" route={{ workspace: 'garmin-inreach' }} />)
+}
+
+async function openGarminSection(title: string) {
+  const button = await screen.findByRole('button', { name: title })
+  if (button.getAttribute('aria-expanded') === 'false') {
+    fireEvent.click(button)
+  }
+  return within(await screen.findByRole('region', { name: new RegExp('^' + title) }))
+}
+
+function operations(config: MapShareOperations['configuration']): MapShareOperations {
+  return {
+    configuration: config,
+    configuration_revision: 'saved-config',
+    mapshare_url: 'https://share.garmin.com/fixture',
+    polling_interval_seconds: 120,
+    polling_expected: false,
+    polling_health: 'idle',
+    discovery: { ongoing: false, can_arm: true, armed_at: null },
+    ongoing_hike: null,
+    poll_error: null,
+    last_poll_attempt: null,
+    last_successful_poll: null,
+    last_tracking_point: null,
+    verification: null,
+  }
+}
 
 test('failed settings saves retain the input and keep the navigation warning until retry succeeds', async () => {
   const request = jest.mocked(api)
-  const settings = { active: false, password: '', tracking_interval_minutes: 10 }
+  let settings = { active: false, password: '', tracking_interval_minutes: 10 }
   let writes = 0
   request.mockImplementation((path, method) => {
+    if (path === 'settings/mapshare/operations') {
+      return Promise.resolve(operations(settings))
+    }
     if (path !== 'settings/mapshare') {
       return Promise.resolve({})
     }
@@ -304,17 +370,19 @@ test('failed settings saves retain the input and keep the navigation warning unt
     if (++writes === 1) {
       return Promise.reject(new Error('Offline'))
     }
-    return Promise.resolve({ ...settings, tracking_interval_minutes: 15 })
+    settings = { ...settings, tracking_interval_minutes: 15 }
+    return Promise.resolve(settings)
   })
-  render(<AdminApp route={{ workspace: 'settings' }} />)
-  const interval = await screen.findByRole('spinbutton')
+  renderGarmin()
+  const tracking = await openGarminSection(messages.garmin.trackingSettings)
+  const interval = tracking.getByRole('spinbutton')
   fireEvent.change(interval, { target: { value: '15' } })
   fireEvent.click(screen.getByRole('button', { name: messages.saveMapshareSettings }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Offline')
   expect(interval).toHaveValue(15)
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: messages.saveMapshareSettings }))
-  await screen.findByText(messages.persistence.saved)
+  await tracking.findByText(messages.persistence.saved)
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
 })
 
@@ -323,7 +391,12 @@ test.each([true, false])(
   async (review) => {
     const id = 'record-id'
     jest.mocked(api).mockResolvedValue({ id, name: 'Kungsleden', stages: [] })
-    render(<AdminApp route={{ workspace: 'track-collections', selection: { id, review } }} />)
+    render(
+      <AdminApp
+        environment="local"
+        route={{ workspace: 'track-collections', selection: { id, review } }}
+      />,
+    )
     expect(await screen.findByDisplayValue('Kungsleden')).toBeInTheDocument()
     expect(api).toHaveBeenCalledWith(
       review ? 'track-collections/reviews/record-id' : 'track-collections/record-id',
@@ -346,7 +419,10 @@ test('a same-template route refresh retains the selected draft and a different t
       ),
     )
   const template = (id: string) => (
-    <AdminApp route={{ workspace: 'track-collections', selection: { id, review: false } }} />
+    <AdminApp
+      environment="local"
+      route={{ workspace: 'track-collections', selection: { id, review: false } }}
+    />
   )
   const { rerender } = render(template('one'))
   const name = await screen.findByDisplayValue('track-collections/one')
@@ -363,7 +439,9 @@ test('a same-template route refresh retains the selected draft and a different t
 
 test('old child directories choose a hike and child bookmarks address a single record', () => {
   for (const child of ['photos', 'achievements']) {
-    expect(adminDestinations.map((item) => item.name)).not.toContain(child)
+    expect(
+      adminNavigation.flatMap((group) => group.destinations.map((item) => item.name)),
+    ).not.toContain(child)
     expect(adminRoute([child])).toEqual({ workspace: 'choose-hike', child })
     expect(adminRoute([child, 'record'])).toMatchObject({
       workspace: 'resource',
@@ -394,7 +472,10 @@ test('published cover replacements remain staged and guarded until acknowledged'
     return Promise.resolve(path === 'hikes/hike-id?locale=en' ? saved : [])
   })
   render(
-    <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />,
+    <AdminApp
+      environment="local"
+      route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
+    />,
   )
   fireEvent.click(await screen.findByRole('button', { name: messages.hikeEditor.sections.photos }))
   const file = new File(['cover'], 'replacement.png', { type: 'image/png' })
@@ -441,7 +522,10 @@ test.each([true, false])(
       )
     })
     const app = (
-      <AdminApp route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }} />
+      <AdminApp
+        environment="local"
+        route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
+      />
     )
     function visitEditor() {
       window.history.replaceState(null, '', window.location.pathname)
@@ -502,3 +586,265 @@ test.each([true, false])(
     expect(screen.queryByRole('button', { name: messages.removeImage })).not.toBeInTheDocument()
   },
 )
+
+test('discovery requires saved input and confirmation for both transitions', async () => {
+  const request = jest.mocked(api)
+  const snapshot = operations({ active: false, password: 'public', tracking_interval_minutes: 10 })
+  const armedAt = '2026-09-17T08:00:00Z'
+  const armedRefresh = Promise.withResolvers<Json>()
+  request.mockImplementation((path, method, body) => {
+    if (path === 'settings/mapshare/operations') {
+      return snapshot.discovery.armed_at ? armedRefresh.promise : Promise.resolve({ ...snapshot })
+    }
+    if (path === 'settings/mapshare/discovery' && method === 'PUT') {
+      const armed = (body as { armed: boolean }).armed
+      snapshot.discovery = { ...snapshot.discovery, armed_at: armed ? armedAt : null }
+      return Promise.resolve(snapshot.discovery)
+    }
+    return Promise.reject(new Error('Unexpected request'))
+  })
+  renderGarmin()
+  const arm = await screen.findByRole('button', { name: messages.armDiscovery })
+  expect(screen.getByRole('region', { name: messages.garmin.activity })).not.toContainElement(arm)
+  const connection = await openGarminSection(messages.garmin.configuration)
+  const password = connection.getByLabelText(messages.mapsharePassword)
+  expect(password).toHaveAttribute('type', 'text')
+  expect(connection.getByRole('button', { name: messages.garmin.copyPassword })).toBeEnabled()
+  fireEvent.change(password, { target: { value: 'editing' } })
+  await openGarminSection(messages.garmin.status)
+  expect(arm).toBeDisabled()
+  expect(screen.getByText(messages.garmin.saveBeforeArming)).toBeVisible()
+  await openGarminSection(messages.garmin.configuration)
+  fireEvent.click(connection.getByRole('button', { name: messages.cancel }))
+  await openGarminSection(messages.garmin.status)
+
+  fireEvent.click(arm)
+  const armDialog = screen.getByRole('dialog', { name: messages.confirmActions.armDiscovery.title })
+  expect(request.mock.calls.some(([, method]) => method === 'PUT')).toBe(false)
+  fireEvent.click(within(armDialog).getByRole('button', { name: messages.armDiscovery }))
+  const disarm = await screen.findByRole('button', { name: messages.disarmDiscovery })
+  expect(screen.getByText(messages.garmin.armed)).toBeVisible()
+  expect(screen.getByText(messages.garmin.armedSince)).toBeVisible()
+  expect(screen.getByText(messages.garmin.pollWaiting)).toBeVisible()
+  await act(async () => {
+    armedRefresh.resolve({ ...snapshot, polling_expected: true, polling_health: 'waiting' })
+    await armedRefresh.promise
+  })
+  await waitFor(() => {
+    expect(disarm).toBeEnabled()
+  })
+  expect(request).toHaveBeenCalledWith('settings/mapshare/discovery', 'PUT', {
+    armed: true,
+    expected_armed_at: null,
+    configuration_revision: 'saved-config',
+  })
+  fireEvent.click(disarm)
+  const disarmDialog = screen.getByRole('dialog', {
+    name: messages.confirmActions.disarmDiscovery.title,
+  })
+  fireEvent.click(within(disarmDialog).getByRole('button', { name: messages.disarmDiscovery }))
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith('settings/mapshare/discovery', 'PUT', {
+      armed: false,
+      expected_armed_at: armedAt,
+      configuration_revision: 'saved-config',
+    })
+    expect(screen.getByRole('button', { name: messages.armDiscovery })).toBeEnabled()
+    expect(screen.queryByText(messages.garmin.armedSince)).not.toBeInTheDocument()
+  })
+})
+
+test('idle tracking shows a fixed timestamp for the previous successful poll', async () => {
+  jest.useFakeTimers()
+  try {
+    const snapshot = operations({ active: false, password: 'saved', tracking_interval_minutes: 10 })
+    const previousPoll = new Date(Date.now() - 30_000).toISOString()
+    snapshot.last_successful_poll = previousPoll
+    jest.mocked(api).mockResolvedValue(snapshot)
+    renderGarmin()
+    const panel = await screen.findByRole('region', { name: messages.garmin.status })
+    const poll = within(panel).getByRole('time')
+    const formatted = adminDateTimeFormatter({ seconds: true })
+    expect(poll).toHaveTextContent(formatted.format(Date.parse(previousPoll)))
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(5000)
+    })
+    expect(poll).toHaveTextContent(formatted.format(Date.parse(previousPoll)))
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('failed status refresh keeps the draft, focus and last known poll diagnostics', async () => {
+  jest.useFakeTimers()
+  try {
+    const request = jest.mocked(api)
+    const snapshot = operations({ active: false, password: 'saved', tracking_interval_minutes: 10 })
+    snapshot.polling_expected = true
+    snapshot.polling_health = 'healthy'
+    snapshot.last_tracking_point = new Date(Date.now() - 25 * 60_000).toISOString()
+    snapshot.ongoing_hike = { id: 'ongoing-id', name: 'Ongoing example' }
+    snapshot.discovery = { ongoing: true, can_arm: false, armed_at: null }
+    request.mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error('Offline'))
+    renderGarmin()
+    const connection = await openGarminSection(messages.garmin.configuration)
+    const password = connection.getByLabelText(messages.mapsharePassword)
+    password.focus()
+    fireEvent.change(password, { target: { value: 'pending' } })
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(10_000)
+    })
+    expect(screen.getByText(messages.garmin.refreshFailed)).toBeVisible()
+    expect(password).toHaveValue('pending')
+    expect(password).toHaveFocus()
+    await openGarminSection(messages.garmin.status)
+    expect(screen.getByText(messages.garmin.active)).toBeVisible()
+    expect(screen.getByText(/Point stale/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Ongoing example' })).toHaveAttribute(
+      'href',
+      '/admin/hikes/ongoing-id',
+    )
+    expect(screen.getByRole('button', { name: messages.armDiscovery })).toBeDisabled()
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('Garmin saves each panel independently and ties the connection result to the saved password', async () => {
+  const request = jest.mocked(api)
+  const snapshot = operations({ active: false, password: 'current', tracking_interval_minutes: 10 })
+  const tested = { status: 'empty' as const, tested_at: '2026-09-17T08:00:00Z' }
+  request.mockImplementation((path, method, body) => {
+    if (path === 'settings/mapshare/operations') {
+      return Promise.resolve({ ...snapshot })
+    }
+    if (path === 'settings/mapshare/connection-test?configuration_revision=saved-config') {
+      snapshot.verification = tested
+      return Promise.resolve(tested)
+    }
+    if (path === 'settings/mapshare' && method === 'PATCH') {
+      const [edit] = (body as { changes: { path: string[]; value: string | number }[] }).changes
+      if (edit.path[0] === 'password') {
+        snapshot.configuration = { ...snapshot.configuration, password: String(edit.value) }
+        snapshot.configuration_revision = 'new-config'
+        snapshot.verification = null
+      } else {
+        snapshot.configuration = {
+          ...snapshot.configuration,
+          tracking_interval_minutes: Number(edit.value),
+        }
+      }
+      return Promise.resolve(snapshot.configuration)
+    }
+    return Promise.reject(new Error('Unexpected request'))
+  })
+  renderGarmin()
+  const index = await screen.findByRole('navigation', { name: messages.editor.sections })
+  expect(within(index).getAllByRole('link')).toHaveLength(3)
+  expect(within(index).getByRole('link', { name: /^Tracking status/ })).toHaveAttribute(
+    'aria-current',
+    'location',
+  )
+  const tracking = await openGarminSection(messages.garmin.trackingSettings)
+  expect(within(index).getByRole('link', { name: /^Tracking settings/ })).toHaveAttribute(
+    'aria-current',
+    'location',
+  )
+  expect(screen.getByRole('button', { name: messages.garmin.status })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+  const saveTracking = tracking.getByRole('button', { name: messages.saveMapshareSettings })
+  expect(
+    tracking.getByRole('region', { name: messages.garmin.deviceSettings }),
+  ).not.toContainElement(saveTracking)
+  expect(saveTracking).toBeEnabled()
+  fireEvent.click(saveTracking)
+  expect(request).not.toHaveBeenCalledWith('settings/mapshare', 'PATCH', expect.anything())
+  fireEvent.change(tracking.getByRole('spinbutton'), { target: { value: '15' } })
+
+  const connection = await openGarminSection(messages.garmin.configuration)
+  const setupPanel = connection.getByRole('region', { name: messages.garmin.setup })
+  const testPanel = connection.getByRole('region', { name: messages.garmin.connectionTest })
+  expect(setupPanel.parentElement).toBe(testPanel.parentElement)
+  expect(setupPanel).not.toContainElement(testPanel)
+  expect(within(testPanel).getByRole('alert')).toHaveTextContent(messages.garmin.notTested)
+  const savePassword = connection.getByRole('button', { name: messages.garmin.saveConnection })
+  const testConnection = connection.getByRole('button', { name: messages.garmin.test })
+  const actions = savePassword.closest('[data-persistence]')
+  expect(actions).toContainElement(testConnection)
+  expect(testConnection).toHaveAttribute('type', 'button')
+  expect(setupPanel).not.toContainElement(savePassword)
+  expect(savePassword).toBeEnabled()
+  fireEvent.click(savePassword)
+  expect(request).not.toHaveBeenCalledWith('settings/mapshare', 'PATCH', expect.anything())
+  fireEvent.change(connection.getByLabelText(messages.mapsharePassword), {
+    target: { value: 'proposed' },
+  })
+  fireEvent.click(testConnection)
+  expect(await connection.findByText(messages.garmin.verification.empty)).toBeVisible()
+  const result = within(testPanel).getByRole('alert')
+  expect(result).toHaveClass('MuiAlert-colorSuccess')
+  expect(result).toHaveTextContent(messages.garmin.verification.connected)
+  expect(within(result).getByRole('time')).toHaveAttribute('datetime', tested.tested_at)
+  expect(connection.getByText(messages.garmin.saveBeforeTest)).toBeVisible()
+  await openGarminSection(messages.garmin.trackingSettings)
+  await waitFor(() => {
+    expect(saveTracking).toBeEnabled()
+  })
+  fireEvent.click(saveTracking)
+  expect(await tracking.findByText(messages.persistence.saved)).toBeVisible()
+  await openGarminSection(messages.garmin.configuration)
+  await waitFor(() => {
+    expect(savePassword).toBeEnabled()
+  })
+  expect(connection.getByLabelText(messages.mapsharePassword)).toHaveValue('proposed')
+  expect(connection.getByText(messages.garmin.verification.empty)).toBeVisible()
+  expect(request).toHaveBeenCalledWith('settings/mapshare', 'PATCH', {
+    changes: [{ path: ['tracking_interval_minutes'], before: 10, value: 15 }],
+  })
+  fireEvent.click(savePassword)
+  expect(await connection.findByText(messages.garmin.notTested)).toBeVisible()
+  expect(connection.queryByText(messages.garmin.verification.empty)).not.toBeInTheDocument()
+  expect(request).toHaveBeenCalledWith('settings/mapshare', 'PATCH', {
+    changes: [{ path: ['password'], before: 'current', value: 'proposed' }],
+  })
+})
+
+test('Garmin displays test progress and reports failed connection diagnostics in the test alert', async () => {
+  const request = jest.mocked(api)
+  const snapshot = operations({ active: false, password: 'stored', tracking_interval_minutes: 10 })
+  const response = Promise.withResolvers<Json>()
+  request.mockImplementation((path) =>
+    path.startsWith('settings/mapshare/connection-test')
+      ? response.promise
+      : Promise.resolve({ ...snapshot }),
+  )
+
+  renderGarmin()
+  const connection = await openGarminSection(messages.garmin.configuration)
+  const testPanel = within(connection.getByRole('region', { name: messages.garmin.connectionTest }))
+  const test = connection.getByRole('button', { name: messages.garmin.test })
+  expect(testPanel.queryByRole('button', { name: messages.garmin.test })).not.toBeInTheDocument()
+  fireEvent.click(test)
+  expect(testPanel.getByRole('progressbar', { name: messages.garmin.testing })).toBeVisible()
+  expect(test).toBeDisabled()
+
+  await act(async () => {
+    snapshot.verification = {
+      status: 'authentication_failed',
+      tested_at: '2026-09-17T08:00:00Z',
+      detail: 'MapShare rejected the supplied password.',
+    }
+    response.resolve(snapshot.verification)
+    await response.promise
+  })
+
+  const result = await testPanel.findByRole('alert')
+  expect(result).toHaveClass('MuiAlert-colorError')
+  expect(result).toHaveTextContent(messages.garmin.verification.authentication_failed)
+  expect(result).toHaveTextContent(snapshot.verification?.detail ?? '')
+  expect(within(result).getByRole('time')).toHaveTextContent(
+    adminDateTimeFormatter({ seconds: true }).format(new Date('2026-09-17T08:00:00Z')),
+  )
+})

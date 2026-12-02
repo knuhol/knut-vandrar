@@ -15,7 +15,8 @@ import { Languages } from 'lucide-react'
 import { HikeDraftEditing } from './HikeWorkspace/EditingTextField'
 import { DraftBadge } from './DraftBadge'
 import { UnsavedBadge } from './UnsavedBadge'
-import { Panel, hikeSectionDensitySx } from './HikeWorkspace/Panels'
+import { Panel } from './EditorPanels'
+import { EditorWorkspace } from './EditorWorkspace'
 import { PendingUploadRow } from './PendingUploadRow'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 
@@ -344,6 +345,14 @@ function Editor({
     setFailures((previous) => ({ ...previous, [scope]: '' }))
     try {
       const data = record(submitted)
+      if (
+        resource.kind === 'hike' &&
+        record(savedValue).status !== 'ongoing' &&
+        data.status === 'ongoing' &&
+        (!explicit || !(await confirmAdmin('startHike', messages.garmin.startConfirmation)))
+      ) {
+        return
+      }
       if (
         resource.kind === 'hike' &&
         record(savedValue).status === 'ongoing' &&
@@ -1609,34 +1618,14 @@ function Editor({
   return (
     <DraftOwner.Provider value={owner}>
       {hikeEditor ? (
-        <Box
-          data-hike-workspace
+        <EditorWorkspace
           sx={{
-            // On mobile the sticky box owns the side gutters and the gap below the control.
-            // Keep the content column inset independently so nothing scrolls through those areas.
-            '& > :has(> [data-section-index])': { rowGap: { xs: 0, md: 2 } },
-            '& [data-section-index]': (theme) => ({
-              [theme.breakpoints.down('md')]: {
-                borderStyle: 'solid',
-                borderWidth: 0,
-                borderInlineWidth: theme.spacing(2),
-                borderBottomWidth: theme.spacing(1),
-                borderColor: 'background.paper',
-                borderRadius: 0,
-                '& + *': { mx: 2 },
-              },
-            }),
-            ...hikeSectionDensitySx,
             ...(draftMode &&
               (relatedWrites > 0 || savingScope || geoSaving) && {
                 '& [data-background-lock]': { display: 'none' },
               }),
-            '--admin-field-label-width': '7rem',
             '--mui-admin-readiness-incomplete': adminColor('readiness', 'missing'),
             '--mui-palette-warning-main': adminColor('readiness', 'missing'),
-            '& label.MuiInputLabel-root:not(.Mui-error):not(.Mui-focused)': {
-              color: 'text.secondary',
-            },
             '& label.MuiInputLabel-root:has([role=img])': {
               position: 'relative',
               pr: 5,
@@ -1670,7 +1659,7 @@ function Editor({
             </Box>
           )}
           <HikeDraftEditing.Provider value={Boolean(draftMode)}>{editor}</HikeDraftEditing.Provider>
-        </Box>
+        </EditorWorkspace>
       ) : (
         editor
       )}

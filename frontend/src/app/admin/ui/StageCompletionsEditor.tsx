@@ -11,7 +11,7 @@ import {
   Typography,
 } from '@mui/material'
 import { ListChecks, Waypoints } from 'lucide-react'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './HikeWorkspace/Panels'
+import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { DateTimeField } from './DateTimeField'

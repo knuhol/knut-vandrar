@@ -36,7 +36,7 @@ from knut_vandrar_backend.models.tracking import GarminPoint
 from knut_vandrar_backend.overnights.service import reconcile as reconcile_overnights
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
-from knut_vandrar_backend.tracking.discovery import prepare_start
+from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start
 from knut_vandrar_backend.tracking.garmin import Fix, parse_kml, utc
 from knut_vandrar_backend.tracking.routes import compiled_route
 from knut_vandrar_backend.tracking.statistics import tracking_totals
@@ -807,6 +807,8 @@ def create_import(payload: HikeImport, db: DatabaseSession) -> ImportedHike:
     hike = Hike(
         id=payload.request_id or uuid4(), status=HikeStatus(payload.status), published=False
     )
+    if hike.status == HikeStatus.ONGOING:
+        lock_tracking(db)
     fingerprint = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
     if previous := prior_import(db, payload.request_id, fingerprint):
         return previous

@@ -35,7 +35,7 @@ async function push(page, path) {
   return appearance(page, path)
 }
 
-async function mobileIndicator() {
+async function mobileLogin() {
   const page = await browser.newPage({
     viewport: { width: 390, height: 700 },
     hasTouch: true,
@@ -44,42 +44,21 @@ async function mobileIndicator() {
   try {
     await page.goto(new URL(adminPath, origin).href)
     await appearance(page, adminPath)
-    const marker = page.locator('aside[aria-label="Deployment environment"]')
-    await marker.waitFor()
-    const rectangle = () =>
-      marker.evaluate((element) => {
-        const { left, top, right, bottom, width, height } = element.getBoundingClientRect()
-        return { left, top, right, bottom, width, height }
-      })
-    const start = await rectangle()
-    assert.equal(start.width, start.height)
-    assert.ok(start.left > 300 && start.top < start.height)
-
-    const touch = await page.context().newCDPSession(page)
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchStart',
-      touchPoints: [{ x: start.left + start.width / 2, y: start.top + start.height / 2 }],
-    })
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ x: 1, y: 699 }],
-    })
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    const dragged = await rectangle()
-    assert.ok(dragged.left >= 0 && dragged.left < start.width)
-    assert.ok(dragged.bottom <= 700 && dragged.bottom > 650)
-
-    await page.reload()
-    await marker.waitFor()
-    await page.waitForFunction(() => Boolean(window.next?.router))
-    assert.deepEqual(await rectangle(), dragged)
-    await page.setViewportSize({ width: 740, height: 360 })
-    await page.waitForFunction(
-      () => document.querySelector('aside').getBoundingClientRect().bottom <= 360,
-    )
-    const rotated = await rectangle()
-    assert.equal(rotated.left, dragged.left)
-    assert.equal(360 - rotated.bottom, 700 - dragged.bottom)
+    const panel = await page.locator('form').boundingBox()
+    const badge = await page
+      .getByRole('complementary', { name: 'Deployment environment' })
+      .boundingBox()
+    assert.equal(badge.x, panel.x)
+    assert.equal(badge.width, panel.width)
+    assert.equal(badge.y + badge.height, panel.y)
+    const password = page.locator('input[name=password]')
+    await password.fill('fixture')
+    await page.getByRole('button', { name: 'Show password' }).click()
+    assert.equal(await password.getAttribute('type'), 'text')
+    assert.equal(await password.inputValue(), 'fixture')
+    await page.getByRole('button', { name: 'Hide password' }).click()
+    assert.equal(await password.getAttribute('type'), 'password')
+    assert.equal(await page.getByRole('link', { name: 'Public website' }).getAttribute('href'), '/')
   } finally {
     await page.close()
   }
@@ -99,8 +78,11 @@ try {
   const bar = await page
     .getByRole('complementary', { name: 'Deployment environment' })
     .boundingBox()
-  assert.equal(bar.x, 0)
-  assert.equal(bar.width, page.viewportSize().width)
+  const form = await page.locator('form').boundingBox()
+  assert.equal(bar.x, form.x)
+  assert.equal(bar.width, form.width)
+  assert.equal(bar.y + bar.height, form.y)
+  assert.ok(Math.abs(bar.x + bar.width / 2 - page.viewportSize().width / 2) <= 1)
   assert.equal(adminAppearance.adminStyles, true)
   assert.equal(adminAppearance.publicStyles, false)
   assert.equal(adminAppearance.scrollPadding, 'auto')
@@ -121,6 +103,12 @@ try {
   await password.press('Tab')
   assert.equal(await label.getAttribute('data-shrink'), 'false')
   assert.match(await focusRing(), /1px solid/)
+  assert.equal(
+    await page
+      .getByRole('button', { name: 'Show password' })
+      .evaluate((node) => getComputedStyle(node).outline),
+    ring,
+  )
   await password.fill('fixture')
   await password.press('Tab')
   assert.equal(await label.getAttribute('data-shrink'), 'true')
@@ -143,6 +131,7 @@ try {
     lifecycleBefore,
   )
   await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
   assert.equal(
     await page.locator('button[type=submit]').evaluate((node) => getComputedStyle(node).outline),
     ring,
@@ -155,9 +144,9 @@ try {
   assert.deepEqual(await appearance(page, adminPath), adminAppearance)
   await page.goForward()
   assert.deepEqual(await appearance(page, publicPath), publicAppearance)
-  await mobileIndicator()
+  await mobileLogin()
   process.stdout.write(
-    'Passed admin stylesheet, semantic colour, focus, router, history and mobile environment indicator checks.\n',
+    'Passed admin stylesheet, semantic colour, focus, router, history and responsive sign-in checks.\n',
   )
 } finally {
   await browser.close()

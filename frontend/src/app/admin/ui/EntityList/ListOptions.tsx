@@ -14,7 +14,7 @@ import {
 } from '@mui/material'
 import { Ellipsis } from 'lucide-react'
 
-import { EditorFieldRow } from '../EditorFieldRow'
+import { EditorFieldGrid } from '../EditorFieldRow'
 import { listingFilters, listingSorts, type EntityListingResource } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 
@@ -99,7 +99,7 @@ export function ListOptions({ options, label }: { options: Options; label: strin
         <DialogTitle id={id}>{title}</DialogTitle>
         <DialogContent>
           <Stack spacing={2}>
-            <EditorFieldRow compact>
+            <EditorFieldGrid>
               <TextField
                 size="small"
                 type="search"
@@ -110,9 +110,7 @@ export function ListOptions({ options, label }: { options: Options; label: strin
                 }}
                 slotProps={{ htmlInput: { maxLength: 120 } }}
               />
-            </EditorFieldRow>
-            {filter && (
-              <EditorFieldRow compact>
+              {filter && (
                 <TextField
                   size="small"
                   select
@@ -130,9 +128,7 @@ export function ListOptions({ options, label }: { options: Options; label: strin
                     </MenuItem>
                   ))}
                 </TextField>
-              </EditorFieldRow>
-            )}
-            <EditorFieldRow compact>
+              )}
               <TextField
                 size="small"
                 select
@@ -148,7 +144,7 @@ export function ListOptions({ options, label }: { options: Options; label: strin
                   </MenuItem>
                 ))}
               </TextField>
-            </EditorFieldRow>
+            </EditorFieldGrid>
             {!options.active && (
               <Typography variant="caption" color="text.secondary">
                 {messages.persistence.filterDefault}

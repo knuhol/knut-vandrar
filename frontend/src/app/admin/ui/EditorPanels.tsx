@@ -8,17 +8,24 @@ import {
 } from '@mui/material'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { EditorFieldRow } from '../EditorFieldRow'
+import { EditorFieldRow } from './EditorFieldRow'
 
-import { UnsavedBadge } from '../UnsavedBadge'
+import { UnsavedBadge } from './UnsavedBadge'
+import type { Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 import { adminColor, unsavedSurface } from '@/admin/palette'
 
-export const hikeSectionDensitySx = {
+export const editorSectionDensitySx = {
   '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': { minHeight: 48 },
   '& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded': { my: 1.5 },
   '& .MuiStack-root:has(> [data-admin-section])': { gap: 1 },
   '& .MuiStack-root:has(> [data-admin-section]) > *': { margin: '0 !important' },
+} as const
+
+export const editorInputSurfaceSx = {
+  '& .MuiOutlinedInput-root': {
+    bgcolor: 'color-mix(in srgb,var(--mui-palette-background-default) 62%,transparent)',
+  },
 } as const
 
 export const listingScrollSx = {
@@ -59,6 +66,7 @@ export function Panels({
 export function Panel({
   title,
   icon: Icon,
+  entity,
   rows = false,
   inapplicable = false,
   dirty,
@@ -69,8 +77,10 @@ export function Panel({
   rows?: boolean
   inapplicable?: boolean
   icon?: LucideIcon
+  entity?: Identity
   children: ReactNode
 }) {
+  const accent = entity ? adminColor('entity', entity) : 'slategray'
   return (
     <Paper
       component={title ? 'section' : 'div'}
@@ -81,14 +91,12 @@ export function Panel({
         minWidth: 0,
         bgcolor: dirty
           ? unsavedSurface
-          : `color-mix(in srgb, slategray ${inapplicable ? '7%' : '16%'}, var(--mui-palette-background-paper))`,
+          : `color-mix(in srgb, ${accent} ${inapplicable ? '7%' : '16%'}, var(--mui-palette-background-paper))`,
         '& .MuiListItemButton-root': { flexGrow: 0, borderRadius: 1, px: 1.5, py: 1 },
         display: 'flex',
         flexDirection: 'column',
-        borderInlineStart: '3px solid slategray',
-        '& .MuiOutlinedInput-root': {
-          bgcolor: 'color-mix(in srgb,var(--mui-palette-background-default) 62%,transparent)',
-        },
+        borderInlineStart: `3px solid ${accent}`,
+        ...editorInputSurfaceSx,
       }}
     >
       {title && (

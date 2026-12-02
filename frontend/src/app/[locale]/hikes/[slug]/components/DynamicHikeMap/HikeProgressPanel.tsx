@@ -15,6 +15,7 @@ import { useFormatter, useTranslations } from 'next-intl'
 
 import styles from './RouteMap.module.css'
 import type { TrackingProgress } from '@/api/tracking'
+import { trackingPointFreshness } from '@/maps/trackingFreshness'
 
 type MetricProps = { icon: TablerIcon; label: string; value: string }
 
@@ -79,9 +80,13 @@ export function HikeProgressPanel({
     lastFixTime !== undefined && now !== undefined
       ? Math.max(0, Math.floor((now - lastFixTime) / 60_000))
       : undefined
-  const ratio = interval && minutes !== undefined ? minutes / interval : 0
+  const freshness = trackingPointFreshness(minutes, interval ?? undefined)
   const trackingColor =
-    ratio > 2 ? 'text-status-error-ink' : ratio > 1.5 ? 'text-status-warning-ink' : 'text-muted'
+    freshness === 'stale'
+      ? 'text-status-error-ink'
+      : freshness === 'overdue'
+        ? 'text-status-warning-ink'
+        : 'text-muted'
   const kilometers = (meters: number) => format.number(meters / 1000, { maximumFractionDigits: 0 })
 
   return (
@@ -188,7 +193,7 @@ export function HikeProgressPanel({
               <div className={`flex items-start gap-2 ${trackingColor}`}>
                 <IconClockExclamation className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <div>
-                  {ratio > 1.5 ? (
+                  {freshness !== 'recent' ? (
                     <>
                       <strong className="block">{t('details.overdue')}</strong>
                       <span>{t('updateIntervalValue', { elapsed: minutes, interval })}</span>
