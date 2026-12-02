@@ -2,33 +2,44 @@ import type { ReactNode } from 'react'
 import { Button, Stack, Typography } from '@mui/material'
 
 import { EntityIcon } from './EntityList/DirectoryParts'
-import { resourceIdentity } from '@/admin/entities'
+import { resourceIdentity, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 import type { EntityListingResource } from '@/admin/listings'
 
 export function ResourceListHeader({
   resource,
   label,
+  identities,
+  accent,
   createHref,
   children,
 }: {
   resource: EntityListingResource
   label: string
+  identities?: readonly Identity[]
+  accent?: Identity
   createHref?: string
   children?: ReactNode
 }) {
   const entity = resourceIdentity(resource)
+  const icons = identities ?? (entity ? [entity] : [])
   return (
-    <Stack direction="row" justifyContent="space-between" alignItems="center">
+    <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
       <Typography
         variant="h5"
         component="h1"
-        sx={{ display: 'flex', gap: 1, alignItems: 'center' }}
+        sx={{ display: 'flex', gap: 1, alignItems: 'center', minWidth: 0 }}
       >
-        {entity && <EntityIcon entity={entity} size={23} />}
+        {icons.length > 0 && (
+          <Stack component="span" direction="row" gap={0.5} flexShrink={0}>
+            {icons.map((icon) => (
+              <EntityIcon key={icon} entity={icon} accent={accent} size={23} />
+            ))}
+          </Stack>
+        )}
         {label}
       </Typography>
-      <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
         {children}
         {createHref && <Button href={createHref}>{messages.create}</Button>}
       </Stack>

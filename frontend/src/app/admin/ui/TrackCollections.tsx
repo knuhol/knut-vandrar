@@ -2,8 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { Fingerprint, List, Route, Waypoints } from 'lucide-react'
+
+import { EditorActionRow, EditorDeleteAction } from './EditorActions'
+import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
+import { UnfinishedImports } from './UnfinishedImports'
+import { UploadButton } from './UploadButton'
+import { EditorComparison } from './EditorComparison'
+import {
+  CollectionList,
+  MasterDetail,
+  Panel,
+  Panels,
+  RecordEntry,
+  RecordText,
+  RecordIcon,
+} from './EditorPanels'
 import { EditorRecord } from './EditorRecord'
-import { EditorGroup } from './EditorGroup'
+import { EditorSection } from './EditorSection'
+import { EditorSections, useEditorSections } from './EditorSections'
+import { EditorWorkspace } from './EditorWorkspace'
+import { EditorCreation } from './EditorCreation'
 import { EditorRelationships } from './EditorRelationships'
 import { EntityHeader } from './EntityHeader'
 import { EntityList } from './EntityList/EntityList'
@@ -14,10 +33,11 @@ import { useEditableRecord } from './useEditableRecord'
 import { PersistenceControls, OperationStatus } from './PersistenceControls'
 import { confirmAdmin } from '@/admin/confirm'
 import { changes, withField } from '@/admin/persistence'
+import type { SectionInfo } from '@/admin/editorStructure'
 import { api, ApiError } from '@/admin/client'
-import { sourceLabelSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { adminHref, type TrackSelection } from '@/admin/routes'
+import { saveFormShortcut } from '@/admin/shortcuts'
 import { record, text, valuesEqual, type Json } from '@/admin/resources'
 
 const labels = messages.trackCollections
@@ -41,11 +61,20 @@ function editable(data: Record<string, Json>, review: boolean) {
   } as Record<string, Json>
 }
 
+function CollapsedFormError({ sectionId, message }: { sectionId: string; message: string }) {
+  const sections = useEditorSections()
+  return message && !sections.isExpanded(sectionId) ? (
+    <Alert severity="error">{message}</Alert>
+  ) : null
+}
+
 export function TrackCollections({
   selection,
+  creating,
   onDirtyChange,
 }: {
   selection?: TrackSelection
+  creating?: boolean
   onDirtyChange: (dirty: boolean) => void
 }) {
   const path = selection
@@ -59,8 +88,12 @@ export function TrackCollections({
     <EditorRecord key={path} read={read}>
       {(data) => <TrackEditor initial={data} selection={selection} onDirtyChange={onDirtyChange} />}
     </EditorRecord>
-  ) : (
+  ) : creating ? (
     <TrackEditor onDirtyChange={onDirtyChange} />
+  ) : (
+    <EntityList resource="track-collections" label={labels.title}>
+      <UnfinishedImports />
+    </EntityList>
   )
 }
 
@@ -216,325 +249,443 @@ function TrackEditor({
   }
   const signature = dirty ? JSON.stringify(changes(state.baseline, value)) : ''
   const upload = (
-    <TextField
-      type="file"
+    <UploadButton
       label={review.id ? labels.replaceZip : labels.uploadZip}
-      sx={sourceLabelSx('planning')}
+      accept=".zip"
       disabled={busy}
-      helperText={labels.zipHelp}
-      slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: '.zip' } }}
-      onChange={(event) => {
-        const input = event.target as HTMLInputElement
-        const file = input.files?.[0]
-        input.value = ''
-        if (file) {
-          void run(
-            async () => {
-              const previous = review.id ? await checkpoint() : undefined
-              const suffix = previous
-                ? `?draft_id=${text(review.id)}&expected=${encodeURIComponent(text(previous.revision))}`
-                : ''
-              const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
-              if (saved.id === review.id) {
-                openReview(saved)
-              } else {
-                onDirtyChange(false)
-                window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
-              }
-            },
-            false,
-            messages.persistence.uploading,
-          )
-        }
+      help={labels.zipHelp}
+      onFiles={([file]) => {
+        void run(
+          async () => {
+            const previous = review.id ? await checkpoint() : undefined
+            const suffix = previous
+              ? `?draft_id=${text(review.id)}&expected=${encodeURIComponent(text(previous.revision))}`
+              : ''
+            const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
+            if (saved.id === review.id) {
+              openReview(saved)
+            } else {
+              onDirtyChange(false)
+              window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
+            }
+          },
+          false,
+          messages.persistence.uploading,
+        )
       }}
     />
   )
-  return (
-    <Stack spacing={2}>
-      {busy && commandBusy && <OperationStatus label={operation} />}
-      {selection && (
-        <EntityHeader
-          entity="trackCollection"
-          name={text(baseline.name) || labels.title}
-          draft={Boolean(review.id)}
-          unsaved={dirty}
-          persistence={busy ? messages.persistence.saving : messages.persistence.saved}
-        />
-      )}
-      {selection && !selection.review && Boolean(baseline.id) && (
-        <EditorRelationships resource="track-collections" saved={baseline} />
-      )}
-      {!selection ? (
-        <EntityList resource="track-collections" label={labels.title} disabled={busy}>
-          <details>
-            <Typography component="summary" sx={{ cursor: 'pointer', width: 'fit-content' }}>
-              {messages.directories.imports}
-            </Typography>
-            <Stack spacing={2} sx={{ pt: 1 }}>
+  if (!selection) {
+    return (
+      <EditorCreation entity="trackCollection" title={labels.create}>
+        <EditorSections linked numbered initialSection="source">
+          <EditorSection sectionId="source" title={labels.source}>
+            <Panel title={labels.plotaroute} icon={Waypoints} entity="trackCollection">
               {upload}
-              <ReferenceField
-                resource="track-collections/reviews"
-                value={null}
-                required={false}
-                label={labels.loadReviews}
-                onChange={(value) => {
-                  if (value) {
-                    window.location.assign(adminHref('track-collections', 'reviews', text(value)))
-                  }
-                }}
-              />
-            </Stack>
-          </details>
-        </EntityList>
-      ) : (
-        Boolean(review.id) && upload
-      )}
-      {(review.id || collection.id) && (
-        <EditorGroup label="entityDetails">
-          <FieldConflicts state={state} resolve={state.resolve} />
+            </Panel>
+          </EditorSection>
+        </EditorSections>
+        {busy && commandBusy && <OperationStatus label={operation} />}
+        {error && <Alert severity="error">{error}</Alert>}
+      </EditorCreation>
+    )
+  }
+
+  const remaining = stages.filter((stage) => !stage.reviewed)
+  const reviewHint =
+    !current || errors.length > 0 || remaining.length > 0
+      ? !current
+        ? messages.persistence.chooseStage
+        : messages.persistence.reviewStages
+      : undefined
+  const canAttach = !collection.hike_id && !collection.location_id && Boolean(collection.direction)
+  const canDelete = isReview || collection.unattached === true
+  const mainSection: SectionInfo = isReview
+    ? {
+        id: 'review',
+        title: labels.review,
+        progress: stages.length === 0 ? 'missing' : reviewHint ? 'incomplete' : 'ready',
+        summary: staged
+          ? labels.reviewProgress
+              .replace('{reviewed}', text(stages.length - remaining.length))
+              .replace('{total}', text(stages.length))
+          : undefined,
+      }
+    : { id: 'template', title: labels.template, progress: 'ready' }
+  const structure: SectionInfo[] = [mainSection]
+  if (isReview) {
+    structure.push({
+      id: 'source',
+      title: labels.source,
+      progress: errors.length > 0 ? 'incomplete' : 'ready',
+    })
+  }
+  function saveCheckpoint(explicit: boolean) {
+    return run(async () => {
+      await checkpoint()
+    }, !explicit)
+  }
+  function stageInput(key: 'name' | 'stage' | 'start' | 'end', label: string, comparison = false) {
+    const field = `stages.${selected}.${key}`
+    const fieldControl = (
+      <TextField
+        disabled={commandBusy}
+        data-field={field}
+        error={Boolean(fieldErrors[field])}
+        helperText={fieldErrors[field]}
+        label={label}
+        value={text(current?.[key])}
+        onChange={(event) => {
+          changeStage(key, event.target.value)
+        }}
+      />
+    )
+    return comparison ? fieldControl : <EditorFieldRow>{fieldControl}</EditorFieldRow>
+  }
+  const identityDirty = ['name', 'direction', 'attach_trail_id'].some(
+    (field) => !valuesEqual(value[field], record(state.baseline)[field]),
+  )
+  const stageDirty = !valuesEqual(
+    record(value.stages)[selected],
+    record(record(state.baseline).stages)[selected],
+  )
+  const identity = (
+    <Panel
+      title={labels.templateIdentity}
+      dirty={identityDirty}
+      formWidth="medium"
+      icon={Fingerprint}
+      entity="trackCollection"
+    >
+      <EditorFieldRow>
+        <TextField
+          disabled={commandBusy}
+          data-field="name"
+          error={Boolean(fieldErrors.name)}
+          helperText={fieldErrors.name}
+          label={labels.templateName}
+          value={text((isReview ? review : collection).name)}
+          onChange={(event) => {
+            const name = event.target.value
+            state.edit({ ...value, name })
+          }}
+        />
+      </EditorFieldRow>
+      {isReview ? (
+        <EditorFieldRow>
           <TextField
+            select
             disabled={commandBusy}
-            data-field="name"
-            error={Boolean(fieldErrors.name)}
-            helperText={fieldErrors.name}
-            label={labels.internalName}
-            value={text((review.id ? review : collection).name)}
+            data-field="direction"
+            error={Boolean(fieldErrors.direction)}
+            helperText={fieldErrors.direction}
+            label={labels.direction}
+            value={text(review.direction)}
             onChange={(event) => {
-              const name = event.target.value
-              state.edit({ ...value, name })
+              state.edit({ ...value, direction: event.target.value })
             }}
-          />
-          {review.id && (
-            <TextField
-              select
-              disabled={commandBusy}
-              data-field="direction"
-              error={Boolean(fieldErrors.direction)}
-              helperText={fieldErrors.direction}
-              label={labels.direction}
-              value={text(review.direction)}
-              onChange={(event) => {
-                state.edit({ ...value, direction: event.target.value })
-              }}
-            >
-              <MenuItem value="forward">{labels.forward}</MenuItem>
-              <MenuItem value="backward">{labels.backward}</MenuItem>
-            </TextField>
+          >
+            <MenuItem value="forward">{labels.forward}</MenuItem>
+            <MenuItem value="backward">{labels.backward}</MenuItem>
+          </TextField>
+        </EditorFieldRow>
+      ) : (
+        <>
+          {(collection.direction === 'forward' || collection.direction === 'backward') && (
+            <EditorReadOnlyFields
+              rows={[{ label: labels.direction, value: labels[collection.direction] }]}
+            />
           )}
-          {errors.length > 0 && (
-            <Alert severity="warning">
-              {labels.invalidStages}
-              <details>
-                <summary>{labels.showIssues}</summary>
-                <ul>
-                  {errors.map((issue, index) => (
-                    <li key={index}>{text(issue)}</li>
-                  ))}
-                </ul>
-              </details>
-            </Alert>
-          )}
-          {staged && stages.length > 0 && (
-            <TextField
-              select
-              label={labels.stagePicker}
-              value={selected}
-              disabled={commandBusy}
-              onChange={(event) => {
-                setSelected(event.target.value)
-              }}
-            >
-              {stages.map((stage) => (
-                <MenuItem
-                  key={text(stage.source_id || stage.id)}
-                  value={text(stage.source_id || stage.id)}
-                >
-                  {stage.stage && `${text(stage.stage)} · `}
-                  {text(stage.name)}
-                  {review.id && !stage.reviewed && ` · ${labels.unreviewed}`}
-                </MenuItem>
-              ))}
-            </TextField>
-          )}
-          {current && (
-            <Stack spacing={1}>
-              <TextField
-                disabled={commandBusy}
-                data-field={`stages.${selected}.name`}
-                error={Boolean(fieldErrors[`stages.${selected}.name`])}
-                helperText={fieldErrors[`stages.${selected}.name`]}
-                label={staged ? labels.stageName : labels.routeName}
-                value={text(current.name)}
-                onChange={(event) => {
-                  changeStage('name', event.target.value)
+          {canAttach && (
+            <EditorFieldRow>
+              <ReferenceField
+                resource="locations"
+                value={attachTrail}
+                required={false}
+                label={labels.attachTrail}
+                onChange={(next) => {
+                  state.edit({ ...value, attach_trail_id: next })
                 }}
               />
-              {staged && (
-                <TextField
-                  disabled={commandBusy}
-                  data-field={`stages.${selected}.stage`}
-                  error={Boolean(fieldErrors[`stages.${selected}.stage`])}
-                  helperText={fieldErrors[`stages.${selected}.stage`]}
-                  label={labels.stageNumber}
-                  value={text(current.stage)}
-                  slotProps={{ input: { readOnly: !review.id } }}
-                  onChange={(event) => {
-                    changeStage('stage', event.target.value)
-                  }}
-                />
-              )}
-              <TextField
-                disabled={commandBusy}
-                data-field={`stages.${selected}.start`}
-                error={Boolean(fieldErrors[`stages.${selected}.start`])}
-                helperText={fieldErrors[`stages.${selected}.start`]}
-                label={labels.start}
-                value={text(current.start)}
-                slotProps={{ input: { readOnly: !review.id } }}
-                onChange={(event) => {
-                  changeStage('start', event.target.value)
-                }}
-              />
-              <TextField
-                disabled={commandBusy}
-                data-field={`stages.${selected}.end`}
-                error={Boolean(fieldErrors[`stages.${selected}.end`])}
-                helperText={fieldErrors[`stages.${selected}.end`]}
-                label={labels.end}
-                value={text(current.end)}
-                slotProps={{ input: { readOnly: !review.id } }}
-                onChange={(event) => {
-                  changeStage('end', event.target.value)
-                }}
-              />
-            </Stack>
+            </EditorFieldRow>
           )}
-          <PersistenceControls
-            automatic={isReview}
-            pending={busy && !commandBusy}
-            blocked={busy || state.conflicts.length > 0}
-            failure={error}
-            invalid={Object.keys(fieldErrors).length > 0}
-            signature={signature}
-            onSave={(explicit) =>
-              run(async () => {
-                await checkpoint()
-              }, !explicit)
-            }
-            action={isReview ? labels.saveReview : messages.save}
-          />
-          {review.id &&
-            (!current ||
-              stages.length === 0 ||
-              errors.length > 0 ||
-              stages.some((stage) => !stage.reviewed)) && (
-              <Typography variant="caption" color="text.secondary">
-                {!current ? messages.persistence.chooseStage : messages.persistence.reviewStages}
-              </Typography>
-            )}
-          {review.id ? (
-            <Stack direction="row" spacing={1} flexWrap="wrap">
-              <Button
-                disabled={busy || !current}
-                onClick={() => {
-                  void run(async () => {
-                    const next = await checkpoint({ stage: { ...current, reviewed: true } })
-                    const remaining = rows(next.stages).find((stage) => !stage.reviewed)
-                    if (remaining) {
-                      setSelected(text(remaining.source_id))
-                    }
-                  })
-                }}
-              >
-                {staged ? labels.acceptNext : labels.acceptRoute}
-              </Button>
-              {staged && (
-                <Button
-                  disabled={busy || stages.length === 0}
-                  onClick={() => {
-                    void run(async () => {
-                      await checkpoint({
-                        accept_all: true,
-                        ...(current ? { stage: { ...current, reviewed: true } } : {}),
-                      })
-                    })
-                  }}
-                >
-                  {labels.acceptAll}
-                </Button>
-              )}
-              <Button
-                variant="contained"
-                disabled={
-                  busy ||
-                  errors.length > 0 ||
-                  stages.length === 0 ||
-                  stages.some((stage) => !stage.reviewed)
-                }
-                onClick={() => {
-                  void run(async () => {
-                    const expected = await checkpoint()
-                    const finished = record(
-                      await api(
-                        `track-collections/reviews/${text(review.id)}/finish`,
-                        'POST',
-                        expected,
-                      ),
-                    )
-                    onDirtyChange(false)
-                    window.location.replace(adminHref('track-collections', text(finished.id)))
-                  })
-                }}
-              >
-                {labels.finish}
-              </Button>
-              <Button
-                color="error"
-                disabled={busy}
-                onClick={() => {
-                  void remove(
-                    'track-collections/reviews/' + text(review.id),
-                    labels.confirmDeleteReview.replace('{name}', text(review.name)),
-                    messages.deletionSubjects.review,
-                  )
-                }}
-              >
-                {labels.deleteReview}
-              </Button>
-            </Stack>
-          ) : (
-            <>
-              {!collection.hike_id && !collection.location_id && collection.direction && (
-                <ReferenceField
-                  resource="locations"
-                  value={attachTrail}
-                  required={false}
-                  label={labels.attachTrail}
-                  onChange={(next) => {
-                    state.edit({ ...value, attach_trail_id: next })
-                  }}
-                />
-              )}
-              {collection.unattached === true && (
-                <Button
-                  color="error"
-                  disabled={busy}
-                  onClick={() => {
-                    void remove(
-                      'track-collections/' + text(collection.id),
-                      labels.confirmDelete.replace('{name}', text(collection.name)),
-                      messages.deletionSubjects.collection,
-                    )
-                  }}
-                >
-                  {labels.deleteCollection}
-                </Button>
-              )}
-            </>
-          )}
-        </EditorGroup>
+        </>
       )}
-      {error && !(review.id || collection.id) && <Alert severity="error">{error}</Alert>}
+    </Panel>
+  )
+  const route = (
+    <Panel
+      title={staged ? labels.routeStage : labels.routeDetails}
+      dirty={stageDirty}
+      formWidth="medium"
+      icon={Route}
+      entity="trackCollection"
+    >
+      {current ? (
+        <>
+          {stageInput('name', staged ? labels.stageName : labels.routeName)}
+          {isReview ? (
+            <>
+              {staged && stageInput('stage', labels.stageNumber)}
+              <EditorComparison
+                columns={[labels.start, labels.end]}
+                width="medium"
+                rows={[
+                  {
+                    values: [
+                      stageInput('start', labels.start, true),
+                      stageInput('end', labels.end, true),
+                    ],
+                  },
+                ]}
+              />
+            </>
+          ) : (
+            <EditorReadOnlyFields
+              rows={[
+                ...(staged
+                  ? [
+                      {
+                        label: labels.stageNumber,
+                        value: text(current.stage) || messages.notSpecified,
+                      },
+                    ]
+                  : []),
+                { label: labels.start, value: text(current.start) || messages.notSpecified },
+                { label: labels.end, value: text(current.end) || messages.notSpecified },
+              ]}
+            />
+          )}
+        </>
+      ) : (
+        <Typography color="text.secondary">{messages.editor.noStages}</Typography>
+      )}
+    </Panel>
+  )
+  const stageDirectory = staged && stages.length > 0 && (
+    <CollectionList title={labels.stagePicker} icon={List} entity="trackCollection">
+      {stages.map((stage) => {
+        const key = text(stage.source_id || stage.id)
+        const hasErrors = Object.keys(fieldErrors).some((path) => path.startsWith(`stages.${key}.`))
+        return (
+          <RecordEntry
+            key={key}
+            selected={key === selected}
+            disabled={commandBusy}
+            dirty={
+              !valuesEqual(record(record(state.baseline).stages)[key], record(value.stages)[key])
+            }
+            onClick={() => {
+              setSelected(key)
+            }}
+          >
+            <RecordIcon icon={Route} entity="trackCollection" />
+            <RecordText
+              primary={
+                <>
+                  {stage.stage && `${text(stage.stage)} · `}
+                  {text(stage.name) || messages.entityList.untitled}
+                </>
+              }
+              secondary={isReview && !stage.reviewed ? labels.unreviewed : undefined}
+              invalid={hasErrors}
+            />
+          </RecordEntry>
+        )
+      })}
+    </CollectionList>
+  )
+  const reviewActions = (
+    <EditorActionRow inline>
+      <Button
+        variant="outlined"
+        disabled={busy || !current}
+        onClick={() => {
+          void run(async () => {
+            const next = await checkpoint({ stage: { ...current, reviewed: true } })
+            const remaining = rows(next.stages).find((stage) => !stage.reviewed)
+            if (remaining) {
+              setSelected(text(remaining.source_id))
+            }
+          })
+        }}
+      >
+        {staged ? labels.acceptNext : labels.acceptRoute}
+      </Button>
+      {staged && (
+        <Button
+          variant="outlined"
+          disabled={busy || stages.length === 0}
+          onClick={() => {
+            void run(async () => {
+              await checkpoint({
+                accept_all: true,
+                ...(current ? { stage: { ...current, reviewed: true } } : {}),
+              })
+            })
+          }}
+        >
+          {labels.acceptAll}
+        </Button>
+      )}
+    </EditorActionRow>
+  )
+  const editorForm = (
+    <Stack
+      component="form"
+      noValidate
+      gap={1}
+      onKeyDown={saveFormShortcut}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!isReview && !busy && state.conflicts.length === 0) {
+          void saveCheckpoint(true)
+        }
+      }}
+    >
+      {stageDirectory ? (
+        <>
+          {identity}
+          <MasterDetail detailWidth="medium">
+            {stageDirectory}
+            {route}
+          </MasterDetail>
+        </>
+      ) : (
+        <Panels>
+          {identity}
+          {route}
+        </Panels>
+      )}
+      <FieldConflicts state={state} resolve={state.resolve} />
+      <PersistenceControls
+        automatic={isReview}
+        pending={busy && !commandBusy}
+        blocked={busy || state.conflicts.length > 0}
+        failure={error}
+        invalid={Object.keys(fieldErrors).length > 0}
+        signature={signature}
+        onSave={saveCheckpoint}
+        action={isReview ? labels.saveReview : labels.saveTemplate}
+        submit={!isReview}
+        secondaryActions={isReview ? reviewActions : undefined}
+      />
     </Stack>
+  )
+  return (
+    <EditorWorkspace entity="trackCollection">
+      <EditorSections
+        linked
+        sequentialNavigation
+        indicateDirty
+        structure={structure}
+        initialSection={mainSection.id}
+      >
+        {(sections) => (
+          <>
+            <EntityHeader
+              entity="trackCollection"
+              name={text(baseline.name) || labels.title}
+              publication={isReview ? { published: false } : undefined}
+              dirty={dirty}
+              relationships={
+                !isReview && <EditorRelationships resource="track-collections" saved={baseline} />
+              }
+              actions={
+                <>
+                  {isReview && (
+                    <Stack id="finish" gap={0.5} alignItems="flex-start">
+                      <Button
+                        variant="contained"
+                        disabled={
+                          busy ||
+                          errors.length > 0 ||
+                          stages.length === 0 ||
+                          stages.some((stage) => !stage.reviewed)
+                        }
+                        onClick={() => {
+                          void run(async () => {
+                            const expected = await checkpoint()
+                            const finished = record(
+                              await api(
+                                `track-collections/reviews/${text(review.id)}/finish`,
+                                'POST',
+                                expected,
+                              ),
+                            )
+                            onDirtyChange(false)
+                            window.location.replace(
+                              adminHref('track-collections', text(finished.id)),
+                            )
+                          })
+                        }}
+                      >
+                        {labels.finish}
+                      </Button>
+                      {reviewHint && (
+                        <Typography variant="caption" color="text.secondary">
+                          {reviewHint}
+                        </Typography>
+                      )}
+                    </Stack>
+                  )}
+                  {canDelete && (
+                    <EditorDeleteAction
+                      label={isReview ? labels.deleteReview : labels.deleteCollection}
+                      disabled={busy}
+                      onDelete={() => {
+                        if (isReview) {
+                          void remove(
+                            'track-collections/reviews/' + text(review.id),
+                            labels.confirmDeleteReview.replace('{name}', text(review.name)),
+                            messages.deletionSubjects.review,
+                          )
+                        } else {
+                          void remove(
+                            'track-collections/' + text(collection.id),
+                            labels.confirmDelete.replace('{name}', text(collection.name)),
+                            messages.deletionSubjects.collection,
+                          )
+                        }
+                      }}
+                    />
+                  )}
+                </>
+              }
+            />
+            {busy && commandBusy && <OperationStatus label={operation} />}
+            <CollapsedFormError sectionId={mainSection.id} message={error} />
+            {sections.map(({ id, title }) => (
+              <EditorSection
+                key={id}
+                sectionId={id}
+                title={title}
+                nestedDirty={id === mainSection.id && dirty ? true : undefined}
+              >
+                {id === mainSection.id && editorForm}
+                {id === 'source' && (
+                  <Panel title={labels.plotaroute} icon={Waypoints} entity="trackCollection">
+                    {upload}
+                    {errors.length > 0 && (
+                      <Alert severity="warning">
+                        {labels.invalidStages}
+                        <details>
+                          <summary>{labels.showIssues}</summary>
+                          <ul>
+                            {errors.map((issue, index) => (
+                              <li key={index}>{text(issue)}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      </Alert>
+                    )}
+                  </Panel>
+                )}
+              </EditorSection>
+            ))}
+          </>
+        )}
+      </EditorSections>
+    </EditorWorkspace>
   )
 }

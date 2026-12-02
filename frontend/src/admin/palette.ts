@@ -52,21 +52,6 @@ export function adminColor<Family extends keyof typeof adminColors>(
   return `var(--mui-admin-${family}-${role})`
 }
 
-export function fieldLabelColorSx(color: string) {
-  return {
-    '& .MuiInputLabel-root:not(.Mui-disabled, .Mui-error)': {
-      color,
-    },
-  }
-}
-
-export function sourceLabelSx(source: keyof typeof adminColors.provenance) {
-  const color = adminColor('provenance', source)
-  return fieldLabelColorSx(
-    source === 'mapshare' ? `color-mix(in srgb, ${color} 70%, white)` : color,
-  )
-}
-
 export function readinessChipSx(role: keyof typeof adminColors.readiness, outlined = true) {
   const color = adminColor('readiness', role)
   return outlined
@@ -75,10 +60,6 @@ export function readinessChipSx(role: keyof typeof adminColors.readiness, outlin
 }
 
 export const unsavedSurface = `color-mix(in srgb, ${adminColor('persistence', 'unsaved')} 14%, transparent)`
-
-export function nestedRecordSx(dirty: boolean) {
-  return { p: 2, bgcolor: dirty ? unsavedSurface : undefined }
-}
 
 export function persistenceFeedbackSx(state: 'saved' | 'failed') {
   const color = adminColor('persistence', state)

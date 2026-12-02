@@ -45,6 +45,13 @@ export function resourceIdentity(resource: string, kind?: unknown): Identity | u
   )
 }
 
-export function entityTint(entity: Identity) {
-  return `color-mix(in srgb, ${adminColor('entity', entity)} 5%, transparent)`
+export function entityTint(entity: Identity, base = 'transparent') {
+  return `color-mix(in srgb, ${adminColor('entity', entity)} var(--admin-entity-tint), ${base})`
+}
+
+export function entityHeadingColor(entity: Identity) {
+  const identity = adminColor('entity', entity)
+  return entity === 'garmin'
+    ? `color-mix(in srgb, ${identity} 78%, var(--mui-palette-text-primary))`
+    : identity
 }

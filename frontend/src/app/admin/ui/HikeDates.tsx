@@ -1,12 +1,9 @@
-import { Fragment } from 'react'
-import { Box, FormLabel, Stack, Typography } from '@mui/material'
+import { Box, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
-import {
-  comparisonFieldLabelSx,
-  HikeAutomationComparisonCell,
-  hikeComparisonInset,
-} from './HikeAutomationIndicator'
+import { HikeAutomationIndicator } from './HikeAutomationIndicator'
+import { EditorComparison } from './EditorComparison'
 import { DateTimeField } from './DateTimeField'
+import { usableInputWidth } from './adminFormLayout'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -40,138 +37,111 @@ export function HikeDates({
   const periods = ['planned', 'actual'] as const
   const savedPeriod = (root.savedStatus ?? current.status) === 'planned' ? 'planned' : 'actual'
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: 'auto repeat(2,minmax(0,1fr))',
-        alignItems: 'start',
-        columnGap: 1.25,
-        rowGap: 1,
-        ...comparisonFieldLabelSx,
-      }}
-    >
-      {periods.map((period, index) => (
-        <Typography
-          key={period}
-          variant="body2"
-          color="text.secondary"
-          sx={{
-            gridColumn: index + 2,
-            paddingInlineStart: showAutomation ? hikeComparisonInset : undefined,
-          }}
-        >
-          {messages.editor[period]}
-        </Typography>
-      ))}
-      {(['start', 'end'] as const).map((bound) => (
-        <Fragment key={bound}>
-          <FormLabel
-            component="span"
-            required={periods.some((period) =>
-              requiredHikeDates(current.status).includes(period + '_' + bound + '_at'),
-            )}
-            sx={{ display: 'flex', alignItems: 'center', minHeight: 40 }}
-          >
-            {messages.editor[bound]}
-          </FormLabel>
-          {periods.map((period) => {
-            const key = `${period}_${bound}_at` as const
-            const timestamp = text(current[key])
-            const applies = fieldApplies(schema, key, value, root)
-            const future =
-              !timestamp &&
-              period === 'actual' &&
-              (current.status === 'planned' || current.status === 'ongoing')
-            const control = applies ? (
-              <Box data-field={key} sx={{ minWidth: 0 }}>
-                <DateTimeField
-                  compact
-                  label={messages.editor.fieldNames[key]}
-                  value={timestamp || null}
-                  message={issues?.[key]}
-                  mandatory={requiredHikeDates(current.status).includes(key)}
-                  required={false}
-                  disabled={!formatter}
-                  hikeZone={formatter ? zone : undefined}
-                  onMalformed={(raw) => {
-                    onChange({ ...current, [key]: raw })
-                  }}
-                  onChange={(next) => {
-                    onChange({ ...current, [key]: next })
-                  }}
-                />
-                {!issues?.[key] && root.readinessFields?.includes(key) && (
-                  <Typography color={adminColor('readiness', 'missing')} variant="body2">
-                    {messages.persistence.missing}
+    <EditorComparison
+      columns={[messages.editor.planned, messages.editor.actual]}
+      width="medium"
+      minimumInput={usableInputWidth.dateTime}
+      summary={
+        typeof root.durationDays === 'number'
+          ? {
+              label: messages.hikeEditor.duration,
+              column: savedPeriod === 'planned' ? 0 : 1,
+              content: (
+                <Stack direction="row" gap={0.75} alignItems="center">
+                  <Calculator size={15} aria-label={messages.editor.savedDuration} />
+                  <Typography fontWeight={600}>
+                    {messages.hikeEditor.days.replace('{count}', String(root.durationDays))}
                   </Typography>
-                )}
-              </Box>
-            ) : (
-              <Box
-                sx={{
-                  px: 1.25,
-                  minHeight: 40,
-                  display: 'flex',
-                  alignItems: 'center',
-                  border: 1,
-                  borderStyle: future ? 'dashed' : 'solid',
-                  borderColor: 'divider',
-                  borderRadius: 1,
+                </Stack>
+              ),
+            }
+          : undefined
+      }
+      rows={(['start', 'end'] as const).map((bound) => ({
+        label: messages.editor[bound],
+        required: periods.some((period) =>
+          requiredHikeDates(current.status).includes(period + '_' + bound + '_at'),
+        ),
+        indicators: periods.map((period) => {
+          const field = `${period}_${bound}_at` as const
+          return showAutomation && fieldApplies(schema, field, value, root) ? (
+            <HikeAutomationIndicator
+              key={field}
+              section="journey"
+              field={field}
+              fieldLabel={messages.editor.fieldNames[field]}
+            />
+          ) : null
+        }) as [React.ReactNode, React.ReactNode],
+        values: periods.map((period) => {
+          const key = `${period}_${bound}_at` as const
+          const timestamp = text(current[key])
+          const applies = fieldApplies(schema, key, value, root)
+          const future =
+            !timestamp &&
+            period === 'actual' &&
+            (current.status === 'planned' || current.status === 'ongoing')
+          return applies ? (
+            <Box key={key} data-field={key} sx={{ minWidth: 0 }}>
+              <DateTimeField
+                compact
+                label={messages.editor.fieldNames[key]}
+                value={timestamp || null}
+                message={issues?.[key]}
+                mandatory={requiredHikeDates(current.status).includes(key)}
+                required={false}
+                disabled={!formatter}
+                hikeZone={formatter ? zone : undefined}
+                onMalformed={(raw) => {
+                  onChange({ ...current, [key]: raw })
                 }}
-              >
-                {future && (
-                  <Clock size={15} aria-hidden style={{ marginInlineEnd: 6, flexShrink: 0 }} />
-                )}
-                <Typography variant="body2" color="text.secondary">
-                  {timestamp && Number.isFinite(Date.parse(timestamp))
-                    ? (formatter?.format(new Date(timestamp)) ?? timestamp)
-                    : future
-                      ? bound === 'start'
-                        ? messages.hikeEditor.awaitingStart
-                        : messages.hikeEditor.awaitingFinish
-                      : messages.editor.noneRecorded}
+                onChange={(next) => {
+                  onChange({ ...current, [key]: next })
+                }}
+              />
+              {!issues?.[key] && root.readinessFields?.includes(key) && (
+                <Typography color={adminColor('readiness', 'missing')} variant="body2">
+                  {messages.persistence.missing}
                 </Typography>
-              </Box>
-            )
-            return showAutomation ? (
-              <HikeAutomationComparisonCell
-                key={key}
-                section="journey"
-                field={applies ? key : undefined}
-                fieldLabel={messages.editor.fieldNames[key]}
-              >
-                {control}
-              </HikeAutomationComparisonCell>
-            ) : (
-              <Fragment key={key}>{control}</Fragment>
-            )
-          })}
-        </Fragment>
-      ))}
+              )}
+            </Box>
+          ) : (
+            <Box
+              key={key}
+              data-comparison-read-only
+              sx={{
+                px: 1.25,
+                minHeight: 'var(--admin-field-height)',
+                display: 'flex',
+                alignItems: 'center',
+                border: 1,
+                borderStyle: future ? 'dashed' : 'solid',
+                borderColor: 'divider',
+                borderRadius: 1,
+              }}
+            >
+              {future && (
+                <Clock size={15} aria-hidden style={{ marginInlineEnd: 6, flexShrink: 0 }} />
+              )}
+              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                {timestamp && Number.isFinite(Date.parse(timestamp))
+                  ? (formatter?.format(new Date(timestamp)) ?? timestamp)
+                  : future
+                    ? bound === 'start'
+                      ? messages.hikeEditor.awaitingStart
+                      : messages.hikeEditor.awaitingFinish
+                    : messages.editor.noneRecorded}
+              </Typography>
+            </Box>
+          )
+        }) as [React.ReactNode, React.ReactNode],
+      }))}
+    >
       {root.savedStatus && root.savedStatus !== current.status && (
         <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>
           {messages.hikeEditor.lifecycleDates}
         </Typography>
       )}
-      {typeof root.durationDays === 'number' && (
-        <>
-          <Typography color="text.secondary">{messages.hikeEditor.duration}</Typography>
-          <Stack
-            direction="row"
-            gap={0.75}
-            alignItems="center"
-            sx={{
-              gridColumn: savedPeriod === 'planned' ? 2 : 3,
-              paddingInlineStart: showAutomation ? hikeComparisonInset : undefined,
-            }}
-          >
-            <Calculator size={15} aria-label={messages.editor.savedDuration} />
-            <Typography fontWeight={600}>
-              {messages.hikeEditor.days.replace('{count}', String(root.durationDays))}
-            </Typography>
-          </Stack>
-        </>
-      )}
-    </Box>
+    </EditorComparison>
   )
 }

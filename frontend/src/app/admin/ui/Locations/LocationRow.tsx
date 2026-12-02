@@ -71,20 +71,36 @@ export function LocationRegions({ location }: { location: Location }) {
   )
 }
 
-export function LocationDisclosures({ location }: { location: Location }) {
+export function LocationDisclosures({
+  location,
+  padded,
+}: {
+  location: Location
+  padded?: boolean
+}) {
   const owner = location.name || messages.entityList.untitled
   return (
     <>
-      <RelationshipDisclosure entity="hike" count={location.hike_count ?? 0} owner={owner}>
-        <NamedLinks locationId={location.id} relation="hikes" />
-      </RelationshipDisclosure>
-      <RelationshipDisclosure
-        entity="trackCollection"
-        count={location.track_collection_count ?? 0}
-        owner={owner}
-      >
-        <NamedLinks locationId={location.id} relation="track-collections" />
-      </RelationshipDisclosure>
+      {(!padded || Boolean(location.hike_count)) && (
+        <RelationshipDisclosure
+          entity="hike"
+          count={location.hike_count ?? 0}
+          owner={owner}
+          padded={padded}
+        >
+          <NamedLinks locationId={location.id} relation="hikes" />
+        </RelationshipDisclosure>
+      )}
+      {(!padded || Boolean(location.track_collection_count)) && (
+        <RelationshipDisclosure
+          entity="trackCollection"
+          count={location.track_collection_count ?? 0}
+          owner={owner}
+          padded={padded}
+        >
+          <NamedLinks locationId={location.id} relation="track-collections" />
+        </RelationshipDisclosure>
+      )}
     </>
   )
 }

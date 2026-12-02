@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Box,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   IconButton,
   MenuItem,
   Stack,
@@ -14,11 +11,39 @@ import {
 } from '@mui/material'
 import { Ellipsis } from 'lucide-react'
 
-import { EditorFieldGrid } from '../EditorFieldRow'
+import { AdminDialog } from '../AdminDialog'
+import { pixels } from '../adminFormLayout'
 import { listingFilters, listingSorts, type EntityListingResource } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.entityList
+const optionColumns = { label: 192, gap: 16, input: 240, minimumInput: 160 } as const
+
+function ListOptionFields({ children }: { children: ReactNode }) {
+  const { label, gap, input, minimumInput } = optionColumns
+  return (
+    <Box sx={{ container: 'directoryOptions / inline-size', maxWidth: label + gap + input }}>
+      <Stack
+        gap={1}
+        sx={{
+          '& > .MuiTextField-root': {
+            display: 'grid',
+            gridTemplateColumns: `minmax(0, min(100%, ${pixels(input)}))`,
+            columnGap: pixels(gap),
+            alignItems: 'center',
+            '& > .MuiInputLabel-root': { overflowWrap: 'anywhere' },
+            '& > .MuiInputBase-root': { minWidth: 0 },
+            [`@container directoryOptions (min-width: ${pixels(label + gap + minimumInput)})`]: {
+              gridTemplateColumns: `${pixels(label)} minmax(0, 1fr)`,
+            },
+          },
+        }}
+      >
+        {children}
+      </Stack>
+    </Box>
+  )
+}
 
 export function useListOptions(resource: EntityListingResource) {
   const defaultSort = resource === 'hikes' ? 'recent' : 'title-asc'
@@ -67,7 +92,7 @@ export function useListOptions(resource: EntityListingResource) {
 type Options = ReturnType<typeof useListOptions>
 
 export function ListOptions({ options, label }: { options: Options; label: string }) {
-  const id = useId()
+  const search = useRef<HTMLInputElement>(null)
   const filter = listingFilters[options.resource]
   const title =
     options.resource === 'locations'
@@ -87,87 +112,86 @@ export function ListOptions({ options, label }: { options: Options; label: strin
           <Ellipsis size={20} />
         </IconButton>
       </Tooltip>
-      <Dialog
+      <AdminDialog
         open={options.open}
         onClose={() => {
           options.setOpen(false)
         }}
-        aria-labelledby={id}
-        fullWidth
-        maxWidth="sm"
+        title={title}
+        focusOnOpen={search}
+        actions={
+          <>
+            <Button
+              variant="contained"
+              onClick={() => {
+                options.setOpen(false)
+              }}
+            >
+              {messages.locationDirectory.done}
+            </Button>
+            <Button
+              variant="outlined"
+              color="inherit"
+              disabled={!options.active}
+              onClick={options.reset}
+            >
+              {labels.reset}
+            </Button>
+          </>
+        }
       >
-        <DialogTitle id={id}>{title}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2}>
-            <EditorFieldGrid>
-              <TextField
-                type="search"
-                label={labels.search.replace('{resource}', label.toLowerCase())}
-                value={options.search}
-                onChange={(event) => {
-                  options.setSearch(event.target.value)
-                }}
-                slotProps={{ htmlInput: { maxLength: 120 } }}
-              />
-              {filter && (
-                <TextField
-                  select
-                  label={filter.label}
-                  value={options.status}
-                  onChange={(event) => {
-                    options.setStatus(event.target.value)
-                  }}
-                  slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-                >
-                  <MenuItem value="">{filter.all}</MenuItem>
-                  {Object.entries(filter.options).map(([value, name]) => (
-                    <MenuItem key={value} value={value}>
-                      {name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              )}
+        <Stack spacing={2}>
+          <ListOptionFields>
+            <TextField
+              inputRef={search}
+              type="search"
+              label={labels.search.replace('{resource}', label.toLowerCase())}
+              value={options.search}
+              onChange={(event) => {
+                options.setSearch(event.target.value)
+              }}
+              slotProps={{ htmlInput: { maxLength: 120 } }}
+            />
+            {filter && (
               <TextField
                 select
-                label={labels.sort}
-                value={options.sort}
+                label={filter.label}
+                value={options.status}
                 onChange={(event) => {
-                  options.setSort(event.target.value)
+                  options.setStatus(event.target.value)
                 }}
+                slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
               >
-                {Object.entries(listingSorts(options.resource)).map(([value, name]) => (
+                <MenuItem value="">{filter.all}</MenuItem>
+                {Object.entries(filter.options).map(([value, name]) => (
                   <MenuItem key={value} value={value}>
                     {name}
                   </MenuItem>
                 ))}
               </TextField>
-            </EditorFieldGrid>
-            {!options.active && (
-              <Typography variant="caption" color="text.secondary">
-                {messages.persistence.filterDefault}
-              </Typography>
             )}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button
-            variant="contained"
-            onClick={() => {
-              options.setOpen(false)
-            }}
-          >
-            {messages.locationDirectory.done}
-          </Button>
-          <Button
-            variant="outlined"
-            color="inherit"
-            disabled={!options.active}
-            onClick={options.reset}
-          >
-            {labels.reset}
-          </Button>
-        </DialogActions>
-      </Dialog>
+            <TextField
+              select
+              label={labels.sort}
+              value={options.sort}
+              onChange={(event) => {
+                options.setSort(event.target.value)
+              }}
+            >
+              {Object.entries(listingSorts(options.resource)).map(([value, name]) => (
+                <MenuItem key={value} value={value}>
+                  {name}
+                </MenuItem>
+              ))}
+            </TextField>
+          </ListOptionFields>
+          {!options.active && (
+            <Typography variant="caption" color="text.secondary">
+              {messages.persistence.filterDefault}
+            </Typography>
+          )}
+        </Stack>
+      </AdminDialog>
     </>
   )
 }

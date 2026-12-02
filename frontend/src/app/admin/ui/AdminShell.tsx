@@ -1,37 +1,21 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Box,
-  Drawer,
-  IconButton,
-  ListItemButton,
-  Stack,
-  Typography,
-  useMediaQuery,
-  useTheme,
-} from '@mui/material'
-import { ExternalLink, LogOut, Menu, X } from 'lucide-react'
+import { Box, Drawer, IconButton, Stack, useMediaQuery, useTheme } from '@mui/material'
+import { Menu } from 'lucide-react'
 
-import { WorkspaceIcon } from './EntityList/DirectoryParts'
+import { AdminBranding } from './AdminBranding'
+import { AdminNavigation } from './AdminNavigation'
+import { adminShellSurface } from './adminShellSurface'
 import {
-  EnvironmentBadge,
   EnvironmentIndicator,
   resetEnvironmentPosition,
   type DeploymentEnvironment,
 } from './EnvironmentIndicator'
-import { AdminMessage } from './AdminMessage'
-import { adminNavigation, adminHref, searchInputId } from '@/admin/routes'
+import { searchInputId } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 
-const labels = messages.adminNavigation
 const drawerId = 'admin-navigation-drawer'
-const itemSx = {
-  minHeight: { xs: 'var(--admin-touch-target)', md: 38 },
-  p: 0.75,
-  gap: 1,
-  borderRadius: 1,
-} as const
 
 export function AdminShell({
   active,
@@ -109,117 +93,7 @@ export function AdminShell({
     }
   }
 
-  const navigation = (mobile: boolean) => (
-    <Box
-      component="nav"
-      aria-label={messages.adminSections}
-      sx={{
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: 0,
-        pt: mobile ? 'env(safe-area-inset-top)' : 0,
-      }}
-    >
-      <Stack
-        component="header"
-        spacing={0.75}
-        sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}
-      >
-        <Stack
-          direction="row"
-          sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}
-        >
-          <Typography variant="h6" component="p" fontWeight={700}>
-            {messages.knutVandrarAdmin}
-          </Typography>
-          {mobile && (
-            <IconButton
-              aria-label={messages.closeNavigation}
-              onClick={() => {
-                setDrawerOpen(false)
-              }}
-            >
-              <X size={20} aria-hidden />
-            </IconButton>
-          )}
-        </Stack>
-        <ListItemButton
-          component="a"
-          href={adminHref('search')}
-          data-admin-search
-          aria-keyshortcuts="Meta+K Control+K"
-          selected={active === 'search'}
-          aria-current={active === 'search' ? 'location' : undefined}
-          sx={itemSx}
-        >
-          <WorkspaceIcon resource="search" />
-          <Typography component="span" variant="listingName" sx={{ flex: 1 }}>
-            {labels.search}
-          </Typography>
-          <Typography component="kbd" color="text.secondary" variant="caption" aria-hidden>
-            {labels.shortcut}
-          </Typography>
-        </ListItemButton>
-      </Stack>
-      <Stack
-        spacing={1.75}
-        sx={{
-          flex: '1 1 0',
-          minHeight: 0,
-          overflowY: 'auto',
-          overscrollBehaviorY: 'contain',
-          p: 1.5,
-        }}
-      >
-        {adminNavigation.map(({ label, destinations }) => (
-          <Box component="section" aria-label={label} key={label}>
-            <Typography
-              component="h2"
-              variant="body2"
-              color="text.secondary"
-              sx={{ px: 0.75, mb: 0.25 }}
-            >
-              {label}
-            </Typography>
-            {destinations.map(({ name, label: destination }) => (
-              <ListItemButton
-                component="a"
-                sx={itemSx}
-                key={name}
-                href={adminHref(name)}
-                selected={name === active}
-                aria-current={name === active ? 'location' : undefined}
-              >
-                <Box sx={{ display: 'grid', placeItems: 'center', flex: '0 0 32px' }}>
-                  <WorkspaceIcon resource={name} />
-                </Box>
-                <Typography component="span" variant="listingName">
-                  {destination}
-                </Typography>
-              </ListItemButton>
-            ))}
-          </Box>
-        ))}
-      </Stack>
-      <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider' }}>
-        <Stack
-          sx={{ px: 1.5, py: 0.75, pb: mobile ? 'max(6px, env(safe-area-inset-bottom))' : 0.75 }}
-        >
-          <ListItemButton component="a" href="/" target="_blank" rel="noopener" sx={itemSx}>
-            <ExternalLink size={17} aria-hidden />
-            {labels.publicWebsite}
-          </ListItemButton>
-          <ListItemButton component="button" onClick={() => void logout()} sx={itemSx}>
-            <LogOut size={17} aria-hidden />
-            {messages.signOut}
-          </ListItemButton>
-          {error && <AdminMessage message={error} severity="error" />}
-        </Stack>
-        {!mobile && <EnvironmentBadge environment={environment} />}
-      </Box>
-    </Box>
-  )
+  const navigationProps = { active, environment, error, onSignOut: () => void logout() }
 
   return (
     <Box
@@ -232,13 +106,16 @@ export function AdminShell({
       <Box
         sx={{
           display: { xs: 'none', md: 'block' },
-          bgcolor: 'background.paper',
+          ...adminShellSurface,
           borderRight: 1,
           borderColor: 'divider',
         }}
       >
-        <Box data-admin-sidebar sx={{ position: 'sticky', top: 0, height: '100dvh' }}>
-          {navigation(false)}
+        <Box
+          data-admin-sidebar
+          sx={{ ...adminShellSurface, position: 'sticky', top: 0, height: '100dvh' }}
+        >
+          <AdminNavigation {...navigationProps} />
         </Box>
       </Box>
       <Stack
@@ -275,19 +152,25 @@ export function AdminShell({
         >
           <Menu size={22} aria-hidden />
         </IconButton>
-        <Typography variant="listingRelationship" fontWeight={500}>
-          {messages.knutVandrarAdmin}
-        </Typography>
+        <AdminBranding surface="compact" />
       </Stack>
       <Drawer
         open={drawerOpen && !desktop}
+        elevation={0}
         onClose={() => {
           setDrawerOpen(false)
         }}
         transitionDuration={reducedMotion ? 0 : undefined}
         slotProps={{
           paper: {
-            sx: { width: 'var(--admin-sidebar-width)', maxWidth: '100vw' },
+            sx: {
+              ...adminShellSurface,
+              width: 'var(--admin-sidebar-width)',
+              maxWidth: '100vw',
+              boxSizing: 'border-box',
+              borderRight: 1,
+              borderColor: 'divider',
+            },
             'aria-label': messages.adminSections,
             id: drawerId,
           },
@@ -301,7 +184,12 @@ export function AdminShell({
           },
         }}
       >
-        {navigation(true)}
+        <AdminNavigation
+          {...navigationProps}
+          onClose={() => {
+            setDrawerOpen(false)
+          }}
+        />
       </Drawer>
       <EnvironmentIndicator environment={environment} />
       <Stack

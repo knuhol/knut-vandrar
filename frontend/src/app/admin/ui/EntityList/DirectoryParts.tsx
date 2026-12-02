@@ -1,17 +1,32 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { Box, ButtonBase, Paper, Stack, Typography } from '@mui/material'
 import { ChevronRight, Search } from 'lucide-react'
 
+import { recordEntrySx } from '../listingPresentation'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
 import { adminColor } from '@/admin/palette'
 
-export function EntityIcon({ entity, size = 17 }: { entity: Identity; size?: number }) {
+const EntityDirectory = createContext(false)
+
+export function EntityDirectoryPresentation({ children }: { children: ReactNode }) {
+  return <EntityDirectory.Provider value>{children}</EntityDirectory.Provider>
+}
+
+export function EntityIcon({
+  entity,
+  accent = entity,
+  size = 17,
+}: {
+  entity: Identity
+  accent?: Identity
+  size?: number
+}) {
   return (
     <Box
       component={entityIcons[entity]}
       size={size}
       aria-hidden
-      sx={{ color: adminColor('entity', entity), flexShrink: 0 }}
+      sx={{ color: adminColor('entity', accent), flexShrink: 0 }}
     />
   )
 }
@@ -25,11 +40,13 @@ export function DirectoryRow({
   columns?: Record<string, string>
   relationshipColumns?: boolean
 }) {
+  const entityDirectory = useContext(EntityDirectory)
   return (
     <Paper
       component="li"
       data-directory-row
-      elevation={1}
+      variant={entityDirectory ? 'elevation' : 'outlined'}
+      elevation={entityDirectory ? 1 : undefined}
       sx={{
         position: 'relative',
         isolation: 'isolate',
@@ -41,8 +58,7 @@ export function DirectoryRow({
         minHeight: (theme) => theme.spacing(8),
         boxSizing: 'border-box',
         gap: 0.75,
-        px: 1.25,
-        py: 0.75,
+        ...(entityDirectory ? { px: 1.25, py: 0.75 } : recordEntrySx(false)),
         ...(relationshipColumns && {
           '@container directory (min-width: 32rem)': {
             gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
@@ -76,6 +92,7 @@ export function DirectoryLink({
   metadata?: string
   leading?: ReactNode
 }) {
+  const entityDirectory = useContext(EntityDirectory)
   return (
     <ButtonBase
       component="a"
@@ -104,8 +121,8 @@ export function DirectoryLink({
       {leading}
       <Typography
         component="span"
-        variant={primary ? 'listingName' : 'listingRelationship'}
-        fontWeight={primary ? 500 : 400}
+        variant={entityDirectory ? (primary ? 'listingName' : 'listingRelationship') : 'body1'}
+        fontWeight={entityDirectory ? (primary ? 500 : 400) : undefined}
         noWrap
         sx={{ flex: 1, minWidth: 0 }}
       >
@@ -113,7 +130,7 @@ export function DirectoryLink({
         {metadata && (
           <Typography
             component="span"
-            variant="listingMetadata"
+            variant={entityDirectory ? 'listingMetadata' : 'body2'}
             color="text.secondary"
             sx={{ ml: 0.75 }}
           >
@@ -133,6 +150,7 @@ export function DirectoryLink({
 }
 
 export function DirectoryRows({ children }: { children: ReactNode }) {
+  const entityDirectory = useContext(EntityDirectory)
   return (
     <Stack
       component="ul"
@@ -140,7 +158,7 @@ export function DirectoryRows({ children }: { children: ReactNode }) {
         listStyle: 'none',
         p: 0,
         m: 0,
-        gap: { xs: 1, md: 0.5 },
+        ...(entityDirectory && { gap: { xs: 1, md: 0.5 } }),
         containerType: 'inline-size',
         containerName: 'directory',
       }}

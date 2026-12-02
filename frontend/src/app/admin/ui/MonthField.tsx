@@ -1,9 +1,16 @@
 'use client'
 
-import { Button, FormControl, FormHelperText, Stack, ToggleButton, Typography } from '@mui/material'
+import { Button, FormControl, Stack, ToggleButton } from '@mui/material'
 
+import { EditorActionRow } from './EditorActions'
+import { FieldHelp } from './FieldHelp'
+import { pixels } from './adminFormLayout'
 import messages from '@/admin/messages/en.json'
 import type { Json } from '@/admin/resources'
+
+const monthWidth = 40
+const monthGap = 4
+export const monthRowWidth = messages.monthNames.length * (monthWidth + monthGap) - monthGap
 
 export function MonthField({ value, onChange }: { value: Json; onChange: (value: Json) => void }) {
   const enabled = Array.isArray(value)
@@ -14,11 +21,18 @@ export function MonthField({ value, onChange }: { value: Json; onChange: (value:
 
   return (
     <FormControl error={empty}>
-      <Stack spacing={2}>
-        <Typography component="h3">{messages.hikingMonthsLabel}</Typography>
+      <Stack spacing={1}>
         <Stack
           direction="row"
-          sx={{ flexWrap: 'wrap', gap: 1 }}
+          sx={{
+            flexWrap: 'wrap',
+            gap: pixels(monthGap),
+            '& > button': {
+              width: pixels(monthWidth),
+              height: 'var(--admin-field-height)',
+              p: 0,
+            },
+          }}
           role="group"
           aria-label={messages.hikingMonthsLabel}
         >
@@ -46,14 +60,14 @@ export function MonthField({ value, onChange }: { value: Json; onChange: (value:
             )
           })}
         </Stack>
-        <FormHelperText>
+        <FieldHelp>
           {!enabled
             ? messages.monthsNotSpecified
             : empty
               ? messages.selectHikingMonths
               : messages.hikingMonthsHelp}
-        </FormHelperText>
-        <Stack direction="row" spacing={1}>
+        </FieldHelp>
+        <EditorActionRow inline>
           <Button
             variant="outlined"
             sx={{ display: enabled ? 'none' : undefined }}
@@ -74,7 +88,7 @@ export function MonthField({ value, onChange }: { value: Json; onChange: (value:
           >
             {messages.remove}
           </Button>
-        </Stack>
+        </EditorActionRow>
       </Stack>
     </FormControl>
   )

@@ -1,4 +1,4 @@
-import { editorFieldSections, editorStructure, groupEditorSections } from '@/admin/editorStructure'
+import { editorFieldSections, editorStructure } from '@/admin/editorStructure'
 import { editorSchema, resources, schemaFor } from '@/admin/resources'
 
 test('hike lifecycle changes availability in place and legacy overnight totals are absent', () => {
@@ -36,28 +36,19 @@ test('location readiness follows required values and preserves ungrouped fields'
   expect(ready.find((section) => section.id === 'englishContent')?.progress).toBe('ready')
 })
 
-test.each(['hikes', 'locations'])(
-  '%s uses continuous section numbers across its two groups',
+test.each(['locations', 'regions', 'page-locales'])(
+  '%s keeps field sections in order and managed translations last where supported',
   (name) => {
     const resource = resources.find((item) => item.name === name)
     if (!resource) {
       throw new Error('Missing acceptance resource')
     }
     const fields = editorFieldSections(editorSchema(resource), {})
-    const structure = editorStructure(resource, fields, {
-      existing: true,
-      published: false,
-    })
-    const groups = groupEditorSections(structure)
-    expect(groups.map((group) => group.label)).toEqual(['entityDetails', 'relatedContent'])
-    const ordered = groups.flatMap((group) => group.sections)
-    expect(ordered.map((section) => section.number)).toEqual(ordered.map((_, index) => index + 1))
-    expect(ordered.slice(0, fields.length).map((section) => section.id)).toEqual(
+    const structure = editorStructure(resource, fields)
+    expect(structure.slice(0, fields.length).map((section) => section.id)).toEqual(
       fields.map((field) => field.id),
     )
-    expect(groups[0].sections.at(-1)?.id).toBe('danger')
-    expect(groups[1].sections.some((section) => section.id === 'translations')).toBe(
-      name !== 'hikes',
-    )
+    expect(structure.some((section) => ['danger', 'publish'].includes(section.id))).toBe(false)
+    expect(structure.at(-1)?.id === 'translations').toBe(name !== 'page-locales')
   },
 )

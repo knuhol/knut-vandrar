@@ -11,6 +11,17 @@ export interface FieldIssue {
   message: string
 }
 
+export function focusEditorIssue(target: HTMLElement) {
+  const control = target.querySelector<HTMLElement>(
+    'input:not([type=hidden]):not([aria-hidden=true]):not(:disabled), textarea:not(:disabled), select:not(:disabled), [role=combobox]:not([aria-disabled=true]), button:not(:disabled)',
+  )
+  control?.focus({ preventScroll: true })
+  const destination = control ?? target
+  if (typeof destination.scrollIntoView === 'function') {
+    destination.scrollIntoView({ block: 'center' })
+  }
+}
+
 export function revealIssues(issues: FieldIssue[], section?: string | HTMLElement) {
   const panel = typeof section === 'string' ? document.getElementById(section) : section
   const fields = [...(panel ?? document).querySelectorAll<HTMLElement>('[data-field]')]
@@ -23,7 +34,7 @@ export function revealIssues(issues: FieldIssue[], section?: string | HTMLElemen
     ) ??
     panel
   if (target && !target.closest('[data-admin-section]')) {
-    target.querySelector<HTMLElement>('input, textarea, select, [role=combobox]')?.focus()
+    focusEditorIssue(target)
     return
   }
   target?.dispatchEvent(new CustomEvent('admin-reveal-error', { bubbles: true }))
@@ -130,7 +141,7 @@ function fieldIssue(target: EventTarget | null) {
   return { path: field ? field.split('.') : [], message }
 }
 
-function invalidFields(form: HTMLElement | null) {
+export function invalidFields(form: HTMLElement | null) {
   const issues: FieldIssue[] = []
   for (const input of form?.querySelectorAll('input, textarea, select') ?? []) {
     if (form?.hasAttribute('data-save-scope') && input.closest('[data-save-scope]') !== form) {

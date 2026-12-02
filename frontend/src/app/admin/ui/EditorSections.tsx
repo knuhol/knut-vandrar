@@ -4,7 +4,15 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Box, styled } from '@mui/material'
 
 import { SectionIndex } from './SectionIndex'
-import { groupEditorSections, type SectionGroups, type SectionInfo } from '@/admin/editorStructure'
+import { focusEditorIssue } from './SectionSave'
+import {
+  editorIndexWidth,
+  formColumnGap,
+  pixels,
+  sideIndexLayout,
+  stickySectionsScrollMargin,
+} from './adminFormLayout'
+import type { NumberedSection, SectionInfo } from '@/admin/editorStructure'
 
 export const EditorSectionList = styled('div')(({ theme }) => ({
   display: 'flex',
@@ -15,13 +23,11 @@ export const EditorSectionList = styled('div')(({ theme }) => ({
 
 type Report = Pick<SectionInfo, 'progress' | 'summary' | 'disabled' | 'dirty'>
 interface SectionState {
-  structure?: SectionGroups[number]['sections']
+  structure?: NumberedSection[]
   report: (id: string, report: Partial<Report>) => void
   isExpanded: (id: string) => boolean
   numbered: boolean
   toggle: (id: string, expanded: boolean) => void
-  claimInvalid: (id: string) => boolean
-  finishValidation: (id: string) => void
 }
 
 const SectionsContext = createContext<SectionState | null>(null)
@@ -47,7 +53,6 @@ async function settleAccordions(body: HTMLElement | null) {
 export function EditorSections({
   children,
   structure,
-  heading,
   aliases,
   numbered = false,
   initialSection = null,
@@ -58,8 +63,7 @@ export function EditorSections({
 }: {
   aliases?: Record<string, string>
   structure?: SectionInfo[]
-  heading?: React.ReactNode
-  children: React.ReactNode | ((groups: SectionGroups) => React.ReactNode)
+  children: React.ReactNode | ((sections: NumberedSection[]) => React.ReactNode)
   numbered?: boolean
   linked?: boolean
   disableUnavailableLinks?: boolean
@@ -91,18 +95,14 @@ export function EditorSections({
       return { ...current, [id]: next }
     })
   }, [])
-  const groups = groupEditorSections(structure ?? [])
-  const indexGroups = groups.map((group) => ({
-    ...group,
-    sections: group.sections.map((section) => ({
-      ...section,
-      ...reports[section.id],
-      dirty: indicateDirty && reports[section.id]?.dirty,
-    })),
+  const sections = (structure ?? []).map((section, index) => ({ ...section, number: index + 1 }))
+  const indexSections = sections.map((section) => ({
+    ...section,
+    ...reports[section.id],
+    dirty: indicateDirty && reports[section.id]?.dirty,
   }))
-  const content = typeof children === 'function' ? children(groups) : children
+  const content = typeof children === 'function' ? children(sections) : children
   const defaultSection = useRef(initialSection)
-  const validating = useRef<string | null>(null)
   const follow = useCallback(
     (id: string) => {
       const target = document.getElementById(id)
@@ -221,11 +221,7 @@ export function EditorSections({
         if (version !== navigationVersion.current || !target.isConnected) {
           return
         }
-        const control = target.querySelector<HTMLElement>(
-          'input:not([type=hidden]):not(:disabled), textarea, [role=combobox],button:not(:disabled)',
-        )
-        control?.focus({ preventScroll: true })
-        ;(control ?? target).scrollIntoView({ block: 'nearest' })
+        focusEditorIssue(target)
       }
       void focusInvalid()
     }
@@ -238,13 +234,12 @@ export function EditorSections({
     <SectionsContext.Provider
       value={{
         isExpanded: (id) => expandedId === id,
-        structure: groups.flatMap((group) => group.sections),
+        structure: sections,
         report,
         numbered,
         toggle: (id, expanded) => {
           lastDestination.current = null
           cancelNavigation()
-          validating.current = null
           setExpandedId(expanded ? id : null)
           if (linked && document.getElementById(id)?.hasAttribute('data-admin-section')) {
             const url = new URL(window.location.href)
@@ -252,40 +247,28 @@ export function EditorSections({
             window.history.replaceState(window.history.state, '', url)
           }
         },
-        claimInvalid: (id) => {
-          if (validating.current === null) {
-            cancelNavigation()
-            lastDestination.current = null
-            validating.current = id
-            setExpandedId(id)
-          }
-          return validating.current === id
-        },
-        finishValidation: (id) => {
-          if (validating.current === id) {
-            validating.current = null
-          }
-        },
       }}
     >
       {structure ? (
-        <>
-          {heading}
+        <Box sx={{ container: 'editorWorkspace / inline-size', minWidth: 0 }}>
           <Box
             sx={{
-              display: { xs: 'flex', md: 'grid' },
+              display: 'flex',
               flexDirection: 'column',
-              gap: { xs: 1, md: 2 },
-              gridTemplateColumns: {
-                xs: 'minmax(0,1fr)',
-                md: 'minmax(0,1fr) clamp(13rem, 17vw, 18rem)',
+              gap: 1,
+              '--admin-section-scroll-margin': stickySectionsScrollMargin,
+              [sideIndexLayout]: {
+                display: 'grid',
+                gap: formColumnGap,
+                gridTemplateColumns: `minmax(0, 1fr) ${pixels(editorIndexWidth)}`,
+                gridTemplateAreas: '"body sections"',
+                '--admin-section-scroll-margin': '8px',
               },
-              gridTemplateAreas: { xs: '"sections" "body"', md: '"body sections"' },
             }}
           >
             <SectionIndex
               disableUnavailableLinks={disableUnavailableLinks}
-              groups={indexGroups}
+              sections={indexSections}
               expandedId={expandedId}
               follow={follow}
             />
@@ -299,9 +282,11 @@ export function EditorSections({
               {content}
             </EditorSectionList>
           </Box>
-        </>
+        </Box>
       ) : numbered ? (
-        <EditorSectionList sx={{ counterReset: 'hike-section' }}>{content}</EditorSectionList>
+        <EditorSectionList ref={body} sx={{ counterReset: 'hike-section' }}>
+          {content}
+        </EditorSectionList>
       ) : (
         content
       )}

@@ -1,14 +1,15 @@
 'use client'
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { ListChecks, Waypoints } from 'lucide-react'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
+import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
+import { EditorCheckbox } from './EditorCheckbox'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorSection } from './EditorSection'
 import { canPopulateHikeSection } from '@/admin/hikeAutomation'
@@ -190,7 +191,6 @@ export function StageCompletionsEditor({
     >
       <Stack
         component="form"
-        sx={{ '--admin-detail-label-width': 'minmax(10rem, 34%)' }}
         ref={form}
         noValidate
 
@@ -200,9 +200,9 @@ export function StageCompletionsEditor({
           void save(true)
         }}
       >
-        <MasterDetail>
+        <MasterDetail detailWidth="standard">
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
-            <Stack sx={listingScrollSx}>
+            <RecordList>
               {stages.map((stage, index) => (
                 <RecordEntry
                   dirty={Boolean(dirty && stage.track_id === trackId)}
@@ -217,21 +217,17 @@ export function StageCompletionsEditor({
                   }}
                 >
                   <Typography>{stage.number || index + 1}</Typography>
-                  <Stack>
-                    <Typography>
-                      {[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {labels.statuses[stage.status]} {stage.completion_date}
-                    </Typography>
-                  </Stack>
+                  <RecordText
+                    primary={[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
+                    secondary={labels.statuses[stage.status] + ' ' + (stage.completion_date ?? '')}
+                  />
                 </RecordEntry>
               ))}
-            </Stack>
+            </RecordList>
           </Panel>
           <Panel
             dirty={Boolean(dirty)}
-            rows
+            formWidth="standard"
             title={messages.hikeEditor.stageDetail}
             icon={ListChecks}
           >
@@ -296,17 +292,12 @@ export function StageCompletionsEditor({
                 </TextField>
               </EditorFieldRow>
               {draft.status === 'completed' && (
-                <FormControlLabel
+                <EditorCheckbox
                   label={labels.includeTime}
-                  control={
-                    <Checkbox
-                      checked={draft.includeTime}
-
-                      onChange={(_, includeTime) => {
-                        setDraft({ ...draft, includeTime })
-                      }}
-                    />
-                  }
+                  checked={draft.includeTime}
+                  onChange={(_, includeTime) => {
+                    setDraft({ ...draft, includeTime })
+                  }}
                 />
               )}
             </Stack>

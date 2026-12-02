@@ -1,13 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-} from '@mui/material'
+import { Button, DialogContentText } from '@mui/material'
 import { TriangleAlert } from 'lucide-react'
+
+import { AdminDialog } from './AdminDialog'
 import type { Confirmation, Decision } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
 
@@ -82,65 +77,58 @@ function ConfirmationDialog({
   const id = useId()
   const cancel = useRef<HTMLButtonElement>(null)
   return (
-    <Dialog
-      slotProps={{
-        paper: compact ? { sx: { minWidth: 0, m: 2 } } : undefined,
-        transition: {
-          onEntering: () => {
-            cancel.current?.focus()
-          },
-        },
-      }}
+    <AdminDialog
+      compact={compact}
+      focusOnOpen={cancel}
       open={open}
       onClose={() => {
         finish(false)
       }}
-      aria-labelledby={id}
-      aria-describedby={id + '-detail'}
-    >
-      <DialogTitle id={id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        {destructive && (
+      title={title}
+      leading={
+        destructive && (
           <TriangleAlert aria-hidden size={22} color="var(--mui-palette-error-light)" />
-        )}
-        {title}
-      </DialogTitle>
-      <DialogContent>
-        <DialogContentText id={id + '-detail'} sx={{ whiteSpace: 'pre-line' }}>
-          {detail}
-        </DialogContentText>
-      </DialogContent>
-      <DialogActions>
-        <Button
-          variant="contained"
-          color={actionColor}
-          onClick={() => {
-            finish(true)
-          }}
-        >
-          {label}
-        </Button>
-        <Button
-          variant="outlined"
-          color="inherit"
-          ref={cancel}
-          onClick={() => {
-            finish(false)
-          }}
-        >
-          {messages.cancel}
-        </Button>
-        {allowSaved && (
+        )
+      }
+      describedBy={id}
+      actions={
+        <>
+          <Button
+            variant="contained"
+            color={actionColor}
+            onClick={() => {
+              finish(true)
+            }}
+          >
+            {label}
+          </Button>
           <Button
             variant="outlined"
             color="inherit"
+            ref={cancel}
             onClick={() => {
-              finish('saved')
+              finish(false)
             }}
           >
-            {messages.persistence.useSaved}
+            {messages.cancel}
           </Button>
-        )}
-      </DialogActions>
-    </Dialog>
+          {allowSaved && (
+            <Button
+              variant="outlined"
+              color="inherit"
+              onClick={() => {
+                finish('saved')
+              }}
+            >
+              {messages.persistence.useSaved}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <DialogContentText id={id} sx={{ whiteSpace: 'pre-line' }}>
+        {detail}
+      </DialogContentText>
+    </AdminDialog>
   )
 }

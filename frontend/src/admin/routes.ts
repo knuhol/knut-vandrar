@@ -48,7 +48,7 @@ export interface TrackSelection {
 export type AdminRoute =
   | { workspace: 'resource'; resource: Resource; recordId?: string; hikeId?: string }
   | { workspace: 'choose-hike'; child: ChildResource }
-  | { workspace: 'track-collections'; selection?: TrackSelection }
+  | { workspace: 'track-collections'; selection?: TrackSelection; creating?: boolean }
   | { workspace: Exclude<(typeof tools)[number]['name'], 'track-collections'> }
 
 export function adminHref(workspace: string, ...segments: string[]) {
@@ -86,6 +86,9 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
     return { workspace: 'choose-hike', child: name }
   }
   if (name === 'track-collections' && recordId) {
+    if (recordId === 'new' && segments.length === 2) {
+      return { workspace: name, creating: true }
+    }
     const review = recordId === 'reviews'
     if (segments.length !== (review ? 3 : 2)) {
       return undefined

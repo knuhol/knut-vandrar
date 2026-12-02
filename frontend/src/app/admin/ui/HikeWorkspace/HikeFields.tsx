@@ -1,5 +1,4 @@
-import { Fragment } from 'react'
-import { Box, Button, FormLabel, Stack, Typography } from '@mui/material'
+import { Box, Button, Stack, Typography } from '@mui/material'
 import {
   BookOpen,
   CalendarClock,
@@ -12,12 +11,8 @@ import {
   Signpost,
   Waypoints,
 } from 'lucide-react'
-import {
-  comparisonFieldLabelSx,
-  HikeAutomationComparisonCell,
-  HikeAutomationIndicator,
-  hikeComparisonInset,
-} from '../HikeAutomationIndicator'
+import { HikeAutomationIndicator } from '../HikeAutomationIndicator'
+import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
@@ -150,17 +145,12 @@ export function HikeFields({
         sx={{
           minWidth: 0,
           position: 'relative',
-          ...((scope === 'journey' || scope === 'route') && {
-            '--admin-field-label-width': '9rem',
-          }),
         }}
       >
         {comparison ? (
-          <HikeAutomationComparisonCell section="geography" field={name} fieldLabel={label}>
-            {control}
-          </HikeAutomationComparisonCell>
+          control
         ) : (
-          <EditorFieldRow compact stacked={longText} labelAdornment={labelAdornment}>
+          <EditorFieldRow editorial={longText} labelAdornment={labelAdornment}>
             {control}
           </EditorFieldRow>
         )}
@@ -174,6 +164,7 @@ export function HikeFields({
           <Panel
             dirty={modified([...paths.filter((name) => !hikePanelFields.timeline.includes(name))])}
             title={c.identity}
+            formWidth="wide"
             icon={Fingerprint}
           >
             {field('english.title')}
@@ -202,24 +193,31 @@ export function HikeFields({
     case 'route':
       return (
         <Stack gap={1.5}>
-          <Panels>
+          <Panels formWidths={['wide', 'compact']}>
             <Panel
               dirty={modified(hikePanelFields.selectedRoute)}
               title={c.selectedRoute}
+              formWidth="wide"
               icon={Waypoints}
             >
               {hikePanelFields.selectedRoute.map((name) => field(name))}
             </Panel>
-            <Panel dirty={modified(hikePanelFields.metrics)} title={c.routeMetrics} icon={Mountain}>
+            <Panel
+              dirty={modified(hikePanelFields.metrics)}
+              title={c.routeMetrics}
+              icon={Mountain}
+              formWidth="compact"
+            >
               {hikePanelFields.metrics.map((name) => field(name))}
             </Panel>
           </Panels>
           <Panel
             dirty={modified(hikePanelFields.classification)}
             title={c.classification}
+            formWidth="standard"
             icon={Signpost}
           >
-            <Panels>{hikePanelFields.classification.map((name) => field(name))}</Panels>
+            {hikePanelFields.classification.map((name) => field(name))}
           </Panel>
         </Stack>
       )
@@ -241,6 +239,7 @@ export function HikeFields({
               dirty={modified(hikePanelFields.stoppingPoint)}
               inapplicable={!stoppingPointApplies}
               title={c.stoppingPoint}
+              formWidth="medium"
               icon={FlagTriangleRight}
             >
               {stoppingPointApplies ? (
@@ -260,49 +259,32 @@ export function HikeFields({
             title={c.endpoints}
             icon={MapPin}
           >
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: 'minmax(4rem,auto) repeat(2,minmax(0,1fr))',
-                gap: 1,
-                alignItems: 'center',
-                ...comparisonFieldLabelSx,
-              }}
-            >
-              <Box />
-              {['start', 'end'].map((bound) => (
-                <Typography
-                  color="text.secondary"
-                  key={bound}
-                  sx={{ paddingInlineStart: hikeComparisonInset }}
-                >
-                  {messages.editor[bound as 'start' | 'end']}
-                </Typography>
-              ))}
-              {(['point', 'latitude', 'longitude'] as const).map((key) => (
-                <Fragment key={key}>
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 1,
-                    }}
-                  >
-                    <FormLabel
-                      component="span"
-                      required={mandatory.has('start_' + key) || mandatory.has('end_' + key)}
-                      sx={{ font: 'inherit' }}
-                    >
-                      {key === 'point' ? c.placeName : c[key]}
-                    </FormLabel>
-                  </Typography>
-                  {['start', 'end'].map((bound) => field(bound + '_' + key, undefined, true))}
-                </Fragment>
-              ))}
-            </Box>
+            <EditorComparison
+              columns={[messages.editor.start, messages.editor.end]}
+              width="medium"
+              rows={(['point', 'latitude', 'longitude'] as const).map((key) => ({
+                label: key === 'point' ? c.placeName : c[key],
+                required: mandatory.has('start_' + key) || mandatory.has('end_' + key),
+                indicators: [
+                  <HikeAutomationIndicator
+                    key="start"
+                    section="geography"
+                    field={'start_' + key}
+                    fieldLabel={fieldLabels['start_' + key]}
+                  />,
+                  <HikeAutomationIndicator
+                    key="end"
+                    section="geography"
+                    field={'end_' + key}
+                    fieldLabel={fieldLabels['end_' + key]}
+                  />,
+                ],
+                values: [
+                  field('start_' + key, undefined, true),
+                  field('end_' + key, undefined, true),
+                ],
+              }))}
+            />
           </Panel>
         </Stack>
       )
@@ -310,12 +292,18 @@ export function HikeFields({
     case 'englishContent':
       return (
         <Panels minWidth="63rem" columns="minmax(0,.84fr) minmax(0,1.36fr)">
-          <Panel dirty={modified(hikePanelFields.introduction)} title={c.editorial} icon={BookOpen}>
+          <Panel
+            dirty={modified(hikePanelFields.introduction)}
+            title={c.editorial}
+            icon={BookOpen}
+            formWidth="wide"
+          >
             {hikePanelFields.introduction.map((name) => field(name))}
           </Panel>
           <Panel
             dirty={modified([hikePanelFields.manuscript])}
             title={c.manuscript}
+            formWidth="full"
             icon={FileText}
           >
             {field(hikePanelFields.manuscript)}

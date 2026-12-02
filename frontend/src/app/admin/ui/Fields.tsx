@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, type ComponentType } from 'react'
-import { Box, Button, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
+import { useState, type ComponentType, type ReactNode } from 'react'
+import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
@@ -9,10 +9,15 @@ import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { AccommodationOption } from './AccommodationOption'
 import { HikeDates } from './HikeDates'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
+import { formatCountries } from './EntityList/Relations'
+import { EditorCollection } from './EditorCollection'
+import { Panel } from './EditorPanels'
 import { EditorSectionList } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { LifecycleStatus } from './LifecycleStatus'
 import { MonthField } from './MonthField'
+import { EditorActionRow } from './EditorActions'
+import { RatingField } from './RatingField'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
@@ -52,6 +57,11 @@ interface FieldProps {
   ) => React.ReactNode
 
   sections?: ReturnType<typeof editorFieldSections>
+  sectionLayout?: (sectionId: string) => FieldLayout | undefined
+  layout?: FieldLayout
+  captions?: Record<string, string>
+  readinessHint?: string
+  multilineText?: boolean
   schema: Schema
   context?: FieldContext
   references?: Record<string, ReferenceOptions>
@@ -67,6 +77,20 @@ interface FieldProps {
   mandatory?: boolean
 }
 
+export type FieldLayout = (fields: Record<string, ReactNode>) => ReactNode
+
+const collectionAddLabels: Partial<Record<string, string>> = messages.collection.add
+const collectionLabels: Partial<Record<string, string>> = messages.collection.fields
+const enumLabels: Partial<Record<string, Record<string, string>>> = {
+  ...messages.collection.values,
+  AccommodationType: messages.overnightTypes,
+}
+
+function optionLabel(option: Json, schema: Schema) {
+  const value = text(option)
+  return (schema.title && enumLabels[schema.title]?.[value]) || value.replaceAll('_', ' ')
+}
+
 const missingHelperSx = {
   '& .MuiFormHelperText-root': { color: adminColor('readiness', 'missing') },
 }
@@ -77,6 +101,11 @@ export function Fields({
   issues,
   sectionForm,
   sections,
+  sectionLayout,
+  layout,
+  captions,
+  readinessHint = messages.persistence.missing,
+  multilineText = false,
   value,
   baseline,
   onChange,
@@ -92,12 +121,14 @@ export function Fields({
 }: FieldProps) {
   const issue = issues?.[path]
   const readiness = !issue && context?.readinessFields?.includes(path)
-  const hint = issue || (readiness ? messages.persistence.missing : undefined)
+  const hint = issue || (readiness ? readinessHint : undefined)
   const field = nonNull(schema)
+  const sharedCollection = field.type === 'array' && context?.schema !== 'HikeWrite'
   const root = context ?? { schema: field.title || '', value }
   const [preview, setPreview] = useState(false)
   const labelText =
     displayLabel ??
+    captions?.[label] ??
     (root.schema === 'HikeWrite' && label === 'status'
       ? messages.entityList.lifecycle
       : fieldLabels[label]) ??
@@ -117,6 +148,17 @@ export function Fields({
           </Typography>
         )}
       </Stack>
+    )
+  }
+  if (path === 'ratings.' + label && fieldWidgets[label] === 'rating') {
+    return (
+      <RatingField
+        label={labelText}
+        value={typeof value === 'number' ? value : null}
+        error={Boolean(issue)}
+        help={hint}
+        onChange={onChange}
+      />
     )
   }
   if (relation && field.type !== 'array') {
@@ -161,31 +203,36 @@ export function Fields({
     return (
       <Stack spacing={2}>
         {options.length > 1 && (
-          <TextField
-            select
-            label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
-            slotProps={{ inputLabel: { required: path.startsWith('cards.') } }}
-            value={text(current.type || selected.properties.type.const || '')}
-            onChange={(event) => {
-              const next = options.find(
-                (option) => option.properties.type.const === event.target.value,
-              )
-              if (next) {
-                onChange(initialValue(next))
-              }
-            }}
-          >
-            {options.map((option) => (
-              <MenuItem
-                key={text(option.properties.type.const)}
-                value={text(option.properties.type.const)}
-              >
-                {cardTypeLabel(text(option.properties.type.const))}
-              </MenuItem>
-            ))}
-          </TextField>
+          <EditorFieldRow>
+            <TextField
+              select
+              label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
+              slotProps={{ inputLabel: { required: path.startsWith('cards.') } }}
+              value={text(current.type || selected.properties.type.const || '')}
+              onChange={(event) => {
+                const next = options.find(
+                  (option) => option.properties.type.const === event.target.value,
+                )
+                if (next) {
+                  onChange(initialValue(next))
+                }
+              }}
+            >
+              {options.map((option) => (
+                <MenuItem
+                  key={text(option.properties.type.const)}
+                  value={text(option.properties.type.const)}
+                >
+                  {cardTypeLabel(text(option.properties.type.const))}
+                </MenuItem>
+              ))}
+            </TextField>
+          </EditorFieldRow>
         )}
         <Fields
+          layout={layout}
+          captions={captions}
+          readinessHint={readinessHint}
           context={root}
           references={references}
           path={path}
@@ -242,12 +289,16 @@ export function Fields({
                 ? entries[0]
                 : undefined
             const sectionContext = { ...root, readinessFields: section.missingFields }
+            const layout = sectionLayout?.(section.id)
             const inputs = (
               <>
                 <Fields
                   path={single ? single[0] : path}
                   issues={issues}
                   context={sectionContext}
+                  layout={layout}
+                  captions={captions}
+                  readinessHint={readinessHint}
                   references={references}
                   schema={
                     single ? single[1] : { type: 'object', properties, required: field.required }
@@ -271,17 +322,18 @@ export function Fields({
                 )}
               </>
             )
+            const dirty =
+              baseline !== undefined &&
+              group.fields.some((key) => !valuesEqual(current[key], record(baseline)[key]))
             return (
               <EditorSection
                 key={group.title}
                 sectionId={field.title === root.schema ? group.title : undefined}
-                progress={sections ? undefined : progress}
-                summary={sections ? undefined : summary}
+                progress={progress}
+                summary={summary}
                 title={title}
-                dirty={
-                  baseline !== undefined &&
-                  group.fields.some((key) => !valuesEqual(current[key], record(baseline)[key]))
-                }
+                dirty={!layout && dirty}
+                nestedDirty={Boolean(layout) && dirty}
               >
                 {sectionForm ? sectionForm(section, inputs) : inputs}
               </EditorSection>
@@ -290,74 +342,91 @@ export function Fields({
         </EditorSectionList>
       )
     }
-    const grid = (
-      <EditorFieldStack>
-        {orderedFields(field)
-          .filter(
-            ([key, child]) =>
-              resolve(child).const === undefined && fieldApplies(field, key, value, root),
-          )
-          .map(([key, child]) => (
-            <Box
-              key={key}
-              data-field={[path, key].filter(Boolean).join('.')}
-              sx={{
-                minWidth: 0,
-                ...(root.readinessFields?.includes([path, key].filter(Boolean).join('.')) &&
-                  !issues?.[[path, key].filter(Boolean).join('.')] &&
-                  missingHelperSx),
-              }}
-            >
-              <EditorFieldRow>
-                <Fields
-                  context={root}
-                  references={references}
-                  path={[path, key].filter(Boolean).join('.')}
-                  issues={issues}
-                  schema={child}
-                  value={current[key] ?? null}
-                  baseline={record(baseline)[key]}
-                  onChange={(next) => {
-                    const updated = { ...current, [key]: next }
-                    onChange(
-                      label === 'discovery_bounds' &&
-                        Object.values(updated).every((coordinate) => coordinate == null)
-                        ? null
-                        : updated,
-                    )
-                  }}
-                  label={key}
-                  required={
-                    !(
-                      root.draftStorage &&
-                      ((root.schema === 'PageWrite' &&
-                        (path === 'content' || path.startsWith('content.'))) ||
-                        (path === 'english' && key === 'title'))
-                    ) &&
-                    field.required?.includes(key) &&
-                    (label !== 'discovery_bounds' ||
-                      Object.values(current).some((coordinate) => coordinate != null))
-                  }
-                  bare={bare && orderedFields(field).length === 1}
-                />
+    const controls = orderedFields(field)
+      .filter(
+        ([key, child]) =>
+          resolve(child).const === undefined && fieldApplies(field, key, value, root),
+      )
+      .map(([key, child]) => {
+        const longText = Boolean(layout) && ['introduction', 'aside_text', 'cta_text'].includes(key)
+        const nested = Boolean(nonNull(child).properties)
+        const collection =
+          nonNull(child).type === 'array' &&
+          (root.schema !== 'HikeWrite' || fieldWidgets[key] === 'months')
+        const control = (
+          <Fields
+            context={root}
+            captions={captions}
+            readinessHint={readinessHint}
+            compact={Boolean(layout) && key === 'body_markdown'}
+            multilineText={longText}
+            references={references}
+            path={[path, key].filter(Boolean).join('.')}
+            issues={issues}
+            schema={child}
+            value={current[key] ?? null}
+            baseline={record(baseline)[key]}
+            onChange={(next) => {
+              const updated = { ...current, [key]: next }
+              onChange(
+                label === 'discovery_bounds' &&
+                  Object.values(updated).every((coordinate) => coordinate == null)
+                  ? null
+                  : updated,
+              )
+            }}
+            label={key}
+            required={
+              !(
+                root.draftStorage &&
+                ((root.schema === 'PageWrite' &&
+                  (path === 'content' || path.startsWith('content.'))) ||
+                  (path === 'english' && key === 'title'))
+              ) &&
+              field.required?.includes(key) &&
+              (label !== 'discovery_bounds' ||
+                Object.values(current).some((coordinate) => coordinate != null))
+            }
+            bare={nested || (bare && orderedFields(field).length === 1)}
+          />
+        )
+        return [
+          key,
+          <Box
+            key={key}
+            data-field={[path, key].filter(Boolean).join('.')}
+            sx={{
+              minWidth: 0,
+              ...(root.readinessFields?.includes([path, key].filter(Boolean).join('.')) &&
+                !issues?.[[path, key].filter(Boolean).join('.')] &&
+                missingHelperSx),
+            }}
+          >
+            {nested ? (
+              <EditorFieldStack>
+                <Typography component="h3" color="text.secondary">
+                  {captions?.[key] ?? fieldLabels[key] ?? key.replaceAll('_', ' ')}
+                </Typography>
+                {control}
+              </EditorFieldStack>
+            ) : collection || fieldWidgets[key] === 'months' ? (
+              control
+            ) : (
+              <EditorFieldRow editorial={key.includes('markdown') || longText}>
+                {control}
               </EditorFieldRow>
-            </Box>
-          ))}
-      </EditorFieldStack>
-    )
+            )}
+          </Box>,
+        ] as const
+      })
+    if (layout) {
+      return layout(Object.fromEntries(controls))
+    }
+    const grid = <EditorFieldStack>{controls.map(([, control]) => control)}</EditorFieldStack>
     if (bare) {
       return grid
     }
-    return (
-      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
-        <Stack spacing={3}>
-          <Typography variant="h6" component="h3">
-            {labelText}
-          </Typography>
-          {grid}
-        </Stack>
-      </Paper>
-    )
+    return <Panel title={labelText}>{grid}</Panel>
   }
   if (field.type === 'array' && field.items) {
     const items = field.items
@@ -373,76 +442,131 @@ export function Fields({
     }
     const addition = selectableItems()
     const canAdd = !addition.oneOf || addition.oneOf.length > 0
-    const addButton = (
-      <Button
-        variant="outlined"
-        disabled={!canAdd}
-        onClick={() => {
-          if (canAdd) {
-            onChange([...current, initialValue(addition)])
-          }
-        }}
-      >
-        {messages.add}
-        {labelText}
-      </Button>
+    const add = () => {
+      if (canAdd) {
+        onChange([...current, initialValue(addition)])
+      }
+    }
+    const addLabel = collectionAddLabels[label] ?? messages.add + labelText
+    const remove = (index: number) => {
+      onChange(current.filter((_, position) => position !== index))
+    }
+    const itemSchema = nonNull(items)
+    function applicable(entry: Json) {
+      const selected = itemSchema.oneOf?.find(
+        (option) => resolve(resolve(option).properties?.type || {}).const === record(entry).type,
+      )
+      return !selected || variantApplies(selected, root)
+    }
+    function itemFields(entry: Json, index: number, itemLabel: string, bareItem = false) {
+      return (
+        <Fields
+          context={root}
+          references={references}
+          path={[path, index].join('.')}
+          issues={issues}
+          schema={selectableItems(index)}
+          reference={relation}
+          value={entry}
+          label={itemLabel}
+          bare={bareItem}
+          compact={bareItem}
+          onChange={(next) => {
+            onChange(current.map((item, position) => (position === index ? next : item)))
+          }}
+          required
+        />
+      )
+    }
+    const fieldLabel = collectionLabels[label] ?? labelText
+    const feedback = hint && (
+      <Typography color={readiness ? adminColor('readiness', 'missing') : 'error'} variant="body2">
+        {hint}
+      </Typography>
     )
+    if (sharedCollection) {
+      const complex = Boolean(itemSchema.properties || itemSchema.oneOf)
+      const entries = current.flatMap((entry, index) => {
+        if (!applicable(entry)) {
+          return []
+        }
+        const row = record(entry)
+        const name =
+          (relation === 'regions'
+            ? root.regionNames?.[text(entry)]
+            : complex
+              ? text(row.name || row.title) || (row.type && cardTypeLabel(text(row.type)))
+              : label === 'country_codes' && text(entry)
+                ? formatCountries([text(entry)])
+                : optionLabel(entry, itemSchema)) || messages.notSpecified
+        const entryPath = path + '.' + String(index)
+        return [
+          {
+            index,
+            name: text(name),
+            dirty: Array.isArray(baseline) && !valuesEqual(entry, baseline[index]),
+            invalid: Object.keys(issues ?? {}).some(
+              (key) => key === entryPath || key.startsWith(entryPath + '.'),
+            ),
+            fields: itemFields(entry, index, fieldLabel, true),
+          },
+        ]
+      })
+      return (
+        <Stack gap={1} data-field={path}>
+          {!bare && !complex && (
+            <Typography component="h3" variant="subtitle1">
+              {labelText}
+            </Typography>
+          )}
+          {feedback}
+          <EditorCollection
+            path={path}
+            title={labelText}
+            addLabel={addLabel}
+            canAdd={canAdd}
+            entries={entries}
+            complex={complex}
+            onAdd={() => {
+              add()
+              return current.length
+            }}
+            onRemove={remove}
+          />
+        </Stack>
+      )
+    }
     return (
       <Stack spacing={2} data-field={path}>
         {!bare && <Typography component="h3">{labelText}</Typography>}
-        {hint && (
-          <Typography
-            color={readiness ? adminColor('readiness', 'missing') : 'error'}
-            variant="body2"
-          >
-            {hint}
-          </Typography>
-        )}
-        {current.map((entry, index) => {
-          const itemSchema = nonNull(items)
-          const selected = itemSchema.oneOf?.find(
-            (option) =>
-              resolve(resolve(option).properties?.type || {}).const === record(entry).type,
-          )
-          if (selected && !variantApplies(selected, root)) {
-            return null
-          }
-          return (
-            <Stack key={index} spacing={1} data-field={[path, index].join('.')}>
-              <Fields
-                context={root}
-                references={references}
-                path={[path, index].join('.')}
-                issues={issues}
-                schema={selectableItems(index)}
-                reference={relation}
-                value={entry}
-                label={`${label === 'region_ids' ? messages.editor.region : label === 'country_codes' ? messages.editor.countryCode : labelText} ${text(index + 1)}`}
-                onChange={(next) => {
-                  onChange(current.map((item, position) => (position === index ? next : item)))
-                }}
-                required
-              />
-              <Stack direction="row" spacing={1} alignItems="flex-start">
+        {feedback}
+        {current.map(
+          (entry, index) =>
+            applicable(entry) && (
+              <Stack key={index} spacing={1} data-field={[path, index].join('.')}>
+                {itemFields(entry, index, fieldLabel + ' ' + text(index + 1))}
                 <Button
                   color="error"
                   variant="outlined"
                   onClick={() => {
-                    onChange(current.filter((_, position) => position !== index))
+                    remove(index)
                   }}
                 >
                   {messages.remove}
                 </Button>
               </Stack>
-            </Stack>
-          )
-        })}
+            ),
+        )}
         {!canAdd && (
           <Typography variant="caption" color="text.secondary">
             {messages.persistence.addLimit}
           </Typography>
         )}
-        <Stack direction="row">{addButton}</Stack>
+        <Stack direction="row">
+          <Button variant="outlined" disabled={!canAdd} onClick={add}>
+            {addLabel}
+          </Button>
+        </Stack>
       </Stack>
     )
   }
@@ -482,7 +606,7 @@ export function Fields({
             ) : Option ? (
               <Option value={text(option)} />
             ) : (
-              text(option).replaceAll('_', ' ')
+              optionLabel(option, field)
             )}
           </MenuItem>
         ))}
@@ -494,7 +618,7 @@ export function Fields({
       <DateTimeField
         message={issue}
         mandatory={mandatory}
-        hint={readiness ? messages.persistence.missing : undefined}
+        hint={readiness ? readinessHint : undefined}
         onMalformed={onChange}
         hikeZone={
           typeof record(root.value).time_zone === 'string'
@@ -518,11 +642,7 @@ export function Fields({
         required={required}
         label={labelText}
         error={issue}
-        help={
-          readiness
-            ? messages.persistence.missing
-            : resolve(schema).description || field.description
-        }
+        help={readiness ? readinessHint : resolve(schema).description || field.description}
         min={field.minimum}
         max={field.maximum}
         integer={field.type === 'integer'}
@@ -546,8 +666,16 @@ export function Fields({
         error={Boolean(issue)}
         sx={root.schema === 'HikeWrite' && readiness ? missingHelperSx : undefined}
         helperText={hint || resolve(schema).description || field.description}
-        multiline={markdown || label.includes('note') || label === 'description'}
-        minRows={markdown ? (compact && label === 'description_markdown' ? 8 : 4) : undefined}
+        multiline={multilineText || markdown || label.includes('note') || label === 'description'}
+        minRows={
+          markdown
+            ? compact && ['description_markdown', 'body_markdown'].includes(label)
+              ? 8
+              : 4
+            : multilineText
+              ? 3
+              : undefined
+        }
         maxRows={compact && markdown ? 15 : undefined}
         type={
           root.schema === 'HikeWrite' && field.format === 'uri'
@@ -574,14 +702,16 @@ export function Fields({
       />
       {markdown && (
         <>
-          <Button
-            variant="outlined"
-            onClick={() => {
-              setPreview(!preview)
-            }}
-          >
-            {preview ? messages.hidePreview : messages.previewMarkdown}
-          </Button>
+          <EditorActionRow inline align="input">
+            <Button
+              variant="outlined"
+              onClick={() => {
+                setPreview(!preview)
+              }}
+            >
+              {preview ? messages.hidePreview : messages.previewMarkdown}
+            </Button>
+          </EditorActionRow>
           {preview && (
             <Box sx={{ overflowWrap: 'anywhere', '& p + p': { mt: 2 } }}>
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{text(value || '')}</ReactMarkdown>

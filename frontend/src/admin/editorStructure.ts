@@ -19,21 +19,10 @@ export interface SectionInfo {
   title: string
   progress: Readiness
   summary?: string
-  related?: boolean
   disabled?: boolean
 }
 
-export function groupEditorSections(structure: SectionInfo[]) {
-  let number = 0
-  return (['entityDetails', 'relatedContent'] as const).flatMap((label) => {
-    const sections = structure
-      .filter((section) => Boolean(section.related) === (label === 'relatedContent'))
-      .map((section) => ({ ...section, number: ++number }))
-    return sections.length > 0 ? [{ label, sections }] : []
-  })
-}
-
-export type SectionGroups = ReturnType<typeof groupEditorSections>
+export type NumberedSection = SectionInfo & { number: number }
 
 function present(value: Json | undefined): boolean {
   if (Array.isArray(value)) {
@@ -139,54 +128,32 @@ export function editorFieldSections(schema: Schema, value: Json): FieldSection[]
   })
 }
 
-export function editorStructure(
-  resource: Resource,
-  groups: SectionInfo[],
-  { existing, published }: { existing: boolean; published: boolean },
-): SectionInfo[] {
+export function editorStructure(resource: Resource, groups: SectionInfo[]): SectionInfo[] {
   const hike = resource.kind === 'hike'
   const sections = [...groups]
   function add(id: string, title: string, progress: Readiness = 'unknown') {
     sections.push({ id, title, progress })
   }
-  function related(id: string, title: string) {
-    sections.push({ id, title, progress: 'unknown', related: true })
-  }
   if (hike) {
     add('supplementary', messages.editor.importData, 'optional')
-  }
-  if (!existing) {
-    return sections
   }
   if (resource.image) {
     add('image', hike ? messages.editor.cover : messages.editor.logo)
   }
-  if ((hike && !published) || resource.manualLocales) {
-    add(
-      'publish',
-      resource.manualLocales
-        ? published
-          ? messages.persistence.unpublish
-          : messages.persistence.publish
-        : messages.hikeWorkflow.publish,
-      'action',
-    )
-  }
-  add('danger', messages.editor.groupNames.danger, 'action')
   if (resource.overnightStays) {
-    related('overnight-stays', messages.editor.recordedStays)
+    add('overnight-stays', messages.editor.recordedStays)
   }
   if (resource.stageCompletions) {
-    related('stage-completion', messages.stageCompletions.title)
+    add('stage-completion', messages.stageCompletions.title)
   }
   if (resource.gallery) {
-    related('gallery', messages.gallery)
+    add('gallery', messages.gallery)
   }
   if (resource.achievements) {
-    related('achievements', messages.achievements)
+    add('achievements', messages.achievements)
   }
   if (!hike && supportsTranslations(resource)) {
-    related('translations', messages.translations)
+    add('translations', messages.translations)
   }
   return sections
 }

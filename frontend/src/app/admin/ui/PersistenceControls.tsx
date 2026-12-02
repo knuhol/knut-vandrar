@@ -123,7 +123,7 @@ export function PersistenceControls({
     (!persisted && eligibilityHint) ||
     (blocked && !pending && labels.waitOperation)
   return (
-    <Box data-persistence={state} sx={{ borderTop: 1, borderColor: 'divider' }}>
+    <Box data-persistence={state}>
       <EditorActionRow>
         <Stack
           direction="row"

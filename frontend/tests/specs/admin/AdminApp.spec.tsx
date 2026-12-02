@@ -7,6 +7,7 @@ import { adminNavigation, adminRoute } from '@/admin/routes'
 import { resources, type Json } from '@/admin/resources'
 import { api, ApiError } from '@/admin/client'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
+import { autosaveDelayMs } from '@/admin/persistence'
 import type { MapShareOperations } from '@/admin/mapshare'
 import messages from '@/admin/messages/en.json'
 
@@ -404,7 +405,15 @@ test.each([true, false])(
       undefined,
       expect.any(AbortSignal),
     )
-    expect(screen.getByRole('heading', { name: messages.editor.entityDetails })).toBeInTheDocument()
+    const index = screen.getByRole('navigation', { name: messages.editor.sections })
+    fireEvent.click(within(index).getByRole('button', { name: messages.editor.sections }))
+    const links = within(index).getAllByRole('link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      review ? ['#review', '#source'] : ['#template'],
+    )
+    expect(links.map((link) => link.textContent.trim().charAt(0))).toEqual(
+      review ? ['1', '2'] : ['1'],
+    )
   },
 )
 
@@ -426,7 +435,9 @@ test('a same-template route refresh retains the selected draft and a different t
   )
   const { rerender } = render(template('one'))
   const name = await screen.findByDisplayValue('track-collections/one')
-  name.focus()
+  act(() => {
+    name.focus()
+  })
   fireEvent.change(name, { target: { value: 'Local revision' } })
   rerender(template('one'))
   expect(name).toHaveFocus()
@@ -531,59 +542,66 @@ test.each([true, false])(
       window.history.replaceState(null, '', window.location.pathname)
       return render(app)
     }
-    const mounted = visitEditor()
-    fireEvent.click(
-      await screen.findByRole('button', { name: messages.hikeEditor.sections.photos }),
-    )
-    const preview = screen.getByRole('button', { name: 'Simulate preview failure' })
-    const remove = screen.getByRole('button', { name: messages.removeImage })
-    fireEvent.click(remove)
-    if (published) {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      expect(screen.getByText(messages.persistence.selectedRemoval)).toBeVisible()
-      fireEvent.click(screen.getByRole('button', { name: messages.cancel }))
-      expect(screen.queryByText(messages.persistence.selectedRemoval)).not.toBeInTheDocument()
-      fireEvent.click(remove)
-      fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveImage }))
+    async function openPhotos() {
+      const name = messages.hikeEditor.sections.photos
+      fireEvent.click(await screen.findByRole('button', { name }))
+      return within(await screen.findByRole('region', { name: (label) => label.startsWith(name) }))
     }
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: messages.cancel }))
-    await waitFor(() => {
-      expect(dialog).not.toBeInTheDocument()
-    })
-    expect(request).not.toHaveBeenCalledWith(path, 'DELETE', undefined)
-    fireEvent.click(
-      published ? screen.getByRole('button', { name: messages.persistence.saveImage }) : remove,
-    )
-    fireEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
+    const mounted = visitEditor()
+    const gallery = await openPhotos()
+    const preview = gallery.getByRole('button', { name: 'Simulate preview failure' })
+    const remove = gallery.getByRole('button', { name: messages.removeImage })
+    const saveImage = () => gallery.getByRole('button', { name: messages.persistence.saveImage })
+
+    jest.useFakeTimers()
+    try {
+      fireEvent.click(remove)
+      if (published) {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+        expect(gallery.getByText(messages.persistence.selectedRemoval)).toBeVisible()
+        fireEvent.click(gallery.getByRole('button', { name: messages.cancel }))
+        expect(gallery.queryByText(messages.persistence.selectedRemoval)).not.toBeInTheDocument()
+        fireEvent.click(remove)
+        fireEvent.click(saveImage())
+      }
+      const cancelled = screen.getByRole('dialog')
+      fireEvent.click(within(cancelled).getByRole('button', { name: messages.cancel }))
+      await waitFor(() => {
+        expect(cancelled).not.toBeInTheDocument()
+      })
+      expect(request).not.toHaveBeenCalledWith(path, 'DELETE', undefined)
+
+      fireEvent.click(published ? saveImage() : remove)
+      const confirmed = screen.getByRole('dialog')
+      const confirmRemoval = within(confirmed).getByRole('button', {
         name: messages.confirmActions.image.button,
-      }),
-    )
-    await waitFor(
-      () => {
-        expect(request).toHaveBeenCalledWith(path, 'DELETE', undefined)
-      },
-      {
-        timeout: 2500,
-      },
-    )
-    expect(preview).toBeVisible()
-    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
-    await act(async () => {
-      present = false
-      acknowledgement.resolve(null)
-      await acknowledgement.promise
-    })
-    await waitFor(() => {
+      })
+      await act(() => Promise.resolve(fireEvent.click(confirmRemoval)))
+      if (!published) {
+        expect(request).not.toHaveBeenCalledWith(path, 'DELETE', undefined)
+        await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+      }
+      expect(request).toHaveBeenCalledWith(path, 'DELETE', undefined)
+      await waitFor(() => {
+        expect(confirmed).not.toBeInTheDocument()
+        expect(preview).toBeVisible()
+      })
+      expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+      await act(async () => {
+        present = false
+        acknowledgement.resolve(null)
+        await acknowledgement.promise
+      })
       expect(preview).not.toBeInTheDocument()
-    })
+    } finally {
+      jest.useRealTimers()
+    }
     mounted.unmount()
     visitEditor()
-    fireEvent.click(
-      await screen.findByRole('button', { name: messages.hikeEditor.sections.photos }),
-    )
-    expect(screen.queryByRole('button', { name: messages.removeImage })).not.toBeInTheDocument()
+    const reopenedGallery = await openPhotos()
+    expect(
+      reopenedGallery.queryByRole('button', { name: messages.removeImage }),
+    ).not.toBeInTheDocument()
   },
 )
 
@@ -741,6 +759,7 @@ test('Garmin saves each panel independently and ties the connection result to th
   })
   renderGarmin()
   const index = await screen.findByRole('navigation', { name: messages.editor.sections })
+  fireEvent.click(within(index).getByRole('button', { name: messages.editor.sections }))
   expect(within(index).getAllByRole('link')).toHaveLength(3)
   expect(within(index).getByRole('link', { name: /^Tracking status/ })).toHaveAttribute(
     'aria-current',
