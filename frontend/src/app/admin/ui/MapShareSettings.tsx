@@ -109,6 +109,7 @@ export function MapShareSettings({
       title={connection ? labels.setup : labels.deviceSettings}
       icon={connection ? Link2 : SlidersHorizontal}
       entity="garmin"
+      formWidth={connection ? 'standard' : 'compact'}
     >
       {children}
       {connection ? (
@@ -157,9 +158,8 @@ export function MapShareSettings({
       ) : (
         <>
           <Box data-field="tracking_interval_minutes">
-            <EditorFieldRow compact>
+            <EditorFieldRow>
               <NumberField
-                compact
                 required
                 integer
                 label={messages.mapshareTrackingInterval}

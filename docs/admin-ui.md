@@ -109,6 +109,12 @@ Match existing searchable names and relationship names regardless of case or dia
 
 The admin theme gives outlined fields a common surface, compact 40 px single-line height and standalone labels. Use the same dimensions for search, selects, password fields and editor forms. Use one theme spacing unit (8 px) between adjacent field rows in panels, schema forms and list options dialogs. Align neighbouring single-line editor fields in the shared label and control columns when space permits. Stack labels for full-width search, long-form text and narrow rows. Multiline controls grow with their content. The outlined fieldset carries keyboard focus. Preserve the error colour during focus, with a thicker border identifying the focused state. Other controls retain their shared admin focus outline.
 
+Choose a compact, standard, wide or full-width `EditorFormGroup` for the whole group. Keep groups left-aligned and give their ordinary controls shared input boundaries and a fixed label column. Use the group’s available width to stack labels in narrow panels. Use `EditorComparison` for aligned comparisons and let it stack the compared values when needed.
+
+Use the shared collection listing for editable arrays outside the hike edit form. Place outlined Add above the entries. Keep simple values in compact editable rows with Remove beside each value. Use the shared master-detail layout for records with several fields and preserve the original save scope.
+
+Use the Hike translations presentation for every managed translation section. Keep the two languages and their badges together in the entity’s semantic panel. Place Load or the current save controls below the panel and keep the translated fields and unsaved tint in the panel. Keep existing review and protection badges. Page locales remain independently authored.
+
 ## Entity editor sections
 
 Use the shared section list with one theme spacing unit between accordions. Keep header padding and outer margins stable when a section opens. Allow the heading to wrap on narrow screens.

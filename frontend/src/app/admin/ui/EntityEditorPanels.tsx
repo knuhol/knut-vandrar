@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import { EditorFieldStack } from './EditorFieldRow'
+import { EditorFieldStack, type FormWidth } from './EditorFieldRow'
 import { Panel, Panels } from './EditorPanels'
 import type { FieldLayout } from './Fields'
 import type { Identity } from '@/admin/entities'
@@ -35,6 +35,7 @@ type PanelDefinition = {
   icon: LucideIcon
   fields: string[]
   caption?: string
+  width?: FormWidth
 }
 type PanelRow = PanelDefinition[]
 
@@ -78,8 +79,9 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           title: labels.introduction,
           icon: BookOpen,
           fields: ['eyebrow', 'title', 'introduction'],
+          width: 'wide',
         },
-        { title: labels.pageBody, icon: FileText, fields: ['body_markdown'] },
+        { title: labels.pageBody, icon: FileText, fields: ['body_markdown'], width: 'full' },
       ],
       [
         { title: labels.portrait, icon: ImageIcon, fields: ['portrait_alt', 'caption'] },
@@ -207,13 +209,14 @@ export function editorPanelLayout({
           const panels = row.filter(({ fields: names }) =>
             names.some((name) => Object.hasOwn(fields, name)),
           )
-          const panelContent = panels.map(({ title, icon, fields: names, caption }) => (
+          const panelContent = panels.map(({ title, icon, fields: names, caption, width }) => (
             <Panel
               key={title}
               title={title}
               icon={icon}
               entity={entity}
               accentHeading
+              formWidth={width}
               dirty={
                 baseline === undefined
                   ? undefined

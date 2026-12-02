@@ -8,6 +8,7 @@ body.admin-theme {
   --admin-sidebar-width: 224px;
   --admin-desktop-sidebar-width: 248px;
   --admin-touch-target: 44px;
+  --admin-field-height: 40px;
   --admin-neutral-accent: slategray;
   --admin-focus-color: var(--mui-palette-primary-main);
   --admin-row-hover: color-mix(

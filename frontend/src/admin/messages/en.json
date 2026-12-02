@@ -104,6 +104,34 @@
   "next": "Next",
   "remove": "Remove",
   "add": "Add ",
+  "collection": {
+    "removeValue": "Remove {value}",
+    "fields": {
+      "country_codes": "Country code",
+      "region_ids": "Region",
+      "terrains": "Terrain",
+      "water_sources": "Water source",
+      "overnight_options": "Overnight option",
+      "overnight_restrictions": "Restriction"
+    },
+    "values": {
+      "WaterSourceType": {
+        "tap": "Tap water",
+        "shop": "Shop",
+        "natural": "Natural water"
+      },
+      "TrailType": {
+        "mountains": "Mountains",
+        "lowlands": "Lowlands",
+        "coastal": "Coastal"
+      },
+      "RestrictionType": {
+        "camping_restricted": "Camping restricted",
+        "advance_booking_required": "Advance booking required",
+        "fees_apply": "Fees apply"
+      }
+    }
+  },
   "notSpecified": "Not specified",
   "hidePreview": "Hide preview",
   "previewMarkdown": "Preview Markdown",
@@ -131,14 +159,12 @@
   "alsoIncludeMissingAndOutdated": "Also include missing and outdated",
   "reviewAndRequestTranslations": "Review and request translations",
   "translationUnavailable": "Translation unavailable",
-  "reviewStatusSavedNoWorkWas": "Review status saved. No work was queued.",
   "manualTranslationSavedAndProtectedFrom": "Manual translation saved and protected from automatic replacement.",
   "translations": "Translations",
   "language": "Language",
   "loadTranslation": "Load translation",
   "locale": "Locale: ",
   "review": " · Review: ",
-  "englishSource": "English source",
   "translation": "Translation",
   "geographicLabel": "Geographic label",
   "geographicLabels": "Geographic labels",
@@ -155,7 +181,6 @@
   "fileTooLarge": "Images must be at most 5 MiB.",
   "unsaved": "Unsaved",
   "saveBeforeTranslations": "Save your source changes before reviewing translations.",
-  "removeManualProtection": "Changing this manual translation’s review status removes its protection from future automatic translation requests. Continue?",
   "deploymentEnvironment": "Deployment environment",
   "environmentLabels": {
     "local": "Local",

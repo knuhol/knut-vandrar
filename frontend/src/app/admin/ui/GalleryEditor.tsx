@@ -319,7 +319,7 @@ export function GalleryEditor({
     >
       <Stack gap={1.5}>
         <Panel dirty={coverDirty} title={messages.hikeEditor.cover} icon={ImageIcon}>
-          <EditorFieldRow compact>{cover}</EditorFieldRow>
+          <EditorFieldRow>{cover}</EditorFieldRow>
         </Panel>
         <MasterDetail>
           <Panel dirty={collectionDirty} title={messages.hikeEditor.gallery} icon={Images}>
@@ -399,7 +399,7 @@ export function GalleryEditor({
             icon={Camera}
             dirty={Boolean(selectedRecord && changedLocales(selectedRecord).length > 0)}
           >
-            <EditorFieldRow compact>
+            <EditorFieldRow>
               <TextField
                 select
                 label={messages.galleryTextField}

@@ -16,7 +16,6 @@ export function NumberField({
   max,
   integer,
   unit,
-  compact = false,
 }: {
   value: Json
   onChange: (next: number | 'invalid' | null) => void
@@ -29,7 +28,6 @@ export function NumberField({
   max?: number
   integer: boolean
   unit?: string
-  compact?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   const reported = useRef(value)
@@ -61,7 +59,6 @@ export function NumberField({
         inputLabel: { shrink: true, required: mandatory },
         input: {
           ...(unit && { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> }),
-          ...(compact && { sx: { width: 'min(11rem, 100%)' } }),
         },
         htmlInput: {
           min,

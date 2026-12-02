@@ -27,21 +27,8 @@ export function EditorWorkspace({
             '& + *': { mx: 2 },
           },
         }),
-        '& label.MuiInputLabel-root:has([role=img])': {
-          position: 'relative',
-          pr: 5,
-          minHeight: '1.5em',
-          alignContent: 'center',
-          '& > span:has([role=img])': {
-            position: 'absolute',
-            right: 0,
-            top: '50%',
-            transform: 'translateY(-50%)',
-          },
-        },
         ...(backgroundWritePending && { '& [data-background-lock]': { display: 'none' } }),
         ...(!keepSaveDivider && { '& [data-persistence]': { borderTop: 0 } }),
-        '--admin-field-label-width': '7rem',
       }}
     >
       {children}

@@ -1,5 +1,4 @@
-import { Fragment } from 'react'
-import { Box, Button, FormLabel, Stack, Typography } from '@mui/material'
+import { Box, Button, Stack, Typography } from '@mui/material'
 import {
   BookOpen,
   CalendarClock,
@@ -13,11 +12,11 @@ import {
   Waypoints,
 } from 'lucide-react'
 import {
-  comparisonFieldLabelSx,
   HikeAutomationComparisonCell,
   HikeAutomationIndicator,
   hikeComparisonInset,
 } from '../HikeAutomationIndicator'
+import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
@@ -150,9 +149,6 @@ export function HikeFields({
         sx={{
           minWidth: 0,
           position: 'relative',
-          ...((scope === 'journey' || scope === 'route') && {
-            '--admin-field-label-width': '9rem',
-          }),
         }}
       >
         {comparison ? (
@@ -160,7 +156,7 @@ export function HikeFields({
             {control}
           </HikeAutomationComparisonCell>
         ) : (
-          <EditorFieldRow compact stacked={longText} labelAdornment={labelAdornment}>
+          <EditorFieldRow stacked={longText} labelAdornment={labelAdornment}>
             {control}
           </EditorFieldRow>
         )}
@@ -210,7 +206,12 @@ export function HikeFields({
             >
               {hikePanelFields.selectedRoute.map((name) => field(name))}
             </Panel>
-            <Panel dirty={modified(hikePanelFields.metrics)} title={c.routeMetrics} icon={Mountain}>
+            <Panel
+              dirty={modified(hikePanelFields.metrics)}
+              title={c.routeMetrics}
+              icon={Mountain}
+              formWidth="compact"
+            >
               {hikePanelFields.metrics.map((name) => field(name))}
             </Panel>
           </Panels>
@@ -260,49 +261,18 @@ export function HikeFields({
             title={c.endpoints}
             icon={MapPin}
           >
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: 'minmax(4rem,auto) repeat(2,minmax(0,1fr))',
-                gap: 1,
-                alignItems: 'center',
-                ...comparisonFieldLabelSx,
-              }}
-            >
-              <Box />
-              {['start', 'end'].map((bound) => (
-                <Typography
-                  color="text.secondary"
-                  key={bound}
-                  sx={{ paddingInlineStart: hikeComparisonInset }}
-                >
-                  {messages.editor[bound as 'start' | 'end']}
-                </Typography>
-              ))}
-              {(['point', 'latitude', 'longitude'] as const).map((key) => (
-                <Fragment key={key}>
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 1,
-                    }}
-                  >
-                    <FormLabel
-                      component="span"
-                      required={mandatory.has('start_' + key) || mandatory.has('end_' + key)}
-                      sx={{ font: 'inherit' }}
-                    >
-                      {key === 'point' ? c.placeName : c[key]}
-                    </FormLabel>
-                  </Typography>
-                  {['start', 'end'].map((bound) => field(bound + '_' + key, undefined, true))}
-                </Fragment>
-              ))}
-            </Box>
+            <EditorComparison
+              columns={[messages.editor.start, messages.editor.end]}
+              columnInset={hikeComparisonInset}
+              rows={(['point', 'latitude', 'longitude'] as const).map((key) => ({
+                label: key === 'point' ? c.placeName : c[key],
+                required: mandatory.has('start_' + key) || mandatory.has('end_' + key),
+                values: [
+                  field('start_' + key, undefined, true),
+                  field('end_' + key, undefined, true),
+                ],
+              }))}
+            />
           </Panel>
         </Stack>
       )

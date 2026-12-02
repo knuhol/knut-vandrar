@@ -1208,7 +1208,6 @@ function Editor({
                 sourceExists={hasGeographicLabel}
                 id={id}
                 resource={geographicLabelResource}
-                source={sourceEnglish}
                 saveRef={locale === 'sv' ? swedishGeoSave : czechGeoSave}
 
                 onAvailability={reportGeoAvailability}
@@ -1323,7 +1322,7 @@ function Editor({
         }
         return (
           <TranslationEditor
-            inline={hikeEditor}
+            entity={hikeEditor ? undefined : isChild ? 'hike' : entity}
             title={hikeEditor ? messages.hikeEditor.hikeTranslations : messages.translations}
             blocked={changes(
               record(savedValue).english ?? null,
@@ -1347,7 +1346,6 @@ function Editor({
                 ),
               }))
             }}
-            source={record(value).english || null}
           />
         )
       case 'publish':

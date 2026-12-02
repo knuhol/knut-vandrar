@@ -54,6 +54,7 @@ export function PersistenceControls({
   waiting,
   invalid = false,
   showMode = true,
+  divider = true,
   secondaryActions,
 }: {
   persisted?: boolean
@@ -69,6 +70,7 @@ export function PersistenceControls({
   waiting?: string
   invalid?: boolean
   showMode?: boolean
+  divider?: boolean
   secondaryActions?: ReactNode
   reason?: string
 }) {
@@ -123,7 +125,7 @@ export function PersistenceControls({
     (!persisted && eligibilityHint) ||
     (blocked && !pending && labels.waitOperation)
   return (
-    <Box data-persistence={state} sx={{ borderTop: 1, borderColor: 'divider' }}>
+    <Box data-persistence={state} sx={{ borderTop: divider ? 1 : 0, borderColor: 'divider' }}>
       <EditorActionRow>
         <Stack
           direction="row"

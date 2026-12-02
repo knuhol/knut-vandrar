@@ -190,7 +190,6 @@ export function StageCompletionsEditor({
     >
       <Stack
         component="form"
-        sx={{ '--admin-detail-label-width': 'minmax(10rem, 34%)' }}
         ref={form}
         noValidate
 

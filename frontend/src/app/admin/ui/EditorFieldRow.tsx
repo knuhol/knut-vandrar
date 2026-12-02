@@ -1,7 +1,39 @@
 import { Box, Stack, Typography } from '@mui/material'
-import { Fragment, type ReactNode } from 'react'
+import { Children, Fragment, type ReactNode } from 'react'
 
-const detailColumns = 'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0,1fr)'
+const formWidths = { compact: '30rem', standard: '42rem', wide: '56rem', full: '100%' }
+export type FormWidth = keyof typeof formWidths
+
+const labelColumn = 'var(--admin-form-label, 11rem)'
+const rowColumns = labelColumn + ' minmax(0, 1fr)'
+const horizontal = '@container fieldRow (min-width: 24rem)'
+const fieldGap = 1
+
+export function EditorFormGroup({
+  children,
+  width = 'standard',
+  labels = 'standard',
+}: {
+  children: ReactNode
+  width?: FormWidth
+  labels?: 'standard' | 'short'
+}) {
+  return (
+    <Stack
+      data-editor-form-group={width}
+      gap={fieldGap}
+      sx={{
+        width: '100%',
+        maxWidth: formWidths[width],
+        minWidth: 0,
+        '--admin-form-width': formWidths[width],
+        '--admin-form-label': labels === 'short' ? '8rem' : '11rem',
+      }}
+    >
+      {children}
+    </Stack>
+  )
+}
 
 export function EditorReadOnlyFields({
   rows,
@@ -11,20 +43,23 @@ export function EditorReadOnlyFields({
   compact?: boolean
 }) {
   return (
-    <Box sx={{ containerType: 'inline-size', containerName: 'readOnlyFields', minWidth: 0 }}>
+    <Box
+      sx={{
+        containerType: 'inline-size',
+        containerName: 'readOnlyFields',
+        minWidth: 0,
+        maxWidth: 'var(--admin-form-width, ' + formWidths.standard + ')',
+      }}
+    >
       <Box
         component="dl"
         sx={{
           m: 0,
           display: 'grid',
-          gap: 0.5,
+          gap: compact ? 0.5 : fieldGap,
           alignItems: 'baseline',
-          [compact
-            ? '@container readOnlyFields (min-width: 12rem)'
-            : '@container readOnlyFields (min-width: 22rem)']: {
-            gridTemplateColumns: compact
-              ? 'var(--admin-field-label-width, 5rem) minmax(0,1fr)'
-              : detailColumns,
+          '@container readOnlyFields (min-width: 24rem)': {
+            gridTemplateColumns: rowColumns,
             columnGap: 1.5,
           },
         }}
@@ -44,8 +79,6 @@ export function EditorReadOnlyFields({
   )
 }
 
-const fieldGap = 1
-
 export function EditorFieldStack({
   children,
   fill = false,
@@ -62,69 +95,38 @@ export function EditorFieldStack({
 
 export function EditorFieldGrid({ children }: { children: React.ReactNode }) {
   return (
-    <Box sx={{ containerType: 'inline-size', containerName: 'fieldGrid' }}>
-      <Box
-        sx={{
-          display: 'grid',
-          rowGap: fieldGap,
-          columnGap: 1.5,
-          '& > .MuiTextField-root': {
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr)',
-            alignItems: 'center',
-            minWidth: 0,
-          },
-          '& .MuiInputLabel-root': {
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          },
-          '@container fieldGrid (min-width: 20rem)': {
-            gridTemplateColumns: '11rem minmax(0, 1fr)',
-            '& > .MuiTextField-root': {
-              gridColumn: '1 / -1',
-              gridTemplateColumns: 'subgrid',
-            },
-            '& .MuiFormHelperText-root': { gridColumn: 2 },
-          },
-        }}
-      >
-        {children}
-      </Box>
-    </Box>
+    <EditorFormGroup>
+      {Children.map(children, (control) => control && <EditorFieldRow>{control}</EditorFieldRow>)}
+    </EditorFormGroup>
   )
 }
 
 /** Let MUI own the label/control association and error description at both widths. */
 export function EditorFieldRow({
   children,
-  compact = false,
   stacked = false,
   labelAdornment,
   controlOnly = false,
 }: {
   children: React.ReactNode
   stacked?: boolean
-  compact?: boolean
   labelAdornment?: React.ReactNode
   controlOnly?: boolean
 }) {
-  const columns = stacked
-    ? 'minmax(0,1fr)'
-    : compact
-      ? 'var(--admin-field-label-width, 5rem) minmax(0,1fr)'
-      : detailColumns
+  const columns = stacked ? 'minmax(0,1fr)' : rowColumns
   return (
     <Box
       sx={{
         minWidth: 0,
+        width: '100%',
+        maxWidth: stacked ? undefined : 'var(--admin-form-width, ' + formWidths.standard + ')',
         containerType: 'inline-size',
         containerName: 'fieldRow',
         '& [data-field-control-only] > .MuiFormControlLabel-root': { m: 0 },
         ...(labelAdornment && {
           position: 'relative',
-          '& .MuiInputLabel-root': { pl: 3 },
-          '& > [data-field-label-adornment]': {
+          '& .MuiInputLabel-root': { pr: 3 },
+          '& [data-field-label-adornment]': {
             position: 'absolute',
             insetInline: 0,
             top: 0,
@@ -133,15 +135,11 @@ export function EditorFieldRow({
             minHeight: '1.5em',
             pointerEvents: 'none',
             zIndex: 1,
-            '& > *': { justifySelf: 'start', pointerEvents: 'auto' },
+            '& > *': { justifySelf: 'end', pointerEvents: 'auto' },
           },
         }),
-        [stacked
-          ? '@container fieldRow (min-width: 0px)'
-          : compact
-            ? '@container fieldRow (min-width: 12rem)'
-            : '@container fieldRow (min-width: 22rem)']: {
-          '& > [data-field-control-only]': {
+        [stacked ? '@container fieldRow (min-width: 0px)' : horizontal]: {
+          '& [data-field-control-only]': {
             display: 'grid',
             gridTemplateColumns: columns,
             columnGap: 1.5,
@@ -152,14 +150,16 @@ export function EditorFieldRow({
             gridTemplateColumns: columns,
             alignItems: 'center',
             columnGap: 1.5,
+            '& > .MuiInputLabel-root': { gridColumn: 1, gridRow: 1 },
+            '& > .MuiInputBase-root': { gridColumn: stacked ? 1 : 2 },
           },
           ...(!stacked &&
             labelAdornment && {
               '& .MuiInputLabel-root': { pl: 0, pr: 3 },
-              '& > [data-field-label-adornment]': {
+              '& [data-field-label-adornment]': {
                 gridTemplateColumns: columns,
-                minHeight: 40,
-                '& > *': { justifySelf: 'end', pointerEvents: 'auto' },
+                minHeight: 'var(--admin-field-height)',
+                '& > *': { gridColumn: 1, justifySelf: 'end', pointerEvents: 'auto' },
               },
             }),
           ...(!stacked && {
@@ -172,8 +172,10 @@ export function EditorFieldRow({
         },
       }}
     >
-      {labelAdornment && <Box data-field-label-adornment>{labelAdornment}</Box>}
-      {controlOnly ? <Box data-field-control-only>{children}</Box> : children}
+      <Box sx={{ position: 'relative', minWidth: 0 }}>
+        {labelAdornment && <Box data-field-label-adornment>{labelAdornment}</Box>}
+        {controlOnly ? <Box data-field-control-only>{children}</Box> : children}
+      </Box>
     </Box>
   )
 }

@@ -543,11 +543,7 @@ export function HikeImport({
     .map(({ file }) => file.name)
     .join(' · ')
   return (
-    <Box
-      sx={{
-        '--admin-detail-label-width': 'minmax(9rem, 26%)',
-      }}
-    >
+    <Box sx={{}}>
       <EditorSections linked numbered initialSection="hike-details">
         <EditorSection
           sectionId="hike-details"

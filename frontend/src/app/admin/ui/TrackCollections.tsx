@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { Fingerprint, Flag, Route, Waypoints } from 'lucide-react'
+import { Fingerprint, Flag, List, Route, Waypoints } from 'lucide-react'
 
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
 import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
 import { EditorHeading } from './EditorHeading'
+import { EditorComparison } from './EditorComparison'
 import { DraftBadge } from './DraftBadge'
 import { UnsavedBadge } from './UnsavedBadge'
-import { Panel, Panels } from './EditorPanels'
+import { CollectionList, MasterDetail, Panel, Panels, RecordEntry } from './EditorPanels'
 import { EditorRecord } from './EditorRecord'
 import { EditorSection } from './EditorSection'
 import { EditorSections, useEditorSections } from './EditorSections'
@@ -356,32 +357,32 @@ function TrackEditor({
       await checkpoint()
     }, !explicit)
   }
-  function stageInput(key: 'name' | 'stage' | 'start' | 'end', label: string) {
+  function stageInput(key: 'name' | 'stage' | 'start' | 'end', label: string, comparison = false) {
     const field = `stages.${selected}.${key}`
-    return (
-      <EditorFieldRow compact>
-        <TextField
-          disabled={commandBusy}
-          data-field={field}
-          error={Boolean(fieldErrors[field])}
-          helperText={fieldErrors[field]}
-          label={label}
-          value={text(current?.[key])}
-          onChange={(event) => {
-            changeStage(key, event.target.value)
-          }}
-        />
-      </EditorFieldRow>
+    const fieldControl = (
+      <TextField
+        disabled={commandBusy}
+        data-field={field}
+        error={Boolean(fieldErrors[field])}
+        helperText={fieldErrors[field]}
+        label={label}
+        value={text(current?.[key])}
+        onChange={(event) => {
+          changeStage(key, event.target.value)
+        }}
+      />
     )
+    return comparison ? fieldControl : <EditorFieldRow>{fieldControl}</EditorFieldRow>
   }
   const identity = (
     <Panel
       title={labels.templateIdentity}
+      formWidth="standard"
       icon={Fingerprint}
       entity="trackCollection"
       accentHeading
     >
-      <EditorFieldRow compact>
+      <EditorFieldRow>
         <TextField
           disabled={commandBusy}
           data-field="name"
@@ -396,7 +397,7 @@ function TrackEditor({
         />
       </EditorFieldRow>
       {isReview ? (
-        <EditorFieldRow compact>
+        <EditorFieldRow>
           <TextField
             select
             disabled={commandBusy}
@@ -441,42 +442,28 @@ function TrackEditor({
   const route = (
     <Panel
       title={staged ? labels.routeStage : labels.routeDetails}
+      formWidth="standard"
       icon={Route}
       entity="trackCollection"
       accentHeading
     >
-      {staged && stages.length > 0 && (
-        <EditorFieldRow stacked>
-          <TextField
-            select
-            label={labels.stagePicker}
-            value={selected}
-            disabled={commandBusy}
-            onChange={(event) => {
-              setSelected(event.target.value)
-            }}
-          >
-            {stages.map((stage) => (
-              <MenuItem
-                key={text(stage.source_id || stage.id)}
-                value={text(stage.source_id || stage.id)}
-              >
-                {stage.stage && `${text(stage.stage)} · `}
-                {text(stage.name)}
-                {review.id && !stage.reviewed && ` · ${labels.unreviewed}`}
-              </MenuItem>
-            ))}
-          </TextField>
-        </EditorFieldRow>
-      )}
       {current ? (
         <>
           {stageInput('name', staged ? labels.stageName : labels.routeName)}
           {isReview ? (
             <>
               {staged && stageInput('stage', labels.stageNumber)}
-              {stageInput('start', labels.start)}
-              {stageInput('end', labels.end)}
+              <EditorComparison
+                columns={[labels.start, labels.end]}
+                rows={[
+                  {
+                    values: [
+                      stageInput('start', labels.start, true),
+                      stageInput('end', labels.end, true),
+                    ],
+                  },
+                ]}
+              />
             </>
           ) : (
             <EditorReadOnlyFields
@@ -500,6 +487,39 @@ function TrackEditor({
         <Typography color="text.secondary">{messages.editor.noStages}</Typography>
       )}
     </Panel>
+  )
+  const stageDirectory = staged && stages.length > 0 && (
+    <CollectionList title={labels.stagePicker} icon={List} entity="trackCollection">
+      {stages.map((stage) => {
+        const key = text(stage.source_id || stage.id)
+        const hasErrors = Object.keys(fieldErrors).some((path) => path.startsWith(`stages.${key}.`))
+        return (
+          <RecordEntry
+            key={key}
+            selected={key === selected}
+            disabled={commandBusy}
+            dirty={
+              !valuesEqual(record(record(state.baseline).stages)[key], record(value.stages)[key])
+            }
+            onClick={() => {
+              setSelected(key)
+            }}
+          >
+            <Stack sx={{ minWidth: 0 }}>
+              <Typography color={hasErrors ? 'error.light' : undefined} variant="listingName">
+                {stage.stage && `${text(stage.stage)} · `}
+                {text(stage.name) || messages.entityList.untitled}
+              </Typography>
+              {isReview && !stage.reviewed && (
+                <Typography variant="listingMetadata" color="text.secondary">
+                  {labels.unreviewed}
+                </Typography>
+              )}
+            </Stack>
+          </RecordEntry>
+        )
+      })}
+    </CollectionList>
   )
   const reviewActions = (
     <EditorActionRow inline>
@@ -549,10 +569,20 @@ function TrackEditor({
         }
       }}
     >
-      <Panels>
-        {identity}
-        {route}
-      </Panels>
+      {stageDirectory ? (
+        <>
+          {identity}
+          <MasterDetail>
+            {stageDirectory}
+            {route}
+          </MasterDetail>
+        </>
+      ) : (
+        <Panels>
+          {identity}
+          {route}
+        </Panels>
+      )}
       <FieldConflicts state={state} resolve={state.resolve} />
       <PersistenceControls
         automatic={isReview}

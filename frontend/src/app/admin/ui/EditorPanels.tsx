@@ -8,7 +8,12 @@ import {
 } from '@mui/material'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
+import {
+  EditorFieldGrid,
+  EditorFieldStack,
+  EditorFormGroup,
+  type FormWidth,
+} from './EditorFieldRow'
 
 import { UnsavedBadge } from './UnsavedBadge'
 import type { Identity } from '@/admin/entities'
@@ -56,6 +61,7 @@ export function Panel({
   entity,
   accentHeading = false,
   rows = false,
+  formWidth,
   inapplicable = false,
   dirty,
   children,
@@ -63,6 +69,7 @@ export function Panel({
   title?: string
   dirty?: boolean
   rows?: boolean
+  formWidth?: FormWidth
   inapplicable?: boolean
   icon?: LucideIcon
   entity?: Identity
@@ -70,6 +77,7 @@ export function Panel({
   children: ReactNode
 }) {
   const accent = entity ? adminColor('entity', entity) : 'var(--admin-neutral-accent)'
+  const content = rows ? <EditorFieldGrid>{children}</EditorFieldGrid> : children
   return (
     <Paper
       component={title ? 'section' : 'div'}
@@ -102,13 +110,7 @@ export function Panel({
         </Stack>
       )}
       <EditorFieldStack fill>
-        {rows ? (
-          <EditorFieldRow>
-            <EditorFieldStack>{children}</EditorFieldStack>
-          </EditorFieldRow>
-        ) : (
-          children
-        )}
+        {formWidth ? <EditorFormGroup width={formWidth}>{content}</EditorFormGroup> : content}
       </EditorFieldStack>
     </Paper>
   )
@@ -116,6 +118,42 @@ export function Panel({
 
 export function MasterDetail({ children }: { children: ReactNode }) {
   return <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">{children}</Panels>
+}
+
+export function CollectionList({
+  title,
+  icon,
+  entity,
+  action,
+  children,
+}: {
+  title: string
+  icon: LucideIcon
+  entity?: Identity
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <Panel title={title} icon={icon} entity={entity} accentHeading>
+      {action}
+      <Stack gap={0.5} sx={listingScrollSx}>
+        {children}
+      </Stack>
+    </Panel>
+  )
+}
+
+export function recordEntrySx(dirty: boolean, selected = false) {
+  return {
+    minWidth: 0,
+    border: 1,
+    borderRadius: 1,
+    borderColor: dirty
+      ? adminColor('persistence', 'unsaved')
+      : selected
+        ? 'primary.main'
+        : 'divider',
+  } as const
 }
 
 export function RecordEntry({
@@ -132,16 +170,10 @@ export function RecordEntry({
       aria-pressed={Boolean(selected)}
       aria-description={dirty ? messages.unsavedChanges : undefined}
       sx={{
-        minWidth: 0,
+        ...recordEntrySx(dirty, selected),
         gap: 1.5,
         flexWrap: wrap ? 'wrap' : undefined,
         ...(thumbnail && { display: 'block', textAlign: 'left', p: 0.5 }),
-        border: 1,
-        borderColor: dirty
-          ? adminColor('persistence', 'unsaved')
-          : selected
-            ? 'primary.main'
-            : 'divider',
         ...(dirty && { '&.Mui-selected, &.Mui-selected:hover': { bgcolor: unsavedSurface } }),
       }}
     />
