@@ -145,7 +145,11 @@ export function AdminApp({
             <ResourceList key={route.resource.name} resource={route.resource} />
           ))}
         {route.workspace === 'track-collections' && (
-          <TrackCollections selection={route.selection} onDirtyChange={onDirtyChange} />
+          <TrackCollections
+            selection={route.selection}
+            creating={route.creating}
+            onDirtyChange={onDirtyChange}
+          />
         )}
         {route.workspace === 'choose-hike' && <ChooseHike resource={route.child} />}
         {route.workspace === 'translations' && <TranslationRequest onDirtyChange={onDirtyChange} />}

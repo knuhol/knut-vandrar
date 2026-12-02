@@ -54,6 +54,7 @@ export function Panel({
   title,
   icon: Icon,
   entity,
+  accentHeading = false,
   rows = false,
   inapplicable = false,
   dirty,
@@ -65,6 +66,7 @@ export function Panel({
   inapplicable?: boolean
   icon?: LucideIcon
   entity?: Identity
+  accentHeading?: boolean
   children: ReactNode
 }) {
   const accent = entity ? adminColor('entity', entity) : 'var(--admin-neutral-accent)'
@@ -90,7 +92,7 @@ export function Panel({
           direction="row"
           gap={1}
           alignItems="center"
-          sx={{ mb: 1.75, color: 'text.secondary' }}
+          sx={{ mb: 1.75, color: accentHeading && entity ? accent : 'text.secondary' }}
         >
           {Icon && <Icon size={19} aria-hidden />}
           <Typography component="h2" variant="subtitle1" fontWeight={600}>

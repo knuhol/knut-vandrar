@@ -299,8 +299,8 @@ export function Fields({
               <EditorSection
                 key={group.title}
                 sectionId={field.title === root.schema ? group.title : undefined}
-                progress={sections ? undefined : progress}
-                summary={sections ? undefined : summary}
+                progress={progress}
+                summary={summary}
                 title={title}
                 dirty={
                   baseline !== undefined &&

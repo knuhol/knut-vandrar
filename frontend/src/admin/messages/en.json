@@ -231,7 +231,6 @@
     "water": "Water sources",
     "ratings": "Ratings",
     "details": "Details",
-    "danger": "Delete entity",
     "publication": "Page identity",
     "englishContent": "English content",
     "stoppingPoint": "Stopping point"
@@ -337,6 +336,9 @@
     "overnightRules": "Restrictions",
     "services": "Services and facilities",
     "difficulty": "Trail difficulty",
+    "photoContent": "Alt text and caption",
+    "achievementContent": "Title and description",
+    "achievementDetails": "Hike and display",
     "regionIdentity": "Region identity",
     "membershipHint": "Manage trail and hiking area membership in each location’s Geography section.",
     "publicLocation": "Public location",
@@ -416,6 +418,8 @@
   "achievementDeleteConfirmation": "“{name}” and its translations will be permanently deleted.",
   "loadMoreAchievements": "Load more achievements",
   "trackCollections": {
+    "create": "Create route template",
+    "unfinishedImport": "Unfinished import",
     "template": "Template and stages",
     "review": "Review route",
     "templateIdentity": "Template identity",
@@ -425,7 +429,6 @@
     "reviewProgress": "{reviewed} of {total} stages reviewed",
     "source": "Source files",
     "plotaroute": "Plotaroute export",
-    "finishSection": "Finish import",
     "saveTemplate": "Save route template",
     "deleteReview": "Delete unfinished import",
     "confirmDeleteReview": "Permanently delete the unfinished import “{name}” and its review progress?",
@@ -546,7 +549,6 @@
     "stageProgress": "Stage progress",
     "unassigned": "Unassigned",
     "noMembers": "No linked locations",
-    "imports": "Import and review route templates",
     "childDetails": "Details and translation review",
     "chooseHike": "Choose a hike",
     "photo": "Photo {number}",
@@ -643,9 +645,6 @@
     "start": "Start",
     "end": "End",
     "noHikes": "No linked hikes",
-    "groupNames": {
-      "danger": "Delete record"
-    },
     "fieldNames": {
       "planned_start_at": "Planned start",
       "planned_end_at": "Planned end",
@@ -667,8 +666,6 @@
     "countryCode": "Country code",
     "region": "Region",
     "choosePage": "Choose a page to edit its content.",
-    "entityDetails": "Entity details",
-    "relatedContent": "Related content",
     "linkedEntities": "Linked entities"
   },
   "persistence": {

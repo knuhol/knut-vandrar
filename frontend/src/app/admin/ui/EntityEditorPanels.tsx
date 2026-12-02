@@ -1,7 +1,9 @@
 import { Fragment } from 'react'
 import { Typography } from '@mui/material'
 import {
+  Award,
   BookOpen,
+  Camera,
   CalendarDays,
   Compass,
   Droplets,
@@ -32,12 +34,28 @@ type PanelDefinition = {
   title: string
   icon: LucideIcon
   fields: string[]
-  accent?: boolean
   caption?: string
 }
 type PanelRow = PanelDefinition[]
 
 const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
+  photos: {
+    englishContent: [[{ title: labels.photoContent, icon: Camera, fields: ['alt', 'caption'] }]],
+  },
+  achievements: {
+    englishContent: [
+      [{ title: labels.achievementContent, icon: BookOpen, fields: ['title', 'description'] }],
+    ],
+    details: [
+      [
+        {
+          title: labels.achievementDetails,
+          icon: Award,
+          fields: ['hike_id', 'icon', 'sort_order'],
+        },
+      ],
+    ],
+  },
   'page-locales': {
     publication: [
       [
@@ -45,7 +63,6 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           title: labels.pageIdentity,
           icon: Fingerprint,
           fields: ['page_key', 'locale'],
-          accent: true,
         },
         {
           title: labels.searchVisibility,
@@ -74,7 +91,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
   locations: {
     englishContent: [
       [
-        { title: labels.locationName, icon: Fingerprint, fields: ['name'], accent: true },
+        { title: labels.locationName, icon: Fingerprint, fields: ['name'] },
         {
           title: labels.visitorNotes,
           icon: BookOpen,
@@ -88,7 +105,6 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           title: labels.placeIdentity,
           icon: MapPin,
           fields: ['kind', 'country_codes', 'region_ids'],
-          accent: true,
         },
         {
           title: labels.mapCoverage,
@@ -152,7 +168,6 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           title: labels.regionIdentity,
           icon: Globe,
           fields: ['name'],
-          accent: true,
           caption: labels.membershipHint,
         },
       ],
@@ -192,12 +207,13 @@ export function editorPanelLayout({
           const panels = row.filter(({ fields: names }) =>
             names.some((name) => Object.hasOwn(fields, name)),
           )
-          const panelContent = panels.map(({ title, icon, fields: names, accent, caption }) => (
+          const panelContent = panels.map(({ title, icon, fields: names, caption }) => (
             <Panel
               key={title}
               title={title}
               icon={icon}
-              entity={accent ? entity : undefined}
+              entity={entity}
+              accentHeading
               dirty={
                 baseline === undefined
                   ? undefined

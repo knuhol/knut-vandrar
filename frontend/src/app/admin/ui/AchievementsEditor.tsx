@@ -533,7 +533,7 @@ export function AchievementsEditor({
                     component={achievementIcons[item.en?.icon ?? 'backpack']}
                     size={18}
                     aria-hidden
-                    sx={{ color: adminColor('entity', 'achievement'), mr: 1.5, flexShrink: 0 }}
+                    sx={{ color: adminColor('entity', 'hike'), mr: 1.5, flexShrink: 0 }}
                   />
                   <Stack>
                     <Typography>{item.en?.title || messages.newAchievement}</Typography>

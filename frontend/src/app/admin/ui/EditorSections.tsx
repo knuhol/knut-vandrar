@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Box, styled } from '@mui/material'
 
 import { SectionIndex } from './SectionIndex'
-import { groupEditorSections, type SectionGroups, type SectionInfo } from '@/admin/editorStructure'
+import type { NumberedSection, SectionInfo } from '@/admin/editorStructure'
 
 export const EditorSectionList = styled('div')(({ theme }) => ({
   display: 'flex',
@@ -15,7 +15,7 @@ export const EditorSectionList = styled('div')(({ theme }) => ({
 
 type Report = Pick<SectionInfo, 'progress' | 'summary' | 'disabled' | 'dirty'>
 interface SectionState {
-  structure?: SectionGroups[number]['sections']
+  structure?: NumberedSection[]
   report: (id: string, report: Partial<Report>) => void
   isExpanded: (id: string) => boolean
   numbered: boolean
@@ -47,7 +47,6 @@ async function settleAccordions(body: HTMLElement | null) {
 export function EditorSections({
   children,
   structure,
-  heading,
   aliases,
   numbered = false,
   initialSection = null,
@@ -58,8 +57,7 @@ export function EditorSections({
 }: {
   aliases?: Record<string, string>
   structure?: SectionInfo[]
-  heading?: React.ReactNode
-  children: React.ReactNode | ((groups: SectionGroups) => React.ReactNode)
+  children: React.ReactNode | ((sections: NumberedSection[]) => React.ReactNode)
   numbered?: boolean
   linked?: boolean
   disableUnavailableLinks?: boolean
@@ -91,16 +89,13 @@ export function EditorSections({
       return { ...current, [id]: next }
     })
   }, [])
-  const groups = groupEditorSections(structure ?? [])
-  const indexGroups = groups.map((group) => ({
-    ...group,
-    sections: group.sections.map((section) => ({
-      ...section,
-      ...reports[section.id],
-      dirty: indicateDirty && reports[section.id]?.dirty,
-    })),
+  const sections = (structure ?? []).map((section, index) => ({ ...section, number: index + 1 }))
+  const indexSections = sections.map((section) => ({
+    ...section,
+    ...reports[section.id],
+    dirty: indicateDirty && reports[section.id]?.dirty,
   }))
-  const content = typeof children === 'function' ? children(groups) : children
+  const content = typeof children === 'function' ? children(sections) : children
   const defaultSection = useRef(initialSection)
   const validating = useRef<string | null>(null)
   const follow = useCallback(
@@ -238,7 +233,7 @@ export function EditorSections({
     <SectionsContext.Provider
       value={{
         isExpanded: (id) => expandedId === id,
-        structure: groups.flatMap((group) => group.sections),
+        structure: sections,
         report,
         numbered,
         toggle: (id, expanded) => {
@@ -269,39 +264,38 @@ export function EditorSections({
       }}
     >
       {structure ? (
-        <>
-          {heading}
-          <Box
+        <Box
+          sx={{
+            display: { xs: 'flex', md: 'grid' },
+            flexDirection: 'column',
+            gap: { xs: 1, md: 2 },
+            gridTemplateColumns: {
+              xs: 'minmax(0,1fr)',
+              md: 'minmax(0,1fr) clamp(13rem, 17vw, 18rem)',
+            },
+            gridTemplateAreas: { xs: '"sections" "body"', md: '"body sections"' },
+          }}
+        >
+          <SectionIndex
+            disableUnavailableLinks={disableUnavailableLinks}
+            sections={indexSections}
+            expandedId={expandedId}
+            follow={follow}
+          />
+          <EditorSectionList
+            ref={body}
             sx={{
-              display: { xs: 'flex', md: 'grid' },
-              flexDirection: 'column',
-              gap: { xs: 1, md: 2 },
-              gridTemplateColumns: {
-                xs: 'minmax(0,1fr)',
-                md: 'minmax(0,1fr) clamp(13rem, 17vw, 18rem)',
-              },
-              gridTemplateAreas: { xs: '"sections" "body"', md: '"body sections"' },
+              gridArea: 'body',
+              overflowAnchor: sequentialNavigation ? 'none' : undefined,
             }}
           >
-            <SectionIndex
-              disableUnavailableLinks={disableUnavailableLinks}
-              groups={indexGroups}
-              expandedId={expandedId}
-              follow={follow}
-            />
-            <EditorSectionList
-              ref={body}
-              sx={{
-                gridArea: 'body',
-                overflowAnchor: sequentialNavigation ? 'none' : undefined,
-              }}
-            >
-              {content}
-            </EditorSectionList>
-          </Box>
-        </>
+            {content}
+          </EditorSectionList>
+        </Box>
       ) : numbered ? (
-        <EditorSectionList sx={{ counterReset: 'hike-section' }}>{content}</EditorSectionList>
+        <EditorSectionList ref={body} sx={{ counterReset: 'hike-section' }}>
+          {content}
+        </EditorSectionList>
       ) : (
         content
       )}

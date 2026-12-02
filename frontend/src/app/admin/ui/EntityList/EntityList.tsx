@@ -18,12 +18,10 @@ export function EntityList({
   resource,
   label,
   children,
-  disabled = false,
 }: {
   resource: EntityListingResource
   label: string
   children?: ReactNode
-  disabled?: boolean
 }) {
   const options = useListOptions(resource)
   const { items, total, pending, error, retry, more, fetching, loadMore } =
@@ -41,11 +39,7 @@ export function EntityList({
     )
   return (
     <Stack spacing={2}>
-      <ResourceListHeader
-        resource={resource}
-        label={label}
-        createHref={resource === 'track-collections' ? undefined : adminHref(resource, 'new')}
-      >
+      <ResourceListHeader resource={resource} label={label} createHref={adminHref(resource, 'new')}>
         <ListOptions options={options} label={label} />
       </ResourceListHeader>
       {children}
@@ -56,7 +50,7 @@ export function EntityList({
           {options.active ? messages.entityList.noMatches : messages.noRecordsYet}
         </Typography>
       )}
-      <Box inert={disabled} aria-busy={pending}>
+      <Box aria-busy={pending}>
         <Stack spacing={3.5}>
           {resource === 'hikes' && <Hikes items={items} />}
           {resource === 'regions' && <Regions items={items} />}

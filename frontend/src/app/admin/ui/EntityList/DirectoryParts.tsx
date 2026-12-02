@@ -5,13 +5,21 @@ import { ChevronRight, Search } from 'lucide-react'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
 import { adminColor } from '@/admin/palette'
 
-export function EntityIcon({ entity, size = 17 }: { entity: Identity; size?: number }) {
+export function EntityIcon({
+  entity,
+  accent = entity,
+  size = 17,
+}: {
+  entity: Identity
+  accent?: Identity
+  size?: number
+}) {
   return (
     <Box
       component={entityIcons[entity]}
       size={size}
       aria-hidden
-      sx={{ color: adminColor('entity', entity), flexShrink: 0 }}
+      sx={{ color: adminColor('entity', accent), flexShrink: 0 }}
     />
   )
 }

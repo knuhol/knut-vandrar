@@ -1,4 +1,4 @@
-import { Stack } from '@mui/material'
+import { Button, Stack } from '@mui/material'
 import type { ReactNode } from 'react'
 
 export function EditorActionRow({
@@ -17,6 +17,27 @@ export function EditorActionRow({
       gap={1.5}
       sx={{ pt: inline ? 0 : 2 }}
     >
+      {children}
+    </Stack>
+  )
+}
+
+export function EditorDeleteAction({
+  label,
+  disabled,
+  onDelete,
+  children,
+}: {
+  label: string
+  disabled: boolean
+  onDelete: () => void
+  children?: ReactNode
+}) {
+  return (
+    <Stack id="danger" gap={0.5} alignItems="flex-start">
+      <Button color="error" variant="outlined" disabled={disabled} onClick={onDelete}>
+        {label}
+      </Button>
       {children}
     </Stack>
   )

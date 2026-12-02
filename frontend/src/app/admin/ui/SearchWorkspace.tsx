@@ -8,21 +8,12 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from 'react'
-import {
-  IconButton,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  InputAdornment,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material'
+import { IconButton, Button, InputAdornment, Stack, TextField, Typography } from '@mui/material'
 import { Keyboard, X } from 'lucide-react'
 import { hasLocale } from 'next-intl'
 import type { FromSchema, NormalizeOAS } from 'fets'
+
+import { AdminDialog } from './AdminDialog'
 
 import { LanguageIndicator } from './LanguageIndicator'
 import { DirectoryGroup, DirectoryLink, DirectoryRow } from './EntityList/DirectoryParts'
@@ -283,16 +274,13 @@ export function SearchWorkspace() {
           {labels.limit.replace('{limit}', String(limit))}
         </Typography>
       )}
-      <Dialog
+      <AdminDialog
         open={helpOpen}
         onClose={() => {
           setHelpOpen(false)
         }}
-        aria-labelledby="admin-shortcuts-heading"
-      >
-        <DialogTitle id="admin-shortcuts-heading">{labels.shortcuts}</DialogTitle>
-        <DialogContent>{labels.reference}</DialogContent>
-        <DialogActions>
+        title={labels.shortcuts}
+        actions={
           <Button
             variant="contained"
             onClick={() => {
@@ -301,8 +289,10 @@ export function SearchWorkspace() {
           >
             {labels.close}
           </Button>
-        </DialogActions>
-      </Dialog>
+        }
+      >
+        {labels.reference}
+      </AdminDialog>
     </Stack>
   )
 }

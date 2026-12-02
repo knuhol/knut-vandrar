@@ -404,10 +404,14 @@ test.each([true, false])(
       undefined,
       expect.any(AbortSignal),
     )
-    const details = screen.getByRole('region', { name: messages.editor.entityDetails })
-    expect(
-      within(details).getByRole('heading', { name: messages.editor.entityDetails }),
-    ).toBeInTheDocument()
+    const index = screen.getByRole('navigation', { name: messages.editor.sections })
+    const links = within(index).getAllByRole('link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      review ? ['#review', '#source'] : ['#template'],
+    )
+    expect(links.map((link) => link.textContent.trim().charAt(0))).toEqual(
+      review ? ['1', '2'] : ['1'],
+    )
   },
 )
 
