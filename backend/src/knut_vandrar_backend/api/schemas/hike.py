@@ -103,7 +103,7 @@ class HikeEnglishContent(HikeGeographicLabelContent):
     description_markdown: str | None = None
 
 
-class OvernightWrite(BaseModel):
+class OvernightTotal(BaseModel):
     accommodation_type: AccommodationType
     night_count: int = Field(gt=0)
 
@@ -141,8 +141,6 @@ class HikeExtra(BaseModel):
     named_route_url: HttpUrl | None = Field(default=None, max_length=2048)
     start_stage: int | None = Field(default=None, gt=0)
     end_stage: int | None = Field(default=None, gt=0)
-    overnights_recorded_at: datetime | None = None
-    overnights: list[OvernightWrite] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_pairs(self) -> "HikeExtra":
@@ -160,16 +158,6 @@ class HikeExtra(BaseModel):
                 )
         if self.stop_stage is not None and self.stop_latitude is None:
             raise FieldProblem("stop_latitude", "A stopping stage requires stopping coordinates")
-        if len({night.accommodation_type for night in self.overnights}) != len(self.overnights):
-            raise FieldProblem("overnights", "Overnight types must be unique")
-        if self.overnights and self.overnights_recorded_at is None:
-            raise FieldProblem(
-                "overnights_recorded_at", "Recorded overnight counts require overnights_recorded_at"
-            )
-        if self.overnights_recorded_at is not None and self.overnights_recorded_at.tzinfo is None:
-            raise FieldProblem(
-                "overnights_recorded_at", "Overnight recording timestamp must include timezone"
-            )
         return self
 
 
@@ -311,7 +299,7 @@ class HikeRead(HikeExtra):
     publication_revision: str | None = None
     published: bool = True
     time_zone: str
-    overnight_stays_recorded: bool
+    overnights: list[OvernightTotal] = Field(default_factory=list)
     track_collection_id: UUID | None = None
     id: UUID
     english_title: str | None

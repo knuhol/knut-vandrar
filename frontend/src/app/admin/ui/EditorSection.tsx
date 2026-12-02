@@ -4,7 +4,6 @@ import { useEffect, useId, useRef } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
 
 import { UnsavedBadge } from './UnsavedBadge'
-import { HikeImportBadge } from './HikeImportBadge'
 import { useEditorSections } from './EditorSections'
 import type { Readiness } from '@/admin/editorStructure'
 import { adminColor, readinessChipSx, unsavedSurface } from '@/admin/palette'
@@ -17,6 +16,7 @@ export function EditorSection({
   dirty,
   nestedDirty,
   canFillFromImport = false,
+  validationError = false,
   sectionId,
   summary: detailSummary,
   progress: detailProgress,
@@ -27,6 +27,7 @@ export function EditorSection({
   nestedDirty?: boolean
   dirty?: boolean
   canFillFromImport?: boolean
+  validationError?: boolean
   sectionId?: string
   summary?: string
   progress?: Readiness
@@ -44,12 +45,22 @@ export function EditorSection({
   useEffect(() => {
     if (indexed && sectionId) {
       report(sectionId, {
+        dirty: Boolean(dirty || nestedDirty),
         ...(detailProgress && { progress: detailProgress }),
         ...(detailSummary && { summary: detailSummary }),
         ...(detailDisabled && { disabled: detailDisabled }),
       })
     }
-  }, [indexed, sectionId, detailProgress, detailSummary, detailDisabled, report])
+  }, [
+    dirty,
+    nestedDirty,
+    indexed,
+    sectionId,
+    detailProgress,
+    detailSummary,
+    detailDisabled,
+    report,
+  ])
   const disabled = detailDisabled ?? definition?.disabled
   const progress = detailProgress ?? definition?.progress
   const summary = detailSummary ?? definition?.summary
@@ -171,7 +182,8 @@ export function EditorSection({
         aria-describedby={
           [
             canFillFromImport ? `${id}-import` : '',
-            (indexed || sections.numbered) && progress ? `${id}-progress` : '',
+            validationError ? `${id}-validation` : '',
+            (indexed || sections.numbered) && progress && !validationError ? `${id}-progress` : '',
             (indexed || sections.numbered) && summary && !expanded ? `${id}-summary` : '',
           ]
             .filter(Boolean)
@@ -196,7 +208,7 @@ export function EditorSection({
         <Typography variant="h6" component="span" id={`${id}-title`}>
           {title}
         </Typography>
-        {(indexed || sections.numbered) && progress && (
+        {(indexed || sections.numbered) && progress && !validationError && (
           <Chip
             id={`${id}-progress`}
             size="small"
@@ -205,6 +217,15 @@ export function EditorSection({
               progress === 'action' || progress === 'unknown' ? 'optional' : progress,
             )}
             label={messages.editor.readiness[progress]}
+          />
+        )}
+        {validationError && (
+          <Chip
+            id={`${id}-validation`}
+            size="small"
+            variant="outlined"
+            color="error"
+            label={messages.editor.validationError}
           />
         )}
         {(indexed || sections.numbered) && summary && !expanded && (
@@ -220,7 +241,12 @@ export function EditorSection({
         )}
         {canFillFromImport && (
           <span id={`${id}-import`}>
-            <HikeImportBadge />
+            <Chip
+              size="small"
+              color="info"
+              variant="outlined"
+              label={messages.hikeImport.fieldBadge}
+            />
           </span>
         )}
         {(dirty !== undefined || nestedDirty !== undefined) && (

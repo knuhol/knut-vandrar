@@ -1,8 +1,18 @@
 'use client'
 
-import { useContext, useCallback, useState, useEffect } from 'react'
+import {
+  useImperativeHandle,
+  useContext,
+  useCallback,
+  useState,
+  useRef,
+  useEffect,
+  useEffectEvent,
+  useId,
+} from 'react'
 import {
   Alert,
+  Box,
   Button,
   FormControl,
   FormControlLabel,
@@ -14,6 +24,8 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { Languages } from 'lucide-react'
+import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { DraftOwner, draftPath, OperationStatus, PersistenceControls } from './PersistenceControls'
 
 import { useAdminFeedback } from './useAdminFeedback'
@@ -21,11 +33,14 @@ import { AdminMessage } from './AdminMessage'
 import { EditorSection } from './EditorSection'
 import { UnsavedBadge } from './UnsavedBadge'
 import { Fields } from './Fields'
-import { TranslationStatus } from './TranslationStatus'
+import { EditorFieldRow } from './EditorFieldRow'
+import { Panel } from './HikeWorkspace/Panels'
+import { TranslationStatus, TranslationMetadata } from './TranslationStatus'
 import { TranslationCandidates } from './TranslationCandidates'
 import { useExplicitFieldErrors, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
 import { FieldConflicts } from './FieldConflicts'
+import { canPopulateHikeSection } from '@/admin/hikeAutomation'
 import { nestedRecordSx } from '@/admin/palette'
 import { confirmAdmin } from '@/admin/confirm'
 import { hikeTranslationReady } from '@/admin/hikeWorkflow'
@@ -43,6 +58,13 @@ import {
   type Json,
   type TranslationResource,
 } from '@/admin/resources'
+
+const hikeContentLabels: Partial<Record<string, string>> = {
+  title: messages.hikeEditor.title,
+  tagline: messages.hikeEditor.tagline,
+  summary_markdown: messages.hikeEditor.summary,
+  description_markdown: messages.hikeEditor.article,
+}
 
 export function TranslationRequest({
   onDirtyChange,
@@ -170,6 +192,12 @@ export function TranslationEditor({
   blocked = false,
   hikeLocales,
   onHikeLocaleSaved,
+  inline = false,
+  fixedLocale,
+  saveRef,
+  onSignature,
+  sourceExists = true,
+  onAvailability,
 }: {
   onWriteChange?: (started: boolean) => void
   publicationIssues?: FieldIssue[]
@@ -180,11 +208,19 @@ export function TranslationEditor({
   title?: string
   sectionId?: string
   blocked?: boolean
+  inline?: boolean
+  onAvailability?: (locale: string, available: boolean) => void
+  sourceExists?: boolean
+  onSignature?: (signature: string) => void
+  saveRef?: React.Ref<(explicit: boolean) => Promise<boolean>>
+  fixedLocale?: string
   hikeLocales?: string[]
   onHikeLocaleSaved?: (locale: string) => void
 }) {
+  const publicationId = useId()
   const owner = useContext(DraftOwner)
-  const validation = useExplicitFieldErrors(sectionId)
+  const form = useRef<HTMLDivElement>(null)
+  const validation = useExplicitFieldErrors(sectionId, fixedLocale || inline ? form : undefined)
   const [labelAvailability, setLabelAvailability] = useState<Record<string, boolean>>({})
   const updateLabelAvailability = useCallback((language: string, available: boolean) => {
     setLabelAvailability((current) => ({ ...current, [language]: available }))
@@ -195,14 +231,25 @@ export function TranslationEditor({
       ? Object.values(labelAvailability).filter(Boolean).length
       : undefined
     : hikeLocales.length
-  const [locale, setLocale] = useState('sv')
+  const [locale, setLocale] = useState(fixedLocale ?? 'sv')
   const [revisions, setRevisions] = useState<Record<string, number>>({})
   const edits = useEditableRecord(() => null)
   const { value, baseline: savedValue, edit: setValue } = edits
   const dirty = !valuesEqual(value, savedValue)
+  useEffect(() => {
+    onSignature?.(dirty ? JSON.stringify(value) : '')
+  }, [dirty, value, onSignature])
   const [metadata, setMetadata] = useState<Record<string, Json>>({})
   const { feedback, show: setMessage } = useAdminFeedback()
-  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (fixedLocale && metadata.locale) {
+      onAvailability?.(
+        fixedLocale,
+        metadata.locale === fixedLocale && metadata.review_status !== 'missing',
+      )
+    }
+  }, [fixedLocale, metadata, onAvailability])
+  const [busy, setBusy] = useState(Boolean(fixedLocale))
   const [writing, setWriting] = useState(false)
   useEffect(() => {
     onDirtyChange?.(dirty)
@@ -231,25 +278,64 @@ export function TranslationEditor({
       }
     : contentSchema
   const sourceContent = writeValue(schema, source)
-  async function load() {
-    setBusy(true)
-    setMessage('')
+
+  async function readLocale(signal?: AbortSignal) {
+    if (fixedLocale && !sourceExists) {
+      edits.accept(writeValue(schema, {}))
+      setMetadata({ locale, review_status: 'missing' })
+      setBusy(false)
+      return
+    }
     try {
-      const result = record(await api(`${resource.name}/${id}?locale=${locale}`))
-      setMetadata(record(result.translation))
-      const loaded = writeValue(schema, resource.kind === 'hike' ? result.translation : result)
-      edits.accept(loaded)
+      const result = record(
+        await api(`${resource.name}/${id}?locale=${locale}`, 'GET', undefined, signal),
+      )
+      if (signal?.aborted) {
+        return
+      }
+      const meta = record(result.translation)
+      const hasTranslation = meta.locale === locale && meta.review_status !== 'missing'
+      const content = resource.kind === 'hike' ? meta : result
+      setMetadata(meta)
+      edits.accept(writeValue(schema, hasTranslation ? content : {}))
       setMessage('')
     } catch (error) {
+      if (signal?.aborted) {
+        return
+      }
       if (error instanceof ApiError && error.status === 404 && value === null) {
-        edits.accept(sourceContent)
+        edits.accept(writeValue(schema, {}))
         setMetadata({ locale, review_status: 'missing' })
+        setMessage('')
+        return
       }
       setMessage(error instanceof Error ? error.message : messages.translationUnavailable, 'load')
     } finally {
-      setBusy(false)
+      if (!signal?.aborted) {
+        setBusy(false)
+      }
     }
   }
+  function load() {
+    setBusy(true)
+    setMessage('')
+    return readLocale()
+  }
+  const loadInitial = useEffectEvent(readLocale)
+  useEffect(() => {
+    if (!fixedLocale) {
+      return
+    }
+    const controller = new AbortController()
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) {
+        void loadInitial(controller.signal)
+      }
+    })
+    return () => {
+      controller.abort()
+    }
+  }, [fixedLocale])
   async function save(review?: string, explicit = true) {
     validation.clear()
     const submitted = value
@@ -303,6 +389,7 @@ export function TranslationEditor({
       if (review) {
         setMessage(messages.reviewStatusSavedNoWorkWas, 'review', 'success')
       }
+      return true
     } catch (error) {
       if (!validation.report(error, explicit)) {
         setMessage(
@@ -315,6 +402,15 @@ export function TranslationEditor({
       setBusy(false)
     }
   }
+  useImperativeHandle(saveRef, () => async (explicit) => {
+    if (!dirty) {
+      return true
+    }
+    if (busy || blocked || edits.conflicts.length > 0) {
+      return false
+    }
+    return (await save(undefined, explicit)) === true
+  })
   async function selectValue(nextLocale: string) {
     if (dirty && !(await confirmAdmin('discard', messages.discardUnsavedChanges))) {
       return
@@ -325,32 +421,50 @@ export function TranslationEditor({
     setMetadata({})
     setMessage('')
   }
-  return (
-    <EditorSection
-      title={title}
-      nestedDirty={dirty}
-      sectionId={sectionId}
-      progress={
-        translationCount === undefined ? undefined : translationCount === 2 ? 'ready' : 'incomplete'
-      }
-      summary={
-        blocked
-          ? messages.editor.afterSaving
-          : translationCount === undefined
-            ? undefined
-            : messages.hikeWorkflow.translations.replace('{count}', String(translationCount))
-      }
+  const loadAction = ((!fixedLocale && !inline) || value === null) && (
+    <Button
+      variant={inline ? 'contained' : undefined}
+      disabled={busy}
+      onClick={() => {
+        void load()
+      }}
     >
-      <Stack spacing={3}>
-        {blocked && <Alert severity="info">{messages.persistence.sourceFirst}</Alert>}
-        {busy && !writing && (
-          <OperationStatus
-            label={messages.persistence.loadingLocale.replace(
-              '{language}',
-              locale === 'sv' ? messages.swedish : messages.czech,
-            )}
-          />
-        )}
+      {messages.loadTranslation}
+    </Button>
+  )
+  const saveAction = value !== null && !saveRef && (
+    <PersistenceControls
+      persisted={metadata.locale === locale && metadata.review_status !== 'missing'}
+      signature={dirty ? JSON.stringify([locale, value]) : ''}
+      pending={writing}
+      blocked={blocked || busy || edits.conflicts.length > 0}
+      action={messages.saveManualTranslation}
+      failure={feedback.target === 'save' ? feedback.message : undefined}
+      invalid={Object.keys(validation.issues).length > 0}
+      reason={
+        blocked
+          ? messages.persistence.sourceFirst
+          : edits.conflicts.length > 0
+            ? messages.persistence.reviewFirst
+            : undefined
+      }
+      onSave={async (explicit) => {
+        await save(undefined, explicit)
+      }}
+    />
+  )
+  const contents = (
+    <Stack ref={form} spacing={fixedLocale || inline ? 1.25 : 3}>
+      {blocked && <Alert severity="info">{messages.persistence.sourceFirst}</Alert>}
+      {busy && !writing && (
+        <OperationStatus
+          label={messages.persistence.loadingLocale.replace(
+            '{language}',
+            locale === 'sv' ? messages.swedish : messages.czech,
+          )}
+        />
+      )}
+      {!fixedLocale && (
         <FormControl component="fieldset" disabled={busy}>
           <FormLabel component="legend">{messages.language}</FormLabel>
           <RadioGroup
@@ -364,101 +478,169 @@ export function TranslationEditor({
               {[
                 { value: 'sv', label: messages.swedish },
                 { value: 'cs', label: messages.czech },
-              ].map((language) => (
-                <Stack
-                  key={language.value}
-                  data-field={'translations.' + language.value}
-                  spacing={1}
-                  sx={{ flex: 1, minWidth: 0 }}
-                >
-                  <FormControlLabel
-                    value={language.value}
-                    control={<Radio />}
-                    label={language.label}
-                  />
-                  {publicationIssues
-                    ?.filter(
-                      (issue) =>
-                        issue.path[0] === 'translations' && issue.path[1] === language.value,
-                    )
-                    .map((issue) => (
-                      <Typography color="error" key={issue.message}>
+              ].map((language) => {
+                const issue = publicationIssues?.find(
+                  ({ path }) => path[0] === 'translations' && path[1] === language.value,
+                )
+                const issueId = publicationId + '-' + language.value
+                return (
+                  <Stack
+                    key={language.value}
+                    data-field={'translations.' + language.value}
+                    spacing={1}
+                    sx={{ flex: inline ? undefined : 1, minWidth: 0 }}
+                  >
+                    <FormControlLabel
+                      value={language.value}
+                      control={
+                        <Radio
+                          color={issue ? 'error' : 'primary'}
+                          sx={issue ? { color: 'error.main' } : undefined}
+                          slotProps={{
+                            input: {
+                              'aria-invalid': issue ? true : undefined,
+                              'aria-describedby': issue ? issueId : undefined,
+                            },
+                          }}
+                        />
+                      }
+                      label={language.label}
+                    />
+                    {issue && (
+                      <Typography id={issueId} color="error">
                         {issue.message}
                       </Typography>
-                    ))}
-                  <TranslationStatus
-                    key={`${resource.name}-${id}-${language.value}`}
-                    revision={revisions[language.value] || 0}
-                    resource={resource}
-                    id={id}
-                    locale={language.value}
-                    onAvailability={hikeLocales ? undefined : updateLabelAvailability}
-                  />
-                </Stack>
-              ))}
+                    )}
+                    <TranslationStatus
+                      key={`${resource.name}-${id}-${language.value}`}
+                      revision={revisions[language.value] || 0}
+                      resource={resource}
+                      id={id}
+                      locale={language.value}
+                      onAvailability={hikeLocales ? undefined : updateLabelAvailability}
+                    />
+                  </Stack>
+                )
+              })}
             </Stack>
           </RadioGroup>
         </FormControl>
-        <Button
-          disabled={busy}
-          onClick={() => {
-            void load()
-          }}
-        >
-          {messages.loadTranslation}
-        </Button>
-        {feedback.message && feedback.target === 'load' && (
-          <AdminMessage message={feedback.message} severity={feedback.severity} />
-        )}
-        {value !== null && (
-          <Stack spacing={2} sx={nestedRecordSx(Boolean(dirty))}>
-            <UnsavedBadge reserved={!dirty} />
-            {metadata.locale && metadata.locale !== locale && (
-              <Alert severity="info">{messages.showingFallbackContentSaveToCreate}</Alert>
-            )}
-            <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
-              <Stack sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="h6">{messages.englishSource}</Typography>
+      )}
+
+      {!inline && loadAction}
+      {feedback.message && feedback.target === 'load' && (
+        <AdminMessage message={feedback.message} severity={feedback.severity} />
+      )}
+      {value !== null && (
+        <Stack spacing={1.5} sx={fixedLocale ? { p: 0 } : nestedRecordSx(!inline && dirty)}>
+          {!fixedLocale && !inline && dirty && <UnsavedBadge />}
+          <Stack direction={{ xs: 'column', md: fixedLocale ? 'column' : 'row' }} spacing={2}>
+            {!fixedLocale && !inline && (
+              <Stack sx={{ flex: 1, minWidth: 0 }} gap={1}>
+                <Typography variant="subtitle1">{messages.englishSource}</Typography>
                 <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                   {JSON.stringify(sourceContent, null, 2)}
                 </pre>
               </Stack>
-              <Stack sx={{ flex: 1, minWidth: 0 }}>
-                <fieldset
-                  disabled={blocked}
-                  style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-                >
+            )}
+            <Stack sx={{ flex: 1, minWidth: 0 }} gap={1}>
+              {inline && (
+                <Typography variant="subtitle1">
+                  {locale === 'sv' ? messages.swedish : messages.czech}
+                </Typography>
+              )}
+              <fieldset
+                disabled={blocked}
+                style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+              >
+                {inline ? (
+                  <Stack gap={1.5}>
+                    {Object.entries(schema.properties ?? {}).map(([field, shape]) => (
+                      <EditorFieldRow
+                        key={field}
+                        compact
+                        stacked={field === 'tagline' || field.includes('markdown')}
+                        labelAdornment={
+                          <HikeAutomationIndicator
+                            section="translations"
+                            field={field}
+                            fieldLabel={hikeContentLabels[field]}
+                          />
+                        }
+                      >
+                        <div data-field={field}>
+                          <Fields
+                            schema={shape}
+                            compact
+                            bare
+                            path={field}
+                            label={field}
+                            displayLabel={hikeContentLabels[field]}
+                            required={schema.required?.includes(field)}
+                            issues={validation.issues}
+                            value={record(value)[field] ?? null}
+                            onChange={(next) => {
+                              setValue({ ...record(value), [field]: next })
+                            }}
+                          />
+                        </div>
+                      </EditorFieldRow>
+                    ))}
+                  </Stack>
+                ) : fixedLocale && schema.properties?.geographic_label ? (
+                  <EditorFieldRow
+                    compact
+                    labelAdornment={
+                      <HikeAutomationIndicator
+                        section="geographic-label-translations"
+                        field={fixedLocale + '.geographic_label'}
+                        fieldLabel={fixedLocale === 'sv' ? messages.swedish : messages.czech}
+                      />
+                    }
+                  >
+                    <div data-field="geographic_label">
+                      <Fields
+                        bare
+                        compact
+                        schema={schema.properties.geographic_label}
+                        path="geographic_label"
+                        label="geographic_label"
+                        displayLabel={fixedLocale === 'sv' ? messages.swedish : messages.czech}
+                        issues={validation.issues}
+                        value={record(value).geographic_label ?? null}
+                        onChange={(next) => {
+                          setValue({ ...record(value), geographic_label: next })
+                        }}
+                      />
+                    </div>
+                  </EditorFieldRow>
+                ) : (
                   <Fields
+                    bare={Boolean(fixedLocale)}
+                    compact={Boolean(fixedLocale)}
                     schema={schema}
                     issues={validation.issues}
                     value={value}
                     onChange={setValue}
                     label={messages.translation}
                   />
-                </fieldset>
-              </Stack>
+                )}
+              </fieldset>
             </Stack>
-
-            <fieldset disabled={blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-              <FieldConflicts state={edits} resolve={edits.resolve} />
-            </fieldset>
-            <PersistenceControls
-              persisted={metadata.locale === locale && metadata.review_status !== 'missing'}
-              signature={dirty ? JSON.stringify([locale, value]) : ''}
-              pending={writing}
-              blocked={blocked || busy || edits.conflicts.length > 0}
-              action={messages.saveManualTranslation}
-              failure={feedback.target === 'save' ? feedback.message : undefined}
-              invalid={Object.keys(validation.issues).length > 0}
-              reason={
-                blocked
-                  ? messages.persistence.sourceFirst
-                  : edits.conflicts.length > 0
-                    ? messages.persistence.reviewFirst
-                    : undefined
-              }
-              onSave={(explicit) => save(undefined, explicit)}
-            />
+          </Stack>
+          {fixedLocale && (
+            <Box sx={{ paddingInlineStart: 'calc(var(--admin-field-label-width) + 12px)' }}>
+              <TranslationMetadata metadata={metadata} locale={locale} />
+            </Box>
+          )}
+          <fieldset disabled={blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <FieldConflicts state={edits} resolve={edits.resolve} />
+          </fieldset>
+          {saveRef && feedback.target === 'save' && feedback.message && (
+            <AdminMessage message={feedback.message} severity={feedback.severity} />
+          )}
+          {!inline && saveAction}
+          {!inline && !fixedLocale && (
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
               {['unreviewed', 'approved', 'needs_retranslation', 'manual'].map((status) => (
                 <Button
@@ -473,12 +655,64 @@ export function TranslationEditor({
                 </Button>
               ))}
             </Stack>
-          </Stack>
+          )}
+        </Stack>
+      )}
+      {feedback.message && feedback.target === 'review' && (
+        <AdminMessage message={feedback.message} severity={feedback.severity} />
+      )}
+    </Stack>
+  )
+  if (fixedLocale || (inline && !sectionId)) {
+    return (
+      <>
+        {contents}
+        {inline && (
+          <>
+            {loadAction}
+            {saveAction}
+          </>
         )}
-        {feedback.message && feedback.target === 'review' && (
-          <AdminMessage message={feedback.message} severity={feedback.severity} />
-        )}
-      </Stack>
+      </>
+    )
+  }
+  return (
+    <EditorSection
+      canFillFromImport={
+        inline &&
+        value !== null &&
+        canPopulateHikeSection('translations', Object.keys(schema.properties ?? {}))
+      }
+      title={title}
+      nestedDirty={dirty}
+      validationError={Boolean(publicationIssues?.length)}
+      sectionId={sectionId}
+      progress={
+        publicationIssues?.length || translationCount === 1 || translationCount === 0
+          ? 'incomplete'
+          : translationCount === 2
+            ? 'ready'
+            : undefined
+      }
+      summary={
+        blocked
+          ? messages.editor.afterSaving
+          : translationCount === undefined
+            ? undefined
+            : messages.hikeWorkflow.translations.replace('{count}', String(translationCount))
+      }
+    >
+      {inline ? (
+        <Stack gap={2}>
+          <Panel dirty={dirty} title={title} icon={Languages}>
+            {contents}
+          </Panel>
+          {loadAction}
+          {saveAction}
+        </Stack>
+      ) : (
+        contents
+      )}
     </EditorSection>
   )
 }

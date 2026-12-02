@@ -18,7 +18,7 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.location import check_location
 from knut_vandrar_backend.overnights.poi import nearby_pois
-from knut_vandrar_backend.overnights.service import mark_recorded, read_stays, source_dates
+from knut_vandrar_backend.overnights.service import read_stays, source_dates
 
 router = APIRouter(prefix="/api/hikes/{hike_id:uuid}/overnight-stays", tags=["overnights"])
 
@@ -70,7 +70,6 @@ def _save(
     row.provisional_date = None
     row.stationary_since = None
     row.enrichment_key = None
-    mark_recorded(hike, now)
     db.commit()
     db.refresh(row)
     return row

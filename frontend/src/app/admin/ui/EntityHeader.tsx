@@ -7,6 +7,7 @@ import { UnsavedBadge } from './UnsavedBadge'
 import type { Identity } from '@/admin/entities'
 
 export function EntityHeader({
+  compact = false,
   entity,
   name,
   unsaved,
@@ -14,6 +15,7 @@ export function EntityHeader({
   draft,
   status,
 }: {
+  compact?: boolean
   entity?: Identity
   name: string
   persistence?: string
@@ -22,7 +24,14 @@ export function EntityHeader({
   status?: unknown
 }) {
   return (
-    <Stack component="header" spacing={1} alignItems="flex-start">
+    <Stack
+      component="header"
+      direction={compact ? 'row' : 'column'}
+      useFlexGap
+      flexWrap="wrap"
+      spacing={1}
+      alignItems={compact ? 'center' : 'flex-start'}
+    >
       {(unsaved || draft || persistence) && (
         <Stack direction="row" spacing={1} alignItems="center">
           {unsaved ? (

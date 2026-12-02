@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Box, Autocomplete, Button, Stack, TextField } from '@mui/material'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Autocomplete, Box, Button, Stack, TextField, createFilterOptions } from '@mui/material'
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { AdminMessage } from './AdminMessage'
 import { resourceIdentity, type Identity } from '@/admin/entities'
@@ -11,13 +11,26 @@ import messages from '@/admin/messages/en.json'
 import { api } from '@/admin/client'
 import { record, text, title, type Json } from '@/admin/resources'
 
+type ReferenceOption = { id: string; label: string; entity?: Identity }
+
+const pageSize = 20
+const filterOptions = createFilterOptions<ReferenceOption>()
+const getOptionLabel = (option: ReferenceOption) => option.label
+
+function referenceName(item: Json, label?: (value: Json) => string) {
+  const name = label ? label(item) : title(item)
+  return name && name !== record(item).id ? name : messages.entityList.untitled
+}
+
 export function ReferenceField({
   resource,
   filters,
+  disabled = false,
   helperText,
   error: invalid,
   optionLabel,
   resolveSelected = false,
+  compact = false,
   selectedName,
   value,
   onChange,
@@ -26,7 +39,9 @@ export function ReferenceField({
   label,
 }: {
   resource: string
+  compact?: boolean
   filters?: Record<string, string>
+  disabled?: boolean
   error?: boolean
   helperText?: string
   optionLabel?: (value: Json) => string
@@ -38,40 +53,62 @@ export function ReferenceField({
   required: boolean
   label: string
 }) {
-  const [options, setOptions] = useState<{ id: string; label: string; entity?: Identity }[]>([])
-  const [resolvedOption, setResolvedOption] = useState<{
-    id: string
-    label: string
-    entity?: Identity
-  }>()
-  const [total, setTotal] = useState<number>()
+  const [options, setOptions] = useState<ReferenceOption[]>([])
+  const [resolvedOption, setResolvedOption] = useState<ReferenceOption>()
+  const [hasMore, setHasMore] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
   const [error, setError] = useState('')
-  async function load() {
+  const loading = useRef(false)
+  const filterParams = new URLSearchParams(filters).toString()
+  const load = useCallback(async () => {
+    if (loading.current || !hasMore || disabled) {
+      return
+    }
+
+    loading.current = true
     setBusy(true)
     setError('')
     try {
-      const page = record(
-        await api(
-          `${resource}?${new URLSearchParams({ ...filters, locale: 'en', limit: '20', offset: text(options.length) }).toString()}`,
-        ),
-      )
+      const params = new URLSearchParams(filterParams)
+      params.set('locale', 'en')
+      params.set('limit', text(pageSize))
+      params.set('offset', text(options.length))
+      const page = record(await api(`${resource}?${params}`))
       const entries = Array.isArray(page.items) ? page.items : []
       setOptions((previous) => [
         ...previous,
         ...entries.map((item) => ({
           id: text(record(item).id),
           entity: resourceIdentity(resource, record(item).kind),
-          label: optionLabel ? optionLabel(item) : title(item),
+          label: referenceName(item, optionLabel),
         })),
       ])
-      setTotal(typeof page.total === 'number' ? page.total : 0)
+      setHasMore(entries.length > 0 && options.length + entries.length < Number(page.total))
     } catch (error) {
       setError(error instanceof Error ? error.message : messages.unableToLoadOptions)
     } finally {
+      loading.current = false
       setBusy(false)
     }
-  }
+  }, [disabled, filterParams, hasMore, optionLabel, options.length, resource])
+
+  const matches = filterOptions(options, { inputValue: query, getOptionLabel })
+  const shouldSearchNextPage = query.trim().length > 0 && matches.length < pageSize
+
+  useEffect(() => {
+    if (!open || !shouldSearchNextPage || !hasMore || busy || error) {
+      return
+    }
+
+    // A client-side filter can leave too few matches to scroll to the next page.
+    const timer = setTimeout(() => void load(), 250)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [open, query, shouldSearchNextPage, hasMore, busy, error, load])
+
   const selectedFromPage = options.find((option) => option.id === value)
   const selectedId = typeof value === 'string' ? value : null
   useEffect(() => {
@@ -82,7 +119,7 @@ export function ReferenceField({
     async function loadSelected(id: string) {
       try {
         const item = await api(`${resource}/${encodeURIComponent(id)}?locale=en`)
-        const name = optionLabel ? optionLabel(item) : title(item)
+        const name = referenceName(item, optionLabel)
         if (active && name) {
           setResolvedOption({
             id,
@@ -110,10 +147,14 @@ export function ReferenceField({
     <Stack spacing={1}>
       <Autocomplete
         size="small"
+        disabled={disabled}
         disableClearable={mandatory && selected !== null}
         options={options}
         value={selected}
-        getOptionLabel={(option) => option.label}
+        getOptionLabel={getOptionLabel}
+        filterOptions={filterOptions}
+        loadingText={messages.loading}
+        noOptionsText={shouldSearchNextPage && hasMore && !error ? messages.loading : undefined}
         renderOption={({ key, ...props }, option) => (
           <Box key={String(key)} component="li" {...props} sx={{ gap: 1 }}>
             {option.entity && <EntityIcon entity={option.entity} />}
@@ -124,9 +165,35 @@ export function ReferenceField({
         isOptionEqualToValue={(a, b) => a.id === b.id}
         loading={busy}
         onOpen={() => {
-          if (options.length === 0 && !busy) {
+          setOpen(true)
+          if (options.length === 0) {
             void load()
           }
+        }}
+        onClose={() => {
+          setOpen(false)
+          setQuery('')
+        }}
+        onInputChange={(_, input, reason) => {
+          if (reason === 'input' || reason === 'clear') {
+            setQuery(input)
+          }
+        }}
+        onHighlightChange={(_, option, reason) => {
+          if (reason === 'keyboard' && option && option === matches.at(-1) && !error) {
+            void load()
+          }
+        }}
+        slotProps={{
+          listbox: {
+            sx: { maxHeight: 'min(40vh, 32rem)' },
+            onScroll: (event) => {
+              const list = event.currentTarget
+              if (list.scrollHeight - list.clientHeight - list.scrollTop <= 48 && !error) {
+                void load()
+              }
+            },
+          },
         }}
         onChange={(_, option) => {
           if (!option && mandatory) {
@@ -142,26 +209,41 @@ export function ReferenceField({
                 ? fieldLabelColorSx(adminColor('entity', 'trackCollection'))
                 : undefined
             }
-            slotProps={{ inputLabel: { required: mandatory } }}
+            slotProps={{
+              inputLabel: { ...params.InputLabelProps, required: mandatory },
+              ...(compact &&
+                selected?.entity && {
+                  input: {
+                    ...params.InputProps,
+                    startAdornment: (
+                      <>
+                        <EntityIcon entity={selected.entity} />
+                        {params.InputProps.startAdornment}
+                      </>
+                    ),
+                  },
+                }),
+            }}
             label={label.replaceAll('_', ' ')}
             error={invalid}
             required={required}
-            helperText={helperText || messages.searchLoadedRecordsLoadMoreTo}
+            helperText={helperText}
           />
         )}
       />
-      {(total === undefined || options.length < total) && (
-        <Button
-          disabled={busy}
-          variant="outlined"
-          onClick={() => {
-            void load()
-          }}
-        >
-          {busy ? messages.loading : messages.loadMoreRecords}
-        </Button>
+      {error && (
+        <>
+          <AdminMessage message={error} severity="error" />
+          <Button
+            disabled={disabled || busy}
+            variant="outlined"
+            sx={{ alignSelf: 'flex-start' }}
+            onClick={() => void load()}
+          >
+            {messages.retry}
+          </Button>
+        </>
       )}
-      {error && <AdminMessage message={error} severity="error" />}
     </Stack>
   )
 }

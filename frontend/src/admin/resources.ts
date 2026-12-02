@@ -4,22 +4,6 @@ import type { EntityListingResource } from './listings'
 import messages from './messages/en.json'
 import { openapi } from '@/generated/openapi'
 
-export const hikeImportFields = new Set([
-  'time_zone',
-  'location_id',
-  'actual_start_at',
-  'actual_end_at',
-  'distance_km',
-  'ascent_m',
-  'track_collection_id',
-  'start_point',
-  'end_point',
-  'start_latitude',
-  'start_longitude',
-  'end_latitude',
-  'end_longitude',
-])
-
 export const fieldLabels: Partial<Record<string, string>> = {
   ...messages.editor.fieldNames,
   discovery_bounds: messages.discovery_bounds,
@@ -204,6 +188,12 @@ export function arrayItemSchema(schema: Schema, values: Json[], index?: number):
   }
 }
 
+const cardTypeLabels: Partial<Record<string, string>> = messages.hikeEditor.cardTypes
+
+export function cardTypeLabel(kind: string) {
+  return cardTypeLabels[kind] ?? kind.replaceAll('_', ' ')
+}
+
 export function title(value: Json) {
   const row = record(value)
   const translated = record(row.translation)
@@ -252,6 +242,7 @@ export const referenceResources: Record<string, string> = {
 export interface ReferenceOptions {
   resource: string
   filters?: Record<string, string>
+  disabled?: boolean
   label?: string
   helperText?: string
   resolveSelected?: boolean
@@ -270,13 +261,13 @@ const referenceDefinitions: Partial<
     },
     track_collection_id: {
       resource: 'track-collections',
-      fields: { location_id: 'location_id', hike_id: '$id' },
+      fields: { location_id: 'location_id' },
       label: messages.trackCollection,
       resolveSelected: true,
       helperText: messages.trackCollectionHelp,
       optionLabel: (value) =>
         [
-          title(value),
+          title(value) === record(value).id ? messages.entityList.untitled : title(value),
           text(record(value).direction),
           record(value).hike_id ? messages.customHikeCollection : messages.trailCollection,
         ]
@@ -286,24 +277,25 @@ const referenceDefinitions: Partial<
   },
 }
 
-export function referencesFor(
-  resource: Resource,
-  value: Json,
-  id: string,
-): Record<string, ReferenceOptions> {
+export function referencesFor(resource: Resource, value: Json): Record<string, ReferenceOptions> {
+  const current = record(value)
   return Object.fromEntries(
-    Object.entries(referenceDefinitions[resource.write] || {}).map(([key, definition]) => [
-      key,
-      {
-        ...definition,
-        filters: Object.fromEntries(
-          Object.entries(definition.fields).flatMap(([parameter, field]) => {
-            const selected = field === '$id' ? id : text(record(value)[field])
-            return selected ? [[parameter, selected]] : []
-          }),
-        ),
-      },
-    ]),
+    Object.entries(referenceDefinitions[resource.write] || {}).map(([key, definition]) => {
+      const filters = Object.fromEntries(
+        Object.entries(definition.fields).flatMap(([parameter, field]) => {
+          const selected = text(current[field])
+          return selected ? [[parameter, selected]] : []
+        }),
+      )
+      return [
+        key,
+        {
+          ...definition,
+          filters,
+          disabled: key === 'track_collection_id' && !filters.location_id,
+        },
+      ]
+    }),
   )
 }
 
@@ -352,7 +344,6 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     { title: 'stoppingPoint', fields: ['stop_latitude', 'stop_longitude', 'stop_stage'] },
     { title: 'statistics', fields: ['distance_km', 'ascent_m'] },
     { title: 'englishContent', fields: ['english'] },
-    { title: 'overnights', fields: ['overnights_recorded_at', 'overnights'] },
     { title: 'cards', fields: ['cards'] },
   ],
   LocationWrite: [
@@ -479,18 +470,12 @@ export const overnightEditor = {
   },
 }
 
-export function editorSchema(resource: Resource, hasManagedOvernights: boolean): Schema {
+export function editorSchema(resource: Resource): Schema {
   const schema = schemaFor(resource.write)
   if (resource.manualLocales) {
     const properties = { ...schema.properties }
     delete properties.published
     return { ...schema, properties }
   }
-  if (!resource.overnightStays || !hasManagedOvernights) {
-    return schema
-  }
-  const properties = { ...schema.properties }
-  delete properties.overnights
-  delete properties.overnights_recorded_at
-  return { ...schema, properties }
+  return schema
 }

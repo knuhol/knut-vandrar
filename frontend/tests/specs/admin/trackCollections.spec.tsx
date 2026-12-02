@@ -23,19 +23,21 @@ function editor(location: string, onChange: (value: Json) => void) {
       onChange={onChange}
       label="Hike"
       bare
-      references={referencesFor(hike, value, 'hike-id')}
+      references={referencesFor(hike, value)}
     />
   )
 }
 
-test('collection choices follow the hike and trail and reset after a trail change', async () => {
+test('collection choices follow the selected location and reset after a trail change', async () => {
   const request = jest.mocked(api)
   request.mockResolvedValueOnce({
     items: [{ id: 'first', name: 'Trail northbound', direction: 'forward', hike_id: null }],
     total: 1,
   })
   request.mockResolvedValueOnce({
-    items: [{ id: 'second', name: 'Custom hike collection', direction: null, hike_id: 'hike-id' }],
+    items: [
+      { id: 'second', name: 'Second trail collection', direction: 'backward', hike_id: null },
+    ],
     total: 1,
   })
   const onChange = jest.fn()
@@ -51,11 +53,11 @@ test('collection choices follow the hike and trail and reset after a trail chang
   let query = new URL(String(request.mock.calls[0][0]), 'https://example.com')
   expect(query.pathname).toBe('/track-collections')
   expect(query.searchParams.get('location_id')).toBe('first-trail')
-  expect(query.searchParams.get('hike_id')).toBe('hike-id')
+  expect(query.searchParams.has('hike_id')).toBe(false)
   rerender(editor('second-trail', onChange))
   fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.trackCollection }))
   await screen.findByRole('option', {
-    name: /Custom hike collection — Hike-specific template/,
+    name: /Second trail collection — backward — Trail template/,
   })
   expect(request).toHaveBeenCalledTimes(2)
   query = new URL(String(request.mock.calls[1][0]), 'https://example.com')
@@ -65,13 +67,16 @@ test('collection choices follow the hike and trail and reset after a trail chang
   ).not.toBeInTheDocument()
 })
 
-test('new hikes request trail choices and selection is grouped with route fields', () => {
-  expect(referencesFor(hike, { location_id: 'trail' }, '').track_collection_id.filters).toEqual({
+test('the route template picker waits for a location', () => {
+  render(editor('', jest.fn()))
+  expect(screen.getByRole('combobox', { name: messages.trackCollection })).toBeDisabled()
+})
+
+test('the template selection is scoped to the location and grouped with route fields', () => {
+  expect(referencesFor(hike, { location_id: 'trail' }).track_collection_id.filters).toEqual({
     location_id: 'trail',
   })
-  expect(referencesFor(hike, { location_id: null }, 'hike-id').track_collection_id.filters).toEqual(
-    { hike_id: 'hike-id' },
-  )
+  expect(referencesFor(hike, { location_id: null }).track_collection_id.disabled).toBe(true)
   const route = fieldGroups(schemaFor('HikeWrite')).find((group) => group.title === 'route')
   expect(route?.fields).toContain('track_collection_id')
   const stopping = fieldGroups(schemaFor('HikeWrite')).find(

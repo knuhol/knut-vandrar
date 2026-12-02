@@ -261,9 +261,10 @@ def test_named_relationships_are_reciprocal_and_keep_stage_only_use(client: Test
         ("Current route", "selected"),
         ("Current route", "owned"),
     }
-    tracks = client.get(f"{LISTINGS}/track-collections", params={"status": "hike"}).json()["items"]
+    tracks = client.get(f"{LISTINGS}/track-collections").json()["items"]
     assert [row["title"] for row in tracks] == ["Current route", "Old route"]
     assert [link["role"] for link in tracks[0]["relations"]] == ["owner", "selected"]
+    assert tracks[1]["status"] == "unattached"
     assert [(link["id"], link["role"]) for link in tracks[1]["relations"]] == [(hike_id, "stages")]
     members = client.get(f"{LISTINGS}/regions").json()["items"][0]["relations"]
     assert members[0]["entity"] == "hikingArea" and members[0]["countries"] == ["SE"]

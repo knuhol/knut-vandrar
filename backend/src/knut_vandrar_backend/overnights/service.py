@@ -39,12 +39,6 @@ from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.routes import compiled_route
 
 
-def mark_recorded(hike: Hike, at: datetime) -> None:
-    if not hike.overnight_stays_recorded:
-        hike.overnights_recorded_at = at
-        hike.overnight_stays_recorded = True
-
-
 def read_stays(db: Session, hike_id: UUID, *, verified_only: bool = False) -> list[OvernightStay]:
     query = (
         select(OvernightStay)
@@ -286,7 +280,5 @@ def reconcile(
     if not preserve_unmatched:
         for row in set(current.values()) - retained:
             db.delete(row)
-    if not live or any(row.night_count for row in retained):
-        mark_recorded(hike, until)
     db.flush()
     return read_stays(db, hike.id)

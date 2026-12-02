@@ -173,7 +173,20 @@ export function AdminShell({
           </Box>
         </Drawer>
       </Box>
-      <Stack component="main" spacing={2} sx={{ minWidth: 0, p: { xs: 2, md: 3 } }}>
+      <Stack
+        component="main"
+        spacing={2}
+        sx={(theme) => ({
+          minWidth: 0,
+          p: { xs: 2, md: 3 },
+          [theme.breakpoints.down('md')]: {
+            '&:has(> [data-hike-workspace])': {
+              px: 0,
+              '& > :not([data-hike-workspace])': { mx: 2 },
+            },
+          },
+        })}
+      >
         {children}
       </Stack>
     </Box>

@@ -4,12 +4,13 @@ import { useState, type ComponentType } from 'react'
 import { Box, Button, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { EditingTextField } from './HikeWorkspace/EditingTextField'
 
 import { AccommodationOption } from './AccommodationOption'
 import { HikeDates } from './HikeDates'
 import { EditorFieldRow } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
-import { HikeImportBadge } from './HikeImportBadge'
+import { LifecycleStatus } from './LifecycleStatus'
 import { MonthField } from './MonthField'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
@@ -21,9 +22,9 @@ import { fieldApplies, variantApplies, type FieldContext } from '@/admin/fieldCo
 import {
   orderedFields,
   arrayItemSchema,
+  cardTypeLabel,
   fieldLabels,
   fieldWidgets,
-  hikeImportFields,
   valuesEqual,
   referenceResources,
   text,
@@ -52,13 +53,16 @@ interface FieldProps {
   schema: Schema
   context?: FieldContext
   references?: Record<string, ReferenceOptions>
+  compact?: boolean
   bare?: boolean
+  displayLabel?: string
   reference?: string
   value: Json
   baseline?: Json
   onChange: (value: Json) => void
   label: string
   required?: boolean
+  mandatory?: boolean
 }
 
 export function Fields({
@@ -71,9 +75,12 @@ export function Fields({
   baseline,
   onChange,
   label,
+  displayLabel,
   reference,
   references,
   required = false,
+  mandatory = required,
+  compact = false,
   bare = false,
   context,
 }: FieldProps) {
@@ -84,9 +91,11 @@ export function Fields({
   const root = context ?? { schema: field.title || '', value }
   const [preview, setPreview] = useState(false)
   const labelText =
+    displayLabel ??
     (root.schema === 'HikeWrite' && label === 'status'
       ? messages.entityList.lifecycle
-      : fieldLabels[label]) ?? label.replaceAll('_', ' ')
+      : fieldLabels[label]) ??
+    label.replaceAll('_', ' ')
   const scopedReference = references?.[label]
   const relation = reference || scopedReference?.resource || referenceResources[label]
   if (fieldWidgets[label] === 'months') {
@@ -105,8 +114,10 @@ export function Fields({
     return (
       <ReferenceField
         key={`${relation}:${JSON.stringify(scopedReference?.filters || {})}`}
+        compact={compact}
         resource={relation}
         filters={scopedReference?.filters}
+        disabled={scopedReference?.disabled}
         error={Boolean(issue)}
         helperText={hint || scopedReference?.helperText}
         optionLabel={scopedReference?.optionLabel}
@@ -119,7 +130,7 @@ export function Fields({
           (root.schema === 'HikeWrite' && ['location_id', 'track_collection_id'].includes(label))
         }
         required={required}
-        label={scopedReference?.label || labelText}
+        label={displayLabel || scopedReference?.label || labelText}
       />
     )
   }
@@ -144,7 +155,8 @@ export function Fields({
           <TextField
             size="small"
             select
-            label={`${labelText} type`}
+            label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
+            slotProps={{ inputLabel: { required: path.startsWith('cards.') } }}
             value={text(current.type || selected.properties.type.const || '')}
             onChange={(event) => {
               const next = options.find(
@@ -160,9 +172,7 @@ export function Fields({
                 key={text(option.properties.type.const)}
                 value={text(option.properties.type.const)}
               >
-                {option.properties.type.const === 'gpx_collection'
-                  ? messages.gpxDownloads
-                  : text(option.properties.type.const).replaceAll('_', ' ')}
+                {cardTypeLabel(text(option.properties.type.const))}
               </MenuItem>
             ))}
           </TextField>
@@ -272,7 +282,6 @@ export function Fields({
         </Stack>
       )
     }
-    const showImportBadges = root.schema === 'HikeWrite'
     const grid = (
       <Box
         sx={{
@@ -299,11 +308,6 @@ export function Fields({
                   }),
               }}
             >
-              {showImportBadges && hikeImportFields.has(key) && (
-                <Box sx={{ pb: 1 }}>
-                  <HikeImportBadge />
-                </Box>
-              )}
               <EditorFieldRow>
                 <Fields
                   context={root}
@@ -451,6 +455,11 @@ export function Fields({
         sx={readiness ? { '& .MuiFormHelperText-root': { color: 'warning.main' } } : undefined}
         helperText={hint}
         label={labelText}
+        slotProps={{
+          inputLabel: {
+            required: mandatory,
+          },
+        }}
         required={required}
         value={value === null ? '' : text(value)}
         onChange={(event) => {
@@ -466,7 +475,13 @@ export function Fields({
             value={text(option)}
             disabled={label === 'status' && option === 'ongoing' && root.ongoingUnavailable}
           >
-            {Option ? <Option value={text(option)} /> : text(option).replaceAll('_', ' ')}
+            {compact && bare && root.schema === 'HikeWrite' && label === 'status' ? (
+              <LifecycleStatus status={option} />
+            ) : Option ? (
+              <Option value={text(option)} />
+            ) : (
+              text(option).replaceAll('_', ' ')
+            )}
           </MenuItem>
         ))}
       </TextField>
@@ -476,6 +491,7 @@ export function Fields({
     return (
       <DateTimeField
         message={issue}
+        mandatory={mandatory}
         hint={readiness ? messages.persistence.missing : undefined}
         onMalformed={onChange}
         hikeZone={
@@ -494,6 +510,7 @@ export function Fields({
   if (field.type === 'number' || field.type === 'integer') {
     return (
       <NumberField
+        mandatory={mandatory}
         value={value}
         onChange={onChange}
         required={required}
@@ -520,18 +537,33 @@ export function Fields({
       : null
   return (
     <Stack spacing={1}>
-      <TextField
+      <EditingTextField
         size="small"
         label={labelText}
         required={required}
         value={value ?? ''}
         error={Boolean(issue)}
+        sx={
+          root.schema === 'HikeWrite' && readiness
+            ? { '& .MuiFormHelperText-root': { color: 'warning.main' } }
+            : undefined
+        }
         helperText={hint || resolve(schema).description || field.description}
         multiline={markdown || label.includes('note') || label === 'description'}
-        minRows={markdown ? 4 : undefined}
-        type={field.format === 'date' ? 'date' : 'text'}
+        minRows={markdown ? (compact && label === 'description_markdown' ? 8 : 4) : undefined}
+        maxRows={compact && markdown ? 15 : undefined}
+        type={
+          root.schema === 'HikeWrite' && field.format === 'uri'
+            ? 'url'
+            : field.format === 'date'
+              ? 'date'
+              : 'text'
+        }
         slotProps={{
-          inputLabel: { shrink: true },
+          inputLabel: {
+            shrink: true,
+            required: mandatory,
+          },
           htmlInput: {
             min: field.minimum,
             max: field.maximum,

@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import messages from '@/admin/messages/en.json'
 
 import { api } from '@/admin/client'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { OvernightStaysEditor } from '@/app/admin/ui/OvernightStaysEditor'
 
@@ -19,26 +20,29 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
     night_count: 1,
     location_status: 'water',
   }
+  const pois = [
+    {
+      name: null,
+      latitude: 59.001,
+      longitude: 15.001,
+      accommodation_type: 'shelter',
+      distance_metres: 28,
+      location_status: 'land',
+    },
+    {
+      name: 'West shelter',
+      latitude: 59.002,
+      longitude: 15.002,
+      accommodation_type: 'shelter',
+      distance_metres: 93,
+      location_status: 'land',
+    },
+  ]
   request
+    .mockReset()
     .mockResolvedValueOnce([stay])
-    .mockResolvedValueOnce([
-      {
-        name: null,
-        latitude: 59.001,
-        longitude: 15.001,
-        accommodation_type: 'shelter',
-        distance_metres: 28,
-        location_status: 'land',
-      },
-      {
-        name: 'West shelter',
-        latitude: 59.002,
-        longitude: 15.002,
-        accommodation_type: 'shelter',
-        distance_metres: 93,
-        location_status: 'land',
-      },
-    ])
+    .mockResolvedValueOnce(pois)
+    .mockRejectedValueOnce(new Error('Save unavailable'))
     .mockResolvedValueOnce({
       ...stay,
       name: 'West shelter',
@@ -50,7 +54,8 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
 
   render(
     <EditorSections>
-      <OvernightStaysEditor hikeId="hike-id" onDirtyChange={jest.fn()} onRecorded={jest.fn()} />
+      <AdminConfirmation />
+      <OvernightStaysEditor hikeId="hike-id" onDirtyChange={jest.fn()} />
     </EditorSections>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
@@ -64,17 +69,40 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
   expect(screen.getByText(/93 m away/)).toHaveTextContent('West shelter · Shelter · 93 m away')
   expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15)
 
-  const options = screen.getAllByRole('button', { name: 'Use this accommodation' })
+  const options = screen.getAllByRole('radio')
+  const snap = screen.getByRole('button', { name: 'Snap to POI' })
+  async function confirmSnap() {
+    fireEvent.click(snap)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: messages.overnightSnap }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  }
   fireEvent.click(options[1])
+  fireEvent.click(snap)
+  const cancel = within(screen.getByRole('dialog')).getByRole('button', { name: messages.cancel })
+  expect(cancel).toHaveFocus()
+  fireEvent.click(cancel)
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15)
+  await confirmSnap()
   const name = screen.getByRole('textbox', { name: 'Accommodation name' })
   expect(name).toHaveValue('West shelter')
-  fireEvent.click(options[0])
-  expect(name).toHaveValue('West shelter')
-  fireEvent.click(options[1])
+  const find = screen.getByRole('button', { name: messages.overnightFindPois })
+  expect(find).toBeEnabled()
+  expect(screen.queryByRole('button', { name: messages.overnightSnap })).not.toBeInTheDocument()
   expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
   expect(request).toHaveBeenCalledTimes(2)
 
-  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStay }))
+  const save = screen.getByRole('button', { name: messages.persistence.saveStay })
+  fireEvent.click(save)
+  expect(await screen.findByText('Save unavailable')).toBeVisible()
+  expect(screen.getByRole('radio', { name: /West shelter/ })).toBeChecked()
+  expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
+  fireEvent.click(save)
   await waitFor(() => {
     expect(request).toHaveBeenLastCalledWith('hikes/hike-id/overnight-stays/stay-id', 'PATCH', {
       changes: [
@@ -87,12 +115,66 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
   })
 })
 
+test('a saved stay at the POI can cancel and confirm repeated zero-distance snaps', async () => {
+  const stay = {
+    id: 'bosjon',
+    name: 'Bosjön',
+    latitude: 58.79361618044502,
+    longitude: 14.647548794746399,
+    accommodation_type: 'shelter',
+    overnight_dates: ['2026-09-17'],
+    night_count: 1,
+    location_status: 'land',
+  }
+  const request = jest.mocked(api).mockReset()
+  request.mockResolvedValueOnce([stay]).mockResolvedValue([{ ...stay, distance_metres: 0 }])
+  render(
+    <EditorSections>
+      <AdminConfirmation />
+      <OvernightStaysEditor hikeId="h" onDirtyChange={jest.fn()} />
+    </EditorSections>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
+
+  async function findPoi() {
+    fireEvent.click(await screen.findByRole('button', { name: messages.overnightFindPois }))
+    expect(await screen.findByText(/0 m away/)).toBeVisible()
+  }
+  async function respond(action: string) {
+    const snap = screen.getByRole('button', { name: messages.overnightSnap })
+    expect(snap).toBeEnabled()
+    fireEvent.click(snap)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: action }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(screen.getByRole('spinbutton', { name: 'Latitude' })).toHaveValue(stay.latitude)
+    expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(stay.longitude)
+  }
+
+  await findPoi()
+  await respond(messages.cancel)
+  expect(screen.getByText(/0 m away/)).toBeVisible()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await respond(messages.overnightSnap)
+    expect(await screen.findByRole('button', { name: messages.overnightFindPois })).toBeEnabled()
+    expect(screen.queryByText(/0 m away/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    if (attempt === 0) {
+      await findPoi()
+    }
+  }
+  expect(request).toHaveBeenCalledTimes(3)
+  expect(request.mock.calls.every(([, method]) => method === undefined)).toBe(true)
+})
+
 test('a new stay has no saved baseline until creation is acknowledged', async () => {
   const request = jest.mocked(api).mockReset().mockResolvedValueOnce([])
   const dirty = jest.fn()
   render(
     <EditorSections>
-      <OvernightStaysEditor hikeId="h" onDirtyChange={dirty} onRecorded={jest.fn()} />
+      <OvernightStaysEditor hikeId="h" onDirtyChange={dirty} />
     </EditorSections>,
   )
   fireEvent.click(screen.getByRole('button', { name: messages.overnightStays }))
@@ -122,7 +204,7 @@ test('a new stay has no saved baseline until creation is acknowledged', async ()
   fireEvent.change(screen.getByRole('spinbutton', { name: messages.overnightLongitude }), {
     target: { value: '15' },
   })
-  fireEvent.change(screen.getByLabelText(/^First overnight date/), {
+  fireEvent.change(screen.getByLabelText(/^First overnight date/, { selector: 'input' }), {
     target: { value: '2026-09-27' },
   })
   fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStay }))
@@ -140,4 +222,40 @@ test('a new stay has no saved baseline until creation is acknowledged', async ()
   })
   expect(screen.getByText(messages.persistence.saved)).toBeVisible()
   expect(dirty).toHaveBeenLastCalledWith(false)
+})
+
+test('reloads imported stays without replacing unsaved edits in the detail panel', async () => {
+  const stay = {
+    id: 'first-stay',
+    name: 'First shelter',
+    latitude: 59,
+    longitude: 15,
+    accommodation_type: 'shelter',
+    overnight_dates: ['2026-09-27'],
+    night_count: 1,
+    location_status: 'land',
+  }
+  const imported = {
+    ...stay,
+    id: 'imported-stay',
+    name: 'Imported shelter',
+    overnight_dates: ['2026-09-28'],
+  }
+  jest.mocked(api).mockReset().mockResolvedValueOnce([stay]).mockResolvedValueOnce([stay, imported])
+  const onDirtyChange = jest.fn()
+  const editor = (version: number) => (
+    <EditorSections>
+      <OvernightStaysEditor hikeId="h" importVersion={version} onDirtyChange={onDirtyChange} />
+    </EditorSections>
+  )
+  const { rerender } = render(editor(0))
+  fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
+  fireEvent.click(await screen.findByRole('button', { name: /First shelter/ }))
+  const name = screen.getByRole('textbox', { name: 'Accommodation name' })
+  fireEvent.change(name, { target: { value: 'My shelter name' } })
+
+  rerender(editor(1))
+  expect(await screen.findByRole('button', { name: /Imported shelter/ })).toBeVisible()
+  expect(name).toHaveValue('My shelter name')
+  expect(onDirtyChange).toHaveBeenLastCalledWith(true)
 })

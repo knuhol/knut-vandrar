@@ -13,10 +13,12 @@ const serverTimezone = () => ''
 function LocalInput({
   value,
   message,
+  compact = false,
   hint,
   onMalformed,
   label,
   required,
+  mandatory = required,
   disabled,
   onChange,
   timezone,
@@ -24,9 +26,11 @@ function LocalInput({
 }: {
   onMalformed?: (raw: string) => void
   message?: string
+  compact?: boolean
   hint?: string
   value: string | null
   label: string
+  mandatory?: boolean
   required: boolean
   disabled: boolean
   onChange: (value: string | null) => void
@@ -80,6 +84,7 @@ function LocalInput({
   }
   return (
     <TextField
+      size={compact ? 'small' : undefined}
       label={label}
       type="datetime-local"
       inputRef={control}
@@ -97,9 +102,14 @@ function LocalInput({
         message ||
         (invalid
           ? invalidMessage
-          : hint || messages.localDateTimeZone.replace('{timezone}', timezone))
+          : hint || (!compact && messages.localDateTimeZone.replace('{timezone}', timezone)))
       }
-      slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: '0.001' } }}
+      slotProps={{
+        inputLabel: { shrink: true, required: mandatory },
+        htmlInput: {
+          step: compact ? 'any' : '0.001',
+        },
+      }}
       onChange={(event) => {
         read(event.target as HTMLInputElement)
       }}
@@ -110,44 +120,54 @@ function LocalInput({
 export function DateTimeField({
   value,
   message,
+  compact = false,
   hint,
   onMalformed,
   label,
   required,
+  mandatory = required,
   disabled = false,
   hikeZone,
   onChange,
 }: {
   onMalformed?: (raw: string) => void
   message?: string
+  compact?: boolean
   hint?: string
   value: string | null
   label: string
+  mandatory?: boolean
   required: boolean
   hikeZone?: string
   disabled?: boolean
   onChange: (value: string | null) => void
 }) {
   const timezone = useSyncExternalStore(subscribe, browserTimezone, serverTimezone)
+  let invalidZone = false
   if (hikeZone) {
     try {
       new Intl.DateTimeFormat(undefined, { timeZone: hikeZone })
     } catch {
-      return (
-        <TextField
-          label={label}
-          type="datetime-local"
-          value=""
-          disabled
-          error
-          helperText={messages.persistence.zone}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-      )
+      invalidZone = true
     }
   }
-  return timezone ? (
+  if (!timezone || invalidZone) {
+    return (
+      <TextField
+        size={compact ? 'small' : undefined}
+        label={label}
+        type="datetime-local"
+        value=""
+        disabled
+        error={invalidZone}
+        helperText={invalidZone ? messages.persistence.zone : undefined}
+        slotProps={{ inputLabel: { shrink: true, required: mandatory } }}
+      />
+    )
+  }
+  return (
     <LocalInput
+      compact={compact}
       key={hikeZone}
       hikeZone={hikeZone}
       timezone={hikeZone || timezone}
@@ -157,16 +177,9 @@ export function DateTimeField({
       value={value}
       label={label}
       required={required}
+      mandatory={mandatory}
       disabled={disabled}
       onChange={onChange}
-    />
-  ) : (
-    <TextField
-      label={label}
-      type="datetime-local"
-      value=""
-      disabled
-      slotProps={{ inputLabel: { shrink: true } }}
     />
   )
 }

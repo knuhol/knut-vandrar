@@ -172,6 +172,8 @@ def test_import_existing_trail_file_and_preserve_manual_totals(
     path = f"/api/hikes/{hike_id}"
     detail = client.get(path).json()
     assert detail["distance_km"] > 0 and detail["location"]["id"] == location_id
+    assert detail["track_collection_id"] == collection_id
+    assert client.get("/api/track-collections").json()["total"] == 1
     assert detail["planned_start_at"] is None
     edited = {
         "status": "planned",

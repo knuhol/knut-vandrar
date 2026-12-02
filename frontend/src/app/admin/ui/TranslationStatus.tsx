@@ -72,6 +72,16 @@ export function TranslationStatus({
     )
   }
 
+  return <TranslationMetadata metadata={metadata} locale={locale} />
+}
+
+export function TranslationMetadata({
+  metadata,
+  locale,
+}: {
+  metadata: Record<string, Json>
+  locale: string
+}) {
   const missing = metadata.review_status === 'missing' || metadata.locale !== locale
   const review =
     typeof metadata.review_status === 'string' &&

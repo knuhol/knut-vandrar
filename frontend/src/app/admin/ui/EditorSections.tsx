@@ -6,7 +6,7 @@ import { Box, Stack } from '@mui/material'
 import { SectionIndex } from './SectionIndex'
 import { groupEditorSections, type SectionGroups, type SectionInfo } from '@/admin/editorStructure'
 
-type Report = Pick<SectionInfo, 'progress' | 'summary' | 'disabled'>
+type Report = Pick<SectionInfo, 'progress' | 'summary' | 'disabled' | 'dirty'>
 interface SectionState {
   structure?: SectionGroups[number]['sections']
   report: (id: string, report: Partial<Report>) => void
@@ -41,15 +41,23 @@ export function EditorSections({
   children,
   structure,
   heading,
+  aliases,
   numbered = false,
   initialSection = null,
   linked = false,
+  indicateDirty = false,
+  sequentialNavigation = false,
+  disableUnavailableLinks = false,
 }: {
+  aliases?: Record<string, string>
   structure?: SectionInfo[]
   heading?: React.ReactNode
   children: React.ReactNode | ((groups: SectionGroups) => React.ReactNode)
   numbered?: boolean
   linked?: boolean
+  disableUnavailableLinks?: boolean
+  sequentialNavigation?: boolean
+  indicateDirty?: boolean
   initialSection?: string | null
 }) {
   const [expandedId, setExpandedId] = useState(initialSection)
@@ -68,6 +76,7 @@ export function EditorSections({
       if (
         previous?.progress === next.progress &&
         previous?.summary === next.summary &&
+        previous?.dirty === next.dirty &&
         previous?.disabled === next.disabled
       ) {
         return current
@@ -78,51 +87,97 @@ export function EditorSections({
   const groups = groupEditorSections(structure ?? [])
   const indexGroups = groups.map((group) => ({
     ...group,
-    sections: group.sections.map((section) => ({ ...section, ...reports[section.id] })),
+    sections: group.sections.map((section) => ({
+      ...section,
+      ...reports[section.id],
+      dirty: indicateDirty && reports[section.id]?.dirty,
+    })),
   }))
   const content = typeof children === 'function' ? children(groups) : children
   const defaultSection = useRef(initialSection)
   const validating = useRef<string | null>(null)
-  function follow(id: string) {
-    const target = document.getElementById(id)
-    if (!target?.hasAttribute('data-admin-section')) {
-      return
-    }
-    const version = ++navigationVersion.current
-    setExpandedId(id)
-    flash.current?.cancel()
-    // React commits both panels together. Wait for the opening and closing height
-    // transitions before measuring the destination, including when it is disabled.
-    async function reveal(target: HTMLElement) {
-      await settleAccordions(body.current)
-      if (version !== navigationVersion.current || !target.isConnected) {
+  const follow = useCallback(
+    (id: string) => {
+      const target = document.getElementById(id)
+      if (!target?.hasAttribute('data-admin-section')) {
         return
       }
-      const heading = target.querySelector<HTMLElement>('.MuiAccordionSummary-root')
-      const focusTarget = target.dataset.unavailable ? target : heading
-      focusTarget?.focus({ preventScroll: true })
-      if (lastDestination.current !== id) {
-        target.scrollIntoView({ block: 'start', behavior: 'instant' })
+      const version = ++navigationVersion.current
+      const alreadyOpen =
+        target.querySelector('.MuiAccordionSummary-root')?.getAttribute('aria-expanded') === 'true'
+      const column = body.current
+      if (sequentialNavigation && column) {
+        // Preserve the scroll range while the old panel collapses, including near the document end.
+        column.style.minHeight =
+          String(Math.max(0, window.innerHeight - column.getBoundingClientRect().top)) + 'px'
+        setExpandedId(alreadyOpen ? id : null)
+      } else {
+        setExpandedId(id)
       }
-      lastDestination.current = id
-      if (typeof target.animate === 'function') {
-        const base = getComputedStyle(target).backgroundColor
-        const tint = `color-mix(in srgb, var(--admin-destination-color), ${base} var(--admin-destination-base))`
-        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        flash.current = target.animate(
-          [{ backgroundColor: tint }, { backgroundColor: reduced ? tint : base }],
-          { duration: 1500, easing: 'ease-out' },
-        )
+      flash.current?.cancel()
+      const superseded = () => version !== navigationVersion.current || !target.isConnected
+      async function reveal(target: HTMLElement) {
+        await settleAccordions(body.current)
+        if (superseded()) {
+          return
+        }
+        const heading = target.querySelector<HTMLElement>('.MuiAccordionSummary-root')
+        const focusTarget = target.dataset.unavailable ? target : heading
+        focusTarget?.focus({ preventScroll: true })
+        if (sequentialNavigation || lastDestination.current !== id) {
+          if (sequentialNavigation && column) {
+            const top = column.getBoundingClientRect().top
+            column.style.minHeight =
+              String(
+                window.innerHeight + Math.max(-top, target.getBoundingClientRect().top - top),
+              ) + 'px'
+          }
+          target.scrollIntoView({ block: 'start', behavior: 'instant' })
+        }
+        if (sequentialNavigation) {
+          // Instant scrolling completes synchronously. Read layout on the next frame before opening.
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => {
+              resolve()
+            }),
+          )
+          if (superseded()) {
+            return
+          }
+          if (!alreadyOpen && !target.dataset.unavailable) {
+            setExpandedId(id)
+            await settleAccordions(body.current)
+            if (superseded()) {
+              return
+            }
+          }
+        }
+        if (sequentialNavigation && column) {
+          column.style.minHeight =
+            String(Math.max(0, window.innerHeight - column.getBoundingClientRect().top)) + 'px'
+        }
+        lastDestination.current = id
+        if (typeof target.animate === 'function') {
+          const base = getComputedStyle(target).backgroundColor
+          const tint = `color-mix(in srgb, var(--admin-destination-color), ${base} var(--admin-destination-base))`
+          const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          flash.current = target.animate(
+            [{ backgroundColor: tint }, { backgroundColor: reduced ? tint : base }],
+            { duration: 1500, easing: 'ease-out' },
+          )
+        }
       }
-    }
-    void reveal(target)
-  }
+      void reveal(target)
+    },
+    [sequentialNavigation],
+  )
   useEffect(() => {
     if (!linked) {
       return
     }
     function followFragment() {
-      const section = window.location.hash.slice(1)
+      const fragment = window.location.hash.slice(1)
+      const section = aliases?.[fragment] ?? fragment
       if (section && document.getElementById(section)?.hasAttribute('data-admin-section')) {
         follow(section)
       } else {
@@ -138,7 +193,7 @@ export function EditorSections({
       cancelNavigation()
       window.removeEventListener('hashchange', followFragment)
     }
-  }, [linked, cancelNavigation])
+  }, [linked, cancelNavigation, aliases, follow])
 
   useEffect(() => {
     const root = body.current
@@ -221,8 +276,21 @@ export function EditorSections({
               gridTemplateAreas: { xs: '"sections" "body"', md: '"body sections"' },
             }}
           >
-            <SectionIndex groups={indexGroups} expandedId={expandedId} follow={follow} />
-            <Stack ref={body} spacing={1} sx={{ gridArea: 'body', minWidth: 0 }}>
+            <SectionIndex
+              disableUnavailableLinks={disableUnavailableLinks}
+              groups={indexGroups}
+              expandedId={expandedId}
+              follow={follow}
+            />
+            <Stack
+              ref={body}
+              spacing={1}
+              sx={{
+                gridArea: 'body',
+                minWidth: 0,
+                overflowAnchor: sequentialNavigation ? 'none' : undefined,
+              }}
+            >
               {content}
             </Stack>
           </Box>
