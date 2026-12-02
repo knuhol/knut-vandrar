@@ -1,40 +1,124 @@
 import { Box, Stack, Typography } from '@mui/material'
-import { Fragment, type ReactNode } from 'react'
+import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 
-const detailColumns = 'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0,1fr)'
+import {
+  fieldLayoutQueries,
+  formColumnGap,
+  formInputWidth,
+  formLabelWidth,
+  minimumFormWidth,
+  pixels,
+  usableInputWidth,
+  type FormWidth,
+} from './adminFormLayout'
 
-export function EditorReadOnlyFields({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+export const sharedInputWidth = `var(--admin-form-input, ${formInputWidth('standard')})`
+const stackedColumns = 'minmax(0, 1fr)'
+const cappedColumns = `minmax(0, min(100%, ${sharedInputWidth})) minmax(0, 1fr)`
+const inputOffset = `calc(${formLabelWidth} + ${formColumnGap})`
+const horizontalColumns = `${formLabelWidth} ${formColumnGap} minmax(0, min(var(--admin-control-width), calc(100% - ${inputOffset}))) minmax(0, 1fr)`
+const fieldGap = 1
+const stackedLayout = {
+  '--admin-field-columns': stackedColumns,
+  '--admin-field-input-column': '1',
+  '--admin-field-input-offset': '0px',
+  '--admin-field-label-height': '1.5em',
+  '--admin-field-label-inset': '0px',
+  '--admin-field-label-row': '1',
+  '--admin-field-control-row': '2',
+  '--admin-field-helper-row': '3',
+  '--admin-field-select-height': 'auto',
+  '--admin-field-select-wrap': 'normal',
+  '--admin-control-width': sharedInputWidth,
+}
+
+function rowLayout(minimum: number) {
+  const horizontal = `@container fieldRow (min-width: ${pixels(minimumFormWidth(minimum))})`
+  const labelTracks = fieldLayoutQueries('fieldRow')
+  return {
+    ...stackedLayout,
+    ...labelTracks,
+    [horizontal]: {
+      ...labelTracks[horizontal],
+      '--admin-field-columns': horizontalColumns,
+      '--admin-field-input-column': '3',
+      '--admin-field-input-offset': inputOffset,
+      '--admin-field-label-height': 'var(--admin-field-height)',
+      '--admin-field-label-inset': 'max(0px, calc((var(--admin-field-height) - 1lh) / 2))',
+      '--admin-field-label-row': '1 / 3',
+      '--admin-field-control-row': '1',
+      '--admin-field-helper-row': '2',
+      '--admin-field-select-height': '1lh',
+      '--admin-field-select-wrap': 'nowrap',
+    },
+  }
+}
+
+const horizontalLayout = rowLayout(usableInputWidth.ordinary)
+
+export function EditorFormGroup({
+  children,
+  width = 'standard',
+}: {
+  children: ReactNode
+  width?: FormWidth
+}) {
   return (
-    <Box sx={{ containerType: 'inline-size', containerName: 'readOnlyFields', minWidth: 0 }}>
-      <Box
-        component="dl"
-        sx={{
-          m: 0,
-          display: 'grid',
-          gap: 0.5,
-          alignItems: 'baseline',
-          '@container readOnlyFields (min-width: 22rem)': {
-            gridTemplateColumns: detailColumns,
-            columnGap: 1.5,
-          },
-        }}
-      >
-        {rows.map(({ label, value }) => (
-          <Fragment key={label}>
-            <Typography component="dt" color="text.secondary">
-              {label}
-            </Typography>
-            <Typography component="dd" sx={{ m: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
-              {value}
-            </Typography>
-          </Fragment>
-        ))}
-      </Box>
-    </Box>
+    <Stack
+      data-editor-form-group={width}
+      gap={fieldGap}
+      sx={{ minWidth: 0, '--admin-form-input': formInputWidth(width) }}
+    >
+      {children}
+    </Stack>
   )
 }
 
-const fieldGap = 1
+export function EditorReadOnlyFields({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+  return (
+    <Box sx={{ container: 'fieldRow / inline-size', minWidth: 0 }}>
+      <Stack
+        component="dl"
+        data-editor-read-only
+        gap={fieldGap}
+        sx={{
+          m: 0,
+          '--admin-read-only-row-height': 'var(--admin-field-height)',
+          ...horizontalLayout,
+        }}
+      >
+        {rows.map(({ label, value }) => (
+          <Box
+            key={label}
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'var(--admin-field-columns)',
+              gap: 0.5,
+              columnGap: 0,
+              alignItems: 'center',
+              minHeight: 'var(--admin-read-only-row-height)',
+            }}
+          >
+            <Typography component="dt" color="text.secondary">
+              {label}
+            </Typography>
+            <Typography
+              component="dd"
+              sx={{
+                gridColumn: 'var(--admin-field-input-column)',
+                m: 0,
+                minWidth: 0,
+                overflowWrap: 'anywhere',
+              }}
+            >
+              {value}
+            </Typography>
+          </Box>
+        ))}
+      </Stack>
+    </Box>
+  )
+}
 
 export function EditorFieldStack({
   children,
@@ -50,120 +134,151 @@ export function EditorFieldStack({
   )
 }
 
-export function EditorFieldGrid({ children }: { children: React.ReactNode }) {
-  return (
-    <Box sx={{ containerType: 'inline-size', containerName: 'fieldGrid' }}>
-      <Box
-        sx={{
-          display: 'grid',
-          rowGap: fieldGap,
-          columnGap: 1.5,
-          '& > .MuiTextField-root': {
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr)',
-            alignItems: 'center',
-            minWidth: 0,
-          },
-          '& .MuiInputLabel-root': {
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          },
-          '@container fieldGrid (min-width: 20rem)': {
-            gridTemplateColumns: '11rem minmax(0, 1fr)',
-            '& > .MuiTextField-root': {
-              gridColumn: '1 / -1',
-              gridTemplateColumns: 'subgrid',
-            },
-            '& .MuiFormHelperText-root': { gridColumn: 2 },
-          },
-        }}
-      >
-        {children}
-      </Box>
-    </Box>
-  )
+export function EditorFieldGrid({ children, width }: { children: ReactNode; width?: FormWidth }) {
+  function rows(controls: ReactNode): ReactNode {
+    return Children.map(controls, (control) => {
+      if (isValidElement<{ children: ReactNode }>(control) && control.type === Fragment) {
+        return <Fragment>{rows(control.props.children)}</Fragment>
+      }
+      return control == null ? null : <EditorFieldRow>{control}</EditorFieldRow>
+    })
+  }
+  return <EditorFormGroup width={width}>{rows(children)}</EditorFormGroup>
 }
 
 /** Let MUI own the label/control association and error description at both widths. */
 export function EditorFieldRow({
   children,
-  compact = false,
   stacked = false,
+  editorial = false,
+  labelHidden = false,
   labelAdornment,
   controlOnly = false,
 }: {
-  children: React.ReactNode
+  children: ReactNode
   stacked?: boolean
-  compact?: boolean
-  labelAdornment?: React.ReactNode
+  editorial?: boolean
+  labelHidden?: boolean
+  labelAdornment?: ReactNode
   controlOnly?: boolean
 }) {
-  const columns = stacked
-    ? 'minmax(0,1fr)'
-    : compact
-      ? 'var(--admin-field-label-width, 5rem) minmax(0,1fr)'
-      : detailColumns
+  const vertical = stacked || editorial || labelHidden
   return (
     <Box
+      data-editor-field-row
       sx={{
         minWidth: 0,
-        containerType: 'inline-size',
-        containerName: 'fieldRow',
-        '& [data-field-control-only] > .MuiFormControlLabel-root': { m: 0 },
-        ...(labelAdornment && {
-          position: 'relative',
-          '& .MuiInputLabel-root': { pl: 3 },
-          '& > [data-field-label-adornment]': {
-            position: 'absolute',
-            insetInline: 0,
-            top: 0,
-            display: 'grid',
-            alignItems: 'center',
-            minHeight: '1.5em',
-            pointerEvents: 'none',
-            zIndex: 1,
-            '& > *': { justifySelf: 'start', pointerEvents: 'auto' },
-          },
-        }),
-        [stacked
-          ? '@container fieldRow (min-width: 0px)'
-          : compact
-            ? '@container fieldRow (min-width: 12rem)'
-            : '@container fieldRow (min-width: 22rem)']: {
-          '& > [data-field-control-only]': {
-            display: 'grid',
-            gridTemplateColumns: columns,
-            columnGap: 1.5,
-            '& > *': { gridColumn: stacked ? 1 : 2, justifySelf: 'start' },
-          },
-          '& .MuiTextField-root:has(> .MuiInputLabel-root)': {
-            display: 'grid',
-            gridTemplateColumns: columns,
-            alignItems: 'center',
-            columnGap: 1.5,
-          },
-          ...(!stacked &&
-            labelAdornment && {
-              '& .MuiInputLabel-root': { pl: 0, pr: 3 },
-              '& > [data-field-label-adornment]': {
-                gridTemplateColumns: columns,
-                minHeight: 40,
-                '& > *': { justifySelf: 'end', pointerEvents: 'auto' },
-              },
+        width: '100%',
+        ...(editorial && { '--admin-form-input': formInputWidth('full') }),
+        container: 'fieldRow / inline-size',
+        '& :is(.MuiTextField-root:has(> .MuiInputLabel-root), [data-editor-control])': {
+          display: 'grid',
+          gridTemplateColumns: 'var(--admin-field-columns)',
+          alignItems: 'start',
+          '& > :is(.MuiInputLabel-root, [data-editor-label])': {
+            gridColumn: 1,
+            gridRow: 1,
+            paddingInlineEnd: 'var(--admin-field-label-end-padding)',
+            paddingBlockStart: 'var(--admin-field-label-inset)',
+            ...(labelHidden && {
+              position: 'absolute',
+              width: 1,
+              height: 1,
+              clipPath: 'inset(50%)',
             }),
-          ...(!stacked && {
-            '& .MuiTextField-root:has(textarea) > .MuiInputLabel-root': {
-              alignSelf: 'start',
-              pt: 1.25,
+            overflowWrap: 'anywhere',
+          },
+          '& > :is(.MuiInputBase-root, [data-editor-input])': {
+            gridColumn: 'var(--admin-field-input-column)',
+            gridRow: 'var(--admin-field-control-row)',
+            minWidth: 0,
+            overflowWrap: 'anywhere',
+          },
+          '& > .MuiFormHelperText-root': {
+            gridColumn: 'var(--admin-field-input-column) / -1',
+            gridRow: 'var(--admin-field-helper-row)',
+            minWidth: 0,
+            overflowWrap: 'anywhere',
+          },
+          '&:has(> .MuiFormHelperText-root)': {
+            gridTemplateRows: 'max-content auto',
+            '& > :is(.MuiInputLabel-root, [data-editor-label])': {
+              gridRow: 'var(--admin-field-label-row)',
             },
-          }),
-          '& .MuiFormHelperText-root': { gridColumn: stacked ? 1 : 2 },
+          },
+          '& .MuiSelect-outlined:not(.MuiSelect-multiple)': {
+            whiteSpace: 'var(--admin-field-select-wrap)',
+            height: 'var(--admin-field-select-height)',
+          },
         },
+        '& [data-editor-field-actions]': { marginInlineStart: 'var(--admin-field-input-offset)' },
       }}
     >
-      {labelAdornment && <Box data-field-label-adornment>{labelAdornment}</Box>}
-      {controlOnly ? <Box data-field-control-only>{children}</Box> : children}
+      <Box
+        sx={{
+          position: 'relative',
+          minWidth: 0,
+          '--admin-field-label-end-padding': labelAdornment ? '24px' : '0px',
+          ...(vertical
+            ? {
+                ...stackedLayout,
+                ...(labelHidden && {
+                  '--admin-field-columns': cappedColumns,
+                  '--admin-field-control-row': '1',
+                  '--admin-field-helper-row': '2',
+                }),
+                ...(stacked &&
+                  !editorial && {
+                    [`@container fieldRow (min-width: ${pixels(minimumFormWidth(usableInputWidth.ordinary))})`]:
+                      {
+                        '--admin-field-columns': cappedColumns,
+                      },
+                  }),
+              }
+            : {
+                ...horizontalLayout,
+                '&:has([role="combobox"])': rowLayout(usableInputWidth.selection),
+                '&:has(input[type="datetime-local"])': {
+                  ...rowLayout(usableInputWidth.dateTime),
+                  '--admin-control-width': `max(${sharedInputWidth}, ${pixels(usableInputWidth.dateTime)})`,
+                },
+                '&:has([data-editor-rating])': rowLayout(usableInputWidth.rating),
+              }),
+        }}
+      >
+        {labelAdornment && (
+          <Box
+            sx={{
+              position: 'absolute',
+              insetInline: 0,
+              top: 0,
+              display: 'grid',
+              gridTemplateColumns: 'var(--admin-field-columns)',
+              alignItems: 'center',
+              minHeight: 'var(--admin-field-label-height)',
+              pointerEvents: 'none',
+              zIndex: 1,
+              '& > *': { gridColumn: 1, justifySelf: 'end', pointerEvents: 'auto' },
+            }}
+          >
+            {labelAdornment}
+          </Box>
+        )}
+        {controlOnly ? (
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'var(--admin-field-columns)',
+              '& > *': { gridColumn: 'var(--admin-field-input-column)', justifySelf: 'start' },
+              '& > .MuiFormControlLabel-root': { m: 0 },
+            }}
+          >
+            {children}
+          </Box>
+        ) : (
+          children
+        )}
+      </Box>
     </Box>
   )
 }

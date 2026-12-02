@@ -7,13 +7,20 @@ import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } f
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { LocalizedField, inlineTranslationLocales } from './HikeWorkspace/LocalizedField'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
+import {
+  Panel,
+  MasterDetail,
+  RecordEntry,
+  RecordList,
+  RecordText,
+  RecordIcon,
+} from './EditorPanels'
+import { EditorFieldRow } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
-import { adminColor } from '@/admin/palette'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -278,33 +285,37 @@ function AchievementEditor({
           </Button>
         )}
         <Stack gap={1}>
-          <TextField
-            select
-            label={messages.achievementIcon}
-            slotProps={{ inputLabel: { required: true } }}
-            value={icon}
-            onChange={(event) => {
-              setIcon(event.target.value as Achievement['icon'])
-            }}
-          >
-            {icons.map((value) => (
-              <MenuItem key={text(value)} value={text(value)}>
-                {text(value).replaceAll('_', ' ')}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            label={messages.achievementOrder}
-            type="number"
-            value={order}
-            required
-            {...validation.field('sort_order')}
-            disabled={!allowReorder}
-            slotProps={{ htmlInput: { min: 0, step: 1 } }}
-            onChange={(event) => {
-              setOrder(event.target.value)
-            }}
-          />
+          <EditorFieldRow>
+            <TextField
+              select
+              label={messages.achievementIcon}
+              slotProps={{ inputLabel: { required: true } }}
+              value={icon}
+              onChange={(event) => {
+                setIcon(event.target.value as Achievement['icon'])
+              }}
+            >
+              {icons.map((value) => (
+                <MenuItem key={text(value)} value={text(value)}>
+                  {text(value).replaceAll('_', ' ')}
+                </MenuItem>
+              ))}
+            </TextField>
+          </EditorFieldRow>
+          <EditorFieldRow>
+            <TextField
+              label={messages.achievementOrder}
+              type="number"
+              value={order}
+              required
+              {...validation.field('sort_order')}
+              disabled={!allowReorder}
+              slotProps={{ htmlInput: { min: 0, step: 1 } }}
+              onChange={(event) => {
+                setOrder(event.target.value)
+              }}
+            />
+          </EditorFieldRow>
         </Stack>
 
         <LocalizedField
@@ -519,7 +530,7 @@ export function AchievementsEditor({
             >
               {messages.addAchievement}
             </Button>
-            <Stack sx={listingScrollSx}>
+            <RecordList>
               {entries.map(([key, item]) => (
                 <RecordEntry
                   dirty={Boolean(dirtyRows[key])}
@@ -529,21 +540,14 @@ export function AchievementsEditor({
                     setPicked(key)
                   }}
                 >
-                  <Box
-                    component={achievementIcons[item.en?.icon ?? 'backpack']}
-                    size={18}
-                    aria-hidden
-                    sx={{ color: adminColor('entity', 'achievement'), mr: 1.5, flexShrink: 0 }}
+                  <RecordIcon icon={achievementIcons[item.en?.icon ?? 'backpack']} entity="hike" />
+                  <RecordText
+                    primary={item.en?.title || messages.newAchievement}
+                    secondary={item.en?.icon}
                   />
-                  <Stack>
-                    <Typography>{item.en?.title || messages.newAchievement}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {item.en?.icon}
-                    </Typography>
-                  </Stack>
                 </RecordEntry>
               ))}
-            </Stack>
+            </RecordList>
             {busy && <Typography role="status">{messages.loading}</Typography>}
             {creating || loaded < total ? (
               <Typography>
@@ -554,6 +558,7 @@ export function AchievementsEditor({
           <Panel
             dirty={Boolean(active && dirtyRows[active])}
             rows
+            formWidth="wide"
             title={messages.hikeEditor.achievementDetails}
             icon={Trophy}
           >

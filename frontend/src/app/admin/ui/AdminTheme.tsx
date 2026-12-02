@@ -129,6 +129,7 @@ const theme = createTheme({
         root: {
           minWidth: 0,
           backgroundColor: 'var(--mui-palette-background-default)',
+          '&:not(:has(textarea))': { minHeight: 'var(--admin-field-height)' },
         },
         input: { minWidth: 0 },
         notchedOutline: { '& legend': { width: 0 } },

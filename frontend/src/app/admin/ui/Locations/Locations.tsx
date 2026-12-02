@@ -2,7 +2,7 @@ import { Stack, Typography } from '@mui/material'
 import { ReadError } from '../ReadError'
 
 import { ResourceListHeader } from '../ResourceListHeader'
-import { DirectoryGroup } from '../EntityList/DirectoryParts'
+import { DirectoryGroup, EntityDirectoryPresentation } from '../EntityList/DirectoryParts'
 import { AppliedOptions, ListOptions, useListOptions } from '../EntityList/ListOptions'
 import { useDirectoryItems, type Location } from '../EntityList/DirectoryRead'
 import { LocationRow } from './LocationRow'
@@ -34,6 +34,7 @@ export function Locations({ resource }: { resource: Resource }) {
       <ResourceListHeader
         resource={resource.name}
         label={resource.label}
+        identities={groups.map(({ entity }) => entity)}
         createHref={adminHref(resource.name, 'new')}
       >
         <ListOptions options={options} label={resource.label} />
@@ -46,18 +47,20 @@ export function Locations({ resource }: { resource: Resource }) {
             {options.active ? messages.entityList.noMatches : messages.noRecordsYet}
           </Typography>
         )}
-        {groups.map((group) => {
-          const locations = visible.filter((location) => location.kind === group.kind)
-          return (
-            locations.length > 0 && (
-              <DirectoryGroup key={group.kind} title={group.label} entity={group.entity}>
-                {locations.map((location) => (
-                  <LocationRow key={location.id} location={location} />
-                ))}
-              </DirectoryGroup>
+        <EntityDirectoryPresentation>
+          {groups.map((group) => {
+            const locations = visible.filter((location) => location.kind === group.kind)
+            return (
+              locations.length > 0 && (
+                <DirectoryGroup key={group.kind} title={group.label} entity={group.entity}>
+                  {locations.map((location) => (
+                    <LocationRow key={location.id} location={location} />
+                  ))}
+                </DirectoryGroup>
+              )
             )
-          )
-        })}
+          })}
+        </EntityDirectoryPresentation>
       </Stack>
     </>
   )

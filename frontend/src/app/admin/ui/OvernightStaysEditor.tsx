@@ -16,7 +16,7 @@ import { Tent, MapPin } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { EditorFieldRow } from './EditorFieldRow'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
+import { Panel, MasterDetail, RecordEntry, RecordList } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AccommodationOption } from './AccommodationOption'
@@ -349,7 +349,7 @@ export function OvernightStaysEditor({
       )}
     >
       <Stack spacing={2}>
-        <MasterDetail>
+        <MasterDetail detailWidth="medium">
           <Panel title={messages.hikeEditor.stayList} icon={Tent}>
             <Button
               variant="outlined"
@@ -362,7 +362,7 @@ export function OvernightStaysEditor({
             </Button>
             {error && selection === undefined && <Alert severity="error">{error}</Alert>}
             {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
-            <Stack sx={listingScrollSx}>
+            <RecordList>
               {[...stays]
                 .sort((a, b) =>
                   (a.overnight_dates.at(0) ?? a.provisional_date ?? '').localeCompare(
@@ -388,7 +388,7 @@ export function OvernightStaysEditor({
                     {stay.provisional_date ? ` · ${messages.overnightPresumed}` : ''}
                   </RecordEntry>
                 ))}
-            </Stack>
+            </RecordList>
           </Panel>
           <Stack
             component="form"
@@ -410,8 +410,8 @@ export function OvernightStaysEditor({
           >
             {selection !== undefined && (
               <Panel
-                rows
                 dirty={accommodationDirty}
+                formWidth="medium"
                 title={messages.overnightAccommodation}
                 icon={Tent}
               >
@@ -583,7 +583,12 @@ export function OvernightStaysEditor({
                 )}
               </Panel>
             )}
-            <Panel rows dirty={detailsDirty} title={messages.hikeEditor.stayDetail} icon={MapPin}>
+            <Panel
+              dirty={detailsDirty}
+              title={messages.hikeEditor.stayDetail}
+              icon={MapPin}
+              formWidth="medium"
+            >
               {selection === undefined ? (
                 <Typography color="text.secondary">{messages.hikeEditor.noSelection}</Typography>
               ) : (

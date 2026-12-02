@@ -154,7 +154,7 @@ test('unknown practical information hides options and submission clears invalid 
   fireEvent.click(screen.getByRole('button', { name: /Water sources/ }))
   expect(screen.queryByRole('button', { name: /Add.*water sources/i })).not.toBeInTheDocument()
   select('water sources status', 'known')
-  expect(screen.getByRole('combobox', { name: 'water sources 1' })).toHaveTextContent('natural')
+  expect(screen.getByRole('combobox', { name: 'Water source' })).toHaveTextContent('Natural water')
   const submitted = record(prepareWrite(schema, value))
   expect(submitted).toMatchObject({
     is_loop: null,
@@ -164,7 +164,7 @@ test('unknown practical information hides options and submission clears invalid 
   })
   fireEvent.click(screen.getByRole('button', { name: /Overnight stays and rules/ }))
   select('overnight options status', 'known')
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'overnight options 1' }))
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Overnight option' }))
   const shelter = screen.getByRole('option', { name: 'Shelter' })
   const wilderness = screen.getByRole('option', { name: 'Wilderness hut' })
   const rental = screen.getByRole('option', { name: 'Rental wilderness hut' })
@@ -172,7 +172,7 @@ test('unknown practical information hides options and submission clears invalid 
     expect(option.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   }
   fireEvent.click(wilderness)
-  expect(screen.getByRole('combobox', { name: 'overnight options 1' })).toHaveTextContent(
+  expect(screen.getByRole('combobox', { name: 'Overnight option' })).toHaveTextContent(
     'Wilderness hut',
   )
   expect(value.water_sources).toEqual(['natural'])

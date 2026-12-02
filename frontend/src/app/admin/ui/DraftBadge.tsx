@@ -9,7 +9,9 @@ export function DraftBadge({ published = false }: { published?: boolean }) {
       size="small"
       label={published ? messages.published : messages.draft}
       variant="outlined"
-      sx={{ color: adminColor('publication', published ? 'published' : 'draft') }}
+      sx={{
+        color: adminColor('publication', published ? 'published' : 'draft'),
+      }}
     />
   )
 }

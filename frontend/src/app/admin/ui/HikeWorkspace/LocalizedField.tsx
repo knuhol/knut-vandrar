@@ -24,7 +24,7 @@ export function LocalizedField({
         {label}
       </Typography>
       {inlineTranslationLocales.map((locale) => (
-        <EditorFieldRow compact key={locale} labelAdornment={renderLabelAdornment?.(locale)}>
+        <EditorFieldRow key={locale} labelAdornment={renderLabelAdornment?.(locale)}>
           {render(locale)}
         </EditorFieldRow>
       ))}

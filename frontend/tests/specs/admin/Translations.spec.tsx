@@ -68,7 +68,6 @@ function HikeTranslations({
         publicationIssues={publicationIssues}
         resource={hike}
         id="hike-id"
-        source={{ title: 'Forest walk' }}
         sectionId="translations"
         hikeLocales={locales}
         onHikeLocaleSaved={(locale) => {
@@ -88,13 +87,7 @@ test('Load translation and Save use the same section action size and casing', as
   render(
     <AdminTheme>
       <EditorSections numbered initialSection="translations">
-        <TranslationEditor
-          inline
-          sectionId="translations"
-          resource={resource}
-          id="hike-id"
-          source={{ title: 'Walk' }}
-        />
+        <TranslationEditor sectionId="translations" resource={resource} id="hike-id" />
       </EditorSections>
     </AdminTheme>,
   )
@@ -104,6 +97,7 @@ test('Load translation and Save use the same section action size and casing', as
   expect(loadStyle.minHeight).toBe('var(--admin-touch-target)')
   fireEvent.click(load)
   const save = await screen.findByRole('button', { name: messages.saveManualTranslation })
+  expect(load).not.toBeInTheDocument()
   expect(getComputedStyle(save).minHeight).toBe(loadStyle.minHeight)
   expect(getComputedStyle(save).textTransform).toBe(loadStyle.textTransform)
 })
@@ -125,7 +119,9 @@ test('a saved translation counts as ready using the generated slug from the API'
   fireEvent.click(await screen.findByRole('button', { name: messages.saveManualTranslation }))
   expect(await screen.findByText(messages.persistence.saved)).toBeVisible()
   await waitFor(() => {
-    expect(section).toHaveAccessibleDescription(messages.hikeWorkflow.ready)
+    expect(section).toHaveAccessibleDescription(
+      messages.hikeImport.fieldBadge + ' ' + messages.hikeWorkflow.ready,
+    )
   })
   expect(api).toHaveBeenLastCalledWith('hikes/hike-id/translations/sv', 'PATCH', {
     changes: [
@@ -175,9 +171,7 @@ test('an edit within a locale sends only the changed field for the selected lang
     .mocked(api)
     .mockResolvedValueOnce({ translation: original })
     .mockResolvedValueOnce({ ...original, title: 'Letní výprava' })
-  render(
-    <TranslationEditor id="hike-id" inline source={{ title: 'Expedition' }} resource={resource} />,
-  )
+  render(<TranslationEditor id="hike-id" resource={resource} />)
   fireEvent.click(screen.getByRole('radio', { name: messages.czech }))
   fireEvent.click(screen.getByRole('button', { name: messages.loadTranslation }))
   const title = await screen.findByRole('textbox', { name: 'Translated title' })
@@ -204,12 +198,7 @@ test('the geolocation locales retain independent working copies and conditional 
     <>
       {['sv', 'cs'].map((locale) => (
         <section aria-label={locale} key={locale}>
-          <TranslationEditor
-            fixedLocale={locale}
-            id="hike-id"
-            resource={geographicLabelResource}
-            source={{ geographic_label: 'North' }}
-          />
+          <TranslationEditor fixedLocale={locale} id="hike-id" resource={geographicLabelResource} />
         </section>
       ))}
     </>,
@@ -245,7 +234,6 @@ test('a missing geographic label leaves fallback source text out of the editable
       fixedLocale="sv"
       id="hike"
       resource={geographicLabelResource}
-      source={{ geographic_label: 'North' }}
       onDirtyChange={dirty}
     />,
   )
@@ -273,15 +261,7 @@ test.each(['fallback', '404'])('a missing hike translation opens blank (%s)', as
     jest.mocked(api).mockRejectedValueOnce(new ApiError('Translation not found', 404))
   }
   const dirty = jest.fn()
-  render(
-    <TranslationEditor
-      id="hike-id"
-      inline
-      onDirtyChange={dirty}
-      source={{ title: 'Forest walk', tagline: 'An English tagline' }}
-      resource={resource}
-    />,
-  )
+  render(<TranslationEditor id="hike-id" onDirtyChange={dirty} resource={resource} />)
   fireEvent.click(screen.getByRole('button', { name: messages.loadTranslation }))
   expect(await screen.findByRole('textbox', { name: 'Translated title' })).toHaveValue('')
   for (const field of screen.getAllByRole('textbox')) {

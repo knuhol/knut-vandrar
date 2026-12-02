@@ -432,7 +432,14 @@ export function valuesEqual(value: Json | undefined, baseline: Json | undefined)
   )
 }
 
-export const fieldWidgets: Partial<Record<string, 'months'>> = { hiking_months: 'months' }
+export const fieldWidgets: Partial<Record<string, 'months' | 'rating'>> = {
+  hiking_months: 'months',
+  facilities: 'rating',
+  maintenance: 'rating',
+  resupplies: 'rating',
+  public_transport: 'rating',
+  difficulty: 'rating',
+}
 
 export const gallerySection = { title: 'gallery' } as const
 

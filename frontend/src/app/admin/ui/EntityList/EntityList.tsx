@@ -8,6 +8,7 @@ import { Hikes } from './Hikes'
 import { Regions } from './Regions'
 import { Pages } from './Pages'
 import { CollectionDirectory } from './CollectionDirectory'
+import { EntityDirectoryPresentation } from './DirectoryParts'
 import { AppliedOptions, ListOptions, useListOptions } from './ListOptions'
 import { useDirectoryItems } from './DirectoryRead'
 import type { AdminListItem, EntityListingResource } from '@/admin/listings'
@@ -18,12 +19,10 @@ export function EntityList({
   resource,
   label,
   children,
-  disabled = false,
 }: {
   resource: EntityListingResource
   label: string
   children?: ReactNode
-  disabled?: boolean
 }) {
   const options = useListOptions(resource)
   const { items, total, pending, error, retry, more, fetching, loadMore } =
@@ -41,11 +40,7 @@ export function EntityList({
     )
   return (
     <Stack spacing={2}>
-      <ResourceListHeader
-        resource={resource}
-        label={label}
-        createHref={resource === 'track-collections' ? undefined : adminHref(resource, 'new')}
-      >
+      <ResourceListHeader resource={resource} label={label} createHref={adminHref(resource, 'new')}>
         <ListOptions options={options} label={label} />
       </ResourceListHeader>
       {children}
@@ -56,15 +51,17 @@ export function EntityList({
           {options.active ? messages.entityList.noMatches : messages.noRecordsYet}
         </Typography>
       )}
-      <Box inert={disabled} aria-busy={pending}>
-        <Stack spacing={3.5}>
-          {resource === 'hikes' && <Hikes items={items} />}
-          {resource === 'regions' && <Regions items={items} />}
-          {resource === 'page-locales' && (
-            <Pages items={items} descending={options.sort === 'title-desc'} />
-          )}
-          {resource === 'track-collections' && <CollectionDirectory items={items} />}
-        </Stack>
+      <Box aria-busy={pending}>
+        <EntityDirectoryPresentation>
+          <Stack spacing={3.5}>
+            {resource === 'hikes' && <Hikes items={items} />}
+            {resource === 'regions' && <Regions items={items} />}
+            {resource === 'page-locales' && (
+              <Pages items={items} descending={options.sort === 'title-desc'} />
+            )}
+            {resource === 'track-collections' && <CollectionDirectory items={items} />}
+          </Stack>
+        </EntityDirectoryPresentation>
         {more && (
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 1 }}>
             <Button size="small" variant="outlined" disabled={fetching} onClick={loadMore}>

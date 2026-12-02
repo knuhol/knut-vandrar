@@ -47,11 +47,13 @@ export function RelationshipDisclosure({
   entity,
   count,
   owner,
+  padded = false,
   children,
 }: {
   entity: Relation['entity']
   count: number
   owner: string
+  padded?: boolean
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -72,6 +74,7 @@ export function RelationshipDisclosure({
       }}
       sx={{
         ...panelSurface(entity),
+        ...(padded && { py: 0.75 }),
         '&[open] > summary > svg:last-child': { transform: 'rotate(90deg)' },
       }}
     >
@@ -82,12 +85,12 @@ export function RelationshipDisclosure({
           .replace('{owner}', owner)}
         sx={{
           display: 'flex',
-          alignItems: 'center',
+          alignItems: padded ? 'flex-start' : 'center',
           gap: 0.75,
           px: 0.75,
           py: 0.25,
           boxSizing: 'border-box',
-          minHeight: { xs: 68, md: 0 },
+          minHeight: padded ? { xs: 58, md: 44 } : { xs: 68, md: 0 },
           borderRadius: 1,
           cursor: 'pointer',
           listStyle: 'none',
@@ -95,7 +98,20 @@ export function RelationshipDisclosure({
           '@media (hover: hover)': { '&:hover': { bgcolor: 'action.hover' } },
         }}
       >
-        <EntityIcon entity={entity} />
+        {padded ? (
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              typography: 'listingMetadata',
+              height: '1lh',
+            }}
+          >
+            <EntityIcon entity={entity} />
+          </Box>
+        ) : (
+          <EntityIcon entity={entity} />
+        )}
         <Stack component="span" sx={{ flex: 1, minWidth: 0 }}>
           <Typography noWrap component="span" variant="listingMetadata" color="text.secondary">
             {labels.many}
@@ -108,7 +124,7 @@ export function RelationshipDisclosure({
           component={ChevronRight}
           aria-hidden
           size={15}
-          sx={{ color: 'text.secondary', flexShrink: 0 }}
+          sx={{ color: 'text.secondary', flexShrink: 0, ...(padded && { alignSelf: 'center' }) }}
         />
       </Box>
       {open && children}
