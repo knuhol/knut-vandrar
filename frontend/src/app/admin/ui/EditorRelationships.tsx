@@ -59,7 +59,7 @@ export function EditorRelationships({
         direction="row"
         flexWrap="wrap"
         gap={1}
-        sx={{ maxWidth: '100%', '& > *': { maxWidth: 'min(22rem,100%)' } }}
+        sx={{ maxWidth: '100%', '& > *': { width: '18rem', maxWidth: '100%', flexShrink: 0 } }}
         aria-label={messages.editor.linkedEntities}
       >
         {Array.from(linked.values(), (roles) => {

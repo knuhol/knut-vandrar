@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
 
-import { Languages, CalendarClock } from 'lucide-react'
+import { Languages } from 'lucide-react'
 import { HikeDraftEditing } from './HikeWorkspace/EditingTextField'
 import { DraftBadge } from './DraftBadge'
 import { UnsavedBadge } from './UnsavedBadge'
@@ -40,7 +40,8 @@ import { TranslationEditor } from './Translations'
 import { FieldConflicts } from './FieldConflicts'
 import { SectionSave, revealIssues, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
-import { unsavedSurface } from '@/admin/palette'
+import { LifecycleStatus } from './LifecycleStatus'
+import { adminColor } from '@/admin/palette'
 import {
   hikeWorkspaceSections,
   hikeSectionAliases,
@@ -300,6 +301,26 @@ function Editor({
       revealIssues(found)
     }
   }
+  function editorIssue(issue: FieldIssue): FieldIssue {
+    const { path } = issue
+    const parts = path.filter((part) => !['standard', 'about'].includes(part))
+    // Pydantic includes the discriminated union tag between the array index and field.
+    if (
+      resource.kind === 'hike' &&
+      parts[0] === 'cards' &&
+      parts.length >= 4 &&
+      parts[2] === fieldAt(value, ['cards', parts[1], 'type'])
+    ) {
+      return {
+        path: [...parts.slice(0, 2), ...parts.slice(3)],
+        message:
+          parts.at(-1) === 'url' && issue.message === messages.validation.invalid
+            ? messages.validation.httpUrl
+            : issue.message,
+      }
+    }
+    return { ...issue, path: parts }
+  }
   async function save(scope: string, scoped: Change[], explicit: boolean, rawSnapshot = value) {
     if (busy || lock.current) {
       return
@@ -426,19 +447,19 @@ function Editor({
       ) {
         const found =
           error.issues.length > 0
-            ? error.issues.map((issue) => ({
-                ...issue,
-                path: issue.path.filter((part) => !['standard', 'about'].includes(part)),
-              }))
+            ? error.issues.map((issue) => editorIssue(issue))
             : [{ path: scoped[0]?.path ?? [], message: error.message }]
-        setFailures((previous) => ({ ...previous, [scope]: messages.persistence.invalid }))
-        showValidation(
-          scope,
-          found.filter((issue) =>
-            valuesEqual(fieldAt(latestInput.current, issue.path), fieldAt(value, issue.path)),
-          ),
-          explicit && latestInput.current === value,
+        const currentIssues = found.filter((issue) =>
+          valuesEqual(fieldAt(latestInput.current, issue.path), fieldAt(value, issue.path)),
         )
+        setFailures((previous) => ({
+          ...previous,
+          [scope]:
+            resource.kind !== 'hike' || currentIssues.length > 0
+              ? messages.persistence.invalid
+              : '',
+        }))
+        showValidation(scope, currentIssues, explicit && latestInput.current === value)
       } else {
         if (
           error instanceof TypeError ||
@@ -492,10 +513,7 @@ function Editor({
         error instanceof ApiError &&
         error.status === 422
       ) {
-        const found = error.issues.map((issue) => ({
-          ...issue,
-          path: issue.path.filter((part) => !['standard', 'about'].includes(part)),
-        }))
+        const found = error.issues.map((issue) => editorIssue(issue))
         showValidation('publish', found, true)
       }
       if (
@@ -702,6 +720,7 @@ function Editor({
     )
     return (
       <SectionSave
+        embedded={hikeEditor && scope === 'lifecycle'}
         isLocked={() => lock.current}
         title={title}
         signature={raw.length > 0 ? JSON.stringify(raw) : ''}
@@ -1306,6 +1325,9 @@ function Editor({
   function hikeFields(scope: HikeFieldScope) {
     return (
       <HikeFields
+        lifecycle={
+          scope === 'journey' ? hikeForm('lifecycle', messages.hikeEditor.lifecycle) : undefined
+        }
         scope={scope}
         schema={schema}
         value={value}
@@ -1380,13 +1402,7 @@ function Editor({
       component="section"
       aria-label={messages.hikeEditor.actions}
       gap={1.25}
-      sx={{
-        p: 1.75,
-        border: 1,
-        borderColor: 'divider',
-        borderRadius: 1,
-        bgcolor: 'background.paper',
-      }}
+      sx={{ px: 1.75, pt: 2, pb: 2.5 }}
     >
       <Stack
         direction="row"
@@ -1395,7 +1411,7 @@ function Editor({
         gap={1}
         flexWrap="wrap"
       >
-        <Stack gap={0.5} alignItems="flex-start">
+        <Stack gap={1} alignItems="flex-start" sx={{ minWidth: 0, flex: '1 1 16rem' }}>
           <Stack direction="row" gap={1} alignItems="center">
             {published ? (
               <Typography variant="caption">{messages.hikeEditor.published}</Typography>
@@ -1405,6 +1421,7 @@ function Editor({
             <UnsavedBadge reserved={!(dirty || importDirty)} />
           </Stack>
           {identity}
+          <LifecycleStatus status={source.status} />
         </Stack>
         <Stack direction="row" flexWrap="wrap" gap={1}>
           {!published && specialist('publish')}
@@ -1413,50 +1430,13 @@ function Editor({
       </Stack>
       <Stack direction="row" alignItems="flex-start" flexWrap="wrap" gap={1.5}>
         <EditorRelationships compact resource={resource.name} saved={source} />
-        <Box
-          sx={{
-            maxWidth: '100%',
-            flex: '0 1 auto',
-            width: draftMode && !scopeDirty('lifecycle') ? 'min(16rem,100%)' : 'min(25rem,100%)',
-            '& section': { p: 1 },
-            '& section > :first-child': { mb: 0.5 },
-            '& [data-persistence]': { py: 0, position: 'relative' },
-            '& [data-persistence] > :nth-child(2)': { position: 'absolute', insetInline: 0 },
-            '& [data-field="status"] legend': { width: 0, padding: 0 },
-            '& section > .MuiStack-root': { gap: 0.5 },
-            '& [data-field="status"] label': {
-              position: 'absolute',
-              clipPath: 'inset(50%)',
-              width: 1,
-              height: 1,
-            },
-            '& [data-field="status"] .MuiTextField-root': { display: 'block' },
-            '& [data-field="status"] .MuiInputBase-root': { width: '100%' },
-
-            '& form': {
-              display: 'flex',
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: 1,
-            },
-            '& form > *': { mt: '0 !important' },
-            '& form > :first-child': { minWidth: 'min(9rem, 100%)', flex: '0 1 9rem' },
-          }}
-        >
-          <Panel title={messages.hikeEditor.lifecycle} icon={CalendarClock}>
-            <Box sx={scopeDirty('lifecycle') ? { bgcolor: unsavedSurface, p: 1 } : undefined}>
-              {scopeDirty('lifecycle') && <UnsavedBadge />}
-              {hikeForm('lifecycle', messages.hikeEditor.lifecycle)}
-            </Box>
-          </Panel>
-        </Box>
       </Stack>
     </Stack>
   )
   const editor = (
     <EditorSections
       linked
+      sequentialNavigation={hikeEditor}
       indicateDirty={hikeEditor}
       initialSection={
         hikeEditor
@@ -1495,7 +1475,11 @@ function Editor({
                     sectionId={scope}
                     title={title}
                     progress={progress}
-                    dirty={scopeDirty(scope) || undefined}
+                    dirty={
+                      scopeDirty(scope) ||
+                      (scope === 'journey' && scopeDirty('lifecycle')) ||
+                      undefined
+                    }
                   >
                     {hikeForm(scope, title)}
                   </EditorSection>
@@ -1536,6 +1520,8 @@ function Editor({
                 '& [data-background-lock]': { display: 'none' },
               }),
             '--admin-field-label-width': '7rem',
+            '--mui-admin-readiness-incomplete': adminColor('readiness', 'missing'),
+            '--mui-palette-warning-main': adminColor('readiness', 'missing'),
             '& .MuiStack-root:has(> [data-admin-section])': { gap: 1 },
             '& .MuiStack-root:has(> [data-admin-section]) > *': { margin: '0 !important' },
             '& label.MuiInputLabel-root:not(.Mui-error):not(.Mui-focused)': {

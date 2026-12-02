@@ -97,10 +97,14 @@ export function useExplicitFieldErrors(
   }
 }
 
-function invalidFields(form: HTMLFormElement | null) {
+function invalidFields(form: HTMLElement | null) {
   const issues: FieldIssue[] = []
   for (const input of form?.querySelectorAll<HTMLInputElement>('input, textarea, select') ?? []) {
-    if (input.willValidate && !input.validity.valid) {
+    if (
+      (!form?.hasAttribute('data-save-scope') || input.closest('[data-save-scope]') === form) &&
+      input.willValidate &&
+      !input.validity.valid
+    ) {
       const path = input.closest<HTMLElement>('[data-field]')?.dataset.field?.split('.') ?? []
       const key = path.at(-1) ?? ''
       const outside = input.validity.rangeOverflow || input.validity.rangeUnderflow
@@ -121,6 +125,7 @@ function invalidFields(form: HTMLFormElement | null) {
 export function SectionSave({
   children,
   title,
+  embedded = false,
   autosave,
   signature,
   busy,
@@ -133,6 +138,7 @@ export function SectionSave({
   conflicts,
 }: {
   children: ReactNode
+  embedded?: boolean
   title: string
   autosave: boolean
   signature: string
@@ -145,7 +151,7 @@ export function SectionSave({
   report: (issues: FieldIssue[]) => void
   conflicts?: ReactNode
 }) {
-  const form = useRef<HTMLFormElement>(null)
+  const form = useRef<HTMLElement>(null)
   const [invalid, setInvalid] = useState<string>()
   async function attempt(explicit: boolean) {
     if (busy || blocked || isLocked()) {
@@ -174,14 +180,41 @@ export function SectionSave({
       reason={blocked ? failure || labels.reviewFirst : undefined}
       failure={blocked || failure === labels.invalid ? undefined : failure}
       action={labels.saveSection.replace('{section}', title.toLowerCase())}
-      submit
+      submit={!embedded}
       onSave={attempt}
     />
   )
+  if (embedded) {
+    return (
+      <Stack
+        data-save-scope
+        role="group"
+        aria-label={title}
+        ref={(node) => {
+          form.current = node
+        }}
+        spacing={1}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault()
+            event.stopPropagation()
+            void attempt(true)
+          }
+        }}
+      >
+        {children}
+        {conflicts}
+        {controls}
+      </Stack>
+    )
+  }
   return (
     <Stack
+      data-save-scope
       component="form"
-      ref={form}
+      ref={(node) => {
+        form.current = node
+      }}
       spacing={2}
       noValidate
       onKeyDown={saveFormShortcut}

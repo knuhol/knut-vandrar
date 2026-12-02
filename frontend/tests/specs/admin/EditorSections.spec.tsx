@@ -112,61 +112,73 @@ test('the index and headers share order, readiness and reasons while preserving 
   expect(input).toHaveValue('Remember this')
 })
 
-test('index navigation closes other panels, retains edits and repeats feedback without scrolling again', async () => {
-  const scroll = jest.fn()
-  HTMLElement.prototype.scrollIntoView = scroll
-  const media = Object.getOwnPropertyDescriptor(window, 'matchMedia')
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: () => ({ matches: false }),
-  })
-  const animate = jest.fn(() => ({ cancel: jest.fn() }))
-  Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true })
-  const structure = [
-    { id: 'one', title: 'One', progress: 'ready' },
-    { id: 'two', title: 'Two', progress: 'optional', related: true },
-  ] as const
-  try {
-    render(
-      <EditorSections initialSection="one" structure={[...structure]}>
-        <EditorSection sectionId="one" title="One">
-          <input aria-label="Draft" />
-        </EditorSection>
-        <EditorSection sectionId="two" title="Two" />
-      </EditorSections>,
-    )
-    const link = screen
-      .getByRole('navigation', { name: 'Sections' })
-      .querySelector<HTMLAnchorElement>('a[href="#two"]')
-    if (!link) {
-      throw new Error('Missing index link')
-    }
-    const draft = screen.getByLabelText('Draft')
-    fireEvent.change(draft, { target: { value: 'Pending edit' } })
-    fireEvent.click(link)
-    await waitFor(() => {
-      expect(scroll).toHaveBeenCalledTimes(1)
+test.each([false, true])(
+  'index navigation preserves edits and repeats feedback with sequential navigation %s',
+  async (sequentialNavigation) => {
+    const expandedAtScroll: (string | null)[] = []
+    const scroll = jest.fn(function (this: HTMLElement) {
+      expandedAtScroll.push(
+        this.querySelector('.MuiAccordionSummary-root')?.getAttribute('aria-expanded') ?? null,
+      )
     })
-    fireEvent.click(link)
-    await waitFor(() => {
-      expect(animate).toHaveBeenCalledTimes(2)
+    HTMLElement.prototype.scrollIntoView = scroll
+    const media = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false }),
     })
-    expect(animate.mock.contexts).toEqual([
-      document.getElementById('two'),
-      document.getElementById('two'),
-    ])
-    expect(scroll).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: 'One' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('button', { name: 'Two' })).toHaveAttribute('aria-expanded', 'true')
-    expect(draft).toHaveValue('Pending edit')
-  } finally {
-    if (media) {
-      Object.defineProperty(window, 'matchMedia', media)
-    } else {
-      Reflect.deleteProperty(window, 'matchMedia')
+    const animate = jest.fn(() => ({ cancel: jest.fn() }))
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true })
+    const structure = [
+      { id: 'one', title: 'One', progress: 'ready' },
+      { id: 'two', title: 'Two', progress: 'optional', related: true },
+    ] as const
+    try {
+      render(
+        <EditorSections
+          sequentialNavigation={sequentialNavigation}
+          initialSection="one"
+          structure={[...structure]}
+        >
+          <EditorSection sectionId="one" title="One">
+            <input aria-label="Draft" />
+          </EditorSection>
+          <EditorSection sectionId="two" title="Two" />
+        </EditorSections>,
+      )
+      const link = screen
+        .getByRole('navigation', { name: 'Sections' })
+        .querySelector<HTMLAnchorElement>('a[href="#two"]')
+      if (!link) {
+        throw new Error('Missing index link')
+      }
+      const draft = screen.getByLabelText('Draft')
+      fireEvent.change(draft, { target: { value: 'Pending edit' } })
+      fireEvent.click(link)
+      await waitFor(() => {
+        expect(animate).toHaveBeenCalledTimes(1)
+      })
+      fireEvent.click(link)
+      await waitFor(() => {
+        expect(animate).toHaveBeenCalledTimes(2)
+      })
+      expect(animate.mock.contexts).toEqual([
+        document.getElementById('two'),
+        document.getElementById('two'),
+      ])
+      expect(expandedAtScroll).toEqual(sequentialNavigation ? ['false', 'true'] : ['true'])
+      expect(screen.getByRole('button', { name: 'One' })).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getByRole('button', { name: 'Two' })).toHaveAttribute('aria-expanded', 'true')
+      expect(draft).toHaveValue('Pending edit')
+    } finally {
+      if (media) {
+        Object.defineProperty(window, 'matchMedia', media)
+      } else {
+        Reflect.deleteProperty(window, 'matchMedia')
+      }
+      Reflect.deleteProperty(HTMLElement.prototype, 'animate')
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+      window.history.replaceState(null, '', '/')
     }
-    Reflect.deleteProperty(HTMLElement.prototype, 'animate')
-    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
-    window.history.replaceState(null, '', '/')
-  }
-})
+  },
+)

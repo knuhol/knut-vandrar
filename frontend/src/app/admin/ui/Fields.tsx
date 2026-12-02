@@ -540,11 +540,22 @@ export function Fields({
         required={required}
         value={value ?? ''}
         error={Boolean(issue)}
+        sx={
+          root.schema === 'HikeWrite' && readiness
+            ? { '& .MuiFormHelperText-root': { color: 'warning.main' } }
+            : undefined
+        }
         helperText={hint || resolve(schema).description || field.description}
         multiline={markdown || label.includes('note') || label === 'description'}
         minRows={markdown ? (compact && label === 'description_markdown' ? 8 : 4) : undefined}
         maxRows={compact && markdown ? 15 : undefined}
-        type={field.format === 'date' ? 'date' : 'text'}
+        type={
+          root.schema === 'HikeWrite' && field.format === 'uri'
+            ? 'url'
+            : field.format === 'date'
+              ? 'date'
+              : 'text'
+        }
         slotProps={{
           inputLabel: { shrink: true },
           htmlInput: {

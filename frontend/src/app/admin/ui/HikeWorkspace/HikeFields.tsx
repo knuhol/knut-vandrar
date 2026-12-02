@@ -47,6 +47,7 @@ const fieldLabels: Partial<Record<string, string>> = {
 
 export function HikeFields({
   scope,
+  lifecycle,
   schema,
   value,
   baseline,
@@ -55,6 +56,7 @@ export function HikeFields({
   references,
   onChange,
 }: {
+  lifecycle?: React.ReactNode
   scope: HikeFieldScope
   schema: Schema
   value: Json
@@ -105,7 +107,7 @@ export function HikeFields({
         sx={{
           minWidth: 0,
           position: 'relative',
-          ...((scope === 'journey' || scope === 'route') && {
+          ...((scope === 'journey' || scope === 'route' || scope === 'lifecycle') && {
             '--admin-field-label-width': '9rem',
           }),
           ...(importLabel && { '& .MuiInputLabel-root': { pr: 6 } }),
@@ -125,7 +127,7 @@ export function HikeFields({
           </Box>
         )}
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          {comparison || (scope === 'lifecycle' && key === 'status') ? (
+          {comparison ? (
             control
           ) : (
             <EditorFieldRow compact stacked={longText}>
@@ -144,6 +146,7 @@ export function HikeFields({
             {paths
               .filter((path) => !hikePanelFields.timeline.includes(path))
               .map((name) => field(name))}
+            {lifecycle}
           </Panel>
           <Panel title={c.timeline} icon={CalendarClock}>
             <HikeDates
