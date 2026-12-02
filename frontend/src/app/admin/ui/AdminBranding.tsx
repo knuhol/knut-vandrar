@@ -5,9 +5,16 @@ import messages from '@/admin/messages/en.json'
 
 const monochrome = { forest: 'currentColor', sage: 'currentColor', accent: 'currentColor' }
 
-export function AdminBranding({ surface }: { surface: 'navigation' | 'login' }) {
+export function AdminBranding({ surface }: { surface: 'navigation' | 'login' | 'compact' }) {
+  const compact = surface === 'compact'
+
   return (
-    <Stack alignItems="center" gap={1.5} data-admin-branding={surface}>
+    <Stack
+      alignItems="center"
+      gap={1.5}
+      data-admin-branding={surface}
+      sx={compact ? { flex: '0 1 11rem', minWidth: 0 } : undefined}
+    >
       <Box
         component="svg"
         viewBox={wordmarkViewBox}
@@ -23,14 +30,16 @@ export function AdminBranding({ surface }: { surface: 'navigation' | 'login' }) 
       >
         <WordmarkArtwork colors={monochrome} />
       </Box>
-      <Typography
-        component={surface === 'login' ? 'h1' : 'p'}
-        variant="body2"
-        color="text.secondary"
-        align="center"
-      >
-        {messages.administration}
-      </Typography>
+      {!compact && (
+        <Typography
+          component={surface === 'login' ? 'h1' : 'p'}
+          variant="body2"
+          color="text.secondary"
+          align="center"
+        >
+          {messages.administration}
+        </Typography>
+      )}
     </Stack>
   )
 }

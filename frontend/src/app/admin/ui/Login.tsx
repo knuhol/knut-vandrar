@@ -56,18 +56,24 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
   return (
     <Box component="main" sx={{ flex: '1 0 auto', minWidth: 0 }}>
       <Box
-        sx={{
+        sx={(theme) => ({
           boxSizing: 'border-box',
           display: 'grid',
-          placeItems: 'center',
-          minHeight: 'calc(var(--viewport-height, 100svh) / 2)',
+          justifyItems: 'center',
+          minHeight: 'var(--viewport-height, 100svh)',
+          gridTemplateRows: `minmax(${theme.spacing(3)}, 1fr) auto minmax(${theme.spacing(3)}, 2fr)`,
           px: 2,
-          py: 3,
-        }}
+        })}
       >
         <Paper
           variant="outlined"
-          sx={{ ...adminShellSurface, width: '100%', maxWidth: '26rem', overflow: 'hidden' }}
+          sx={{
+            ...adminShellSurface,
+            gridRow: 2,
+            width: '100%',
+            maxWidth: '26rem',
+            overflow: 'hidden',
+          }}
         >
           <EnvironmentBadge environment={environment} />
           <Stack

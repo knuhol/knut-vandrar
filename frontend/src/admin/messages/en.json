@@ -383,8 +383,6 @@
     "achievementDetails": "Hike and display",
     "regionIdentity": "Region identity",
     "membershipHint": "Manage trail and hiking area membership in each location’s Geography section.",
-    "publicLocation": "Public location",
-    "privateLocation": "Hidden while only draft hikes are linked",
     "name": "Name",
     "storageRequired": "Required to save.",
     "publishLocale": "Publish the {language} version of {page} at {pathname}?",

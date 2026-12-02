@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Box, Drawer, IconButton, Stack, Typography, useMediaQuery, useTheme } from '@mui/material'
+import { Box, Drawer, IconButton, Stack, useMediaQuery, useTheme } from '@mui/material'
 import { Menu } from 'lucide-react'
 
+import { AdminBranding } from './AdminBranding'
 import { AdminNavigation } from './AdminNavigation'
 import { adminShellSurface } from './adminShellSurface'
 import {
@@ -151,9 +152,7 @@ export function AdminShell({
         >
           <Menu size={22} aria-hidden />
         </IconButton>
-        <Typography variant="listingRelationship" fontWeight={500}>
-          {messages.knutVandrarAdmin}
-        </Typography>
+        <AdminBranding surface="compact" />
       </Stack>
       <Drawer
         open={drawerOpen && !desktop}

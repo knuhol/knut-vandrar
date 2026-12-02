@@ -1446,16 +1446,7 @@ function Editor({
               : (previous?.progress ?? ('optional' as const)),
     }
   })
-  const publication = isLocation
-    ? {
-        published,
-        label: published
-          ? messages.entityEditor.publicLocation
-          : messages.entityEditor.privateLocation,
-      }
-    : hikeEditor || resource.manualLocales
-      ? { published }
-      : undefined
+  const publication = isLocation || hikeEditor || resource.manualLocales ? { published } : undefined
   const workspaceHeader = (
     <EntityHeader
       entity={entity}

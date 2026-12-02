@@ -17,7 +17,12 @@ import { EditorFieldRow, EditorFormGroup } from './EditorFieldRow'
 import { AdminDialog } from './AdminDialog'
 
 import { LanguageIndicator } from './LanguageIndicator'
-import { DirectoryGroup, DirectoryLink, DirectoryRow } from './EntityList/DirectoryParts'
+import {
+  DirectoryGroup,
+  DirectoryLink,
+  DirectoryRow,
+  EntityDirectoryPresentation,
+} from './EntityList/DirectoryParts'
 import { RelationshipPanel } from './EntityList/Relations'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
@@ -247,33 +252,35 @@ export function SearchWorkspace() {
           {messages.retry}
         </Button>
       )}
-      {Array.from(groups, ([entity, hits]) => (
-        <DirectoryGroup key={entity} title={labels.groups[entity]} entity={entity}>
-          {hits.map((hit) => (
-            <DirectoryRow
-              key={hit.id}
-              columns={
-                hit.related ? { xs: 'minmax(0,1fr)', sm: 'minmax(0,2fr) minmax(0,1fr)' } : undefined
-              }
-            >
-              <DirectoryLink
-                primary
-                href={entityHref(hit)}
-                leading={
-                  hasLocale(routing.locales, hit.locale) ? (
-                    <LanguageIndicator locale={hit.locale} />
-                  ) : undefined
+      <EntityDirectoryPresentation>
+        {Array.from(groups, ([entity, hits]) => (
+          <DirectoryGroup key={entity} title={labels.groups[entity]} entity={entity}>
+            {hits.map((hit) => (
+              <DirectoryRow
+                key={hit.id}
+                columns={
+                  hit.related ? { xs: 'minmax(0,1fr)', sm: 'minmax(0,2fr) minmax(0,1fr)' } : undefined
                 }
               >
-                {hit.title || messages.entityList.untitled}
-              </DirectoryLink>
-              {hit.related && (
-                <RelationshipPanel links={[{ ...hit.related, name: hit.related.title }]} />
-              )}
-            </DirectoryRow>
-          ))}
-        </DirectoryGroup>
-      ))}
+                <DirectoryLink
+                  primary
+                  href={entityHref(hit)}
+                  leading={
+                    hasLocale(routing.locales, hit.locale) ? (
+                      <LanguageIndicator locale={hit.locale} />
+                    ) : undefined
+                  }
+                >
+                  {hit.title || messages.entityList.untitled}
+                </DirectoryLink>
+                {hit.related && (
+                  <RelationshipPanel links={[{ ...hit.related, name: hit.related.title }]} />
+                )}
+              </DirectoryRow>
+            ))}
+          </DirectoryGroup>
+        ))}
+      </EntityDirectoryPresentation>
       {[...groups.values()].some((group) => group.length === limit) && (
         <Typography variant="listingMetadata">
           {labels.limit.replace('{limit}', String(limit))}

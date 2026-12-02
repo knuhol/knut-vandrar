@@ -22,7 +22,7 @@ export function EntityHeader({
   accent?: Identity
   name: string
   dirty?: boolean
-  publication?: { published: boolean; label?: string }
+  publication?: { published: boolean }
   metadata?: ReactNode
   actions?: ReactNode
   actionsLabel?: string
