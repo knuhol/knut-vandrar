@@ -16,6 +16,7 @@ export function EditorSection({
   dirty,
   nestedDirty,
   canFillFromImport = false,
+  validationError = false,
   sectionId,
   summary: detailSummary,
   progress: detailProgress,
@@ -26,6 +27,7 @@ export function EditorSection({
   nestedDirty?: boolean
   dirty?: boolean
   canFillFromImport?: boolean
+  validationError?: boolean
   sectionId?: string
   summary?: string
   progress?: Readiness
@@ -180,7 +182,8 @@ export function EditorSection({
         aria-describedby={
           [
             canFillFromImport ? `${id}-import` : '',
-            (indexed || sections.numbered) && progress ? `${id}-progress` : '',
+            validationError ? `${id}-validation` : '',
+            (indexed || sections.numbered) && progress && !validationError ? `${id}-progress` : '',
             (indexed || sections.numbered) && summary && !expanded ? `${id}-summary` : '',
           ]
             .filter(Boolean)
@@ -205,7 +208,7 @@ export function EditorSection({
         <Typography variant="h6" component="span" id={`${id}-title`}>
           {title}
         </Typography>
-        {(indexed || sections.numbered) && progress && (
+        {(indexed || sections.numbered) && progress && !validationError && (
           <Chip
             id={`${id}-progress`}
             size="small"
@@ -214,6 +217,15 @@ export function EditorSection({
               progress === 'action' || progress === 'unknown' ? 'optional' : progress,
             )}
             label={messages.editor.readiness[progress]}
+          />
+        )}
+        {validationError && (
+          <Chip
+            id={`${id}-validation`}
+            size="small"
+            variant="outlined"
+            color="error"
+            label={messages.editor.validationError}
           />
         )}
         {(indexed || sections.numbered) && summary && !expanded && (

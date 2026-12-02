@@ -327,7 +327,7 @@
   "published": "Published",
   "draft": "Draft",
   "trackCollection": "Route template",
-  "trackCollectionHelp": "Choose a route template for this hike or its trail. Manage imports under Route templates.",
+  "trackCollectionHelp": "Choose a template assigned to the selected location. Manage imports under Route templates.",
   "customHikeCollection": "Hike-specific template",
   "trailCollection": "Trail template",
   "achievements": "Achievements",
@@ -347,7 +347,7 @@
     "deleteReview": "Delete unfinished import",
     "confirmDeleteReview": "Permanently delete the unfinished import “{name}” and its review progress?",
     "deleteCollection": "Delete route template",
-    "confirmDelete": "Permanently delete the unattached route template “{name}”?",
+    "confirmDelete": "Permanently delete the unattached route template “{name}”? This also removes any saved stage results for its tracks.",
     "categories": {
       "unattached": "Unattached",
       "trail": "Linked to locations",
@@ -537,6 +537,7 @@
   },
   "editor": {
     "sections": "Sections",
+    "validationError": "Validation error",
     "readiness": {
       "ready": "Ready",
       "missing": "Missing",
@@ -561,7 +562,6 @@
     "end": "End",
     "noHikes": "No linked hikes",
     "groupNames": {
-      "overnights": "Overnight totals",
       "danger": "Delete record"
     },
     "fieldNames": {
@@ -577,7 +577,6 @@
       "hike_id": "Owning hike"
     },
     "stoppingReason": "Used when a hike is aborted.",
-    "managedNights": "Totals come from the recorded overnight stays.",
     "recordedStays": "Overnight stays",
     "noneRecorded": "Not recorded",
     "savedDuration": "Saved duration (days)",
@@ -620,6 +619,7 @@
     "uploading": "Uploading…",
     "importing": "Importing…",
     "processing": "Processing…",
+    "publishing": "Publishing hike…",
     "deleting": "Deleting…",
     "missing": "Required for publication.",
     "date": "Enter a valid date.",
@@ -813,13 +813,12 @@
     "minutes": "{count} min",
     "noFix": "No fix recorded.",
     "addCard": "Add card",
-    "lifecycleDates": "Save the lifecycle change to apply these dates.",
+    "lifecycleDates": "Save General to apply the lifecycle change and these dates.",
     "placeName": "Place name",
     "latitude": "Latitude",
     "longitude": "Longitude",
     "awaitingStart": "Awaiting hike start",
     "awaitingFinish": "Awaiting hike finish",
-    "published": "Published",
     "trackingSource": "Latest tracking position available for this hike",
     "reviewActions": "Locale review actions",
     "cardType": "Card type",

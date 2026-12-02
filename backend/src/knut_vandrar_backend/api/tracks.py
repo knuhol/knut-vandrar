@@ -66,6 +66,8 @@ def list_collections(
         query = query.where(
             TrackCollection.location_id.is_(None), TrackCollection.hike_id.is_(None)
         )
+    elif location_id and not hike_id:
+        query = query.where(TrackCollection.location_id == location_id)
     elif location_id or hike_id:
         query = query.where(
             or_(

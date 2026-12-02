@@ -44,7 +44,7 @@ export function EditorFieldRow({
         ...((compact || stacked || standalone) && standaloneLabel),
         ...(labelAdornment && {
           position: 'relative',
-          '& .MuiInputLabel-root': { ...standaloneLabel['& .MuiInputLabel-root'], pr: 3 },
+          '& .MuiInputLabel-root': { ...standaloneLabel['& .MuiInputLabel-root'], pl: 3 },
           '& > [data-field-label-adornment]': {
             position: 'absolute',
             insetInline: 0,
@@ -54,7 +54,7 @@ export function EditorFieldRow({
             minHeight: '1.5em',
             pointerEvents: 'none',
             zIndex: 1,
-            '& > *': { justifySelf: 'end', pointerEvents: 'auto' },
+            '& > *': { justifySelf: 'start', pointerEvents: 'auto' },
           },
         }),
         [stacked
@@ -71,11 +71,19 @@ export function EditorFieldRow({
           },
           ...(!stacked &&
             labelAdornment && {
+              '& .MuiInputLabel-root': { pl: 0, pr: 3 },
               '& > [data-field-label-adornment]': {
                 gridTemplateColumns: columns,
                 minHeight: 40,
+                '& > *': { justifySelf: 'end', pointerEvents: 'auto' },
               },
             }),
+          ...(!stacked && {
+            '& .MuiTextField-root:has(textarea) > .MuiInputLabel-root': {
+              alignSelf: 'start',
+              pt: 1.25,
+            },
+          }),
           '& .MuiFormHelperText-root': { gridColumn: stacked ? 1 : 2, mx: 0 },
         },
       }}

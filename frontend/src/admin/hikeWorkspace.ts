@@ -41,8 +41,7 @@ export const hikePanelFields = {
 }
 
 const scopes = {
-  journey: ['english.title', 'time_zone', ...hikePanelFields.timeline],
-  lifecycle: ['status'],
+  journey: ['english.title', 'status', 'time_zone', ...hikePanelFields.timeline],
   route: [
     ...hikePanelFields.selectedRoute,
     ...hikePanelFields.metrics,
@@ -60,26 +59,19 @@ const scopes = {
   ],
   englishContent: [...hikePanelFields.introduction, hikePanelFields.manuscript],
   cards: ['cards'],
-  overnights: ['overnights_recorded_at', 'overnights'],
 }
 export type HikeFieldScope = keyof typeof scopes
 
-export function hikeFieldScopes(schema: Schema, changingLifecycle = false) {
+export function hikeFieldScopes(schema: Schema) {
   const paths = Object.entries(schema.properties ?? {}).flatMap(([key, field]) =>
     key === 'english'
       ? Object.keys(nonNull(field).properties ?? {}).map((name) => 'english.' + name)
       : [key],
   )
   const assigned = new Set(Object.values(scopes).flat())
-  const journey = changingLifecycle
-    ? scopes.journey.filter((path) => !hikePanelFields.timeline.includes(path))
-    : scopes.journey
   return {
     ...scopes,
-    journey: [...journey, ...paths.filter((path) => !assigned.has(path))],
-    lifecycle: changingLifecycle
-      ? [...scopes.lifecycle, ...hikePanelFields.timeline]
-      : scopes.lifecycle,
+    journey: [...scopes.journey, ...paths.filter((path) => !assigned.has(path))],
   }
 }
 

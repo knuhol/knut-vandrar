@@ -44,10 +44,6 @@ const actualEnd: Condition = {
   applies: (value) => value.status === 'completed' || value.status === 'aborted',
 }
 const stopping: Condition = { applies: (value) => value.status === 'aborted' }
-const recordedNights: Condition = {
-  applies: (value) => value.overnights_recorded_at != null,
-  clearWhenHidden: true,
-}
 // Rules describe applicability, not field layout. Unlisted fields remain available.
 const conditions: Partial<Record<string, Partial<Record<string, Condition>>>> = {
   PageWrite: { content: { applies: (value) => Boolean(value.page_key) } },
@@ -67,7 +63,6 @@ const conditions: Partial<Record<string, Partial<Record<string, Condition>>>> = 
     named_route_url: namedRoute,
     start_stage: trailStages,
     end_stage: trailStages,
-    overnights: recordedNights,
   },
   LocationWrite: {
     discovery_bounds: { applies: (value) => value.kind === 'area', clearWhenHidden: true },

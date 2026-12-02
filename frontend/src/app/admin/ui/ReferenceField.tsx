@@ -19,6 +19,7 @@ function referenceName(item: Json, label?: (value: Json) => string) {
 export function ReferenceField({
   resource,
   filters,
+  disabled = false,
   helperText,
   error: invalid,
   optionLabel,
@@ -34,6 +35,7 @@ export function ReferenceField({
   resource: string
   compact?: boolean
   filters?: Record<string, string>
+  disabled?: boolean
   error?: boolean
   helperText?: string
   optionLabel?: (value: Json) => string
@@ -117,6 +119,7 @@ export function ReferenceField({
     <Stack spacing={1}>
       <Autocomplete
         size="small"
+        disabled={disabled}
         disableClearable={mandatory && selected !== null}
         options={options}
         value={selected}
@@ -171,17 +174,18 @@ export function ReferenceField({
           />
         )}
       />
-      {((!compact && total === undefined) || (total !== undefined && options.length < total)) && (
-        <Button
-          disabled={busy}
-          variant="outlined"
-          onClick={() => {
-            void load()
-          }}
-        >
-          {busy ? messages.loading : messages.loadMoreRecords}
-        </Button>
-      )}
+      {!disabled &&
+        ((!compact && total === undefined) || (total !== undefined && options.length < total)) && (
+          <Button
+            disabled={busy}
+            variant="outlined"
+            onClick={() => {
+              void load()
+            }}
+          >
+            {busy ? messages.loading : messages.loadMoreRecords}
+          </Button>
+        )}
       {error && <AdminMessage message={error} severity="error" />}
     </Stack>
   )

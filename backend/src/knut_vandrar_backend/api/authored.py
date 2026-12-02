@@ -281,7 +281,9 @@ def translation_router(kind: str, path: str) -> APIRouter:
         model = schemas[kind]
         current = {key: getattr(row, key, None) for key in model.model_fields}
         payload = patch.validate_values(model, patch.apply(current))
-        return store(entity, locale, payload, request, db, preserve_review=True)
+        return store(
+            entity, locale, payload, request, db, preserve_review=kind != "hike_geographic_label"
+        )
 
     override.__annotations__["payload"] = schemas[kind]
     router.add_api_route(

@@ -1,6 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import { HikeDates } from '@/app/admin/ui/HikeDates'
-import { canPopulateHikeField, canPopulateHikeSection, overnightStayEntryFields } from '@/admin/hikeAutomation'
+import {
+  canPopulateHikeField,
+  canPopulateHikeSection,
+  overnightStayEntryFields,
+} from '@/admin/hikeAutomation'
 import messages from '@/admin/messages/en.json'
 import { schemaFor } from '@/admin/resources'
 
@@ -35,12 +39,6 @@ test('the timeline marks individual actual dates only while their inputs apply',
 test('section badges require at least one entry field and no applicable manual fields', () => {
   expect(canPopulateHikeSection('overnight-stays', [])).toBe(false)
   expect(canPopulateHikeSection('overnight-stays', overnightStayEntryFields)).toBe(true)
-  expect(
-    canPopulateHikeSection('overnight-stays', [
-      ...overnightStayEntryFields,
-      'overnights_recorded_at',
-    ]),
-  ).toBe(false)
   expect(canPopulateHikeSection('route', ['location_id', 'track_collection_id'])).toBe(false)
   expect(canPopulateHikeSection('geography', ['start_point', 'stop_latitude'])).toBe(false)
 })

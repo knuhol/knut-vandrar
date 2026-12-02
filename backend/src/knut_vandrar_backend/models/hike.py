@@ -19,7 +19,6 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
-    false,
     func,
     text,
     true,
@@ -127,7 +126,6 @@ class Hike(Base):
     actual_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     actual_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     time_zone: Mapped[str] = mapped_column(String(64), server_default=DEFAULT_HIKE_TIME_ZONE)
-    overnight_stays_recorded: Mapped[bool] = mapped_column(server_default=false(), default=False)
     distance_km: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     ascent_m: Mapped[int | None] = mapped_column(Integer)
     start_point: Mapped[str | None] = mapped_column(String(300))
@@ -154,7 +152,6 @@ class Hike(Base):
     named_route_url: Mapped[str | None] = mapped_column(String(2048))
     start_stage: Mapped[int | None] = mapped_column(Integer)
     end_stage: Mapped[int | None] = mapped_column(Integer)
-    overnights_recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

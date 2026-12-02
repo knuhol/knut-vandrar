@@ -617,3 +617,39 @@ def test_hike_import_migration_preserves_existing_hike_and_manual_totals() -> No
             "{}",
         )
     engine.dispose()
+
+
+def test_remove_legacy_overnight_totals_preserves_individual_stays() -> None:
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
+    migration = ScriptDirectory.from_config(config).get_revision("044_drop_overnight_totals")
+    assert migration is not None
+    engine = create_engine("sqlite://")
+    try:
+        with (
+            engine.begin() as connection,
+            Operations.context(MigrationContext.configure(connection)),
+        ):
+            connection.exec_driver_sql(
+                "CREATE TABLE hikes (id INTEGER PRIMARY KEY, "
+                "overnight_stays_recorded BOOLEAN, overnights_recorded_at TIMESTAMP)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE hike_overnights (hike_id INTEGER, night_count INTEGER)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE overnight_stays (id INTEGER PRIMARY KEY, hike_id INTEGER)"
+            )
+            connection.exec_driver_sql("INSERT INTO hikes VALUES (1, true, CURRENT_TIMESTAMP)")
+            connection.exec_driver_sql("INSERT INTO hike_overnights VALUES (1, 4)")
+            connection.exec_driver_sql("INSERT INTO overnight_stays VALUES (2, 1)")
+
+            migration.module.upgrade()
+
+            inspector = inspect(connection)
+            assert not inspector.has_table("hike_overnights")
+            assert {column["name"] for column in inspector.get_columns("hikes")} == {"id"}
+            assert connection.exec_driver_sql("SELECT id FROM hikes").scalar_one() == 1
+            assert connection.exec_driver_sql("SELECT id FROM overnight_stays").scalar_one() == 2
+    finally:
+        engine.dispose()

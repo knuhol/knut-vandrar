@@ -90,13 +90,17 @@ def _track_relationships(
         )
     # Restrict each role to the current page before joining names. Distinct
     # stage pairs keep a hike using several stages from appearing repeatedly.
-    owned = select(
-        TrackCollection.hike_id.label("hike"),
-        TrackCollection.id.label("track"),
-        literal("owned" if by_hike else "owner").label("role"),
-    ).where(
-        TrackCollection.hike_id.is_not(None),
-        (TrackCollection.hike_id if by_hike else TrackCollection.id).in_(ids),
+    owned = (
+        select(
+            TrackCollection.hike_id.label("hike"),
+            TrackCollection.id.label("track"),
+            literal("owned" if by_hike else "owner").label("role"),
+        )
+        .join(Hike, Hike.id == TrackCollection.hike_id)
+        .where(
+            Hike.track_collection_id == TrackCollection.id,
+            (Hike.id if by_hike else TrackCollection.id).in_(ids),
+        )
     )
     selected = select(Hike.id, Hike.track_collection_id, literal("selected")).where(
         Hike.track_collection_id.is_not(None),

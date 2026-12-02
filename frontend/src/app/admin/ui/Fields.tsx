@@ -117,6 +117,7 @@ export function Fields({
         compact={compact}
         resource={relation}
         filters={scopedReference?.filters}
+        disabled={scopedReference?.disabled}
         error={Boolean(issue)}
         helperText={hint || scopedReference?.helperText}
         optionLabel={scopedReference?.optionLabel}

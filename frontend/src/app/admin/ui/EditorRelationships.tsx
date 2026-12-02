@@ -53,7 +53,18 @@ export function EditorRelationships({
     return feedback
   }
   if (compact && !('kind' in row)) {
-    const linked = Map.groupBy(row.relations, (link) => link.id)
+    // The listing also includes ownership and historical stage progress.
+    // Use the acknowledged selection so a stale listing cannot show the old template.
+    const selected = row.relations.find(
+      (link) => link.role === 'selected' && link.id === saved.track_collection_id,
+    )
+    const linked = row.relations.filter((link) => link.entity !== 'trackCollection')
+    if (selected) {
+      linked.push(selected)
+    }
+    if (linked.length === 0) {
+      return feedback
+    }
     return (
       <Stack
         direction="row"
@@ -66,26 +77,14 @@ export function EditorRelationships({
         }}
         aria-label={messages.editor.linkedEntities}
       >
-        {Array.from(linked.values(), (roles) => {
-          const link = roles[0]
+        {linked.map((link) => {
           const name =
             link.name
               ?.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '')
               .replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') || messages.entityList.untitled
-          const caption =
-            roles.some((r) => r.role === 'selected') &&
-            row.relations.some((r) => r.entity === 'trackCollection' && r.id !== link.id)
-              ? messages.directories.selected
-              : roles.some((r) => r.role === 'stages') && !roles.some((r) => r.role === 'selected')
-                ? messages.directories.stageProgress
-                : undefined
           return (
             <RelationshipPanel padded key={link.id} links={[link]}>
-              <DirectoryLink
-                href={entityHref(link)}
-
-                metadata={caption}
-              >
+              <DirectoryLink href={entityHref(link)}>
                 <span title={name}>{name}</span>
               </DirectoryLink>
             </RelationshipPanel>

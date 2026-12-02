@@ -8,6 +8,7 @@ import {
   useRef,
   useEffect,
   useEffectEvent,
+  useId,
 } from 'react'
 import {
   Alert,
@@ -216,6 +217,7 @@ export function TranslationEditor({
   hikeLocales?: string[]
   onHikeLocaleSaved?: (locale: string) => void
 }) {
+  const publicationId = useId()
   const owner = useContext(DraftOwner)
   const form = useRef<HTMLDivElement>(null)
   const validation = useExplicitFieldErrors(sectionId, fixedLocale || inline ? form : undefined)
@@ -481,38 +483,50 @@ export function TranslationEditor({
               {[
                 { value: 'sv', label: messages.swedish },
                 { value: 'cs', label: messages.czech },
-              ].map((language) => (
-                <Stack
-                  key={language.value}
-                  data-field={'translations.' + language.value}
-                  spacing={1}
-                  sx={{ flex: inline ? undefined : 1, minWidth: 0 }}
-                >
-                  <FormControlLabel
-                    value={language.value}
-                    control={<Radio />}
-                    label={language.label}
-                  />
-                  {publicationIssues
-                    ?.filter(
-                      (issue) =>
-                        issue.path[0] === 'translations' && issue.path[1] === language.value,
-                    )
-                    .map((issue) => (
-                      <Typography color="error" key={issue.message}>
+              ].map((language) => {
+                const issue = publicationIssues?.find(
+                  ({ path }) => path[0] === 'translations' && path[1] === language.value,
+                )
+                const issueId = publicationId + '-' + language.value
+                return (
+                  <Stack
+                    key={language.value}
+                    data-field={'translations.' + language.value}
+                    spacing={1}
+                    sx={{ flex: inline ? undefined : 1, minWidth: 0 }}
+                  >
+                    <FormControlLabel
+                      value={language.value}
+                      control={
+                        <Radio
+                          color={issue ? 'error' : 'primary'}
+                          sx={issue ? { color: 'error.main' } : undefined}
+                          slotProps={{
+                            input: {
+                              'aria-invalid': issue ? true : undefined,
+                              'aria-describedby': issue ? issueId : undefined,
+                            },
+                          }}
+                        />
+                      }
+                      label={language.label}
+                    />
+                    {issue && (
+                      <Typography id={issueId} color="error">
                         {issue.message}
                       </Typography>
-                    ))}
-                  <TranslationStatus
-                    key={`${resource.name}-${id}-${language.value}`}
-                    revision={revisions[language.value] || 0}
-                    resource={resource}
-                    id={id}
-                    locale={language.value}
-                    onAvailability={hikeLocales ? undefined : updateLabelAvailability}
-                  />
-                </Stack>
-              ))}
+                    )}
+                    <TranslationStatus
+                      key={`${resource.name}-${id}-${language.value}`}
+                      revision={revisions[language.value] || 0}
+                      resource={resource}
+                      id={id}
+                      locale={language.value}
+                      onAvailability={hikeLocales ? undefined : updateLabelAvailability}
+                    />
+                  </Stack>
+                )
+              })}
             </Stack>
           </RadioGroup>
         </FormControl>
@@ -681,9 +695,14 @@ export function TranslationEditor({
       }
       title={title}
       nestedDirty={dirty}
+      validationError={Boolean(publicationIssues?.length)}
       sectionId={sectionId}
       progress={
-        translationCount === undefined ? undefined : translationCount === 2 ? 'ready' : 'incomplete'
+        publicationIssues?.length || translationCount === 1 || translationCount === 0
+          ? 'incomplete'
+          : translationCount === 2
+            ? 'ready'
+            : undefined
       }
       summary={
         blocked

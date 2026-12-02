@@ -23,7 +23,7 @@ const labels = messages.persistence
 
 export function OperationStatus({ label }: { label: string }) {
   return (
-    <Stack spacing={0.5} role="status">
+    <Stack spacing={1} role="status" sx={{ width: '100%' }}>
       <Typography variant="body2">{label}</Typography>
       <LinearProgress aria-label={label} />
     </Stack>
@@ -152,7 +152,7 @@ export function PersistenceControls({
           </Typography>
         </Stack>
       </Stack>
-      <Box sx={{ gridColumn: '1 / -1', height: 4 }}>
+      <Box sx={{ gridColumn: '1 / -1', pt: 1, height: 4, boxSizing: 'content-box' }}>
         {pending && <LinearProgress aria-label={operation ?? labels.saving} />}
       </Box>
       {detail && (

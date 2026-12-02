@@ -182,3 +182,18 @@ test.each([false, true])(
     }
   },
 )
+
+test('a publication error is shown on the affected section header while collapsed', () => {
+  render(
+    <EditorSections>
+      <EditorSection title="Route" progress="ready" validationError />
+      <EditorSection title="Article" progress="ready" />
+    </EditorSections>,
+  )
+  expect(screen.getByRole('button', { name: /Route/ })).toHaveAccessibleDescription(
+    'Validation error',
+  )
+  expect(screen.getByRole('button', { name: /Article/ })).not.toHaveAccessibleDescription(
+    'Validation error',
+  )
+})

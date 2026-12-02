@@ -242,6 +242,7 @@ export const referenceResources: Record<string, string> = {
 export interface ReferenceOptions {
   resource: string
   filters?: Record<string, string>
+  disabled?: boolean
   label?: string
   helperText?: string
   resolveSelected?: boolean
@@ -260,7 +261,7 @@ const referenceDefinitions: Partial<
     },
     track_collection_id: {
       resource: 'track-collections',
-      fields: { location_id: 'location_id', hike_id: '$id' },
+      fields: { location_id: 'location_id' },
       label: messages.trackCollection,
       resolveSelected: true,
       helperText: messages.trackCollectionHelp,
@@ -276,24 +277,25 @@ const referenceDefinitions: Partial<
   },
 }
 
-export function referencesFor(
-  resource: Resource,
-  value: Json,
-  id: string,
-): Record<string, ReferenceOptions> {
+export function referencesFor(resource: Resource, value: Json): Record<string, ReferenceOptions> {
+  const current = record(value)
   return Object.fromEntries(
-    Object.entries(referenceDefinitions[resource.write] || {}).map(([key, definition]) => [
-      key,
-      {
-        ...definition,
-        filters: Object.fromEntries(
-          Object.entries(definition.fields).flatMap(([parameter, field]) => {
-            const selected = field === '$id' ? id : text(record(value)[field])
-            return selected ? [[parameter, selected]] : []
-          }),
-        ),
-      },
-    ]),
+    Object.entries(referenceDefinitions[resource.write] || {}).map(([key, definition]) => {
+      const filters = Object.fromEntries(
+        Object.entries(definition.fields).flatMap(([parameter, field]) => {
+          const selected = text(current[field])
+          return selected ? [[parameter, selected]] : []
+        }),
+      )
+      return [
+        key,
+        {
+          ...definition,
+          filters,
+          disabled: key === 'track_collection_id' && !filters.location_id,
+        },
+      ]
+    }),
   )
 }
 
@@ -342,7 +344,6 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     { title: 'stoppingPoint', fields: ['stop_latitude', 'stop_longitude', 'stop_stage'] },
     { title: 'statistics', fields: ['distance_km', 'ascent_m'] },
     { title: 'englishContent', fields: ['english'] },
-    { title: 'overnights', fields: ['overnights_recorded_at', 'overnights'] },
     { title: 'cards', fields: ['cards'] },
   ],
   LocationWrite: [
@@ -469,18 +470,12 @@ export const overnightEditor = {
   },
 }
 
-export function editorSchema(resource: Resource, hasManagedOvernights: boolean): Schema {
+export function editorSchema(resource: Resource): Schema {
   const schema = schemaFor(resource.write)
   if (resource.manualLocales) {
     const properties = { ...schema.properties }
     delete properties.published
     return { ...schema, properties }
   }
-  if (!resource.overnightStays || !hasManagedOvernights) {
-    return schema
-  }
-  const properties = { ...schema.properties }
-  delete properties.overnights
-  delete properties.overnights_recorded_at
-  return { ...schema, properties }
+  return schema
 }

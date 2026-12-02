@@ -45,7 +45,13 @@ jest.mock('@/app/admin/ui/TranslationStatus', () => ({
 }))
 jest.mock('@/app/admin/ui/TranslationCandidates', () => ({ TranslationCandidates: () => null }))
 
-function HikeTranslations({ blocked = false }: { blocked?: boolean }) {
+function HikeTranslations({
+  blocked = false,
+  publicationIssues,
+}: {
+  blocked?: boolean
+  publicationIssues?: { path: string[]; message: string }[]
+}) {
   const [locales, setLocales] = useState(['cs'])
   const hike = resources[0]
   if (!supportsTranslations(hike)) {
@@ -55,6 +61,7 @@ function HikeTranslations({ blocked = false }: { blocked?: boolean }) {
     <EditorSections numbered initialSection="translations">
       <TranslationEditor
         blocked={blocked}
+        publicationIssues={publicationIssues}
         resource={hike}
         id="hike-id"
         source={{ title: 'Forest walk' }}
@@ -209,4 +216,19 @@ test('a missing geographic label leaves fallback source text out of the editable
   expect(await screen.findByRole('textbox')).toHaveValue('')
   expect(dirty).not.toHaveBeenCalledWith(true)
   expect(screen.queryByText(messages.showingFallbackContentSaveToCreate)).not.toBeInTheDocument()
+})
+
+test('a publication issue marks its translation language field and section', () => {
+  render(
+    <HikeTranslations
+      publicationIssues={[{ path: ['translations', 'sv'], message: 'Swedish title is required' }]}
+    />,
+  )
+  const swedish = screen.getByRole('radio', { name: messages.swedish })
+  expect(swedish).toHaveAttribute('aria-invalid', 'true')
+  expect(swedish).toHaveAccessibleDescription('Swedish title is required')
+  expect(screen.getByRole('radio', { name: messages.czech })).not.toHaveAttribute('aria-invalid')
+  expect(screen.getByRole('button', { name: messages.translations })).toHaveAccessibleDescription(
+    messages.editor.validationError,
+  )
 })

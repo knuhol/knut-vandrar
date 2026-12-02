@@ -55,7 +55,7 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
   render(
     <EditorSections>
       <AdminConfirmation />
-      <OvernightStaysEditor hikeId="hike-id" onDirtyChange={jest.fn()} onRecorded={jest.fn()} />
+      <OvernightStaysEditor hikeId="hike-id" onDirtyChange={jest.fn()} />
     </EditorSections>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
@@ -127,13 +127,11 @@ test('a saved stay at the POI can cancel and confirm repeated zero-distance snap
     location_status: 'land',
   }
   const request = jest.mocked(api).mockReset()
-  request
-    .mockResolvedValueOnce([stay])
-    .mockResolvedValue([{ ...stay, distance_metres: 0 }])
+  request.mockResolvedValueOnce([stay]).mockResolvedValue([{ ...stay, distance_metres: 0 }])
   render(
     <EditorSections>
       <AdminConfirmation />
-      <OvernightStaysEditor hikeId="h" onDirtyChange={jest.fn()} onRecorded={jest.fn()} />
+      <OvernightStaysEditor hikeId="h" onDirtyChange={jest.fn()} />
     </EditorSections>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
@@ -176,7 +174,7 @@ test('a new stay has no saved baseline until creation is acknowledged', async ()
   const dirty = jest.fn()
   render(
     <EditorSections>
-      <OvernightStaysEditor hikeId="h" onDirtyChange={dirty} onRecorded={jest.fn()} />
+      <OvernightStaysEditor hikeId="h" onDirtyChange={dirty} />
     </EditorSections>,
   )
   fireEvent.click(screen.getByRole('button', { name: messages.overnightStays }))

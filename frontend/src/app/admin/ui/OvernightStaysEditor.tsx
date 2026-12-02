@@ -63,16 +63,10 @@ export function OvernightStaysEditor({
   hikeId,
   onDirtyChange,
   onWriteChange,
-  totals,
-  totalsDirty,
-  onRecorded,
 }: {
   hikeId: string
-  totals?: React.ReactNode
-  totalsDirty?: boolean
   onWriteChange?: (pending: boolean) => void
   onDirtyChange: (dirty: boolean) => void
-  onRecorded: () => void
 }) {
   const owner = useContext(DraftOwner)
   const creationId = useRef<string>('')
@@ -286,7 +280,6 @@ export function OvernightStaysEditor({
       setSelection(result)
       setDraft((current) => acknowledgedFields(draft, current, draftFor(result)))
       snappedSearch.current = null
-      onRecorded()
     } catch (error_) {
       restoreSnappedSearch()
       if (!validation.report(error_, explicit)) {
@@ -330,11 +323,11 @@ export function OvernightStaysEditor({
       sectionId="overnight-stays"
       title={messages.overnightStays}
       {...(countKnown ? hikeCountState('overnights', stays.length) : { progress: 'unknown' })}
-      nestedDirty={dirty || totalsDirty}
-      canFillFromImport={canPopulateHikeSection('overnight-stays', [
-        ...(selection !== undefined ? overnightStayEntryFields : []),
-        ...(totals ? ['overnights_recorded_at'] : []),
-      ])}
+      nestedDirty={dirty}
+      canFillFromImport={canPopulateHikeSection(
+        'overnight-stays',
+        selection === undefined ? [] : overnightStayEntryFields,
+      )}
     >
       <Stack spacing={2}>
         <MasterDetail>
@@ -743,11 +736,6 @@ export function OvernightStaysEditor({
             </Panel>
           </Stack>
         </MasterDetail>
-        {totals && (
-          <Panel dirty={totalsDirty} title={messages.editor.groupNames.overnights} icon={Tent}>
-            {totals}
-          </Panel>
-        )}
       </Stack>
     </EditorSection>
   )

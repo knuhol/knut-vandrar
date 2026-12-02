@@ -20,6 +20,7 @@ import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
 import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow } from './EditorFieldRow'
+import { PendingUploadRow } from './PendingUploadRow'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { LocalizedField } from './HikeWorkspace/LocalizedField'
 import { EditorSection } from './EditorSection'
@@ -344,27 +345,18 @@ export function GalleryEditor({
               {messages.galleryHelp}
             </details>
             {uploads.map((item) => (
-              <Stack key={item.id} direction="row" alignItems="center" gap={1.5}>
-                <Typography
-                  noWrap
-                  title={item.file.name}
-                  sx={{ fontFamily: 'monospace', minWidth: 0 }}
-                >
-                  {item.file.name}
-                </Typography>
-                {item.file.size > uploadLimits.photo && (
-                  <Typography color="error">{messages.galleryFileTooLarge}</Typography>
-                )}
-                <Button
-                  disabled={busy}
-                  onClick={() => {
-                    setFailures((current) => ({ ...current, collection: '' }))
-                    setUploads((current) => current.filter((file) => file.id !== item.id))
-                  }}
-                >
-                  {messages.remove}
-                </Button>
-              </Stack>
+              <PendingUploadRow
+                key={item.id}
+                name={item.file.name}
+                error={
+                  item.file.size > uploadLimits.photo ? messages.galleryFileTooLarge : undefined
+                }
+                pending={busy}
+                onRemove={() => {
+                  setFailures((current) => ({ ...current, collection: '' }))
+                  setUploads((current) => current.filter((file) => file.id !== item.id))
+                }}
+              />
             ))}
 
             <Box

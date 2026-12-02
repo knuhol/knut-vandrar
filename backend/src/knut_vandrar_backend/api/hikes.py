@@ -67,7 +67,6 @@ from knut_vandrar_backend.models.location import (
     HikeAchievement,
     HikeGeographicLabel,
     HikeGeographicLabelTranslation,
-    HikeOvernight,
     HikingLocation,
 )
 from knut_vandrar_backend.models.reference import InfoCardType
@@ -78,7 +77,7 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.completion import complete, retained_fixes
 from knut_vandrar_backend.tracking.discovery import prepare_start
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
-from knut_vandrar_backend.tracks.selection import validate_selection
+from knut_vandrar_backend.tracks.selection import set_selected_collection, validate_selection
 from knut_vandrar_backend.translations.content import set_manual, set_source
 from knut_vandrar_backend.translations.core import (
     SOURCE_LOCALE,
@@ -324,10 +323,6 @@ def patch_hike(
         current, context={"published": hike.published, "status": hike.status.value}
     )
     changed = {item.path[0] for item in patch.changes}
-    if hike.overnight_stays_recorded:
-        if changed & {"overnights", "overnights_recorded_at"}:
-            raise HTTPException(409, "Overnight stays are now managed individually")
-        values.update(overnights=[], overnights_recorded_at=None)
     payload = patch.validate_values(model, values)
     return save_hike(hike, payload, request, db, changed)
 
@@ -366,17 +361,11 @@ def save_hike(
         or english.description_markdown != payload.english.description_markdown
     )
     sources = dict(hike.import_sources or {})
-    if hike.track_collection_id != payload.track_collection_id:
-        if hike.status == HikeStatus.ONGOING:
-            raise HTTPException(
-                422, "The route template cannot be changed while the hike is ongoing"
-            )
-        if hike.track_collection_id and (
-            hike.status != HikeStatus.PLANNED or sources.get("route_locked")
-        ):
-            raise HTTPException(
-                422, "Use the hike importer to replace a route template after the hike"
-            )
+    if (
+        hike.track_collection_id != payload.track_collection_id
+        and hike.status == HikeStatus.ONGOING
+    ):
+        raise HTTPException(422, "The route template cannot be changed while the hike is ongoing")
     if hike.status != HikeStatus.PLANNED or payload.status != HikeStatus.PLANNED:
         sources["route_locked"] = True
     for field in ("distance_km", "ascent_m", "actual_start_at", "actual_end_at"):
@@ -420,8 +409,8 @@ def save_hike(
         validate_selection(db, hike.id, payload.location_id, payload.track_collection_id, lock=True)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    hike.track_collection_id = payload.track_collection_id
-    _replace_extra(db, hike, payload, changed)
+    set_selected_collection(db, hike, payload.track_collection_id)
+    _replace_extra(hike, payload, changed)
     if changed is None or "cards" in changed:
         _replace_cards(db, hike, payload)
     if completing:
@@ -623,7 +612,6 @@ def _detail(db: Session, hike: Hike, translation: HikeTranslation, request: Requ
         else None,
         status=hike.status,
         time_zone=hike.time_zone,
-        overnight_stays_recorded=hike.overnight_stays_recorded,
         planned_start_at=hike.planned_start_at,
         planned_end_at=hike.planned_end_at,
         actual_start_at=hike.actual_start_at,
@@ -843,48 +831,30 @@ EXTRA_FIELDS = (
     "named_route_url",
     "start_stage",
     "end_stage",
-    "overnights_recorded_at",
 )
 
 
-def _replace_extra(db: Session, hike: Hike, payload: HikeWrite, changed: set[str] | None) -> None:
-    from sqlalchemy import delete
-
+def _replace_extra(hike: Hike, payload: HikeWrite, changed: set[str] | None) -> None:
     for key in EXTRA_FIELDS:
         if changed is not None and key not in changed:
             continue
-        if key == "overnights_recorded_at" and hike.overnight_stays_recorded:
-            continue
         value = getattr(payload, key)
         setattr(hike, key, str(value) if key == "named_route_url" and value else value)
-    if hike.overnight_stays_recorded or (changed is not None and "overnights" not in changed):
-        return
-    db.execute(delete(HikeOvernight).where(HikeOvernight.hike_id == hike.id))
-    for overnight in payload.overnights:
-        db.add(HikeOvernight(hike_id=hike.id, **overnight.model_dump()))
 
 
 def _extra_read(db: Session, hike: Hike) -> dict[str, Any]:
-    values = {key: getattr(hike, key) for key in EXTRA_FIELDS}
-    recorded = hike.overnights_recorded_at
-    if recorded is not None and recorded.tzinfo is None:
-        values["overnights_recorded_at"] = recorded.replace(tzinfo=UTC)
-    if hike.overnight_stays_recorded:
-        counts: dict[str, int] = {}
-        for stay in read_stays(db, hike.id):
-            if stay.night_count:
-                counts[stay.accommodation_type] = (
-                    counts.get(stay.accommodation_type, 0) + stay.night_count
-                )
-        values["overnights"] = [
+    counts: dict[str, int] = {}
+    for stay in read_stays(db, hike.id):
+        if stay.night_count:
+            counts[stay.accommodation_type] = (
+                counts.get(stay.accommodation_type, 0) + stay.night_count
+            )
+    return {
+        **{key: getattr(hike, key) for key in EXTRA_FIELDS},
+        "overnights": [
             {"accommodation_type": kind, "night_count": count} for kind, count in counts.items()
-        ]
-        return values
-    values["overnights"] = [
-        {"accommodation_type": row.accommodation_type, "night_count": row.night_count}
-        for row in db.scalars(select(HikeOvernight).where(HikeOvernight.hike_id == hike.id))
-    ]
-    return values
+        ],
+    }
 
 
 @router.patch("/{hike_id}/translations/{locale}", response_model=HikeLocalizedRead)
@@ -910,7 +880,7 @@ def patch_translation(
     if not any(change.path[0] == "geographic_label" for change in patch.changes):
         values.pop("geographic_label", None)
     return _store_translation(
-        hike_id, locale, patch.validate_values(HikeEnglishContent, values), db, preserve_review=True
+        hike_id, locale, patch.validate_values(HikeEnglishContent, values), db
     )
 
 
@@ -918,7 +888,7 @@ def patch_translation(
 def override_hike_translation(
     hike_id: UUID, locale: str, payload: HikeEnglishContent, db: DatabaseSession
 ) -> HikeLocalizedRead:
-    return _store_translation(hike_id, locale, payload, db, preserve_review=False)
+    return _store_translation(hike_id, locale, payload, db)
 
 
 def _store_translation(
@@ -926,8 +896,6 @@ def _store_translation(
     locale: str,
     payload: HikeEnglishContent,
     db: DatabaseSession,
-    *,
-    preserve_review: bool,
 ) -> HikeLocalizedRead:
     _require_locale(db, locale)
     if locale == SOURCE_LOCALE:
@@ -949,12 +917,7 @@ def _store_translation(
     _set_generated_slug(db, translation, payload.title)
     from knut_vandrar_backend.translations.content import supersede_target_jobs
 
-    if not preserve_review or translation.review_status is None:
-        translation.review_status = (
-            TranslationReviewStatus.UNREVIEWED
-            if preserve_review
-            else TranslationReviewStatus.MANUAL
-        )
+    translation.review_status = TranslationReviewStatus.MANUAL
     supersede_target_jobs(db, "hike", hike.id, locale)
     translation.source_revision = hike.source_revision
     translation.profile_fingerprint = profile_fingerprint(db, "hike", locale)[1]
@@ -967,7 +930,6 @@ def _store_translation(
                 entity,
                 locale,
                 {"geographic_label": payload.geographic_label},
-                preserve_review=preserve_review,
             )
     db.commit()
     return _localized(db, translation)

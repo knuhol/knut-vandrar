@@ -49,7 +49,6 @@ const fieldLabels: Partial<Record<string, string>> = {
 
 export function HikeFields({
   scope,
-  lifecycle,
   schema,
   value,
   baseline,
@@ -59,7 +58,6 @@ export function HikeFields({
   onChange,
   onRelationshipChange,
 }: {
-  lifecycle?: React.ReactNode
   scope: HikeFieldScope
   schema: Schema
   value: Json
@@ -96,9 +94,6 @@ export function HikeFields({
     mandatory.add('stop_latitude')
     mandatory.add('stop_longitude')
   }
-  if (Array.isArray(current.overnights) && current.overnights.length > 0) {
-    mandatory.add('overnights_recorded_at')
-  }
   function field(name: string, caption?: string, comparison = false) {
     const path = name.split('.')
     const key = path[path.length - 1]
@@ -108,9 +103,8 @@ export function HikeFields({
       return null
     }
     const longText = key.includes('markdown')
-    const section = scope === 'lifecycle' ? 'journey' : scope
-    const automationSection =
-      section === 'geoLabel' || section === 'overnights' ? undefined : section
+    const section = scope
+    const automationSection = section === 'geoLabel' ? undefined : section
     const label = caption ?? fieldLabels[key] ?? sharedFieldLabels[key] ?? key
     const labelAdornment =
       automationSection && canPopulateHikeField(automationSection, name) ? (
@@ -151,7 +145,7 @@ export function HikeFields({
         sx={{
           minWidth: 0,
           position: 'relative',
-          ...((scope === 'journey' || scope === 'route' || scope === 'lifecycle') && {
+          ...((scope === 'journey' || scope === 'route') && {
             '--admin-field-label-width': '9rem',
           }),
         }}
@@ -177,18 +171,18 @@ export function HikeFields({
       return (
         <Panels minWidth="63rem" columns="minmax(0,.96fr) minmax(0,1.04fr)">
           <Panel
-            dirty={modified([
-              'status',
-              ...paths.filter((name) => !hikePanelFields.timeline.includes(name)),
-            ])}
+            dirty={modified([...paths.filter((name) => !hikePanelFields.timeline.includes(name))])}
             title={c.identity}
             icon={Fingerprint}
           >
             {field('english.title')}
-            {lifecycle}
+            {field('status')}
             {paths
               .filter(
-                (path) => path !== 'english.title' && !hikePanelFields.timeline.includes(path),
+                (path) =>
+                  path !== 'english.title' &&
+                  path !== 'status' &&
+                  !hikePanelFields.timeline.includes(path),
               )
               .map((name) => field(name))}
           </Panel>
@@ -339,8 +333,6 @@ export function HikeFields({
         />
       )
     case 'geoLabel':
-    case 'overnights':
-    case 'lifecycle':
       return <Stack gap={1}>{paths.map((name) => field(name))}</Stack>
   }
 }

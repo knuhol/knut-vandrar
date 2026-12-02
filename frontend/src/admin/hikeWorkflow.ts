@@ -13,6 +13,17 @@ export function requiredHikeDates(status: Json) {
   return journey[text(status)]?.dates ?? []
 }
 
+export function isHikePublicationField(path: string[], status: Json) {
+  if (path.length === 1) {
+    return path[0] === 'track_collection_id' || requiredHikeDates(status).includes(path[0])
+  }
+  return (
+    path.length === 2 &&
+    ((path[0] === 'english' && path[1] === 'title') ||
+      (path[0] === 'translations' && (path[1] === 'sv' || path[1] === 'cs')))
+  )
+}
+
 export function hikeTranslationReady(value: Json | undefined) {
   const translation = record(value)
   return Boolean(text(translation.title).trim() && text(translation.slug).trim())
@@ -68,11 +79,6 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
         summary: stats.join(' · '),
       }
     }
-    case 'overnights':
-      return hikeCountState(
-        'overnights',
-        Array.isArray(hike.overnights) ? hike.overnights.length : 0,
-      )
     case 'cards':
       return hikeCountState('cards', Array.isArray(hike.cards) ? hike.cards.length : 0)
     default:

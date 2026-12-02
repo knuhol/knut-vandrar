@@ -393,8 +393,6 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(client: TestClie
         route_scope="trail_section",
         start_stage=17,
         end_stage=1,
-        overnights_recorded_at=datetime.now(UTC).isoformat(),
-        overnights=[{"accommodation_type": "tent", "night_count": 10}],
     )
     response = client.post("/_test/published-hikes", json=payload)
     assert response.status_code == 201, response.text
@@ -402,12 +400,11 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(client: TestClie
     assert hike["distance_km"] == 105.25
     assert hike["start_latitude"] == 68.358
     assert hike["start_stage"] == 17
-    assert hike["overnights"][0]["night_count"] == 10
+    assert hike["overnights"] == []
     changes_to_check: list[dict[str, object]] = [
         {"end_latitude": 1},
         {"start_stage": 0},
         {"end_longitude": 181},
-        {"overnights_recorded_at": None},
     ]
     for changes in changes_to_check:
         assert client.post("/_test/published-hikes", json={**payload, **changes}).status_code == 422
@@ -687,6 +684,64 @@ def test_hike_selects_only_its_own_or_current_trail_collection(client: TestClien
     assert result.status_code == 200 and result.json()["track_collection_id"] is None
 
 
+@pytest.mark.parametrize("status", [HikeStatus.PLANNED, HikeStatus.COMPLETED, HikeStatus.ABORTED])
+def test_replacing_a_template_reuses_the_selection_and_releases_the_old_import(
+    client: TestClient, status: HikeStatus
+) -> None:
+    from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
+    from knut_vandrar_backend.models.track import TrackCollection
+
+    created = client.post("/_test/published-hikes", json=_planned_payload())
+    assert created.status_code == 201
+    hike_id = UUID(created.json()["id"])
+    with _db_session(client) as db, db.begin():
+        location = HikingLocation()
+        hike = db.get(Hike, hike_id)
+        assert hike
+        db.add(location)
+        db.flush()
+        db.add(LocationTranslation(location_id=location.id, locale_code="en", name="Trail"))
+        hike.location_id = location.id
+        hike.published = False
+        hike.status = status
+        hike.import_sources = {"route_locked": status != HikeStatus.PLANNED}
+        hike.planned_start_at = hike.planned_end_at = None
+        old = TrackCollection(name="Old planning review", source_id="old", hike_id=hike_id)
+        legacy = TrackCollection(name="Legacy unused review", source_id="legacy", hike_id=hike_id)
+        existing = TrackCollection(
+            name="Existing trail template",
+            source_id="existing",
+            location_id=location.id,
+            direction="forward",
+        )
+        db.add_all([old, legacy, existing])
+        db.flush()
+        hike.track_collection_id = old.id
+        old_id, legacy_id, existing_id = map(str, (old.id, legacy.id, existing.id))
+
+    templates = "/api/track-collections"
+    assert client.delete(f"{templates}/{old_id}").status_code == 409
+    response = client.patch(
+        f"/api/hikes/{hike_id}",
+        json={
+            "changes": [{"path": ["track_collection_id"], "before": old_id, "value": existing_id}],
+            "context": {"published": False, "status": status},
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["track_collection_id"] == existing_id
+    assert client.get(templates).json()["total"] == 3
+    assert client.get(f"{templates}/{old_id}").json()["hike_id"] is None
+    listing = client.get("/api/admin-listings/track-collections", params={"status": "unattached"})
+    assert {row["id"] for row in listing.json()["items"]} == {old_id, legacy_id}
+    assert all(not row["relations"] for row in listing.json()["items"])
+    for identifier in (old_id, legacy_id):
+        assert client.get(f"{templates}/{identifier}").json()["unattached"] is True
+        assert client.delete(f"{templates}/{identifier}").status_code == 204
+    assert client.delete(f"{templates}/{existing_id}").status_code == 409
+    assert client.get(f"/api/hikes/{hike_id}").json()["track_collection_id"] == existing_id
+
+
 def test_collection_choices_are_scoped_paginated_and_private(client: TestClient) -> None:
     from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
     from knut_vandrar_backend.models.track import TrackCollection
@@ -725,17 +780,20 @@ def test_collection_choices_are_scoped_paginated_and_private(client: TestClient)
                     name="Other",
                     direction=None,
                 ),
+                TrackCollection(id=UUID(int=8304), source_id="free", name="Unattached"),
             ]
         )
     query = {"location_id": str(trail), "hike_id": first["id"], "limit": 1}
     response = client.get("/api/track-collections", params=query)
     assert response.status_code == 200, response.text
-    assert response.json()["total"] == 2 and len(response.json()["items"]) == 1
+    assert response.json()["total"] == 3 and len(response.json()["items"]) == 1
     other = client.get("/api/track-collections", params={**query, "offset": 1}).json()
     assert {response.json()["items"][0]["name"], other["items"][0]["name"]} == {"Custom", "Trail"}
-    assert client.get("/api/track-collections").json()["total"] == 3
+    assert client.get("/api/track-collections").json()["total"] == 4
+    local = client.get("/api/track-collections", params={"location_id": str(trail)}).json()
+    assert local["total"] == 1 and local["items"][0]["name"] == "Trail"
     assert (
-        client.get("/api/track-collections", params={"hike_id": first["id"]}).json()["total"] == 1
+        client.get("/api/track-collections", params={"hike_id": first["id"]}).json()["total"] == 2
     )
     client.headers.pop("Authorization")
     assert client.get("/api/track-collections", params=query).status_code == 401
@@ -833,15 +891,26 @@ def test_shelter_location_options_and_hike_overnights(client: TestClient) -> Non
     assert location.status_code == 201, location.text
     assert sorted(location.json()["overnight_options"]) == sorted(kinds)
     hike = client.post(
-        "/_test/published-hikes",
-        json=_planned_payload(
-            location_id=location.json()["id"],
-            overnights_recorded_at="2026-11-20T12:00:00Z",
-            overnights=overnights,
-        ),
+        "/_test/published-hikes", json=_planned_payload(location_id=location.json()["id"])
     )
     assert hike.status_code == 201, hike.text
-    saved = client.get(f"/api/hikes/{hike.json()['id']}").json()
+    path = f"/api/hikes/{hike.json()['id']}"
+    day = 20
+    for night in overnights:
+        count = night["night_count"]
+        assert isinstance(count, int)
+        result = client.post(
+            f"{path}/overnight-stays",
+            json={
+                "accommodation_type": night["accommodation_type"],
+                "latitude": 59,
+                "longitude": 15,
+                "overnight_dates": [f"2026-11-{value}" for value in range(day, day + count)],
+            },
+        )
+        assert result.status_code == 201, result.text
+        day += count
+    saved = client.get(path).json()
     assert sorted(saved["overnights"], key=lambda item: item["night_count"]) == overnights
     assert sorted(saved["location"]["overnight_options"]) == sorted(kinds)
 

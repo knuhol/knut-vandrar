@@ -1,8 +1,8 @@
 import { editorFieldSections, editorStructure, groupEditorSections } from '@/admin/editorStructure'
 import { editorSchema, resources, schemaFor } from '@/admin/resources'
 
-test('hike lifecycle changes availability in place and managed stays keep the totals bookmark', () => {
-  const schema = editorSchema(resources[0], true)
+test('hike lifecycle changes availability in place and legacy overnight totals are absent', () => {
+  const schema = editorSchema(resources[0])
   const planned = editorFieldSections(schema, { status: 'planned' })
   const aborted = editorFieldSections(schema, { status: 'aborted' })
   expect(planned.map((section) => section.id)).toEqual(aborted.map((section) => section.id))
@@ -13,7 +13,7 @@ test('hike lifecycle changes availability in place and managed stays keep the to
   expect(aborted.find((section) => section.id === 'stoppingPoint')?.fields).toContain(
     'stop_latitude',
   )
-  expect(planned.find((section) => section.id === 'overnights')).toMatchObject({ disabled: true })
+  expect(planned.find((section) => section.id === 'overnights')).toBeUndefined()
 })
 
 test('location readiness follows required values and preserves ungrouped fields', () => {
@@ -43,7 +43,7 @@ test.each(['hikes', 'locations'])(
     if (!resource) {
       throw new Error('Missing acceptance resource')
     }
-    const fields = editorFieldSections(editorSchema(resource, true), {})
+    const fields = editorFieldSections(editorSchema(resource), {})
     const structure = editorStructure(resource, fields, {
       existing: true,
       published: false,

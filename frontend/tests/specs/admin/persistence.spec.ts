@@ -72,7 +72,7 @@ test('saving the hike identity does not submit article edits from the same Engli
   expect(result.snapshot).toEqual({ english: { ...base.english, title: 'South' } })
 })
 
-test('a lifecycle change saves its dates together and leaves identity edits for General', () => {
+test('General saves identity and lifecycle dates together', () => {
   const schema = schemaFor('HikeWrite')
   const baseline = { status: 'planned', actual_start_at: null, english: { title: 'North' } }
   const value = {
@@ -80,14 +80,6 @@ test('a lifecycle change saves its dates together and leaves identity edits for 
     actual_start_at: '2027-07-01T10:00:00Z',
     english: { title: 'South' },
   }
-  const scopes = hikeFieldScopes(schema, true)
-  const lifecycle = sectionSubmission(schema, scopes.lifecycle, baseline, value)
-  expect(lifecycle.snapshot).toEqual({
-    ...baseline,
-    status: 'ongoing',
-    actual_start_at: value.actual_start_at,
-  })
-  expect(sectionSubmission(schema, scopes.journey, baseline, value).scoped).toEqual([
-    { path: ['english', 'title'], before: 'North', value: 'South' },
-  ])
+  const scopes = hikeFieldScopes(schema)
+  expect(sectionSubmission(schema, scopes.journey, baseline, value).snapshot).toEqual(value)
 })

@@ -50,18 +50,18 @@ export function HikeAutomationComparisonCell({
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: 'minmax(0,1fr) auto',
+        gridTemplateColumns: 'auto minmax(0,1fr)',
         alignItems: 'start',
         gap: 0.75,
         minWidth: 0,
       }}
     >
-      {children}
       <Box sx={{ width: 14, minHeight: 40, display: 'flex', alignItems: 'center' }}>
         {field && (
           <HikeAutomationIndicator section={section} field={field} fieldLabel={fieldLabel} />
         )}
       </Box>
+      {children}
     </Box>
   )
 }
