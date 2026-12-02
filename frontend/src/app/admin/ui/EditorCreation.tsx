@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Stack } from '@mui/material'
 
 import { EntityHeader } from './EntityHeader'
 import { EditorEntity } from './EditorPanels'
@@ -16,9 +17,9 @@ export function EditorCreation({
   children: ReactNode
 }) {
   return (
-    <>
+    <Stack gap={1} minWidth={0}>
       <EntityHeader entity={entity} accent={accent} name={title} />
       <EditorEntity.Provider value={accent ?? entity}>{children}</EditorEntity.Provider>
-    </>
+    </Stack>
   )
 }

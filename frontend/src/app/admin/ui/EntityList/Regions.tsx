@@ -6,7 +6,13 @@ import type { AdminListItem } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
 
-export function RegionRelationships({ region }: { region: AdminListItem }) {
+export function RegionRelationships({
+  region,
+  padded,
+}: {
+  region: AdminListItem
+  padded?: boolean
+}) {
   const name = region.title || messages.entityList.untitled
   const members = region.relations.filter(
     (link) => link.entity === 'hikingArea' || link.entity === 'trail',
@@ -22,7 +28,13 @@ export function RegionRelationships({ region }: { region: AdminListItem }) {
         const links = members.filter((link) => link.entity === entity)
         return (
           links.length > 0 && (
-            <RelationshipDisclosure key={entity} entity={entity} count={links.length} owner={name}>
+            <RelationshipDisclosure
+              key={entity}
+              entity={entity}
+              count={links.length}
+              owner={name}
+              padded={padded}
+            >
               <Stack spacing={0.25}>
                 {links.map((link) => (
                   <RelationLink

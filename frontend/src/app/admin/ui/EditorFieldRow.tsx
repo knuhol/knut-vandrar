@@ -1,5 +1,5 @@
 import { Box, Stack, Typography } from '@mui/material'
-import { Children, type ReactNode } from 'react'
+import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 
 import {
   fieldLayoutQueries,
@@ -135,11 +135,15 @@ export function EditorFieldStack({
 }
 
 export function EditorFieldGrid({ children, width }: { children: ReactNode; width?: FormWidth }) {
-  return (
-    <EditorFormGroup width={width}>
-      {Children.map(children, (control) => control && <EditorFieldRow>{control}</EditorFieldRow>)}
-    </EditorFormGroup>
-  )
+  function rows(controls: ReactNode): ReactNode {
+    return Children.map(controls, (control) => {
+      if (isValidElement<{ children: ReactNode }>(control) && control.type === Fragment) {
+        return <Fragment>{rows(control.props.children)}</Fragment>
+      }
+      return control == null ? null : <EditorFieldRow>{control}</EditorFieldRow>
+    })
+  }
+  return <EditorFormGroup width={width}>{rows(children)}</EditorFormGroup>
 }
 
 /** Let MUI own the label/control association and error description at both widths. */

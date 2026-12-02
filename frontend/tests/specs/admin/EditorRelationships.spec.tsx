@@ -8,7 +8,6 @@ jest.mock('@/admin/client')
 function header(template: string | null) {
   return (
     <EditorRelationships
-      compact
       resource="hikes"
       saved={{ id: 'hike-id', track_collection_id: template }}
     />

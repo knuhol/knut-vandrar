@@ -6,12 +6,9 @@ import { Fingerprint, List, Route, Waypoints } from 'lucide-react'
 
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
 import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
-import { EditorHeading } from './EditorHeading'
 import { UnfinishedImports } from './UnfinishedImports'
 import { UploadButton } from './UploadButton'
 import { EditorComparison } from './EditorComparison'
-import { DraftBadge } from './DraftBadge'
-import { UnsavedBadge } from './UnsavedBadge'
 import {
   CollectionList,
   MasterDetail,
@@ -576,7 +573,7 @@ function TrackEditor({
     </Stack>
   )
   return (
-    <EditorWorkspace keepSaveDivider entity="trackCollection">
+    <EditorWorkspace entity="trackCollection">
       <EditorSections
         linked
         sequentialNavigation
@@ -586,28 +583,13 @@ function TrackEditor({
       >
         {(sections) => (
           <>
-            <EditorHeading
-              identity={
-                <EntityHeader
-                  entity="trackCollection"
-                  name={text(baseline.name) || labels.title}
-                  compact
-                />
-              }
-              badges={
-                <>
-                  {isReview && <DraftBadge />}
-                  <UnsavedBadge reserved={!dirty} />
-                </>
-              }
+            <EntityHeader
+              entity="trackCollection"
+              name={text(baseline.name) || labels.title}
+              publication={isReview ? { published: false } : undefined}
+              dirty={dirty}
               relationships={
-                !isReview && (
-                  <EditorRelationships
-                    withinHeading
-                    resource="track-collections"
-                    saved={baseline}
-                  />
-                )
+                !isReview && <EditorRelationships resource="track-collections" saved={baseline} />
               }
               actions={
                 <>

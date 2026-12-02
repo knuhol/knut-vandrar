@@ -13,17 +13,15 @@ import { Alert, Box, Button, Stack, Typography } from '@mui/material'
 import { Languages } from 'lucide-react'
 import { EditorFieldset } from './EditorFieldset'
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
-import { EditorHeading } from './EditorHeading'
 import { editorPanelLayout } from './EntityEditorPanels'
 import { PageLocaleIdentity } from './PageLocaleIdentity'
 import { UploadButton } from './UploadButton'
 
 import { HikeDraftEditing } from './HikeWorkspace/EditingTextField'
-import { DraftBadge } from './DraftBadge'
-import { UnsavedBadge } from './UnsavedBadge'
 import { Panel } from './EditorPanels'
 import { EditorWorkspace } from './EditorWorkspace'
 import { PendingUploadRow } from './PendingUploadRow'
+import { PendingImageOperation } from './PendingImageOperation'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 
 import { DraftOwner, draftPath, PersistenceControls, OperationStatus } from './PersistenceControls'
@@ -46,7 +44,7 @@ import { EditorSections } from './EditorSections'
 import { Fields } from './Fields'
 import { TranslationEditor } from './Translations'
 import { FieldConflicts } from './FieldConflicts'
-import { SectionSave, revealIssues, type FieldIssue } from './SectionSave'
+import { SectionSave, invalidFields, revealIssues, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
 import { LifecycleStatus } from './LifecycleStatus'
 import {
@@ -315,10 +313,15 @@ function Editor({
   function report(scope: string, found: FieldIssue[]) {
     setIssues((previous) => ({ ...previous, [scope]: found }))
   }
-  function showValidation(scope: string, found: FieldIssue[], explicit: boolean) {
+  function showValidation(
+    scope: string,
+    found: FieldIssue[],
+    explicit: boolean,
+    form?: HTMLElement,
+  ) {
     report(scope, found)
     if (explicit && found.length > 0) {
-      revealIssues(found)
+      revealIssues(found, form)
     }
   }
   function editorIssue(issue: FieldIssue): FieldIssue {
@@ -913,10 +916,16 @@ function Editor({
     return (
       <Stack
         component="form"
+        noValidate
         spacing={2}
         onKeyDown={saveFormShortcut}
         onSubmit={(event) => {
           event.preventDefault()
+          const found = invalidFields(event.currentTarget)
+          showValidation('create', found, true, event.currentTarget)
+          if (found.length > 0) {
+            return
+          }
           void save('create', [], true)
         }}
       >
@@ -975,13 +984,20 @@ function Editor({
             </Button>
           )}
         </EditorActionRow>
-        {imageEdit && (
+        {imageEdit?.file && (
           <PendingUploadRow
-            name={imageEdit.file?.name ?? messages.persistence.selectedRemoval}
+            name={imageEdit.file.name}
             error={invalidImage ? messages[resource.imageLimitMessage] : undefined}
             pending={imagePending}
-            removeLabel={hikeEditor && imageEdit.file ? messages.remove : messages.cancel}
+            removeLabel={hikeEditor ? messages.remove : messages.cancel}
             onRemove={clearImageEdit}
+          />
+        )}
+        {imageEdit && !imageEdit.file && (
+          <PendingImageOperation
+            label={messages.persistence.selectedRemoval}
+            pending={imagePending}
+            onCancel={clearImageEdit}
           />
         )}
       </Stack>
@@ -1015,7 +1031,12 @@ function Editor({
       </Stack>
     ) : (
       <Stack>
-        <Panel title={messages.editor.logo} entity={entity} formWidth="wide">
+        <Panel
+          title={messages.editor.logo}
+          entity={entity}
+          formWidth="wide"
+          dirty={Boolean(imageEdit)}
+        >
           <Stack direction="row" flexWrap="wrap" alignItems="flex-start" gap={1.5}>
             {preview}
             {controls}
@@ -1133,7 +1154,7 @@ function Editor({
         return (
           <EditorSection
             sectionId="image"
-            dirty={Boolean(imageEdit)}
+            nestedDirty={Boolean(imageEdit)}
             title={messages.image}
             progress={hasImage ? 'ready' : 'optional'}
             summary={
@@ -1225,10 +1246,16 @@ function Editor({
             <>
               <Stack
                 component="form"
+                noValidate
                 gap={1}
                 onKeyDown={saveFormShortcut}
                 onSubmit={(event) => {
                   event.preventDefault()
+                  const found = invalidFields(event.currentTarget)
+                  showValidation('geoLabel', found, true, event.currentTarget)
+                  if (found.length > 0) {
+                    return
+                  }
                   void saveLabels(true)
                 }}
               >
@@ -1419,9 +1446,18 @@ function Editor({
               : (previous?.progress ?? ('optional' as const)),
     }
   })
-  const identity = (
+  const publication = isLocation
+    ? {
+        published,
+        label: published
+          ? messages.entityEditor.publicLocation
+          : messages.entityEditor.privateLocation,
+      }
+    : hikeEditor || resource.manualLocales
+      ? { published }
+      : undefined
+  const workspaceHeader = (
     <EntityHeader
-      compact
       entity={entity}
       accent={isChild ? 'hike' : undefined}
       name={
@@ -1434,57 +1470,24 @@ function Editor({
             source.alt,
         ) || resource.label
       }
-    />
-  )
-  const workspaceHeader = hikeEditor ? (
-    <EditorHeading
-      identity={identity}
-      actionsLabel={messages.hikeEditor.actions}
-      badges={
-        <>
-          <DraftBadge published={published} />
-          <UnsavedBadge reserved={!(dirty || importDirty)} />
-        </>
-      }
-      metadata={<LifecycleStatus status={source.status} />}
-      actions={
-        <>
-          {!published && specialist('publish')}
-          {specialist('danger')}
-        </>
-      }
-      relationships={<EditorRelationships compact resource={resource.name} saved={source} />}
-    />
-  ) : (
-    <EditorHeading
-      identity={identity}
-      badges={
-        <>
-          {!isLocation && !published && <DraftBadge />}
-          <UnsavedBadge reserved={!(dirty || importDirty)} />
-        </>
-      }
-      actions={
-        <>
-          {resource.manualLocales && specialist('publish')}
-          {specialist('danger')}
-        </>
-      }
+      actionsLabel={hikeEditor ? messages.hikeEditor.actions : undefined}
+      publication={publication}
+      dirty={dirty || importDirty}
       metadata={
-        pageIdentity ? (
+        hikeEditor ? (
+          <LifecycleStatus status={source.status} />
+        ) : pageIdentity ? (
           <PageLocaleIdentity identity={pageIdentity} />
-        ) : isLocation && id ? (
-          <Typography color="text.secondary">
-            {published
-              ? messages.entityEditor.publicLocation
-              : messages.entityEditor.privateLocation}
-          </Typography>
         ) : undefined
+      }
+      actions={
+        <>
+          {((hikeEditor && !published) || resource.manualLocales) && specialist('publish')}
+          {specialist('danger')}
+        </>
       }
       relationships={
-        !resource.manualLocales ? (
-          <EditorRelationships withinHeading resource={resource.name} saved={source} />
-        ) : undefined
+        !resource.manualLocales && <EditorRelationships resource={resource.name} saved={source} />
       }
     />
   )
@@ -1590,9 +1593,7 @@ function Editor({
           <HikeDraftEditing.Provider value={Boolean(draftMode)}>{editor}</HikeDraftEditing.Provider>
         </EditorWorkspace>
       ) : id ? (
-        <EditorWorkspace keepSaveDivider entity={isChild ? 'hike' : entity}>
-          {editor}
-        </EditorWorkspace>
+        <EditorWorkspace entity={isChild ? 'hike' : entity}>{editor}</EditorWorkspace>
       ) : (
         <EditorCreation
           entity={entity}

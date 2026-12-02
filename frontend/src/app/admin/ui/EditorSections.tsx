@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Box, styled } from '@mui/material'
 
 import { SectionIndex } from './SectionIndex'
+import { focusEditorIssue } from './SectionSave'
 import {
   editorIndexWidth,
   formColumnGap,
@@ -27,8 +28,6 @@ interface SectionState {
   isExpanded: (id: string) => boolean
   numbered: boolean
   toggle: (id: string, expanded: boolean) => void
-  claimInvalid: (id: string) => boolean
-  finishValidation: (id: string) => void
 }
 
 const SectionsContext = createContext<SectionState | null>(null)
@@ -104,7 +103,6 @@ export function EditorSections({
   }))
   const content = typeof children === 'function' ? children(sections) : children
   const defaultSection = useRef(initialSection)
-  const validating = useRef<string | null>(null)
   const follow = useCallback(
     (id: string) => {
       const target = document.getElementById(id)
@@ -223,11 +221,7 @@ export function EditorSections({
         if (version !== navigationVersion.current || !target.isConnected) {
           return
         }
-        const control = target.querySelector<HTMLElement>(
-          'input:not([type=hidden]):not(:disabled), textarea, [role=combobox],button:not(:disabled)',
-        )
-        control?.focus({ preventScroll: true })
-        ;(control ?? target).scrollIntoView({ block: 'nearest' })
+        focusEditorIssue(target)
       }
       void focusInvalid()
     }
@@ -246,26 +240,11 @@ export function EditorSections({
         toggle: (id, expanded) => {
           lastDestination.current = null
           cancelNavigation()
-          validating.current = null
           setExpandedId(expanded ? id : null)
           if (linked && document.getElementById(id)?.hasAttribute('data-admin-section')) {
             const url = new URL(window.location.href)
             url.hash = expanded ? id : ''
             window.history.replaceState(window.history.state, '', url)
-          }
-        },
-        claimInvalid: (id) => {
-          if (validating.current === null) {
-            cancelNavigation()
-            lastDestination.current = null
-            validating.current = id
-            setExpandedId(id)
-          }
-          return validating.current === id
-        },
-        finishValidation: (id) => {
-          if (validating.current === id) {
-            validating.current = null
           }
         },
       }}

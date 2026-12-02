@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
 
 import {
@@ -41,9 +41,6 @@ export function EditorSection({
   status?: React.ReactNode
 }) {
   const sections = useEditorSections()
-  const pendingFocus = useRef<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null>(
-    null,
-  )
   const id = useId()
   const key = sectionId ?? id
   const definition = sections.structure?.find((section) => section.id === sectionId)
@@ -94,62 +91,9 @@ export function EditorSection({
       onChange={(_, next) => {
         sections.toggle(key, next)
       }}
-      onInvalidCapture={(event) => {
-        const input = event.target
-        if (
-          input instanceof HTMLInputElement ||
-          input instanceof HTMLSelectElement ||
-          input instanceof HTMLTextAreaElement
-        ) {
-          // Reading validity does not dispatch another invalid event, unlike
-          // checkValidity (including selector implementations in test browsers).
-          const firstInvalid = [...(input.form?.elements || [])].find(
-            (element) =>
-              (element instanceof HTMLInputElement ||
-                element instanceof HTMLSelectElement ||
-                element instanceof HTMLTextAreaElement) &&
-              element.willValidate &&
-              !element.validity.valid,
-          )
-          if (firstInvalid && firstInvalid !== input) {
-            event.preventDefault()
-            return
-          }
-        }
-        const accepted = sections.claimInvalid(key)
-        if (!accepted || !expanded) {
-          event.preventDefault()
-        }
-        if (!accepted) {
-          return
-        }
-        if (expanded) {
-          queueMicrotask(() => {
-            sections.finishValidation(key)
-          })
-          return
-        }
-        if (
-          (input instanceof HTMLInputElement ||
-            input instanceof HTMLSelectElement ||
-            input instanceof HTMLTextAreaElement) &&
-          !pendingFocus.current
-        ) {
-          pendingFocus.current = input
-        }
-      }}
       slotProps={{
         region: status ? { 'aria-labelledby': `${id}-title` } : undefined,
-        transition: {
-          unmountOnExit: false,
-          onEntered: () => {
-            const input = pendingFocus.current
-            pendingFocus.current = null
-            sections.finishValidation(key)
-            input?.focus()
-            input?.reportValidity()
-          },
-        },
+        transition: { unmountOnExit: false },
       }}
       sx={{
         scrollMarginBlockStart: {

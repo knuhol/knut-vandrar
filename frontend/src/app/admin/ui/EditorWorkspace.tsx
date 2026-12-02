@@ -8,12 +8,10 @@ import type { Identity } from '@/admin/entities'
 export function EditorWorkspace({
   children,
   backgroundWritePending = false,
-  keepSaveDivider = false,
   entity,
 }: {
   children: ReactNode
   backgroundWritePending?: boolean
-  keepSaveDivider?: boolean
   entity?: Identity
 }) {
   return (
@@ -33,7 +31,6 @@ export function EditorWorkspace({
           },
         }),
         ...(backgroundWritePending && { '& [data-background-lock]': { display: 'none' } }),
-        ...(!keepSaveDivider && { '& [data-persistence]': { borderTop: 0 } }),
       }}
     >
       <EditorEntity.Provider value={entity}>{children}</EditorEntity.Provider>

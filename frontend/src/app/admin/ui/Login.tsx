@@ -15,6 +15,7 @@ import {
 import { Eye, EyeOff } from 'lucide-react'
 import { EditorFieldRow, EditorFormGroup } from './EditorFieldRow'
 import { AdminMessage } from './AdminMessage'
+import { useExplicitFieldErrors } from './SectionSave'
 import { EnvironmentBadge, type DeploymentEnvironment } from './EnvironmentIndicator'
 import messages from '@/admin/messages/en.json'
 
@@ -22,12 +23,16 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [visible, setVisible] = useState(false)
+  const validation = useExplicitFieldErrors()
 
   async function login(event: React.SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
+    setError('')
+    if (!validation.validate(event.currentTarget, true)) {
+      return
+    }
     const password = new FormData(event.currentTarget).get('password')
     setBusy(true)
-    setError('')
     try {
       const response = await fetch('/api/admin/auth', {
         method: 'POST',
@@ -52,6 +57,7 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
         <EnvironmentBadge environment={environment} />
         <Stack
           component="form"
+          noValidate
           onSubmit={(event) => {
             void login(event)
           }}
@@ -71,11 +77,15 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
           <EditorFormGroup width="full">
             <EditorFieldRow stacked>
               <TextField
+                {...validation.field('password')}
                 name="password"
                 label={messages.password}
                 type={visible ? 'text' : 'password'}
                 autoComplete="current-password"
                 required
+                onChange={() => {
+                  validation.clear('password')
+                }}
                 slotProps={{
                   input: {
                     endAdornment: (

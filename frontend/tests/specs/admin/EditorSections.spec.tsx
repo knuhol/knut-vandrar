@@ -1,21 +1,34 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { EditorSection } from '@/app/admin/ui/EditorSection'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
+import { invalidFields, revealIssues } from '@/app/admin/ui/SectionSave'
 
-test('validation opens and focuses the first invalid section, then advances after correction', async () => {
-  const error = jest.spyOn(console, 'error')
+test('application validation opens and focuses the first invalid section, then advances after correction', async () => {
+  const submitted = jest.fn()
   render(
-    <form aria-label="Editor">
-      <EditorSections>
-        <EditorSection title="Route">
-          <label>
+    <form
+      aria-label="Editor"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        const issues = invalidFields(event.currentTarget)
+        if (issues.length > 0) {
+          revealIssues(issues, event.currentTarget)
+        } else {
+          submitted()
+        }
+      }}
+    >
+      <EditorSections numbered>
+        <EditorSection sectionId="route" title="Route">
+          <label data-field="start">
             Start
             <input required />
           </label>
         </EditorSection>
-        <EditorSection title="Content">
-          <label>
+        <EditorSection sectionId="content" title="Content">
+          <label data-field="title">
             Title
             <input required />
           </label>
@@ -24,15 +37,14 @@ test('validation opens and focuses the first invalid section, then advances afte
     </form>,
   )
   const form = screen.getByRole<HTMLFormElement>('form', { name: 'Editor' })
-  const route = screen.getByRole('button', { name: 'Route' })
-  const content = screen.getByRole('button', { name: 'Content' })
+  const route = screen.getByRole('button', { name: /Route/ })
+  const content = screen.getByRole('button', { name: /Content/ })
+  expect(form.noValidate).toBe(true)
   expect(route).toHaveAttribute('aria-expanded', 'false')
   expect(content).toHaveAttribute('aria-expanded', 'false')
 
-  // Native validation dispatches invalid events and updates section state.
-  act(() => {
-    expect(form.reportValidity()).toBe(false)
-  })
+  fireEvent.submit(form)
+  expect(submitted).not.toHaveBeenCalled()
   expect(route).toHaveAttribute('aria-expanded', 'true')
   expect(content).toHaveAttribute('aria-expanded', 'false')
   await waitFor(() => {
@@ -40,9 +52,8 @@ test('validation opens and focuses the first invalid section, then advances afte
   })
 
   fireEvent.change(screen.getByLabelText('Start'), { target: { value: 'Kloten' } })
-  act(() => {
-    expect(form.reportValidity()).toBe(false)
-  })
+  fireEvent.submit(form)
+  expect(submitted).not.toHaveBeenCalled()
   expect(route).toHaveAttribute('aria-expanded', 'false')
   expect(content).toHaveAttribute('aria-expanded', 'true')
   await waitFor(() => {
@@ -50,10 +61,9 @@ test('validation opens and focuses the first invalid section, then advances afte
   })
 
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A forest hike' } })
-  act(() => {
-    expect(form.reportValidity()).toBe(true)
-  })
-  expect(error).not.toHaveBeenCalled()
+  fireEvent.submit(form)
+  expect(screen.getByLabelText('Start')).toHaveValue('Kloten')
+  expect(submitted).toHaveBeenCalledTimes(1)
 })
 
 test('a section URL opens its accordion and follows subsequent selections', () => {

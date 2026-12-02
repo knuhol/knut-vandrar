@@ -1,11 +1,10 @@
 import { useCallback } from 'react'
-import { Stack, Typography } from '@mui/material'
+import { Stack } from '@mui/material'
 import { useEditorRead } from './useEditorRead'
 import { ReadError } from './ReadError'
 
 import { type Location } from './EntityList/DirectoryRead'
 import { DirectoryLink } from './EntityList/DirectoryParts'
-import { HikeRelationships } from './EntityList/Hikes'
 import { RegionRelationships } from './EntityList/Regions'
 import { collectionLinks } from './EntityList/CollectionDirectory'
 import { RelationshipPanel } from './EntityList/Relations'
@@ -17,13 +16,9 @@ import messages from '@/admin/messages/en.json'
 import { text, type Json } from '@/admin/resources'
 
 export function EditorRelationships({
-  compact = false,
-  withinHeading = false,
   resource,
   saved,
 }: {
-  compact?: boolean
-  withinHeading?: boolean
   resource: string
   saved: Record<string, Json>
 }) {
@@ -54,48 +49,6 @@ export function EditorRelationships({
   if (!row || row.id !== entityId) {
     return feedback
   }
-  if (compact && !('kind' in row)) {
-    // The listing also includes ownership and historical stage progress.
-    // Use the acknowledged selection so a stale listing cannot show the old template.
-    const selected = row.relations.find(
-      (link) => link.role === 'selected' && link.id === saved.track_collection_id,
-    )
-    const linked = row.relations.filter((link) => link.entity !== 'trackCollection')
-    if (selected) {
-      linked.push(selected)
-    }
-    if (linked.length === 0) {
-      return feedback
-    }
-    return (
-      <Stack
-        direction="row"
-        flexWrap="wrap"
-        gap={1}
-        sx={{
-          width: { xs: '100%', sm: 'auto' },
-          maxWidth: '100%',
-          '& > *': { width: { xs: '100%', sm: '18rem' }, maxWidth: '100%', flexShrink: 0 },
-        }}
-        aria-label={messages.editor.linkedEntities}
-      >
-        {linked.map((link) => {
-          const name =
-            link.name
-              ?.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '')
-              .replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') || messages.entityList.untitled
-          return (
-            <RelationshipPanel padded key={link.id} links={[link]}>
-              <DirectoryLink href={entityHref(link)}>
-                <span title={name}>{name}</span>
-              </DirectoryLink>
-            </RelationshipPanel>
-          )
-        })}
-        {feedback}
-      </Stack>
-    )
-  }
   let panels
   if ('kind' in row) {
     if (!row.regions?.length && !row.hike_count && !row.track_collection_count) {
@@ -111,42 +64,64 @@ export function EditorRelationships({
             entity: 'region' as const,
           }))}
         />
-        <LocationDisclosures location={location} />
+        <LocationDisclosures location={location} padded />
       </>
     )
   } else if (child) {
-    panels = <RelationshipPanel links={[{ id: row.id, entity: 'hike', name: row.title }]} />
+    panels = <RelationshipPanel padded links={[{ id: row.id, entity: 'hike', name: row.title }]} />
   } else if (resource === 'track-collections') {
     const links = collectionLinks(row)
     if (links.length === 0) {
       return feedback
     }
-    panels = <RelationshipPanel links={links} />
+    panels = <RelationshipPanel padded links={links} />
+  } else if (resource === 'hikes') {
+    // The listing also includes ownership and historical stage progress.
+    // Use the acknowledged selection so a stale listing cannot show the old template.
+    const selected = row.relations.find(
+      (link) => link.role === 'selected' && link.id === saved.track_collection_id,
+    )
+    const linked = row.relations.filter((link) => link.entity !== 'trackCollection')
+    if (selected) {
+      linked.push(selected)
+    }
+    if (linked.length === 0) {
+      return feedback
+    }
+    panels = linked.map((link) => {
+      const name =
+        link.name
+          ?.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '')
+          .replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') || messages.entityList.untitled
+      return (
+        <RelationshipPanel padded key={link.id} links={[link]}>
+          <DirectoryLink href={entityHref(link)}>
+            <span title={name}>{name}</span>
+          </DirectoryLink>
+        </RelationshipPanel>
+      )
+    })
   } else {
     if (row.relations.length === 0) {
       return feedback
     }
-    panels =
-      resource === 'hikes' ? <HikeRelationships item={row} /> : <RegionRelationships region={row} />
+    panels = <RegionRelationships region={row} padded />
   }
   return (
-    <Stack component="section" spacing={0.75} sx={{ pb: withinHeading ? 0 : 2, width: '100%' }}>
-      <Typography variant="listingName" component="h2">
-        {messages.editor.linkedEntities}
-      </Typography>
-      {withinHeading ? (
-        <Stack
-          direction="row"
-          alignItems="flex-start"
-          flexWrap="wrap"
-          gap={1}
-          sx={{ '& > *': { width: { xs: '100%', sm: '18rem' }, maxWidth: '100%' } }}
-        >
-          {panels}
-        </Stack>
-      ) : (
-        panels
-      )}
+    <Stack gap={1} minWidth={0}>
+      <Stack
+        direction="row"
+        flexWrap="wrap"
+        gap={1}
+        sx={{
+          maxWidth: '100%',
+          '& > *': { width: { xs: '100%', sm: '18rem' }, maxWidth: '100%', flexShrink: 0 },
+        }}
+        role="group"
+        aria-label={messages.editor.linkedEntities}
+      >
+        {panels}
+      </Stack>
       {feedback}
     </Stack>
   )

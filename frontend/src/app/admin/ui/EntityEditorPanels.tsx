@@ -224,7 +224,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
             'difficulty',
             'assessed_at',
           ],
-          splitAfter: 4,
+          splitAfter: 5,
         },
       ],
     ],

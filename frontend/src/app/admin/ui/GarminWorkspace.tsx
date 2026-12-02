@@ -413,12 +413,11 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
         initialSection={sectionIds[0]}
         structure={structure}
       >
-        <Box sx={{ pb: 2.5 }}>
-          <Stack spacing={1}>
-            <EntityHeader compact entity="garmin" name={labels.title} />
-            {readError && <AdminMessage severity="warning" message={labels.refreshFailed} />}
-          </Stack>
-        </Box>
+        <EntityHeader
+          entity="garmin"
+          name={labels.title}
+          metadata={readError && <AdminMessage severity="warning" message={labels.refreshFailed} />}
+        />
         <EditorSection
           sectionId={sectionIds[0]}
           title={labels.status}

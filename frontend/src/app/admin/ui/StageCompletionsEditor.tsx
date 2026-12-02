@@ -1,7 +1,7 @@
 'use client'
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { ListChecks, Waypoints } from 'lucide-react'
 import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -9,6 +9,7 @@ import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControl
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
+import { EditorCheckbox } from './EditorCheckbox'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorSection } from './EditorSection'
 import { canPopulateHikeSection } from '@/admin/hikeAutomation'
@@ -291,17 +292,12 @@ export function StageCompletionsEditor({
                 </TextField>
               </EditorFieldRow>
               {draft.status === 'completed' && (
-                <FormControlLabel
+                <EditorCheckbox
                   label={labels.includeTime}
-                  control={
-                    <Checkbox
-                      checked={draft.includeTime}
-
-                      onChange={(_, includeTime) => {
-                        setDraft({ ...draft, includeTime })
-                      }}
-                    />
-                  }
+                  checked={draft.includeTime}
+                  onChange={(_, includeTime) => {
+                    setDraft({ ...draft, includeTime })
+                  }}
                 />
               )}
             </Stack>

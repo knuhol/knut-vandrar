@@ -76,39 +76,7 @@ export function EditorCollection({
     setPicked(entry.index)
   }
   return (
-    <Box
-      ref={root}
-      data-editor-collection
-      onInvalid={(event) => {
-        const input = event.target
-        if (!(
-          input instanceof HTMLInputElement ||
-          input instanceof HTMLTextAreaElement ||
-          input instanceof HTMLSelectElement
-        )) {
-          return
-        }
-        const entry = input.closest<HTMLElement>('[data-collection-entry]')
-        if (!entry || entry.closest('[data-editor-collection]') !== root.current || !entry.hidden) {
-          return
-        }
-        const first = [...(input.form?.elements ?? [])].find(
-          (element) =>
-            (element instanceof HTMLInputElement ||
-              element instanceof HTMLTextAreaElement ||
-              element instanceof HTMLSelectElement) &&
-            element.willValidate &&
-            !element.validity.valid,
-        )
-        if (input === first) {
-          event.preventDefault()
-          setPicked(Number(entry.dataset.collectionEntry))
-          requestAnimationFrame(() => {
-            input.focus()
-          })
-        }
-      }}
-    >
+    <Box ref={root} data-editor-collection>
       {complex ? (
         <MasterDetail>
           <CollectionList title={title} icon={List} action={add}>

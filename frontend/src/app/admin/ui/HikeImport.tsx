@@ -1,20 +1,11 @@
 'use client'
 
 import { useRef, useState, useEffect } from 'react'
-import {
-  Alert,
-  Box,
-  Button,
-  Checkbox,
-  FormControlLabel,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material'
+import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { Clock, Satellite, Footprints, Waypoints } from 'lucide-react'
 import { UploadButton } from './UploadButton'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorCheckbox } from './EditorCheckbox'
+import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldset } from './EditorFieldset'
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { Panel } from './EditorPanels'
@@ -80,6 +71,7 @@ export function HikeImport({
   const [operation, setOperation] = useState(messages.persistence.processing)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const validation = useExplicitFieldErrors()
   const changed = Boolean(
     entries.length > 0 ||
     title ||
@@ -111,10 +103,17 @@ export function HikeImport({
   const timeZones = [...new Set([...trailTimeZones, ...uploadedTimeZones])].sort()
   const suggestedTimeZone = timeZones.length === 1 ? timeZones[0] : ''
   const locationReady = locationMode === 'area' ? Boolean(locationName.trim()) : Boolean(location)
-  async function run(action: () => Promise<void>, label = messages.persistence.processing) {
+  async function run(
+    action: () => Promise<void>,
+    label = messages.persistence.processing,
+    validateCreation = false,
+  ) {
     setOperation(label)
     setBusy(true)
     setError('')
+    if (validateCreation) {
+      validation.clear()
+    }
     try {
       await action()
     } catch (error_) {
@@ -125,6 +124,9 @@ export function HikeImport({
         error_.status === 412
       ) {
         onStale?.()
+      }
+      if (validateCreation) {
+        validation.report(error_)
       }
       setError(error_ instanceof Error ? error_.message : messages.saveFailed)
     } finally {
@@ -227,18 +229,16 @@ export function HikeImport({
             }}
           />
           {role === 'recorded' && !id && (
-            <EditorFieldRow controlOnly>
-              <FormControlLabel
-                disabled
-                control={<Checkbox checked={false} edge="start" />}
-                label={
-                  <Stack component="span" direction="row" gap={0.75} alignItems="center">
-                    <EntityIcon entity="trackCollection" />
-                    {messages.recordedPlanningRoute}
-                  </Stack>
-                }
-              />
-            </EditorFieldRow>
+            <EditorCheckbox
+              disabled
+              checked={false}
+              label={
+                <Stack component="span" direction="row" gap={0.75} alignItems="center">
+                  <EntityIcon entity="trackCollection" />
+                  {messages.recordedPlanningRoute}
+                </Stack>
+              }
+            />
           )}
           {selected.map((entry) => {
             const preview = entry.preview
@@ -334,24 +334,31 @@ export function HikeImport({
       </TextField>
       {locationMode === 'area' ? (
         <TextField
+          {...validation.field('location_name')}
           label={labels.areaName}
           required
           value={locationName}
           onChange={(event) => {
+            validation.clear('location_name')
             setLocationName(event.target.value)
           }}
         />
       ) : (
-        <ReferenceField
-          resource="locations"
-          value={location}
-          required
-          label={labels.existingLocation}
-          onChange={(value) => {
-            setLocation(value)
-            resetCollection()
-          }}
-        />
+        <Box data-field="location_id">
+          <ReferenceField
+            resource="locations"
+            value={location}
+            required
+            label={labels.existingLocation}
+            error={Boolean(validation.issues.location_id)}
+            helperText={validation.issues.location_id}
+            onChange={(value) => {
+              validation.clear('location_id')
+              setLocation(value)
+              resetCollection()
+            }}
+          />
+        </Box>
       )}
     </>
   )
@@ -424,21 +431,26 @@ export function HikeImport({
   const details = (
     <>
       <TextField
+        {...validation.field('title')}
         label={labels.title}
         helperText={
-          titleSource && messages.editor.prefilledTitle.replace('{source}', labels[titleSource])
+          validation.issues.title ||
+          (titleSource && messages.editor.prefilledTitle.replace('{source}', labels[titleSource]))
         }
         value={title}
         onChange={(event) => {
+          validation.clear('title')
           setTitleSource(undefined)
           setTitle(event.target.value)
         }}
       />
       <TextField
+        {...validation.field('status')}
         select
         label={labels.status}
         value={status}
         onChange={(event) => {
+          validation.clear('status')
           setStatus(event.target.value)
         }}
       >
@@ -477,7 +489,11 @@ export function HikeImport({
           (!id && !locationReady)
         }
         onClick={() => {
-          void run(save, id ? messages.hikeImport.applyingSources : messages.persistence.importing)
+          void run(
+            save,
+            id ? messages.hikeImport.applyingSources : messages.persistence.importing,
+            !id,
+          )
         }}
       >
         {id ? labels.add : labels.create}
@@ -540,7 +556,14 @@ export function HikeImport({
         <EditorSection
           sectionId="hike-details"
           title={workflow.details}
-          progress={locationReady ? 'ready' : 'incomplete'}
+          progress={
+            locationReady &&
+            !['title', 'status', 'location_id', 'location_name'].some(
+              (field) => validation.issues[field],
+            )
+              ? 'ready'
+              : 'incomplete'
+          }
           summary={[
             title,
             locationMode === 'area'
@@ -560,7 +583,11 @@ export function HikeImport({
         <EditorSection
           sectionId="route"
           title={workflow.route}
-          progress={routeReady && displayedTimeZone.trim() ? 'ready' : 'incomplete'}
+          progress={
+            routeReady && displayedTimeZone.trim() && !validation.issues.time_zone
+              ? 'ready'
+              : 'incomplete'
+          }
           summary={[routeSummary, displayedTimeZone].filter(Boolean).join(' · ')}
         >
           <Stack gap={1.5}>
@@ -577,16 +604,19 @@ export function HikeImport({
             </Panel>
             <Panel rows formWidth="medium" title={labels.timeZone} icon={Clock} entity={null}>
               <TextField
+                {...validation.field('time_zone')}
                 label={labels.timeZone}
                 value={displayedTimeZone}
                 helperText={
-                  timeZones.length > 1
+                  validation.issues.time_zone ||
+                  (timeZones.length > 1
                     ? `${labels.multipleTimeZones} ${timeZones.join(', ')}`
                     : suggestedTimeZone
                       ? labels.suggestedTimeZone
-                      : labels.chooseTimeZone
+                      : labels.chooseTimeZone)
                 }
                 onChange={(event) => {
+                  validation.clear('time_zone')
                   setTimeZone(event.target.value)
                 }}
               />

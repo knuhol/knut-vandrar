@@ -416,7 +416,6 @@ export function TranslationEditor({
   )
   const saveAction = value !== null && !saveRef && (
     <PersistenceControls
-      divider={false}
       persisted={metadata.locale === locale && metadata.review_status !== 'missing'}
       signature={dirty ? JSON.stringify([locale, value]) : ''}
       pending={writing}
