@@ -99,9 +99,17 @@ try {
   assert.match(ring, /2px solid/)
 
   const label = page.locator('label').filter({ hasText: 'Password' })
-  assert.equal(await label.getAttribute('data-shrink'), 'true')
+  async function checkField() {
+    const control = await inputRoot.boundingBox()
+    const caption = await label.boundingBox()
+    assert.equal(control.height, 40)
+    assert.equal(caption.x, control.x)
+    assert.ok(caption.y + caption.height <= control.y)
+    assert.equal(await label.evaluate((node) => getComputedStyle(node).transform), 'none')
+  }
+  await checkField()
   await password.press('Tab')
-  assert.equal(await label.getAttribute('data-shrink'), 'false')
+  await checkField()
   assert.match(await focusRing(), /1px solid/)
   assert.equal(
     await page
@@ -111,7 +119,7 @@ try {
   )
   await password.fill('fixture')
   await password.press('Tab')
-  assert.equal(await label.getAttribute('data-shrink'), 'true')
+  await checkField()
   await password.focus()
   assert.equal(await focusRing(), ring)
 

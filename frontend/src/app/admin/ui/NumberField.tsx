@@ -51,7 +51,6 @@ export function NumberField({
   return (
     <TextField
       type="number"
-      size="small"
       inputRef={input}
       label={label}
       required={required}

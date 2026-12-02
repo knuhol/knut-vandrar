@@ -35,7 +35,7 @@ import { AdminMessage } from './AdminMessage'
 import { EditorSection } from './EditorSection'
 import { UnsavedBadge } from './UnsavedBadge'
 import { Fields } from './Fields'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { Panel } from './EditorPanels'
 import { TranslationStatus, TranslationMetadata } from './TranslationStatus'
 import { TranslationCandidates } from './TranslationCandidates'
@@ -123,44 +123,46 @@ export function TranslationRequest({
         {messages.requestTranslations}
       </Typography>
       <Alert severity="info">{messages.onlyThisActionRequestsPaidTranslation}</Alert>
-      <TextField
-        select
-        label={messages.entityType}
-        value={kind}
-        onChange={(event) => {
-          setKind(event.target.value)
-        }}
-      >
-        <MenuItem value="">{messages.allTypes}</MenuItem>
-        {translationResources.map((item) => (
-          <MenuItem key={item.kind} value={item.kind}>
-            {item.label}
-          </MenuItem>
-        ))}
-      </TextField>
-      <TextField
-        select
-        label={messages.targetLanguage}
-        value={locale}
-        onChange={(event) => {
-          setLocale(event.target.value)
-        }}
-      >
-        <MenuItem value="">{messages.swedishAndCzech}</MenuItem>
-        <MenuItem value="sv">{messages.swedish}</MenuItem>
-        <MenuItem value="cs">{messages.czech}</MenuItem>
-      </TextField>
-      <TextField
-        select
-        label={messages.scope}
-        value={include ? 'broader' : 'flagged'}
-        onChange={(event) => {
-          setInclude(event.target.value === 'broader')
-        }}
-      >
-        <MenuItem value="flagged">{messages.flaggedOnlyNeedsRetranslation}</MenuItem>
-        <MenuItem value="broader">{messages.alsoIncludeMissingAndOutdated}</MenuItem>
-      </TextField>
+      <EditorFieldStack>
+        <TextField
+          select
+          label={messages.entityType}
+          value={kind}
+          onChange={(event) => {
+            setKind(event.target.value)
+          }}
+        >
+          <MenuItem value="">{messages.allTypes}</MenuItem>
+          {translationResources.map((item) => (
+            <MenuItem key={item.kind} value={item.kind}>
+              {item.label}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          label={messages.targetLanguage}
+          value={locale}
+          onChange={(event) => {
+            setLocale(event.target.value)
+          }}
+        >
+          <MenuItem value="">{messages.swedishAndCzech}</MenuItem>
+          <MenuItem value="sv">{messages.swedish}</MenuItem>
+          <MenuItem value="cs">{messages.czech}</MenuItem>
+        </TextField>
+        <TextField
+          select
+          label={messages.scope}
+          value={include ? 'broader' : 'flagged'}
+          onChange={(event) => {
+            setInclude(event.target.value === 'broader')
+          }}
+        >
+          <MenuItem value="flagged">{messages.flaggedOnlyNeedsRetranslation}</MenuItem>
+          <MenuItem value="broader">{messages.alsoIncludeMissingAndOutdated}</MenuItem>
+        </TextField>
+      </EditorFieldStack>
       {busy && <OperationStatus label={messages.persistence.requesting} />}
       <TranslationCandidates
         key={`${kind}-${locale}-${String(include)}-${String(listRevision)}`}
@@ -553,12 +555,12 @@ export function TranslationEditor({
               )}
               <EditorFieldset disabled={blocked}>
                 {inline ? (
-                  <Stack gap={1.5}>
+                  <EditorFieldStack>
                     {Object.entries(schema.properties ?? {}).map(([field, shape]) => (
                       <EditorFieldRow
                         key={field}
                         compact
-                        stacked={field === 'tagline' || field.includes('markdown')}
+                        stacked={field.includes('markdown')}
                         labelAdornment={
                           <HikeAutomationIndicator
                             section="translations"
@@ -585,7 +587,7 @@ export function TranslationEditor({
                         </div>
                       </EditorFieldRow>
                     ))}
-                  </Stack>
+                  </EditorFieldStack>
                 ) : fixedLocale && schema.properties?.geographic_label ? (
                   <EditorFieldRow
                     compact

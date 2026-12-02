@@ -113,9 +113,8 @@ export function MapShareSettings({
       {children}
       {connection ? (
         <Stack spacing={1}>
-          <EditorFieldRow standalone>
+          <EditorFieldRow>
             <TextField
-              size="small"
               type="text"
               autoComplete="off"
               sx={{ '& .MuiInputBase-input': { fontFamily: 'monospace' } }}

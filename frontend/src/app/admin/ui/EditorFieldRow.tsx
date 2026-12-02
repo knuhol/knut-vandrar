@@ -1,4 +1,4 @@
-import { Box, Typography } from '@mui/material'
+import { Box, Stack, Typography } from '@mui/material'
 import { Fragment, type ReactNode } from 'react'
 
 const detailColumns = 'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0,1fr)'
@@ -34,43 +34,41 @@ export function EditorReadOnlyFields({ rows }: { rows: { label: string; value: R
   )
 }
 
-const standaloneLabel = {
-  '& .MuiInputLabel-root': {
-    position: 'static',
-    transform: 'none',
-    maxWidth: 'none',
-    whiteSpace: 'normal',
-    overflow: 'visible',
-    pointerEvents: 'auto',
-    fontSize: 'inherit',
-  },
-  '& .MuiInputBase-root': { minWidth: 0 },
-  '& .MuiOutlinedInput-notchedOutline legend': { width: 0 },
-} as const
+const fieldGap = 1
+
+export function EditorFieldStack({
+  children,
+  fill = false,
+}: {
+  children: ReactNode
+  fill?: boolean
+}) {
+  return (
+    <Stack gap={fieldGap} flex={fill ? 1 : undefined} minWidth={0}>
+      {children}
+    </Stack>
+  )
+}
 
 export function EditorFieldGrid({ children }: { children: React.ReactNode }) {
   return (
     <Box sx={{ containerType: 'inline-size', containerName: 'fieldGrid' }}>
       <Box
         sx={{
-          ...standaloneLabel,
           display: 'grid',
-          rowGap: 2,
+          rowGap: fieldGap,
           columnGap: 1.5,
           '& > .MuiTextField-root': {
             display: 'grid',
             gridTemplateColumns: 'minmax(0, 1fr)',
             alignItems: 'center',
-            rowGap: 0.5,
             minWidth: 0,
           },
           '& .MuiInputLabel-root': {
-            ...standaloneLabel['& .MuiInputLabel-root'],
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
           },
-          '& .MuiFormHelperText-root': { mx: 0 },
           '@container fieldGrid (min-width: 20rem)': {
             gridTemplateColumns: '11rem minmax(0, 1fr)',
             '& > .MuiTextField-root': {
@@ -92,14 +90,14 @@ export function EditorFieldRow({
   children,
   compact = false,
   stacked = false,
-  standalone = false,
   labelAdornment,
+  controlOnly = false,
 }: {
   children: React.ReactNode
-  standalone?: boolean
   stacked?: boolean
   compact?: boolean
   labelAdornment?: React.ReactNode
+  controlOnly?: boolean
 }) {
   const columns = stacked
     ? 'minmax(0,1fr)'
@@ -112,12 +110,10 @@ export function EditorFieldRow({
         minWidth: 0,
         containerType: 'inline-size',
         containerName: 'fieldRow',
-        '& .MuiTextField-root': { width: '100%', minWidth: 0 },
-        '& input': { minWidth: 0 },
-        ...((compact || stacked || standalone) && standaloneLabel),
+        '& [data-field-control-only] > .MuiFormControlLabel-root': { m: 0 },
         ...(labelAdornment && {
           position: 'relative',
-          '& .MuiInputLabel-root': { ...standaloneLabel['& .MuiInputLabel-root'], pl: 3 },
+          '& .MuiInputLabel-root': { pl: 3 },
           '& > [data-field-label-adornment]': {
             position: 'absolute',
             insetInline: 0,
@@ -135,7 +131,12 @@ export function EditorFieldRow({
           : compact
             ? '@container fieldRow (min-width: 12rem)'
             : '@container fieldRow (min-width: 22rem)']: {
-          ...standaloneLabel,
+          '& > [data-field-control-only]': {
+            display: 'grid',
+            gridTemplateColumns: columns,
+            columnGap: 1.5,
+            '& > *': { gridColumn: stacked ? 1 : 2, justifySelf: 'start' },
+          },
           '& .MuiTextField-root:has(> .MuiInputLabel-root)': {
             display: 'grid',
             gridTemplateColumns: columns,
@@ -157,12 +158,12 @@ export function EditorFieldRow({
               pt: 1.25,
             },
           }),
-          '& .MuiFormHelperText-root': { gridColumn: stacked ? 1 : 2, mx: 0 },
+          '& .MuiFormHelperText-root': { gridColumn: stacked ? 1 : 2 },
         },
       }}
     >
       {labelAdornment && <Box data-field-label-adornment>{labelAdornment}</Box>}
-      {children}
+      {controlOnly ? <Box data-field-control-only>{children}</Box> : children}
     </Box>
   )
 }

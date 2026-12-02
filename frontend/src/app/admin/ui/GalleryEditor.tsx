@@ -401,7 +401,6 @@ export function GalleryEditor({
           >
             <EditorFieldRow compact>
               <TextField
-                size="small"
                 select
                 label={messages.galleryTextField}
                 value={field}
@@ -466,7 +465,6 @@ export function GalleryEditor({
                               : messages.galleryTranslationMissing
                         return (
                           <EditingTextField
-                            size="small"
                             key={locale}
                             label={messages.galleryLanguages[locale]}
                             value={draft[field]}

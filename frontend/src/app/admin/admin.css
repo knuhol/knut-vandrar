@@ -63,7 +63,7 @@ body.admin-theme .MuiAccordionSummary-root:focus-visible {
   outline-offset: calc(-1 * var(--admin-focus-width));
 }
 
-/* Use the fieldset's label notch for outlined fields, including multiline and select. */
+/* Draw focus on the field's outline, including multiline and select. */
 body.admin-theme
   .MuiOutlinedInput-root:has(:is(input, textarea, [role='combobox']):focus-visible)
   .MuiOutlinedInput-notchedOutline {

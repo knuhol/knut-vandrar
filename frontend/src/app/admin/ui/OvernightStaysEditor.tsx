@@ -416,11 +416,9 @@ export function OvernightStaysEditor({
                 icon={Tent}
               >
                 <EditorFieldRow
-                  standalone
                   labelAdornment={stayAutomation('accommodation', messages.overnightAccommodation)}
                 >
                   <EditingTextField
-                    size="small"
                     {...validation.field('name')}
                     error={Boolean(validation.issues.name || validation.issues.accommodation_type)}
                     helperText={validation.issues.name || validation.issues.accommodation_type}
@@ -605,7 +603,7 @@ export function OvernightStaysEditor({
                           : messages.overnightLongitude
                       return (
                         <div key={field} data-field={field}>
-                          <EditorFieldRow standalone labelAdornment={stayAutomation(field, label)}>
+                          <EditorFieldRow labelAdornment={stayAutomation(field, label)}>
                             <NumberField
                               error={validation.issues[field]}
                               label={label}
@@ -631,11 +629,9 @@ export function OvernightStaysEditor({
                   </Stack>
                   <Stack gap={1}>
                     <EditorFieldRow
-                      standalone
                       labelAdornment={stayAutomation('firstDate', messages.overnightFirstDate)}
                     >
                       <TextField
-                        size="small"
                         type="date"
                         {...validation.field('overnight_dates')}
                         label={messages.overnightFirstDate}
@@ -651,11 +647,9 @@ export function OvernightStaysEditor({
                       />
                     </EditorFieldRow>
                     <EditorFieldRow
-                      standalone
                       labelAdornment={stayAutomation('nights', messages.overnightCount)}
                     >
                       <TextField
-                        size="small"
                         type="number"
                         {...validation.field('nights')}
                         label={messages.overnightCount}
@@ -677,7 +671,6 @@ export function OvernightStaysEditor({
                   <Stack gap={1}>
                     <div data-field="arrival_at">
                       <EditorFieldRow
-                        standalone
                         labelAdornment={stayAutomation('arrival_at', messages.overnightArrival)}
                       >
                         <DateTimeField
@@ -698,7 +691,6 @@ export function OvernightStaysEditor({
                     </div>
                     <div data-field="departure_at">
                       <EditorFieldRow
-                        standalone
                         labelAdornment={stayAutomation('departure_at', messages.overnightDeparture)}
                       >
                         <DateTimeField

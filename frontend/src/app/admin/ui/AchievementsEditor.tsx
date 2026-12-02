@@ -279,7 +279,6 @@ function AchievementEditor({
         )}
         <Stack gap={1}>
           <TextField
-            size="small"
             select
             label={messages.achievementIcon}
             slotProps={{ inputLabel: { required: true } }}
@@ -295,7 +294,6 @@ function AchievementEditor({
             ))}
           </TextField>
           <TextField
-            size="small"
             label={messages.achievementOrder}
             type="number"
             value={order}
@@ -333,7 +331,6 @@ function AchievementEditor({
                   : messages.galleryTranslationMissing
             return (
               <EditingTextField
-                size="small"
                 key={locale}
                 label={messages.galleryLanguages[locale]}
                 value={drafts[locale][field]}
@@ -562,7 +559,6 @@ export function AchievementsEditor({
           >
             <TextField
               select
-              size="small"
               label={messages.achievementTextField}
               value={field}
               onChange={(event) => {

@@ -95,7 +95,45 @@ const theme = createTheme({
       },
     },
     MuiChip: { defaultProps: { size: 'small' } },
-    MuiTextField: { defaultProps: { fullWidth: true } },
+    MuiTextField: {
+      defaultProps: { fullWidth: true, size: 'small', variant: 'outlined' },
+      styleOverrides: {
+        root: ({ theme }) => ({
+          minWidth: 0,
+          rowGap: theme.spacing(0.5),
+        }),
+      },
+    },
+    MuiSelect: {
+      styleOverrides: {
+        outlined: ({ ownerState }) => (ownerState.multiple ? {} : { height: '1lh' }),
+      },
+    },
+    MuiAutocomplete: { defaultProps: { size: 'small' } },
+    MuiInputLabel: {
+      defaultProps: { shrink: true },
+      styleOverrides: {
+        root: {
+          position: 'static',
+          transform: 'none',
+          maxWidth: 'none',
+          whiteSpace: 'normal',
+          overflow: 'visible',
+          pointerEvents: 'auto',
+        },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          minWidth: 0,
+          backgroundColor: 'var(--mui-palette-background-default)',
+        },
+        input: { minWidth: 0 },
+        notchedOutline: { '& legend': { width: 0 } },
+      },
+    },
+    MuiFormHelperText: { styleOverrides: { contained: { marginInline: 0, marginTop: 0 } } },
   },
 })
 

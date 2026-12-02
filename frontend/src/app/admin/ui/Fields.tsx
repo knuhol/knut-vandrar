@@ -8,7 +8,7 @@ import { EditingTextField } from './HikeWorkspace/EditingTextField'
 
 import { AccommodationOption } from './AccommodationOption'
 import { HikeDates } from './HikeDates'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
 import { LifecycleStatus } from './LifecycleStatus'
 import { MonthField } from './MonthField'
@@ -161,7 +161,6 @@ export function Fields({
       <Stack spacing={2}>
         {options.length > 1 && (
           <TextField
-            size="small"
             select
             label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
             slotProps={{ inputLabel: { required: path.startsWith('cards.') } }}
@@ -291,14 +290,7 @@ export function Fields({
       )
     }
     const grid = (
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0,1fr)',
-          columnGap: 3,
-          rowGap: 1.5,
-        }}
-      >
+      <EditorFieldStack>
         {orderedFields(field)
           .filter(
             ([key, child]) =>
@@ -350,7 +342,7 @@ export function Fields({
               </EditorFieldRow>
             </Box>
           ))}
-      </Box>
+      </EditorFieldStack>
     )
     if (bare) {
       return grid
@@ -459,7 +451,6 @@ export function Fields({
 
     return (
       <TextField
-        size="small"
         select
         error={Boolean(issue)}
         sx={readiness ? missingHelperSx : undefined}
@@ -548,7 +539,6 @@ export function Fields({
   return (
     <Stack spacing={1}>
       <EditingTextField
-        size="small"
         label={labelText}
         required={required}
         value={value ?? ''}

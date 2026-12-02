@@ -101,7 +101,6 @@ export function ListOptions({ options, label }: { options: Options; label: strin
           <Stack spacing={2}>
             <EditorFieldGrid>
               <TextField
-                size="small"
                 type="search"
                 label={labels.search.replace('{resource}', label.toLowerCase())}
                 value={options.search}
@@ -112,7 +111,6 @@ export function ListOptions({ options, label }: { options: Options; label: strin
               />
               {filter && (
                 <TextField
-                  size="small"
                   select
                   label={filter.label}
                   value={options.status}
@@ -130,7 +128,6 @@ export function ListOptions({ options, label }: { options: Options; label: strin
                 </TextField>
               )}
               <TextField
-                size="small"
                 select
                 label={labels.sort}
                 value={options.sort}

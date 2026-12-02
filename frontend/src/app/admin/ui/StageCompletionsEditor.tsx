@@ -264,7 +264,6 @@ export function StageCompletionsEditor({
             />
             <Stack gap={1}>
               <EditorFieldRow
-                standalone
                 labelAdornment={
                   <HikeAutomationIndicator
                     section="stage-completion"
@@ -274,7 +273,6 @@ export function StageCompletionsEditor({
                 }
               >
                 <TextField
-                  size="small"
                   select
                   {...validation.field('status')}
                   label={labels.override}
@@ -316,7 +314,6 @@ export function StageCompletionsEditor({
               (draft.includeTime ? (
                 <div data-field="completion_at">
                   <EditorFieldRow
-                    standalone
                     labelAdornment={
                       <HikeAutomationIndicator
                         section="stage-completion"
@@ -344,7 +341,6 @@ export function StageCompletionsEditor({
                 </div>
               ) : (
                 <EditorFieldRow
-                  standalone
                   labelAdornment={
                     <HikeAutomationIndicator
                       section="stage-completion"
@@ -354,7 +350,6 @@ export function StageCompletionsEditor({
                   }
                 >
                   <TextField
-                    size="small"
                     type="date"
                     required
                     {...validation.field('completion_date')}

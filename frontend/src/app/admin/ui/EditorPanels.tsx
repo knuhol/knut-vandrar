@@ -8,7 +8,7 @@ import {
 } from '@mui/material'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 
 import { UnsavedBadge } from './UnsavedBadge'
 import type { Identity } from '@/admin/entities'
@@ -20,12 +20,6 @@ export const editorSectionDensitySx = {
   '& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded': { my: 1.5 },
   '& .MuiStack-root:has(> [data-admin-section])': { gap: 1 },
   '& .MuiStack-root:has(> [data-admin-section]) > *': { margin: '0 !important' },
-} as const
-
-const editorInputSurfaceSx = {
-  '& .MuiOutlinedInput-root': {
-    bgcolor: 'color-mix(in srgb,var(--mui-palette-background-default) 62%,transparent)',
-  },
 } as const
 
 export const listingScrollSx = {
@@ -96,7 +90,6 @@ export function Panel({
         display: 'flex',
         flexDirection: 'column',
         borderInlineStart: `3px solid ${accent}`,
-        ...editorInputSurfaceSx,
       }}
     >
       {title && (
@@ -113,15 +106,15 @@ export function Panel({
           {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
         </Stack>
       )}
-      <Stack gap={1} flex={1}>
+      <EditorFieldStack fill>
         {rows ? (
-          <EditorFieldRow standalone>
-            <Stack gap={1}>{children}</Stack>
+          <EditorFieldRow>
+            <EditorFieldStack>{children}</EditorFieldStack>
           </EditorFieldRow>
         ) : (
           children
         )}
-      </Stack>
+      </EditorFieldStack>
     </Paper>
   )
 }

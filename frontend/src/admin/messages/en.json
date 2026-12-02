@@ -433,6 +433,7 @@
     "metres": "m",
     "chooseFiles": "Choose route sections (default: entire template)",
     "planning": "Route template (GPX or ZIP)",
+    "actualRoute": "Actual route",
     "recorded": "Actual route (GPX or ZIP)",
     "mapshare": "inReach tracking (KML)",
     "remove": "Remove",

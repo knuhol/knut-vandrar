@@ -1,7 +1,11 @@
 import { Fragment } from 'react'
 import { Box, FormLabel, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
-import { HikeAutomationComparisonCell, hikeComparisonInset } from './HikeAutomationIndicator'
+import {
+  comparisonFieldLabelSx,
+  HikeAutomationComparisonCell,
+  hikeComparisonInset,
+} from './HikeAutomationIndicator'
 import { DateTimeField } from './DateTimeField'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { requiredHikeDates } from '@/admin/hikeWorkflow'
@@ -43,10 +47,7 @@ export function HikeDates({
         alignItems: 'start',
         columnGap: 1.25,
         rowGap: 1,
-        '& .MuiTextField-root': { width: '100%' },
-        '& input': { minWidth: 0 },
-        '& .MuiInputLabel-root': { clipPath: 'inset(50%)', width: 1, height: 1 },
-        '& legend': { width: 0 },
+        ...comparisonFieldLabelSx,
       }}
     >
       {periods.map((period, index) => (

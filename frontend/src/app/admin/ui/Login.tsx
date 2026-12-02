@@ -78,6 +78,7 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
                 endAdornment: (
                   <InputAdornment position="end">
                     <IconButton
+                      size="small"
                       aria-label={
                         visible ? messages.login.hidePassword : messages.login.showPassword
                       }

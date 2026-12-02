@@ -43,9 +43,6 @@ export function EditorWorkspace({
         ...editorSectionDensitySx,
         '& [data-persistence]': { borderTop: 0 },
         '--admin-field-label-width': '7rem',
-        '& label.MuiInputLabel-root:not(.Mui-error):not(.Mui-focused)': {
-          color: 'text.secondary',
-        },
       }}
     >
       {children}
