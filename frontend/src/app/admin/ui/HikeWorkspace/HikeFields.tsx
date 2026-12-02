@@ -56,6 +56,7 @@ export function HikeFields({
   issues,
   references,
   onChange,
+  onRelationshipChange,
 }: {
   lifecycle?: React.ReactNode
   scope: HikeFieldScope
@@ -66,6 +67,7 @@ export function HikeFields({
   issues: Record<string, string>
   references: Record<string, ReferenceOptions>
   onChange: (next: Json) => void
+  onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => void
 }) {
   const paths = hikeFieldScopes(schema)[scope]
   function modified(names: string[]) {
@@ -126,7 +128,11 @@ export function HikeFields({
           parent.required?.includes(key) && !(context.draftStorage && name === 'english.title')
         }
         onChange={(next) => {
-          onChange(withField(value, path, next))
+          if (key === 'location_id' || key === 'track_collection_id') {
+            onRelationshipChange(key, next)
+          } else {
+            onChange(withField(value, path, next))
+          }
         }}
       />
     )

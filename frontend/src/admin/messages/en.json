@@ -662,6 +662,16 @@
     "waitOperation": "Wait for the current operation to finish."
   },
   "confirmActions": {
+    "changeLocation": {
+      "title": "Change the hike location?",
+      "button": "Change location",
+      "destructive": true
+    },
+    "changeRouteTemplate": {
+      "title": "Change the route template?",
+      "button": "Change route template",
+      "destructive": true
+    },
     "snap": {
       "title": "Snap this stay to the selected POI?",
       "button": "Snap to POI",
@@ -736,6 +746,9 @@
   },
   "deleteHikeDetail": "Deleting “{name}” permanently removes its translations, photos, achievements, overnight stays and stage overrides.",
   "hikeEditor": {
+    "changeLocation": "Saving this change replaces the current location. Changing the location removes any selected route template association.",
+    "changeLocationWithTemplate": "Saving this change replaces the current location and removes the selected route template association. Stage completion will no longer show the previous template’s stages. Its saved stage results are retained.",
+    "changeRouteTemplate": "Saving this change removes the current template association. Stage completion will use the selected template’s stages, if any. Saved results are retained for their original stages. Route details and metrics are kept as entered.",
     "manageTemplate": "Route template management",
     "recordingsSummary": "Actual route GPX/ZIP and inReach KML",
     "deleteCard": "Delete card",

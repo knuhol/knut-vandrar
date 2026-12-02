@@ -710,6 +710,42 @@ function Editor({
       setValue(prepareDraft(schema, next))
     }
   }
+  async function changeHikeRelationship(
+    field: 'location_id' | 'track_collection_id',
+    next: Json,
+  ) {
+    const current = record(latestInput.current)
+    if (current[field] === next) {
+      return
+    }
+    const changingLocation = field === 'location_id'
+    const hasTemplate = Boolean(current.track_collection_id)
+    if (current[field] || (changingLocation && hasTemplate)) {
+      const confirmed = await confirmAdmin(
+        changingLocation ? 'changeLocation' : 'changeRouteTemplate',
+        changingLocation
+          ? hasTemplate
+            ? messages.hikeEditor.changeLocationWithTemplate
+            : messages.hikeEditor.changeLocation
+          : messages.hikeEditor.changeRouteTemplate,
+      )
+      if (!confirmed) {
+        return
+      }
+    }
+    const latest = record(latestInput.current)
+    if (
+      latest.location_id !== current.location_id ||
+      latest.track_collection_id !== current.track_collection_id
+    ) {
+      return
+    }
+    changeValue({
+      ...latest,
+      [field]: next,
+      ...(changingLocation && { track_collection_id: null }),
+    })
+  }
   function renderSave(scope: string, title: string, fields: string[], children: ReactNode) {
     const { snapshot, raw, scoped } = sectionSubmission(schema, fields, savedValue, value)
     const cards = record(value).cards
@@ -1363,6 +1399,9 @@ function Editor({
         references={referencesFor(resource, value, id)}
         issues={fieldIssues}
         onChange={changeValue}
+        onRelationshipChange={(field, next) => {
+          void changeHikeRelationship(field, next)
+        }}
       />
     )
   }
@@ -1385,7 +1424,9 @@ function Editor({
             ? record(record(value).english).description_markdown
               ? ('ready' as const)
               : ('optional' as const)
-            : (previous?.progress ?? ('optional' as const)),
+            : sectionId === 'journey'
+              ? ('ready' as const)
+              : (previous?.progress ?? ('optional' as const)),
     }
   })
   const identity = (
