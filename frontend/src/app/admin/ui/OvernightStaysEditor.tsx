@@ -4,7 +4,6 @@ import { useContext, useEffect, useState, useRef } from 'react'
 import {
   Alert,
   Button,
-  FormLabel,
   MenuItem,
   InputAdornment,
   Radio,
@@ -15,7 +14,8 @@ import {
 } from '@mui/material'
 import { Tent, MapPin } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
-import { HikeImportBadge } from './HikeImportBadge'
+import { EditorFieldRow } from './EditorFieldRow'
+import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './HikeWorkspace/Panels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
@@ -24,6 +24,7 @@ import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
 import { EditorSection } from './EditorSection'
+import { canPopulateHikeSection, overnightStayEntryFields } from '@/admin/hikeAutomation'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -52,6 +53,10 @@ function draftFor(stay?: OvernightStay): Draft {
     arrival_at: stay?.arrival_at ?? null,
     departure_at: stay?.departure_at ?? null,
   }
+}
+
+function stayAutomation(field: string, label: string) {
+  return <HikeAutomationIndicator section="overnight-stays" field={field} fieldLabel={label} />
 }
 
 export function OvernightStaysEditor({
@@ -326,6 +331,10 @@ export function OvernightStaysEditor({
       title={messages.overnightStays}
       {...(countKnown ? hikeCountState('overnights', stays.length) : { progress: 'unknown' })}
       nestedDirty={dirty || totalsDirty}
+      canFillFromImport={canPopulateHikeSection('overnight-stays', [
+        ...(selection !== undefined ? overnightStayEntryFields : []),
+        ...(totals ? ['overnights_recorded_at'] : []),
+      ])}
     >
       <Stack spacing={2}>
         <MasterDetail>
@@ -394,66 +403,73 @@ export function OvernightStaysEditor({
                 title={messages.overnightAccommodation}
                 icon={Tent}
               >
-                <EditingTextField
-                  size="small"
-                  {...validation.field('name')}
-                  error={Boolean(validation.issues.name || validation.issues.accommodation_type)}
-                  helperText={validation.issues.name || validation.issues.accommodation_type}
-                  label={messages.overnightAccommodation}
-                  value={draft.name ?? ''}
-                  slotProps={{
-                    inputLabel: { required: true },
-                    htmlInput: {
-                      maxLength: overnightEditor.nameLength,
-                      'aria-label': messages.overnightName,
-                    },
-                    input: {
-                      startAdornment: (
-                        <InputAdornment
-                          position="start"
-                          sx={{ borderRight: 1, borderColor: 'divider', ml: '-14px' }}
-                        >
-                          <Select
-                            variant="standard"
-                            sx={{
-                              width: 40,
-                              height: 40,
-                              '& .MuiSelect-select.MuiSelect-select': {
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                boxSizing: 'border-box',
-                                width: '100%',
-                                height: '100%',
-                                padding: 0,
-                                paddingRight: '0 !important',
-                              },
-                              '& .MuiSelect-icon': { display: 'none' },
-                            }}
-                            disableUnderline
-                            size="small"
-                            data-field="accommodation_type"
-                            inputProps={{ 'aria-label': messages.overnightKind }}
-                            value={draft.accommodation_type}
-                            renderValue={(value) => <AccommodationOption value={value} iconOnly />}
-                            onChange={(event) => {
-                              change('accommodation_type', event.target.value)
-                            }}
+                <EditorFieldRow
+                  standalone
+                  labelAdornment={stayAutomation('accommodation', messages.overnightAccommodation)}
+                >
+                  <EditingTextField
+                    size="small"
+                    {...validation.field('name')}
+                    error={Boolean(validation.issues.name || validation.issues.accommodation_type)}
+                    helperText={validation.issues.name || validation.issues.accommodation_type}
+                    label={messages.overnightAccommodation}
+                    value={draft.name ?? ''}
+                    slotProps={{
+                      inputLabel: { required: true },
+                      htmlInput: {
+                        maxLength: overnightEditor.nameLength,
+                        'aria-label': messages.overnightName,
+                      },
+                      input: {
+                        startAdornment: (
+                          <InputAdornment
+                            position="start"
+                            sx={{ borderRight: 1, borderColor: 'divider', ml: '-14px' }}
                           >
-                            {overnightEditor.types.map((value) => (
-                              <MenuItem key={value} value={value}>
-                                <AccommodationOption value={value} />
-                              </MenuItem>
-                            ))}
-                          </Select>
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                  onChange={(event) => {
-                    change('name', event.target.value)
-                  }}
-                />
+                            <Select
+                              variant="standard"
+                              sx={{
+                                width: 40,
+                                height: 40,
+                                '& .MuiSelect-select.MuiSelect-select': {
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  boxSizing: 'border-box',
+                                  width: '100%',
+                                  height: '100%',
+                                  padding: 0,
+                                  paddingRight: '0 !important',
+                                },
+                                '& .MuiSelect-icon': { display: 'none' },
+                              }}
+                              disableUnderline
+                              size="small"
+                              data-field="accommodation_type"
+                              inputProps={{ 'aria-label': messages.overnightKind }}
+                              value={draft.accommodation_type}
+                              renderValue={(value) => (
+                                <AccommodationOption value={value} iconOnly />
+                              )}
+                              onChange={(event) => {
+                                change('accommodation_type', event.target.value)
+                              }}
+                            >
+                              {overnightEditor.types.map((value) => (
+                                <MenuItem key={value} value={value}>
+                                  <AccommodationOption value={value} />
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
+                    onChange={(event) => {
+                      change('name', event.target.value)
+                    }}
+                  />
+                </EditorFieldRow>
                 {selection?.id && (
                   <Stack spacing={1}>
                     {poiRequest && !pois && !poiError && (
@@ -570,118 +586,124 @@ export function OvernightStaysEditor({
                     </Alert>
                   )}
                   <Stack gap={1}>
-                    {(['latitude', 'longitude'] as const).map((field) => (
-                      <div key={field} data-field={field}>
-                        <NumberField
-                          error={validation.issues[field]}
-                          label={
-                            field === 'latitude'
-                              ? messages.overnightLatitude
-                              : messages.overnightLongitude
-                          }
-                          labelAdornment={<HikeImportBadge field={field} />}
-                          value={
-                            draft[field] === ''
-                              ? null
-                              : draft[field] === 'invalid'
-                                ? 'invalid'
-                                : Number(draft[field])
-                          }
-                          required
-                          integer={false}
-                          min={overnightEditor.bounds[field].min}
-                          max={overnightEditor.bounds[field].max}
-                          onChange={(next) => {
-                            change(field, next === null ? '' : String(next))
-                          }}
-                        />
-                      </div>
-                    ))}
+                    {(['latitude', 'longitude'] as const).map((field) => {
+                      const label =
+                        field === 'latitude'
+                          ? messages.overnightLatitude
+                          : messages.overnightLongitude
+                      return (
+                        <div key={field} data-field={field}>
+                          <EditorFieldRow standalone labelAdornment={stayAutomation(field, label)}>
+                            <NumberField
+                              error={validation.issues[field]}
+                              label={label}
+                              value={
+                                draft[field] === ''
+                                  ? null
+                                  : draft[field] === 'invalid'
+                                    ? 'invalid'
+                                    : Number(draft[field])
+                              }
+                              required
+                              integer={false}
+                              min={overnightEditor.bounds[field].min}
+                              max={overnightEditor.bounds[field].max}
+                              onChange={(next) => {
+                                change(field, next === null ? '' : String(next))
+                              }}
+                            />
+                          </EditorFieldRow>
+                        </div>
+                      )
+                    })}
                   </Stack>
                   <Stack gap={1}>
-                    <TextField
-                      size="small"
-                      type="date"
-                      {...validation.field('overnight_dates')}
-                      label={
-                        <>
-                          <FormLabel component="span" required>
-                            {messages.overnightFirstDate}
-                          </FormLabel>{' '}
-                          <HikeImportBadge field="overnight_dates" />
-                        </>
-                      }
-                      required
-                      value={draft.firstDate}
-                      slotProps={{
-                        inputLabel: { shrink: true, required: false },
-                        htmlInput: { 'aria-label': messages.overnightFirstDate },
-                      }}
-                      onChange={(event) => {
-                        change('firstDate', event.target.value)
-                      }}
-                    />
-                    <TextField
-                      size="small"
-                      type="number"
-                      {...validation.field('nights')}
-                      label={
-                        <>
-                          <FormLabel component="span" required>
-                            {messages.overnightCount}
-                          </FormLabel>{' '}
-                          <HikeImportBadge field="overnight_dates" />
-                        </>
-                      }
-                      required
-                      value={draft.nights}
-                      slotProps={{
-                        inputLabel: { required: false },
-                        htmlInput: {
-                          'aria-label': messages.overnightCount,
-                          min: 1,
-                          max: overnightEditor.maxDates,
-                        },
-                      }}
-                      onChange={(event) => {
-                        change('nights', event.target.value)
-                      }}
-                    />
+                    <EditorFieldRow
+                      standalone
+                      labelAdornment={stayAutomation('firstDate', messages.overnightFirstDate)}
+                    >
+                      <TextField
+                        size="small"
+                        type="date"
+                        {...validation.field('overnight_dates')}
+                        label={messages.overnightFirstDate}
+                        required
+                        value={draft.firstDate}
+                        slotProps={{
+                          inputLabel: { shrink: true },
+                          htmlInput: { 'aria-label': messages.overnightFirstDate },
+                        }}
+                        onChange={(event) => {
+                          change('firstDate', event.target.value)
+                        }}
+                      />
+                    </EditorFieldRow>
+                    <EditorFieldRow
+                      standalone
+                      labelAdornment={stayAutomation('nights', messages.overnightCount)}
+                    >
+                      <TextField
+                        size="small"
+                        type="number"
+                        {...validation.field('nights')}
+                        label={messages.overnightCount}
+                        required
+                        value={draft.nights}
+                        slotProps={{
+                          htmlInput: {
+                            'aria-label': messages.overnightCount,
+                            min: 1,
+                            max: overnightEditor.maxDates,
+                          },
+                        }}
+                        onChange={(event) => {
+                          change('nights', event.target.value)
+                        }}
+                      />
+                    </EditorFieldRow>
                   </Stack>
                   <Stack gap={1}>
                     <div data-field="arrival_at">
-                      <DateTimeField
-                        compact
-                        message={validation.issues.arrival_at}
+                      <EditorFieldRow
+                        standalone
+                        labelAdornment={stayAutomation('arrival_at', messages.overnightArrival)}
+                      >
+                        <DateTimeField
+                          compact
+                          message={validation.issues.arrival_at}
 
-                        onMalformed={(value) => {
-                          change('arrival_at', value)
-                        }}
-                        label={messages.overnightArrival}
-                        labelAdornment={<HikeImportBadge field="arrival_at" />}
-                        value={draft.arrival_at ?? null}
-                        required={false}
-                        onChange={(value) => {
-                          change('arrival_at', value)
-                        }}
-                      />
+                          onMalformed={(value) => {
+                            change('arrival_at', value)
+                          }}
+                          label={messages.overnightArrival}
+                          value={draft.arrival_at ?? null}
+                          required={false}
+                          onChange={(value) => {
+                            change('arrival_at', value)
+                          }}
+                        />
+                      </EditorFieldRow>
                     </div>
                     <div data-field="departure_at">
-                      <DateTimeField
-                        compact
-                        message={validation.issues.departure_at}
+                      <EditorFieldRow
+                        standalone
+                        labelAdornment={stayAutomation('departure_at', messages.overnightDeparture)}
+                      >
+                        <DateTimeField
+                          compact
+                          message={validation.issues.departure_at}
 
-                        onMalformed={(value) => {
-                          change('departure_at', value)
-                        }}
-                        label={messages.overnightDeparture}
-                        labelAdornment={<HikeImportBadge field="departure_at" />}
-                        value={draft.departure_at ?? null}
-                        required={false}
-                        onChange={(value) => {
-                          change('departure_at', value)
-                        }}
-                      />
+                          onMalformed={(value) => {
+                            change('departure_at', value)
+                          }}
+                          label={messages.overnightDeparture}
+                          value={draft.departure_at ?? null}
+                          required={false}
+                          onChange={(value) => {
+                            change('departure_at', value)
+                          }}
+                        />
+                      </EditorFieldRow>
                     </div>
                   </Stack>
 

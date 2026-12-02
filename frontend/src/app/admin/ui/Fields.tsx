@@ -10,7 +10,6 @@ import { AccommodationOption } from './AccommodationOption'
 import { HikeDates } from './HikeDates'
 import { EditorFieldRow } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
-import { HikeImportBadge } from './HikeImportBadge'
 import { LifecycleStatus } from './LifecycleStatus'
 import { MonthField } from './MonthField'
 import { NumberField } from './NumberField'
@@ -26,7 +25,6 @@ import {
   cardTypeLabel,
   fieldLabels,
   fieldWidgets,
-  hikeImportFields,
   valuesEqual,
   referenceResources,
   text,
@@ -283,7 +281,6 @@ export function Fields({
         </Stack>
       )
     }
-    const showImportBadges = root.schema === 'HikeWrite'
     const grid = (
       <Box
         sx={{
@@ -310,11 +307,6 @@ export function Fields({
                   }),
               }}
             >
-              {showImportBadges && hikeImportFields.has(key) && (
-                <Box sx={{ pb: 1 }}>
-                  <HikeImportBadge />
-                </Box>
-              )}
               <EditorFieldRow>
                 <Fields
                   context={root}

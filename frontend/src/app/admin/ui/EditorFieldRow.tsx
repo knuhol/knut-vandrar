@@ -20,12 +20,19 @@ export function EditorFieldRow({
   compact = false,
   stacked = false,
   standalone = false,
+  labelAdornment,
 }: {
   children: React.ReactNode
   standalone?: boolean
   stacked?: boolean
   compact?: boolean
+  labelAdornment?: React.ReactNode
 }) {
+  const columns = stacked
+    ? 'minmax(0,1fr)'
+    : compact
+      ? 'var(--admin-field-label-width, 5rem) minmax(0,1fr)'
+      : 'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0,1fr)'
   return (
     <Box
       sx={{
@@ -35,6 +42,21 @@ export function EditorFieldRow({
         '& .MuiTextField-root': { width: '100%', minWidth: 0 },
         '& input': { minWidth: 0 },
         ...((compact || stacked || standalone) && standaloneLabel),
+        ...(labelAdornment && {
+          position: 'relative',
+          '& .MuiInputLabel-root': { ...standaloneLabel['& .MuiInputLabel-root'], pr: 3 },
+          '& > [data-field-label-adornment]': {
+            position: 'absolute',
+            insetInline: 0,
+            top: 0,
+            display: 'grid',
+            alignItems: 'center',
+            minHeight: '1.5em',
+            pointerEvents: 'none',
+            zIndex: 1,
+            '& > *': { justifySelf: 'end', pointerEvents: 'auto' },
+          },
+        }),
         [stacked
           ? '@container fieldRow (min-width: 0px)'
           : compact
@@ -43,18 +65,22 @@ export function EditorFieldRow({
           ...standaloneLabel,
           '& .MuiTextField-root:has(> .MuiInputLabel-root)': {
             display: 'grid',
-            gridTemplateColumns: stacked
-              ? 'minmax(0,1fr)'
-              : compact
-                ? 'var(--admin-field-label-width, 5rem) minmax(0,1fr)'
-                : 'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0, 1fr)',
+            gridTemplateColumns: columns,
             alignItems: 'center',
             columnGap: 1.5,
           },
+          ...(!stacked &&
+            labelAdornment && {
+              '& > [data-field-label-adornment]': {
+                gridTemplateColumns: columns,
+                minHeight: 40,
+              },
+            }),
           '& .MuiFormHelperText-root': { gridColumn: stacked ? 1 : 2, mx: 0 },
         },
       }}
     >
+      {labelAdornment && <Box data-field-label-adornment>{labelAdornment}</Box>}
       {children}
     </Box>
   )

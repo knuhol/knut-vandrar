@@ -16,7 +16,8 @@ import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControl
 
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
-import { HikeImportBadge } from './HikeImportBadge'
+import { EditorFieldRow } from './EditorFieldRow'
+import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
@@ -187,7 +188,6 @@ export function StageCompletionsEditor({
       title={labels.title}
       {...hikeCountState('stages', stages.length)}
       nestedDirty={dirty}
-      canFillFromImport
     >
       <Stack
         component="form"
@@ -260,7 +260,6 @@ export function StageCompletionsEditor({
                 <>
                   <Stack>
                     <Typography>{messages.editor.fieldNames.distance_km}</Typography>
-                    <HikeImportBadge field="stage_metric" />
                   </Stack>
                   <Typography>{Number((selected.distance_metres / 1000).toFixed(1))}</Typography>
                 </>
@@ -269,14 +268,12 @@ export function StageCompletionsEditor({
                 <>
                   <Stack>
                     <Typography>{messages.editor.fieldNames.ascent_m}</Typography>
-                    <HikeImportBadge field="stage_metric" />
                   </Stack>
                   <Typography>{Math.round(selected.ascent_metres)}</Typography>
                 </>
               )}
               <Stack>
                 <Typography>{labels.automaticResult}</Typography>
-                <HikeImportBadge field="automatic_date" />
               </Stack>
               <Typography>{selected.automatic_date ?? labels.automaticDateUnavailable}</Typography>
             </Box>
@@ -322,36 +319,58 @@ export function StageCompletionsEditor({
             {draft.status === 'completed' &&
               (draft.includeTime ? (
                 <div data-field="completion_at">
-                  <DateTimeField
-                    compact
-                    message={validation.issues.completion_at}
-                    key={trackId}
-                    label={labels.completionTimestamp}
-                    value={draft.timestamp}
-                    onMalformed={(timestamp) => {
-                      setDraft({ ...draft, timestamp })
-                    }}
+                  <EditorFieldRow
+                    standalone
+                    labelAdornment={
+                      <HikeAutomationIndicator
+                        section="stage-completion"
+                        field="completion_at"
+                        fieldLabel={labels.completionTimestamp}
+                      />
+                    }
+                  >
+                    <DateTimeField
+                      compact
+                      message={validation.issues.completion_at}
+                      key={trackId}
+                      label={labels.completionTimestamp}
+                      value={draft.timestamp}
+                      onMalformed={(timestamp) => {
+                        setDraft({ ...draft, timestamp })
+                      }}
 
-                    required
-                    onChange={(timestamp) => {
-                      setDraft({ ...draft, timestamp })
-                    }}
-                  />
+                      required
+                      onChange={(timestamp) => {
+                        setDraft({ ...draft, timestamp })
+                      }}
+                    />
+                  </EditorFieldRow>
                 </div>
               ) : (
-                <TextField
-                  size="small"
-                  type="date"
-                  required
-                  {...validation.field('completion_date')}
-                  label={labels.completionDate}
-                  value={draft.date}
+                <EditorFieldRow
+                  standalone
+                  labelAdornment={
+                    <HikeAutomationIndicator
+                      section="stage-completion"
+                      field="completion_date"
+                      fieldLabel={labels.completionDate}
+                    />
+                  }
+                >
+                  <TextField
+                    size="small"
+                    type="date"
+                    required
+                    {...validation.field('completion_date')}
+                    label={labels.completionDate}
+                    value={draft.date}
 
-                  onChange={(event) => {
-                    setDraft({ ...draft, date: event.target.value })
-                  }}
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
+                    onChange={(event) => {
+                      setDraft({ ...draft, date: event.target.value })
+                    }}
+                    slotProps={{ inputLabel: { shrink: true } }}
+                  />
+                </EditorFieldRow>
               ))}
             <PersistenceControls
               persisted={Boolean(selected)}

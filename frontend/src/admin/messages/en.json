@@ -837,10 +837,6 @@
     "editorTab": "Hike editor",
     "saveGeoSource": "Save an English geographic label to edit its translations.",
     "imports": "Import recordings",
-    "derivable": {
-      "planning": "Can be filled from route template",
-      "recorded": "Can be filled from recorded GPX",
-      "mapshare": "Can be filled from Garmin inReach"
-    }
+    "automaticPopulation": "Can be populated automatically."
   }
 }

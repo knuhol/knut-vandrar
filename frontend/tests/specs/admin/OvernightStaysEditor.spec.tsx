@@ -206,7 +206,7 @@ test('a new stay has no saved baseline until creation is acknowledged', async ()
   fireEvent.change(screen.getByRole('spinbutton', { name: messages.overnightLongitude }), {
     target: { value: '15' },
   })
-  fireEvent.change(screen.getByLabelText(/^First overnight date/), {
+  fireEvent.change(screen.getByLabelText(/^First overnight date/, { selector: 'input' }), {
     target: { value: '2026-09-27' },
   })
   fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStay }))

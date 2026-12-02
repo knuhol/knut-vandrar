@@ -20,6 +20,7 @@ import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
 import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow } from './EditorFieldRow'
+import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { LocalizedField } from './HikeWorkspace/LocalizedField'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
@@ -454,6 +455,15 @@ export function GalleryEditor({
                     <LocalizedField
                       key={field}
                       label={messages[galleryTextFields[field].label]}
+                      renderLabelAdornment={(locale) =>
+                        locale !== 'en' && (
+                          <HikeAutomationIndicator
+                            section="gallery"
+                            field={locale + '.' + field}
+                            fieldLabel={messages.galleryLanguages[locale]}
+                          />
+                        )
+                      }
                       render={(locale) => {
                         const key = `${photo.id}:${locale}`
                         const saved = baseline(photo, locale)

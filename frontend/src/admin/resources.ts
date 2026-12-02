@@ -4,22 +4,6 @@ import type { EntityListingResource } from './listings'
 import messages from './messages/en.json'
 import { openapi } from '@/generated/openapi'
 
-export const hikeImportFields = new Set([
-  'time_zone',
-  'location_id',
-  'actual_start_at',
-  'actual_end_at',
-  'distance_km',
-  'ascent_m',
-  'track_collection_id',
-  'start_point',
-  'end_point',
-  'start_latitude',
-  'start_longitude',
-  'end_latitude',
-  'end_longitude',
-])
-
 export const fieldLabels: Partial<Record<string, string>> = {
   ...messages.editor.fieldNames,
   discovery_bounds: messages.discovery_bounds,

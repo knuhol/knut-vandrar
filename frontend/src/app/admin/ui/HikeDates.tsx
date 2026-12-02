@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import { Box, FormLabel, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
-import { HikeImportBadge } from './HikeImportBadge'
+import { HikeAutomationComparisonCell } from './HikeAutomationIndicator'
 import { DateTimeField } from './DateTimeField'
 import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -14,7 +14,9 @@ export function HikeDates({
   value,
   root,
   onChange,
+  showAutomation = false,
 }: {
+  showAutomation?: boolean
   issues?: Record<string, string>
   schema: Schema
   value: Json
@@ -61,8 +63,7 @@ export function HikeDates({
             justifyContent: 'space-between',
           }}
         >
-          {messages.editor[period]}{' '}
-          {period === 'actual' && <HikeImportBadge field="actual_start_at" />}
+          {messages.editor[period]}
         </Typography>
       ))}
       {(['start', 'end'] as const).map((bound) => (
@@ -79,40 +80,37 @@ export function HikeDates({
           {periods.map((period) => {
             const key = `${period}_${bound}_at` as const
             const timestamp = text(current[key])
-            if (fieldApplies(schema, key, value, root)) {
-              return (
-                <Box key={key} data-field={key} sx={{ minWidth: 0 }}>
-                  <DateTimeField
-                    compact
-                    label={messages.editor.fieldNames[key]}
-                    value={timestamp || null}
-                    message={issues?.[key]}
-                    mandatory={requiredHikeDates(current.status).includes(key)}
-                    required={false}
-                    disabled={!formatter}
-                    hikeZone={formatter ? zone : undefined}
-                    onMalformed={(raw) => {
-                      onChange({ ...current, [key]: raw })
-                    }}
-                    onChange={(next) => {
-                      onChange({ ...current, [key]: next })
-                    }}
-                  />
-                  {!issues?.[key] && root.readinessFields?.includes(key) && (
-                    <Typography color="warning.main" variant="body2">
-                      {messages.persistence.missing}
-                    </Typography>
-                  )}
-                </Box>
-              )
-            }
+            const applies = fieldApplies(schema, key, value, root)
             const future =
               !timestamp &&
               period === 'actual' &&
               (current.status === 'planned' || current.status === 'ongoing')
-            return (
+            const control = applies ? (
+              <Box data-field={key} sx={{ minWidth: 0 }}>
+                <DateTimeField
+                  compact
+                  label={messages.editor.fieldNames[key]}
+                  value={timestamp || null}
+                  message={issues?.[key]}
+                  mandatory={requiredHikeDates(current.status).includes(key)}
+                  required={false}
+                  disabled={!formatter}
+                  hikeZone={formatter ? zone : undefined}
+                  onMalformed={(raw) => {
+                    onChange({ ...current, [key]: raw })
+                  }}
+                  onChange={(next) => {
+                    onChange({ ...current, [key]: next })
+                  }}
+                />
+                {!issues?.[key] && root.readinessFields?.includes(key) && (
+                  <Typography color="warning.main" variant="body2">
+                    {messages.persistence.missing}
+                  </Typography>
+                )}
+              </Box>
+            ) : (
               <Box
-                key={key}
                 sx={{
                   px: 1.25,
                   minHeight: 40,
@@ -137,6 +135,18 @@ export function HikeDates({
                       : messages.editor.noneRecorded}
                 </Typography>
               </Box>
+            )
+            return showAutomation ? (
+              <HikeAutomationComparisonCell
+                key={key}
+                section="journey"
+                field={applies ? key : undefined}
+                fieldLabel={messages.editor.fieldNames[key]}
+              >
+                {control}
+              </HikeAutomationComparisonCell>
+            ) : (
+              <Fragment key={key}>{control}</Fragment>
             )
           })}
         </Fragment>

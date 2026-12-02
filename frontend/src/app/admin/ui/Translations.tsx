@@ -24,6 +24,7 @@ import {
   Typography,
 } from '@mui/material'
 import { Languages } from 'lucide-react'
+import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { DraftOwner, draftPath, OperationStatus, PersistenceControls } from './PersistenceControls'
 
 import { useAdminFeedback } from './useAdminFeedback'
@@ -38,6 +39,7 @@ import { TranslationCandidates } from './TranslationCandidates'
 import { useExplicitFieldErrors, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
 import { FieldConflicts } from './FieldConflicts'
+import { canPopulateHikeSection } from '@/admin/hikeAutomation'
 import { nestedRecordSx } from '@/admin/palette'
 import { confirmAdmin } from '@/admin/confirm'
 import { hikeTranslationReady } from '@/admin/hikeWorkflow'
@@ -550,7 +552,18 @@ export function TranslationEditor({
                 {inline ? (
                   <Stack gap={1.5}>
                     {Object.entries(schema.properties ?? {}).map(([field, shape]) => (
-                      <EditorFieldRow key={field} compact stacked={field === 'tagline' || field.includes('markdown')}>
+                      <EditorFieldRow
+                        key={field}
+                        compact
+                        stacked={field === 'tagline' || field.includes('markdown')}
+                        labelAdornment={
+                          <HikeAutomationIndicator
+                            section="translations"
+                            field={field}
+                            fieldLabel={hikeContentLabels[field]}
+                          />
+                        }
+                      >
                         <div data-field={field}>
                           <Fields
                             schema={shape}
@@ -571,7 +584,16 @@ export function TranslationEditor({
                     ))}
                   </Stack>
                 ) : fixedLocale && schema.properties?.geographic_label ? (
-                  <EditorFieldRow compact>
+                  <EditorFieldRow
+                    compact
+                    labelAdornment={
+                      <HikeAutomationIndicator
+                        section="geographic-label-translations"
+                        field={fixedLocale + '.geographic_label'}
+                        fieldLabel={fixedLocale === 'sv' ? messages.swedish : messages.czech}
+                      />
+                    }
+                  >
                     <div data-field="geographic_label">
                       <Fields
                         bare
@@ -652,6 +674,11 @@ export function TranslationEditor({
   }
   return (
     <EditorSection
+      canFillFromImport={
+        inline &&
+        value !== null &&
+        canPopulateHikeSection('translations', Object.keys(schema.properties ?? {}))
+      }
       title={title}
       nestedDirty={dirty}
       sectionId={sectionId}

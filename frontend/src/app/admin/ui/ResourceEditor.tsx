@@ -62,7 +62,13 @@ import { adminHref, isHikeChild, hikeSectionHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 import { api, ApiError } from '@/admin/client'
 import { changes, fieldAt, withField, type Change } from '@/admin/persistence'
-import { prepareDraft, prepareWrite, sectionSubmission } from '@/admin/fieldConditions'
+import { canPopulateHikeSection } from '@/admin/hikeAutomation'
+import {
+  fieldApplies,
+  prepareDraft,
+  prepareWrite,
+  sectionSubmission,
+} from '@/admin/fieldConditions'
 import {
   text,
   initialValue,
@@ -1532,7 +1538,22 @@ function Editor({
                 return (
                   <EditorSection
                     key={scope}
-                    canFillFromImport={scope === 'geography' && record(value).status !== 'aborted'}
+                    canFillFromImport={canPopulateHikeSection(
+                      sectionId,
+                      (scope === 'journey'
+                        ? [...scopes.journey, ...scopes.lifecycle]
+                        : scopes[scope]
+                      ).filter((name) => {
+                        const [key] = name.split('.')
+                        return (
+                          schema.properties?.[key] &&
+                          fieldApplies(schema, key, value, {
+                            schema: schema.title ?? '',
+                            value,
+                          })
+                        )
+                      }),
+                    )}
                     sectionId={scope}
                     title={title}
                     progress={progress}

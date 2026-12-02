@@ -5,6 +5,7 @@ import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/materi
 
 import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
+import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { LocalizedField } from './HikeWorkspace/LocalizedField'
 import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './HikeWorkspace/Panels'
 import { EditorSection } from './EditorSection'
@@ -312,6 +313,15 @@ function AchievementEditor({
         <LocalizedField
           key={field}
           label={messages[achievementTextFields[field].label]}
+          renderLabelAdornment={(locale) =>
+            locale !== 'en' && (
+              <HikeAutomationIndicator
+                section="achievements"
+                field={locale + '.' + field}
+                fieldLabel={messages.galleryLanguages[locale]}
+              />
+            )
+          }
           render={(locale) => {
             const modified = changedLocales.includes(locale)
             const metadata = saved[locale]?.translation

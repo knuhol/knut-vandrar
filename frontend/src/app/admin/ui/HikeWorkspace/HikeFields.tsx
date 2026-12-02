@@ -12,18 +12,19 @@ import {
   Signpost,
   Waypoints,
 } from 'lucide-react'
-import { HikeImportBadge } from '../HikeImportBadge'
+import { HikeAutomationComparisonCell, HikeAutomationIndicator } from '../HikeAutomationIndicator'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
 import { HikeCards } from './HikeCards'
 import { Panel, Panels } from './Panels'
+import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import {
   text,
+  fieldLabels as sharedFieldLabels,
   nonNull,
-  hikeImportFields,
   record,
   valuesEqual,
   type ReferenceOptions,
@@ -107,7 +108,14 @@ export function HikeFields({
       return null
     }
     const longText = key.includes('markdown')
-    const importLabel = !comparison && (hikeImportFields.has(key) || name === 'english.title')
+    const section = scope === 'lifecycle' ? 'journey' : scope
+    const automationSection =
+      section === 'geoLabel' || section === 'overnights' ? undefined : section
+    const label = caption ?? fieldLabels[key] ?? sharedFieldLabels[key] ?? key
+    const labelAdornment =
+      automationSection && canPopulateHikeField(automationSection, name) ? (
+        <HikeAutomationIndicator section={automationSection} field={name} fieldLabel={label} />
+      ) : undefined
     const control = (
       <Fields
         compact
@@ -146,31 +154,21 @@ export function HikeFields({
           ...((scope === 'journey' || scope === 'route' || scope === 'lifecycle') && {
             '--admin-field-label-width': '9rem',
           }),
-          ...(importLabel && { '& .MuiInputLabel-root': { pr: 6 } }),
         }}
       >
-        {importLabel && (
-          <Box
-            sx={{
-              position: 'absolute',
-              insetInlineStart: 'var(--admin-field-label-width)',
-              transform: 'translateX(-100%)',
-              top: 10,
-              zIndex: 1,
-            }}
+        {comparison ? (
+          <HikeAutomationComparisonCell section="geography" field={name} fieldLabel={label}>
+            {control}
+          </HikeAutomationComparisonCell>
+        ) : (
+          <EditorFieldRow
+            compact
+            stacked={longText || key === 'tagline'}
+            labelAdornment={labelAdornment}
           >
-            <HikeImportBadge field={key} />
-          </Box>
+            {control}
+          </EditorFieldRow>
         )}
-        <Box sx={{ minWidth: 0, flex: 1 }}>
-          {comparison ? (
-            control
-          ) : (
-            <EditorFieldRow compact stacked={longText || key === 'tagline'}>
-              {control}
-            </EditorFieldRow>
-          )}
-        </Box>
       </Box>
     )
   }
@@ -196,6 +194,7 @@ export function HikeFields({
           </Panel>
           <Panel dirty={modified(hikePanelFields.timeline)} title={c.timeline} icon={CalendarClock}>
             <HikeDates
+              showAutomation
               schema={schema}
               issues={issues}
               root={context}
@@ -300,7 +299,6 @@ export function HikeFields({
                     >
                       {key === 'point' ? c.placeName : c[key]}
                     </FormLabel>
-                    <HikeImportBadge field={'start_' + key} />
                   </Typography>
                   {['start', 'end'].map((bound) => field(bound + '_' + key, undefined, true))}
                 </Fragment>

@@ -4,7 +4,6 @@ import { useEffect, useId, useRef } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
 
 import { UnsavedBadge } from './UnsavedBadge'
-import { HikeImportBadge } from './HikeImportBadge'
 import { useEditorSections } from './EditorSections'
 import type { Readiness } from '@/admin/editorStructure'
 import { adminColor, readinessChipSx, unsavedSurface } from '@/admin/palette'
@@ -230,7 +229,12 @@ export function EditorSection({
         )}
         {canFillFromImport && (
           <span id={`${id}-import`}>
-            <HikeImportBadge />
+            <Chip
+              size="small"
+              color="info"
+              variant="outlined"
+              label={messages.hikeImport.fieldBadge}
+            />
           </span>
         )}
         {(dirty !== undefined || nestedDirty !== undefined) && (
