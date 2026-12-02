@@ -6,6 +6,8 @@ import { recordEntrySx } from '../listingPresentation'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
 import { adminColor } from '@/admin/palette'
 
+import { replayIcons } from '@/hiking/replay'
+
 const EntityDirectory = createContext(false)
 
 export function EntityDirectoryPresentation({ children }: { children: ReactNode }) {
@@ -193,6 +195,12 @@ export function DirectoryGroup({
 }
 
 export function WorkspaceIcon({ resource }: { resource: string }) {
+  if (resource === 'dev-tools') {
+    return <replayIcons.developer size={17} aria-hidden />
+  }
+  if (resource === 'field') {
+    return <EntityIcon entity="hike" />
+  }
   if (resource === 'search') {
     return <Search size={17} aria-hidden />
   }

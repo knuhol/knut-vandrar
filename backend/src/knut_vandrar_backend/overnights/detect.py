@@ -164,3 +164,27 @@ def group(candidates: Iterable[Candidate]) -> list[Stay]:
             stay.dates.append(candidate.day)
         previous_day = candidate.day
     return stays
+
+
+def detection_checkpoints(
+    fixes: Iterable[Fix], start: datetime, end: datetime, zone: ZoneInfo
+) -> list[datetime]:
+    """Schedule the same inactivity thresholds while accelerating an observation stream."""
+    checkpoints = {end}
+    for anchor, departure in _segments(fixes, end, POLICY):
+        arrival = anchor.recorded_at
+        boundary = departure.recorded_at if departure else end
+        if boundary <= start:
+            continue
+        local = arrival.astimezone(zone)
+        for delay in (POLICY.provisional_delay(local.hour), POLICY.confirmation_inactivity):
+            at = arrival + delay
+            if start < at <= boundary:
+                checkpoints.add(at)
+        day = max(local.date(), start.astimezone(zone).date())
+        while day <= boundary.astimezone(zone).date():
+            at = datetime.combine(day, time(POLICY.confirmation_hour), zone).astimezone(UTC)
+            if start < at <= boundary:
+                checkpoints.add(at)
+            day += ONE_DAY
+    return sorted(checkpoints)

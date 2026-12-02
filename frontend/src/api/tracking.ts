@@ -7,6 +7,7 @@ type Api = typeof openapi
 type MapPaths =
   | '/api/hikes/ongoing'
   | '/api/hikes/{hike_id}/tracking-replay'
+  | '/api/hikes/{hike_id}/operational-replay'
   | '/api/hikes/{hike_id}/planned-map'
   | '/api/hikes/{hike_id}/tracking-progress'
 type MapApi = NormalizeOAS<Omit<Api, 'paths'> & { paths: Pick<Api['paths'], MapPaths> }>

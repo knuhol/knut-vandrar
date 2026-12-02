@@ -27,8 +27,9 @@ from knut_vandrar_backend.api.mapshare import (
 )
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
-from knut_vandrar_backend.models.tracking import GarminSettings
+from knut_vandrar_backend.models.tracking import GarminSettings, HikeReplay
 from knut_vandrar_backend.stages.service import read_stages
+from knut_vandrar_backend.tracking import replay
 from knut_vandrar_backend.tracking.completion import complete
 from knut_vandrar_backend.tracking.connection import (
     FieldTest,
@@ -37,6 +38,7 @@ from knut_vandrar_backend.tracking.connection import (
 )
 from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start, reset_discovery
 from knut_vandrar_backend.tracking.garmin import utc
+from knut_vandrar_backend.tracking.replay import ReplayState
 from knut_vandrar_backend.tracking.routes import compiled_route
 from knut_vandrar_backend.tracking.statistics import tracking_totals
 from knut_vandrar_backend.tracking.store import tracked_fixes
@@ -55,6 +57,7 @@ class FieldHike(BaseModel):
 
 class PlannedFieldHike(FieldHike):
     planned_start_at: datetime | None
+    replay_test: FieldTest | None = None
 
 
 class FieldStage(BaseModel):
@@ -83,6 +86,7 @@ class OngoingFieldHike(FieldHike):
     last_departure_at: datetime | None
     tracking: FieldTracking
     stages: FieldStageSummary | None
+    replay: ReplayState | None = None
 
 
 class FieldWorkspace(BaseModel):
@@ -102,7 +106,9 @@ class FinishFieldHike(BaseModel):
     status: Literal[HikeStatus.COMPLETED, HikeStatus.ABORTED]
 
 
-def stage_summary(db: DatabaseSession, hike: Hike) -> FieldStageSummary | None:
+def stage_summary(
+    db: DatabaseSession, hike: Hike, at: datetime | None = None
+) -> FieldStageSummary | None:
     if hike.track_collection_id is None:
         return None
     try:
@@ -119,7 +125,10 @@ def stage_summary(db: DatabaseSession, hike: Hike) -> FieldStageSummary | None:
         recorded = float(hike.distance_km)
     else:
         fixes = tracked_fixes(
-            db, hike, hike.actual_start_at or datetime.min.replace(tzinfo=UTC), datetime.now(UTC)
+            db,
+            hike,
+            hike.actual_start_at or datetime.min.replace(tzinfo=UTC),
+            at or datetime.now(UTC),
         )
         recorded, _ = tracking_totals([fix for fix in fixes if fix.data.get("valid")])
     return FieldStageSummary(
@@ -145,6 +154,10 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
         hike = db.get(Hike, selected.id)
         if hike is None or hike.status != HikeStatus.ONGOING:
             raise HTTPException(409, "The ongoing hike changed. Refresh the workspace.")
+        session = db.get(HikeReplay, hike.id)
+        playback = (
+            replay.replay_state(session) if session and replay.local_replay_available() else None
+        )
         nights = field_nights(db, hike)
         result.ongoing = OngoingFieldHike(
             id=hike.id,
@@ -164,11 +177,13 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
                 default=None,
             ),
             tracking=FieldTracking(
-                on=operations.polling_expected and operations.polling_health != "unavailable",
+                on=playback is not None
+                or (operations.polling_expected and operations.polling_health != "unavailable"),
                 last_point=operations.last_tracking_point,
                 interval_minutes=operations.configuration.tracking_interval_minutes,
             ),
-            stages=stage_summary(db, hike),
+            stages=stage_summary(db, hike, playback.time if playback else None),
+            replay=playback,
         )
     else:
         result.planned = [
@@ -177,9 +192,11 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
                 name=title,
                 time_zone=hike.time_zone,
                 planned_start_at=utc(hike.planned_start_at) if hike.planned_start_at else None,
+                replay_test=replay.replay_test(session) if session else None,
             )
-            for hike, title in db.execute(
-                select(Hike, HikeTranslation.title)
+            for hike, title, session in db.execute(
+                select(Hike, HikeTranslation.title, HikeReplay)
+                .outerjoin(HikeReplay)
                 .outerjoin(
                     HikeTranslation,
                     (HikeTranslation.hike_id == Hike.id)
@@ -188,6 +205,7 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
                 .where(Hike.published.is_(True), Hike.status == HikeStatus.PLANNED)
                 .order_by(Hike.planned_start_at.asc().nulls_last(), Hike.id)
             )
+            if session is None or replay.local_replay_available()
         ]
     return result
 
@@ -204,15 +222,43 @@ def locked_hike(db: DatabaseSession, hike_id: UUID) -> Hike:
     return hike
 
 
+@router.post("/{hike_id}/replay-test")
+def test_replay_hike(hike_id: UUID, db: DatabaseSession) -> FieldTest:
+    replay.require_local()
+    lock_tracking(db)
+    hike = locked_hike(db, hike_id)
+    session = db.get(HikeReplay, hike_id)
+    if not session or not hike.published or hike.status != HikeStatus.PLANNED:
+        raise HTTPException(404, "Planned replay hike not found")
+    try:
+        recording = replay.fixture(session)
+    except HTTPException:
+        session.verified_at = None
+        session.fixture_revision = None
+        db.commit()
+        raise
+    session.verified_at = datetime.now(UTC)
+    session.fixture_revision = recording.revision
+    result = replay.replay_test(session)
+    db.commit()
+    return result
+
+
 @router.post("/{hike_id}/start", status_code=204)
 def start_field_hike(hike_id: UUID, body: StartFieldHike, db: DatabaseSession) -> Response:
     lock_tracking(db)
     hike = locked_hike(db, hike_id)
     if hike.status != HikeStatus.PLANNED or not hike.published:
         raise HTTPException(409, "Only a published planned hike can start here.")
-    prepare_start(db, field_revision=body.configuration_revision)
+    session = db.get(HikeReplay, hike_id)
+    if session:
+        prepare_start(db, simulated=True)
+        started = replay.activate(session, datetime.now(UTC))
+    else:
+        prepare_start(db, field_revision=body.configuration_revision)
+        started = datetime.now(UTC)
     hike.status = HikeStatus.ONGOING
-    hike.actual_start_at = datetime.now(UTC)
+    hike.actual_start_at = started
     hike.actual_end_at = None
     sources = dict(hike.import_sources or {})
     sources.pop("completion_cutoff", None)
@@ -234,14 +280,16 @@ def finish_field_hike(hike_id: UUID, body: FinishFieldHike, db: DatabaseSession)
     hike = locked_hike(db, hike_id)
     if hike.status != HikeStatus.ONGOING:
         raise HTTPException(409, "The hike is no longer ongoing.")
-    ended_at = datetime.now(UTC)
+    session = db.get(HikeReplay, hike.id)
+    now = datetime.now(UTC)
+    ended_at = replay.finish_replay(db, hike, session, now) if session else now
     complete(db, hike, ended_at, field=True)
     if hike.published and hike.actual_start_at is None:
         raise HTTPException(
             422, "The hike needs an actual start time. Set it in the standard editor."
         )
     hike.status = body.status
-    if config:
+    if config and not session:
         reset_discovery(config)
     db.commit()
     return Response(status_code=204)

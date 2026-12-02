@@ -115,6 +115,13 @@ export default async function HikePage({ params }: Props) {
 async function getTrackingMap(hike: Hike) {
   const params = { hike_id: hike.id }
   const host = serverConfig.deploymentEnvironment === 'local' ? (await headers()).get('host') : null
+  if (serverConfig.deploymentEnvironment === 'local' && hike.status === 'ongoing') {
+    const status = await client['/api/hikes/{hike_id}/operational-replay'].get({ params })
+    if (status.ok) {
+      const map = await client['/api/hikes/{hike_id}/planned-map'].get({ params })
+      return { route: map.ok ? await map.json() : undefined, operational: await status.json() }
+    }
+  }
   if (host && isLoopbackHostname(new URL(`http://${host}`).hostname)) {
     const response = await client['/api/hikes/{hike_id}/tracking-replay'].get({ params })
     if (response.ok) {
@@ -180,7 +187,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
         <HikeNavigation label={t('pageContents')} items={navigationItems} />
         <HikeOverview
           map={
-            plannedMap ? (
+            trackingMap && (plannedMap || trackingMap.operational) ? (
               <DynamicHikeMap
                 draft={!hike.published}
                 key={hike.id}
@@ -192,6 +199,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
                 startsAt={hike.actual_start_at ?? undefined}
                 ongoing={hike.status === 'ongoing'}
                 replay={trackingMap.replay}
+                operational={trackingMap.operational}
                 completed={hike.status === 'completed'}
                 aborted={hike.status === 'aborted'}
                 areaName={hike.location?.kind === 'area' ? hike.location.name : undefined}

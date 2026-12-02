@@ -14,6 +14,7 @@ import { FieldStart } from './FieldStart'
 import { OvernightOverview } from './OvernightOverview'
 import { OvernightReview } from './OvernightReview'
 import { fill } from './fieldPresentation'
+import { FieldReplayControls } from './FieldReplayControls'
 import { useFieldWorkspace } from './useFieldWorkspace'
 import { api } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
@@ -26,6 +27,7 @@ import {
 import { mapsharePath } from '@/admin/mapshare'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
+import { replayPath, type ReplayAction } from '@/hiking/replay'
 
 const labels = messages.field
 const actionMenu = 'field-hike-actions'
@@ -37,7 +39,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
   const { snapshot, readError, pending, run, refresh } = useFieldWorkspace()
   const [now, setNow] = useState(Date.now)
   const [commandError, setCommandError] = useState('')
-  const [testError, setTestError] = useState('')
+  const [testError, setTestError] = useState<{ target?: string; message: string }>()
   const [savedReview, setSavedReview] = useState(false)
   const [held, setHeld] = useState<HeldReview | null>(null)
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
@@ -73,16 +75,21 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     }
   }
 
-  async function test(current: FieldWorkspaceRead) {
-    setTestError('')
+  async function test(current: FieldWorkspaceRead, target?: string) {
+    setTestError(undefined)
     try {
       await run('test', () =>
-        api(mapsharePath + '/connection-test', 'POST', {
-          configuration_revision: current.connection_revision,
-        }),
+        target
+          ? api(`${fieldPath}/${target}/replay-test`, 'POST')
+          : api(mapsharePath + '/connection-test', 'POST', {
+              configuration_revision: current.connection_revision,
+            }),
       )
     } catch (error) {
-      setTestError(error instanceof Error ? error.message : messages.garmin.testFailed)
+      setTestError({
+        target,
+        message: error instanceof Error ? error.message : messages.garmin.testFailed,
+      })
     }
   }
 
@@ -104,8 +111,13 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     }
   }
 
-  async function start(current: FieldWorkspaceRead, id: string, name: string) {
-    if (await confirmAdmin('startHike', fill(labels.startDetail, { name }))) {
+  async function start(current: FieldWorkspaceRead, id: string, name: string, simulated: boolean) {
+    if (
+      await confirmAdmin(
+        'startHike',
+        fill(simulated ? messages.developer.replayStart : labels.startDetail, { name }),
+      )
+    ) {
       await action(() =>
         api(`${fieldPath}/${id}/start`, 'POST', {
           configuration_revision: current.configuration_revision,
@@ -145,6 +157,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     held && live?.id === held.hike.id
       ? live.attention.find((night) => night.id === held.night.id)
       : undefined
+  const operationalNow = hike?.replay ? Date.parse(hike.replay.time) : now
   const actionable = live?.attention.filter((night) => !night.confirmed || !night.ongoing) ?? []
   const attention = held ? (refreshedNight ?? held.night) : actionable.at(0)
 
@@ -155,6 +168,16 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
       {pending === 'action' && <OperationStatus label={labels.writing} />}
       {hike ? (
         <>
+          {live?.replay && (
+            <FieldReplayControls
+              state={live.replay}
+              zone={live.time_zone}
+              pending={Boolean(pending)}
+              onAction={(command: ReplayAction) => {
+                void action(() => api(replayPath(live.id), 'POST', { action: command }))
+              }}
+            />
+          )}
           <EntityHeader
             entity="hike"
             name={hike.name || labels.untitled}
@@ -235,7 +258,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
               hikeId={hike.id}
               night={attention}
               timeZone={hike.time_zone}
-              now={now}
+              now={operationalNow}
               remaining={actionable.filter((night) => night.id !== attention.id).length}
               unavailable={Boolean(held && !refreshedNight && pending !== 'review')}
               pending={Boolean(pending)}
@@ -254,9 +277,9 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
               }}
             />
           ) : (
-            <OvernightOverview hike={hike} now={now} />
+            <OvernightOverview hike={hike} now={operationalNow} />
           )}
-          <LiveTracking tracking={hike.tracking} now={now} />
+          <LiveTracking tracking={hike.tracking} now={operationalNow} />
           {hike.stages && <FieldStageOverview stages={hike.stages} />}
         </>
       ) : (
@@ -265,9 +288,11 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
           now={now}
           pending={pending}
           testError={testError}
-          onTest={() => void test(snapshot)}
+          onTest={(target) => void test(snapshot, target)}
           onDiscovery={() => void discovery(snapshot)}
-          onStart={(hike) => void start(snapshot, hike.id, hike.name || labels.untitled)}
+          onStart={(hike) =>
+            void start(snapshot, hike.id, hike.name || labels.untitled, Boolean(hike.replay_test))
+          }
         />
       )}
     </>

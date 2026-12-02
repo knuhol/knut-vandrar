@@ -1,12 +1,15 @@
-import { Box, Button, Chip, Stack, Typography } from '@mui/material'
+import { Box, Button, Chip, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { Footprints, RadioTower } from 'lucide-react'
 
+import { useState } from 'react'
 import { ConnectionTestPanel } from '../ui/ConnectionTestPanel'
-import { EntityHeader } from '../ui/EntityHeader'
+import { EditorSection } from '../ui/EditorSection'
+import { EditorSections } from '../ui/EditorSections'
 import { Panel } from '../ui/EditorPanels'
 import { EditorActionRow } from '../ui/EditorActions'
 import { fieldDate, fill, garminHref } from './fieldPresentation'
 import type { FieldWorkspaceRead } from '@/admin/field'
+import { readinessChipSx } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.field
@@ -25,43 +28,110 @@ export function FieldStart({
   snapshot: FieldWorkspaceRead
   now: number
   pending?: string
-  testError: string
-  onTest: () => void
+  testError?: { target?: string; message: string }
+  onTest: (target?: string) => void
   onDiscovery: () => void
   onStart: (hike: Planned) => void
 }) {
-  const validUntil = snapshot.test.valid_until
-  const remaining = validUntil ? Math.max(0, Math.ceil((Date.parse(validUntil) - now) / 60_000)) : 0
+  const planned = snapshot.planned ?? []
+  const duplicates = planned.filter((hike) => hike.replay_test)
+  const [picked, setPicked] = useState<string>()
+  const target =
+    picked === undefined
+      ? (duplicates.at(0)?.id ?? '')
+      : duplicates.some((hike) => hike.id === picked)
+        ? picked
+        : ''
+  const test = duplicates.find((hike) => hike.id === target)?.replay_test ?? snapshot.test
+  const simulated = Boolean(target)
+  const error = testError?.target === (target || undefined) ? testError?.message : undefined
+  const validUntil = test.valid_until
+  const checkedAt = test.result ? Date.parse(test.result.tested_at) : now
+  const remaining =
+    validUntil && !error
+      ? Math.max(0, Math.ceil((Date.parse(validUntil) - Math.max(now, checkedAt)) / 60_000))
+      : 0
   const armed = snapshot.discovery.armed_at
-  const ready = remaining > 0
   const disabled = Boolean(pending)
-  const status = ready
-    ? fill(labels.testRemaining, { minutes: remaining })
-    : validUntil
+  const ready = (valid?: string | null) => Boolean(valid && Date.parse(valid) > now)
+  const evidence = [target, test.result?.tested_at, Boolean(remaining), Boolean(error)].join(':')
+  const [manual, setManual] = useState<{ evidence: string; open: boolean }>()
+  const open = manual?.evidence === evidence ? manual.open : !remaining
+  const validity = remaining ? fill(labels.testRemaining, { minutes: remaining }) : undefined
+  const status =
+    validUntil && !remaining
       ? labels.testExpired
-      : labels.testRequired
+      : simulated
+        ? messages.developer.testRequired
+        : labels.testRequired
 
   return (
     <>
-      <EntityHeader entity="hike" name={labels.title} compact />
-      <ConnectionTestPanel
-        title={labels.fieldTest}
-        verification={snapshot.test.result ?? null}
-        error={testError}
-        testing={pending === 'test'}
-        disabled={disabled}
-        onTest={onTest}
-        status={
-          <Typography variant="body2" color={ready ? 'success.light' : 'text.secondary'}>
-            {status}
-          </Typography>
-        }
-        secondaryAction={
-          <Button variant="outlined" href={garminHref}>
-            {labels.settings}
-          </Button>
-        }
-      />
+      <EditorSections>
+        <EditorSection
+          title={simulated ? messages.developer.simulatedTest : labels.fieldTest}
+          expansion={{
+            open,
+            change: (next) => {
+              setManual({ evidence, open: next })
+            },
+          }}
+          status={
+            validity && (
+              <Chip
+                size="small"
+                variant="outlined"
+                sx={readinessChipSx('ready')}
+                label={validity}
+              />
+            )
+          }
+        >
+          <Stack gap={1} alignItems="stretch">
+            {duplicates.length > 0 && (
+              <TextField
+                select
+                label={messages.developer.testTarget}
+                value={target}
+                onChange={(event) => {
+                  setPicked(event.target.value)
+                }}
+                disabled={disabled}
+              >
+                <MenuItem value="">{messages.garmin.title}</MenuItem>
+                {duplicates.map((hike) => (
+                  <MenuItem key={hike.id} value={hike.id}>
+                    {hike.name || labels.untitled}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+            <ConnectionTestPanel
+              framed={false}
+              simulated={simulated}
+              verification={test.result ?? null}
+              error={error}
+              testing={pending === 'test'}
+              disabled={disabled}
+              onTest={() => {
+                onTest(target || undefined)
+              }}
+              status={
+                !validity && (
+                  <Typography variant="body2" color="text.secondary">
+                    {status}
+                  </Typography>
+                )
+              }
+              secondaryAction={
+                <Button variant="outlined" href={garminHref}>
+                  {labels.settings}
+                </Button>
+              }
+            />
+          </Stack>
+        </EditorSection>
+      </EditorSections>
       <Panel title={labels.discovery} entity="garmin" icon={RadioTower}>
         <Stack alignItems="flex-start" spacing={1}>
           <Chip
@@ -76,7 +146,10 @@ export function FieldStart({
           )}
           <Button
             variant="outlined"
-            disabled={disabled || (!armed && (!ready || !snapshot.discovery.can_arm))}
+            disabled={
+              disabled ||
+              (!armed && (!ready(snapshot.test.valid_until) || !snapshot.discovery.can_arm))
+            }
             onClick={onDiscovery}
           >
             {armed ? labels.disarm : labels.arm}
@@ -89,9 +162,9 @@ export function FieldStart({
             {labels.disarmToStart}
           </Typography>
         )}
-        {snapshot.planned?.length ? (
+        {planned.length > 0 ? (
           <Stack component="ul" spacing={1} sx={{ p: 0, m: 0, listStyle: 'none' }}>
-            {snapshot.planned.map((hike) => (
+            {planned.map((hike) => (
               <Stack
                 key={hike.id}
                 component="li"
@@ -112,7 +185,11 @@ export function FieldStart({
                 </Box>
                 <Button
                   variant="contained"
-                  disabled={disabled || !ready || Boolean(armed)}
+                  disabled={
+                    disabled ||
+                    !ready((hike.replay_test ?? snapshot.test).valid_until) ||
+                    Boolean(armed)
+                  }
                   onClick={() => {
                     onStart(hike)
                   }}

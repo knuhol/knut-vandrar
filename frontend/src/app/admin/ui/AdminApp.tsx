@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Refine } from '@refinedev/core'
 import { Alert, Button } from '@mui/material'
+import { DevelopmentTools } from '../developmentTools/DevelopmentTools'
 import { FieldShell } from '../field/FieldShell'
 import { FieldWorkspace } from '../field/FieldWorkspace'
 import { AdminConfirmation } from './AdminConfirmation'
@@ -112,7 +113,7 @@ export function AdminApp({
   )
   if (route.workspace === 'field') {
     return (
-      <FieldShell environment={environment}>
+      <FieldShell>
         <AdminConfirmation />
         {sessionNotice}
         <FieldWorkspace onDirtyChange={onDirtyChange} />
@@ -170,6 +171,7 @@ export function AdminApp({
         )}
         {route.workspace === 'choose-hike' && <ChooseHike resource={route.child} />}
         {route.workspace === 'translations' && <TranslationRequest onDirtyChange={onDirtyChange} />}
+        {route.workspace === 'dev-tools' && environment === 'local' && <DevelopmentTools />}
         {route.workspace === 'garmin-inreach' && <GarminWorkspace onDirtyChange={onDirtyChange} />}
       </AdminShell>
     </Refine>

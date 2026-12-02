@@ -2,12 +2,10 @@
 
 import logging
 from datetime import UTC, datetime, timedelta
-from functools import lru_cache
-from pathlib import Path
 from statistics import median
 from typing import Any, Literal
 from uuid import UUID
-from xml.etree.ElementTree import Element, ParseError, SubElement, tostring
+from xml.etree.ElementTree import Element, SubElement, tostring
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -25,6 +23,7 @@ from knut_vandrar_backend.models.tracking import (
     GarminPoint,
     GarminSettings,
     GarminSync,
+    HikeReplay,
 )
 from knut_vandrar_backend.overnights.detect import candidates, group
 from knut_vandrar_backend.overnights.location import (
@@ -42,8 +41,10 @@ from knut_vandrar_backend.stages.service import (
     read_stages,
     set_override,
 )
-from knut_vandrar_backend.tracking.garmin import Fix, read_kml, utc
+from knut_vandrar_backend.tracking.fixtures import load_recording
+from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.match import Projection, match
+from knut_vandrar_backend.tracking.replay import replay_state
 from knut_vandrar_backend.tracking.routes import (
     CompiledRoute,
     compiled_route,
@@ -211,8 +212,8 @@ def _position(route: CompiledRoute, projection: Projection) -> Position:
     )
 
 
-def _local_midnight(now: datetime) -> datetime:
-    local = now.astimezone(TRACKING_TIME_ZONE)
+def _local_midnight(now: datetime, time_zone: ZoneInfo = TRACKING_TIME_ZONE) -> datetime:
+    local = now.astimezone(time_zone)
     return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
 
 
@@ -266,6 +267,7 @@ def _progress(
     *,
     replay: bool = False,
     tracking_interval_minutes: int | None = None,
+    time_zone: ZoneInfo = TRACKING_TIME_ZONE,
 ) -> Progress:
     # Replay and live matching see only the effective-time prefix.
     fixes = [fix for fix in fixes if fix.recorded_at <= now]
@@ -293,7 +295,7 @@ def _progress(
     completed = position.distance if position else 0.0
     total = route.index.total
     average = None
-    cutoff = _local_midnight(now)
+    cutoff = _local_midnight(now, time_zone)
     if first and cutoff - first.recorded_at >= MINIMUM_ESTIMATE_AGE:
         days = (cutoff - first.recorded_at) / timedelta(days=1)
         daily_distance = _daily_distance(route, fixes, cutoff, replay=replay)
@@ -462,6 +464,7 @@ def _live_progress(
     route: CompiledRoute,
     now: datetime,
     tracking_interval_minutes: int | None = None,
+    time_zone: ZoneInfo = TRACKING_TIME_ZONE,
 ) -> Progress:
     global _live_snapshot
     start = hike.actual_start_at or hike.planned_start_at or sync.started_at
@@ -471,14 +474,14 @@ def _live_progress(
         start,
         hike.actual_end_at,
         sync.succeeded_at,
-        _local_midnight(now),
+        _local_midnight(now, time_zone),
     )
     snapshot = _live_snapshot
     if snapshot and snapshot[0] == key:
         progress = snapshot[1]
     else:
         fixes = tracked_fixes(db, hike, start, min(now, utc(hike.actual_end_at or now)))
-        progress = _progress(route, fixes, now)
+        progress = _progress(route, fixes, now, time_zone=time_zone)
         _live_snapshot = (key, progress)
 
     status = progress.status
@@ -517,6 +520,13 @@ def get_tracking_progress(
     requested = db.get(Hike, hike_id)
     if requested is None or requested.status not in (HikeStatus.PLANNED, HikeStatus.ONGOING):
         raise HTTPException(404, "Live tracking unavailable")
+    session = (
+        db.get(HikeReplay, hike_id)
+        if settings.deployment_environment == "local" and requested.status == HikeStatus.ONGOING
+        else None
+    )
+    playback = replay_state(session) if session else None
+    now = playback.time if playback else datetime.now(UTC)
     if not requested.track_collection_id:
         query = _inreach_points(requested)
         latest = db.scalar(
@@ -531,7 +541,7 @@ def get_tracking_progress(
         ).one()
         config = db.get(GarminSettings, 1)
         status: TrackStatus = "notStarted"
-        active = (
+        active = playback is not None or (
             requested.status == HikeStatus.ONGOING
             and config
             and config.active
@@ -539,11 +549,7 @@ def get_tracking_progress(
             and settings.garmin_feed_url
         )
         if active:
-            status = (
-                "awaiting"
-                if datetime.now(UTC) - utc(latest.recorded_at) >= FRESH_FIX_WINDOW
-                else "active"
-            )
+            status = "awaiting" if now - utc(latest.recorded_at) >= FRESH_FIX_WINDOW else "active"
         elif requested.status == HikeStatus.ONGOING:
             status = "stopped"
         metres = float(requested.distance_km or 0) * 1000
@@ -565,8 +571,10 @@ def get_tracking_progress(
             first_recorded_at=first,
             latest_recorded_at=latest.recorded_at,
             latest_retrieved_at=latest.retrieved_at,
-            tracking_interval_minutes=config.tracking_interval_minutes
-            if active and config
+            tracking_interval_minutes=(
+                config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
+            )
+            if active
             else None,
         )
     route = _route(db, requested)
@@ -586,20 +594,23 @@ def get_tracking_progress(
         return blank.model_copy(update={"status": "conflict"})
     hike = hikes[0]
     sync = db.get(GarminSync, hike_id)
-    now = datetime.now(UTC)
     if sync is None:
         return blank.model_copy(update={"status": "unavailable"})
     config = db.get(GarminSettings, 1)
-    if settings.garmin_feed_url and config and config.active and config.password:
-        progress = _live_progress(db, hike, sync, route, now, config.tracking_interval_minutes)
+    if playback or (settings.garmin_feed_url and config and config.active and config.password):
+        interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
+        progress = _live_progress(
+            db,
+            hike,
+            sync,
+            route,
+            now,
+            interval,
+            time_zone=ZoneInfo(hike.time_zone) if playback else TRACKING_TIME_ZONE,
+        )
         return progress.model_copy(update={"stage_statuses": blank.stage_statuses})
     progress = _live_progress(db, hike, sync, route, now)
     return progress.model_copy(update={"status": "stopped", "stage_statuses": blank.stage_statuses})
-
-
-@lru_cache(maxsize=2)
-def _replay_fixes(path: Path, modified: int) -> list[Fix]:
-    return read_kml(path)
 
 
 @router.get(
@@ -613,29 +624,13 @@ def get_tracking_replay(
     at: AwareDatetime | None = None,
 ) -> Replay:
     response.headers["Cache-Control"] = "no-store"
-    paths = (
-        sorted((settings.replay_root / str(hike_id)).glob("*.kml"))
-        if settings.deployment_environment == "local"
-        else []
-    )
-    if not paths:
+    if settings.deployment_environment != "local" or db.get(HikeReplay, hike_id) is not None:
         raise HTTPException(404, "Historical replay is unavailable")
-    try:
-        by_id = {
-            fix.source_id: fix
-            for path in paths
-            for fix in _replay_fixes(path, path.stat().st_mtime_ns)
-        }
-        fixes = sorted(by_id.values(), key=lambda fix: (fix.recorded_at, fix.source_id))
-    except (OSError, ValueError, ParseError) as exc:
-        logger.warning("Garmin replay fixture could not be loaded (%s)", type(exc).__name__)
-        raise HTTPException(503, "Historical replay data could not be loaded") from exc
-    if not fixes:
-        raise HTTPException(503, "Historical replay contains no tracking data")
+    recording = load_recording(settings.replay_root, hike_id)
+    fixes = list(recording.fixes)
     hike = _hike(db, hike_id)
     route = _route(db, hike)
-    start = fixes[0].recorded_at - timedelta(minutes=1)
-    end = fixes[-1].recorded_at
+    start, end = recording.start, recording.end
     config = db.get(GarminSettings, 1)
     interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
     now = min(at or start, end)

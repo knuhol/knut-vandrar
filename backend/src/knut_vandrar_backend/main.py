@@ -33,6 +33,7 @@ from knut_vandrar_backend.api.overnights import router as overnight_router
 from knut_vandrar_backend.api.pages import admin_router as page_admin_router
 from knut_vandrar_backend.api.pages import router as pages_router
 from knut_vandrar_backend.api.photos import router as photos_router
+from knut_vandrar_backend.api.replay import router as replay_router
 from knut_vandrar_backend.api.tracking import router as tracking_router
 from knut_vandrar_backend.api.tracks import router as tracks_router
 from knut_vandrar_backend.api.translations import router as translations_router
@@ -41,6 +42,7 @@ from knut_vandrar_backend.overnights.osm import enrich_next
 from knut_vandrar_backend.overnights.worker import advance
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.discovery import enrich_discovery
+from knut_vandrar_backend.tracking.replay import recover_replay, tick_replay
 from knut_vandrar_backend.tracking.worker import poll
 
 
@@ -59,6 +61,9 @@ async def run_periodically(stop: asyncio.Event, job: Callable[[], None], interva
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Release SQLAlchemy pooled connections when the application stops."""
+    local_replay = settings.deployment_environment == "local"
+    if local_replay:
+        await asyncio.to_thread(recover_replay)
     stop = asyncio.Event()
     workers = [
         asyncio.create_task(run_periodically(stop, poll, interval=15)),
@@ -66,6 +71,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(run_periodically(stop, advance, interval=30)),
         asyncio.create_task(run_periodically(stop, enrich_next, interval=60)),
     ]
+    if local_replay:
+        workers.append(asyncio.create_task(run_periodically(stop, tick_replay, interval=1)))
     try:
         yield
     finally:
@@ -142,6 +149,7 @@ app.include_router(tracking_router)
 app.include_router(overnight_router)
 app.include_router(mapshare_router)
 app.include_router(hike_imports_router)
+app.include_router(replay_router)
 app.include_router(hikes_router)
 app.include_router(tracks_router)
 app.include_router(locations_router)

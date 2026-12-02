@@ -337,7 +337,7 @@ export function RouteMap({
   route: PlannedMap
   progress?: TrackingProgress
   trackingStages?: boolean
-  replayControl?: { active: boolean; onToggle: () => void }
+  replayControl?: React.ReactNode
   overnightStays: OvernightStay[]
   timeZone: string
   startsAt?: string
@@ -871,19 +871,7 @@ export function RouteMap({
               ref={toggleControlsRef}
               className={`${styles.toggles} z-20 flex flex-wrap items-end gap-x-5 gap-y-2`}
             >
-              {replayControl && (
-                <div className="pointer-events-auto">
-                  <MediaControl
-                    presentation="map"
-                    action={replayControl.active ? 'stop' : 'play'}
-                    label={t('startReplay')}
-                    caption={t('toggleLabels.replay')}
-                    tone="alert"
-                    pressed={replayControl.active}
-                    onClick={replayControl.onToggle}
-                  />
-                </div>
-              )}
+              {replayControl && <div className="pointer-events-auto">{replayControl}</div>}
               <div className="pointer-events-auto ms-auto flex flex-wrap justify-end gap-2">
                 <MediaControl
                   presentation="map"

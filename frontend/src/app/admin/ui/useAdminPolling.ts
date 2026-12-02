@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react'
 
-export function useAdminPolling(read: (signal: AbortSignal) => Promise<void>, retry: number) {
+export function useAdminPolling(
+  read: (signal: AbortSignal) => Promise<void>,
+  retry: number,
+  interval = 10_000,
+) {
   const signal = useRef<AbortSignal>(undefined)
   useEffect(() => {
     const controller = new AbortController()
@@ -18,7 +22,7 @@ export function useAdminPolling(read: (signal: AbortSignal) => Promise<void>, re
       } finally {
         running = false
         if (!controller.signal.aborted) {
-          timer = window.setTimeout(() => void refresh(), 10_000)
+          timer = window.setTimeout(() => void refresh(), interval)
         }
       }
     }
@@ -34,6 +38,6 @@ export function useAdminPolling(read: (signal: AbortSignal) => Promise<void>, re
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [read, retry])
+  }, [read, retry, interval])
   return signal
 }

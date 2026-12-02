@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.tracking import GarminSync
+from knut_vandrar_backend.models.tracking import GarminSync, HikeReplay
 from knut_vandrar_backend.overnights.service import reconcile
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.statistics import tracking_totals
@@ -27,7 +27,8 @@ def advance() -> None:
             hike = db.get(Hike, hike_id, with_for_update=True)
             if hike is None or hike.status != HikeStatus.ONGOING:
                 continue
-            advance_hike(db, hike, now)
+            if db.get(HikeReplay, hike.id) is None:
+                advance_hike(db, hike, now)
 
 
 def advance_hike(db: Session, hike: Hike, now: datetime) -> None:

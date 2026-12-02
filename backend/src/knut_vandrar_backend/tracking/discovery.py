@@ -56,12 +56,16 @@ def reset_discovery(config: GarminSettings, armed_at: datetime | None = None) ->
     config.discovery_next_poll = None
 
 
-def prepare_start(db: Session, *, field_revision: str | None = None) -> None:
+def prepare_start(
+    db: Session, *, field_revision: str | None = None, simulated: bool = False
+) -> None:
     config = db.get(GarminSettings, 1, with_for_update=True)
     if db.scalar(select(Hike.id).where(Hike.status == HikeStatus.ONGOING).limit(1)):
         raise HTTPException(409, "Another hike is ongoing")
     if config and config.armed_at:
         raise HTTPException(409, "Disarm automatic discovery before starting a hike.")
+    if simulated:
+        return
     if field_revision is not None:
         require_field_test(config, field_revision)
     result = require_connection(config.password if config else "")

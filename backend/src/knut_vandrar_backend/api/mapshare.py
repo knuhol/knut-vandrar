@@ -33,6 +33,7 @@ from knut_vandrar_backend.tracking.connection import (
 )
 from knut_vandrar_backend.tracking.discovery import lock_tracking, reset_discovery
 from knut_vandrar_backend.tracking.garmin import utc
+from knut_vandrar_backend.tracking.replay import active_replay_id
 from knut_vandrar_backend.tracking.store import inreach_points
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
@@ -101,6 +102,10 @@ def save_settings(
     body: MapShareSettings, config: GarminSettings, db: DatabaseSession
 ) -> MapShareSettings:
     if config.password != body.password:
+        if active_replay_id(db):
+            raise HTTPException(
+                409, "Finish the operational replay before changing the MapShare password."
+            )
         hikes = ongoing_hikes(db)
         verification = require_connection(body.password) if hikes or config.armed_at else None
         config.password = body.password
@@ -134,6 +139,8 @@ def test_connection(
     configuration_revision: str | None = None,
 ) -> MapShareConnection:
     config = lock_settings(db)
+    if active_replay_id(db):
+        raise HTTPException(409, "MapShare testing is unavailable during an operational replay.")
     check_revision(config.password, body.configuration_revision if body else configuration_revision)
     result = verify_connection(config.password)
     remember_verification(config, result, field_test=True)

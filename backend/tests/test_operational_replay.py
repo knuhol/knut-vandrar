@@ -1,0 +1,409 @@
+"""Exercise the shared tracking pipeline with a checked-in Garmin recording."""
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta, tzinfo
+from os import getenv
+from pathlib import Path
+from threading import Barrier
+from typing import Self
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, func, select, text
+from sqlalchemy.orm import sessionmaker
+
+from knut_vandrar_backend.api import field, field_overnights, mapshare, tracking
+from knut_vandrar_backend.api import replay as replay_api
+from knut_vandrar_backend.database.base import Base
+from knut_vandrar_backend.main import app
+from knut_vandrar_backend.models.enums import AccommodationType, HikeStatus, TranslationReviewStatus
+from knut_vandrar_backend.models.hike import Hike, HikeTranslation
+from knut_vandrar_backend.models.overnight import OvernightStay
+from knut_vandrar_backend.models.stage import StageCompletion
+from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings, HikeReplay
+from knut_vandrar_backend.models.translation import TranslationJob
+from knut_vandrar_backend.overnights import service
+from knut_vandrar_backend.overnights.detect import POLICY, candidates
+from knut_vandrar_backend.overnights.poi import DEFAULT, NearbyPoi
+from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking import connection, replay, routes, worker
+from knut_vandrar_backend.tracking.fixtures import load_recording
+from knut_vandrar_backend.tracking.garmin import utc
+from knut_vandrar_backend.tracks.gpx import store
+from tests.helpers import _db_session
+
+SOURCE = UUID("8275df26-f78b-45bb-8638-afee0da03c7e")
+ROOT = Path(__file__).resolve().parents[1] / "dev-data"
+FIELD = "/api/admin/field"
+TOOLS = "/api/admin/replay"
+
+
+def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    local = replace(
+        settings,
+        deployment_environment="local",
+        replay_root=ROOT,
+        media_root=tmp_path,
+        garmin_mapshare_username="must-not-be-contacted",
+    )
+    for module in (replay, routes, tracking, worker, mapshare, connection):
+        monkeypatch.setattr(module, "settings", local)
+
+    def no_garmin(*_: object) -> None:
+        pytest.fail("Operational replay must never contact Garmin")
+
+    monkeypatch.setattr(connection, "fetch_fixes", no_garmin)
+    monkeypatch.setattr(worker, "fetch_fixes", no_garmin)
+    monkeypatch.setattr(service, "resolve_accommodation", lambda *_: DEFAULT)
+    monkeypatch.setattr(replay, "SessionLocal", app.state.testing_session_local)
+    monkeypatch.setattr(worker, "SessionLocal", app.state.testing_session_local)
+    recording = load_recording(ROOT, SOURCE, operational=True)
+    fixes = [fix for fix in recording.fixes if fix.data.get("valid")]
+    from knut_vandrar_backend.overnights import location
+
+    monkeypatch.setattr(location, "_check", lambda *_: "land")
+    with _db_session(client) as db, db.begin():
+        source = Hike(
+            id=SOURCE,
+            status=HikeStatus.COMPLETED,
+            actual_start_at=recording.start,
+            actual_end_at=recording.end,
+            time_zone="Europe/Stockholm",
+            distance_km=90,
+            ascent_m=900,
+            import_sources={
+                "observations": "mapshare",
+                "completion_cutoff": recording.end.isoformat(),
+            },
+        )
+        source.translations.append(
+            HikeTranslation(
+                locale_code="en",
+                title="Fixture hike",
+                slug="fixture-hike",
+                summary_markdown="Fixture.",
+                review_status=TranslationReviewStatus.SOURCE,
+            )
+        )
+        db.add(source)
+        db.flush()
+        original = TrackCollection(
+            id=uuid4(), hike_id=SOURCE, source_id="fixture", name="Original track"
+        )
+        db.add(original)
+        db.flush()
+        source.track_collection_id = original.id
+        source_id = original.id
+        for number, (a, b) in enumerate(((0, 3), (3, 10)), start=1):
+            points = "".join(
+                f'<trkpt lat="{fix.data["coordinates"][1]}" lon="{fix.data["coordinates"][0]}" />'
+                for fix in fixes[a : b + 1]
+            )
+            digest = store(
+                tmp_path,
+                f'<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>{points}</trkseg></trk></gpx>'.encode(),
+            )
+            route = TrackRoute(
+                id=uuid4(),
+                collection_id=original.id,
+                source_id=str(number),
+                details={"stage": str(number), "source_order": number, "name": f"Stage {number}"},
+                digest=digest,
+            )
+            db.add(route)
+            db.flush()
+            db.add(
+                StageCompletion(
+                    hike_id=SOURCE, track_id=route.id, automatic_at=fixes[b].recorded_at
+                )
+            )
+        db.add(
+            OvernightStay(
+                hike_id=SOURCE,
+                latitude=59,
+                longitude=15,
+                name="Original camp",
+                accommodation_type="tent",
+                overnight_dates=["2026-08-24"],
+            )
+        )
+        db.add(GarminSettings(id=1, password="saved-password", active=True))
+
+    assert client.get(TOOLS + "/sources", headers={"Authorization": ""}).status_code == 401
+    assert client.get(TOOLS + "/sources").json() == [{"id": str(SOURCE), "title": "Fixture hike"}]
+    historical = client.get(f"/api/hikes/{SOURCE}/tracking-replay").json()
+    assert datetime.fromisoformat(historical["start"]) == recording.start
+    duplicate = client.post(f"{TOOLS}/sources/{SOURCE}")
+    assert duplicate.status_code == 201 and duplicate.json()["title"] == "Replay — Fixture hike"
+    hike_id = UUID(duplicate.json()["id"])
+    assert client.get(FIELD).json()["planned"][0]["replay_test"]["valid_until"] is None
+    assert client.get(f"/api/hikes/{hike_id}/tracking-replay").status_code == 404
+    with _db_session(client) as db:
+        row = db.get(Hike, hike_id)
+        assert row and row.track_collection_id != source_id and row.published
+        assert row.actual_start_at is None and row.actual_end_at is None
+        assert row.distance_km is None and row.ascent_m is None
+        assert not row.import_sources
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(StageCompletion)
+                .where(StageCompletion.hike_id == hike_id)
+            )
+            == 0
+        )
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(OvernightStay)
+                .where(OvernightStay.hike_id == hike_id)
+            )
+            == 0
+        )
+
+    anchor = datetime.now(UTC)
+    wall = anchor
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            return cls.fromtimestamp(wall.timestamp(), tz)
+
+    for module in (field, replay, replay_api):
+        monkeypatch.setattr(module, "datetime", Clock)
+    start_path = f"{FIELD}/{hike_id}/start"
+    assert client.post(start_path, json={"configuration_revision": "fixture"}).status_code == 409
+    assert client.post(f"{FIELD}/{hike_id}/replay-test").is_success
+    assert client.post(start_path, json={"configuration_revision": "fixture"}).status_code == 204
+    assert client.get("/api/hikes/ongoing").json() is None
+    assert client.post("/api/settings/mapshare/connection-test").status_code == 409
+    assert client.put(FIELD + "/discovery", json={"armed": True}).status_code == 409
+    assert client.delete(f"/api/hikes/{hike_id}").status_code == 409
+
+    controls = f"{TOOLS}/{hike_id}/control"
+    public = f"/api/hikes/{hike_id}/operational-replay"
+    assert (
+        client.post(controls, json={"action": "pause"}, headers={"Authorization": ""}).status_code
+        == 401
+    )
+
+    def command(action: str) -> replay.ReplayState:
+        response = client.post(controls, json={"action": action})
+        assert response.is_success, response.text
+        return replay.ReplayState.model_validate(response.json())
+
+    # Races use the separate native test. Advance deterministic transactions here.
+    def advance_to(at: datetime) -> None:
+        with _db_session(client) as db, db.begin():
+            current = db.get(Hike, hike_id)
+            session = db.get(HikeReplay, hike_id)
+            assert current and session and session.position and session.running_since
+            elapsed = (at - utc(session.position)) / (session.speed * 60)
+            replay.advance_replay(
+                db,
+                current,
+                session,
+                utc(session.running_since) + elapsed + timedelta(microseconds=1),
+            )
+
+    assert command("pause").status == "paused"
+    for speed in (30, 15, 5):
+        state = command("slower")
+        assert state.speed == speed and state.time == recording.start
+    for speed in (15, 30, 60, 120, 360):
+        assert command("faster").speed == speed
+    assert command("resume").status == "running"
+    wall += timedelta(milliseconds=100)
+    changed = command("slower")
+    assert changed.speed == 120 and changed.time == recording.start + timedelta(minutes=36)
+    assert command("faster").time == changed.time
+    zone = ZoneInfo("Europe/Stockholm")
+    first = next(candidates(recording.fixes, recording.end, zone, live=True, field_boundaries=True))
+    provisional_at = first.arrival + POLICY.provisional_delay(first.arrival.astimezone(zone).hour)
+    advance_to(provisional_at + timedelta(minutes=5))
+    ongoing = client.get(FIELD).json()["ongoing"]
+    assert ongoing["replay"] == client.get(public, headers={"Authorization": ""}).json()
+    assert ongoing["stages"]["completed"] >= 1
+    assert ongoing["tracking"]["on"] and ongoing["tracking"]["last_point"]
+    night = ongoing["attention"][0]
+    assert not night["confirmed"]
+    assert night["arrival_at"]
+    poi = NearbyPoi(
+        first.coordinates[1] + 0.0001,
+        first.coordinates[0],
+        "Replay shelter",
+        AccommodationType.SHELTER,
+        11,
+    )
+    monkeypatch.setattr(field_overnights, "nearby_pois", lambda *_: [poi])
+    path = f"{FIELD}/{hike_id}/nights/{night['id']}"
+    assert (
+        client.put(
+            path,
+            json={
+                "revision": night["revision"],
+                "accommodation_type": "shelter",
+                "name": "Replay shelter",
+                "snap": {"latitude": poi.latitude, "longitude": poi.longitude},
+            },
+        ).status_code
+        == 204
+    )
+
+    advance_to(recording.end)
+    view = client.get(FIELD).json()["ongoing"]
+    assert view["replay"]["status"] == "exhausted" and view["id"] == str(hike_id)
+    assert len([night for night in view["attention"] if night["departure_at"]]) >= 2
+    for night in view["attention"]:
+        if night["departure_at"]:
+            assert (
+                client.put(
+                    f"{FIELD}/{hike_id}/nights/{night['id']}",
+                    json={
+                        "revision": night["revision"],
+                        "accommodation_type": night["accommodation_type"],
+                        "name": night["name"],
+                    },
+                ).status_code
+                == 204
+            )
+    assert client.post(f"{FIELD}/{hike_id}/finish", json={"status": "completed"}).status_code == 204
+    assert client.get(public).status_code == 404
+    with _db_session(client) as db:
+        saved = db.get(Hike, hike_id)
+        assert saved and saved.status == HikeStatus.COMPLETED and saved.actual_end_at
+        assert utc(saved.actual_end_at) == recording.end
+        observed = list(db.scalars(select(GarminPoint).where(GarminPoint.hike_id == hike_id)))
+        assert len(observed) == len(recording.fixes)
+        assert {utc(point.recorded_at) for point in observed} == {
+            fix.recorded_at for fix in recording.fixes
+        }
+        stays = service.read_stays(db, hike_id)
+        assert any(
+            stay.name == "Replay shelter" and stay.latitude == poi.latitude for stay in stays
+        )
+        original_hike = db.get(Hike, SOURCE)
+        assert (
+            original_hike
+            and original_hike.distance_km == 90
+            and original_hike.status == HikeStatus.COMPLETED
+        )
+        assert service.read_stays(db, SOURCE)[0].name == "Original camp"
+        assert db.scalar(select(func.count()).select_from(TranslationJob)) == 0
+        config = db.get(GarminSettings, 1)
+        assert (
+            config
+            and config.password == "saved-password"
+            and config.active
+            and config.verification is None
+        )
+
+    another = client.post(f"{TOOLS}/sources/{SOURCE}").json()["id"]
+    assert another != str(hike_id)
+    assert client.post(f"{FIELD}/{another}/replay-test").is_success
+    assert client.post(
+        f"{FIELD}/{another}/start", json={"configuration_revision": "fixture"}
+    ).is_success
+    assert client.post(f"{FIELD}/{another}/finish", json={"status": "aborted"}).is_success
+    for environment in ("dev", "prod"):
+        monkeypatch.setattr(replay, "settings", replace(local, deployment_environment=environment))
+        assert client.get(TOOLS + "/sources").status_code == 404
+        assert client.post(f"{TOOLS}/sources/{SOURCE}").status_code == 404
+        assert client.get(public).status_code == 404
+
+
+def test_operational_replay_native_recovery_and_serialization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = getenv("KV45_TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("Set KV45_TEST_POSTGRES_URL to a disposable PostgreSQL database")
+    isolated = "kv45_replay_" + uuid4().hex
+    admin = create_engine(url)
+    with admin.begin() as conn:
+        conn.execute(text(f"CREATE SCHEMA {isolated}"))
+    engine = create_engine(url, connect_args={"options": f"-csearch_path={isolated}"})
+    factory = sessionmaker(bind=engine, autoflush=False)
+    local = replace(
+        settings,
+        deployment_environment="local",
+        replay_root=ROOT,
+        garmin_mapshare_username="must-not-be-contacted",
+    )
+    for module in (worker, replay, connection):
+        monkeypatch.setattr(module, "settings", local)
+    monkeypatch.setattr(replay, "SessionLocal", factory)
+    monkeypatch.setattr(worker, "SessionLocal", factory)
+
+    def unexpected(*_: object) -> None:
+        pytest.fail("The real Garmin worker entered its external observation source")
+
+    monkeypatch.setattr(worker, "fetch_fixes", unexpected)
+    monkeypatch.setattr(service, "resolve_accommodation", lambda *_: DEFAULT)
+    monkeypatch.setattr(service, "check_location", lambda *_: "land")
+    try:
+        Base.metadata.create_all(engine)
+        hike_id = uuid4()
+        with factory.begin() as db:
+            db.add(GarminSettings(id=1, password="fixture"))
+            db.add(Hike(id=hike_id, status=HikeStatus.PLANNED, published=True))
+            db.flush()
+            db.add(HikeReplay(hike_id=hike_id, fixture_id=SOURCE))
+        with factory() as db:
+            field.test_replay_hike(hike_id, db)
+            field.start_field_hike(
+                hike_id, field.StartFieldHike(configuration_revision="unused"), db
+            )
+        with factory.begin() as db:
+            hike, session = replay.active_replay(db) or pytest.fail("Replay not active")
+            assert session.running_since
+            replay.advance_replay(db, hike, session, session.running_since + timedelta(seconds=2))
+            checkpoint = session.position
+            count = db.scalar(select(func.count()).select_from(GarminPoint))
+            assert count and checkpoint
+        worker.poll()
+        replay.recover_replay()
+        replay.tick_replay()
+        worker.poll()
+        with factory() as db:
+            row = db.get(HikeReplay, hike_id)
+            assert row and row.running_since is None and row.position == checkpoint
+            assert db.scalar(select(func.count()).select_from(GarminPoint)) == count
+        gate = Barrier(2, timeout=5)
+
+        def finish() -> int:
+            with factory() as db:
+                gate.wait()
+                return field.finish_field_hike(
+                    hike_id, field.FinishFieldHike(status=HikeStatus.ABORTED), db
+                ).status_code
+
+        def resume() -> int:
+            with factory() as db:
+                gate.wait()
+                try:
+                    replay_api.control(hike_id, replay_api.ReplayControl(action="resume"), db)
+                except HTTPException as error:
+                    return error.status_code
+                return 200
+
+        with ThreadPoolExecutor(max_workers=2) as threads:
+            finishing, resuming = threads.submit(finish), threads.submit(resume)
+            assert finishing.result(timeout=10) == 204
+            assert resuming.result(timeout=10) in (200, 404)
+        with factory() as db:
+            assert replay.active_replay(db) is None
+            state = db.get(HikeReplay, hike_id)
+            assert state and state.running_since is None
+    finally:
+        engine.dispose()
+        with admin.begin() as conn:
+            conn.execute(text(f"DROP SCHEMA {isolated} CASCADE"))
+        admin.dispose()

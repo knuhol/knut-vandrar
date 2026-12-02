@@ -10,6 +10,7 @@ const tools = [
   { name: 'garmin-inreach', label: messages.garmin.title },
   { name: 'search', label: messages.globalSearch.title },
   { name: 'field', label: messages.field.title },
+  { name: 'dev-tools', label: messages.developer.title, localOnly: true },
 ] as const
 
 export const childSections = { photos: 'gallery', achievements: 'achievements' } as const
@@ -27,10 +28,10 @@ const destinations = [...resources, ...tools]
 export const adminNavigation = [
   {
     label: messages.adminNavigation.hiking,
-    names: ['hikes', 'track-collections', 'locations', 'regions'],
+    names: ['hikes', 'field', 'track-collections', 'locations', 'regions'],
   },
   { label: messages.adminNavigation.content, names: ['page-locales'] },
-  { label: messages.adminNavigation.system, names: ['garmin-inreach'] },
+  { label: messages.adminNavigation.system, names: ['garmin-inreach', 'dev-tools'] },
 ].map(({ label, names }) => ({
   label,
   destinations: names.map((name) => {

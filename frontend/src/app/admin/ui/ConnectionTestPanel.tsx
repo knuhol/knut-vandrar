@@ -19,6 +19,8 @@ export function connected(result: MapShareOperations['verification']) {
 
 export function ConnectionTestPanel({
   title = labels.connectionTest,
+  framed = true,
+  simulated = false,
   status,
   secondaryAction,
   verification,
@@ -29,6 +31,8 @@ export function ConnectionTestPanel({
   onTest,
 }: {
   title?: string
+  framed?: boolean
+  simulated?: boolean
   status?: ReactNode
   secondaryAction?: ReactNode
   verification: MapShareOperations['verification']
@@ -41,11 +45,11 @@ export function ConnectionTestPanel({
   const verified = connected(verification)
   const test = (
     <Button type="button" variant="outlined" disabled={disabled} onClick={onTest}>
-      {labels.test}
+      {simulated ? messages.developer.testRecording : labels.test}
     </Button>
   )
-  return (
-    <Panel title={title} icon={RadioTower} entity="garmin">
+  const content = (
+    <>
       {testing ? (
         <OperationStatus label={labels.testing} />
       ) : error ? (
@@ -54,7 +58,11 @@ export function ConnectionTestPanel({
         <AdminMessage
           severity={verified ? 'success' : 'error'}
           title={
-            verified ? labels.verification.connected : labels.verification[verification.status]
+            verified
+              ? simulated
+                ? messages.developer.simulatedVerified
+                : labels.verification.connected
+              : labels.verification[verification.status]
           }
           message={
             verification.status === 'empty'
@@ -70,7 +78,7 @@ export function ConnectionTestPanel({
           </Typography>
         </AdminMessage>
       ) : (
-        <AdminMessage message={labels.notTested} />
+        <AdminMessage message={simulated ? messages.developer.testRequired : labels.notTested} />
       )}
       {passwordDirty && (
         <Typography variant="body2" color="text.secondary">
@@ -86,6 +94,13 @@ export function ConnectionTestPanel({
       ) : (
         test
       )}
+    </>
+  )
+  return framed ? (
+    <Panel title={title} icon={RadioTower} entity="garmin">
+      {content}
     </Panel>
+  ) : (
+    content
   )
 }

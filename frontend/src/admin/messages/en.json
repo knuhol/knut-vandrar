@@ -842,6 +842,11 @@
       "button": "Use my value",
       "destructive": false
     },
+    "duplicateReplay": {
+      "title": "Create a replay hike?",
+      "button": "Create replay hike",
+      "destructive": false
+    },
     "startHike": {
       "title": "Start this hike?",
       "button": "Start hike",
@@ -989,6 +994,31 @@
     "publicWebsite": "Visit the public website",
     "showPassword": "Show password",
     "hidePassword": "Hide password"
+  },
+  "developer": {
+    "title": "Dev tools",
+    "duplicateTitle": "Create hike duplicate for replay",
+    "source": "Completed source hike",
+    "create": "Create replay hike",
+    "confirmation": "Create an independent planned replay of “{name}” using its historical recording?",
+    "empty": "No completed hikes with usable Garmin recordings are available.",
+    "created": "Replay hike created.",
+    "viewField": "Open Field workspace",
+    "operational": "Operational replay",
+    "pause": "Pause",
+    "resume": "Resume",
+    "slower": "Slower",
+    "faster": "Faster",
+    "exhausted": "Recording ended",
+    "paused": "Paused",
+    "running": "Running",
+    "speed": "{speed} min/s",
+    "simulatedTest": "Simulated field test",
+    "simulatedVerified": "Recording verified",
+    "testRecording": "Test replay recording",
+    "testTarget": "Verification target",
+    "testRequired": "Verify this recording before starting the replay.",
+    "replayStart": "Start “{name}” and play its historical recording through live tracking."
   },
   "field": {
     "title": "Field workspace",

@@ -108,23 +108,38 @@ export function AdminNavigation({
             >
               {label}
             </Typography>
-            {destinations.map(({ name, label: destination }) => (
-              <ListItemButton
-                component="a"
-                sx={itemSx}
-                key={name}
-                href={adminHref(name)}
-                selected={name === active}
-                aria-current={name === active ? 'location' : undefined}
-              >
-                <NavigationIcon>
-                  <WorkspaceIcon resource={name} />
-                </NavigationIcon>
-                <Typography component="span" variant="listingName">
-                  {destination}
-                </Typography>
-              </ListItemButton>
-            ))}
+            {destinations
+              .filter((item) => !('localOnly' in item) || environment === 'local')
+              .map(({ name, label: destination }) => (
+                <ListItemButton
+                  component="a"
+                  data-developer={name === 'dev-tools' || undefined}
+                  sx={
+                    name === 'dev-tools'
+                      ? {
+                          ...itemSx,
+                          color: 'var(--developer-accent)',
+                          '&.Mui-selected': {
+                            ...itemSx['&.Mui-selected'],
+                            color: 'var(--developer-accent)',
+                            borderInlineStartColor: 'var(--developer-accent)',
+                          },
+                        }
+                      : itemSx
+                  }
+                  key={name}
+                  href={adminHref(name)}
+                  selected={name === active}
+                  aria-current={name === active ? 'location' : undefined}
+                >
+                  <NavigationIcon>
+                    <WorkspaceIcon resource={name} />
+                  </NavigationIcon>
+                  <Typography component="span" variant="listingName">
+                    {destination}
+                  </Typography>
+                </ListItemButton>
+              ))}
           </Box>
         ))}
       </Stack>

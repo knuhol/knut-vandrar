@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy.orm import Session, sessionmaker
 
+from knut_vandrar_backend import main
 from knut_vandrar_backend.api import auth
 from knut_vandrar_backend.api.hikes import DatabaseSession, replace_hike
 from knut_vandrar_backend.api.schemas.hike import (
@@ -51,6 +52,12 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
     )
     db.flush()
     return replace_hike(hike.id, payload, request, db)
+
+
+@pytest.fixture(autouse=True)
+def isolate_replay_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Request fixtures use test databases. Native replay tests drive the scheduler explicitly.
+    monkeypatch.setattr(main, "settings", replace(settings, deployment_environment="prod"))
 
 
 @pytest.fixture()
