@@ -8,12 +8,8 @@ import {
 } from '@mui/material'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import {
-  EditorFieldGrid,
-  EditorFieldStack,
-  EditorFormGroup,
-  type FormWidth,
-} from './EditorFieldRow'
+import { EditorFieldGrid, EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
+import { formDimensions, pixels, type FormWidth } from './adminFormLayout'
 
 import { UnsavedBadge } from './UnsavedBadge'
 import type { Identity } from '@/admin/entities'
@@ -29,23 +25,49 @@ export const listingScrollSx = {
   '@container panelPair (max-width:48rem)': { contain: 'none', maxHeight: '60dvh' },
 } as const
 
+const panelGap = 12
+const desktopPanelPadding = 16
+const panelPadding = { xs: '12px', lg: pixels(desktopPanelPadding) }
+const panelBorders = 4
+
+function formPanelWidth(width: Exclude<FormWidth, 'full'>) {
+  return (
+    formDimensions.label +
+    formDimensions.gap +
+    formDimensions.inputs[width] +
+    2 * desktopPanelPadding +
+    panelBorders
+  )
+}
+
 export function Panels({
   children,
   columns = '1fr 1fr',
   minWidth = '48rem',
+  formWidths,
 }: {
   children: ReactNode
   minWidth?: string
   columns?: string
+  formWidths?: readonly [FormWidth, FormWidth]
 }) {
+  const [left, right] = formWidths ?? []
+  const preferred =
+    left && right && left !== 'full' && right !== 'full'
+      ? [formPanelWidth(left), formPanelWidth(right)]
+      : undefined
+  const pairWidth = preferred ? pixels(preferred[0] + preferred[1] + panelGap) : minWidth
+  const tracks = preferred
+    ? preferred.map((width) => `minmax(${pixels(width)}, 1fr)`).join(' ')
+    : columns
   return (
     <Box sx={{ containerType: 'inline-size', containerName: 'panelPair', minWidth: 0 }}>
       <Box
         sx={{
           display: 'grid',
           gridTemplateColumns: 'minmax(0,1fr)',
-          ['@container panelPair (min-width: ' + minWidth + ')']: { gridTemplateColumns: columns },
-          gap: 1.5,
+          ['@container panelPair (min-width: ' + pairWidth + ')']: { gridTemplateColumns: tracks },
+          gap: pixels(panelGap),
           '& > *': { minWidth: 0 },
         }}
       >
@@ -77,14 +99,20 @@ export function Panel({
   children: ReactNode
 }) {
   const accent = entity ? adminColor('entity', entity) : 'var(--admin-neutral-accent)'
-  const content = rows ? <EditorFieldGrid>{children}</EditorFieldGrid> : children
+  const content = rows ? (
+    <EditorFieldGrid width={formWidth}>{children}</EditorFieldGrid>
+  ) : formWidth ? (
+    <EditorFormGroup width={formWidth}>{children}</EditorFormGroup>
+  ) : (
+    children
+  )
   return (
     <Paper
       component={title ? 'section' : 'div'}
       aria-label={title}
       variant="outlined"
       sx={{
-        p: { xs: 1.5, lg: 2 },
+        p: panelPadding,
         minWidth: 0,
         bgcolor: dirty
           ? unsavedSurface
@@ -109,15 +137,28 @@ export function Panel({
           {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
         </Stack>
       )}
-      <EditorFieldStack fill>
-        {formWidth ? <EditorFormGroup width={formWidth}>{content}</EditorFormGroup> : content}
-      </EditorFieldStack>
+      <EditorFieldStack fill>{content}</EditorFieldStack>
     </Paper>
   )
 }
 
-export function MasterDetail({ children }: { children: ReactNode }) {
-  return <Panels columns="minmax(16rem, 0.8fr) minmax(28rem, 1.2fr)">{children}</Panels>
+export function MasterDetail({
+  children,
+  detailWidth,
+}: {
+  children: ReactNode
+  detailWidth?: Exclude<FormWidth, 'full'>
+}) {
+  const listWidth = 256
+  const details = detailWidth ? formPanelWidth(detailWidth) : 448
+  return (
+    <Panels
+      minWidth={pixels(Math.max(768, listWidth + details + panelGap))}
+      columns={`minmax(${pixels(listWidth)}, 0.8fr) minmax(${pixels(details)}, 1.2fr)`}
+    >
+      {children}
+    </Panels>
+  )
 }
 
 export function CollectionList({

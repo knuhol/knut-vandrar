@@ -39,6 +39,7 @@ export function HikeDates({
   return (
     <EditorComparison
       columns={[messages.editor.planned, messages.editor.actual]}
+      width="medium"
       summary={
         typeof root.durationDays === 'number'
           ? {

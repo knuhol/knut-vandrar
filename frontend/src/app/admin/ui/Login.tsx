@@ -13,6 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { Eye, EyeOff } from 'lucide-react'
+import { EditorFieldRow, EditorFormGroup } from './EditorFieldRow'
 import { AdminMessage } from './AdminMessage'
 import { EnvironmentBadge, type DeploymentEnvironment } from './EnvironmentIndicator'
 import messages from '@/admin/messages/en.json'
@@ -67,36 +68,44 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
             <Typography color="text.secondary">{messages.login.description}</Typography>
           </Stack>
           {error && <AdminMessage message={error} severity="error" />}
-          <TextField
-            name="password"
-            label={messages.password}
-            type={visible ? 'text' : 'password'}
-            autoComplete="current-password"
-            required
-            slotProps={{
-              input: {
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      size="small"
-                      aria-label={
-                        visible ? messages.login.hidePassword : messages.login.showPassword
-                      }
-                      onMouseDown={(event) => {
-                        event.preventDefault()
-                      }}
-                      onClick={() => {
-                        setVisible(!visible)
-                      }}
-                      edge="end"
-                    >
-                      {visible ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              },
-            }}
-          />
+          <EditorFormGroup width="full">
+            <EditorFieldRow stacked>
+              <TextField
+                name="password"
+                label={messages.password}
+                type={visible ? 'text' : 'password'}
+                autoComplete="current-password"
+                required
+                slotProps={{
+                  input: {
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton
+                          size="small"
+                          aria-label={
+                            visible ? messages.login.hidePassword : messages.login.showPassword
+                          }
+                          onMouseDown={(event) => {
+                            event.preventDefault()
+                          }}
+                          onClick={() => {
+                            setVisible(!visible)
+                          }}
+                          edge="end"
+                        >
+                          {visible ? (
+                            <EyeOff size={20} aria-hidden />
+                          ) : (
+                            <Eye size={20} aria-hidden />
+                          )}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+            </EditorFieldRow>
+          </EditorFormGroup>
           <Button variant="contained" type="submit" disabled={busy} fullWidth>
             {busy ? messages.signingIn : messages.signIn}
           </Button>

@@ -8,7 +8,7 @@ import { EditingTextField } from './HikeWorkspace/EditingTextField'
 
 import { AccommodationOption } from './AccommodationOption'
 import { HikeDates } from './HikeDates'
-import { EditorFieldRow, EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { formatCountries } from './EntityList/Relations'
 import { EditorCollection } from './EditorCollection'
 import { Panel } from './EditorPanels'
@@ -76,10 +76,6 @@ interface FieldProps {
 }
 
 export type FieldLayout = (fields: Record<string, ReactNode>) => ReactNode
-
-function compactFieldRows(fields: Record<string, ReactNode>) {
-  return <EditorFieldStack>{Object.values(fields)}</EditorFieldStack>
-}
 
 const collectionLabels: Partial<Record<string, string>> = messages.collection.fields
 const enumLabels: Partial<Record<string, Record<string, string>>> = {
@@ -193,29 +189,31 @@ export function Fields({
     return (
       <Stack spacing={2}>
         {options.length > 1 && (
-          <TextField
-            select
-            label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
-            slotProps={{ inputLabel: { required: path.startsWith('cards.') } }}
-            value={text(current.type || selected.properties.type.const || '')}
-            onChange={(event) => {
-              const next = options.find(
-                (option) => option.properties.type.const === event.target.value,
-              )
-              if (next) {
-                onChange(initialValue(next))
-              }
-            }}
-          >
-            {options.map((option) => (
-              <MenuItem
-                key={text(option.properties.type.const)}
-                value={text(option.properties.type.const)}
-              >
-                {cardTypeLabel(text(option.properties.type.const))}
-              </MenuItem>
-            ))}
-          </TextField>
+          <EditorFieldRow>
+            <TextField
+              select
+              label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
+              slotProps={{ inputLabel: { required: path.startsWith('cards.') } }}
+              value={text(current.type || selected.properties.type.const || '')}
+              onChange={(event) => {
+                const next = options.find(
+                  (option) => option.properties.type.const === event.target.value,
+                )
+                if (next) {
+                  onChange(initialValue(next))
+                }
+              }}
+            >
+              {options.map((option) => (
+                <MenuItem
+                  key={text(option.properties.type.const)}
+                  value={text(option.properties.type.const)}
+                >
+                  {cardTypeLabel(text(option.properties.type.const))}
+                </MenuItem>
+              ))}
+            </TextField>
+          </EditorFieldRow>
         )}
         <Fields
           layout={layout}
@@ -336,7 +334,7 @@ export function Fields({
       )
       .map(([key, child]) => {
         const longText = Boolean(layout) && ['introduction', 'aside_text', 'cta_text'].includes(key)
-        const nested = Boolean(layout && nonNull(child).properties)
+        const nested = Boolean(nonNull(child).properties)
         const collection =
           root.schema !== 'HikeWrite' &&
           nonNull(child).type === 'array' &&
@@ -346,7 +344,6 @@ export function Fields({
             context={root}
             captions={captions}
             readinessHint={readinessHint}
-            layout={nested ? compactFieldRows : undefined}
             compact={Boolean(layout) && key === 'body_markdown'}
             multilineText={longText}
             references={references}
@@ -391,13 +388,17 @@ export function Fields({
                 missingHelperSx),
             }}
           >
-            {nested && (
-              <Typography color="text.secondary">{captions?.[key] ?? fieldLabels[key]}</Typography>
-            )}
-            {collection ? (
+            {nested ? (
+              <EditorFieldStack>
+                <Typography component="h3" color="text.secondary">
+                  {captions?.[key] ?? fieldLabels[key] ?? key.replaceAll('_', ' ')}
+                </Typography>
+                {control}
+              </EditorFieldStack>
+            ) : collection ? (
               control
             ) : (
-              <EditorFieldRow stacked={key.includes('markdown') || longText || nested}>
+              <EditorFieldRow editorial={key.includes('markdown') || longText}>
                 {control}
               </EditorFieldRow>
             )}
@@ -407,17 +408,7 @@ export function Fields({
     if (layout) {
       return layout(Object.fromEntries(controls))
     }
-    const grid = (
-      <EditorFormGroup
-        width={
-          orderedFields(field).some(([, child]) => nonNull(child).type === 'array')
-            ? 'full'
-            : 'standard'
-        }
-      >
-        {controls.map(([, control]) => control)}
-      </EditorFormGroup>
-    )
+    const grid = <EditorFieldStack>{controls.map(([, control]) => control)}</EditorFieldStack>
     if (bare) {
       return grid
     }

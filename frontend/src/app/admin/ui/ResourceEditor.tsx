@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
 import { Languages } from 'lucide-react'
+import { EditorFieldRow } from './EditorFieldRow'
 import { EditorFieldset } from './EditorFieldset'
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
 import { EditorHeading } from './EditorHeading'
@@ -978,23 +979,25 @@ function Editor({
           </EditorActionRow>
         ) : (
           <>
-            <TextField
-              label={messages.image}
-              type="file"
-              slotProps={{
-                inputLabel: { shrink: true },
-                htmlInput: { accept: 'image/jpeg,image/png,image/webp' },
-              }}
-              disabled={busy || Boolean(savingScope)}
-              onChange={(event) => {
-                const input = event.target as HTMLInputElement
-                const file = input.files?.[0]
-                if (file) {
-                  void stageImage(file)
-                  input.value = ''
-                }
-              }}
-            />
+            <EditorFieldRow stacked>
+              <TextField
+                label={messages.image}
+                type="file"
+                slotProps={{
+                  inputLabel: { shrink: true },
+                  htmlInput: { accept: 'image/jpeg,image/png,image/webp' },
+                }}
+                disabled={busy || Boolean(savingScope)}
+                onChange={(event) => {
+                  const input = event.target as HTMLInputElement
+                  const file = input.files?.[0]
+                  if (file) {
+                    void stageImage(file)
+                    input.value = ''
+                  }
+                }}
+              />
+            </EditorFieldRow>
             {hasImage && (
               <Button
                 variant="outlined"
@@ -1058,7 +1061,7 @@ function Editor({
       </Stack>
     ) : (
       <Stack>
-        <Panel title={messages.editor.logo} entity={entity} accentHeading>
+        <Panel title={messages.editor.logo} entity={entity} accentHeading formWidth="wide">
           <Stack direction="row" flexWrap="wrap" alignItems="flex-start" gap={1.5}>
             {preview}
             <Stack gap={1}>{controls}</Stack>
@@ -1277,6 +1280,7 @@ function Editor({
               >
                 <Panel
                   dirty={geographicLabelDirty}
+                  formWidth="wide"
                   title={messages.geographicLabel}
                   icon={Languages}
                 >

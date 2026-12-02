@@ -125,7 +125,7 @@ export function HikeCards({
         </Panel>
         <Panel
           dirty={selected >= 0 && modified(cards[selected])}
-          rows
+          formWidth="wide"
           title={messages.hikeEditor.cardSettings}
           icon={LinkIcon}
         >

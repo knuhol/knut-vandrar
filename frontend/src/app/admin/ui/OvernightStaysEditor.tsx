@@ -349,7 +349,7 @@ export function OvernightStaysEditor({
       )}
     >
       <Stack spacing={2}>
-        <MasterDetail>
+        <MasterDetail detailWidth="medium">
           <Panel title={messages.hikeEditor.stayList} icon={Tent}>
             <Button
               variant="outlined"
@@ -410,8 +410,8 @@ export function OvernightStaysEditor({
           >
             {selection !== undefined && (
               <Panel
-                rows
                 dirty={accommodationDirty}
+                formWidth="medium"
                 title={messages.overnightAccommodation}
                 icon={Tent}
               >
@@ -583,7 +583,12 @@ export function OvernightStaysEditor({
                 )}
               </Panel>
             )}
-            <Panel rows dirty={detailsDirty} title={messages.hikeEditor.stayDetail} icon={MapPin}>
+            <Panel
+              dirty={detailsDirty}
+              title={messages.hikeEditor.stayDetail}
+              icon={MapPin}
+              formWidth="medium"
+            >
               {selection === undefined ? (
                 <Typography color="text.secondary">{messages.hikeEditor.noSelection}</Typography>
               ) : (

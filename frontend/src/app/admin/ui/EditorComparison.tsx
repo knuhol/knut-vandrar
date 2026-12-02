@@ -1,5 +1,13 @@
-import { Box, FormLabel, Typography, type Theme } from '@mui/material'
+import { Box, FormLabel, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
+
+import {
+  formColumnGap,
+  formDimensions,
+  formLabelWidth,
+  pixels,
+  type FormWidth,
+} from './adminFormLayout'
 import messages from '@/admin/messages/en.json'
 
 type ComparisonRow = {
@@ -8,27 +16,31 @@ type ComparisonRow = {
   values: [ReactNode, ReactNode]
 }
 
-const sideBySide = '@container comparison (min-width: 24rem)'
-
 export function EditorComparison({
   columns,
   rows,
-  columnInset,
+  columnInset = 0,
+  width,
   summary,
   children,
 }: {
   columns: [string, string]
   rows: ComparisonRow[]
-  columnInset?: string | ((theme: Theme) => string)
+  columnInset?: number
+  width: Exclude<FormWidth, 'full'>
   summary?: { label: string; column: 0 | 1; content: ReactNode }
   children?: ReactNode
 }) {
   const labelledRows = rows.some(({ label }) => Boolean(label))
   const firstColumn = labelledRows ? 2 : 1
+  const labelSpace = labelledRows ? formDimensions.label + formDimensions.gap : 0
+  const pairSpace = labelSpace + formDimensions.gap + 2 * columnInset
+  const sideBySide = `@container comparison (min-width: ${pixels(pairSpace + 2 * formDimensions.inputs.compact)})`
+  const maxWidth = pairSpace + 2 * formDimensions.inputs[width]
   return (
     <Box
       data-editor-comparison
-      sx={{ container: 'comparison / inline-size', width: '100%', maxWidth: '46rem' }}
+      sx={{ container: 'comparison / inline-size', width: '100%', maxWidth }}
     >
       <Box
         sx={{
@@ -41,11 +53,14 @@ export function EditorComparison({
             height: 1,
           },
           '& > [data-comparison-heading]': { display: 'none' },
-          '& [data-comparison-value]': { minWidth: 0 },
+          '& [data-comparison-value]': {
+            minWidth: 0,
+            maxWidth: formDimensions.inputs[width] + columnInset,
+          },
           [sideBySide]: {
             gridTemplateColumns:
-              (labelledRows ? 'minmax(4rem, max-content) ' : '') + 'repeat(2, minmax(0, 1fr))',
-            columnGap: 1.5,
+              (labelledRows ? formLabelWidth + ' ' : '') + 'repeat(2, minmax(0, 1fr))',
+            columnGap: formColumnGap,
             alignItems: 'start',
             '& > [data-comparison-heading]': { display: 'block' },
             '& > [data-comparison-row]': { display: 'contents' },
@@ -60,7 +75,7 @@ export function EditorComparison({
             data-comparison-heading
             variant="body2"
             color="text.secondary"
-            sx={{ gridColumn: index + firstColumn, paddingInlineStart: columnInset }}
+            sx={{ gridColumn: index + firstColumn, paddingInlineStart: pixels(columnInset) }}
           >
             {column}
           </Typography>
@@ -83,7 +98,7 @@ export function EditorComparison({
                   component="span"
                   variant="body2"
                   color="text.secondary"
-                  sx={{ paddingInlineStart: columnInset }}
+                  sx={{ paddingInlineStart: pixels(columnInset) }}
                 >
                   {columns[index]}
                 </Typography>
@@ -105,7 +120,7 @@ export function EditorComparison({
               sx={{
                 [sideBySide]: {
                   gridColumn: summary.column + firstColumn,
-                  paddingInlineStart: columnInset,
+                  paddingInlineStart: pixels(columnInset),
                 },
               }}
             >

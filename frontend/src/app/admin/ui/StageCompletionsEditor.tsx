@@ -199,7 +199,7 @@ export function StageCompletionsEditor({
           void save(true)
         }}
       >
-        <MasterDetail>
+        <MasterDetail detailWidth="standard">
           <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
             <Stack sx={listingScrollSx}>
               {stages.map((stage, index) => (
@@ -230,7 +230,7 @@ export function StageCompletionsEditor({
           </Panel>
           <Panel
             dirty={Boolean(dirty)}
-            rows
+            formWidth="standard"
             title={messages.hikeEditor.stageDetail}
             icon={ListChecks}
           >

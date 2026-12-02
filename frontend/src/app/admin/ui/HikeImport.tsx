@@ -499,6 +499,7 @@ export function HikeImport({
     <>
       <Panel
         rows
+        formWidth="wide"
         title={labels.actualRoute}
         icon={Footprints}
         dirty={id ? entries.some(({ role }) => role === 'recorded') : undefined}
@@ -507,6 +508,7 @@ export function HikeImport({
       </Panel>
       <Panel
         rows
+        formWidth="wide"
         title={messages.garmin.title}
         icon={Satellite}
         entity="garmin"
@@ -561,7 +563,9 @@ export function HikeImport({
             .filter(Boolean)
             .join(' · ')}
         >
-          <Panel rows>{details}</Panel>
+          <Panel rows formWidth="wide">
+            {details}
+          </Panel>
         </EditorSection>
         <EditorSection
           sectionId="route"
@@ -570,12 +574,18 @@ export function HikeImport({
           summary={[routeSummary, displayedTimeZone].filter(Boolean).join(' · ')}
         >
           <Stack gap={1.5}>
-            <Panel rows title={labels.collection} icon={Waypoints} entity="trackCollection">
+            <Panel
+              rows
+              formWidth="wide"
+              title={labels.collection}
+              icon={Waypoints}
+              entity="trackCollection"
+            >
               {routeMode}
               {collectionFields}
               {planningFiles}
             </Panel>
-            <Panel rows title={labels.timeZone} icon={Clock}>
+            <Panel rows formWidth="medium" title={labels.timeZone} icon={Clock}>
               <TextField
                 label={labels.timeZone}
                 value={displayedTimeZone}

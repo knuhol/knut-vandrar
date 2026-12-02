@@ -301,7 +301,7 @@ function TrackEditor({
               entity="trackCollection"
               accentHeading
             >
-              <EditorFieldRow stacked>
+              <EditorFieldRow>
                 <ReferenceField
                   resource="track-collections/reviews"
                   value={null}
@@ -377,7 +377,7 @@ function TrackEditor({
   const identity = (
     <Panel
       title={labels.templateIdentity}
-      formWidth="standard"
+      formWidth="medium"
       icon={Fingerprint}
       entity="trackCollection"
       accentHeading
@@ -442,7 +442,7 @@ function TrackEditor({
   const route = (
     <Panel
       title={staged ? labels.routeStage : labels.routeDetails}
-      formWidth="standard"
+      formWidth="medium"
       icon={Route}
       entity="trackCollection"
       accentHeading
@@ -455,6 +455,7 @@ function TrackEditor({
               {staged && stageInput('stage', labels.stageNumber)}
               <EditorComparison
                 columns={[labels.start, labels.end]}
+                width="medium"
                 rows={[
                   {
                     values: [
@@ -572,7 +573,7 @@ function TrackEditor({
       {stageDirectory ? (
         <>
           {identity}
-          <MasterDetail>
+          <MasterDetail detailWidth="medium">
             {stageDirectory}
             {route}
           </MasterDetail>

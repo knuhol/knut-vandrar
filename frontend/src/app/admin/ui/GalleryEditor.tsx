@@ -395,6 +395,7 @@ export function GalleryEditor({
             </Box>
           </Panel>
           <Panel
+            formWidth="wide"
             title={messages.hikeEditor.photoDetail}
             icon={Camera}
             dirty={Boolean(selectedRecord && changedLocales(selectedRecord).length > 0)}

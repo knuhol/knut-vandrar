@@ -156,7 +156,7 @@ export function HikeFields({
             {control}
           </HikeAutomationComparisonCell>
         ) : (
-          <EditorFieldRow stacked={longText} labelAdornment={labelAdornment}>
+          <EditorFieldRow editorial={longText} labelAdornment={labelAdornment}>
             {control}
           </EditorFieldRow>
         )}
@@ -170,6 +170,7 @@ export function HikeFields({
           <Panel
             dirty={modified([...paths.filter((name) => !hikePanelFields.timeline.includes(name))])}
             title={c.identity}
+            formWidth="wide"
             icon={Fingerprint}
           >
             {field('english.title')}
@@ -198,10 +199,11 @@ export function HikeFields({
     case 'route':
       return (
         <Stack gap={1.5}>
-          <Panels>
+          <Panels formWidths={['wide', 'compact']}>
             <Panel
               dirty={modified(hikePanelFields.selectedRoute)}
               title={c.selectedRoute}
+              formWidth="wide"
               icon={Waypoints}
             >
               {hikePanelFields.selectedRoute.map((name) => field(name))}
@@ -218,9 +220,10 @@ export function HikeFields({
           <Panel
             dirty={modified(hikePanelFields.classification)}
             title={c.classification}
+            formWidth="standard"
             icon={Signpost}
           >
-            <Panels>{hikePanelFields.classification.map((name) => field(name))}</Panels>
+            {hikePanelFields.classification.map((name) => field(name))}
           </Panel>
         </Stack>
       )
@@ -242,6 +245,7 @@ export function HikeFields({
               dirty={modified(hikePanelFields.stoppingPoint)}
               inapplicable={!stoppingPointApplies}
               title={c.stoppingPoint}
+              formWidth="medium"
               icon={FlagTriangleRight}
             >
               {stoppingPointApplies ? (
@@ -263,6 +267,7 @@ export function HikeFields({
           >
             <EditorComparison
               columns={[messages.editor.start, messages.editor.end]}
+              width="medium"
               columnInset={hikeComparisonInset}
               rows={(['point', 'latitude', 'longitude'] as const).map((key) => ({
                 label: key === 'point' ? c.placeName : c[key],
@@ -280,12 +285,18 @@ export function HikeFields({
     case 'englishContent':
       return (
         <Panels minWidth="63rem" columns="minmax(0,.84fr) minmax(0,1.36fr)">
-          <Panel dirty={modified(hikePanelFields.introduction)} title={c.editorial} icon={BookOpen}>
+          <Panel
+            dirty={modified(hikePanelFields.introduction)}
+            title={c.editorial}
+            icon={BookOpen}
+            formWidth="wide"
+          >
             {hikePanelFields.introduction.map((name) => field(name))}
           </Panel>
           <Panel
             dirty={modified([hikePanelFields.manuscript])}
             title={c.manuscript}
+            formWidth="full"
             icon={FileText}
           >
             {field(hikePanelFields.manuscript)}

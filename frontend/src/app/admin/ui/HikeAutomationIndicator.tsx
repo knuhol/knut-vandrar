@@ -1,5 +1,6 @@
-import { Box, Tooltip, type Theme } from '@mui/material'
+import { Box, Tooltip } from '@mui/material'
 import { WandSparkles } from 'lucide-react'
+import { pixels } from './adminFormLayout'
 import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import messages from '@/admin/messages/en.json'
 
@@ -35,11 +36,9 @@ export function HikeAutomationIndicator({
 }
 
 const comparisonIconWidth = 14
-const comparisonGap = 0.75
+const comparisonGap = 6
 
-export function hikeComparisonInset(theme: Theme) {
-  return `calc(${String(comparisonIconWidth)}px + ${theme.spacing(comparisonGap)})`
-}
+export const hikeComparisonInset = comparisonIconWidth + comparisonGap
 
 // Comparison rows share their text label. Keep each field's indicator in its own column.
 export function HikeAutomationComparisonCell({
@@ -59,7 +58,7 @@ export function HikeAutomationComparisonCell({
         display: 'grid',
         gridTemplateColumns: 'auto minmax(0,1fr)',
         alignItems: 'start',
-        gap: comparisonGap,
+        columnGap: pixels(comparisonGap),
         minWidth: 0,
       }}
     >

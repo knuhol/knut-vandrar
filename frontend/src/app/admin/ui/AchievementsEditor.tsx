@@ -8,6 +8,7 @@ import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { LocalizedField, inlineTranslationLocales } from './HikeWorkspace/LocalizedField'
 import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
+import { EditorFieldRow } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -278,33 +279,37 @@ function AchievementEditor({
           </Button>
         )}
         <Stack gap={1}>
-          <TextField
-            select
-            label={messages.achievementIcon}
-            slotProps={{ inputLabel: { required: true } }}
-            value={icon}
-            onChange={(event) => {
-              setIcon(event.target.value as Achievement['icon'])
-            }}
-          >
-            {icons.map((value) => (
-              <MenuItem key={text(value)} value={text(value)}>
-                {text(value).replaceAll('_', ' ')}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            label={messages.achievementOrder}
-            type="number"
-            value={order}
-            required
-            {...validation.field('sort_order')}
-            disabled={!allowReorder}
-            slotProps={{ htmlInput: { min: 0, step: 1 } }}
-            onChange={(event) => {
-              setOrder(event.target.value)
-            }}
-          />
+          <EditorFieldRow>
+            <TextField
+              select
+              label={messages.achievementIcon}
+              slotProps={{ inputLabel: { required: true } }}
+              value={icon}
+              onChange={(event) => {
+                setIcon(event.target.value as Achievement['icon'])
+              }}
+            >
+              {icons.map((value) => (
+                <MenuItem key={text(value)} value={text(value)}>
+                  {text(value).replaceAll('_', ' ')}
+                </MenuItem>
+              ))}
+            </TextField>
+          </EditorFieldRow>
+          <EditorFieldRow>
+            <TextField
+              label={messages.achievementOrder}
+              type="number"
+              value={order}
+              required
+              {...validation.field('sort_order')}
+              disabled={!allowReorder}
+              slotProps={{ htmlInput: { min: 0, step: 1 } }}
+              onChange={(event) => {
+                setOrder(event.target.value)
+              }}
+            />
+          </EditorFieldRow>
         </Stack>
 
         <LocalizedField
@@ -554,6 +559,7 @@ export function AchievementsEditor({
           <Panel
             dirty={Boolean(active && dirtyRows[active])}
             rows
+            formWidth="wide"
             title={messages.hikeEditor.achievementDetails}
             icon={Trophy}
           >

@@ -522,7 +522,7 @@ export function TranslationEditor({
           )}
           <EditorFieldset disabled={blocked}>
             {fixedLocale && schema.properties?.geographic_label ? (
-              <EditorFormGroup>
+              <EditorFormGroup width="wide">
                 <EditorFieldRow
                   labelAdornment={
                     <HikeAutomationIndicator
@@ -560,7 +560,7 @@ export function TranslationEditor({
                   return (
                     <EditorFieldRow
                       key={field}
-                      stacked={
+                      editorial={
                         field.includes('markdown') ||
                         field.includes('note') ||
                         field === 'description'

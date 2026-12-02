@@ -13,6 +13,7 @@ import { Keyboard, X } from 'lucide-react'
 import { hasLocale } from 'next-intl'
 import type { FromSchema, NormalizeOAS } from 'fets'
 
+import { EditorFieldRow, EditorFormGroup } from './EditorFieldRow'
 import { AdminDialog } from './AdminDialog'
 
 import { LanguageIndicator } from './LanguageIndicator'
@@ -193,36 +194,40 @@ export function SearchWorkspace() {
           pr: { xs: 8, md: 0 },
         }}
       >
-        <TextField
-          id={searchInputId}
-          inputRef={restoreInput}
-          label={labels.field}
-          value={query}
-          onChange={(event) => {
-            changeQuery(event.target.value)
-          }}
-          slotProps={{
-            htmlInput: { maxLength: 120 },
-            input: {
-              endAdornment: query ? (
-                <InputAdornment position="end">
-                  <IconButton
-                    size="small"
-                    edge="end"
-                    aria-label={labels.clear}
-                    title={labels.clear}
-                    onClick={() => {
-                      changeQuery('')
-                      input.current?.focus()
-                    }}
-                  >
-                    <X aria-hidden />
-                  </IconButton>
-                </InputAdornment>
-              ) : undefined,
-            },
-          }}
-        />
+        <EditorFormGroup width="full">
+          <EditorFieldRow stacked>
+            <TextField
+              id={searchInputId}
+              inputRef={restoreInput}
+              label={labels.field}
+              value={query}
+              onChange={(event) => {
+                changeQuery(event.target.value)
+              }}
+              slotProps={{
+                htmlInput: { maxLength: 120 },
+                input: {
+                  endAdornment: query ? (
+                    <InputAdornment position="end">
+                      <IconButton
+                        size="small"
+                        edge="end"
+                        aria-label={labels.clear}
+                        title={labels.clear}
+                        onClick={() => {
+                          changeQuery('')
+                          input.current?.focus()
+                        }}
+                      >
+                        <X aria-hidden />
+                      </IconButton>
+                    </InputAdornment>
+                  ) : undefined,
+                },
+              }}
+            />
+          </EditorFieldRow>
+        </EditorFormGroup>
       </Stack>
       <Typography
         role="status"

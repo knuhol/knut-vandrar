@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material'
 import { List, Pencil, X } from 'lucide-react'
 
-import { EditorFieldRow, EditorFormGroup } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { CollectionList, MasterDetail, Panel, RecordEntry, recordEntrySx } from './EditorPanels'
 import { UnsavedBadge } from './UnsavedBadge'
 import messages from '@/admin/messages/en.json'
@@ -156,7 +156,7 @@ export function EditorCollection({
           )}
         </MasterDetail>
       ) : (
-        <EditorFormGroup labels="short">
+        <EditorFieldStack>
           {add}
           <Stack component="ul" gap={0.5} sx={{ listStyle: 'none', p: 0, m: 0 }}>
             {entries.map((entry) => {
@@ -167,6 +167,8 @@ export function EditorCollection({
                   component="li"
                   direction="row"
                   alignItems="flex-start"
+                  flexWrap="wrap"
+                  useFlexGap
                   gap={1}
                   data-field={path + '.' + String(entry.index)}
                   data-collection-entry={entry.index}
@@ -174,28 +176,33 @@ export function EditorCollection({
                     ...recordEntrySx(entry.dirty),
                     bgcolor: entry.dirty ? unsavedSurface : undefined,
                     px: 1.25,
+                    // Draw the row border in the panel gutter to align the field with its group.
+                    mx: (theme) => `calc(-1px - ${theme.spacing(1.25)})`,
+                    '& > [data-editor-field-row]': { flexShrink: 0 },
                     py: 0.75,
                   }}
                 >
                   <EditorFieldRow>{entry.fields}</EditorFieldRow>
-                  <UnsavedBadge reserved={!entry.dirty} />
-                  <Tooltip title={removeLabel}>
-                    <IconButton
-                      color="error"
-                      aria-label={removeLabel}
-                      onClick={() => {
-                        remove(entry)
-                      }}
-                    >
-                      <X size={18} aria-hidden />
-                    </IconButton>
-                  </Tooltip>
+                  <Stack direction="row" gap={0.5} alignItems="center">
+                    <UnsavedBadge reserved={!entry.dirty} />
+                    <Tooltip title={removeLabel}>
+                      <IconButton
+                        color="error"
+                        aria-label={removeLabel}
+                        onClick={() => {
+                          remove(entry)
+                        }}
+                      >
+                        <X size={18} aria-hidden />
+                      </IconButton>
+                    </Tooltip>
+                  </Stack>
                 </Stack>
               )
             })}
           </Stack>
           {limit}
-        </EditorFormGroup>
+        </EditorFieldStack>
       )}
     </Box>
   )
