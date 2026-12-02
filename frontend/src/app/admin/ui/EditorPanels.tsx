@@ -15,13 +15,6 @@ import type { Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 import { adminColor, unsavedSurface } from '@/admin/palette'
 
-export const editorSectionDensitySx = {
-  '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': { minHeight: 48 },
-  '& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded': { my: 1.5 },
-  '& .MuiStack-root:has(> [data-admin-section])': { gap: 1 },
-  '& .MuiStack-root:has(> [data-admin-section]) > *': { margin: '0 !important' },
-} as const
-
 export const listingScrollSx = {
   flex: 1,
   minHeight: '12rem',

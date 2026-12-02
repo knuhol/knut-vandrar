@@ -9,6 +9,7 @@ import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { AccommodationOption } from './AccommodationOption'
 import { HikeDates } from './HikeDates'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
+import { EditorSectionList } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { LifecycleStatus } from './LifecycleStatus'
 import { MonthField } from './MonthField'
@@ -205,7 +206,7 @@ export function Fields({
     const groups = sections ?? editorFieldSections(field, value)
     if (groups.length > 0) {
       return (
-        <Stack spacing={2}>
+        <EditorSectionList>
           {groups.map((section) => {
             const { group, fields, title, progress, summary, disabled } = section
             if (disabled) {
@@ -286,7 +287,7 @@ export function Fields({
               </EditorSection>
             )
           })}
-        </Stack>
+        </EditorSectionList>
       )
     }
     const grid = (

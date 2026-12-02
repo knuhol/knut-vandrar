@@ -7,7 +7,10 @@ from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from fastapi import Depends, FastAPI, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from knut_vandrar_backend.api.admin_listings import router as admin_listings_router
 from knut_vandrar_backend.api.admin_locations import router as admin_locations_router
@@ -103,6 +106,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_errors(_: Request, exc: RequestValidationError) -> JSONResponse:
+    # Form clients need the field paths and constraints. Input can contain credentials.
+    issues = [
+        {key: value for key, value in issue.items() if key != "input"} for issue in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(issues)})
 
 
 @app.middleware("http")

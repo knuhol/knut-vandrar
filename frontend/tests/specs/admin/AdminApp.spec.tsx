@@ -718,7 +718,8 @@ test('Garmin saves each panel independently and ties the connection result to th
     if (path === 'settings/mapshare/operations') {
       return Promise.resolve({ ...snapshot })
     }
-    if (path === 'settings/mapshare/connection-test?configuration_revision=saved-config') {
+    if (path === 'settings/mapshare/connection-test' && method === 'POST') {
+      expect(body).toEqual({ configuration_revision: 'saved-config' })
       snapshot.verification = tested
       return Promise.resolve(tested)
     }
@@ -846,4 +847,24 @@ test('Garmin displays test progress and reports failed connection diagnostics in
   expect(within(result).getByRole('time')).toHaveTextContent(
     adminDateTimeFormatter({ seconds: true }).format(new Date('2026-09-17T08:00:00Z')),
   )
+})
+
+test('a failed connection test cannot mask a subsequently saved configuration', async () => {
+  const snapshot = operations({ active: false, password: 'stored', tracking_interval_minutes: 10 })
+  const updated = {
+    ...snapshot,
+    configuration_revision: 'updated',
+    configuration: { ...snapshot.configuration, password: 'updated' },
+    verification: { status: 'empty', tested_at: '2026-09-17T09:00:00Z' },
+  }
+  jest
+    .mocked(api)
+    .mockResolvedValueOnce(snapshot)
+    .mockRejectedValueOnce(new Error('Previous test failed'))
+    .mockResolvedValue(updated)
+  renderGarmin()
+  const connection = await openGarminSection(messages.garmin.configuration)
+  fireEvent.click(connection.getByRole('button', { name: messages.garmin.test }))
+  expect(await connection.findByText(messages.garmin.verification.connected)).toBeVisible()
+  expect(connection.queryByText('Previous test failed')).not.toBeInTheDocument()
 })

@@ -32,6 +32,7 @@ from knut_vandrar_backend.tracking.connection import (
 )
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.tracking.garmin import utc
+from knut_vandrar_backend.tracking.store import inreach_points
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 
@@ -83,7 +84,11 @@ def lock_settings(db: DatabaseSession) -> GarminSettings:
 def patch_mapshare_settings(patch: SectionPatch, db: DatabaseSession) -> MapShareSettings:
     config = lock_settings(db)
     current = read_settings(config).model_dump()
-    return save_settings(patch.validate_values(MapShareSettings, patch.apply(current)), config, db)
+    return save_settings(
+        patch.validate_values(MapShareSettings, patch.apply(current, private_fields=("password",))),
+        config,
+        db,
+    )
 
 
 @router.put("")
@@ -112,12 +117,18 @@ def save_settings(
     return saved
 
 
+class ConnectionTestRequest(BaseModel):
+    configuration_revision: str
+
+
 @router.post("/connection-test")
 def test_connection(
-    db: DatabaseSession, configuration_revision: str | None = None
+    db: DatabaseSession,
+    body: ConnectionTestRequest | None = None,
+    configuration_revision: str | None = None,
 ) -> MapShareConnection:
     config = lock_settings(db)
-    check_revision(config.password, configuration_revision)
+    check_revision(config.password, body.configuration_revision if body else configuration_revision)
     result = verify_connection(config.password)
     remember_verification(config, result)
     db.commit()
@@ -212,8 +223,9 @@ def get_operations(db: DatabaseSession) -> MapShareOperations:
     # Read the trigger and its diagnostics in one snapshot, including during discovery handoff.
     singleton = select(literal(1).label("id")).subquery()
     last_fix = (
-        select(GarminPoint.recorded_at)
-        .where(GarminPoint.hike_id == Hike.id, GarminPoint.data["valid"].as_boolean().is_(True))
+        inreach_points()
+        .with_only_columns(GarminPoint.recorded_at)
+        .where(GarminPoint.hike_id == Hike.id)
         .order_by(GarminPoint.recorded_at.desc())
         .limit(1)
         .correlate(Hike)

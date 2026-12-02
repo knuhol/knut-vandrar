@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func
 
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
@@ -50,7 +50,7 @@ from knut_vandrar_backend.tracking.routes import (
     finish_offset,
     presentation,
 )
-from knut_vandrar_backend.tracking.store import tracked_fixes
+from knut_vandrar_backend.tracking.store import inreach_points, tracked_fixes
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 
 logger = logging.getLogger(__name__)
@@ -180,11 +180,7 @@ def _inreach_fixes(db: DatabaseSession, hike: Hike) -> list[Fix]:
 
 
 def _inreach_points(hike: Hike) -> Select[GarminPoint]:
-    query = select(GarminPoint).where(
-        GarminPoint.data["valid"].as_boolean().is_(True),
-        GarminPoint.hike_id == hike.id,
-        ~GarminPoint.source_id.startswith("recorded:"),
-    )
+    query = inreach_points().where(GarminPoint.hike_id == hike.id)
     cutoff = (hike.import_sources or {}).get("completion_cutoff")
     boundary = datetime.fromisoformat(cutoff) if cutoff else hike.actual_end_at
     if boundary:
@@ -534,17 +530,26 @@ def get_tracking_progress(
             )
         ).one()
         config = db.get(GarminSettings, 1)
-        active = config and config.active and config.password and settings.garmin_feed_url
-        metres = float(requested.distance_km or 0) * 1000
-        return Progress(
-            revision=f"{count}:{latest.source_id}",
-            status=(
+        status: TrackStatus = "notStarted"
+        active = (
+            requested.status == HikeStatus.ONGOING
+            and config
+            and config.active
+            and config.password
+            and settings.garmin_feed_url
+        )
+        if active:
+            status = (
                 "awaiting"
                 if datetime.now(UTC) - utc(latest.recorded_at) >= FRESH_FIX_WINDOW
                 else "active"
             )
-            if active
-            else "stopped",
+        elif requested.status == HikeStatus.ONGOING:
+            status = "stopped"
+        metres = float(requested.distance_km or 0) * 1000
+        return Progress(
+            revision=f"{count}:{latest.source_id}",
+            status=status,
             position=Position(
                 coordinates=latest.data["coordinates"],
                 line=0,

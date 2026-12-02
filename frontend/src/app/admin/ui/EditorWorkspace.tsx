@@ -1,8 +1,6 @@
 import { Box } from '@mui/material'
 import type { ReactNode } from 'react'
 
-import { editorSectionDensitySx } from './EditorPanels'
-
 export function EditorWorkspace({
   children,
   backgroundWritePending = false,
@@ -40,7 +38,6 @@ export function EditorWorkspace({
           },
         },
         ...(backgroundWritePending && { '& [data-background-lock]': { display: 'none' } }),
-        ...editorSectionDensitySx,
         '& [data-persistence]': { borderTop: 0 },
         '--admin-field-label-width': '7rem',
       }}

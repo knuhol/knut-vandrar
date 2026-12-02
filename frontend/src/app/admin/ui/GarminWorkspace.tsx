@@ -40,7 +40,7 @@ const sectionIds = ['garmin-status', 'garmin-connection', 'garmin-settings'] as 
 type Operation = 'test' | 'arm' | 'disarm' | MapShareSaveScope
 
 function ageMinutes(at: string, now: number) {
-  return Math.max(0, Math.floor((now - Date.parse(at)) / 60_000))
+  return Math.max(0, (now - Date.parse(at)) / 60_000)
 }
 
 function Timestamp({ at, now }: { at?: string | null; now?: number }) {
@@ -51,7 +51,7 @@ function Timestamp({ at, now }: { at?: string | null; now?: number }) {
   if (now === undefined) {
     return <time dateTime={at}>{formatted}</time>
   }
-  const minutes = ageMinutes(at, now)
+  const minutes = Math.floor(ageMinutes(at, now))
   const age =
     minutes >= 1440
       ? relativeTime.format(-Math.floor(minutes / 1440), 'day')
@@ -143,15 +143,80 @@ function TrackingReadings({ current, error }: { current: MapShareOperations; err
   )
 }
 
+function connected(result: MapShareOperations['verification']) {
+  return result?.status === 'connected' || result?.status === 'empty'
+}
+
+function ConnectionTestPanel({
+  verification,
+  error,
+  passwordDirty,
+  testing,
+  disabled,
+  onTest,
+}: {
+  verification: MapShareOperations['verification']
+  error?: string
+  passwordDirty: boolean
+  testing: boolean
+  disabled: boolean
+  onTest: () => void
+}) {
+  const verified = connected(verification)
+  return (
+    <Panel title={labels.connectionTest} icon={RadioTower} entity="garmin">
+      {testing ? (
+        <OperationStatus label={labels.testing} />
+      ) : error ? (
+        <AdminMessage severity="error" title={labels.testFailed} message={error} />
+      ) : verification ? (
+        <AdminMessage
+          severity={verified ? 'success' : 'error'}
+          title={
+            verified ? labels.verification.connected : labels.verification[verification.status]
+          }
+          message={
+            verification.status === 'empty'
+              ? labels.verification.empty
+              : (verification.detail ?? undefined)
+          }
+        >
+          <Typography component="div" variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            {labels.lastTested}{' '}
+            <time dateTime={verification.tested_at}>
+              {dateTime.format(Date.parse(verification.tested_at))}
+            </time>
+          </Typography>
+        </AdminMessage>
+      ) : (
+        <AdminMessage message={labels.notTested} />
+      )}
+      {passwordDirty && (
+        <Typography variant="body2" color="text.secondary">
+          {labels.saveBeforeTest}
+        </Typography>
+      )}
+      <Button type="button" variant="outlined" disabled={disabled} onClick={onTest}>
+        {labels.test}
+      </Button>
+    </Panel>
+  )
+}
+
 export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const [current, setCurrent] = useState<MapShareOperations>()
   const [readError, setReadError] = useState(false)
   const [retry, setRetry] = useState(0)
   const [operation, setOperation] = useState<Operation>()
-  const [testError, setTestError] = useState('')
+  const [testError, setTestError] = useState<{
+    revision: string
+    testedAt?: string
+    message: string
+  }>()
   const [discoveryError, setDiscoveryError] = useState('')
   const command = useRef(false)
   const request = useRef(0)
+  const refreshSignal = useRef<AbortSignal>(undefined)
   const state = useEditableRecord(() => null)
   const accept = state.accept
   const dirty = !valuesEqual(state.baseline, state.value)
@@ -163,23 +228,24 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
   }, [dirty, operation, onDirtyChange])
 
   const read = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal: AbortSignal) => {
       const sequence = ++request.current
       const deadline = AbortSignal.timeout(8000)
       try {
+        signal.throwIfAborted()
         const next = (await api(
           mapsharePath + '/operations',
           'GET',
           undefined,
-          signal ? AbortSignal.any([signal, deadline]) : deadline,
+          AbortSignal.any([signal, deadline]),
         )) as MapShareOperations
-        if (!signal?.aborted && request.current === sequence) {
+        if (!signal.aborted && request.current === sequence) {
           accept(next.configuration)
           setCurrent(next)
           setReadError(false)
         }
       } catch {
-        if (!signal?.aborted && request.current === sequence) {
+        if (!signal.aborted && request.current === sequence) {
           setReadError(true)
         }
       }
@@ -189,6 +255,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
 
   useEffect(() => {
     const controller = new AbortController()
+    refreshSignal.current = controller.signal
     let timer: number
     async function refresh() {
       if (!command.current) {
@@ -206,25 +273,33 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
   }, [read, retry])
 
   async function run(kind: Operation, action: () => Promise<void>) {
-    if (command.current) {
+    const signal = refreshSignal.current
+    if (command.current || !signal || signal.aborted) {
       return
     }
     command.current = true
     request.current += 1
     setOperation(kind)
-    const report =
-      kind === 'test'
-        ? setTestError
-        : kind === 'arm' || kind === 'disarm'
-          ? setDiscoveryError
-          : undefined
-    report?.('')
+    if (kind === 'test') {
+      setTestError(undefined)
+    } else if (kind === 'arm' || kind === 'disarm') {
+      setDiscoveryError('')
+    }
     try {
       await action()
     } catch (error) {
-      report?.(error instanceof Error ? error.message : messages.saveFailed)
+      const message = error instanceof Error ? error.message : messages.saveFailed
+      if (kind === 'test' && current) {
+        setTestError({
+          revision: current.configuration_revision,
+          testedAt: current.verification?.tested_at,
+          message,
+        })
+      } else if (kind === 'arm' || kind === 'disarm') {
+        setDiscoveryError(message)
+      }
     } finally {
-      await read()
+      await read(signal)
       command.current = false
       setOperation(undefined)
     }
@@ -235,7 +310,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
       <ReadError
         message={labels.unavailable}
         retry={() => {
-          setRetry(retry + 1)
+          setRetry((previous) => previous + 1)
         }}
       />
     ) : (
@@ -263,19 +338,19 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
   const health = current.polling_health
   const pollError = health === 'failed' || health === 'stale' || health === 'unavailable'
   const ongoing = current.ongoing_hike
-  const verification = current.verification
-  const verified = verification?.status === 'connected' || verification?.status === 'empty'
-  const passwordDirty = !valuesEqual(record(state.value).password, record(state.baseline).password)
+  const savedPassword = record(state.baseline).password
+  const verification =
+    savedPassword === current.configuration.password ? current.verification : null
+  const passwordDirty = !valuesEqual(record(state.value).password, savedPassword)
   const pollingMinutes = new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(
     current.polling_interval_seconds / 60,
   )
 
   async function testConnection(revision: string) {
     await run('test', async () => {
-      const result = (await api(
-        mapsharePath + '/connection-test?configuration_revision=' + revision,
-        'POST',
-      )) as MapShareConnection
+      const result = (await api(mapsharePath + '/connection-test', 'POST', {
+        configuration_revision: revision,
+      })) as MapShareConnection
       setCurrent((previous) => previous && { ...previous, verification: result })
     })
   }
@@ -321,9 +396,9 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
     {
       id: sectionIds[1],
       title: labels.configuration,
-      progress: verified
+      progress: connected(verification)
         ? 'ready'
-        : !current.mapshare_url || !record(state.baseline).password
+        : !current.mapshare_url || !savedPassword
           ? 'missing'
           : 'incomplete',
     },
@@ -349,7 +424,6 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
           title={labels.status}
           status={
             <Chip
-              size="small"
               variant="outlined"
               color={pollError ? 'error' : 'default'}
               icon={<TrackingIcon size={15} aria-hidden />}
@@ -411,57 +485,22 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
             runSave={(action) => run('connection', action)}
             onConnectionSaved={() => {
               setCurrent((previous) => previous && { ...previous, verification: null })
-              setTestError('')
+              setTestError(undefined)
             }}
             connectionTest={
-              <Panel title={labels.connectionTest} icon={RadioTower} entity="garmin">
-                {operation === 'test' ? (
-                  <OperationStatus label={labels.testing} />
-                ) : testError ? (
-                  <AdminMessage severity="error" title={labels.testFailed} message={testError} />
-                ) : verification ? (
-                  <AdminMessage
-                    severity={verified ? 'success' : 'error'}
-                    title={
-                      verified
-                        ? labels.verification.connected
-                        : labels.verification[verification.status]
-                    }
-                    message={
-                      verification.status === 'empty'
-                        ? labels.verification.empty
-                        : (verification.detail ?? undefined)
-                    }
-                  >
-                    <Typography
-                      component="div"
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ mt: 0.5 }}
-                    >
-                      {labels.lastTested}{' '}
-                      <time dateTime={verification.tested_at}>
-                        {dateTime.format(Date.parse(verification.tested_at))}
-                      </time>
-                    </Typography>
-                  </AdminMessage>
-                ) : (
-                  <AdminMessage message={labels.notTested} />
-                )}
-                {passwordDirty && (
-                  <Typography variant="body2" color="text.secondary">
-                    {labels.saveBeforeTest}
-                  </Typography>
-                )}
-                <Button
-                  type="button"
-                  variant="outlined"
-                  disabled={Boolean(operation) || readError}
-                  onClick={() => void testConnection(current.configuration_revision)}
-                >
-                  {labels.test}
-                </Button>
-              </Panel>
+              <ConnectionTestPanel
+                verification={verification}
+                error={
+                  testError?.revision === current.configuration_revision &&
+                  testError.testedAt === verification?.tested_at
+                    ? testError.message
+                    : undefined
+                }
+                passwordDirty={passwordDirty}
+                testing={operation === 'test'}
+                disabled={Boolean(operation) || readError}
+                onTest={() => void testConnection(current.configuration_revision)}
+              />
             }
           >
             <EditorReadOnlyFields

@@ -2201,6 +2201,23 @@ export const openapi = {
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ConnectionTestRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -8780,6 +8797,19 @@ export const openapi = {
           "retained_points"
         ],
         "title": "CompletionPreview"
+      },
+      "ConnectionTestRequest": {
+        "properties": {
+          "configuration_revision": {
+            "type": "string",
+            "title": "Configuration Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configuration_revision"
+        ],
+        "title": "ConnectionTestRequest"
       },
       "Direction": {
         "type": "string",

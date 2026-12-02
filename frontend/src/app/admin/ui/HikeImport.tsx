@@ -16,7 +16,7 @@ import { Clock, Satellite, Footprints, Waypoints } from 'lucide-react'
 import { EditorFieldRow } from './EditorFieldRow'
 import { EditorFieldset } from './EditorFieldset'
 import { EntityIcon } from './EntityList/DirectoryParts'
-import { Panel, editorSectionDensitySx } from './EditorPanels'
+import { Panel } from './EditorPanels'
 import { OperationStatus } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
@@ -546,7 +546,6 @@ export function HikeImport({
     <Box
       sx={{
         '--admin-detail-label-width': 'minmax(9rem, 26%)',
-        ...editorSectionDensitySx,
       }}
     >
       <EditorSections linked numbered initialSection="hike-details">

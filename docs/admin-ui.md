@@ -111,6 +111,8 @@ The admin theme gives outlined fields a common surface, compact 40 px single-lin
 
 ## Entity editor sections
 
+Use the shared section list with one theme spacing unit between accordions. Keep header padding and outer margins stable when a section opens. Allow the heading to wrap on narrow screens.
+
 Keep the index compact enough to see the pattern across the whole record. On desktop it stays beside the form and scrolls independently. On phones the same list opens from a compact **Sections** button above the form. Use the full sticky row as the touch target, show the open state with a chevron, and return focus to the button when Escape closes the list. Give the index and each accordion the same concise section name. An action such as deletion carries the label **Action**. A section awaiting data carries **Not assessed**. Show the reason for an unavailable section in its collapsed header.
 
 Use the ordered structure in `frontend/src/admin/editorStructure.ts` with the field groups in `resources.ts`. Schema fields retain the fallback group. Specialist editors own their requests and report readiness from the same result used to render their contents. Preserve section fragments when changing labels. The stopping point applies to aborted hikes. Stage completion depends on the saved route template. Keep the saved relationship link available while a selector holds a pending edit.

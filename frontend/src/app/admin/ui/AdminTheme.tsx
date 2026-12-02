@@ -43,6 +43,7 @@ const theme = createTheme({
     fontFamily: 'var(--font-admin-roboto), "Helvetica", "Arial", sans-serif',
   },
   components: {
+    MuiAccordion: { defaultProps: { disableGutters: true } },
     MuiAlert: {
       styleOverrides: {
         root: ({ theme }) => ({ ...theme.typography.body1, minWidth: 0, overflowWrap: 'anywhere' }),

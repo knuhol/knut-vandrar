@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tracking.garmin import fetch_fixes
+from knut_vandrar_backend.tracking.garmin import MapShareFormatError, fetch_fixes
 
 FailureStatus = Literal["authentication_failed", "feed_failed"]
 ConnectionStatus = Literal["connected", "empty", "authentication_failed", "feed_failed"]
@@ -44,17 +44,17 @@ def feed_error(error: Exception) -> tuple[FailureStatus, str]:
             )
         reason = HTTPStatus(error.code).phrase if error.code in HTTPStatus else ""
         return "feed_failed", f"Garmin returned HTTP {error.code} {reason}".rstrip() + "."
-    if isinstance(error, (ParseError, UnicodeError)):
+    if isinstance(error, MapShareFormatError):
+        return "feed_failed", str(error)
+    if isinstance(error, (ValueError, ParseError)):
         return "feed_failed", "Garmin returned unreadable MapShare KML."
     if isinstance(error, client.HTTPException):
         return "feed_failed", "Garmin returned an incomplete or invalid HTTP response."
-    if isinstance(error, ValueError):
-        return "feed_failed", str(error)[:256]
     cause = error.reason if isinstance(error, URLError) else error
     if isinstance(cause, TimeoutError):
         return "feed_failed", "The MapShare request timed out."
-    if isinstance(cause, OSError) and cause.strerror:
-        return "feed_failed", f"Could not reach MapShare. {cause.strerror}"[:256]
+    if isinstance(cause, OSError):
+        return "feed_failed", "Could not reach MapShare."
     return "feed_failed", "Could not read the MapShare feed."
 
 
