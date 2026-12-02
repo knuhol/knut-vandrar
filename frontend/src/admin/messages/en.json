@@ -40,6 +40,7 @@
   "imageOperationFailed": "Image operation failed",
   "couldNotSignOut": "Could not sign out",
   "knutVandrar": "Knut vandrar",
+  "administration": "Administration",
   "signOut": "Logout",
   "closeNavigation": "Close navigation",
   "saveMapshareSettings": "Save tracking settings",
@@ -146,8 +147,8 @@
   "unableToSignIn": "Unable to sign in",
   "knutVandrarAdmin": "Knut vandrar admin",
   "password": "Password",
-  "signingIn": "Signing in…",
-  "signIn": "Sign in",
+  "signingIn": "Logging in…",
+  "signIn": "Log in",
   "unableToLoadOptions": "Unable to load options",
   "loadMoreRecords": "Load more records",
   "flaggedMissingAndOutdated": "flagged, missing and outdated",
@@ -981,8 +982,8 @@
     "publicWebsite": "Public website"
   },
   "login": {
-    "title": "Private administration",
-    "description": "This area is for the site owner. You can browse hikes on the public website.",
+    "description": "This is a private administration area.",
+    "publicWebsite": "Visit the public website",
     "showPassword": "Show password",
     "hidePassword": "Hide password"
   },
