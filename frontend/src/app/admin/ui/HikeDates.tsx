@@ -7,6 +7,7 @@ import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import { record, text, type Schema, type Json } from '@/admin/resources'
+import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 export function HikeDates({
@@ -99,7 +100,7 @@ export function HikeDates({
                   }}
                 />
                 {!issues?.[key] && root.readinessFields?.includes(key) && (
-                  <Typography color="warning.main" variant="body2">
+                  <Typography color={adminColor('readiness', 'missing')} variant="body2">
                     {messages.persistence.missing}
                   </Typography>
                 )}

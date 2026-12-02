@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Box, Chip, Link, Stack, Typography } from '@mui/material'
+import { Button, Box, Chip, Link, Stack, Typography } from '@mui/material'
 import { Activity, CircleAlert, CirclePause, Clock3, RadioTower } from 'lucide-react'
 
 import { AdminMessage } from './AdminMessage'
@@ -10,7 +10,7 @@ import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
 import { EntityHeader } from './EntityHeader'
 import { Panel } from './EditorPanels'
-import { EditorActionButton, EditorActionRow } from './EditorActions'
+import { EditorActionRow } from './EditorActions'
 import { EditorWorkspace } from './EditorWorkspace'
 import { RelationLink } from './EntityList/Relations'
 import { MapShareSettings, type MapShareSaveScope } from './MapShareSettings'
@@ -383,13 +383,13 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
             </Panel>
             <Stack gap={0.5}>
               <EditorActionRow>
-                <EditorActionButton
+                <Button
                   variant="contained"
                   disabled={Boolean(operation) || readError || unavailable || (!armed && dirty)}
                   onClick={() => void toggleDiscovery(current)}
                 >
                   {toggleLabel}
-                </EditorActionButton>
+                </Button>
               </EditorActionRow>
               {discoveryHint && (
                 <Typography variant="body2" color="text.secondary">
@@ -413,52 +413,56 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
               setCurrent((previous) => previous && { ...previous, verification: null })
               setTestError('')
             }}
-            connectionTest={{
-              panel: (
-                <Panel title={labels.connectionTest} icon={RadioTower} entity="garmin">
-                  {operation === 'test' ? (
-                    <OperationStatus label={labels.testing} />
-                  ) : testError ? (
-                    <AdminMessage severity="error" title={labels.testFailed} message={testError} />
-                  ) : verification ? (
-                    <AdminMessage
-                      severity={verified ? 'success' : 'error'}
-                      title={
-                        verified
-                          ? labels.verification.connected
-                          : labels.verification[verification.status]
-                      }
-                      message={
-                        verification.status === 'empty'
-                          ? labels.verification.empty
-                          : (verification.detail ?? undefined)
-                      }
+            connectionTest={
+              <Panel title={labels.connectionTest} icon={RadioTower} entity="garmin">
+                {operation === 'test' ? (
+                  <OperationStatus label={labels.testing} />
+                ) : testError ? (
+                  <AdminMessage severity="error" title={labels.testFailed} message={testError} />
+                ) : verification ? (
+                  <AdminMessage
+                    severity={verified ? 'success' : 'error'}
+                    title={
+                      verified
+                        ? labels.verification.connected
+                        : labels.verification[verification.status]
+                    }
+                    message={
+                      verification.status === 'empty'
+                        ? labels.verification.empty
+                        : (verification.detail ?? undefined)
+                    }
+                  >
+                    <Typography
+                      component="div"
+                      variant="body2"
+                      color="text.secondary"
+                      sx={{ mt: 0.5 }}
                     >
-                      <Typography
-                        component="div"
-                        variant="body2"
-                        color="text.secondary"
-                        sx={{ mt: 0.5 }}
-                      >
-                        {labels.lastTested}{' '}
-                        <time dateTime={verification.tested_at}>
-                          {dateTime.format(Date.parse(verification.tested_at))}
-                        </time>
-                      </Typography>
-                    </AdminMessage>
-                  ) : (
-                    <AdminMessage message={labels.notTested} />
-                  )}
-                  {passwordDirty && (
-                    <Typography variant="body2" color="text.secondary">
-                      {labels.saveBeforeTest}
+                      {labels.lastTested}{' '}
+                      <time dateTime={verification.tested_at}>
+                        {dateTime.format(Date.parse(verification.tested_at))}
+                      </time>
                     </Typography>
-                  )}
-                </Panel>
-              ),
-              disabled: Boolean(operation) || readError,
-              onTest: () => void testConnection(current.configuration_revision),
-            }}
+                  </AdminMessage>
+                ) : (
+                  <AdminMessage message={labels.notTested} />
+                )}
+                {passwordDirty && (
+                  <Typography variant="body2" color="text.secondary">
+                    {labels.saveBeforeTest}
+                  </Typography>
+                )}
+                <Button
+                  type="button"
+                  variant="outlined"
+                  disabled={Boolean(operation) || readError}
+                  onClick={() => void testConnection(current.configuration_revision)}
+                >
+                  {labels.test}
+                </Button>
+              </Panel>
+            }
           >
             <EditorReadOnlyFields
               rows={[

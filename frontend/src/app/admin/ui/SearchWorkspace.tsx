@@ -286,7 +286,7 @@ export function SearchWorkspace() {
       >
         <DialogTitle id="admin-shortcuts-heading">{labels.shortcuts}</DialogTitle>
         <DialogContent>{labels.reference}</DialogContent>
-        <DialogActions disableSpacing>
+        <DialogActions>
           <Button
             variant="contained"
             onClick={() => {

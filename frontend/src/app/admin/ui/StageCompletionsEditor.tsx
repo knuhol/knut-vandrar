@@ -1,22 +1,14 @@
 'use client'
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
-import {
-  Box,
-  Checkbox,
-  FormControlLabel,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material'
+import { Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { ListChecks, Waypoints } from 'lucide-react'
 import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorSection } from './EditorSection'
 import { canPopulateHikeSection } from '@/admin/hikeAutomation'
@@ -246,44 +238,30 @@ export function StageCompletionsEditor({
             <Typography>
               {selected.name || [selected.start, selected.end].filter(Boolean).join(' → ')}
             </Typography>
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns:
-                  'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0, 1fr)',
-                '& > .MuiStack-root': {
-                  color: 'text.secondary',
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 1,
+            <EditorReadOnlyFields
+              rows={[
+                ...(Number.isFinite(selected.distance_metres)
+                  ? [
+                      {
+                        label: messages.editor.fieldNames.distance_km,
+                        value: Number((selected.distance_metres / 1000).toFixed(1)),
+                      },
+                    ]
+                  : []),
+                ...(typeof selected.ascent_metres === 'number'
+                  ? [
+                      {
+                        label: messages.editor.fieldNames.ascent_m,
+                        value: Math.round(selected.ascent_metres),
+                      },
+                    ]
+                  : []),
+                {
+                  label: labels.automaticResult,
+                  value: selected.automatic_date ?? labels.automaticDateUnavailable,
                 },
-                alignItems: 'center',
-                columnGap: 1.5,
-                rowGap: 0.75,
-              }}
-            >
-              {Number.isFinite(selected.distance_metres) && (
-                <>
-                  <Stack>
-                    <Typography>{messages.editor.fieldNames.distance_km}</Typography>
-                  </Stack>
-                  <Typography>{Number((selected.distance_metres / 1000).toFixed(1))}</Typography>
-                </>
-              )}
-              {typeof selected.ascent_metres === 'number' && (
-                <>
-                  <Stack>
-                    <Typography>{messages.editor.fieldNames.ascent_m}</Typography>
-                  </Stack>
-                  <Typography>{Math.round(selected.ascent_metres)}</Typography>
-                </>
-              )}
-              <Stack>
-                <Typography>{labels.automaticResult}</Typography>
-              </Stack>
-              <Typography>{selected.automatic_date ?? labels.automaticDateUnavailable}</Typography>
-            </Box>
+              ]}
+            />
             <Stack gap={1}>
               <EditorFieldRow
                 standalone

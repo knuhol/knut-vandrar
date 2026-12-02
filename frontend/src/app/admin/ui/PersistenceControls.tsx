@@ -7,8 +7,16 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Box, LinearProgress, Stack, Typography, useMediaQuery, useTheme } from '@mui/material'
-import { EditorActionButton, EditorActionRow } from './EditorActions'
+import {
+  Button,
+  Box,
+  LinearProgress,
+  Stack,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from '@mui/material'
+import { EditorActionRow } from './EditorActions'
 import messages from '@/admin/messages/en.json'
 import { autosaveDelayMs } from '@/admin/persistence'
 import { adminColor } from '@/admin/palette'
@@ -46,7 +54,6 @@ export function PersistenceControls({
   waiting,
   invalid = false,
   showMode = true,
-  divider = true,
   secondaryActions,
 }: {
   persisted?: boolean
@@ -62,7 +69,6 @@ export function PersistenceControls({
   waiting?: string
   invalid?: boolean
   showMode?: boolean
-  divider?: boolean
   secondaryActions?: ReactNode
   reason?: string
 }) {
@@ -117,7 +123,7 @@ export function PersistenceControls({
     (!persisted && eligibilityHint) ||
     (blocked && !pending && labels.waitOperation)
   return (
-    <Box data-persistence={state} sx={{ borderTop: divider ? 1 : 0, borderColor: 'divider' }}>
+    <Box data-persistence={state} sx={{ borderTop: 1, borderColor: 'divider' }}>
       <EditorActionRow>
         <Stack
           direction="row"
@@ -128,7 +134,7 @@ export function PersistenceControls({
           sx={{ minWidth: 0 }}
         >
           {(!auto || failure) && (
-            <EditorActionButton
+            <Button
               variant="contained"
               type={submit ? 'submit' : 'button'}
               disabled={pending || blocked}
@@ -141,7 +147,7 @@ export function PersistenceControls({
               }
             >
               {auto ? messages.retry : mobile ? messages.save : action}
-            </EditorActionButton>
+            </Button>
           )}
           <Stack>
             {showMode && (

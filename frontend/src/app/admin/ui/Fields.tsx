@@ -16,6 +16,7 @@ import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
 import { editorFieldSections } from '@/admin/editorStructure'
+import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 import { fieldApplies, variantApplies, type FieldContext } from '@/admin/fieldConditions'
 
@@ -65,6 +66,10 @@ interface FieldProps {
   mandatory?: boolean
 }
 
+const missingHelperSx = {
+  '& .MuiFormHelperText-root': { color: adminColor('readiness', 'missing') },
+}
+
 export function Fields({
   schema,
   path = '',
@@ -103,7 +108,10 @@ export function Fields({
       <Stack>
         <MonthField value={value} onChange={onChange} />
         {hint && (
-          <Typography color={readiness ? 'warning.main' : 'error'} variant="body2">
+          <Typography
+            color={readiness ? adminColor('readiness', 'missing') : 'error'}
+            variant="body2"
+          >
             {hint}
           </Typography>
         )}
@@ -303,9 +311,8 @@ export function Fields({
               sx={{
                 minWidth: 0,
                 ...(root.readinessFields?.includes([path, key].filter(Boolean).join('.')) &&
-                  !issues?.[[path, key].filter(Boolean).join('.')] && {
-                    '& .MuiFormHelperText-root': { color: 'warning.main' },
-                  }),
+                  !issues?.[[path, key].filter(Boolean).join('.')] &&
+                  missingHelperSx),
               }}
             >
               <EditorFieldRow>
@@ -391,7 +398,10 @@ export function Fields({
       <Stack spacing={2} data-field={path}>
         {!bare && <Typography component="h3">{labelText}</Typography>}
         {hint && (
-          <Typography color={readiness ? 'warning.main' : 'error'} variant="body2">
+          <Typography
+            color={readiness ? adminColor('readiness', 'missing') : 'error'}
+            variant="body2"
+          >
             {hint}
           </Typography>
         )}
@@ -452,7 +462,7 @@ export function Fields({
         size="small"
         select
         error={Boolean(issue)}
-        sx={readiness ? { '& .MuiFormHelperText-root': { color: 'warning.main' } } : undefined}
+        sx={readiness ? missingHelperSx : undefined}
         helperText={hint}
         label={labelText}
         slotProps={{
@@ -543,11 +553,7 @@ export function Fields({
         required={required}
         value={value ?? ''}
         error={Boolean(issue)}
-        sx={
-          root.schema === 'HikeWrite' && readiness
-            ? { '& .MuiFormHelperText-root': { color: 'warning.main' } }
-            : undefined
-        }
+        sx={root.schema === 'HikeWrite' && readiness ? missingHelperSx : undefined}
         helperText={hint || resolve(schema).description || field.description}
         multiline={markdown || label.includes('note') || label === 'description'}
         minRows={markdown ? (compact && label === 'description_markdown' ? 8 : 4) : undefined}

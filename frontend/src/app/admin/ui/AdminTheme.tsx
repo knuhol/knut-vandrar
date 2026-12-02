@@ -36,17 +36,65 @@ const theme = createTheme({
   admin: adminColors,
   palette: { mode: 'dark' },
   typography: {
+    button: { textTransform: 'none' },
     listingName: { fontSize: '1.125rem', lineHeight: 1.4, fontWeight: 500 },
     listingRelationship: { fontSize: '1rem', lineHeight: 1.4 },
     listingMetadata: { fontSize: '0.9375rem', lineHeight: 1.4 },
     fontFamily: 'var(--font-admin-roboto), "Helvetica", "Arial", sans-serif',
   },
   components: {
-    MuiAlert: { styleOverrides: { root: ({ theme }) => ({ ...theme.typography.body1 }) } },
+    MuiAlert: {
+      styleOverrides: {
+        root: ({ theme }) => ({ ...theme.typography.body1, minWidth: 0, overflowWrap: 'anywhere' }),
+        message: { minWidth: 0, width: '100%' },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          minWidth: 'min(600px, calc(100% - 64px))',
+          backgroundImage: 'none',
+          backgroundColor:
+            'color-mix(in srgb, var(--admin-neutral-accent) 16%, var(--mui-palette-background-paper))',
+        },
+      },
+    },
+    MuiDialogTitle: {
+      styleOverrides: { root: ({ theme }) => ({ paddingBlockStart: theme.spacing(1.5) }) },
+    },
+    MuiDialogActions: {
+      defaultProps: { disableSpacing: true },
+      styleOverrides: {
+        root: ({ theme }) => ({
+          padding: theme.spacing(1, 3, 2),
+          gap: theme.spacing(1),
+          flexWrap: 'wrap',
+        }),
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: ({ ownerState }) =>
+          ownerState.size === 'small'
+            ? {}
+            : {
+                minWidth: 'var(--admin-touch-target)',
+                minHeight: 'var(--admin-touch-target)',
+              },
+      },
+    },
     MuiButton: {
       defaultProps: { variant: 'outlined' },
-      styleOverrides: { root: { alignSelf: 'flex-start', width: 'fit-content', maxWidth: '100%' } },
+      styleOverrides: {
+        root: ({ ownerState }) => ({
+          alignSelf: 'flex-start',
+          width: ownerState.fullWidth ? '100%' : 'fit-content',
+          maxWidth: '100%',
+          minHeight: ownerState.size === 'small' ? undefined : 'var(--admin-touch-target)',
+        }),
+      },
     },
+    MuiChip: { defaultProps: { size: 'small' } },
     MuiTextField: { defaultProps: { fullWidth: true } },
   },
 })

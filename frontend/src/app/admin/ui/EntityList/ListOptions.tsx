@@ -152,7 +152,7 @@ export function ListOptions({ options, label }: { options: Options; label: strin
             )}
           </Stack>
         </DialogContent>
-        <DialogActions disableSpacing>
+        <DialogActions>
           <Button
             variant="contained"
             onClick={() => {

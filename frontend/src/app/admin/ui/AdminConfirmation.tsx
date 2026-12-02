@@ -84,7 +84,7 @@ function ConfirmationDialog({
   return (
     <Dialog
       slotProps={{
-        paper: compact ? { sx: { 'body.admin-theme &': { minWidth: 0, m: 2 } } } : undefined,
+        paper: compact ? { sx: { minWidth: 0, m: 2 } } : undefined,
         transition: {
           onEntering: () => {
             cancel.current?.focus()
@@ -109,7 +109,7 @@ function ConfirmationDialog({
           {detail}
         </DialogContentText>
       </DialogContent>
-      <DialogActions disableSpacing>
+      <DialogActions>
         <Button
           variant="contained"
           color={actionColor}

@@ -234,12 +234,7 @@ export function ReferenceField({
       {error && (
         <>
           <AdminMessage message={error} severity="error" />
-          <Button
-            disabled={disabled || busy}
-            variant="outlined"
-            sx={{ alignSelf: 'flex-start' }}
-            onClick={() => void load()}
-          >
+          <Button disabled={disabled || busy} variant="outlined" onClick={() => void load()}>
             {messages.retry}
           </Button>
         </>

@@ -66,10 +66,8 @@ export function SectionIndex({
         color="inherit"
         sx={{
           display: { md: 'none' },
-          minHeight: 'var(--admin-touch-target)',
           width: '100%',
           justifyContent: 'flex-start',
-          textTransform: 'none',
           typography: 'listingRelationship',
           '& .MuiButton-endIcon': {
             ml: 'auto',

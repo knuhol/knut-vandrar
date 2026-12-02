@@ -88,10 +88,6 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
                         setVisible(!visible)
                       }}
                       edge="end"
-                      sx={{
-                        minWidth: 'var(--admin-touch-target)',
-                        minHeight: 'var(--admin-touch-target)',
-                      }}
                     >
                       {visible ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
                     </IconButton>
@@ -100,12 +96,7 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
               },
             }}
           />
-          <Button
-            variant="contained"
-            type="submit"
-            disabled={busy}
-            sx={{ width: '100%', minHeight: 'var(--admin-touch-target)' }}
-          >
+          <Button variant="contained" type="submit" disabled={busy} fullWidth>
             {busy ? messages.signingIn : messages.signIn}
           </Button>
           <Link href="/" sx={{ alignSelf: 'center', py: 0.75 }}>

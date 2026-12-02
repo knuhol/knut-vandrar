@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import {
+  Button,
   Box,
   FormControlLabel,
   IconButton,
@@ -15,7 +16,6 @@ import { Copy, Link2, SlidersHorizontal } from 'lucide-react'
 import { PersistenceControls } from './PersistenceControls'
 import type { useEditableRecord } from './useEditableRecord'
 import { EditorFieldRow } from './EditorFieldRow'
-import { EditorActionButton } from './EditorActions'
 import { Panel, Panels } from './EditorPanels'
 import { NumberField } from './NumberField'
 import { useExplicitFieldErrors } from './SectionSave'
@@ -47,7 +47,7 @@ export function MapShareSettings({
   blocked: boolean
   runSave: (save: () => Promise<void>) => Promise<void>
   onConnectionSaved?: () => void
-  connectionTest?: { panel: ReactNode; disabled: boolean; onTest: () => void }
+  connectionTest?: ReactNode
   children?: ReactNode
 }) {
   const connection = scope === 'connection'
@@ -132,6 +132,7 @@ export function MapShareSettings({
                   endAdornment: (
                     <InputAdornment position="end">
                       <IconButton
+                        size="small"
                         aria-label={labels.copyPassword}
                         disabled={!value.password}
                         onClick={() => void copyPassword()}
@@ -220,14 +221,13 @@ export function MapShareSettings({
       {connectionTest ? (
         <Panels>
           {settingsPanel}
-          {connectionTest.panel}
+          {connectionTest}
         </Panels>
       ) : (
         settingsPanel
       )}
       <PersistenceControls
         showMode={false}
-        divider={false}
         automatic={false}
         pending={saving}
         blocked={blocked || conflicts.length > 0}
@@ -238,35 +238,23 @@ export function MapShareSettings({
         onSave={save}
         submit
         secondaryActions={
-          <>
-            {connectionTest && (
-              <EditorActionButton
-                type="button"
-                variant="outlined"
-                disabled={connectionTest.disabled}
-                onClick={connectionTest.onTest}
-              >
-                {labels.test}
-              </EditorActionButton>
-            )}
-            {dirty && (
-              <EditorActionButton
-                type="button"
-                variant="text"
-                disabled={saving}
-                onClick={() => {
-                  for (const edit of sent) {
-                    state.resolve(edit.path, true)
-                  }
-                  validation.clear()
-                  setFeedback('')
-                  setCopyFeedback('')
-                }}
-              >
-                {messages.cancel}
-              </EditorActionButton>
-            )}
-          </>
+          dirty && (
+            <Button
+              type="button"
+              variant="text"
+              disabled={saving}
+              onClick={() => {
+                for (const edit of sent) {
+                  state.resolve(edit.path, true)
+                }
+                validation.clear()
+                setFeedback('')
+                setCopyFeedback('')
+              }}
+            >
+              {messages.cancel}
+            </Button>
+          )
         }
       />
     </Stack>

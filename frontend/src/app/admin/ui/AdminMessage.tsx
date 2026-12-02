@@ -33,10 +33,7 @@ export function AdminMessage({
       severity={severity}
       sx={{
         ...(persistence && persistenceFeedbackSx(persistence)),
-        minWidth: 0,
-        overflowWrap: 'anywhere',
         whiteSpace: 'pre-wrap',
-        '& .MuiAlert-message': { minWidth: 0, width: '100%' },
       }}
     >
       {title && <AlertTitle>{title}</AlertTitle>}

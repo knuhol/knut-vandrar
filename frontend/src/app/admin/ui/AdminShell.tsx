@@ -139,7 +139,6 @@ export function AdminShell({
               onClick={() => {
                 setDrawerOpen(false)
               }}
-              sx={{ minWidth: 'var(--admin-touch-target)', minHeight: 'var(--admin-touch-target)' }}
             >
               <X size={20} aria-hidden />
             </IconButton>
@@ -267,8 +266,6 @@ export function AdminShell({
             setDrawerOpen(true)
           }}
           sx={{
-            minWidth: 'var(--admin-touch-target)',
-            minHeight: 'var(--admin-touch-target)',
             borderRadius: 1,
             bgcolor: 'action.hover',
             boxShadow: 1,

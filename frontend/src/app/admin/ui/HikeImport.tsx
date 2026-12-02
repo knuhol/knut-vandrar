@@ -13,6 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { Satellite, Footprints, Waypoints } from 'lucide-react'
+import { EditorFieldset } from './EditorFieldset'
 import { Panel, editorSectionDensitySx } from './EditorPanels'
 import { OperationStatus } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
@@ -489,7 +490,6 @@ export function HikeImport({
         )}
       <Button
         variant="contained"
-        sx={id ? undefined : { alignSelf: 'flex-start', minHeight: 44 }}
         disabled={
           disabled ||
           busy ||
@@ -512,17 +512,12 @@ export function HikeImport({
     return (
       <Stack spacing={2}>
         {disabled && <Alert severity="info">{messages.persistence.saveFirst}</Alert>}
-        <Stack
-          component="fieldset"
-          disabled={disabled}
-          spacing={2}
-          sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
-        >
+        <EditorFieldset disabled={disabled} spacing={2}>
           <Panel dirty={changed} rows title={messages.hikeEditor.imports} icon={Footprints}>
             {recordedFiles}
           </Panel>
           {actions}
-        </Stack>
+        </EditorFieldset>
       </Stack>
     )
   }

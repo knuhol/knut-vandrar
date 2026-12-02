@@ -10,8 +10,11 @@ import {
   useState,
 } from 'react'
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
-
 import { Languages } from 'lucide-react'
+import { EditorFieldset } from './EditorFieldset'
+import { EditorActionRow } from './EditorActions'
+import { UploadButton } from './UploadButton'
+
 import { HikeDraftEditing } from './HikeWorkspace/EditingTextField'
 import { DraftBadge } from './DraftBadge'
 import { UnsavedBadge } from './UnsavedBadge'
@@ -43,7 +46,6 @@ import { FieldConflicts } from './FieldConflicts'
 import { SectionSave, revealIssues, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
 import { LifecycleStatus } from './LifecycleStatus'
-import { adminColor } from '@/admin/palette'
 import {
   hikeWorkspaceSections,
   hikeSectionAliases,
@@ -887,13 +889,7 @@ function Editor({
           void save('create', [], true)
         }}
       >
-        <Box
-          component="fieldset"
-          disabled={Boolean(savingScope)}
-          sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}
-        >
-          {formFields}
-        </Box>
+        <EditorFieldset disabled={Boolean(savingScope)}>{formFields}</EditorFieldset>
         <Button variant="contained" type="submit" disabled={Boolean(savingScope)}>
           {resource.manualLocales ? messages.persistence.createDraft : messages.save}
         </Button>
@@ -928,24 +924,14 @@ function Editor({
     const controls = (
       <>
         {hikeEditor ? (
-          <Stack direction="row" gap={1} flexWrap="wrap">
-            <Button component="label" variant="outlined" disabled={busy || Boolean(savingScope)}>
-              {hasImage ? messages.hikeEditor.replaceImage : messages.hikeEditor.uploadImage}
-              <input
-                type="file"
-                aria-label={messages.image}
-                style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
-                accept={photoAccept}
-                onChange={(event) => {
-                  const input = event.target
-                  const file = input.files?.[0]
-                  if (file) {
-                    void stageImage(file)
-                    input.value = ''
-                  }
-                }}
-              />
-            </Button>
+          <EditorActionRow inline>
+            <UploadButton
+              label={hasImage ? messages.hikeEditor.replaceImage : messages.hikeEditor.uploadImage}
+              inputLabel={messages.image}
+              disabled={busy || Boolean(savingScope)}
+              accept={photoAccept}
+              onFiles={([file]) => void stageImage(file)}
+            />
             {hasImage && (
               <Button
                 variant="outlined"
@@ -956,7 +942,7 @@ function Editor({
                 {messages.removeImage}
               </Button>
             )}
-          </Stack>
+          </EditorActionRow>
         ) : (
           <>
             <TextField
@@ -1258,14 +1244,9 @@ function Editor({
                   title={messages.geographicLabel}
                   icon={Languages}
                 >
-                  <Stack
-                    component="fieldset"
-                    disabled={!draftMode && geoSaving}
-                    gap={1}
-                    sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
-                  >
+                  <EditorFieldset disabled={!draftMode && geoSaving} spacing={1}>
                     {fields}
-                  </Stack>
+                  </EditorFieldset>
                 </Panel>
                 <PersistenceControls
                   automatic={draftMode}
@@ -1523,10 +1504,10 @@ function Editor({
           {identity}
           <LifecycleStatus status={source.status} />
         </Stack>
-        <Stack direction="row" flexWrap="wrap" gap={1}>
+        <EditorActionRow inline>
           {!published && specialist('publish')}
           {specialist('danger')}
-        </Stack>
+        </EditorActionRow>
       </Stack>
       <Stack direction="row" alignItems="flex-start" flexWrap="wrap" gap={1.5}>
         <EditorRelationships compact resource={resource.name} saved={source} />
@@ -1619,27 +1600,9 @@ function Editor({
     <DraftOwner.Provider value={owner}>
       {hikeEditor ? (
         <EditorWorkspace
-          sx={{
-            ...(draftMode &&
-              (relatedWrites > 0 || savingScope || geoSaving) && {
-                '& [data-background-lock]': { display: 'none' },
-              }),
-            '--mui-admin-readiness-incomplete': adminColor('readiness', 'missing'),
-            '--mui-palette-warning-main': adminColor('readiness', 'missing'),
-            '& label.MuiInputLabel-root:has([role=img])': {
-              position: 'relative',
-              pr: 5,
-              minHeight: '1.5em',
-              alignContent: 'center',
-              '& > span:has([role=img])': {
-                position: 'absolute',
-                right: 0,
-                top: '50%',
-                transform: 'translateY(-50%)',
-              },
-            },
-            '& [data-persistence]': { borderTop: 0 },
-          }}
+          backgroundWritePending={Boolean(
+            draftMode && (relatedWrites > 0 || savingScope || geoSaving),
+          )}
         >
           {(showPublicationError || showPublicationFeedback || command) && (
             <Box ref={globalFeedback} tabIndex={-1} sx={{ px: { xs: 2, md: 0 }, pb: 2 }}>

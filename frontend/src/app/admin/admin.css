@@ -8,6 +8,7 @@ body.admin-theme {
   --admin-sidebar-width: 224px;
   --admin-desktop-sidebar-width: 248px;
   --admin-touch-target: 44px;
+  --admin-neutral-accent: slategray;
   --admin-focus-color: var(--mui-palette-primary-main);
   --admin-row-hover: color-mix(
     in srgb,
@@ -111,20 +112,4 @@ body.admin-theme
   body.admin-theme a[data-section-link]:hover {
     background-color: var(--admin-row-hover);
   }
-}
-
-body.admin-theme .MuiDialog-paper {
-  min-width: min(600px, calc(100% - 64px));
-  background-image: none;
-  background-color: color-mix(in srgb, slategray 16%, var(--mui-palette-background-paper));
-}
-
-body.admin-theme .MuiDialogTitle-root {
-  padding-block-start: 12px;
-}
-
-body.admin-theme .MuiDialogActions-root {
-  padding: 8px 24px 16px;
-  flex-wrap: wrap;
-  gap: 8px;
 }

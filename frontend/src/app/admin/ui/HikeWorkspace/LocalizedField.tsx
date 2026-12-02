@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Stack, Typography } from '@mui/material'
+import { Typography } from '@mui/material'
+import { EditorFieldset } from '../EditorFieldset'
 import { EditorFieldRow } from '../EditorFieldRow'
 import { routing, type Locale } from '@/i18n/routing'
 
@@ -18,7 +19,7 @@ export function LocalizedField({
   renderLabelAdornment?: (locale: Locale) => ReactNode
 }) {
   return (
-    <Stack component="fieldset" gap={1} sx={{ minWidth: 0, m: 0, p: 0, border: 0 }}>
+    <EditorFieldset spacing={1}>
       <Typography component="legend" variant="subtitle2">
         {label}
       </Typography>
@@ -27,6 +28,6 @@ export function LocalizedField({
           {render(locale)}
         </EditorFieldRow>
       ))}
-    </Stack>
+    </EditorFieldset>
   )
 }

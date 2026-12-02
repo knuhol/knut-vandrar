@@ -25,10 +25,12 @@ import {
   Typography,
 } from '@mui/material'
 import { Languages } from 'lucide-react'
+import { EditorFieldset } from './EditorFieldset'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { DraftOwner, draftPath, OperationStatus, PersistenceControls } from './PersistenceControls'
 
 import { useAdminFeedback } from './useAdminFeedback'
+import { EditorActionRow } from './EditorActions'
 import { AdminMessage } from './AdminMessage'
 import { EditorSection } from './EditorSection'
 import { UnsavedBadge } from './UnsavedBadge'
@@ -549,10 +551,7 @@ export function TranslationEditor({
                   {locale === 'sv' ? messages.swedish : messages.czech}
                 </Typography>
               )}
-              <fieldset
-                disabled={blocked}
-                style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-              >
+              <EditorFieldset disabled={blocked}>
                 {inline ? (
                   <Stack gap={1.5}>
                     {Object.entries(schema.properties ?? {}).map(([field, shape]) => (
@@ -625,7 +624,7 @@ export function TranslationEditor({
                     label={messages.translation}
                   />
                 )}
-              </fieldset>
+              </EditorFieldset>
             </Stack>
           </Stack>
           {fixedLocale && (
@@ -633,28 +632,30 @@ export function TranslationEditor({
               <TranslationMetadata metadata={metadata} locale={locale} />
             </Box>
           )}
-          <fieldset disabled={blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <EditorFieldset disabled={blocked}>
             <FieldConflicts state={edits} resolve={edits.resolve} />
-          </fieldset>
+          </EditorFieldset>
           {saveRef && feedback.target === 'save' && feedback.message && (
             <AdminMessage message={feedback.message} severity={feedback.severity} />
           )}
           {!inline && saveAction}
           {!inline && !fixedLocale && (
-            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
-              {['unreviewed', 'approved', 'needs_retranslation', 'manual'].map((status) => (
-                <Button
-                  key={status}
-                  variant="outlined"
-                  disabled={busy || blocked}
-                  onClick={() => {
-                    void save(status)
-                  }}
-                >
-                  {status.replaceAll('_', ' ')}
-                </Button>
-              ))}
-            </Stack>
+            <EditorActionRow inline>
+              {(['unreviewed', 'approved', 'needs_retranslation', 'manual'] as const).map(
+                (status) => (
+                  <Button
+                    key={status}
+                    variant="outlined"
+                    disabled={busy || blocked}
+                    onClick={() => {
+                      void save(status)
+                    }}
+                  >
+                    {messages.translationReviewLabels[status]}
+                  </Button>
+                ),
+              )}
+            </EditorActionRow>
           )}
         </Stack>
       )}
@@ -703,11 +704,11 @@ export function TranslationEditor({
       }
     >
       {inline ? (
-        <Stack gap={2}>
+        <Stack>
           <Panel dirty={dirty} title={title} icon={Languages}>
             {contents}
           </Panel>
-          {loadAction}
+          {loadAction && <EditorActionRow>{loadAction}</EditorActionRow>}
           {saveAction}
         </Stack>
       ) : (

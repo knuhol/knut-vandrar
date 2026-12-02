@@ -22,7 +22,7 @@ export const editorSectionDensitySx = {
   '& .MuiStack-root:has(> [data-admin-section]) > *': { margin: '0 !important' },
 } as const
 
-export const editorInputSurfaceSx = {
+const editorInputSurfaceSx = {
   '& .MuiOutlinedInput-root': {
     bgcolor: 'color-mix(in srgb,var(--mui-palette-background-default) 62%,transparent)',
   },
@@ -80,7 +80,7 @@ export function Panel({
   entity?: Identity
   children: ReactNode
 }) {
-  const accent = entity ? adminColor('entity', entity) : 'slategray'
+  const accent = entity ? adminColor('entity', entity) : 'var(--admin-neutral-accent)'
   return (
     <Paper
       component={title ? 'section' : 'div'}
