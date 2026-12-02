@@ -77,8 +77,8 @@ separately in the frontend.
 `/api/regions` and `/api/achievements` provide typed CRUD contracts. Achievements
 are manually authored text with enum icons and explicit ordering, not automatically
 awarded. Hikes support paired coordinates, decimal kilometres, stage ranges in
-either direction, route scope, and one set of overnight counts. Set
-`overnights_recorded_at` when recording counts, including an explicitly empty set.
+either direction and route scope. Use the individual overnight stay endpoints to
+record nights. Public hike summaries derive their accommodation counts from those stays.
 
 All authored content uses English source text; Swedish/Czech translations are explicitly requested.
 `PUT /api/{locations|regions|achievements}/{id}/translations/{locale}` accepts the

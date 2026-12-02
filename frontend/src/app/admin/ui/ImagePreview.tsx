@@ -7,24 +7,26 @@ export function ImagePreview({
   width,
   height,
   onError,
+  fitPanel = false,
 }: {
   src: string
   alt: string
   width: number
   height: number
   onError?: () => void
+  fitPanel?: boolean
 }) {
   return (
     <Box
       sx={{
         width: '100%',
-        maxWidth: 320,
+        maxWidth: fitPanel ? undefined : 320,
         '& img': {
           display: 'block',
-          width: 'auto',
+          width: fitPanel ? '100%' : 'auto',
           height: 'auto',
           maxWidth: '100%',
-          maxHeight: 192,
+          maxHeight: fitPanel ? 360 : 192,
           objectFit: 'contain',
         },
       }}

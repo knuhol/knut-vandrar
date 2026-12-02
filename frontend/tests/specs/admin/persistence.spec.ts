@@ -1,3 +1,4 @@
+import { hikeFieldScopes } from '@/admin/hikeWorkspace'
 import { sectionSubmission } from '@/admin/fieldConditions'
 import { schemaFor } from '@/admin/resources'
 import { changes, reconcile, type EditState } from '@/admin/persistence'
@@ -61,4 +62,24 @@ test('a section save sends its dependent clears and preserves pending edits in o
     { path: ['discovery_bounds'], before: base.discovery_bounds, value: null },
   ])
   expect(working.english.name).toBe('Still editing')
+})
+
+test('saving the hike identity does not submit article edits from the same English object', () => {
+  const base = { english: { title: 'North', tagline: 'Trail', geographic_label: null } }
+  const input = { english: { title: 'South', tagline: 'Coast', geographic_label: 'Sweden' } }
+  const result = sectionSubmission(schemaFor('HikeWrite'), ['english.title'], base, input)
+  expect(result.scoped).toEqual([{ path: ['english', 'title'], before: 'North', value: 'South' }])
+  expect(result.snapshot).toEqual({ english: { ...base.english, title: 'South' } })
+})
+
+test('General saves identity and lifecycle dates together', () => {
+  const schema = schemaFor('HikeWrite')
+  const baseline = { status: 'planned', actual_start_at: null, english: { title: 'North' } }
+  const value = {
+    status: 'ongoing',
+    actual_start_at: '2027-07-01T10:00:00Z',
+    english: { title: 'South' },
+  }
+  const scopes = hikeFieldScopes(schema)
+  expect(sectionSubmission(schema, scopes.journey, baseline, value).snapshot).toEqual(value)
 })

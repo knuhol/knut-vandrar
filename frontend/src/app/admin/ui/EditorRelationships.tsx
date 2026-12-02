@@ -4,21 +4,24 @@ import { useEditorRead } from './useEditorRead'
 import { ReadError } from './ReadError'
 
 import { type Location } from './EntityList/DirectoryRead'
+import { DirectoryLink } from './EntityList/DirectoryParts'
 import { HikeRelationships } from './EntityList/Hikes'
 import { RegionRelationships } from './EntityList/Regions'
 import { collectionLinks } from './EntityList/CollectionDirectory'
 import { RelationshipPanel } from './EntityList/Relations'
 import { LocationDisclosures, LocationRegions } from './Locations/LocationRow'
+import { entityHref, isHikeChild } from '@/admin/routes'
 import { api } from '@/admin/client'
 import type { AdminListItem } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
-import { isHikeChild } from '@/admin/routes'
 import { text, type Json } from '@/admin/resources'
 
 export function EditorRelationships({
+  compact = false,
   resource,
   saved,
 }: {
+  compact?: boolean
   resource: string
   saved: Record<string, Json>
 }) {
@@ -48,6 +51,48 @@ export function EditorRelationships({
   const feedback = error ? <ReadError message={error} retry={refresh} /> : null
   if (!row || row.id !== entityId) {
     return feedback
+  }
+  if (compact && !('kind' in row)) {
+    // The listing also includes ownership and historical stage progress.
+    // Use the acknowledged selection so a stale listing cannot show the old template.
+    const selected = row.relations.find(
+      (link) => link.role === 'selected' && link.id === saved.track_collection_id,
+    )
+    const linked = row.relations.filter((link) => link.entity !== 'trackCollection')
+    if (selected) {
+      linked.push(selected)
+    }
+    if (linked.length === 0) {
+      return feedback
+    }
+    return (
+      <Stack
+        direction="row"
+        flexWrap="wrap"
+        gap={1}
+        sx={{
+          width: { xs: '100%', sm: 'auto' },
+          maxWidth: '100%',
+          '& > *': { width: { xs: '100%', sm: '18rem' }, maxWidth: '100%', flexShrink: 0 },
+        }}
+        aria-label={messages.editor.linkedEntities}
+      >
+        {linked.map((link) => {
+          const name =
+            link.name
+              ?.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '')
+              .replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') || messages.entityList.untitled
+          return (
+            <RelationshipPanel padded key={link.id} links={[link]}>
+              <DirectoryLink href={entityHref(link)}>
+                <span title={name}>{name}</span>
+              </DirectoryLink>
+            </RelationshipPanel>
+          )
+        })}
+        {feedback}
+      </Stack>
+    )
   }
   let panels
   if ('kind' in row) {

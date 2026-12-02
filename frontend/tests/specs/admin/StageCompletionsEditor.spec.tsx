@@ -37,9 +37,9 @@ test('upgrades a date-only completion to a full timestamp', async () => {
     expect(section).toBeEnabled()
   })
   fireEvent.click(section)
-  expect(screen.getByLabelText(/^Completion date/)).toHaveValue('2025-06-26')
+  expect(screen.getByLabelText(/^Completion date/, { selector: 'input' })).toHaveValue('2025-06-26')
   fireEvent.click(screen.getByRole('checkbox', { name: 'Include time' }))
-  const input = screen.getByLabelText(/Completion date and time/)
+  const input = screen.getByLabelText(/Completion date and time/, { selector: 'input' })
   fireEvent.change(input, { target: { value: '2025-06-26T14:07:48' } })
   fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStage }))
 
@@ -85,7 +85,9 @@ test('completion waits for a date before draft autosave', async () => {
   try {
     await act(() => jest.advanceTimersByTimeAsync(1000))
     expect(request).toHaveBeenCalledTimes(1)
-    fireEvent.change(screen.getByLabelText(/^Completion date/), { target: { value: '2025-06-26' } })
+    fireEvent.change(screen.getByLabelText(/^Completion date/, { selector: 'input' }), {
+      target: { value: '2025-06-26' },
+    })
     await act(() => jest.advanceTimersByTimeAsync(800))
     expect(request).toHaveBeenCalledTimes(2)
   } finally {

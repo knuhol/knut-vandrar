@@ -14,6 +14,7 @@ import {
 
 export type Readiness = keyof typeof messages.editor.readiness
 export interface SectionInfo {
+  dirty?: boolean
   id: string
   title: string
   progress: Readiness
@@ -84,17 +85,13 @@ export function editorFieldSections(schema: Schema, value: Json): FieldSection[]
   const hike = schema.title === 'HikeWrite'
   return fieldGroups(schema).flatMap<FieldSection>((group) => {
     const keys = group.fields.filter((key) => schema.properties?.[key])
-    const managedNights = hike && group.title === 'overnights' && keys.length === 0
-    if (keys.length === 0 && !managedNights) {
+    if (keys.length === 0) {
       return []
     }
     const fields = keys.filter((key) =>
       fieldApplies(schema, key, value, { schema: schema.title ?? '', value }),
     )
-    const title =
-      hike && group.title === 'overnights'
-        ? messages.editor.groupNames.overnights
-        : messages.editorSections[group.title]
+    const title = messages.editorSections[group.title]
     if (fields.length === 0) {
       return [
         {
@@ -110,11 +107,9 @@ export function editorFieldSections(schema: Schema, value: Json): FieldSection[]
           summary:
             schema.title === 'PageWrite' && group.title === 'content'
               ? messages.editor.choosePage
-              : managedNights
-                ? messages.editor.managedNights
-                : group.title === 'stoppingPoint'
-                  ? messages.editor.stoppingReason
-                  : messages.editor.noFields,
+              : group.title === 'stoppingPoint'
+                ? messages.editor.stoppingReason
+                : messages.editor.noFields,
         },
       ]
     }
@@ -147,11 +142,7 @@ export function editorFieldSections(schema: Schema, value: Json): FieldSection[]
 export function editorStructure(
   resource: Resource,
   groups: SectionInfo[],
-  {
-    existing,
-    published,
-    hasGeographicLabel,
-  }: { existing: boolean; published: boolean; hasGeographicLabel: boolean },
+  { existing, published }: { existing: boolean; published: boolean },
 ): SectionInfo[] {
   const hike = resource.kind === 'hike'
   const sections = [...groups]
@@ -194,11 +185,8 @@ export function editorStructure(
   if (resource.achievements) {
     related('achievements', messages.achievements)
   }
-  if (supportsTranslations(resource)) {
+  if (!hike && supportsTranslations(resource)) {
     related('translations', messages.translations)
-  }
-  if (hike && hasGeographicLabel) {
-    related('geographic-label-translations', messages.geographicLabelTranslations)
   }
   return sections
 }

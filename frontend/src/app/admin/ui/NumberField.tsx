@@ -9,6 +9,7 @@ export function NumberField({
   onChange,
   label,
   required,
+  mandatory = required,
   error,
   help,
   min,
@@ -18,6 +19,7 @@ export function NumberField({
   value: Json
   onChange: (next: number | 'invalid' | null) => void
   label: string
+  mandatory?: boolean
   required: boolean
   error?: string
   help?: string
@@ -53,8 +55,12 @@ export function NumberField({
       helperText={error || help}
       defaultValue={typeof value === 'number' ? value : ''}
       slotProps={{
-        inputLabel: { shrink: true },
-        htmlInput: { min, max, step: integer ? 1 : 'any' },
+        inputLabel: { shrink: true, required: mandatory },
+        htmlInput: {
+          min,
+          max,
+          step: integer ? 1 : 'any',
+        },
       }}
       onInput={(event) => {
         const element = event.target as HTMLInputElement

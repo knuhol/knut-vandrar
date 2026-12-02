@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, or_, select
+from sqlalchemy import ColumnElement, and_, select, update
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike
@@ -43,6 +43,18 @@ def validate_selection(
     )
 
 
+def set_selected_collection(db: Session, hike: Hike, collection_id: UUID | None) -> None:
+    previous = hike.track_collection_id
+    if previous != collection_id and previous is not None:
+        # Keep the template and its tracks available after replacing a hike-owned import.
+        db.execute(
+            update(TrackCollection)
+            .where(TrackCollection.id == previous, TrackCollection.hike_id == hike.id)
+            .values(hike_id=None)
+        )
+    hike.track_collection_id = collection_id
+
+
 def collection_attachment(category: str) -> ColumnElement[bool]:
     """Group trail collections first, then collections used by a hike."""
     hikes = Hike.__table__
@@ -54,8 +66,7 @@ def collection_attachment(category: str) -> ColumnElement[bool]:
     )
     if category == "trail":
         return TrackCollection.location_id.is_not(None)
-    hike_attached = or_(TrackCollection.hike_id.is_not(None), used)
     return and_(
         TrackCollection.location_id.is_(None),
-        hike_attached if category == "hike" else ~hike_attached,
+        used if category == "hike" else ~used,
     )

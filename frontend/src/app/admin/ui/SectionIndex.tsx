@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 
@@ -6,10 +7,12 @@ import messages from '@/admin/messages/en.json'
 import { adminColor } from '@/admin/palette'
 
 export function SectionIndex({
+  disableUnavailableLinks,
   groups,
   expandedId,
   follow,
 }: {
+  disableUnavailableLinks?: boolean
   groups: SectionGroups
   expandedId: string | null
   follow: (id: string) => void
@@ -19,6 +22,7 @@ export function SectionIndex({
   return (
     <Box
       component="nav"
+      data-section-index
       aria-label={messages.editor.sections}
       sx={{
         gridArea: 'sections',
@@ -73,8 +77,15 @@ export function SectionIndex({
                 {messages.editor[group]}
               </Typography>
               {members.map((section) => {
+                const disabled = disableUnavailableLinks && section.disabled
                 const state = messages.editor.readiness[section.progress]
-                const description = [state, section.summary].filter(Boolean).join(' · ')
+                const description = [
+                  state,
+                  section.dirty && messages.unsavedChanges,
+                  section.summary,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
                 const color = adminColor(
                   'readiness',
                   section.progress === 'action' || section.progress === 'unknown'
@@ -89,13 +100,16 @@ export function SectionIndex({
                     placement="left"
                   >
                     <Box
-                      component="a"
+                      component={disabled ? 'span' : 'a'}
+                      role={disabled ? 'link' : undefined}
+                      aria-disabled={disabled || undefined}
                       data-section-link
-                      href={'#' + section.id}
+                      href={disabled ? undefined : '#' + section.id}
                       aria-label={section.title + ' — ' + description}
-                      aria-current={expandedId === section.id ? 'location' : undefined}
-                      onClick={(event) => {
+                      aria-current={!disabled && expandedId === section.id ? 'location' : undefined}
+                      onClick={(event: React.MouseEvent<HTMLElement>) => {
                         if (
+                          !disabled &&
                           !event.metaKey &&
                           !event.ctrlKey &&
                           !event.shiftKey &&
@@ -112,10 +126,11 @@ export function SectionIndex({
                       }}
                       sx={{
                         display: 'grid',
-                        gridTemplateColumns: `${String(String(count).length + 0.5)}ch minmax(0, 1fr) 7px`,
+                        gridTemplateColumns: `${String(String(count).length + 0.5)}ch minmax(0, 1fr) ${section.dirty ? '14px ' : ''}7px`,
                         gap: 1,
                         alignItems: 'center',
-                        color: 'text.primary',
+                        color: disabled ? 'text.disabled' : 'text.primary',
+                        pointerEvents: disabled ? 'none' : undefined,
                         textDecoration: 'none',
                         typography: 'listingRelationship',
                         minHeight: { xs: 'var(--admin-touch-target)', md: 32 },
@@ -128,13 +143,23 @@ export function SectionIndex({
                       <Box
                         component="span"
                         aria-hidden
-                        sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
+                        sx={{
+                          color: disabled ? 'inherit' : 'text.secondary',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
                       >
                         {section.number}.
                       </Box>
                       <Typography noWrap component="span" variant="inherit">
                         {section.title}
                       </Typography>
+                      {section.dirty && (
+                        <Pencil
+                          aria-hidden
+                          size={14}
+                          color={disabled ? 'currentColor' : adminColor('persistence', 'unsaved')}
+                        />
+                      )}
                       <Box
                         aria-hidden
                         component="span"
@@ -143,7 +168,7 @@ export function SectionIndex({
                           height: 7,
                           borderRadius: '50%',
                           flexShrink: 0,
-                          bgcolor: color,
+                          bgcolor: disabled ? 'text.disabled' : color,
                           outline: '1px solid transparent',
                         }}
                       />

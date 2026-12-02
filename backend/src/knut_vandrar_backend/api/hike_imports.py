@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from tzfpy import get_tzs
@@ -58,6 +58,7 @@ from knut_vandrar_backend.tracks.import_zip import (
     ordered_gpx,
 )
 from knut_vandrar_backend.tracks.recorded_route import optimise_recording
+from knut_vandrar_backend.tracks.selection import set_selected_collection
 from knut_vandrar_backend.translations.core import TARGET_LOCALES, unique_slug
 
 router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"])
@@ -278,10 +279,11 @@ def resolve_location(db: Session, hike: Hike, payload: HikeImport) -> TrackColle
 
 def selected_sources(
     db: Session, hike: Hike, payload: HikeImport
-) -> tuple[list[SourcePreview], list[RouteInput]]:
+) -> tuple[list[SourcePreview], list[RouteInput], UUID | None]:
     collection = resolve_location(db, hike, payload)
     analysed = []
     routes = []
+    reusable = None
     if collection:
         if collection.location_id is not None:
             hike.location_id = collection.location_id
@@ -291,13 +293,19 @@ def selected_sources(
         selected = list(db.scalars(query))
         if payload.route_ids and len(set(payload.route_ids)) != len(selected):
             raise ValueError("Selected files do not belong to the route template")
+        if not payload.route_ids or len(selected) == db.scalar(
+            select(func.count())
+            .select_from(TrackRoute)
+            .where(TrackRoute.collection_id == collection.id)
+        ):
+            reusable = collection.id
         for route in selected:
             analysed.append(
                 analyse_gpx(track_path(settings.media_root, route.digest).read_bytes(), "planning")
             )
             routes.append((route.digest, {**route.details, **route.overrides}))
         routes.sort(key=lambda item: item[1]["source_order"])
-    return analysed, routes
+    return analysed, routes, reusable
 
 
 class TrailTimeZoneRequest(BaseModel):
@@ -312,7 +320,7 @@ class TrailTimeZonePreview(BaseModel):
 @router.post("/preview-trail")
 def preview_trail(payload: TrailTimeZoneRequest, db: DatabaseSession) -> TrailTimeZonePreview:
     try:
-        sources, _ = selected_sources(db, Hike(), HikeImport(**payload.model_dump()))
+        sources, _, _ = selected_sources(db, Hike(), HikeImport(**payload.model_dump()))
     except (ValueError, FileNotFoundError) as error:
         raise HTTPException(422, "Unable to read the selected route template") from error
     return TrailTimeZonePreview(
@@ -537,7 +545,7 @@ def save_route(
         for unused in by_digest.values():
             for row in unused:
                 db.delete(row)
-        hike.track_collection_id = target.id
+        set_selected_collection(db, hike, target.id)
 
 
 def update_totals(hike: Hike, analysed: list[SourcePreview], sources: dict[str, Any]) -> None:
@@ -695,7 +703,7 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
             raise ValueError(
                 "To optimise the actual route, upload a recording without choosing another route template"
             )
-    analysed, routes = selected_sources(db, hike, payload)
+    analysed, routes, reusable = selected_sources(db, hike, payload)
     if creating and hike.location_id is None:
         raise ValueError("Select an existing trail or hiking area, or create a hiking area")
     recordings, observations = analyse_uploads(payload, analysed, routes)
@@ -741,14 +749,14 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
             raise ValueError("Enter an IANA time zone, such as Europe/Stockholm") from error
         hike.time_zone = zone
     preserve_endpoints = replacing_template and hike.status != HikeStatus.PLANNED
-    if payload.collection_id and not payload.route_ids:
+    if reusable is not None:
         if not routes:
             raise ValueError("The selected route template contains no routes")
         if not preserve_endpoints:
             set_route_endpoints(
-                hike, routes, preserve_existing=hike.track_collection_id == payload.collection_id
+                hike, routes, preserve_existing=hike.track_collection_id == reusable
             )
-        hike.track_collection_id = payload.collection_id
+        set_selected_collection(db, hike, reusable)
     else:
         save_route(
             db,

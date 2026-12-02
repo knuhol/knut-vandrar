@@ -27,8 +27,7 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.models.page import PageLocale
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
-from knut_vandrar_backend.models.stage import StageCompletion
-from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.tracks.selection import collection_attachment
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 
@@ -186,19 +185,12 @@ def _pages() -> ListingQuery:
 
 
 def _tracks() -> ListingQuery:
-    stage_use = (
-        select(StageCompletion.hike_id)
-        .join(TrackRoute, StageCompletion.track_id == TrackRoute.id)
-        .where(TrackRoute.collection_id == TrackCollection.id)
-        .correlate(TrackCollection)
-        .exists()
-    )
     return select(
         TrackCollection.id,
         TrackCollection.name.label("title"),
         case(
             (collection_attachment("trail"), "trail"),
-            (or_(collection_attachment("hike"), stage_use), "hike"),
+            (collection_attachment("hike"), "hike"),
             else_="unattached",
         ).label("status"),
         TrackCollection.direction,

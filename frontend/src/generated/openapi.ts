@@ -9461,25 +9461,6 @@ export const openapi = {
             ],
             "title": "End Stage"
           },
-          "overnights_recorded_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Overnights Recorded At"
-          },
-          "overnights": {
-            "items": {
-              "$ref": "#/components/schemas/OvernightWrite"
-            },
-            "type": "array",
-            "title": "Overnights"
-          },
           "publication_revision": {
             "anyOf": [
               {
@@ -9500,9 +9481,12 @@ export const openapi = {
             "type": "string",
             "title": "Time Zone"
           },
-          "overnight_stays_recorded": {
-            "type": "boolean",
-            "title": "Overnight Stays Recorded"
+          "overnights": {
+            "items": {
+              "$ref": "#/components/schemas/OvernightTotal"
+            },
+            "type": "array",
+            "title": "Overnights"
           },
           "track_collection_id": {
             "anyOf": [
@@ -9788,7 +9772,6 @@ export const openapi = {
         "type": "object",
         "required": [
           "time_zone",
-          "overnight_stays_recorded",
           "id",
           "english_title",
           "location",
@@ -10190,25 +10173,6 @@ export const openapi = {
               }
             ],
             "title": "End Stage"
-          },
-          "overnights_recorded_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Overnights Recorded At"
-          },
-          "overnights": {
-            "items": {
-              "$ref": "#/components/schemas/OvernightWrite"
-            },
-            "type": "array",
-            "title": "Overnights"
           },
           "time_zone": {
             "type": "string",
@@ -11388,7 +11352,7 @@ export const openapi = {
         ],
         "title": "OvernightStayWrite"
       },
-      "OvernightWrite": {
+      "OvernightTotal": {
         "properties": {
           "accommodation_type": {
             "$ref": "#/components/schemas/AccommodationType"
@@ -11404,7 +11368,7 @@ export const openapi = {
           "accommodation_type",
           "night_count"
         ],
-        "title": "OvernightWrite"
+        "title": "OvernightTotal"
       },
       "PageDraftWrite": {
         "properties": {

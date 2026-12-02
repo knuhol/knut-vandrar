@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 
+import messages from '@/admin/messages/en.json'
+import { HikeCards } from '@/app/admin/ui/HikeWorkspace/HikeCards'
 import { Fields } from '@/app/admin/ui/Fields'
 import { record, schemaFor, type Json } from '@/admin/resources'
 
@@ -8,7 +10,13 @@ jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 jest.mock('react-markdown', () => ({ __esModule: true, default: () => null }))
 jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }))
 
-function CardsEditor({ status = 'ongoing' }: { status?: string }) {
+function CardsEditor({
+  status = 'ongoing',
+  workspace = false,
+}: {
+  status?: string
+  workspace?: boolean
+}) {
   const [cards, setCards] = useState<Json>([])
   const schema = schemaFor('HikeWrite').properties?.cards
   if (!schema) {
@@ -16,13 +24,23 @@ function CardsEditor({ status = 'ongoing' }: { status?: string }) {
   }
   return (
     <>
-      <Fields
-        schema={schema}
-        context={{ schema: 'HikeWrite', value: { status } }}
-        value={cards}
-        label="cards"
-        onChange={setCards}
-      />
+      {workspace ? (
+        <HikeCards
+          schema={schema}
+          context={{ schema: 'HikeWrite', value: { status } }}
+          value={cards}
+          issues={{}}
+          onChange={setCards}
+        />
+      ) : (
+        <Fields
+          schema={schema}
+          context={{ schema: 'HikeWrite', value: { status } }}
+          value={cards}
+          label="cards"
+          onChange={setCards}
+        />
+      )}
       <output data-testid="cards">{JSON.stringify(cards)}</output>
     </>
   )
@@ -41,7 +59,7 @@ test('adds only unused card types, prevents duplicate type changes, and restores
   fireEvent.click(add)
   expect(types()).toEqual(['route', 'gpx_collection'])
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'cards 2 type' }))
-  expect(screen.queryByRole('option', { name: 'route' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('option', { name: 'Route' })).not.toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'GPX route files' })).toBeInTheDocument()
   fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
 
@@ -71,3 +89,19 @@ test.each(['planned', 'completed'] as const)(
     expect(add).toBeDisabled()
   },
 )
+
+test('the hike workspace selects new cards and preserves other card settings during removal', () => {
+  render(<CardsEditor workspace />)
+  const add = screen.getByRole('button', { name: 'Add card' })
+  fireEvent.click(add)
+  fireEvent.click(add)
+  expect(types()).toEqual(['route', 'gpx_collection'])
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.hikeEditor.cardType }))
+  expect(screen.queryByRole('option', { name: 'Route' })).not.toBeInTheDocument()
+  fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: 'Route' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete card' }))
+  expect(types()).toEqual(['gpx_collection'])
+  fireEvent.click(add)
+  expect(types()).toEqual(['gpx_collection', 'route'])
+})

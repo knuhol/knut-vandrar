@@ -87,6 +87,12 @@ export function useExplicitFieldErrors(
   }
   return {
     issues,
+    validateInput(target: EventTarget) {
+      const issue = fieldIssue(target)
+      if (issue?.path.length) {
+        assign(issue.message ? [issue] : [], false, issue.path.join('.'))
+      }
+    },
     assign,
     validate,
     field,
@@ -97,22 +103,42 @@ export function useExplicitFieldErrors(
   }
 }
 
-function invalidFields(form: HTMLFormElement | null) {
+function fieldIssue(target: EventTarget | null) {
+  if (
+    !(
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement
+    ) ||
+    !target.willValidate
+  ) {
+    return
+  }
+  const field = target.closest<HTMLElement>('[data-field]')?.dataset.field ?? ''
+  const key = field.split('.').at(-1) ?? ''
+  const validity = target.validity
+  const outside = validity.rangeOverflow || validity.rangeUnderflow
+  const message = validity.valid
+    ? ''
+    : outside && key.includes('longitude')
+      ? messages.validation.longitude
+      : outside && key.includes('latitude')
+        ? messages.validation.latitude
+        : validity.valueMissing
+          ? labels.required
+          : target.validationMessage
+  return { path: field ? field.split('.') : [], message }
+}
+
+function invalidFields(form: HTMLElement | null) {
   const issues: FieldIssue[] = []
-  for (const input of form?.querySelectorAll<HTMLInputElement>('input, textarea, select') ?? []) {
-    if (input.willValidate && !input.validity.valid) {
-      const path = input.closest<HTMLElement>('[data-field]')?.dataset.field?.split('.') ?? []
-      const key = path.at(-1) ?? ''
-      const outside = input.validity.rangeOverflow || input.validity.rangeUnderflow
-      const message =
-        outside && key.includes('longitude')
-          ? messages.validation.longitude
-          : outside && key.includes('latitude')
-            ? messages.validation.latitude
-            : input.validity.valueMissing
-              ? labels.required
-              : input.validationMessage
-      issues.push({ path, message })
+  for (const input of form?.querySelectorAll('input, textarea, select') ?? []) {
+    if (form?.hasAttribute('data-save-scope') && input.closest('[data-save-scope]') !== form) {
+      continue
+    }
+    const issue = fieldIssue(input)
+    if (issue?.message) {
+      issues.push(issue)
     }
   }
   return issues
@@ -121,6 +147,9 @@ function invalidFields(form: HTMLFormElement | null) {
 export function SectionSave({
   children,
   title,
+  embedded = false,
+  waiting,
+  reportedIssues,
   autosave,
   signature,
   busy,
@@ -133,6 +162,9 @@ export function SectionSave({
   conflicts,
 }: {
   children: ReactNode
+  embedded?: boolean
+  waiting?: string
+  reportedIssues?: FieldIssue[]
   title: string
   autosave: boolean
   signature: string
@@ -145,7 +177,7 @@ export function SectionSave({
   report: (issues: FieldIssue[]) => void
   conflicts?: ReactNode
 }) {
-  const form = useRef<HTMLFormElement>(null)
+  const form = useRef<HTMLElement>(null)
   const [invalid, setInvalid] = useState<string>()
   async function attempt(explicit: boolean) {
     if (busy || blocked || isLocked()) {
@@ -164,12 +196,71 @@ export function SectionSave({
       await save(explicit)
     }
   }
+  const controls = (
+    <PersistenceControls
+      automatic={autosave}
+      persisted={!waiting}
+      waiting={waiting}
+      signature={signature}
+      pending={pending}
+      blocked={busy || blocked}
+      invalid={
+        (reportedIssues ? reportedIssues.length > 0 : invalid === signature) ||
+        failure === labels.invalid
+      }
+      reason={blocked ? failure || labels.reviewFirst : undefined}
+      failure={blocked || failure === labels.invalid ? undefined : failure}
+      action={labels.saveSection.replace('{section}', title.toLowerCase())}
+      submit={!embedded}
+      onSave={attempt}
+    />
+  )
+  if (embedded) {
+    return (
+      <Stack
+        data-save-scope
+        role="group"
+        aria-label={title}
+        ref={(node) => {
+          form.current = node
+        }}
+        spacing={1}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault()
+            event.stopPropagation()
+            void attempt(true)
+          }
+        }}
+      >
+        {children}
+        {conflicts}
+        {controls}
+      </Stack>
+    )
+  }
   return (
     <Stack
+      data-save-scope
       component="form"
-      ref={form}
+      ref={(node) => {
+        form.current = node
+      }}
       spacing={2}
       noValidate
+      onBlurCapture={
+        waiting
+          ? (event) => {
+              const issue = fieldIssue(event.target)
+              if (issue?.path.length && reportedIssues) {
+                const otherIssues = reportedIssues.filter(
+                  (item) => item.path.join('.') !== issue.path.join('.'),
+                )
+                report(issue.message ? [...otherIssues, issue] : otherIssues)
+              }
+            }
+          : undefined
+      }
       onKeyDown={saveFormShortcut}
       onSubmit={(event) => {
         event.preventDefault()
@@ -178,18 +269,7 @@ export function SectionSave({
     >
       {children}
       {conflicts}
-      <PersistenceControls
-        automatic={autosave}
-        signature={signature}
-        pending={pending}
-        blocked={busy || blocked}
-        invalid={invalid === signature || failure === labels.invalid}
-        reason={blocked ? failure || labels.reviewFirst : undefined}
-        failure={blocked || failure === labels.invalid ? undefined : failure}
-        action={labels.saveSection.replace('{section}', title.toLowerCase())}
-        submit
-        onSave={attempt}
-      />
+      {controls}
     </Stack>
   )
 }

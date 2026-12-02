@@ -48,18 +48,22 @@ export function AdminConfirmation() {
       detail={request?.detail}
       label={action?.button.replace('{subject}', request?.subject ?? '')}
       destructive={action?.destructive}
+      actionColor={
+        action && 'destructivePrimary' in action && action.destructivePrimary ? 'error' : 'primary'
+      }
       allowSaved={request?.allowSaved}
       finish={finish}
     />
   )
 }
 
-export function ConfirmationDialog({
+function ConfirmationDialog({
   open,
   title,
   detail,
   label,
   destructive,
+  actionColor,
   allowSaved,
   finish,
 }: {
@@ -68,6 +72,7 @@ export function ConfirmationDialog({
   detail?: string
   label?: string
   destructive?: boolean
+  actionColor?: 'error' | 'primary'
   allowSaved?: boolean
   finish: (decision: Decision) => void
 }) {
@@ -100,9 +105,10 @@ export function ConfirmationDialog({
           {detail}
         </DialogContentText>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2, flexWrap: 'wrap', gap: 1 }}>
+      <DialogActions disableSpacing>
         <Button
           variant="contained"
+          color={actionColor}
           onClick={() => {
             finish(true)
           }}
@@ -121,6 +127,8 @@ export function ConfirmationDialog({
         </Button>
         {allowSaved && (
           <Button
+            variant="outlined"
+            color="inherit"
             onClick={() => {
               finish('saved')
             }}

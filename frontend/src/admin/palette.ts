@@ -13,7 +13,10 @@ export const adminColors = {
     page: '#CE93D8',
   },
   lifecycle: { planned: '#64B5F6', ongoing: '#FFB74D', completed: '#81C784', aborted: '#EF5350' },
-  publication: { draft: 'var(--mui-palette-text-secondary)' },
+  publication: {
+    draft: 'var(--mui-palette-text-secondary)',
+    published: 'var(--mui-palette-common-white)',
+  },
   provenance: { planning: '#FFB74D', recorded: '#64B5F6', mapshare: '#C94F3D' },
   readiness: {
     ready: green[300],

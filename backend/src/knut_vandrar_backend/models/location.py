@@ -248,15 +248,3 @@ class LocationRegion(Base):
     region_id: Mapped[UUID] = mapped_column(
         ForeignKey("regions.id", ondelete="RESTRICT"), primary_key=True
     )
-
-
-class HikeOvernight(Base):
-    __tablename__ = "hike_overnights"
-    hike_id: Mapped[UUID] = mapped_column(
-        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
-    )
-    accommodation_type: Mapped[AccommodationType] = mapped_column(
-        enum_type(AccommodationType, "accommodation_type"), primary_key=True
-    )
-    night_count: Mapped[int] = mapped_column(Integer)
-    __table_args__ = (CheckConstraint("night_count > 0", name="ck_hike_overnights"),)

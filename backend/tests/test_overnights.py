@@ -216,8 +216,6 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: Test
     fields = _planned_payload(
         status="ongoing",
         actual_start_at=when(17, 9).isoformat(),
-        overnights_recorded_at=when(17, 8).isoformat(),
-        overnights=[{"accommodation_type": "tent", "night_count": 8}],
     )
     created = client.post("/_test/published-hikes", json=fields)
     assert created.status_code == 201
@@ -234,7 +232,7 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: Test
     calculate([camp], when(17, 19))
     presumed = client.get(path).json()[0]
     assert presumed["night_count"] == 0
-    assert client.get(f"/api/hikes/{hike_id}").json()["overnights"][0]["night_count"] == 8
+    assert client.get(f"/api/hikes/{hike_id}").json()["overnights"] == []
     assert (
         client.put(f"{path}/{presumed['id']}", headers={"Authorization": ""}, json={}).status_code
         == 401

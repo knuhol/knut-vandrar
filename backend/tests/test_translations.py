@@ -457,9 +457,14 @@ def test_geographic_label_is_queued_and_reviewed_independently(
     assert client.get(f"{path}?locale=sv").json()["translation"]["is_outdated"] is False
 
     assert (
-        client.put(
+        client.patch(
             f"/api/hikes/{hike_id}/translations/sv",
-            json={"title": "Svensk artikel", "summary_markdown": "Sammanfattning"},
+            json={
+                "changes": [
+                    {"path": ["title"], "before": None, "value": "Svensk artikel"},
+                    {"path": ["summary_markdown"], "before": None, "value": "Sammanfattning"},
+                ]
+            },
         ).status_code
         == 200
     )
@@ -473,14 +478,24 @@ def test_geographic_label_is_queued_and_reviewed_independently(
         client.get(f"/api/hikes/{hike_id}?locale=sv").json()["translation"]["is_outdated"] is False
     )
 
-    override = client.put(
-        f"{path}/translations/sv", json={"geographic_label": "Sörmland och Stockholm"}
+    override = client.patch(
+        f"{path}/translations/sv",
+        json={
+            "changes": [
+                {
+                    "path": ["geographic_label"],
+                    "before": "Sörmland · Sydöstra Sverige",
+                    "value": "Sörmland och Stockholm",
+                }
+            ]
+        },
     )
     assert override.status_code == 200
     assert override.json()["translation"]["review_status"] == "manual"
     translated = client.get(f"/api/hikes/{hike_id}?locale=sv").json()["translation"]
     assert translated["geographic_label"] == "Sörmland och Stockholm"
     assert translated["title"] == "Svensk artikel"
+    assert translated["review_status"] == "manual"
     assert client.post(
         "/api/translations/requeue",
         json={"include_outdated": True, "entity_type": kind, "entity_id": hike_id, "locale": "sv"},

@@ -9,6 +9,21 @@ const journey: Partial<Record<string, { label: string; dates: string[] }>> = {
   aborted: { label: labels.aborted, dates: ['actual_start_at', 'actual_end_at'] },
 }
 
+export function requiredHikeDates(status: Json) {
+  return journey[text(status)]?.dates ?? []
+}
+
+export function isHikePublicationField(path: string[], status: Json) {
+  if (path.length === 1) {
+    return path[0] === 'track_collection_id' || requiredHikeDates(status).includes(path[0])
+  }
+  return (
+    path.length === 2 &&
+    ((path[0] === 'english' && path[1] === 'title') ||
+      (path[0] === 'translations' && (path[1] === 'sv' || path[1] === 'cs')))
+  )
+}
+
 export function hikeTranslationReady(value: Json | undefined) {
   const translation = record(value)
   return Boolean(text(translation.title).trim() && text(translation.slug).trim())
@@ -64,11 +79,6 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
         summary: stats.join(' · '),
       }
     }
-    case 'overnights':
-      return hikeCountState(
-        'overnights',
-        Array.isArray(hike.overnights) ? hike.overnights.length : 0,
-      )
     case 'cards':
       return hikeCountState('cards', Array.isArray(hike.cards) ? hike.cards.length : 0)
     default:
@@ -92,9 +102,9 @@ export function initialHikeSection(hike: Json, saved: Json) {
     return undefined
   }
 
-  return (
-    unfinishedHikeSection(hike, hikeTranslationLocales(source.available_translations)) ?? 'publish'
-  )
+  const next = unfinishedHikeSection(hike, hikeTranslationLocales(source.available_translations))
+  // English titles are edited in General.
+  return next === 'englishContent' ? 'journey' : (next ?? 'publish')
 }
 
 export function unfinishedHikeSection(hike: Json, translationLocales: string[]) {

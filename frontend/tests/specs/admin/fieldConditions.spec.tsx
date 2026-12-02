@@ -37,9 +37,7 @@ function Editor({
     >
       <Fields
         schema={schema}
-        references={
-          schemaName === 'HikeWrite' ? referencesFor(resources[0], value, 'hike-id') : undefined
-        }
+        references={schemaName === 'HikeWrite' ? referencesFor(resources[0], value) : undefined}
         value={value}
         baseline={initial}
         label="Editor"
@@ -203,17 +201,15 @@ test.each([
   )
 })
 
-test('clearing stopping coordinates or overnight recording time clears dependent submitted values', () => {
+test('clearing stopping coordinates clears the submitted stage', () => {
   const schema = schemaFor('HikeWrite')
   const value = {
     status: 'aborted',
     stop_latitude: null,
     stop_longitude: null,
     stop_stage: '11',
-    overnights_recorded_at: null,
-    overnights: [{ accommodation_type: 'tent', night_count: 2 }],
   }
-  expect(prepareWrite(schema, value)).toMatchObject({ stop_stage: null, overnights: [] })
+  expect(prepareWrite(schema, value)).toMatchObject({ stop_stage: null })
   expect(value.stop_stage).toBe('11')
 })
 

@@ -74,90 +74,12 @@ test('reviews a GPX upload before creating and opening the draft', async () => {
 })
 
 test('shows actual route and inReach tracking independently of the route template on an existing hike', () => {
-  render(<HikeImport id="hike-id" savedLocationId="forest" onSaved={jest.fn()} />)
-
+  render(<HikeImport id="hike-id" onSaved={jest.fn()} />)
   const labels = messages.hikeImport
-  const routeTemplate = screen.getByRole('combobox', { name: labels.routeMode })
-  expect(routeTemplate).toHaveTextContent(labels.noRouteAddition)
-  expect(screen.queryByLabelText(labels.planning)).not.toBeInTheDocument()
-  expect(screen.getByRole('checkbox', { name: messages.recordedPlanningRoute })).toBeDisabled()
+  expect(screen.queryByRole('combobox', { name: labels.routeMode })).not.toBeInTheDocument()
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   expect(screen.getByLabelText(labels.recorded)).toHaveAttribute('accept', '.gpx,.zip')
   expect(screen.getByLabelText(labels.mapshare)).toHaveAttribute('accept', '.kml')
-
-  fireEvent.mouseDown(routeTemplate)
-  fireEvent.click(screen.getByRole('option', { name: labels.stageless }))
-  expect(screen.getByLabelText(labels.planning)).toHaveAttribute('accept', '.gpx,.zip')
-  expect(screen.queryByLabelText(labels.existingLocation)).not.toBeInTheDocument()
-})
-
-test('requires confirmation before offering a replacement template upload', async () => {
-  const labels = messages.hikeImport
-  render(<HikeImport id="hike-id" hasTemplate savedLocationId="forest" onSaved={jest.fn()} />)
-
-  const source = screen.getByRole('combobox', { name: labels.routeMode })
-  fireEvent.mouseDown(source)
-  fireEvent.click(screen.getByRole('option', { name: labels.stageless }))
-  expect(screen.getByRole('dialog', { name: labels.replaceTemplate })).toHaveAccessibleDescription(
-    labels.replaceTemplateWarning,
-  )
-  expect(screen.queryByLabelText(labels.planning)).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: messages.cancel }))
-  await waitFor(() => {
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-  expect(source).toHaveTextContent(labels.noRouteAddition)
-
-  fireEvent.mouseDown(source)
-  fireEvent.click(screen.getByRole('option', { name: labels.stageless }))
-  fireEvent.click(screen.getByRole('button', { name: labels.continueReplacement }))
-  expect(screen.getByLabelText(labels.planning)).toHaveAttribute('accept', '.gpx,.zip')
-})
-
-test('requires confirmation before using an optimised recording as a replacement template', async () => {
-  const labels = messages.hikeImport
-  const file = new File(['<gpx/>'], 'actual.gpx')
-  Object.defineProperty(file, 'text', { value: () => Promise.resolve('<gpx/>') })
-  jest
-    .mocked(api)
-    .mockResolvedValueOnce({ source: 'recorded' })
-    .mockResolvedValueOnce({ id: 'hike-id' })
-  const onSaved = jest.fn().mockResolvedValue(undefined)
-  render(<HikeImport id="hike-id" hasTemplate savedLocationId="forest" onSaved={onSaved} />)
-
-  const checkbox = screen.getByRole('checkbox', { name: messages.recordedPlanningRoute })
-  expect(checkbox).toBeDisabled()
-  fireEvent.change(screen.getByLabelText(labels.recorded), { target: { files: [file] } })
-  await waitFor(() => {
-    expect(checkbox).toBeEnabled()
-  })
-  fireEvent.click(checkbox)
-  expect(screen.getByRole('dialog', { name: labels.replaceTemplate })).toHaveAccessibleDescription(
-    labels.replaceTemplateWarning,
-  )
-  fireEvent.click(screen.getByRole('button', { name: messages.cancel }))
-  await waitFor(() => {
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-  expect(checkbox).not.toBeChecked()
-
-  fireEvent.click(checkbox)
-  fireEvent.click(screen.getByRole('button', { name: labels.continueReplacement }))
-  await waitFor(() => {
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-  expect(checkbox).toBeChecked()
-  expect(screen.getByRole('combobox', { name: labels.routeMode })).toHaveTextContent(
-    labels.optimisedActualRoute,
-  )
-  fireEvent.click(screen.getByRole('button', { name: labels.add }))
-  await waitFor(() => {
-    expect(onSaved).toHaveBeenCalledWith('hike-id')
-  })
-  expect(api).toHaveBeenLastCalledWith(
-    'hike-imports/hike-id/sources',
-    'POST',
-    expect.objectContaining({ use_recorded_route: true, confirm_template_replacement: true }),
-  )
 })
 
 test('opens the first unfinished section when reopening a hike draft', () => {
@@ -174,8 +96,8 @@ test('opens the first unfinished section when reopening a hike draft', () => {
     initialHikeSection({ ...hike, actual_end_at: null, track_collection_id: null }, draft),
   ).toBe('journey')
   expect(initialHikeSection({ ...hike, track_collection_id: null }, draft)).toBe('route')
-  expect(initialHikeSection({ ...hike, english: null }, draft)).toBe('englishContent')
-  expect(initialHikeSection({ ...hike, english: { title: ' ' } }, draft)).toBe('englishContent')
+  expect(initialHikeSection({ ...hike, english: null }, draft)).toBe('journey')
+  expect(initialHikeSection({ ...hike, english: { title: ' ' } }, draft)).toBe('journey')
   expect(initialHikeSection(hike, draft)).toBe('translations')
   expect(
     initialHikeSection(hike, {
@@ -187,4 +109,54 @@ test('opens the first unfinished section when reopening a hike draft', () => {
     }),
   ).toBe('publish')
   expect(initialHikeSection(hike, { published: true })).toBeUndefined()
+})
+
+test('removing a historical recording also clears the dirty state when its preview names the hike', async () => {
+  const changed = jest.fn()
+  jest.mocked(api).mockResolvedValueOnce({ source: 'recorded', title: 'Expedition recording' })
+  render(<HikeImport id="hike-id" onDirtyChange={changed} onSaved={jest.fn()} />)
+  fireEvent.change(screen.getByLabelText(messages.hikeImport.recorded), {
+    target: { files: [new File(['<gpx/>'], 'recording.gpx')] },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: messages.hikeImport.remove }))
+  await waitFor(() => {
+    expect(changed).toHaveBeenLastCalledWith(false)
+  })
+  expect(screen.queryByText('recording.gpx')).not.toBeInTheDocument()
+})
+
+test('shows import processing followed by the editor refresh after the files are saved', async () => {
+  const acknowledgement = Promise.withResolvers<{ id: string }>()
+  const onSaved = jest.fn()
+  const file = new File(['<gpx/>'], 'actual.gpx')
+  Object.defineProperty(file, 'text', { value: () => Promise.resolve('<gpx/>') })
+  jest
+    .mocked(api)
+    .mockReset()
+    .mockResolvedValueOnce({ source: 'recorded' })
+    .mockReturnValueOnce(acknowledgement.promise)
+  const props = { id: 'hike-id', onSaved }
+  const { rerender } = render(<HikeImport {...props} />)
+  fireEvent.change(screen.getByLabelText(messages.hikeImport.recorded), {
+    target: { files: [file] },
+  })
+  await screen.findByText('actual.gpx')
+  fireEvent.click(screen.getByRole('button', { name: messages.hikeImport.add }))
+  expect(
+    screen.getByRole('progressbar', { name: messages.hikeImport.applyingSources }),
+  ).toBeVisible()
+  expect(onSaved).not.toHaveBeenCalled()
+
+  acknowledgement.resolve({ id: 'hike-id' })
+  await waitFor(() => {
+    expect(onSaved).toHaveBeenCalledWith('hike-id')
+  })
+  rerender(<HikeImport {...props} refreshingImport />)
+  expect(
+    screen.getByRole('progressbar', { name: messages.hikeImport.refreshingPrefilled }),
+  ).toBeVisible()
+  expect(screen.queryByText('actual.gpx')).not.toBeInTheDocument()
+
+  rerender(<HikeImport {...props} />)
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
 })
