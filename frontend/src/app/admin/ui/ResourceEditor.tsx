@@ -13,6 +13,9 @@ import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
 import { Languages } from 'lucide-react'
 import { EditorFieldset } from './EditorFieldset'
 import { EditorActionRow } from './EditorActions'
+import { EditorHeading } from './EditorHeading'
+import { editorPanelLayout } from './EntityEditorPanels'
+import { PageLocaleIdentity } from './PageLocaleIdentity'
 import { UploadButton } from './UploadButton'
 
 import { HikeDraftEditing } from './HikeWorkspace/EditingTextField'
@@ -66,6 +69,7 @@ import { resourceIdentity } from '@/admin/entities'
 import { adminHref, isHikeChild, hikeSectionHref } from '@/admin/routes'
 import { photoAccept } from '@/admin/uploads'
 import messages from '@/admin/messages/en.json'
+import { pageLocaleIdentity } from '@/admin/pageLocale'
 import { api, ApiError } from '@/admin/client'
 import { changes, fieldAt, withField, type Change } from '@/admin/persistence'
 import { canPopulateHikeSection } from '@/admin/hikeAutomation'
@@ -184,6 +188,12 @@ function Editor({
   const discovery = useEditorRead(needsDiscovery ? readOngoingHike : undefined)
   const ongoingUnavailable = needsDiscovery && (discovery.data ?? true)
   const entity = resourceIdentity(resource.name, source.kind)
+  const isLocation = resource.name === 'locations'
+  const isRegion = resource.name === 'regions'
+  const composed = isLocation || isRegion || Boolean(resource.manualLocales)
+  const pageIdentity = resource.manualLocales
+    ? pageLocaleIdentity(source.page_key, source.locale)
+    : undefined
   const [published, setPublished] = useState(source.published !== false)
   const [translationLocales, setTranslationLocales] = useState(() =>
     hikeTranslationLocales(source.available_translations),
@@ -494,16 +504,17 @@ function Editor({
     }
   }
   async function publish() {
-    if (
-      !(await confirmAdmin(
-        published ? 'unpublish' : 'publish',
-        resource.manualLocales
-          ? published
-            ? messages.persistence.confirmUnpublish
-            : messages.persistence.confirmPublish
-          : messages.hikeWorkflow.confirmPublish,
-      ))
-    ) {
+    const confirmation = pageIdentity
+      ? (published ? messages.entityEditor.unpublishLocale : messages.entityEditor.publishLocale)
+          .replace('{language}', pageIdentity.language)
+          .replace('{page}', pageIdentity.page)
+          .replace('{pathname}', pageIdentity.pathname)
+      : resource.manualLocales
+        ? published
+          ? messages.persistence.confirmUnpublish
+          : messages.persistence.confirmPublish
+        : messages.hikeWorkflow.confirmPublish
+    if (!(await confirmAdmin(published ? 'unpublish' : 'publish', confirmation))) {
       return
     }
     setCommand('publish')
@@ -573,7 +584,11 @@ function Editor({
         'delete',
         (resource.kind === 'hike'
           ? messages.deleteHikeDetail
-          : messages.permanentlyDeleteThisRecordRelatedContent
+          : isLocation
+            ? messages.entityEditor.deleteLocation
+            : isRegion
+              ? messages.entityEditor.deleteRegion
+              : messages.permanentlyDeleteThisRecordRelatedContent
         )
           .replace('{kind}', resource.kind)
           .replace(
@@ -845,6 +860,28 @@ function Editor({
       <Fields
         schema={schema}
         issues={fieldIssues}
+        readinessHint={isLocation || isRegion ? messages.entityEditor.storageRequired : undefined}
+        sectionLayout={
+          composed
+            ? (sectionId) =>
+                editorPanelLayout({
+                  resource: resource.name,
+                  sectionId,
+                  entity,
+                  value,
+                  baseline: id ? savedValue : undefined,
+                })
+            : undefined
+        }
+        captions={
+          resource.manualLocales
+            ? messages.entityEditor.pageCaptions
+            : isLocation
+              ? messages.entityEditor.locationCaptions
+              : isRegion
+                ? { name: messages.entityEditor.name }
+                : undefined
+        }
         sectionForm={
           id
             ? (section, children) => {
@@ -1024,9 +1061,13 @@ function Editor({
         {persistence}
       </Stack>
     ) : (
-      <Stack spacing={2}>
-        {preview}
-        {controls}
+      <Stack>
+        <Panel title={messages.editor.logo} entity={entity}>
+          <Stack direction="row" flexWrap="wrap" alignItems="flex-start" gap={1.5}>
+            {preview}
+            <Stack gap={1}>{controls}</Stack>
+          </Stack>
+        </Panel>
         {persistence}
       </Stack>
     )
@@ -1360,7 +1401,7 @@ function Editor({
                     : messages.hikeWorkflow.publishable
             }
           >
-            {action}
+            {resource.manualLocales ? <EditorActionRow inline>{action}</EditorActionRow> : action}
           </EditorSection>
         )
       }
@@ -1389,7 +1430,18 @@ function Editor({
           </Stack>
         ) : (
           <EditorSection sectionId="danger" title={messages.editorSections.danger}>
-            {action}
+            {composed ? (
+              <Stack gap={1}>
+                {isRegion && (
+                  <Typography color="text.secondary">
+                    {messages.entityEditor.regionDeleteHint}
+                  </Typography>
+                )}
+                <EditorActionRow inline>{action}</EditorActionRow>
+              </Stack>
+            ) : (
+              action
+            )}
           </EditorSection>
         )
       }
@@ -1463,10 +1515,10 @@ function Editor({
     <EntityHeader
       compact={hikeEditor}
       entity={entity}
-      draft={!hikeEditor && !published}
+      draft={!hikeEditor && !isLocation && !published}
       unsaved={!hikeEditor && (dirty || importDirty)}
       persistence={
-        id && !hikeEditor
+        id && !hikeEditor && !composed
           ? savingScope || imagePending || relatedWrites > 0 || writing
             ? messages.persistence.saving
             : messages.persistence.saved
@@ -1487,43 +1539,60 @@ function Editor({
       }
     />
   )
-  const workspaceHeader = hikeEditor && (
-    <Stack component="section" aria-label={messages.hikeEditor.actions} gap={1.25} sx={{ pb: 2.5 }}>
-      <Stack
-        direction="row"
-        alignItems="flex-start"
-        justifyContent="space-between"
-        gap={1}
-        flexWrap="wrap"
-      >
-        <Stack gap={1} alignItems="flex-start" sx={{ minWidth: 0, flex: '1 1 16rem' }}>
-          <Stack direction="row" gap={1} alignItems="center">
-            <DraftBadge published={published} />
-            <UnsavedBadge reserved={!(dirty || importDirty)} />
-          </Stack>
-          {identity}
-          <LifecycleStatus status={source.status} />
-        </Stack>
-        <EditorActionRow inline>
+  const workspaceHeader = hikeEditor ? (
+    <EditorHeading
+      identity={identity}
+      actionsLabel={messages.hikeEditor.actions}
+      badges={
+        <>
+          <DraftBadge published={published} />
+          <UnsavedBadge reserved={!(dirty || importDirty)} />
+        </>
+      }
+      metadata={<LifecycleStatus status={source.status} />}
+      actions={
+        <>
           {!published && specialist('publish')}
           {specialist('danger')}
-        </EditorActionRow>
-      </Stack>
-      <Stack direction="row" alignItems="flex-start" flexWrap="wrap" gap={1.5}>
-        <EditorRelationships compact resource={resource.name} saved={source} />
-      </Stack>
-    </Stack>
-  )
+        </>
+      }
+      relationships={<EditorRelationships compact resource={resource.name} saved={source} />}
+    />
+  ) : composed ? (
+    <EditorHeading
+      identity={identity}
+      metadata={
+        pageIdentity ? (
+          <PageLocaleIdentity identity={pageIdentity} />
+        ) : isLocation && id ? (
+          <Typography color="text.secondary">
+            {published
+              ? messages.entityEditor.publicLocation
+              : messages.entityEditor.privateLocation}
+          </Typography>
+        ) : undefined
+      }
+      relationships={
+        id && !resource.manualLocales ? (
+          <EditorRelationships withinHeading resource={resource.name} saved={source} />
+        ) : undefined
+      }
+    />
+  ) : undefined
   const editor = (
     <EditorSections
       linked
-      sequentialNavigation={hikeEditor}
+      sequentialNavigation={hikeEditor || composed}
       disableUnavailableLinks={hikeEditor}
-      indicateDirty={hikeEditor}
+      indicateDirty={hikeEditor || composed}
       initialSection={
         hikeEditor
           ? (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
-          : hikeSection
+          : composed
+            ? resource.manualLocales
+              ? 'publication'
+              : 'englishContent'
+            : hikeSection
       }
       aliases={hikeEditor ? hikeSectionAliases : undefined}
       structure={
@@ -1534,12 +1603,14 @@ function Editor({
               published,
             })
       }
-      heading={hikeEditor ? undefined : identity}
+      heading={hikeEditor || composed ? undefined : identity}
     >
       {(orderedGroups) => (
         <>
           {workspaceHeader}
-          {!hikeEditor && <EditorRelationships resource={resource.name} saved={source} />}
+          {!hikeEditor && !composed && (
+            <EditorRelationships resource={resource.name} saved={source} />
+          )}
           {needsDiscovery && discovery.error && (
             <ReadError message={discovery.error} retry={discovery.refresh} />
           )}
@@ -1623,6 +1694,8 @@ function Editor({
           )}
           <HikeDraftEditing.Provider value={Boolean(draftMode)}>{editor}</HikeDraftEditing.Provider>
         </EditorWorkspace>
+      ) : composed ? (
+        <EditorWorkspace keepSaveDivider>{editor}</EditorWorkspace>
       ) : (
         editor
       )}

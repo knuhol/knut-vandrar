@@ -4,9 +4,11 @@ import type { ReactNode } from 'react'
 export function EditorWorkspace({
   children,
   backgroundWritePending = false,
+  keepSaveDivider = false,
 }: {
   children: ReactNode
   backgroundWritePending?: boolean
+  keepSaveDivider?: boolean
 }) {
   return (
     <Box
@@ -38,7 +40,7 @@ export function EditorWorkspace({
           },
         },
         ...(backgroundWritePending && { '& [data-background-lock]': { display: 'none' } }),
-        '& [data-persistence]': { borderTop: 0 },
+        ...(!keepSaveDivider && { '& [data-persistence]': { borderTop: 0 } }),
         '--admin-field-label-width': '7rem',
       }}
     >

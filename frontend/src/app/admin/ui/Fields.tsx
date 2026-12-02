@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ComponentType } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 import { Box, Button, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -52,6 +52,11 @@ interface FieldProps {
   ) => React.ReactNode
 
   sections?: ReturnType<typeof editorFieldSections>
+  sectionLayout?: (sectionId: string) => FieldLayout | undefined
+  layout?: FieldLayout
+  captions?: Record<string, string>
+  readinessHint?: string
+  multilineText?: boolean
   schema: Schema
   context?: FieldContext
   references?: Record<string, ReferenceOptions>
@@ -67,6 +72,12 @@ interface FieldProps {
   mandatory?: boolean
 }
 
+export type FieldLayout = (fields: Record<string, ReactNode>) => ReactNode
+
+function compactFieldRows(fields: Record<string, ReactNode>) {
+  return <EditorFieldStack>{Object.values(fields)}</EditorFieldStack>
+}
+
 const missingHelperSx = {
   '& .MuiFormHelperText-root': { color: adminColor('readiness', 'missing') },
 }
@@ -77,6 +88,11 @@ export function Fields({
   issues,
   sectionForm,
   sections,
+  sectionLayout,
+  layout,
+  captions,
+  readinessHint = messages.persistence.missing,
+  multilineText = false,
   value,
   baseline,
   onChange,
@@ -92,12 +108,13 @@ export function Fields({
 }: FieldProps) {
   const issue = issues?.[path]
   const readiness = !issue && context?.readinessFields?.includes(path)
-  const hint = issue || (readiness ? messages.persistence.missing : undefined)
+  const hint = issue || (readiness ? readinessHint : undefined)
   const field = nonNull(schema)
   const root = context ?? { schema: field.title || '', value }
   const [preview, setPreview] = useState(false)
   const labelText =
     displayLabel ??
+    captions?.[label] ??
     (root.schema === 'HikeWrite' && label === 'status'
       ? messages.entityList.lifecycle
       : fieldLabels[label]) ??
@@ -186,6 +203,9 @@ export function Fields({
           </TextField>
         )}
         <Fields
+          layout={layout}
+          captions={captions}
+          readinessHint={readinessHint}
           context={root}
           references={references}
           path={path}
@@ -242,12 +262,16 @@ export function Fields({
                 ? entries[0]
                 : undefined
             const sectionContext = { ...root, readinessFields: section.missingFields }
+            const layout = sectionLayout?.(section.id)
             const inputs = (
               <>
                 <Fields
                   path={single ? single[0] : path}
                   issues={issues}
                   context={sectionContext}
+                  layout={layout}
+                  captions={captions}
+                  readinessHint={readinessHint}
                   references={references}
                   schema={
                     single ? single[1] : { type: 'object', properties, required: field.required }
@@ -290,61 +314,77 @@ export function Fields({
         </EditorSectionList>
       )
     }
-    const grid = (
-      <EditorFieldStack>
-        {orderedFields(field)
-          .filter(
-            ([key, child]) =>
-              resolve(child).const === undefined && fieldApplies(field, key, value, root),
-          )
-          .map(([key, child]) => (
-            <Box
-              key={key}
-              data-field={[path, key].filter(Boolean).join('.')}
-              sx={{
-                minWidth: 0,
-                ...(root.readinessFields?.includes([path, key].filter(Boolean).join('.')) &&
-                  !issues?.[[path, key].filter(Boolean).join('.')] &&
-                  missingHelperSx),
-              }}
+    const controls = orderedFields(field)
+      .filter(
+        ([key, child]) =>
+          resolve(child).const === undefined && fieldApplies(field, key, value, root),
+      )
+      .map(([key, child]) => {
+        const longText = Boolean(layout) && ['introduction', 'aside_text', 'cta_text'].includes(key)
+        const nested = Boolean(layout && nonNull(child).properties)
+        return [
+          key,
+          <Box
+            key={key}
+            data-field={[path, key].filter(Boolean).join('.')}
+            sx={{
+              minWidth: 0,
+              ...(root.readinessFields?.includes([path, key].filter(Boolean).join('.')) &&
+                !issues?.[[path, key].filter(Boolean).join('.')] &&
+                missingHelperSx),
+            }}
+          >
+            {nested && (
+              <Typography color="text.secondary">{captions?.[key] ?? fieldLabels[key]}</Typography>
+            )}
+            <EditorFieldRow
+              compact={Boolean(layout)}
+              stacked={Boolean(layout) && (key.includes('markdown') || longText || nested)}
             >
-              <EditorFieldRow>
-                <Fields
-                  context={root}
-                  references={references}
-                  path={[path, key].filter(Boolean).join('.')}
-                  issues={issues}
-                  schema={child}
-                  value={current[key] ?? null}
-                  baseline={record(baseline)[key]}
-                  onChange={(next) => {
-                    const updated = { ...current, [key]: next }
-                    onChange(
-                      label === 'discovery_bounds' &&
-                        Object.values(updated).every((coordinate) => coordinate == null)
-                        ? null
-                        : updated,
-                    )
-                  }}
-                  label={key}
-                  required={
-                    !(
-                      root.draftStorage &&
-                      ((root.schema === 'PageWrite' &&
-                        (path === 'content' || path.startsWith('content.'))) ||
-                        (path === 'english' && key === 'title'))
-                    ) &&
-                    field.required?.includes(key) &&
-                    (label !== 'discovery_bounds' ||
-                      Object.values(current).some((coordinate) => coordinate != null))
-                  }
-                  bare={bare && orderedFields(field).length === 1}
-                />
-              </EditorFieldRow>
-            </Box>
-          ))}
-      </EditorFieldStack>
-    )
+              <Fields
+                context={root}
+                captions={captions}
+                readinessHint={readinessHint}
+                layout={nested ? compactFieldRows : undefined}
+                compact={Boolean(layout) && key === 'body_markdown'}
+                multilineText={longText}
+                references={references}
+                path={[path, key].filter(Boolean).join('.')}
+                issues={issues}
+                schema={child}
+                value={current[key] ?? null}
+                baseline={record(baseline)[key]}
+                onChange={(next) => {
+                  const updated = { ...current, [key]: next }
+                  onChange(
+                    label === 'discovery_bounds' &&
+                      Object.values(updated).every((coordinate) => coordinate == null)
+                      ? null
+                      : updated,
+                  )
+                }}
+                label={key}
+                required={
+                  !(
+                    root.draftStorage &&
+                    ((root.schema === 'PageWrite' &&
+                      (path === 'content' || path.startsWith('content.'))) ||
+                      (path === 'english' && key === 'title'))
+                  ) &&
+                  field.required?.includes(key) &&
+                  (label !== 'discovery_bounds' ||
+                    Object.values(current).some((coordinate) => coordinate != null))
+                }
+                bare={nested || (bare && orderedFields(field).length === 1)}
+              />
+            </EditorFieldRow>
+          </Box>,
+        ] as const
+      })
+    if (layout) {
+      return layout(Object.fromEntries(controls))
+    }
+    const grid = <EditorFieldStack>{controls.map(([, control]) => control)}</EditorFieldStack>
     if (bare) {
       return grid
     }
@@ -494,7 +534,7 @@ export function Fields({
       <DateTimeField
         message={issue}
         mandatory={mandatory}
-        hint={readiness ? messages.persistence.missing : undefined}
+        hint={readiness ? readinessHint : undefined}
         onMalformed={onChange}
         hikeZone={
           typeof record(root.value).time_zone === 'string'
@@ -518,11 +558,7 @@ export function Fields({
         required={required}
         label={labelText}
         error={issue}
-        help={
-          readiness
-            ? messages.persistence.missing
-            : resolve(schema).description || field.description
-        }
+        help={readiness ? readinessHint : resolve(schema).description || field.description}
         min={field.minimum}
         max={field.maximum}
         integer={field.type === 'integer'}
@@ -546,8 +582,16 @@ export function Fields({
         error={Boolean(issue)}
         sx={root.schema === 'HikeWrite' && readiness ? missingHelperSx : undefined}
         helperText={hint || resolve(schema).description || field.description}
-        multiline={markdown || label.includes('note') || label === 'description'}
-        minRows={markdown ? (compact && label === 'description_markdown' ? 8 : 4) : undefined}
+        multiline={multilineText || markdown || label.includes('note') || label === 'description'}
+        minRows={
+          markdown
+            ? compact && ['description_markdown', 'body_markdown'].includes(label)
+              ? 8
+              : 4
+            : multilineText
+              ? 3
+              : undefined
+        }
         maxRows={compact && markdown ? 15 : undefined}
         type={
           root.schema === 'HikeWrite' && field.format === 'uri'

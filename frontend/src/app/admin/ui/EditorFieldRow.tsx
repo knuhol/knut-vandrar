@@ -3,7 +3,13 @@ import { Fragment, type ReactNode } from 'react'
 
 const detailColumns = 'var(--admin-detail-label-width, minmax(8rem, 34%)) minmax(0,1fr)'
 
-export function EditorReadOnlyFields({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+export function EditorReadOnlyFields({
+  rows,
+  compact = false,
+}: {
+  rows: { label: string; value: ReactNode }[]
+  compact?: boolean
+}) {
   return (
     <Box sx={{ containerType: 'inline-size', containerName: 'readOnlyFields', minWidth: 0 }}>
       <Box
@@ -13,8 +19,12 @@ export function EditorReadOnlyFields({ rows }: { rows: { label: string; value: R
           display: 'grid',
           gap: 0.5,
           alignItems: 'baseline',
-          '@container readOnlyFields (min-width: 22rem)': {
-            gridTemplateColumns: detailColumns,
+          [compact
+            ? '@container readOnlyFields (min-width: 12rem)'
+            : '@container readOnlyFields (min-width: 22rem)']: {
+            gridTemplateColumns: compact
+              ? 'var(--admin-field-label-width, 5rem) minmax(0,1fr)'
+              : detailColumns,
             columnGap: 1.5,
           },
         }}

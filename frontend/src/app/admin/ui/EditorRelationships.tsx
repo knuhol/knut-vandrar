@@ -9,7 +9,7 @@ import { HikeRelationships } from './EntityList/Hikes'
 import { RegionRelationships } from './EntityList/Regions'
 import { collectionLinks } from './EntityList/CollectionDirectory'
 import { RelationshipPanel } from './EntityList/Relations'
-import { LocationDisclosures, LocationRegions } from './Locations/LocationRow'
+import { LocationDisclosures } from './Locations/LocationRow'
 import { entityHref, isHikeChild } from '@/admin/routes'
 import { api } from '@/admin/client'
 import type { AdminListItem } from '@/admin/listings'
@@ -18,10 +18,12 @@ import { text, type Json } from '@/admin/resources'
 
 export function EditorRelationships({
   compact = false,
+  withinHeading = false,
   resource,
   saved,
 }: {
   compact?: boolean
+  withinHeading?: boolean
   resource: string
   saved: Record<string, Json>
 }) {
@@ -102,9 +104,13 @@ export function EditorRelationships({
     const location = row
     panels = (
       <>
-        <Stack direction="row" flexWrap="wrap">
-          <LocationRegions location={location} />
-        </Stack>
+        <RelationshipPanel
+          padded
+          links={(location.regions ?? []).map((region) => ({
+            ...region,
+            entity: 'region' as const,
+          }))}
+        />
         <LocationDisclosures location={location} />
       </>
     )
@@ -124,11 +130,23 @@ export function EditorRelationships({
       resource === 'hikes' ? <HikeRelationships item={row} /> : <RegionRelationships region={row} />
   }
   return (
-    <Stack component="section" spacing={0.75} sx={{ pb: 2 }}>
+    <Stack component="section" spacing={0.75} sx={{ pb: withinHeading ? 0 : 2, width: '100%' }}>
       <Typography variant="listingName" component="h2">
         {messages.editor.linkedEntities}
       </Typography>
-      {panels}
+      {withinHeading ? (
+        <Stack
+          direction="row"
+          alignItems="flex-start"
+          flexWrap="wrap"
+          gap={1}
+          sx={{ '& > *': { width: { xs: '100%', sm: '18rem' }, maxWidth: '100%' } }}
+        >
+          {panels}
+        </Stack>
+      ) : (
+        panels
+      )}
       {feedback}
     </Stack>
   )

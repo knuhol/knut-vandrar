@@ -404,7 +404,10 @@ test.each([true, false])(
       undefined,
       expect.any(AbortSignal),
     )
-    expect(screen.getByRole('heading', { name: messages.editor.entityDetails })).toBeInTheDocument()
+    const details = screen.getByRole('region', { name: messages.editor.entityDetails })
+    expect(
+      within(details).getByRole('heading', { name: messages.editor.entityDetails }),
+    ).toBeInTheDocument()
   },
 )
 
@@ -426,7 +429,9 @@ test('a same-template route refresh retains the selected draft and a different t
   )
   const { rerender } = render(template('one'))
   const name = await screen.findByDisplayValue('track-collections/one')
-  name.focus()
+  act(() => {
+    name.focus()
+  })
   fireEvent.change(name, { target: { value: 'Local revision' } })
   rerender(template('one'))
   expect(name).toHaveFocus()
