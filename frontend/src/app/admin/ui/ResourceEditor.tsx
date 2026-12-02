@@ -1091,6 +1091,7 @@ function Editor({
           </EditorSection>
         )
       case 'geographic-label-translations': {
+        const geographicLabelDirty = scopeDirty('geoLabel') || labelDirty || czechLabelDirty
         const fields = (
           <>
             {hikeFields('geoLabel')}
@@ -1154,7 +1155,7 @@ function Editor({
           <EditorSection
             sectionId={sectionId}
             title={messages.hikeEditor.geoTranslations}
-            nestedDirty={scopeDirty('geoLabel') || labelDirty || czechLabelDirty}
+            nestedDirty={geographicLabelDirty}
             progress={
               !hasGeographicLabel
                 ? 'optional'
@@ -1176,7 +1177,7 @@ function Editor({
                 }}
               >
                 <Panel
-                  dirty={scopeDirty('geoLabel') || labelDirty || czechLabelDirty}
+                  dirty={geographicLabelDirty}
                   title={messages.geographicLabel}
                   icon={Languages}
                 >
@@ -1455,6 +1456,7 @@ function Editor({
     <EditorSections
       linked
       sequentialNavigation={hikeEditor}
+      disableUnavailableLinks={hikeEditor}
       indicateDirty={hikeEditor}
       initialSection={
         hikeEditor
@@ -1527,6 +1529,15 @@ function Editor({
         <Box
           data-hike-workspace
           sx={{
+            '& [data-section-index]::before': {
+              content: '""',
+              display: { xs: 'block', md: 'none' },
+              position: 'absolute',
+              inset: (theme) => `calc(0px - env(safe-area-inset-top)) -${theme.spacing(2)} -${theme.spacing(1)}`,
+              bgcolor: 'background.paper',
+              zIndex: -1,
+              pointerEvents: 'none',
+            },
             '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': {
               minHeight: 48,
             },

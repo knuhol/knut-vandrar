@@ -47,6 +47,7 @@ export function EditorSections({
   linked = false,
   indicateDirty = false,
   sequentialNavigation = false,
+  disableUnavailableLinks = false,
 }: {
   aliases?: Record<string, string>
   structure?: SectionInfo[]
@@ -54,6 +55,7 @@ export function EditorSections({
   children: React.ReactNode | ((groups: SectionGroups) => React.ReactNode)
   numbered?: boolean
   linked?: boolean
+  disableUnavailableLinks?: boolean
   sequentialNavigation?: boolean
   indicateDirty?: boolean
   initialSection?: string | null
@@ -274,7 +276,12 @@ export function EditorSections({
               gridTemplateAreas: { xs: '"sections" "body"', md: '"body sections"' },
             }}
           >
-            <SectionIndex groups={indexGroups} expandedId={expandedId} follow={follow} />
+            <SectionIndex
+              disableUnavailableLinks={disableUnavailableLinks}
+              groups={indexGroups}
+              expandedId={expandedId}
+              follow={follow}
+            />
             <Stack
               ref={body}
               spacing={1}

@@ -550,7 +550,7 @@ export function TranslationEditor({
                 {inline ? (
                   <Stack gap={1.5}>
                     {Object.entries(schema.properties ?? {}).map(([field, shape]) => (
-                      <EditorFieldRow key={field} compact stacked={field.includes('markdown')}>
+                      <EditorFieldRow key={field} compact stacked={field === 'tagline' || field.includes('markdown')}>
                         <div data-field={field}>
                           <Fields
                             schema={shape}

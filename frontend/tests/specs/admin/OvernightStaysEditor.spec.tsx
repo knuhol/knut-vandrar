@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import messages from '@/admin/messages/en.json'
 
 import { api } from '@/admin/client'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { OvernightStaysEditor } from '@/app/admin/ui/OvernightStaysEditor'
 
@@ -50,6 +51,7 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
 
   render(
     <EditorSections>
+      <AdminConfirmation />
       <OvernightStaysEditor hikeId="hike-id" onDirtyChange={jest.fn()} onRecorded={jest.fn()} />
     </EditorSections>,
   )
@@ -66,15 +68,32 @@ test('choosing a nearby POI changes only the draft until Save', async () => {
 
   const options = screen.getAllByRole('radio')
   const snap = screen.getByRole('button', { name: 'Snap to POI' })
+  async function confirmSnap() {
+    fireEvent.click(snap)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: messages.overnightSnap }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  }
   fireEvent.click(options[1])
   fireEvent.click(snap)
+  const cancel = within(screen.getByRole('dialog')).getByRole('button', { name: messages.cancel })
+  expect(cancel).toHaveFocus()
+  fireEvent.click(cancel)
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15)
+  await confirmSnap()
   const name = screen.getByRole('textbox', { name: 'Accommodation name' })
   expect(name).toHaveValue('West shelter')
   fireEvent.click(options[0])
-  fireEvent.click(snap)
+  await confirmSnap()
   expect(name).toHaveValue('West shelter')
   fireEvent.click(options[1])
-  fireEvent.click(snap)
+  await confirmSnap()
+  await confirmSnap()
   expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
   expect(request).toHaveBeenCalledTimes(2)
 

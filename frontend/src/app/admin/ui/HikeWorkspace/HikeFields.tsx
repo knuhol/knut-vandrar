@@ -160,7 +160,7 @@ export function HikeFields({
           {comparison ? (
             control
           ) : (
-            <EditorFieldRow compact stacked={longText}>
+            <EditorFieldRow compact stacked={longText || key === 'tagline'}>
               {control}
             </EditorFieldRow>
           )}
