@@ -1,6 +1,5 @@
 import { Box, Tooltip } from '@mui/material'
 import { WandSparkles } from 'lucide-react'
-import { pixels } from './adminFormLayout'
 import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import messages from '@/admin/messages/en.json'
 
@@ -32,49 +31,5 @@ export function HikeAutomationIndicator({
         <WandSparkles size={14} aria-hidden />
       </Box>
     </Tooltip>
-  )
-}
-
-const comparisonIconWidth = 14
-const comparisonGap = 6
-
-export const hikeComparisonInset = comparisonIconWidth + comparisonGap
-
-// Comparison rows share their text label. Keep each field's indicator in its own column.
-export function HikeAutomationComparisonCell({
-  section,
-  field,
-  fieldLabel,
-  children,
-}: {
-  section: Section
-  field?: string
-  fieldLabel: string
-  children: React.ReactNode
-}) {
-  return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: 'auto minmax(0,1fr)',
-        alignItems: 'start',
-        columnGap: pixels(comparisonGap),
-        minWidth: 0,
-      }}
-    >
-      <Box
-        sx={{
-          width: comparisonIconWidth,
-          minHeight: 'var(--admin-field-height)',
-          display: 'flex',
-          alignItems: 'center',
-        }}
-      >
-        {field && (
-          <HikeAutomationIndicator section={section} field={field} fieldLabel={fieldLabel} />
-        )}
-      </Box>
-      {children}
-    </Box>
   )
 }

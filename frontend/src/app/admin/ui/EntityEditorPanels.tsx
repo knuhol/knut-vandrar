@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import { EditorFieldStack } from './EditorFieldRow'
+import { EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
 import type { FormWidth } from './adminFormLayout'
 import { monthRowWidth } from './MonthField'
 import { Panel, Panels } from './EditorPanels'
@@ -39,6 +39,7 @@ type PanelDefinition = {
   caption?: string
   width: FormWidth
   minContentWidth?: number
+  splitAfter?: number
 }
 type PanelRow = PanelDefinition[]
 
@@ -212,16 +213,18 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
     ratings: [
       [
         {
-          title: labels.services,
-          width: 'compact',
+          title: labels.trailAssessment,
+          width: 'standard',
           icon: Star,
-          fields: ['facilities', 'maintenance', 'resupplies', 'public_transport'],
-        },
-        {
-          title: labels.difficulty,
-          width: 'medium',
-          icon: Mountain,
-          fields: ['difficulty', 'assessed_at'],
+          fields: [
+            'facilities',
+            'maintenance',
+            'resupplies',
+            'public_transport',
+            'difficulty',
+            'assessed_at',
+          ],
+          splitAfter: 4,
         },
       ],
     ],
@@ -267,34 +270,47 @@ export function editorPanelLayout({
   const knownFields = new Set(panelRows.flatMap((row) => row.flatMap((panel) => panel.fields)))
   const parent = nestedFields[sectionId]
   return function renderPanels(fields) {
+    const renderFields = (names: string[]) =>
+      names.map((name) => <Fragment key={name}>{fields[name]}</Fragment>)
     return (
       <EditorFieldStack>
         {panelRows.map((row, rowIndex) => {
           const panels = row.filter(({ fields: names }) =>
             names.some((name) => Object.hasOwn(fields, name)),
           )
-          const panelContent = panels.map(({ title, icon, fields: names, caption, width }) => (
-            <Panel
-              key={title}
-              title={title}
-              icon={icon}
-              entity={entity}
-              formWidth={width}
-              dirty={
-                baseline === undefined
-                  ? undefined
-                  : names.some((name) => {
-                      const path = parent ? [parent, name] : [name]
-                      return !valuesEqual(fieldAt(value, path), fieldAt(baseline, path))
-                    })
-              }
-            >
-              {caption && <Typography color="text.secondary">{caption}</Typography>}
-              {names.map((name) => (
-                <Fragment key={name}>{fields[name]}</Fragment>
-              ))}
-            </Panel>
-          ))
+          const panelContent = panels.map(
+            ({ title, icon, fields: names, caption, width, splitAfter }) => (
+              <Panel
+                key={title}
+                title={title}
+                icon={icon}
+                entity={entity}
+                formWidth={splitAfter ? undefined : width}
+                dirty={
+                  baseline === undefined
+                    ? undefined
+                    : names.some((name) => {
+                        const path = parent ? [parent, name] : [name]
+                        return !valuesEqual(fieldAt(value, path), fieldAt(baseline, path))
+                      })
+                }
+              >
+                {caption && <Typography color="text.secondary">{caption}</Typography>}
+                {splitAfter ? (
+                  <Panels formWidths={[width, width]}>
+                    <EditorFormGroup width={width}>
+                      {renderFields(names.slice(0, splitAfter))}
+                    </EditorFormGroup>
+                    <EditorFormGroup width={width}>
+                      {renderFields(names.slice(splitAfter))}
+                    </EditorFormGroup>
+                  </Panels>
+                ) : (
+                  renderFields(names)
+                )}
+              </Panel>
+            ),
+          )
           const primaryWriting = sectionId === 'content' && rowIndex === 0
           return panels.length > 1 ? (
             <Panels

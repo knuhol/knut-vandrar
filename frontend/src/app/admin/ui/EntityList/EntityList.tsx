@@ -8,6 +8,7 @@ import { Hikes } from './Hikes'
 import { Regions } from './Regions'
 import { Pages } from './Pages'
 import { CollectionDirectory } from './CollectionDirectory'
+import { EntityDirectoryPresentation } from './DirectoryParts'
 import { AppliedOptions, ListOptions, useListOptions } from './ListOptions'
 import { useDirectoryItems } from './DirectoryRead'
 import type { AdminListItem, EntityListingResource } from '@/admin/listings'
@@ -51,14 +52,16 @@ export function EntityList({
         </Typography>
       )}
       <Box aria-busy={pending}>
-        <Stack spacing={3.5}>
-          {resource === 'hikes' && <Hikes items={items} />}
-          {resource === 'regions' && <Regions items={items} />}
-          {resource === 'page-locales' && (
-            <Pages items={items} descending={options.sort === 'title-desc'} />
-          )}
-          {resource === 'track-collections' && <CollectionDirectory items={items} />}
-        </Stack>
+        <EntityDirectoryPresentation>
+          <Stack spacing={3.5}>
+            {resource === 'hikes' && <Hikes items={items} />}
+            {resource === 'regions' && <Regions items={items} />}
+            {resource === 'page-locales' && (
+              <Pages items={items} descending={options.sort === 'title-desc'} />
+            )}
+            {resource === 'track-collections' && <CollectionDirectory items={items} />}
+          </Stack>
+        </EntityDirectoryPresentation>
         {more && (
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 1 }}>
             <Button size="small" variant="outlined" disabled={fetching} onClick={loadMore}>

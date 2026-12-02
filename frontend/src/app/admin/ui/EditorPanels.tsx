@@ -13,6 +13,8 @@ import {
   editorPanelChrome,
   editorPanels,
   formDimensions,
+  minimumFormWidth,
+  mobileEditorInset,
   pixels,
   type FormWidth,
 } from './adminFormLayout'
@@ -32,16 +34,12 @@ export const listingScrollSx = {
   '@container panelPair (max-width:48rem)': { contain: 'none', maxHeight: '60dvh' },
 } as const
 
-const panelPadding = { xs: '12px', lg: pixels(editorPanels.desktopPadding) }
+const panelPadding = { xs: pixels(mobileEditorInset), lg: pixels(editorPanels.desktopPadding) }
 
 function formPanelWidth(width: Exclude<FormWidth, 'full'>, minContentWidth = 0) {
-  const widths = formDimensions.labels.map(({ minimum, width: label }, index) => {
-    const required = Math.max(minimum, label + formDimensions.gap + formDimensions.inputs[width])
-    return required < (formDimensions.labels.at(index + 1)?.minimum ?? Infinity)
-      ? required
-      : Infinity
-  })
-  return Math.max(Math.min(...widths), minContentWidth) + editorPanelChrome
+  return (
+    Math.max(minimumFormWidth(formDimensions.inputs[width]), minContentWidth) + editorPanelChrome
+  )
 }
 
 export function Panels({

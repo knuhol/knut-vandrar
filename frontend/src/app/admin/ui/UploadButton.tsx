@@ -1,5 +1,6 @@
 import { useId } from 'react'
-import { Button, Stack, Typography } from '@mui/material'
+import { Button, Stack } from '@mui/material'
+import { FieldHelp } from './FieldHelp'
 
 export function UploadButton({
   label,
@@ -20,7 +21,7 @@ export function UploadButton({
 }) {
   const hint = useId()
   return (
-    <Stack gap={0.75} alignItems="flex-start" minWidth={0}>
+    <Stack gap={0.5} alignItems="flex-start" minWidth={0}>
       <Button
         component="label"
         role={undefined}
@@ -51,11 +52,7 @@ export function UploadButton({
           }}
         />
       </Button>
-      {help && (
-        <Typography id={hint} variant="body2" color="text.secondary">
-          {help}
-        </Typography>
-      )}
+      {help && <FieldHelp id={hint}>{help}</FieldHelp>}
     </Stack>
   )
 }

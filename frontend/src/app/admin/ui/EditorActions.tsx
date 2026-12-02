@@ -4,12 +4,15 @@ import type { ReactNode } from 'react'
 export function EditorActionRow({
   children,
   inline = false,
+  align = 'panel',
 }: {
   children: ReactNode
   inline?: boolean
+  align?: 'panel' | 'input'
 }) {
   return (
     <Stack
+      data-editor-field-actions={align === 'input' || undefined}
       direction="row"
       useFlexGap
       flexWrap="wrap"

@@ -2,6 +2,7 @@ import { Box } from '@mui/material'
 import type { ReactNode } from 'react'
 
 import { EditorEntity } from './EditorPanels'
+import { mobileEditorInset, pixels } from './adminFormLayout'
 import type { Identity } from '@/admin/entities'
 
 export function EditorWorkspace({
@@ -24,11 +25,11 @@ export function EditorWorkspace({
           [theme.breakpoints.down('md')]: {
             borderStyle: 'solid',
             borderWidth: 0,
-            borderInlineWidth: theme.spacing(2),
+            borderInlineWidth: pixels(mobileEditorInset),
             borderBottomWidth: theme.spacing(1),
             borderColor: 'background.paper',
             borderRadius: 0,
-            '& + *': { mx: 2 },
+            '& + *': { mx: pixels(mobileEditorInset) },
           },
         }),
         ...(backgroundWritePending && { '& [data-background-lock]': { display: 'none' } }),

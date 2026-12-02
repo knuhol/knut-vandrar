@@ -1,13 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, IconButton, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Box,
+  Button,
+  IconButton,
+  MenuItem,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material'
 import { Ellipsis } from 'lucide-react'
 
 import { AdminDialog } from '../AdminDialog'
-import { EditorFieldGrid } from '../EditorFieldRow'
+import { pixels } from '../adminFormLayout'
 import { listingFilters, listingSorts, type EntityListingResource } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.entityList
+const optionColumns = { label: 192, gap: 16, input: 240, minimumInput: 160 } as const
+
+function ListOptionFields({ children }: { children: ReactNode }) {
+  const { label, gap, input, minimumInput } = optionColumns
+  return (
+    <Box sx={{ container: 'directoryOptions / inline-size', maxWidth: label + gap + input }}>
+      <Stack
+        gap={1}
+        sx={{
+          '& > .MuiTextField-root': {
+            display: 'grid',
+            gridTemplateColumns: `minmax(0, min(100%, ${pixels(input)}))`,
+            columnGap: pixels(gap),
+            alignItems: 'center',
+            '& > .MuiInputLabel-root': { overflowWrap: 'anywhere' },
+            '& > .MuiInputBase-root': { minWidth: 0 },
+            [`@container directoryOptions (min-width: ${pixels(label + gap + minimumInput)})`]: {
+              gridTemplateColumns: `${pixels(label)} minmax(0, 1fr)`,
+            },
+          },
+        }}
+      >
+        {children}
+      </Stack>
+    </Box>
+  )
+}
 
 export function useListOptions(resource: EntityListingResource) {
   const defaultSort = resource === 'hikes' ? 'recent' : 'title-asc'
@@ -105,7 +141,7 @@ export function ListOptions({ options, label }: { options: Options; label: strin
         }
       >
         <Stack spacing={2}>
-          <EditorFieldGrid>
+          <ListOptionFields>
             <TextField
               inputRef={search}
               type="search"
@@ -148,7 +184,7 @@ export function ListOptions({ options, label }: { options: Options; label: strin
                 </MenuItem>
               ))}
             </TextField>
-          </EditorFieldGrid>
+          </ListOptionFields>
           {!options.active && (
             <Typography variant="caption" color="text.secondary">
               {messages.persistence.filterDefault}

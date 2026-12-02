@@ -346,6 +346,15 @@
   },
   "galleryManualOnSave": "Unsaved translation",
   "galleryTranslationMissing": "No translation yet. Enter text to create a translation.",
+  "adminRating": {
+    "notApplicable": "N/A",
+    "notApplicableLabel": "Not applicable",
+    "unrated": "Unrated",
+    "zeroStars": "Zero stars",
+    "stars": "{value} stars",
+    "oneStar": "1 star",
+    "score": "{value} / 5"
+  },
   "pages": "Pages",
   "entityEditor": {
     "pageIdentity": "Page identity",
@@ -367,8 +376,7 @@
     "water": "Water availability",
     "overnightOptions": "Overnight options",
     "overnightRules": "Restrictions",
-    "services": "Services and facilities",
-    "difficulty": "Trail difficulty",
+    "trailAssessment": "Trail assessment",
     "photoContent": "Alt text and caption",
     "achievementContent": "Title and description",
     "achievementDetails": "Hike and display",

@@ -11,11 +11,7 @@ import {
   Signpost,
   Waypoints,
 } from 'lucide-react'
-import {
-  HikeAutomationComparisonCell,
-  HikeAutomationIndicator,
-  hikeComparisonInset,
-} from '../HikeAutomationIndicator'
+import { HikeAutomationIndicator } from '../HikeAutomationIndicator'
 import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
@@ -152,9 +148,7 @@ export function HikeFields({
         }}
       >
         {comparison ? (
-          <HikeAutomationComparisonCell section="geography" field={name} fieldLabel={label}>
-            {control}
-          </HikeAutomationComparisonCell>
+          control
         ) : (
           <EditorFieldRow editorial={longText} labelAdornment={labelAdornment}>
             {control}
@@ -268,10 +262,23 @@ export function HikeFields({
             <EditorComparison
               columns={[messages.editor.start, messages.editor.end]}
               width="medium"
-              columnInset={hikeComparisonInset}
               rows={(['point', 'latitude', 'longitude'] as const).map((key) => ({
                 label: key === 'point' ? c.placeName : c[key],
                 required: mandatory.has('start_' + key) || mandatory.has('end_' + key),
+                indicators: [
+                  <HikeAutomationIndicator
+                    key="start"
+                    section="geography"
+                    field={'start_' + key}
+                    fieldLabel={fieldLabels['start_' + key]}
+                  />,
+                  <HikeAutomationIndicator
+                    key="end"
+                    section="geography"
+                    field={'end_' + key}
+                    fieldLabel={fieldLabels['end_' + key]}
+                  />,
+                ],
                 values: [
                   field('start_' + key, undefined, true),
                   field('end_' + key, undefined, true),

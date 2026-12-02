@@ -3,7 +3,12 @@
 import { useEffect, useId, useRef } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
 
-import { editorSectionInset, pixels, stickySectionsScrollMargin } from './adminFormLayout'
+import {
+  editorSectionInset,
+  mobileEditorInset,
+  pixels,
+  stickySectionsScrollMargin,
+} from './adminFormLayout'
 import { UnsavedBadge } from './UnsavedBadge'
 import { useEditorSections } from './EditorSections'
 import type { Readiness } from '@/admin/editorStructure'
@@ -261,7 +266,9 @@ export function EditorSection({
           <UnsavedBadge reserved={!marked} id={`${id}-dirty`} label={messages.unsavedChanges} />
         )}
       </AccordionSummary>
-      <AccordionDetails sx={{ paddingInline: pixels(editorSectionInset) }}>
+      <AccordionDetails
+        sx={{ paddingInline: { xs: pixels(mobileEditorInset), md: pixels(editorSectionInset) } }}
+      >
         {children}
       </AccordionDetails>
     </Accordion>

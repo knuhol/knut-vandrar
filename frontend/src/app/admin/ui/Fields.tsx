@@ -16,6 +16,8 @@ import { EditorSectionList } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { LifecycleStatus } from './LifecycleStatus'
 import { MonthField } from './MonthField'
+import { EditorActionRow } from './EditorActions'
+import { RatingField } from './RatingField'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
@@ -146,6 +148,17 @@ export function Fields({
           </Typography>
         )}
       </Stack>
+    )
+  }
+  if (path === 'ratings.' + label && fieldWidgets[label] === 'rating') {
+    return (
+      <RatingField
+        label={labelText}
+        value={typeof value === 'number' ? value : null}
+        error={Boolean(issue)}
+        help={hint}
+        onChange={onChange}
+      />
     )
   }
   if (relation && field.type !== 'array') {
@@ -689,14 +702,16 @@ export function Fields({
       />
       {markdown && (
         <>
-          <Button
-            variant="outlined"
-            onClick={() => {
-              setPreview(!preview)
-            }}
-          >
-            {preview ? messages.hidePreview : messages.previewMarkdown}
-          </Button>
+          <EditorActionRow inline align="input">
+            <Button
+              variant="outlined"
+              onClick={() => {
+                setPreview(!preview)
+              }}
+            >
+              {preview ? messages.hidePreview : messages.previewMarkdown}
+            </Button>
+          </EditorActionRow>
           {preview && (
             <Box sx={{ overflowWrap: 'anywhere', '& p + p': { mt: 2 } }}>
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{text(value || '')}</ReactMarkdown>

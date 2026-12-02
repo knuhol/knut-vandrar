@@ -1,9 +1,9 @@
-import { Fragment } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 import { Calculator, Clock } from 'lucide-react'
-import { HikeAutomationComparisonCell, hikeComparisonInset } from './HikeAutomationIndicator'
+import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorComparison } from './EditorComparison'
 import { DateTimeField } from './DateTimeField'
+import { usableInputWidth } from './adminFormLayout'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -40,6 +40,7 @@ export function HikeDates({
     <EditorComparison
       columns={[messages.editor.planned, messages.editor.actual]}
       width="medium"
+      minimumInput={usableInputWidth.dateTime}
       summary={
         typeof root.durationDays === 'number'
           ? {
@@ -56,12 +57,22 @@ export function HikeDates({
             }
           : undefined
       }
-      columnInset={showAutomation ? hikeComparisonInset : undefined}
       rows={(['start', 'end'] as const).map((bound) => ({
         label: messages.editor[bound],
         required: periods.some((period) =>
           requiredHikeDates(current.status).includes(period + '_' + bound + '_at'),
         ),
+        indicators: periods.map((period) => {
+          const field = `${period}_${bound}_at` as const
+          return showAutomation && fieldApplies(schema, field, value, root) ? (
+            <HikeAutomationIndicator
+              key={field}
+              section="journey"
+              field={field}
+              fieldLabel={messages.editor.fieldNames[field]}
+            />
+          ) : null
+        }) as [React.ReactNode, React.ReactNode],
         values: periods.map((period) => {
           const key = `${period}_${bound}_at` as const
           const timestamp = text(current[key])
@@ -70,8 +81,8 @@ export function HikeDates({
             !timestamp &&
             period === 'actual' &&
             (current.status === 'planned' || current.status === 'ongoing')
-          const control = applies ? (
-            <Box data-field={key} sx={{ minWidth: 0 }}>
+          return applies ? (
+            <Box key={key} data-field={key} sx={{ minWidth: 0 }}>
               <DateTimeField
                 compact
                 label={messages.editor.fieldNames[key]}
@@ -96,6 +107,8 @@ export function HikeDates({
             </Box>
           ) : (
             <Box
+              key={key}
+              data-comparison-read-only
               sx={{
                 px: 1.25,
                 minHeight: 'var(--admin-field-height)',
@@ -110,7 +123,7 @@ export function HikeDates({
               {future && (
                 <Clock size={15} aria-hidden style={{ marginInlineEnd: 6, flexShrink: 0 }} />
               )}
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
                 {timestamp && Number.isFinite(Date.parse(timestamp))
                   ? (formatter?.format(new Date(timestamp)) ?? timestamp)
                   : future
@@ -120,18 +133,6 @@ export function HikeDates({
                     : messages.editor.noneRecorded}
               </Typography>
             </Box>
-          )
-          return showAutomation ? (
-            <HikeAutomationComparisonCell
-              key={key}
-              section="journey"
-              field={applies ? key : undefined}
-              fieldLabel={messages.editor.fieldNames[key]}
-            >
-              {control}
-            </HikeAutomationComparisonCell>
-          ) : (
-            <Fragment key={key}>{control}</Fragment>
           )
         }) as [React.ReactNode, React.ReactNode],
       }))}

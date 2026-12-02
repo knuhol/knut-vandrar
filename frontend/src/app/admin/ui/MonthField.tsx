@@ -1,7 +1,9 @@
 'use client'
 
-import { Button, FormControl, FormHelperText, Stack, ToggleButton } from '@mui/material'
+import { Button, FormControl, Stack, ToggleButton } from '@mui/material'
 
+import { EditorActionRow } from './EditorActions'
+import { FieldHelp } from './FieldHelp'
 import { pixels } from './adminFormLayout'
 import messages from '@/admin/messages/en.json'
 import type { Json } from '@/admin/resources'
@@ -58,14 +60,14 @@ export function MonthField({ value, onChange }: { value: Json; onChange: (value:
             )
           })}
         </Stack>
-        <FormHelperText>
+        <FieldHelp>
           {!enabled
             ? messages.monthsNotSpecified
             : empty
               ? messages.selectHikingMonths
               : messages.hikingMonthsHelp}
-        </FormHelperText>
-        <Stack direction="row" spacing={1}>
+        </FieldHelp>
+        <EditorActionRow inline>
           <Button
             variant="outlined"
             sx={{ display: enabled ? 'none' : undefined }}
@@ -86,7 +88,7 @@ export function MonthField({ value, onChange }: { value: Json; onChange: (value:
           >
             {messages.remove}
           </Button>
-        </Stack>
+        </EditorActionRow>
       </Stack>
     </FormControl>
   )

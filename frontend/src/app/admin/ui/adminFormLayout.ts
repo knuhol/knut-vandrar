@@ -21,8 +21,25 @@ export function pixels(value: number) {
 
 export const formColumnGap = pixels(formDimensions.gap)
 export const [firstLabelTrack] = formDimensions.labels
+export const mobileEditorInset = 12
 
 export const formLabelWidth = 'var(--admin-field-label-width)'
+export const usableInputWidth = {
+  ordinary: 160,
+  selection: 224,
+  dateTime: 256,
+  rating: 200,
+} as const
+
+export function minimumFormWidth(input: number, columns = 1) {
+  for (const [index, label] of formDimensions.labels.entries()) {
+    const required = Math.max(label.minimum, label.width + columns * (input + formDimensions.gap))
+    if (required < (formDimensions.labels.at(index + 1)?.minimum ?? Infinity)) {
+      return required
+    }
+  }
+  return Infinity
+}
 
 export function fieldLayoutQueries(container: string) {
   return Object.fromEntries(
