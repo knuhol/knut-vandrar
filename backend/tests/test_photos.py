@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.translation import TranslationJob
-from tests.helpers import _planned_payload, _png_image
+from tests.helpers import _planned_payload, _png_image, _save_translation
 
 
 def test_gallery_upload_delivery_order_and_private_original(client: TestClient) -> None:
@@ -217,13 +217,14 @@ def test_photo_manual_edit_preserves_other_text_and_never_queues(client: TestCli
     photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((20, 20))).json()
     path = f"/api/photos/{photo['id']}"
     client.put(path, json={"english": {"alt": "Forest", "caption": "First night"}})
-    translation_path = path + "/translations/sv"
-    client.put(translation_path, json={"alt": "Skog", "caption": "Första natten"})
-    saved = client.put(translation_path, json={"alt": "Skog", "caption": "Andra natten"})
-    assert saved.status_code == 200
-    assert saved.json()["alt"] == "Skog"
-    assert saved.json()["caption"] == "Andra natten"
-    assert saved.json()["translation"]["review_status"] == "manual"
+    assert _save_translation(client, "photo", "alt", photo["id"], "sv", "Skog").is_success
+    assert _save_translation(
+        client, "photo", "caption", photo["id"], "sv", "Första natten"
+    ).is_success
+    saved = _save_translation(client, "photo", "caption", photo["id"], "sv", "Andra natten")
+    assert saved.is_success and saved.json()["protected"] and saved.json()["approved"]
+    swedish = client.get(path + "?locale=sv").json()
+    assert swedish["alt"] == "Skog" and swedish["caption"] == "Andra natten"
     assert client.get(path).json()["caption"] == "First night"
     assert client.get(path + "?locale=cs").json()["translation"]["locale"] == "en"
     with app.state.testing_session_local() as db:
@@ -272,20 +273,22 @@ def test_conditional_images_and_draft_owner_preconditions(client: TestClient) ->
     assert client.get(path + "/photos").json()["total"] == 1
 
 
-def test_translation_patch_preserves_review_and_never_queues(client: TestClient) -> None:
+def test_translation_patch_rejects_stale_draft_owner_and_protects_manual_text(
+    client: TestClient,
+) -> None:
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((20, 20))).json()
-    path = f"/api/photos/{photo['id']}/translations/sv"
-    create = {"changes": [{"path": ["alt"], "before": None, "value": "Skog"}]}
-    assert client.patch(path + f"?draft_owner={hike['id']}", json=create).status_code == 412
-    saved = client.patch(path, json=create)
-    assert saved.status_code == 200, saved.text
-    assert saved.json()["translation"]["review_status"] == "unreviewed"
-    assert client.put(path + "/review", json={"review_status": "approved"}).status_code == 200
-    saved = client.patch(
-        path, json={"changes": [{"path": ["alt"], "before": "Skog", "value": "Stig"}]}
+    assert client.put(f"/api/photos/{photo['id']}", json={"english": {"alt": "Forest"}}).is_success
+    assert (
+        _save_translation(
+            client, "photo", "alt", photo["id"], "sv", "Skog", draft_owner=hike["id"]
+        ).status_code
+        == 412
     )
-    assert saved.json()["translation"]["review_status"] == "approved"
+    saved = _save_translation(client, "photo", "alt", photo["id"], "sv", "Skog")
+    assert saved.is_success and saved.json()["approved"] and saved.json()["protected"]
+    saved = _save_translation(client, "photo", "alt", photo["id"], "sv", "Stig")
+    assert saved.is_success and saved.json()["approved"] and saved.json()["protected"]
     with app.state.testing_session_local() as db:
         assert not db.scalars(select(TranslationJob)).all()
 

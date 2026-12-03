@@ -38,7 +38,9 @@ from knut_vandrar_backend.models.location import (
     LocationWaterSource,
     Region,
 )
-from knut_vandrar_backend.translations.content import localized, set_source
+from knut_vandrar_backend.translations.content import set_source
+from knut_vandrar_backend.translations.lifecycle import retire_units
+from knut_vandrar_backend.translations.public import localized_content, missing_for_owner
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -62,7 +64,7 @@ def require_location(db: Session, location_id: UUID) -> HikingLocation:
 
 
 def read_region(db: Session, entity: Region, locale: str) -> RegionRead:
-    text, metadata = localized(db, "region", entity, locale)
+    text, metadata = localized_content(db, "region", entity.id, locale)
     return RegionRead(id=entity.id, name=text.name, translation=TranslationMetadata(**metadata))
 
 
@@ -74,7 +76,7 @@ def read_location(
     *,
     published: bool | None = None,
 ) -> LocationRead:
-    text, metadata = localized(db, "location", entity, locale)
+    text, metadata = localized_content(db, "location", entity.id, locale)
     values: dict[str, Any] = {}
     for key, (model, column) in COLLECTIONS.items():
         values[key] = list(
@@ -88,6 +90,7 @@ def read_location(
         read_region(db, region, locale)
         for region_id in values.pop("region_ids")
         if (region := db.get(Region, region_id)) is not None
+        and not db.scalar(select(missing_for_owner(db, "region", region_id, locale)))
     ]
     if not entity.hiking_months_known:
         values["hiking_months"] = None
@@ -127,7 +130,12 @@ def read_location(
     )
 
 
-def save_location(db: Session, entity: HikingLocation, payload: LocationWrite) -> None:
+def save_location(
+    db: Session,
+    entity: HikingLocation,
+    payload: LocationWrite,
+    confirmed: dict[str, dict[str, UUID]] | None = None,
+) -> None:
     for region_id in sorted(payload.region_ids):
         if db.get(Region, region_id, with_for_update={"read": True, "key_share": True}) is None:
             raise HTTPException(
@@ -164,7 +172,7 @@ def save_location(db: Session, entity: HikingLocation, payload: LocationWrite) -
             db.add(rating)
         for key, value in payload.ratings.model_dump().items():
             setattr(rating, key, value)
-    set_source(db, "location", entity, payload.english.model_dump())
+    set_source(db, "location", entity, payload.english.model_dump(), confirmed)
 
 
 @router.get("", response_model=Page[LocationRead])
@@ -174,6 +182,7 @@ def list_locations(
     published = location_is_public(HikingLocation.id).label("published")
     entities = db.execute(
         select(HikingLocation, published)
+        .where(~missing_for_owner(db, "location", HikingLocation.id, locale))
         .order_by(published, HikingLocation.id)
         .limit(limit)
         .offset(offset)
@@ -183,7 +192,12 @@ def list_locations(
             read_location(db, entity, request, locale, published=visible)
             for entity, visible in entities
         ],
-        total=db.scalar(select(func.count()).select_from(HikingLocation)) or 0,
+        total=db.scalar(
+            select(func.count())
+            .select_from(HikingLocation)
+            .where(~missing_for_owner(db, "location", HikingLocation.id, locale))
+        )
+        or 0,
         limit=limit,
         offset=offset,
     )
@@ -201,6 +215,8 @@ def create_location(payload: LocationWrite, request: Request, db: DatabaseSessio
 def get_location(
     location_id: UUID, request: Request, db: DatabaseSession, locale: str = "en"
 ) -> LocationRead:
+    if db.scalar(select(missing_for_owner(db, "location", location_id, locale))):
+        raise HTTPException(404, "Location translation not found")
     return read_location(db, require_location(db, location_id), request, locale)
 
 
@@ -214,9 +230,14 @@ def patch_location(
     current = editable_fields(
         LocationWrite, read_location(db, entity, request, "en").model_dump(mode="json")
     )
-    return update_location(
-        location_id, patch.validate_values(LocationWrite, patch.apply(current)), request, db
+    save_location(
+        db,
+        entity,
+        patch.validate_values(LocationWrite, patch.apply(current)),
+        patch.protected_translation_removals,
     )
+    db.commit()
+    return read_location(db, entity, request, "en")
 
 
 @router.put("/{location_id}", response_model=LocationRead)
@@ -247,6 +268,7 @@ def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
         raise HTTPException(
             409, "Remove the location assignment from linked route templates first."
         )
+    retire_units(db, "location", [location_id])
     db.delete(entity)
     db.commit()
     return Response(status_code=204)

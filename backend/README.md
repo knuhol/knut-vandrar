@@ -31,14 +31,6 @@ curl --fail-with-body --request PUT "$API_URL/api/hikes/$HIKE_ID/cover-image" \
   --data-binary @hike-cover.webp
 ```
 
-The translation worker uses `OPENAI_API_KEY` and stored translation profiles/glossaries.
-English source creation/edits and all review-state changes never enqueue work. Existing
-translations become outdated through source revision/profile comparison. Explicitly queue
-flagged entries with the API or CLI; missing/outdated entries require an additional opt-in.
-The worker processes explicitly requested jobs automatically, with at most five attempts.
-Obsolete jobs are superseded without a replacement or another provider request. Manual
-translations remain protected before requests and when results return.
-
 Create and activate a virtual environment, then install the development extras for Ruff, mypy, and pytest:
 
 ```sh
@@ -58,11 +50,11 @@ python -m mypy
 python -m pytest
 ```
 
-Tests use in-memory SQLite and do not need PostgreSQL.
+Most tests use in-memory SQLite. PostgreSQL-specific migration and concurrency tests run against a disposable database.
 
 Migrations are applied automatically at container startup. Revision 004 migrates existing trails into hiking locations without replacing IDs, logos, country associations, or hike translations. It also supports fresh databases through the existing migration chain. Back up before upgrading; reversal requires restoring that backup. Create future revisions from this directory with `alembic revision --autogenerate -m "describe the change"` and review them before use.
 
-Translation requests use `OPENAI_REQUEST_TIMEOUT_SECONDS` from the root `.env` (default: 600 seconds). This is a network inactivity timeout, not a strict total generation deadline. Increase it for slower high-effort translations. Recreate the translation-worker service after changing its environment settings.
+Translation requests use `OPENAI_REQUEST_TIMEOUT_SECONDS` from the root `.env` (default: 600 seconds). This is a network inactivity timeout, not a strict total generation deadline. Increase it for slower high-effort translations. A worker claim expires after the provider inactivity timeout plus a grace period.
 
 ## Hiking content API
 
@@ -80,27 +72,18 @@ awarded. Hikes support paired coordinates, decimal kilometres, stage ranges in
 either direction and route scope. Use the individual overnight stay endpoints to
 record nights. Public hike summaries derive their accommodation counts from those stays.
 
-All authored content uses English source text; Swedish/Czech translations are explicitly requested.
-`PUT /api/{locations|regions|achievements}/{id}/translations/{locale}` accepts the
-same text fields as that entity's `english` object and protects them in `manual`
-state. Hikes use `PUT /api/hikes/{id}/translations/{locale}` similarly. To release a
-manual override, explicitly change its state through the corresponding `/review`
-endpoint. Setting `needs_retranslation` only marks it; separately call the requeue API
-or CLI to authorize translation work. Manual content can become outdated but cannot be
-overwritten by queued or in-flight automatic jobs. Authored translation versions
-are retained, and untranslated reusable content falls back to English with metadata
-identifying the returned language.
+Managed text belongs to a field type and owner. Each Swedish and Czech unit independently records the English content fingerprint, protection, approval and technical generation metadata. Field and target revisions are write preconditions. Existing text remains available when outdated. Required, Fallback and Optional policies apply when target text is missing. Pages retain independent locale authorship and publication.
 
 Development content is inserted once outside the repository. There is no application
 seed routine or development fixture executed by migrations. Required language,
-information-card and translation-profile configuration remains in the migration chain.
+information-card and translation configuration and assignments remains in the migration chain.
 The checked-in FastAPI OpenAPI export is the frontend contract; regenerate it with
 `python scripts/export_openapi.py` and verify with `--check` after API changes.
 
 
 ## Backend write authentication
 
-Content GET/HEAD reads are public. The admin-only translation candidate preview is an explicit authenticated-read exception. Every POST, PUT, PATCH and DELETE API operation inherits
+Content GET/HEAD reads are public. Translation editing, configuration, editorial queues and processing require admin authentication for reads. Every POST, PUT, PATCH and DELETE API operation inherits
 Bearer authentication through the application's global dependency, including image
 uploads, translation overrides, review-state changes and new routers. Browser CORS
 preflight remains available. Write operations advertise `AdminBearer` in OpenAPI;
@@ -119,50 +102,13 @@ then ceases to work. Compose forwards this secret only to the backend, including
 configuration. Each environment should have a different token. This is a single shared
 credential for backend write access.
 
-`POST /api/translations/requeue` requires the same Bearer token. With no body (or `{}`),
-it selects only `needs_retranslation` entries across hikes, locations, regions and
-achievements. Optional request fields:
+## Translation processing
 
-- `include_outdated: true`: also include missing/outdated translations.
-- `entity_type`: `hike`, `location`, `region`, or `achievement`.
-- `entity_id`: one entity, requiring `entity_type`.
-- `locale`: `sv` or `cs`.
+The API uses `/api/translations/fields/{kind}/{name}/{owner_id}` for raw editor context. Target writes include the source fingerprint and revisions observed in the editor. Text edits protect and approve their unit, while review actions target unchanged text. Clearing English requires confirmation against the current protected target revisions.
 
-For example, to explicitly request a missing Swedish region translation, send:
+`POST /api/translations/models/submit` requires a model and `confirm_paid: true`. It creates independent jobs for missing or outdated eligible fields. Each job captures the effective configuration and is claimed and revalidated by the database-backed worker. Transient failures and invalid output have at most five attempts. Explicit retry rechecks source, target, protection and current assignment. PostgreSQL claim ownership supports immediate recovery after a worker connection closes. Pages, ordinary saves and Garmin discovery create no paid work.
 
-```json
-{"include_outdated": true, "entity_type": "region", "entity_id": "<region UUID>", "locale": "sv"}
-```
-
-The endpoint commits jobs and returns `{"queued": N, "skipped": N}`. Skipped counts
-eligible entries already queued/running for the current source/profile. Manual entries
-are excluded, even with `include_outdated`. The endpoint never calls the AI provider;
-the worker performs requested work asynchronously. Calling it is explicit spending
-authorization for the selected translations. Without filters it applies to all eligible
-content, so prefer filters when translating individual admin edits.
-
-The CLI shares the exact policy:
-
-```sh
-npm run translations:retranslate
-npm run translations:retranslate -- --include-outdated --entity-type region --entity-id <region-uuid> --locale sv
-```
-
-Or run `python -m knut_vandrar_backend.translations.cli` with the same options.
-Profile/glossary edits, public reads, and changing review status do not queue jobs.
-An explicitly requested job that becomes obsolete stops; another explicit request is
-required. Failures retain the existing bounded backoff retries, including across worker
-restarts.
-
-Deploy revision 005 with the old worker stopped, then start the updated worker. It
-cancels pending legacy automatic jobs; the new worker independently refuses automatic
-job reasons. An already-issued remote request cannot be recalled. Explicitly requested
-pending jobs are preserved by the migration. No translation content is deleted.
-
-
-### Translation request preview
-
-`GET /api/translations/candidates` requires the admin Bearer token even though it is a read. It accepts the same filters as `/requeue` as query parameters, plus `limit` (1–100, default 10) and `offset`. The response is a paginated list of matching entity/language pairs with the English title, review status, missing/outdated flags, and `already_queued` for an active explicitly requested job matching the current source/profile. Manual translations are excluded. Preview and enqueue share database-side selection logic. Previewing does not create jobs, update translations, or call the provider; the list can change before a later explicit request.
+Migration retains legacy translation and configuration snapshots, existing slugs and aliases, and terminal and superseded jobs. Legacy grouped revisions that cannot establish source correspondence become outdated. The General content configuration uses the legacy region settings, with all original per-language settings and glossary records retained in the migration archive. The Hike content configuration starts unassigned. The four hike editorial field types start as Manual only.
 
 ## Hike covers
 
@@ -187,7 +133,7 @@ readable through the same public and authenticated image endpoints.
 
 Upload processing applies orientation, strips metadata from public derivatives, and writes a 640 px thumbnail and a 2560 px fullscreen WebP (quality 82, no upscaling). The untouched original is retained privately. A photo becomes public only after all files and its metadata have been saved. Processing is synchronous; the UI allows up to two minutes per request. Configure any external reverse proxy to allow 25 MB uploads and sufficient processing time.
 
-`GET /api/hikes/{hike_id}/photos?locale=sv&limit=24&offset=0` returns ordered localized metadata and content-versioned public image URLs. Responses are paginated (maximum 100 entries); the frontend loads more metadata on demand, including during fullscreen navigation. `PUT /api/photos/{id}` edits English `alt` and optional `caption` inside `english`. Uploading and saving never request paid translations. Photos use the existing translation candidate, explicit-request, review, manual-override and worker workflows, with English fallback until translated. Translation profiles are seeded by the migration from the hike profiles.
+`GET /api/hikes/{hike_id}/photos?locale=sv&limit=24&offset=0` returns ordered localized metadata and content-versioned public image URLs. Responses are paginated (maximum 100 entries); the frontend loads more metadata on demand, including during fullscreen navigation. `PUT /api/photos/{id}` edits English `alt` and optional `caption` inside `english`. Uploading and saving never request paid translations. Photo alt text and caption use independent managed translations and start with English fallback.
 
 `PUT /api/hikes/{hike_id}/photos/order` accepts `{"ids": [...]}` containing every photo exactly once; writes lock the parent hike to serialize changes to its gallery. `DELETE /api/photos/{id}` deletes metadata and all three files after the database commit. Deleting a hike does the same for its gallery. Filesystem deletion failures are logged and can require cleanup; a crash during upload can leave an unreferenced directory. Never delete referenced directories during cleanup.
 

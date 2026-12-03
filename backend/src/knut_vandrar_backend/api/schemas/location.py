@@ -15,7 +15,6 @@ from knut_vandrar_backend.models.enums import (
     LocationKind,
     RestrictionType,
     TrailType,
-    TranslationReviewStatus,
     WaterSourceType,
     Waymarking,
 )
@@ -57,8 +56,6 @@ class RatingWrite(BaseModel):
 
 class TranslationMetadata(BaseModel):
     locale: str
-    review_status: TranslationReviewStatus
-    is_outdated: bool
 
 
 class RegionWrite(BaseModel):
@@ -66,6 +63,7 @@ class RegionWrite(BaseModel):
 
 
 class RegionRead(RegionEnglish):
+    name: str
     id: UUID
     translation: TranslationMetadata
 
@@ -78,6 +76,7 @@ class AchievementWrite(BaseModel):
 
 
 class AchievementRead(AchievementEnglish):
+    title: str
     id: UUID
     hike_id: UUID
     icon: AchievementIcon
@@ -165,6 +164,7 @@ class LocationWrite(BaseModel):
 
 
 class LocationRead(LocationEnglish):
+    name: str
     discovery_bounds: DiscoveryBounds | None = None
     published: bool = True
     id: UUID

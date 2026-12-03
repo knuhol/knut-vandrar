@@ -19,5 +19,5 @@ Read and follow [the admin UI guidelines](../../../../docs/admin-ui.md) before c
 
 - Use canonical server baselines for conditional section saves. Keep malformed input and in-flight writes guarded. Autosave and background validation preserve focus, scroll and the open accordion. Only explicit Save or Publish may reveal and focus an error.
 
-- Use `PersistenceControls` for each saved scope. Nested records inherit the owner’s policy and have independent working values, baselines and pending states. Follow the parent and child tint conventions in the permanent guidelines. Translation content edits preserve review status.
+- Use `PersistenceControls` for each saved scope. Nested records inherit the owner’s policy and have independent working values, baselines and pending states. Follow the parent and child tint conventions in the permanent guidelines. Manual target edits protect and approve the changed field. Keep translation controls in the owning section.
 - Link Missing indicators to visible field feedback. Keep explicit Save available for validation of unchanged input. Use the shared MUI confirmation dialog for consequential actions and the native unload guard for closing or reloading a tab.

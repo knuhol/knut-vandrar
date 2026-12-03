@@ -1,6 +1,6 @@
 """Authenticated discovery across named entities and their direct relationships."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -15,6 +15,7 @@ from knut_vandrar_backend.models.location import HikeAchievement, LocationRegion
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+from knut_vandrar_backend.translations.fields import FIELDS, STORES, TARGETS
 
 router = APIRouter(
     prefix="/api/admin-search", tags=["admin"], dependencies=[Depends(require_admin_auth)]
@@ -29,6 +30,8 @@ class SearchLink(BaseModel):
     id: UUID
     title: str | None
     hike_id: UUID | None
+    matched_text: str | None = None
+    matched_locale: str | None = None
 
 
 class SearchHit(SearchLink):
@@ -116,6 +119,51 @@ def _edges() -> ListingQuery:
     return select(forward.union(reverse).subquery())
 
 
+def _matching_names(nodes: Any, term: str, dialect: str) -> Any:
+    names = [
+        select(
+            nodes.c.resource,
+            nodes.c.id,
+            nodes.c.title.label("name"),
+            literal(None, String).label("language"),
+        )
+    ]
+    for field in FIELDS.values():
+        store = STORES[field.owner]
+        if not field.searchable or store.directory is None:
+            continue
+        names.append(
+            select(
+                literal(store.directory),
+                getattr(store.row, store.owner_key),
+                getattr(store.row, field.name),
+                store.row.locale_code,
+            ).where(store.row.locale_code.in_(TARGETS))
+        )
+    texts = union_all(*names).subquery("searchable_names")
+    normalized = search_text_column(texts.c.name, dialect)
+    exact = normalized == term
+    ranked = (
+        select(
+            texts,
+            exact.label("exact"),
+            func.row_number()
+            .over(
+                partition_by=(texts.c.resource, texts.c.id),
+                order_by=(
+                    case((exact, 0), else_=1),
+                    case((texts.c.language.is_(None), 0), (texts.c.language == "sv", 1), else_=2),
+                    texts.c.name,
+                ),
+            )
+            .label("choice"),
+        )
+        .where(normalized.contains(term, autoescape=True))
+        .subquery()
+    )
+    return select(ranked).where(ranked.c.choice == 1).cte("matched_names")
+
+
 @router.get("", response_model=list[SearchHit])
 def search(
     db: DatabaseSession,
@@ -125,26 +173,25 @@ def search(
     term = search_text(q).strip()
     if not term:
         return []
-    directory = _nodes().subquery()
-    key = search_text_column(directory.c.title, db.get_bind().dialect.name)
-    nodes = select(directory, key.label("search_key")).cte("nodes")
+    nodes = _nodes().cte("nodes")
+    matches = _matching_names(nodes, term, db.get_bind().dialect.name)
     edges = _edges().cte("edges")
     other = nodes.alias("related")
-    own = nodes.c.search_key.contains(term, autoescape=True)
-    linked = other.c.search_key.contains(term, autoescape=True)
+    relationship_match = matches.alias("related_match")
+    own = matches.c.id.is_not(None)
+    linked = relationship_match.c.id.is_not(None)
     children = ("photo", "achievement")
-    match_rank = case(
-        (nodes.c.search_key == term, 0),
-        (own, 1),
-        (other.c.search_key == term, 2),
-        else_=3,
-    )
+    match_rank = case((matches.c.exact, 0), (own, 1), (relationship_match.c.exact, 2), else_=3)
     # Hike children are discoverable by their own names. Keep the parent as
     # context, without expanding a matching hike into its entire gallery.
     candidates = (
         select(
             nodes,
             own.label("name_match"),
+            matches.c.name.label("matched_text"),
+            matches.c.language.label("matched_locale"),
+            relationship_match.c.name.label("rel_match_text"),
+            relationship_match.c.language.label("rel_match_locale"),
             match_rank.label("relevance"),
             other.c.entity.label("rel_entity"),
             other.c.id.label("rel_id"),
@@ -163,7 +210,17 @@ def search(
             .label("choice"),
         )
         .select_from(nodes)
+        .outerjoin(
+            matches, and_(matches.c.resource == nodes.c.resource, matches.c.id == nodes.c.id)
+        )
         .outerjoin(edges, and_(edges.c.src == nodes.c.resource, edges.c.src_id == nodes.c.id))
+        .outerjoin(
+            relationship_match,
+            and_(
+                relationship_match.c.resource == edges.c.dst,
+                relationship_match.c.id == edges.c.dst_id,
+            ),
+        )
         .outerjoin(
             other,
             and_(
@@ -213,6 +270,8 @@ def search(
                 id=row["rel_id"],
                 title=row["rel_title"],
                 hike_id=row["rel_hike_id"],
+                matched_text=row["rel_match_text"] if row["rel_match_locale"] else None,
+                matched_locale=row["rel_match_locale"],
             )
             if row["rel_id"] and row["rel_title"] and (not row["name_match"] or row["hike_id"])
             else None
@@ -225,6 +284,8 @@ def search(
                 hike_id=row["hike_id"],
                 locale=row["locale"],
                 name_match=bool(row["name_match"]),
+                matched_text=row["matched_text"] if row["matched_locale"] else None,
+                matched_locale=row["matched_locale"],
                 related=related,
             )
         )

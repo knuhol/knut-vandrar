@@ -1,13 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { translationFixtures } from '../../support/managedTranslation'
 import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
 import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
 import type { Json } from '@/admin/resources'
 import { AchievementsEditor } from '@/app/admin/ui/AchievementsEditor'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
-import { api } from '@/admin/client'
+import { api, type ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 
-jest.mock('@/admin/client', () => ({ api: jest.fn() }))
+jest.mock('@/admin/client', () => ({
+  ApiError: jest.requireActual<{ ApiError: typeof ApiError }>('@/admin/client').ApiError,
+  api: jest.fn(),
+}))
 const request = jest.mocked(api)
 const source = {
   id: 'a1',
@@ -51,7 +55,7 @@ test('pending achievement reads never report an unchanged hike as unsaved', asyn
   expect(dirty).not.toHaveBeenCalledWith(true)
 
   const title = screen.getByRole('textbox', {
-    name: messages.galleryLanguages.en + ' · ' + messages.achievementTitle,
+    name: messages.achievementTitle + ' · ' + messages.galleryLanguages.en,
   })
   fireEvent.change(title, { target: { value: 'Edited title' } })
   expect(dirty).toHaveBeenLastCalledWith(true)
@@ -59,40 +63,56 @@ test('pending achievement reads never report an unchanged hike as unsaved', asyn
   expect(dirty).toHaveBeenLastCalledWith(false)
 })
 
-test('saves edited source and manual translations, keeping fallback text out of untranslated fields', async () => {
+test('saves edited source and target fields within the achievement scope', async () => {
+  let acknowledged = source
+  let savedTarget: string | null = null
   request.mockImplementation((path, method, value): Promise<Json> => {
+    if (path.startsWith('translations/fields/achievement/')) {
+      const field = path.split('/')[3]
+      if (method === 'PATCH') {
+        savedTarget = 'Första vandringen'
+      }
+      const target = translationFixtures(
+        source.id,
+        'achievement.' + field,
+        field === 'title' ? acknowledged.title : acknowledged.description,
+        savedTarget,
+      )
+      return Promise.resolve(method === 'PATCH' ? target[0] : target)
+    }
     if (!method || method === 'GET') {
       return Promise.resolve({ items: [source], total: 1 })
     }
     const body = value as { changes: { path: string[]; value: Json }[] }
-    return Promise.resolve({
+    const title = body.changes.find((edit) => edit.path.at(-1) === 'title')?.value
+    const description = body.changes.find((edit) => edit.path.at(-1) === 'description')?.value
+    acknowledged = {
       ...source,
-      ...Object.fromEntries(body.changes.map((edit) => [edit.path.at(-1), edit.value])),
-      ...(path.endsWith('/sv')
-        ? { translation: { locale: 'sv', review_status: 'manual' }, description: null }
-        : {}),
-    })
+      title: typeof title === 'string' ? title : source.title,
+      description: typeof description === 'string' ? description : source.description,
+    }
+    return Promise.resolve(acknowledged)
   })
   const dirty = editor()
   await screen.findByRole('button', { name: source.title + ' tent' })
   fireEvent.change(
     screen.getByRole('textbox', {
-      name: messages.galleryLanguages.en + ' · ' + messages.achievementTitle,
+      name: messages.achievementTitle + ' · ' + messages.galleryLanguages.en,
     }),
     {
       target: { value: 'First journey' },
     },
   )
-  expect(screen.getByRole('textbox', { name: 'Czech · Title' })).toBeVisible()
-  expect(screen.getByRole('textbox', { name: 'Swedish · Title' })).toHaveValue('')
-  fireEvent.change(screen.getByRole('textbox', { name: 'Swedish · Title' }), {
+  expect(screen.getByRole('textbox', { name: 'Title · Czech' })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Title · Swedish' })).toHaveValue('')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Title · Swedish' }), {
     target: { value: 'Första vandringen' },
   })
   fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.achievementTextField }))
   fireEvent.click(screen.getByRole('option', { name: messages.achievementDescription }))
   fireEvent.change(
     screen.getByRole('textbox', {
-      name: messages.galleryLanguages.en + ' · ' + messages.achievementDescription,
+      name: messages.achievementDescription + ' · ' + messages.galleryLanguages.en,
     }),
     {
       target: { value: 'Revised description' },
@@ -109,9 +129,15 @@ test('saves edited source and manual translations, keeping fallback text out of 
       { path: ['english', 'description'], before: 'Three nights', value: 'Revised description' },
     ],
   })
-  expect(request).toHaveBeenCalledWith('achievements/a1/translations/sv', 'PATCH', {
-    changes: [{ path: ['title'], before: null, value: 'Första vandringen' }],
-  })
+  expect(request).toHaveBeenCalledWith(
+    'translations/fields/achievement/title/a1/sv',
+    'PATCH',
+    expect.objectContaining({
+      action: 'save',
+      text: 'Första vandringen',
+      source_fingerprint: 'hash:First journey',
+    }),
+  )
   expect(
     request.mock.calls.some(
       ([path]) => path.includes('requeue') || path.includes('/translations/cs'),
@@ -125,20 +151,21 @@ test('saves edited source and manual translations, keeping fallback text out of 
 test('creation retry after a translation failure does not create duplicate achievements', async () => {
   let fail = true
   request.mockImplementation((path, method): Promise<Json> => {
-    if (!method || method === 'GET') {
-      return Promise.resolve({ items: [], total: 0 })
-    }
-    if (path.endsWith('/sv')) {
-      if (fail) {
+    if (path.startsWith('translations/fields/achievement/')) {
+      if (method === 'PATCH' && fail) {
         fail = false
         return Promise.reject(new Error('Translation failed'))
       }
-      return Promise.resolve({
-        ...source,
-        title: 'Svenska',
-        description: null,
-        translation: { locale: 'sv', review_status: 'manual', is_outdated: false },
-      })
+      const units = translationFixtures(
+        source.id,
+        'achievement.title',
+        'New title',
+        method === 'PATCH' ? 'Svenska' : null,
+      )
+      return Promise.resolve(method === 'PATCH' ? units[0] : units)
+    }
+    if (!method || method === 'GET') {
+      return Promise.resolve({ items: [], total: 0 })
     }
     return Promise.resolve({ ...source, title: 'New title', description: null, icon: 'backpack' })
   })
@@ -149,14 +176,14 @@ test('creation retry after a translation failure does not create duplicate achie
   fireEvent.click(screen.getByRole('button', { name: messages.addAchievement }))
   fireEvent.change(
     screen.getByRole('textbox', {
-      name: messages.galleryLanguages.en + ' · ' + messages.achievementTitle,
+      name: messages.achievementTitle + ' · ' + messages.galleryLanguages.en,
     }),
     {
       target: { value: 'New title' },
     },
   )
-  expect(screen.getByRole('textbox', { name: 'Czech · Title' })).toBeVisible()
-  fireEvent.change(screen.getByRole('textbox', { name: 'Swedish · Title' }), {
+  expect(screen.getByRole('textbox', { name: 'Title · Czech' })).toBeVisible()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Title · Swedish' }), {
     target: { value: 'Svenska' },
   })
   fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveAchievement }))
@@ -206,12 +233,12 @@ test('draft achievements acknowledge each row independently and retain newer typ
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name + ' tent') }))
   await screen.findByRole('button', { name: source.title + ' tent' })
   const first = screen.getByRole('textbox', {
-    name: messages.galleryLanguages.en + ' · ' + messages.achievementTitle,
+    name: messages.achievementTitle + ' · ' + messages.galleryLanguages.en,
   })
   fireEvent.change(first, { target: { value: 'First edit' } })
   switchTo('Second')
   const second = screen.getByRole('textbox', {
-    name: messages.galleryLanguages.en + ' · ' + messages.achievementTitle,
+    name: messages.achievementTitle + ' · ' + messages.galleryLanguages.en,
   })
   fireEvent.change(second, { target: { value: 'Second edit' } })
   await waitFor(
@@ -260,7 +287,7 @@ test('a new draft achievement waits for an English title before its first write'
     expect(request.mock.calls.filter(([, method]) => method && method !== 'GET')).toHaveLength(0)
     fireEvent.change(
       screen.getByRole('textbox', {
-        name: messages.galleryLanguages.en + ' · ' + messages.achievementTitle,
+        name: messages.achievementTitle + ' · ' + messages.galleryLanguages.en,
       }),
       {
         target: { value: source.title },

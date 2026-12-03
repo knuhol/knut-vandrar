@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import type * as ReactModule from 'react'
 import { duration } from '@mui/material/styles'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type * as TranslationFieldModule from '@/app/admin/ui/ManagedTranslationField'
 import type * as SectionModule from '@/app/admin/ui/EditorSection'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
@@ -13,7 +14,7 @@ import type { MapShareOperations } from '@/admin/mapshare'
 import messages from '@/admin/messages/en.json'
 
 jest.mock('@refinedev/core', () => ({
-  Refine: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Refine: ({ children }: { children: ReactModule.ReactNode }) => <>{children}</>,
   useInfiniteList: () => ({
     query: {
       data: {
@@ -36,11 +37,34 @@ jest.mock('@/admin/client', () => ({
   api: jest.fn(),
   dataProvider: {},
 }))
-jest.mock('@/app/admin/ui/Fields', () => ({ Fields: () => <div>Fields</div> }))
+jest.mock('@/app/admin/ui/Fields', () => {
+  const { useContext } = jest.requireActual<typeof ReactModule>('react')
+  const { ManagedTranslationScope } = jest.requireActual<typeof TranslationFieldModule>(
+    '@/app/admin/ui/ManagedTranslationField',
+  )
+  return {
+    Fields: function Fields({ path }: { path?: string }) {
+      const scope = useContext(ManagedTranslationScope)
+      return path === 'english.title' && scope?.onSaved ? (
+        <button type="button" onClick={scope.onSaved}>
+          Acknowledge translation save
+        </button>
+      ) : (
+        <div>Fields</div>
+      )
+    },
+  }
+})
 jest.mock('@/app/admin/ui/GalleryEditor', () => {
   const { EditorSection } = jest.requireActual<typeof SectionModule>('@/app/admin/ui/EditorSection')
   return {
-    GalleryEditor: ({ cover, coverSummary }: { cover: ReactNode; coverSummary: string }) => (
+    GalleryEditor: ({
+      cover,
+      coverSummary,
+    }: {
+      cover: ReactModule.ReactNode
+      coverSummary: string
+    }) => (
       <EditorSection sectionId="gallery" title="Photos" summary={coverSummary}>
         <div>Photo editor</div>
         {cover}
@@ -51,20 +75,7 @@ jest.mock('@/app/admin/ui/GalleryEditor', () => {
 jest.mock('@/app/admin/ui/AchievementsEditor', () => ({
   AchievementsEditor: () => <div>Achievement editor</div>,
 }))
-jest.mock('@/app/admin/ui/Translations', () => ({
-  TranslationEditor: ({ onHikeLocaleSaved }: { onHikeLocaleSaved?: (locale: string) => void }) =>
-    onHikeLocaleSaved && (
-      <button
-        type="button"
-        onClick={() => {
-          onHikeLocaleSaved('sv')
-        }}
-      >
-        Acknowledge translation save
-      </button>
-    ),
-  TranslationRequest: () => null,
-}))
+jest.mock('@/app/admin/ui/Translations', () => ({ TranslationRequest: () => null }))
 jest.mock('@/app/admin/ui/ImagePreview', () => ({
   ImagePreview: ({ src, onError }: { src: string; onError: () => void }) => (
     <button type="button" data-src={src} onClick={onError}>
@@ -240,7 +251,9 @@ test('publishing uses the refreshed hike revision after a translation save', asy
       route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
     />,
   )
-  const saved = await screen.findByRole('button', { name: 'Acknowledge translation save' })
+  const saved = (
+    await screen.findAllByRole('button', { name: 'Acknowledge translation save', hidden: true })
+  )[0]
   revision = 'translated'
   fireEvent.click(saved)
   const publish = screen.getByRole('button', { name: messages.hikeImport.publish })
@@ -341,8 +354,11 @@ test('Hikes exposes a stable link to each editor and every admin workspace', () 
     within(navigation).getByRole('link', { name: messages.adminNavigation.publicWebsite }),
   ).toHaveAttribute('target', '_blank')
   expect(
-    within(navigation).queryByRole('link', { name: messages.translationRequests }),
-  ).not.toBeInTheDocument()
+    within(navigation).getByRole('link', { name: messages.managedTranslations.title }),
+  ).toHaveAttribute('href', '/admin/translations')
+  expect(
+    within(navigation).getByRole('link', { name: messages.managedTranslations.configurations }),
+  ).toHaveAttribute('href', '/admin/translation-configurations')
 })
 
 function renderGarmin() {

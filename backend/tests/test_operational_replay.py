@@ -20,7 +20,7 @@ from knut_vandrar_backend.api import field, field_overnights, mapshare, tracking
 from knut_vandrar_backend.api import replay as replay_api
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.models.enums import AccommodationType, HikeStatus, TranslationReviewStatus
+from knut_vandrar_backend.models.enums import AccommodationType, HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.models.stage import StageCompletion
@@ -89,7 +89,6 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
                 title="Fixture hike",
                 slug="fixture-hike",
                 summary_markdown="Fixture.",
-                review_status=TranslationReviewStatus.SOURCE,
             )
         )
         db.add(source)

@@ -1,21 +1,20 @@
 """Versioned, environment-independent media archive records."""
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from knut_vandrar_backend.media.storage import PHOTO_FILES
-from knut_vandrar_backend.models.enums import TranslationReviewStatus
 from knut_vandrar_backend.models.hike import COVER_ASSET_NAMES
 from knut_vandrar_backend.tracks.sources import (
     COLLECTION_SOURCE_ID_PATTERN,
     TRACK_SOURCE_ID_PATTERN,
 )
 
-FORMAT_VERSION: Literal[5] = 5
+FORMAT_VERSION: Literal[6] = 6
 MAX_RECORD_BYTES = 1024 * 1024
 MAX_FILE_BYTES = 25_000_000
 DEFAULT_MAX_BYTES = 100 * 1024**3
@@ -28,7 +27,7 @@ class Record(BaseModel):
 
 class Manifest(Record):
     format: Literal["knut-vandrar-media"] = "knut-vandrar-media"
-    version: Literal[1, 2, 3, 4, 5] = FORMAT_VERSION
+    version: Literal[1, 2, 3, 4, 5, 6] = FORMAT_VERSION
     schema_revision: str = Field(min_length=1, max_length=100)
 
 
@@ -37,16 +36,27 @@ class ImageFile(Record):
     size: int = Field(gt=0, le=MAX_FILE_BYTES)
 
 
+class PhotoFieldState(Record):
+    model_config = ConfigDict(from_attributes=True)
+    source_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    protected: bool = False
+    approved: bool = False
+    configuration_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    provider: str | None = Field(default=None, max_length=60)
+    model: str | None = Field(default=None, max_length=120)
+    generated_at: datetime | None = None
+
+    @field_validator("generated_at")
+    @classmethod
+    def normalize_generation_time(cls, value: datetime | None) -> datetime | None:
+        return value.replace(tzinfo=value.tzinfo or UTC).astimezone(UTC) if value else None
+
+
 class PhotoText(Record):
     locale_code: str = Field(pattern=r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$")
     alt: str = Field(max_length=1000)
     caption: str | None = Field(max_length=5000)
-    source_revision: int = Field(ge=1)
-    review_status: TranslationReviewStatus
-    profile_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
-    provider: str | None = Field(default=None, max_length=60)
-    model: str | None = Field(default=None, max_length=120)
-    generated_at: datetime | None = None
+    fields: dict[str, PhotoFieldState] = Field(default_factory=dict)
 
 
 class Asset(Record):
@@ -59,7 +69,6 @@ class Asset(Record):
     content_type: str = Field(max_length=100)
     files: dict[str, ImageFile]
     sort_order: int = Field(default=0, ge=0)
-    source_revision: int = Field(default=1, ge=1)
     width: int = Field(default=0, ge=0, le=40_000_000)
     height: int = Field(default=0, ge=0, le=40_000_000)
     translations: list[PhotoText] = Field(default_factory=list, max_length=100)
@@ -123,14 +132,23 @@ class Asset(Record):
             locales = [text.locale_code for text in self.translations]
             if len(set(locales)) != len(locales) or "en" not in locales:
                 raise ValueError("Photos require unique translations including English")
-            for text in self.translations:
-                if text.source_revision > self.source_revision:
-                    raise ValueError("Translation revision exceeds photo source revision")
-                if text.locale_code == "en" and (
-                    text.source_revision != self.source_revision
-                    or text.review_status != TranslationReviewStatus.SOURCE
-                ):
-                    raise ValueError("English must describe the current source revision")
+            source = next(text for text in self.translations if text.locale_code == "en")
+            if source.fields:
+                raise ValueError("English source cannot contain translation metadata")
+            for target in self.translations:
+                if target.locale_code == "en":
+                    continue
+                if target.fields.keys() - {"alt", "caption"}:
+                    raise ValueError("Unrecognized photo translation field")
+                for field in ("alt", "caption"):
+                    value = getattr(target, field)
+                    if value and value.strip() and not (getattr(source, field) or "").strip():
+                        raise ValueError(
+                            "Photo target text requires its corresponding English source"
+                        )
+                    if field in target.fields and not (value or "").strip():
+                        raise ValueError("Photo translation metadata requires target text")
+
         else:
             allowed = {"image", *COVER_ASSET_NAMES} if self.kind == "cover" else {"image"}
             if (

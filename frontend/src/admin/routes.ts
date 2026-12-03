@@ -6,7 +6,8 @@ export const searchInputId = 'admin-search-query'
 
 const tools = [
   { name: 'track-collections', label: messages.trackCollections.title },
-  { name: 'translations', label: messages.translationRequests },
+  { name: 'translations', label: messages.managedTranslations.title },
+  { name: 'translation-configurations', label: messages.managedTranslations.configurations },
   { name: 'garmin-inreach', label: messages.garmin.title },
   { name: 'search', label: messages.globalSearch.title },
   { name: 'field', label: messages.field.title },
@@ -30,7 +31,10 @@ export const adminNavigation = [
     label: messages.adminNavigation.hiking,
     names: ['hikes', 'track-collections', 'locations', 'regions'],
   },
-  { label: messages.adminNavigation.content, names: ['page-locales'] },
+  {
+    label: messages.adminNavigation.content,
+    names: ['page-locales', 'translations', 'translation-configurations'],
+  },
   { label: messages.adminNavigation.system, names: ['garmin-inreach', 'dev-tools'] },
 ].map(({ label, names }) => ({
   label,

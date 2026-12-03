@@ -116,7 +116,9 @@ test('opens the first unfinished section when reopening a hike draft', () => {
   expect(initialHikeSection({ ...hike, track_collection_id: null }, draft)).toBe('route')
   expect(initialHikeSection({ ...hike, english: null }, draft)).toBe('journey')
   expect(initialHikeSection({ ...hike, english: { title: ' ' } }, draft)).toBe('journey')
-  expect(initialHikeSection(hike, draft)).toBe('translations')
+  expect(initialHikeSection(hike, { ...draft, translation_blockers: { sv: ['hike.title'] } })).toBe(
+    'journey',
+  )
   expect(
     initialHikeSection(hike, {
       ...draft,

@@ -27,7 +27,8 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations.content import set_source
-from knut_vandrar_backend.translations.core import profile_fingerprint
+from knut_vandrar_backend.translations.lifecycle import retire_units
+from knut_vandrar_backend.translations.public import missing_for_owner, policies, project_row
 
 router = APIRouter(prefix="/api", tags=["photos"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -67,25 +68,16 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
         )
     ).all()
     texts = {(text.photo_id, text.locale_code): text for text in translations}
-    fingerprint = (
-        profile_fingerprint(db, "photo", locale)[1]
-        if locale != "en" and any(text.locale_code == locale for text in translations)
-        else None
-    )
+    rules = policies(db)
     result = []
     for photo in photos:
-        text = texts.get((photo.id, locale)) or texts.get((photo.id, "en"))
-        if text is None:
+        source = texts.get((photo.id, "en"))
+        target = texts.get((photo.id, locale))
+        selected = target or source
+        if selected is None:
             raise HTTPException(409, "English photo source is missing")
-        metadata = dict(
-            locale=text.locale_code,
-            review_status=text.review_status,
-            is_outdated=text.locale_code != "en"
-            and (
-                text.source_revision != photo.source_revision
-                or text.profile_fingerprint != fingerprint
-            ),
-        )
+        text = project_row("photo", source, target, locale, rules)
+        metadata = dict(locale=selected.locale_code)
         base = f"/api/photos/{photo.id}/images"
         result.append(
             dict(
@@ -130,7 +122,9 @@ def list_photos(
 ) -> Any:
     if db.get(Hike, hike_id) is None:
         raise HTTPException(404, "Hike not found")
-    query = select(Photo).where(Photo.hike_id == hike_id)
+    query = select(Photo).where(
+        Photo.hike_id == hike_id, ~missing_for_owner(db, "photo", Photo.id, locale)
+    )
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.scalars(query.order_by(Photo.sort_order, Photo.id).limit(limit).offset(offset))
     return dict(
@@ -224,6 +218,8 @@ def upload_photo(
 
 @router.get("/photos/{photo_id}", response_model=PhotoRead)
 def get_photo(photo_id: UUID, db: DatabaseSession, locale: Literal["en", "sv", "cs"] = "en") -> Any:
+    if db.scalar(select(missing_for_owner(db, "photo", photo_id, locale))):
+        raise HTTPException(404, "Photo translation not found")
     return read_photo(db, require_photo(db, photo_id), locale)
 
 
@@ -236,7 +232,12 @@ def patch_photo(
     db.refresh(photo, with_for_update=True)
     require_draft_owner(db, draft_owner, photo.hike_id)
     current = editable_fields(PhotoWrite, read_photo(db, photo, "en"))
-    return update_photo(photo_id, patch.validate_values(PhotoWrite, patch.apply(current)), db)
+    payload = patch.validate_values(PhotoWrite, patch.apply(current))
+    set_source(
+        db, "photo", photo, payload.english.model_dump(), patch.protected_translation_removals
+    )
+    db.commit()
+    return read_photo(db, photo, "en")
 
 
 @router.put("/photos/{photo_id}", response_model=PhotoRead)
@@ -277,6 +278,8 @@ def reorder_photos(
 def delete_photo(photo_id: UUID, db: DatabaseSession) -> Response:
     photo = require_photo(db, photo_id)
     lock_hike(db, photo.hike_id)
+    db.refresh(photo, with_for_update=True)
+    retire_units(db, "photo", [photo_id])
     db.delete(photo)
     db.commit()
     return Response(status_code=204)

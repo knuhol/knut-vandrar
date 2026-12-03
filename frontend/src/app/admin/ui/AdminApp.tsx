@@ -16,6 +16,7 @@ import { ResourceEditor } from './ResourceEditor'
 import { ResourceList } from './ResourceList'
 import { TrackCollections } from './TrackCollections'
 import { TranslationRequest } from './Translations'
+import { TranslationConfigurations } from './TranslationConfigurations'
 import { ChooseHike } from './ChooseHike'
 import { confirmAdmin } from '@/admin/confirm'
 import { dataProvider } from '@/admin/client'
@@ -128,9 +129,7 @@ export function AdminApp({
         : route.resource.name
       : route.workspace === 'choose-hike'
         ? 'hikes'
-        : route.workspace === 'translations'
-          ? 'page-locales'
-          : route.workspace
+        : route.workspace
   return (
     <Refine
       dataProvider={dataProvider}
@@ -171,6 +170,9 @@ export function AdminApp({
         )}
         {route.workspace === 'choose-hike' && <ChooseHike resource={route.child} />}
         {route.workspace === 'translations' && <TranslationRequest onDirtyChange={onDirtyChange} />}
+        {route.workspace === 'translation-configurations' && (
+          <TranslationConfigurations onDirtyChange={onDirtyChange} />
+        )}
         {route.workspace === 'dev-tools' && environment === 'local' && <DevelopmentTools />}
         {route.workspace === 'garmin-inreach' && <GarminWorkspace onDirtyChange={onDirtyChange} />}
       </AdminShell>

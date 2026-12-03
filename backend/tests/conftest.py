@@ -25,13 +25,16 @@ from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.models.enums import TranslationReviewStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.reference import InfoCardType, Language
-from knut_vandrar_backend.models.translation import TranslationProfile
+from knut_vandrar_backend.models.translation import (
+    TranslationConfiguration,
+    TranslationFieldPolicy,
+)
 from knut_vandrar_backend.overnights import location, poi
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking import connection, worker
+from knut_vandrar_backend.translations.fields import FIELDS
 from tests.helpers import TEST_WRITE_TOKEN
 
 
@@ -47,7 +50,6 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
             slug=str(hike.id),
             title="",
             summary_markdown="",
-            review_status=TranslationReviewStatus.SOURCE,
         )
     )
     db.flush()
@@ -77,15 +79,6 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     testing_session_local = sessionmaker[Session](bind=engine, autoflush=False)
     app.state.testing_session_local = testing_session_local
     with testing_session_local.begin() as db:
-        for locale in ("sv", "cs"):
-            db.add(
-                TranslationProfile(
-                    content_type="photo",
-                    target_locale=locale,
-                    instructions="Translate photos",
-                    model="gpt-6-luna",
-                )
-            )
         db.add_all(
             [
                 Language(code="en", name="English", enabled=True, is_source=True),
@@ -115,32 +108,35 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
                     sort_order_finished=7,
                     data_structure=GpxCollectionCard.model_json_schema(),
                 ),
-                TranslationProfile(
-                    content_type="hike",
-                    target_locale="sv",
-                    instructions="Use natural Swedish.",
-                    model="gpt-6-luna",
-                ),
-                TranslationProfile(
-                    content_type="hike",
-                    target_locale="cs",
-                    instructions="Use natural Czech.",
-                    model="gpt-6-luna",
-                ),
             ]
         )
 
     with testing_session_local.begin() as db:
-        for kind in ("location", "region", "achievement", "hike_geographic_label"):
-            for locale in ("sv", "cs"):
-                db.add(
-                    TranslationProfile(
-                        content_type=kind,
-                        target_locale=locale,
-                        instructions="Translate naturally.",
-                        model="gpt-6-luna",
-                    )
+        general = TranslationConfiguration(
+            name="General content",
+            model="test-model",
+            reasoning_effort="medium",
+            instructions="",
+            swedish={"instructions": "Swedish directions", "glossary": []},
+            czech={"instructions": "Czech directions", "glossary": []},
+        )
+        db.add(general)
+        db.flush()
+        for field in FIELDS.values():
+            missing = (
+                "required"
+                if field.key == "hike.title"
+                else "optional"
+                if field.owner.startswith("hike") and field.owner != "achievement"
+                else "fallback"
+            )
+            db.add(
+                TranslationFieldPolicy(
+                    field_type=field.key,
+                    configuration_id=None if field.owner == "hike" else general.id,
+                    missing=missing,
                 )
+            )
 
     def override_get_db() -> Generator[Session, None, None]:
         db = testing_session_local()

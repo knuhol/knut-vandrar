@@ -66,6 +66,7 @@ export class ApiError extends Error {
     message: string,
     public status: number,
     public issues: { path: string[]; message: string; current?: Json }[] = [],
+    public detail?: Json,
   ) {
     super(message)
   }
@@ -138,7 +139,8 @@ export async function api(
     if (
       response.status === 412 &&
       path.includes('draft_owner=') &&
-      record(detail).code === 'context_changed'
+      record(detail).code === 'context_changed' &&
+      !record(detail).field
     ) {
       window.dispatchEvent(new Event('admin-draft-owner-changed'))
     }
@@ -146,6 +148,7 @@ export async function api(
       response.status === 412 ? messages.persistence.changed : message,
       response.status,
       issues,
+      detail,
     )
   }
   return value

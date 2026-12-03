@@ -22,13 +22,12 @@ from knut_vandrar_backend.media import transfer
 from knut_vandrar_backend.media.archive import MediaError, export_archive
 from knut_vandrar_backend.media.recovery import publish_photo, recover_transfers, transfer_lock
 from knut_vandrar_backend.media.storage import photo_files_directory
-from knut_vandrar_backend.models.enums import TranslationReviewStatus
 from knut_vandrar_backend.models.hike import Hike, HikeCoverImage
 from knut_vandrar_backend.models.location import HikingLocation, LocationLogo
 from knut_vandrar_backend.models.media import MediaImportReceipt
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.reference import Language
-from knut_vandrar_backend.models.translation import TranslationJob
+from knut_vandrar_backend.models.translation import FieldTranslation, TranslationJob
 
 HIKE = UUID(int=2)
 LOCATION = UUID(int=1)
@@ -63,22 +62,28 @@ def _photo(environment: Environment, identifier: UUID, order: int, color: str = 
             db.add(photo)
         photo.original_type = "image/png"
         photo.digest = hashlib.sha256(original).hexdigest()
-        photo.width, photo.height, photo.source_revision = 20, 10, 4
+        photo.width, photo.height = 20, 10
         db.flush()
-        for locale, revision, status in (
-            ("en", 4, TranslationReviewStatus.SOURCE),
-            ("sv", 3, TranslationReviewStatus.MANUAL),
-        ):
+        for locale in ("en", "sv"):
             if db.get(PhotoTranslation, (identifier, locale)) is None:
                 db.add(
                     PhotoTranslation(
                         photo_id=identifier,
                         locale_code=locale,
-                        source_revision=revision,
-                        review_status=status,
                         alt=f"{locale} description",
                         caption=f"{locale} caption",
-                        profile_fingerprint="a" * 64 if locale != "en" else None,
+                    )
+                )
+        for field in ("alt", "caption"):
+            if db.get(FieldTranslation, (f"photo.{field}", identifier, "sv")) is None:
+                db.add(
+                    FieldTranslation(
+                        field_type=f"photo.{field}",
+                        owner_id=identifier,
+                        target_locale="sv",
+                        source_fingerprint="a" * 64,
+                        approved=True,
+                        protected=True,
                     )
                 )
 
@@ -157,7 +162,12 @@ def _export(environment: Environment, **filters: tuple[UUID, ...]) -> bytes:
 
 
 def _import(
-    environment: Environment, archive: bytes, *, dry_run: bool = False, replace: bool = False
+    environment: Environment,
+    archive: bytes,
+    *,
+    dry_run: bool = False,
+    replace: bool = False,
+    replace_protected: bool = False,
 ) -> transfer.ImportReport:
     return transfer.import_archive(
         environment.factory,
@@ -165,6 +175,7 @@ def _import(
         BytesIO(archive),
         dry_run=dry_run,
         replace=replace,
+        replace_protected_translations=replace_protected,
     )
 
 
@@ -192,8 +203,9 @@ def test_round_trip_dry_run_ordering_and_idempotence(
         swedish = db.get(PhotoTranslation, (PHOTO, "sv"))
         assert swedish is not None
         assert swedish.caption == "sv caption"
-        assert swedish.review_status == TranslationReviewStatus.MANUAL
-        assert swedish.source_revision == imported.source_revision - 1
+        state = db.get(FieldTranslation, ("photo.caption", PHOTO, "sv"))
+        assert state is not None and state.protected and state.approved
+        assert state.source_fingerprint == "a" * 64
         assert db.scalar(select(func.count()).select_from(TranslationJob)) == 0
         assert db.scalar(select(func.count()).select_from(MediaImportReceipt)) == 0
     assert _import(destination, archive).counts == {"skip": 4}
@@ -304,8 +316,6 @@ def test_conflicts_are_all_or_nothing_and_replace_preserves_other_locales(
                 locale_code="cs",
                 alt="Keep this",
                 caption=None,
-                source_revision=4,
-                review_status=TranslationReviewStatus.MANUAL,
             )
         )
         cover = db.get(HikeCoverImage, HIKE)
@@ -315,6 +325,7 @@ def test_conflicts_are_all_or_nothing_and_replace_preserves_other_locales(
         db.add(
             TranslationJob(
                 entity_type="photo",
+                field_type="photo.alt",
                 entity_id=PHOTO,
                 target_locale="sv",
                 source_revision=4,
@@ -331,7 +342,7 @@ def test_conflicts_are_all_or_nothing_and_replace_preserves_other_locales(
     assert _import(destination, archive, replace=True).counts == {"skip": 2, "replace": 2}
     with destination.factory() as db:
         photo = db.get(Photo, PHOTO)
-        assert photo is not None and photo.source_revision == 5
+        assert photo is not None
         czech = db.get(PhotoTranslation, (PHOTO, "cs"))
         assert czech is not None and czech.alt == "Keep this"
         assert db.scalar(select(TranslationJob.status)) == "superseded"
@@ -361,7 +372,7 @@ def test_missing_files_can_be_repaired_without_reoptimizing(
     assert _import(destination, archive).counts == {"skip": 4}
     with destination.factory() as db:
         photo = db.get(Photo, PHOTO)
-        assert photo is not None and photo.source_revision == 4
+        assert photo is not None
 
 
 def test_filtering_and_explicit_owner_mapping(
@@ -964,3 +975,28 @@ def test_old_generated_map_records_are_verified_and_skipped(
         index_archive(staging, index)
         assert index.execute("SELECT COUNT(*) FROM assets").fetchone() == (4,)
         assert index.execute("SELECT COUNT(*) FROM assets WHERE kind = 'map'").fetchone() == (0,)
+
+
+def test_photo_replacement_requires_explicit_protected_translation_authorization(
+    environments: tuple[Environment, Environment],
+) -> None:
+    from knut_vandrar_backend.translations.fields import FIELDS
+    from knut_vandrar_backend.translations.lifecycle import apply_action, read_unit
+
+    source, destination = environments
+    archive = _export(source)
+    _import(destination, archive)
+    field = FIELDS["photo.caption"]
+    with destination.factory.begin() as db:
+        apply_action(db, read_unit(db, field, PHOTO, "sv"), "save", "Local correction")
+    denied = _import(destination, archive, replace=True)
+    assert denied.counts["conflict"] == 1
+    assert "protected translation" in denied.conflicts[0]
+    with destination.factory.begin() as db:
+        assert read_unit(db, field, PHOTO, "sv").target == "Local correction"
+    assert (
+        _import(destination, archive, replace=True, replace_protected=True).counts["replace"] == 1
+    )
+    with destination.factory.begin() as db:
+        unit = read_unit(db, field, PHOTO, "sv")
+        assert unit.target == "sv caption" and unit.protected and not unit.current

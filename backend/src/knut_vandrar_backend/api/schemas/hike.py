@@ -18,7 +18,6 @@ from knut_vandrar_backend.models.enums import (
     Direction,
     HikeStatus,
     RouteScope,
-    TranslationReviewStatus,
 )
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
 
@@ -258,8 +257,6 @@ class HikeLocalizedRead(BaseModel):
     description_markdown: str | None
     geographic_label: str | None = None
     slug: str
-    review_status: TranslationReviewStatus
-    is_outdated: bool
 
 
 class HikeSlugRead(BaseModel):
@@ -297,6 +294,7 @@ class HikeCoverSources(BaseModel):
 
 class HikeRead(HikeExtra):
     final_mapshare_error: str | None = None
+    translation_blockers: dict[str, list[str]] = Field(default_factory=dict)
     publication_revision: str | None = None
     published: bool = True
     time_zone: str
@@ -347,8 +345,3 @@ class HikeSummaryRead(BaseModel):
     cover_image_url: str | None
     cover_sources: HikeCoverSources | None = None
     translation: HikeLocalizedRead
-
-
-class TranslationReviewWrite(BaseModel):
-    expected: str | None = None
-    review_status: Literal["unreviewed", "approved", "needs_retranslation", "manual"]

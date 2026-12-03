@@ -49,8 +49,6 @@ function hike(index: number): HikeSummary {
       summary_markdown: 'Summary',
       description_markdown: null,
       slug: `hike-${String(index)}`,
-      review_status: 'manual',
-      is_outdated: false,
     },
   }
 }

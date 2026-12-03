@@ -6,11 +6,11 @@ import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
 import { Alert, Box, Button, Stack, Typography } from '@mui/material'
-import { Languages } from 'lucide-react'
 import { EditorFieldset } from './EditorFieldset'
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
 import { editorPanelLayout } from './EntityEditorPanels'
@@ -42,11 +42,15 @@ import { ImagePreview } from './ImagePreview'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
 import { Fields } from './Fields'
-import { TranslationEditor } from './Translations'
+import { ManagedTranslationScope, type SaveTargetFields } from './ManagedTranslationField'
 import { FieldConflicts } from './FieldConflicts'
 import { SectionSave, invalidFields, revealIssues, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
 import { LifecycleStatus } from './LifecycleStatus'
+import {
+  hikeTranslationBlockerSection,
+  patchWithTranslationConfirmation,
+} from '@/admin/managedTranslations'
 import {
   hikeWorkspaceSections,
   hikeSectionAliases,
@@ -57,11 +61,7 @@ import {
 import { confirmAdmin, confirmAdminWithText } from '@/admin/confirm'
 import { editorStructure, editorFieldSections, isFieldSection } from '@/admin/editorStructure'
 import { saveFormShortcut } from '@/admin/shortcuts'
-import {
-  hikeTranslationLocales,
-  initialHikeSection,
-  isHikePublicationField,
-} from '@/admin/hikeWorkflow'
+import { initialHikeSection, isHikePublicationField } from '@/admin/hikeWorkflow'
 import { resourceIdentity } from '@/admin/entities'
 import { adminHref, isHikeChild, hikeSectionHref } from '@/admin/routes'
 import { photoAccept } from '@/admin/uploads'
@@ -79,11 +79,9 @@ import {
 import {
   text,
   initialValue,
-  geographicLabelResource,
   record,
   referencesFor,
   editorSchema,
-  supportsTranslations,
   writeValue,
   valuesEqual,
   type Json,
@@ -200,9 +198,6 @@ function Editor({
     ? pageLocaleIdentity(source.page_key, source.locale)
     : undefined
   const [published, setPublished] = useState(source.published !== false)
-  const [translationLocales, setTranslationLocales] = useState(() =>
-    hikeTranslationLocales(source.available_translations),
-  )
   const schema = editorSchema(resource)
   const scopes = hikeFieldScopes(schema)
   const edits = useEditableRecord(() => (id ? writeValue(schema, saved) : initialValue(schema)))
@@ -220,9 +215,24 @@ function Editor({
   const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({ publish: [] })
   const [failures, setFailures] = useState<Record<string, string>>({})
   const [finishWarning, setFinishWarning] = useState('')
-  const [translationDirty, setTranslationDirty] = useState(false)
-  const [czechLabelDirty, setCzechLabelDirty] = useState(false)
-  const [labelDirty, setLabelDirty] = useState(false)
+  const [translationDirty, setTranslationDirty] = useState<string[]>([])
+  const targetSaves = useRef(new Map<string, SaveTargetFields>())
+  const reportTranslationDirty = useCallback((field: string, dirty: boolean) => {
+    setTranslationDirty((current) =>
+      dirty
+        ? current.includes(field)
+          ? current
+          : [...current, field]
+        : current.filter((key) => key !== field),
+    )
+  }, [])
+  const registerTranslation = useCallback((field: string, action: SaveTargetFields | null) => {
+    if (action) {
+      targetSaves.current.set(field, action)
+    } else {
+      targetSaves.current.delete(field)
+    }
+  }, [])
   const [importDirty, setImportDirty] = useState(false)
 
   const [imageEdit, setImageEdit] = useState<{
@@ -258,9 +268,7 @@ function Editor({
   const dirty =
     !valuesEqual(value, savedValue) ||
     Boolean(imageEdit) ||
-    translationDirty ||
-    czechLabelDirty ||
-    labelDirty ||
+    translationDirty.length > 0 ||
     galleryDirty ||
     achievementsDirty ||
     overnightsDirty ||
@@ -270,13 +278,41 @@ function Editor({
   const trackRelatedWrite = useCallback((started: boolean) => {
     setRelatedWrites((count) => count + (started ? 1 : -1))
   }, [])
+  const [missingTranslations, setMissingTranslations] = useState<string[]>([])
+  const reportRequiredTranslation = useCallback((field: string, missing: boolean) => {
+    setMissingTranslations((current) => {
+      if (current.includes(field) === missing) {
+        return current
+      }
+      return missing ? [...current, field] : current.filter((key) => key !== field)
+    })
+  }, [])
+  const translationScope = useMemo(
+    () => ({
+      kind: resource.kind,
+      id,
+      onDirty: reportTranslationDirty,
+      onWrite: trackRelatedWrite,
+      onSaved: refresh,
+      onRequired: reportRequiredTranslation,
+      register: registerTranslation,
+    }),
+    [
+      resource.kind,
+      id,
+      reportTranslationDirty,
+      trackRelatedWrite,
+      refresh,
+      reportRequiredTranslation,
+      registerTranslation,
+    ],
+  )
   const guardChanges = dirty || importDirty || relatedWrites > 0 || Boolean(savingScope)
   const [imageVersion, setImageVersion] = useState(Date.now)
   const [hasImage, setHasImage] = useState(
     resource.kind === 'hike' ? Boolean(source.cover_image_url) : Boolean(source.logo_url),
   )
   const [failedCoverPreview, setFailedCoverPreview] = useState<number>()
-  const [hasGeographicLabel, setHasGeographicLabel] = useState(source.has_geographic_label === true)
   const [command, setCommand] = useState<'' | 'publish' | 'delete'>('')
   const writing = Boolean(command)
   const busy = imagePending || writing || refreshing || relatedWrites > 0
@@ -300,9 +336,7 @@ function Editor({
     setImageRevision(nextRevision)
     setStageEditorVersion((version) => version + 1)
     edits.accept(baseline)
-    setHasGeographicLabel(next.has_geographic_label === true)
     setPublished(next.published !== false)
-    setTranslationLocales(hikeTranslationLocales(next.available_translations))
     setHasImage(resource.kind === 'hike' ? Boolean(next.cover_image_url) : Boolean(next.logo_url))
   }
   useEffect(() => {
@@ -417,12 +451,11 @@ function Editor({
       }
       const saved = record(
         id
-          ? await api(
+          ? await patchWithTranslationConfirmation(
               draftPath(
                 `${resource.name}/${id}`,
                 isHikeChild(resource.name) && !explicit ? owner : null,
               ),
-              'PATCH',
               {
                 changes: scoped,
                 context,
@@ -458,7 +491,6 @@ function Editor({
       }
       setSource((previous) => ({ ...previous, ...saved }))
       setPublished(saved.published !== false)
-      setHasGeographicLabel(saved.has_geographic_label === true)
       const next = record(submitted)
       const previous = record(savedValue)
       if (
@@ -875,7 +907,17 @@ function Editor({
               : undefined
         }
         save={async (explicit) => {
-          await save(scope, scoped, explicit, snapshot)
+          const savedSource = await save(scope, scoped, explicit, snapshot)
+          if (explicit && (scoped.length === 0 || savedSource)) {
+            for (const [field, write] of targetSaves.current) {
+              if (
+                ownsField(fields, ['english', field.split('.').at(-1) ?? '']) &&
+                !(await write(scoped.length > 0 ? id : undefined))
+              ) {
+                break
+              }
+            }
+          }
         }}
         report={(found) => {
           report(scope, found)
@@ -1077,25 +1119,6 @@ function Editor({
       </Stack>
     )
   }
-  const [svInput, setSvInput] = useState('')
-  const [csInput, setCsInput] = useState('')
-  const swedishGeoSave = useRef<(explicit: boolean) => Promise<boolean>>(null)
-  const czechGeoSave = useRef<(explicit: boolean) => Promise<boolean>>(null)
-  const [geoSaving, setGeoSaving] = useState(false)
-  const [geoFailed, setGeoFailed] = useState(false)
-  const sourceEnglish = record(value).english
-  const missingGeoSource =
-    !hasGeographicLabel &&
-    !text(record(sourceEnglish).geographic_label).trim() &&
-    (labelDirty || czechLabelDirty)
-  const labelChanged =
-    record(sourceEnglish).geographic_label !== record(record(savedValue).english).geographic_label
-  const [geoAvailability, setGeoAvailability] = useState<Partial<Record<string, boolean>>>({})
-  const reportGeoAvailability = useCallback((language: string, available: boolean) => {
-    setGeoAvailability((previous) =>
-      previous[language] === available ? previous : { ...previous, [language]: available },
-    )
-  }, [])
   function importControls() {
     return (
       <HikeImport
@@ -1204,171 +1227,6 @@ function Editor({
             {imageControls()}
           </EditorSection>
         )
-      case 'geographic-label-translations': {
-        const geographicLabelDirty = scopeDirty('geoLabel') || labelDirty || czechLabelDirty
-        const fields = (
-          <>
-            {hikeFields('geoLabel')}
-            <FieldConflicts
-              state={edits}
-              paths={edits.conflicts.filter((path) => ownsField(scopes.geoLabel, path))}
-              resolve={edits.resolve}
-            />
-            {(['sv', 'cs'] as const).map((locale) => (
-              <TranslationEditor
-                key={locale}
-                onSignature={locale === 'sv' ? setSvInput : setCsInput}
-                fixedLocale={locale}
-                sourceExists={hasGeographicLabel}
-                id={id}
-                resource={geographicLabelResource}
-                saveRef={locale === 'sv' ? swedishGeoSave : czechGeoSave}
-
-                onAvailability={reportGeoAvailability}
-                onDirtyChange={locale === 'sv' ? setLabelDirty : setCzechLabelDirty}
-                onWriteChange={trackRelatedWrite}
-              />
-            ))}
-          </>
-        )
-        async function saveLabels(explicit: boolean) {
-          if (
-            geoSaving ||
-            missingGeoSource ||
-            busy ||
-            savingScope ||
-            edits.conflicts.some((path) => ownsField(scopes.geoLabel, path))
-          ) {
-            return
-          }
-          setGeoSaving(true)
-          setGeoFailed(false)
-          try {
-            if (labelChanged) {
-              const { scoped, snapshot } = sectionSubmission(
-                schema,
-                scopes.geoLabel,
-                savedValue,
-                value,
-              )
-              const acknowledged = await save('geoLabel', scoped, explicit, snapshot)
-              if (!acknowledged) {
-                setGeoFailed(true)
-                return
-              }
-            }
-            const sv = !labelDirty || (await swedishGeoSave.current?.(explicit))
-            const cs = !czechLabelDirty || (await czechGeoSave.current?.(explicit))
-            setGeoFailed(!sv || !cs)
-          } finally {
-            setGeoSaving(false)
-          }
-        }
-        return (
-          <EditorSection
-            sectionId={sectionId}
-            title={messages.hikeEditor.geoTranslations}
-            nestedDirty={geographicLabelDirty}
-            progress={
-              !hasGeographicLabel
-                ? 'optional'
-                : Object.keys(geoAvailability).length < 2
-                  ? 'unknown'
-                  : geoAvailability.sv && geoAvailability.cs
-                    ? 'ready'
-                    : 'incomplete'
-            }
-          >
-            <>
-              <Stack
-                component="form"
-                noValidate
-                gap={1}
-                onKeyDown={saveFormShortcut}
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  const found = invalidFields(event.currentTarget)
-                  showValidation('geoLabel', found, true, event.currentTarget)
-                  if (found.length > 0) {
-                    return
-                  }
-                  void saveLabels(true)
-                }}
-              >
-                <Panel
-                  dirty={geographicLabelDirty}
-                  formWidth="wide"
-                  title={messages.geographicLabel}
-                  icon={Languages}
-                >
-                  <EditorFieldset disabled={!draftMode && geoSaving} spacing={1}>
-                    {fields}
-                  </EditorFieldset>
-                </Panel>
-                <PersistenceControls
-                  automatic={draftMode}
-                  signature={
-                    labelChanged || labelDirty || czechLabelDirty
-                      ? JSON.stringify([record(sourceEnglish).geographic_label, svInput, csInput])
-                      : ''
-                  }
-                  pending={geoSaving}
-                  blocked={
-                    missingGeoSource ||
-                    busy ||
-                    Boolean(savingScope) ||
-                    edits.conflicts.some((path) => ownsField(scopes.geoLabel, path))
-                  }
-                  reason={missingGeoSource ? messages.hikeEditor.saveGeoSource : undefined}
-                  failure={
-                    (labelChanged || labelDirty || czechLabelDirty) && geoFailed
-                      ? failures.geoLabel || messages.saveFailed
-                      : undefined
-                  }
-                  action={messages.persistence.saveSection.replace(
-                    '{section}',
-                    messages.hikeEditor.geoTranslations.toLowerCase(),
-                  )}
-                  submit={!draftMode}
-                  onSave={saveLabels}
-                />
-              </Stack>
-            </>
-          </EditorSection>
-        )
-      }
-      case 'translations':
-        if (!supportsTranslations(resource)) {
-          return null
-        }
-        return (
-          <TranslationEditor
-            entity={hikeEditor ? undefined : isChild ? 'hike' : entity}
-            title={hikeEditor ? messages.hikeEditor.hikeTranslations : messages.translations}
-            blocked={changes(
-              record(savedValue).english ?? null,
-              record(value).english ?? null,
-            ).some((change) => !resource.excludedTranslationFields?.includes(change.path[0]))}
-            publicationIssues={issues.publish}
-            onWriteChange={trackRelatedWrite}
-            onDirtyChange={setTranslationDirty}
-            resource={resource}
-            id={id}
-            sectionId="translations"
-            hikeLocales={resource.kind === 'hike' ? translationLocales : undefined}
-            onHikeLocaleSaved={(locale) => {
-              setTranslationLocales((current) => [...new Set([...current, locale])])
-              // Translation titles and slugs participate in the publication revision.
-              refresh?.()
-              setIssues((current) => ({
-                ...current,
-                publish: current.publish.filter(
-                  (issue) => !ownsField(['translations.' + locale], issue.path),
-                ),
-              }))
-            }}
-          />
-        )
       case 'publish':
         return (
           <Stack
@@ -1425,12 +1283,17 @@ function Editor({
         return null
     }
   }
-  const groups = editorFieldSections(schema, value).map((section) =>
-    Object.keys(fieldIssues).some((path) => section.fields.includes(path.split('.')[0])) &&
-    section.progress !== 'missing'
+  const groups = editorFieldSections(schema, value).map((section) => {
+    if (missingTranslations.length > 0 && section.fields.includes('english')) {
+      return { ...section, progress: 'missing' as const }
+    }
+    const incomplete = Object.keys(fieldIssues).some((path) =>
+      section.fields.includes(path.split('.')[0]),
+    )
+    return incomplete && section.progress !== 'missing'
       ? { ...section, progress: 'incomplete' as const }
-      : section,
-  )
+      : section
+  })
   function scopeDirty(scope: HikeFieldScope) {
     return scopes[scope].some(
       (field) =>
@@ -1466,6 +1329,12 @@ function Editor({
   function hikeForm(scope: HikeFieldScope, title: string) {
     return renderSave(scope, title, scopes[scope], hikeFields(scope))
   }
+  const relatedBlockers = Object.values(record(source.translation_blockers)).flatMap((fields) =>
+    Array.isArray(fields) ? fields.map((key) => text(key)) : [],
+  )
+  const blockerSections = new Set<string>(
+    [...relatedBlockers, ...missingTranslations].map((key) => hikeTranslationBlockerSection(key)),
+  )
   const workspace = hikeWorkspaceSections.map(([sectionId, title]) => {
     const owned = Object.hasOwn(scopes, sectionId) ? scopes[sectionId as HikeFieldScope] : []
     const incomplete = Object.keys(fieldIssues).some((path) => ownsField(owned, path.split('.')))
@@ -1570,7 +1439,7 @@ function Editor({
                     )}
                     sectionId={scope}
                     title={title}
-                    progress={progress}
+                    progress={blockerSections.has(scope) ? 'missing' : progress}
                     validationError={issues.publish.some((issue) =>
                       ownsField(scopes[scope], issue.path),
                     )}
@@ -1598,45 +1467,47 @@ function Editor({
   )
   return (
     <DraftOwner.Provider value={owner}>
-      {hikeEditor ? (
-        <EditorWorkspace
-          entity="hike"
-          backgroundWritePending={Boolean(
-            draftMode && (relatedWrites > 0 || savingScope || geoSaving),
-          )}
-        >
-          {(showPublicationError || showPublicationFeedback || command) && (
-            <Box ref={globalFeedback} tabIndex={-1} sx={{ px: { xs: 2, md: 0 }, pb: 2 }}>
-              {showPublicationError && (
-                <AdminMessage message={messages.hikeWorkflow.notPublishable} severity="error" />
-              )}
-              {showPublicationFeedback && feedbackAt('publish')}
-              {command && (
-                <OperationStatus
-                  label={
-                    command === 'publish'
-                      ? messages.persistence.publishing
-                      : messages.persistence.deleting
-                  }
-                />
-              )}
-            </Box>
-          )}
-          <HikeDraftEditing.Provider value={Boolean(draftMode)}>{editor}</HikeDraftEditing.Provider>
-        </EditorWorkspace>
-      ) : id ? (
-        <EditorWorkspace entity={isChild ? 'hike' : entity}>{editor}</EditorWorkspace>
-      ) : (
-        <EditorCreation
-          entity={entity}
-          accent={isChild ? 'hike' : undefined}
-          title={messages.create + ' ' + resource.kind}
-        >
-          <EditorSections linked numbered initialSection={groups[0]?.id}>
-            {renderForm(groups)}
-          </EditorSections>
-        </EditorCreation>
-      )}
+      <ManagedTranslationScope.Provider value={translationScope}>
+        {hikeEditor ? (
+          <EditorWorkspace
+            entity="hike"
+            backgroundWritePending={Boolean(draftMode && (relatedWrites > 0 || savingScope))}
+          >
+            {(showPublicationError || showPublicationFeedback || command) && (
+              <Box ref={globalFeedback} tabIndex={-1} sx={{ px: { xs: 2, md: 0 }, pb: 2 }}>
+                {showPublicationError && (
+                  <AdminMessage message={messages.hikeWorkflow.notPublishable} severity="error" />
+                )}
+                {showPublicationFeedback && feedbackAt('publish')}
+                {command && (
+                  <OperationStatus
+                    label={
+                      command === 'publish'
+                        ? messages.persistence.publishing
+                        : messages.persistence.deleting
+                    }
+                  />
+                )}
+              </Box>
+            )}
+            <HikeDraftEditing.Provider value={Boolean(draftMode)}>
+              {editor}
+            </HikeDraftEditing.Provider>
+          </EditorWorkspace>
+        ) : id ? (
+          <EditorWorkspace entity={isChild ? 'hike' : entity}>{editor}</EditorWorkspace>
+        ) : (
+          <EditorCreation
+            entity={entity}
+            accent={isChild ? 'hike' : undefined}
+            title={messages.create + ' ' + resource.kind}
+          >
+            <EditorSections linked numbered initialSection={groups[0]?.id}>
+              {renderForm(groups)}
+            </EditorSections>
+          </EditorCreation>
+        )}
+      </ManagedTranslationScope.Provider>
     </DraftOwner.Provider>
   )
 }

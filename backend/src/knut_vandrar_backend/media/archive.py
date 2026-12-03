@@ -22,12 +22,15 @@ from knut_vandrar_backend.media.schema import (
     Asset,
     ImageFile,
     Manifest,
+    PhotoFieldState,
     PhotoText,
 )
 from knut_vandrar_backend.media.storage import PHOTO_FILES, photo_files_directory
 from knut_vandrar_backend.models.hike import COVER_ASSET_NAMES, Hike, HikeCoverAsset, HikeCoverImage
 from knut_vandrar_backend.models.location import HikingLocation, LocationLogo
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
+from knut_vandrar_backend.models.translation import FieldTranslation
+from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, present
 
 FILE_PATH = re.compile(
     rf"(?:photo/[0-9a-f-]{{36}}/(?:{'|'.join(PHOTO_FILES)})"
@@ -77,14 +80,32 @@ def _add_path(archive: tarfile.TarFile, name: str, path: Path, size: int) -> Non
 
 
 def photo_texts(db: Session, photo_id: UUID) -> list[PhotoText]:
-    return [
-        PhotoText(**{name: getattr(row, name) for name in PhotoText.model_fields})
-        for row in db.scalars(
-            select(PhotoTranslation)
-            .where(PhotoTranslation.photo_id == photo_id)
-            .order_by(PhotoTranslation.locale_code)
+    states = {
+        (state.target_locale, state.field_type): state
+        for state in db.scalars(
+            select(FieldTranslation).where(
+                FieldTranslation.owner_id == photo_id,
+                FieldTranslation.field_type.in_([field.key for field in FIELDS_BY_OWNER["photo"]]),
+            )
         )
-    ]
+    }
+    result = []
+    for row in db.scalars(
+        select(PhotoTranslation)
+        .where(PhotoTranslation.photo_id == photo_id)
+        .order_by(PhotoTranslation.locale_code)
+    ):
+        fields = {}
+        for field in FIELDS_BY_OWNER["photo"]:
+            if row.locale_code != "en" and present(getattr(row, field.name)):
+                state = states.get((row.locale_code, field.key))
+                fields[field.name] = (
+                    PhotoFieldState.model_validate(state) if state else PhotoFieldState()
+                )
+        result.append(
+            PhotoText(locale_code=row.locale_code, alt=row.alt, caption=row.caption, fields=fields)
+        )
+    return result
 
 
 def export_archive(
@@ -185,7 +206,6 @@ def export_archive(
                     content_type=photo.original_type,
                     files=files,
                     sort_order=photo.sort_order,
-                    source_revision=photo.source_revision,
                     width=photo.width,
                     height=photo.height,
                     translations=photo_texts(db, photo.id),

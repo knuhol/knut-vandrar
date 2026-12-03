@@ -1,5 +1,6 @@
 import { resolveFieldConflict } from './confirm'
-import { api, ApiError } from './client'
+import { ApiError } from './client'
+import { patchWithTranslationConfirmation } from './managedTranslations'
 import messages from './messages/en.json'
 import { changes } from './persistence'
 import type { Json } from './resources'
@@ -15,7 +16,7 @@ export async function saveFields<T = never>(
   const edits = changes(baseline, value)
   while (edits.length > 0) {
     try {
-      return await api(path, 'PATCH', { changes: edits })
+      return await patchWithTranslationConfirmation(path, { changes: edits })
     } catch (error) {
       if (
         !(error instanceof Error) ||

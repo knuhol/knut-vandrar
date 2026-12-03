@@ -1,9 +1,11 @@
 'use client'
 
-import { useState, type ComponentType, type ReactNode } from 'react'
+import { useContext, useState, type ComponentType, type ReactNode } from 'react'
+
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 
 import { AccommodationOption } from './AccommodationOption'
@@ -21,6 +23,7 @@ import { RatingField } from './RatingField'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
+import { translationFieldType } from '@/admin/managedTranslations'
 import { editorFieldSections } from '@/admin/editorStructure'
 import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
@@ -126,6 +129,7 @@ export function Fields({
   const sharedCollection = field.type === 'array' && context?.schema !== 'HikeWrite'
   const root = context ?? { schema: field.title || '', value }
   const [preview, setPreview] = useState(false)
+  const managedScope = useContext(ManagedTranslationScope)
   const labelText =
     displayLabel ??
     captions?.[label] ??
@@ -657,10 +661,13 @@ export function Fields({
       path === 'english.summary_markdown')
       ? ''
       : null
-  return (
-    <Stack spacing={1}>
+  const managed = Boolean(
+    managedScope?.id && path === `english.${label}` && field.type === 'string',
+  )
+  const control = (
+    <Stack spacing={1} sx={managed ? { width: '100%', minWidth: 0 } : undefined}>
       <EditingTextField
-        label={labelText}
+        label={managed ? undefined : labelText}
         required={required}
         value={value ?? ''}
         error={Boolean(issue)}
@@ -690,6 +697,8 @@ export function Fields({
             required: mandatory,
           },
           htmlInput: {
+            'aria-label': managed ? `${labelText} · ${messages.galleryLanguages.en}` : undefined,
+            lang: managed ? 'en' : undefined,
             min: field.minimum,
             max: field.maximum,
             minLength: field.minLength,
@@ -720,5 +729,21 @@ export function Fields({
         </>
       )}
     </Stack>
+  )
+  if (!managed || !managedScope) {
+    return control
+  }
+  const key = translationFieldType(managedScope.kind, label)
+  return (
+    <ManagedTranslationField
+      key={`${managedScope.id}:${key}`}
+      id={managedScope.id}
+      field={key}
+      label={labelText}
+      editor={control}
+      sourceValue={text(value)}
+      long={markdown || label.includes('note') || label === 'description' || label === 'caption'}
+      maxLength={field.maxLength}
+    />
   )
 }

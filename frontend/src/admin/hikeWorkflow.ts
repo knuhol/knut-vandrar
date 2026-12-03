@@ -1,4 +1,5 @@
 import messages from './messages/en.json'
+import { hikeTranslationBlockerSection } from './managedTranslations'
 import { record, text, type Json } from './resources'
 
 const labels = messages.hikeWorkflow
@@ -22,11 +23,6 @@ export function isHikePublicationField(path: string[], status: Json) {
     ((path[0] === 'english' && path[1] === 'title') ||
       (path[0] === 'translations' && (path[1] === 'sv' || path[1] === 'cs')))
   )
-}
-
-export function hikeTranslationReady(value: Json | undefined) {
-  const translation = record(value)
-  return Boolean(text(translation.title).trim() && text(translation.slug).trim())
 }
 
 export function hikeSectionState(section: string, hike: Record<string, Json>) {
@@ -102,26 +98,13 @@ export function initialHikeSection(hike: Json, saved: Json) {
     return undefined
   }
 
-  const next = unfinishedHikeSection(hike, hikeTranslationLocales(source.available_translations))
+  const missing = Object.values(record(source.translation_blockers)).flatMap((fields) =>
+    Array.isArray(fields) ? fields.map((field) => hikeTranslationBlockerSection(text(field))) : [],
+  )
+  const next =
+    ['journey', 'route', 'englishContent'].find((section) =>
+      ['incomplete', 'missing'].includes(hikeSectionState(section, record(hike))?.progress ?? ''),
+    ) ?? missing.at(0)
   // English titles are edited in General.
   return next === 'englishContent' ? 'journey' : (next ?? 'publish')
-}
-
-export function unfinishedHikeSection(hike: Json, translationLocales: string[]) {
-  const current = record(hike)
-  return (
-    ['journey', 'route', 'englishContent'].find((section) =>
-      ['incomplete', 'missing'].includes(hikeSectionState(section, current)?.progress ?? ''),
-    ) ?? (translationLocales.length === 2 ? undefined : 'translations')
-  )
-}
-
-export function hikeTranslationLocales(value: Json | undefined) {
-  const translations = Array.isArray(value) ? value : []
-  return ['sv', 'cs'].filter((locale) =>
-    translations.some(
-      (translation) =>
-        record(translation).locale === locale && text(record(translation).slug).trim(),
-    ),
-  )
 }

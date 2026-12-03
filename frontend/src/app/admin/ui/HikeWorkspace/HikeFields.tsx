@@ -1,4 +1,4 @@
-import { Box, Button, Stack, Typography } from '@mui/material'
+import { Box, Stack, Typography } from '@mui/material'
 import {
   BookOpen,
   CalendarClock,
@@ -22,7 +22,6 @@ import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import {
-  text,
   fieldLabels as sharedFieldLabels,
   nonNull,
   record,
@@ -103,13 +102,10 @@ export function HikeFields({
       return null
     }
     const longText = key.includes('markdown')
-    const section = scope
-    const automationSection = section === 'geoLabel' ? undefined : section
     const label = caption ?? fieldLabels[key] ?? sharedFieldLabels[key] ?? key
-    const labelAdornment =
-      automationSection && canPopulateHikeField(automationSection, name) ? (
-        <HikeAutomationIndicator section={automationSection} field={name} fieldLabel={label} />
-      ) : undefined
+    const labelAdornment = canPopulateHikeField(scope, name) ? (
+      <HikeAutomationIndicator section={scope} field={name} fieldLabel={label} />
+    ) : undefined
     const control = (
       <Fields
         compact
@@ -122,9 +118,7 @@ export function HikeFields({
         references={references}
         issues={issues}
         label={key}
-        displayLabel={
-          scope === 'geoLabel' ? messages.galleryLanguages.en : (caption ?? fieldLabels[key])
-        }
+        displayLabel={caption ?? fieldLabels[key]}
         mandatory={mandatory.has(name) || parent.required?.includes(key)}
         required={
           parent.required?.includes(key) && !(context.draftStorage && name === 'english.title')
@@ -226,14 +220,12 @@ export function HikeFields({
       return (
         <Stack gap={1.5}>
           <Panels>
-            <Panel title={c.placeNames} icon={Compass}>
-              <Typography>
-                {text(record(record(value).english).geographic_label) ||
-                  messages.editor.noneRecorded}
-              </Typography>
-              <Button href="#geographic-label-translations" size="small">
-                {c.geoTranslations}
-              </Button>
+            <Panel
+              title={c.placeNames}
+              icon={Compass}
+              dirty={modified(['english.geographic_label'])}
+            >
+              {field('english.geographic_label')}
             </Panel>
             <Panel
               dirty={modified(hikePanelFields.stoppingPoint)}
@@ -323,7 +315,5 @@ export function HikeFields({
           }}
         />
       )
-    case 'geoLabel':
-      return <Stack gap={1}>{paths.map((name) => field(name))}</Stack>
   }
 }

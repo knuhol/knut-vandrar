@@ -26,7 +26,6 @@ from knut_vandrar_backend.models.enums import (
     HikeStatus,
     LocationKind,
     RouteScope,
-    TranslationReviewStatus,
 )
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
@@ -59,7 +58,8 @@ from knut_vandrar_backend.tracks.import_zip import (
 )
 from knut_vandrar_backend.tracks.recorded_route import optimise_recording
 from knut_vandrar_backend.tracks.selection import lock_replacement, set_selected_collection
-from knut_vandrar_backend.translations.core import TARGET_LOCALES, unique_slug
+from knut_vandrar_backend.translations.core import unique_slug
+from knut_vandrar_backend.translations.public import publication_translation_blockers
 
 router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"])
 
@@ -294,7 +294,6 @@ def resolve_location(db: Session, hike: Hike, payload: HikeImport) -> TrackColle
                 location_id=location.id,
                 locale_code="en",
                 name=name,
-                review_status=TranslationReviewStatus.SOURCE,
             )
         )
         hike.location_id = location.id
@@ -901,7 +900,6 @@ def create_import(payload: HikeImport, db: DatabaseSession) -> HikeSourceImport:
             title=title,
             slug=unique_slug(db, "en", title or str(hike.id), hike.id),
             summary_markdown="",
-            review_status=TranslationReviewStatus.SOURCE,
         )
     )
     db.commit()
@@ -941,10 +939,14 @@ def publish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -> 
         translations = {row.locale_code: row for row in hike.translations}
         blockers = [
             f"{locale}: {field}"
-            for locale in ("en", *TARGET_LOCALES)
+            for locale in ("en",)
             for field in ("title", "slug")
             if not getattr(translations.get(locale), field, "").strip()
         ]
+        for locale, keys in publication_translation_blockers(db, hike).items():
+            blockers.extend(f"{locale}: {key.removeprefix('hike.')}" for key in keys)
+            if "hike.title" in keys and not getattr(translations.get(locale), "slug", "").strip():
+                blockers.append(f"{locale}: slug")
         fields = {
             HikeStatus.PLANNED: ("planned_start_at", "planned_end_at"),
             HikeStatus.ONGOING: ("actual_start_at",),
@@ -963,7 +965,10 @@ def publish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -> 
                         return {
                             "loc": ["english", "title"]
                             if locale == "en"
-                            else ["translations", locale],
+                            else ["english", key]
+                            if key
+                            in ("title", "tagline", "summary_markdown", "description_markdown")
+                            else ["translation_blockers", locale, key],
                             "msg": f"{locale}: {key} is required for publication",
                         }
                     return {

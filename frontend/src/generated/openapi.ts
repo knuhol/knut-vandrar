@@ -3693,240 +3693,6 @@ export const openapi = {
         }
       }
     },
-    "/api/hikes/{hike_id}/translations/{locale}/review": {
-      "put": {
-        "tags": [
-          "hikes"
-        ],
-        "summary": "Update Translation Review",
-        "operationId": "update_translation_review_api_hikes__hike_id__translations__locale__review_put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "hike_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Hike Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TranslationReviewWrite"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HikeLocalizedRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
-    "/api/hikes/{hike_id}/translations/{locale}": {
-      "patch": {
-        "tags": [
-          "hikes"
-        ],
-        "summary": "Patch Translation",
-        "operationId": "patch_translation_api_hikes__hike_id__translations__locale__patch",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "hike_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Hike Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          },
-          {
-            "name": "draft_owner",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Draft Owner"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HikeLocalizedRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "hikes"
-        ],
-        "summary": "Override Hike Translation",
-        "operationId": "override_hike_translation_api_hikes__hike_id__translations__locale__put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "hike_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Hike Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HikeEnglishContent"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HikeLocalizedRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
     "/api/track-collections": {
       "get": {
         "tags": [
@@ -4437,7 +4203,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/knut_vandrar_backend__api__tracks__ReviewWrite"
+                "$ref": "#/components/schemas/ReviewWrite"
               }
             }
           }
@@ -6319,13 +6085,13 @@ export const openapi = {
         }
       }
     },
-    "/api/photos/{entity_id}/translations/{locale}/review": {
-      "put": {
+    "/api/translations/fields/{kind}/{name}/{owner_id}": {
+      "get": {
         "tags": [
-          "photo translations"
+          "translations"
         ],
-        "summary": "Review",
-        "operationId": "review_api_photos__entity_id__translations__locale__review_put",
+        "summary": "Get Field Translations",
+        "operationId": "get_field_translations_api_translations_fields__kind___name___owner_id__get",
         "security": [
           {
             "AdminBearer": []
@@ -6333,42 +6099,45 @@ export const openapi = {
         ],
         "parameters": [
           {
-            "name": "entity_id",
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "owner_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
               "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
+              "title": "Owner Id"
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite-Output"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FieldTranslationRead"
+                  },
+                  "title": "Response Get Field Translations Api Translations Fields  Kind   Name   Owner Id  Get"
                 }
               }
             }
@@ -6389,16 +6158,17 @@ export const openapi = {
           "503": {
             "description": "API write access is not configured"
           }
-        }
+        },
+        "x-admin-only": true
       }
     },
-    "/api/photos/{entity_id}/translations/{locale}": {
+    "/api/translations/fields/{kind}/{name}/{owner_id}/{locale}": {
       "patch": {
         "tags": [
-          "photo translations"
+          "translations"
         ],
-        "summary": "Patch Photo Translation",
-        "operationId": "patch_photo_translation_api_photos__entity_id__translations__locale__patch",
+        "summary": "Update Field Translation",
+        "operationId": "update_field_translation_api_translations_fields__kind___name___owner_id___locale__patch",
         "security": [
           {
             "AdminBearer": []
@@ -6406,13 +6176,31 @@ export const openapi = {
         ],
         "parameters": [
           {
-            "name": "entity_id",
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "owner_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
               "format": "uuid",
-              "title": "Entity Id"
+              "title": "Owner Id"
             }
           },
           {
@@ -6420,6 +6208,10 @@ export const openapi = {
             "in": "path",
             "required": true,
             "schema": {
+              "enum": [
+                "sv",
+                "cs"
+              ],
               "type": "string",
               "title": "Locale"
             }
@@ -6447,7 +6239,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
+                "$ref": "#/components/schemas/FieldTranslationWrite"
               }
             }
           }
@@ -6458,78 +6250,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PhotoRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "photo translations"
-        ],
-        "summary": "Override Photo Translation",
-        "operationId": "override_photo_translation_api_photos__entity_id__translations__locale__put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PhotoEnglish"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PhotoRead"
+                  "$ref": "#/components/schemas/FieldTranslationRead"
                 }
               }
             }
@@ -6553,66 +6274,20 @@ export const openapi = {
         }
       }
     },
-    "/api/locations/{entity_id}/translations/{locale}/review": {
-      "put": {
+    "/api/translations/editorial-counts": {
+      "get": {
         "tags": [
-          "location translations"
+          "translations"
         ],
-        "summary": "Review",
-        "operationId": "review_api_locations__entity_id__translations__locale__review_put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
-              }
-            }
-          }
-        },
+        "summary": "Editorial Counts",
+        "operationId": "editorial_counts_api_translations_editorial_counts_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite-Output"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/EditorialCounts"
                 }
               }
             }
@@ -6623,16 +6298,22 @@ export const openapi = {
           "503": {
             "description": "API write access is not configured"
           }
-        }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
       }
     },
-    "/api/locations/{entity_id}/translations/{locale}": {
-      "patch": {
+    "/api/translations/editorial/{queue}": {
+      "get": {
         "tags": [
-          "location translations"
+          "translations"
         ],
-        "summary": "Patch Location Translation",
-        "operationId": "patch_location_translation_api_locations__entity_id__translations__locale__patch",
+        "summary": "List Editorial Items",
+        "operationId": "list_editorial_items_api_translations_editorial__queue__get",
         "security": [
           {
             "AdminBearer": []
@@ -6640,293 +6321,49 @@ export const openapi = {
         ],
         "parameters": [
           {
-            "name": "entity_id",
+            "name": "queue",
             "in": "path",
             "required": true,
             "schema": {
+              "enum": [
+                "manual",
+                "review"
+              ],
               "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
+              "title": "Queue"
             }
           },
           {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          },
-          {
-            "name": "draft_owner",
+            "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Draft Owner"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LocationRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "location translations"
-        ],
-        "summary": "Override Location Translation",
-        "operationId": "override_location_translation_api_locations__entity_id__translations__locale__put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
             }
           },
           {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LocationEnglish"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LocationRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
-    "/api/regions/{entity_id}/translations/{locale}/review": {
-      "put": {
-        "tags": [
-          "region translations"
-        ],
-        "summary": "Review",
-        "operationId": "review_api_regions__entity_id__translations__locale__review_put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite-Output"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
-    "/api/regions/{entity_id}/translations/{locale}": {
-      "patch": {
-        "tags": [
-          "region translations"
-        ],
-        "summary": "Patch Region Translation",
-        "operationId": "patch_region_translation_api_regions__entity_id__translations__locale__patch",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          },
-          {
-            "name": "draft_owner",
+            "name": "offset",
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Draft Owner"
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RegionRead"
+                  "$ref": "#/components/schemas/Page_EditorialItem_"
                 }
               }
             }
@@ -6947,572 +6384,26 @@ export const openapi = {
           "503": {
             "description": "API write access is not configured"
           }
-        }
-      },
-      "put": {
-        "tags": [
-          "region translations"
-        ],
-        "summary": "Override Region Translation",
-        "operationId": "override_region_translation_api_regions__entity_id__translations__locale__put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegionEnglish"
-              }
-            }
-          }
         },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RegionRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
+        "x-admin-only": true
       }
     },
-    "/api/hike-geographic-labels/{entity_id}/translations/{locale}/review": {
-      "put": {
-        "tags": [
-          "hike_geographic_label translations"
-        ],
-        "summary": "Review",
-        "operationId": "review_api_hike_geographic_labels__entity_id__translations__locale__review_put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite-Output"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
-    "/api/hike-geographic-labels/{entity_id}/translations/{locale}": {
-      "patch": {
-        "tags": [
-          "hike_geographic_label translations"
-        ],
-        "summary": "Patch Hike Geographic Label Translation",
-        "operationId": "patch_hike_geographic_label_translation_api_hike_geographic_labels__entity_id__translations__locale__patch",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          },
-          {
-            "name": "draft_owner",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Draft Owner"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HikeGeographicLabelRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "hike_geographic_label translations"
-        ],
-        "summary": "Override Hike Geographic Label Translation",
-        "operationId": "override_hike_geographic_label_translation_api_hike_geographic_labels__entity_id__translations__locale__put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HikeGeographicLabelContent"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HikeGeographicLabelRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
-    "/api/achievements/{entity_id}/translations/{locale}/review": {
-      "put": {
-        "tags": [
-          "achievement translations"
-        ],
-        "summary": "Review",
-        "operationId": "review_api_achievements__entity_id__translations__locale__review_put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/knut_vandrar_backend__api__authored__ReviewWrite"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReviewWrite-Output"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
-    "/api/achievements/{entity_id}/translations/{locale}": {
-      "patch": {
-        "tags": [
-          "achievement translations"
-        ],
-        "summary": "Patch Achievement Translation",
-        "operationId": "patch_achievement_translation_api_achievements__entity_id__translations__locale__patch",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          },
-          {
-            "name": "draft_owner",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Draft Owner"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AchievementRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "achievement translations"
-        ],
-        "summary": "Override Achievement Translation",
-        "operationId": "override_achievement_translation_api_achievements__entity_id__translations__locale__put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Locale"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AchievementEnglish"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AchievementRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
-    "/api/translations/requeue": {
+    "/api/translations/models/submit": {
       "post": {
         "tags": [
           "translations"
         ],
-        "summary": "Requeue Translations",
-        "description": "Explicitly request flagged translations, or opt in to missing/outdated text.\n\nOptional entity and locale filters restrict the request. Manual overrides are\nalways protected. The worker processes the jobs; this endpoint never calls AI.",
-        "operationId": "requeue_translations_api_translations_requeue_post",
+        "summary": "Submit Model",
+        "operationId": "submit_model_api_translations_models_submit_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/RequeueWrite"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
+                "$ref": "#/components/schemas/ModelRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -7520,7 +6411,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RequeueRead"
+                  "$ref": "#/components/schemas/Submission"
                 }
               }
             }
@@ -7549,91 +6440,19 @@ export const openapi = {
         ]
       }
     },
-    "/api/translations/candidates": {
+    "/api/translations/processing": {
       "get": {
         "tags": [
           "translations"
         ],
-        "summary": "List Translation Candidates",
-        "description": "Preview the selected explicit-request scope without changing any state.",
-        "operationId": "list_translation_candidates_api_translations_candidates_get",
+        "summary": "Processing",
+        "operationId": "processing_api_translations_processing_get",
         "security": [
           {
             "AdminBearer": []
           }
         ],
         "parameters": [
-          {
-            "name": "include_outdated",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Include Outdated"
-            }
-          },
-          {
-            "name": "entity_type",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "hike",
-                    "location",
-                    "region",
-                    "achievement",
-                    "photo",
-                    "hike_geographic_label"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Entity Type"
-            }
-          },
-          {
-            "name": "entity_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "sv",
-                    "cs"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Locale"
-            }
-          },
           {
             "name": "limit",
             "in": "query",
@@ -7642,7 +6461,7 @@ export const openapi = {
               "type": "integer",
               "maximum": 100,
               "minimum": 1,
-              "default": 10,
+              "default": 30,
               "title": "Limit"
             }
           },
@@ -7664,7 +6483,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_TranslationCandidateRead_"
+                  "$ref": "#/components/schemas/ProcessingRead"
                 }
               }
             }
@@ -7687,6 +6506,439 @@ export const openapi = {
           }
         },
         "x-admin-only": true
+      }
+    },
+    "/api/translations/processing/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "translations"
+        ],
+        "summary": "Retry Job",
+        "operationId": "retry_job_api_translations_processing__job_id__retry_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Submission"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/translations/configurations": {
+      "get": {
+        "tags": [
+          "translation configuration"
+        ],
+        "summary": "List Configurations",
+        "operationId": "list_configurations_api_translations_configurations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TranslationConfigurationRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Configurations Api Translations Configurations Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      },
+      "post": {
+        "tags": [
+          "translation configuration"
+        ],
+        "summary": "Create Configuration",
+        "operationId": "create_configuration_api_translations_configurations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationConfigurationWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationConfigurationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ]
+      }
+    },
+    "/api/translations/configurations/{configuration_id}": {
+      "put": {
+        "tags": [
+          "translation configuration"
+        ],
+        "summary": "Edit Configuration",
+        "operationId": "edit_configuration_api_translations_configurations__configuration_id__put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "configuration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Configuration Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationConfigurationWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationConfigurationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "translation configuration"
+        ],
+        "summary": "Delete Configuration",
+        "operationId": "delete_configuration_api_translations_configurations__configuration_id__delete",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "configuration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Configuration Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/translations/configurations/{configuration_id}/duplicate": {
+      "post": {
+        "tags": [
+          "translation configuration"
+        ],
+        "summary": "Duplicate Configuration",
+        "operationId": "duplicate_configuration_api_translations_configurations__configuration_id__duplicate_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "configuration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Configuration Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateConfiguration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationConfigurationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/translations/policies": {
+      "get": {
+        "tags": [
+          "translation configuration"
+        ],
+        "summary": "List Policies",
+        "operationId": "list_policies_api_translations_policies_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FieldPolicyRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Policies Api Translations Policies Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      }
+    },
+    "/api/translations/policies/{kind}/{name}": {
+      "put": {
+        "tags": [
+          "translation configuration"
+        ],
+        "summary": "Edit Policy",
+        "operationId": "edit_policy_api_translations_policies__kind___name__put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FieldPolicyWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldPolicyRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
       }
     },
     "/api/pages": {
@@ -8988,8 +8240,6 @@ export const openapi = {
         "properties": {
           "title": {
             "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
             "title": "Title"
           },
           "description": {
@@ -9669,6 +8919,317 @@ export const openapi = {
         ],
         "title": "DiscoveryState"
       },
+      "DuplicateConfiguration": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "DuplicateConfiguration"
+      },
+      "EditorialCounts": {
+        "properties": {
+          "ai": {
+            "type": "integer",
+            "title": "Ai"
+          },
+          "manual": {
+            "type": "integer",
+            "title": "Manual"
+          },
+          "review": {
+            "type": "integer",
+            "title": "Review"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelCount"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit",
+            "default": "unavailable",
+            "enum": [
+              "unavailable"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "ai",
+          "manual",
+          "review",
+          "models"
+        ],
+        "title": "EditorialCounts"
+      },
+      "EditorialItem": {
+        "properties": {
+          "field_type": {
+            "type": "string",
+            "title": "Field Type"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "sv",
+              "cs"
+            ],
+            "title": "Locale"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "long": {
+            "type": "boolean",
+            "title": "Long"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "source_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Fingerprint"
+          },
+          "source_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Revision"
+          },
+          "target_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Revision"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "not_applicable",
+              "missing",
+              "available"
+            ],
+            "title": "Availability"
+          },
+          "freshness": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "current",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness"
+          },
+          "protected": {
+            "type": "boolean",
+            "title": "Protected"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "configuration_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Fingerprint"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "missing_policy": {
+            "type": "string",
+            "enum": [
+              "required",
+              "fallback",
+              "optional"
+            ],
+            "title": "Missing Policy",
+            "default": "optional"
+          },
+          "configuration_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Id"
+          },
+          "processing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "queued",
+                  "running",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "owner_type": {
+            "type": "string",
+            "title": "Owner Type"
+          },
+          "owner_title": {
+            "type": "string",
+            "title": "Owner Title"
+          },
+          "hike_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hike Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field_type",
+          "owner_id",
+          "locale",
+          "label",
+          "long",
+          "source",
+          "target",
+          "source_fingerprint",
+          "source_revision",
+          "target_revision",
+          "availability",
+          "freshness",
+          "protected",
+          "approved",
+          "provider",
+          "model",
+          "configuration_fingerprint",
+          "generated_at",
+          "owner_type",
+          "owner_title",
+          "hike_id"
+        ],
+        "title": "EditorialItem"
+      },
       "EquipmentCard": {
         "properties": {
           "type": {
@@ -10006,6 +9567,85 @@ export const openapi = {
         ],
         "title": "FieldPoi"
       },
+      "FieldPolicyRead": {
+        "properties": {
+          "configuration_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Id"
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "required",
+              "fallback",
+              "optional"
+            ],
+            "title": "Missing"
+          },
+          "field_type": {
+            "type": "string",
+            "title": "Field Type"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "long": {
+            "type": "boolean",
+            "title": "Long"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "configuration_id",
+          "missing",
+          "field_type",
+          "label",
+          "long"
+        ],
+        "title": "FieldPolicyRead"
+      },
+      "FieldPolicyWrite": {
+        "properties": {
+          "configuration_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Id"
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "required",
+              "fallback",
+              "optional"
+            ],
+            "title": "Missing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "configuration_id",
+          "missing"
+        ],
+        "title": "FieldPolicyWrite"
+      },
       "FieldStage": {
         "properties": {
           "ordinal": {
@@ -10183,6 +9823,309 @@ export const openapi = {
         ],
         "title": "FieldTracking"
       },
+      "FieldTranslationRead": {
+        "properties": {
+          "field_type": {
+            "type": "string",
+            "title": "Field Type"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "sv",
+              "cs"
+            ],
+            "title": "Locale"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "long": {
+            "type": "boolean",
+            "title": "Long"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "source_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Fingerprint"
+          },
+          "source_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Revision"
+          },
+          "target_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Revision"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "not_applicable",
+              "missing",
+              "available"
+            ],
+            "title": "Availability"
+          },
+          "freshness": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "current",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness"
+          },
+          "protected": {
+            "type": "boolean",
+            "title": "Protected"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "configuration_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Fingerprint"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "missing_policy": {
+            "type": "string",
+            "enum": [
+              "required",
+              "fallback",
+              "optional"
+            ],
+            "title": "Missing Policy",
+            "default": "optional"
+          },
+          "configuration_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Id"
+          },
+          "processing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "queued",
+                  "running",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field_type",
+          "owner_id",
+          "locale",
+          "label",
+          "long",
+          "source",
+          "target",
+          "source_fingerprint",
+          "source_revision",
+          "target_revision",
+          "availability",
+          "freshness",
+          "protected",
+          "approved",
+          "provider",
+          "model",
+          "configuration_fingerprint",
+          "generated_at"
+        ],
+        "title": "FieldTranslationRead"
+      },
+      "FieldTranslationWrite": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "save",
+              "approve",
+              "revoke_approval",
+              "protect",
+              "remove_protection",
+              "promote"
+            ],
+            "title": "Action"
+          },
+          "source_fingerprint": {
+            "type": "string",
+            "title": "Source Fingerprint"
+          },
+          "source_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Revision"
+          },
+          "target_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Revision"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "confirm_protected_removal": {
+            "type": "boolean",
+            "title": "Confirm Protected Removal",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "source_fingerprint",
+          "source_revision",
+          "target_revision"
+        ],
+        "title": "FieldTranslationWrite"
+      },
       "FieldWorkspace": {
         "properties": {
           "ongoing": {
@@ -10263,6 +10206,49 @@ export const openapi = {
           "final_mapshare_error"
         ],
         "title": "FinishedFieldHike"
+      },
+      "GlossaryTerm": {
+        "properties": {
+          "source_term": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Source Term"
+          },
+          "target_term": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Term"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "do_not_translate": {
+            "type": "boolean",
+            "title": "Do Not Translate",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_term"
+        ],
+        "title": "GlossaryTerm"
       },
       "GpxCollectionCard": {
         "properties": {
@@ -10437,24 +10423,6 @@ export const openapi = {
           "title"
         ],
         "title": "HikeEnglishContent"
-      },
-      "HikeGeographicLabelContent": {
-        "properties": {
-          "geographic_label": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 160
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Geographic Label"
-          }
-        },
-        "type": "object",
-        "title": "HikeGeographicLabelContent"
       },
       "HikeGeographicLabelRead": {
         "properties": {
@@ -10638,13 +10606,6 @@ export const openapi = {
           "slug": {
             "type": "string",
             "title": "Slug"
-          },
-          "review_status": {
-            "$ref": "#/components/schemas/TranslationReviewStatus"
-          },
-          "is_outdated": {
-            "type": "boolean",
-            "title": "Is Outdated"
           }
         },
         "type": "object",
@@ -10654,9 +10615,7 @@ export const openapi = {
           "tagline",
           "summary_markdown",
           "description_markdown",
-          "slug",
-          "review_status",
-          "is_outdated"
+          "slug"
         ],
         "title": "HikeLocalizedRead"
       },
@@ -10903,6 +10862,16 @@ export const openapi = {
               }
             ],
             "title": "Final Mapshare Error"
+          },
+          "translation_blockers": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Translation Blockers"
           },
           "publication_revision": {
             "anyOf": [
@@ -11886,7 +11855,134 @@ export const openapi = {
         ],
         "title": "InformationStatus"
       },
+      "JobRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "field_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Type"
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entity Id"
+          },
+          "target_locale": {
+            "type": "string",
+            "title": "Target Locale"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "available_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Available At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "retry_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "field_type",
+          "entity_id",
+          "target_locale",
+          "model",
+          "status",
+          "attempts",
+          "available_at",
+          "updated_at",
+          "failure_code",
+          "last_error"
+        ],
+        "title": "JobRead"
+      },
       "JsonValue": {},
+      "LanguageConfiguration": {
+        "properties": {
+          "instructions": {
+            "type": "string",
+            "title": "Instructions"
+          },
+          "glossary": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryTerm"
+            },
+            "type": "array",
+            "title": "Glossary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instructions",
+          "glossary"
+        ],
+        "title": "LanguageConfiguration"
+      },
       "ListingRelation": {
         "properties": {
           "id": {
@@ -12020,8 +12116,6 @@ export const openapi = {
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
             "title": "Name"
           },
           "season_note": {
@@ -12693,6 +12787,76 @@ export const openapi = {
           "active"
         ],
         "title": "MapShareSettings"
+      },
+      "ModelCount": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "count"
+        ],
+        "title": "ModelCount"
+      },
+      "ModelProgress": {
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "counts"
+        ],
+        "title": "ModelProgress"
+      },
+      "ModelRequest": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "confirm_paid": {
+            "type": "boolean",
+            "title": "Confirm Paid",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "confirm_paid"
+        ],
+        "title": "ModelRequest"
       },
       "NamedLocationLink": {
         "properties": {
@@ -13463,6 +13627,37 @@ export const openapi = {
         ],
         "title": "Page[AdminLocationRow]"
       },
+      "Page_EditorialItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EditorialItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[EditorialItem]"
+      },
       "Page_HikeDiscoveryRead_": {
         "properties": {
           "items": {
@@ -13524,6 +13719,37 @@ export const openapi = {
           "offset"
         ],
         "title": "Page[HikeSummaryRead]"
+      },
+      "Page_JobRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[JobRead]"
       },
       "Page_LocationRead_": {
         "properties": {
@@ -13772,37 +13998,6 @@ export const openapi = {
           "offset"
         ],
         "title": "Page[TrailFileRead]"
-      },
-      "Page_TranslationCandidateRead_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/TranslationCandidateRead"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "limit": {
-            "type": "integer",
-            "title": "Limit"
-          },
-          "offset": {
-            "type": "integer",
-            "title": "Offset"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[TranslationCandidateRead]"
       },
       "PhotoEnglish": {
         "properties": {
@@ -14229,6 +14424,26 @@ export const openapi = {
         ],
         "title": "Position"
       },
+      "ProcessingRead": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelProgress"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "jobs": {
+            "$ref": "#/components/schemas/Page_JobRead_"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "jobs"
+        ],
+        "title": "ProcessingRead"
+      },
       "Progress": {
         "properties": {
           "revision": {
@@ -14580,8 +14795,6 @@ export const openapi = {
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
             "title": "Name"
           },
           "id": {
@@ -14722,82 +14935,6 @@ export const openapi = {
         ],
         "title": "ReplayState"
       },
-      "RequeueRead": {
-        "properties": {
-          "queued": {
-            "type": "integer",
-            "title": "Queued"
-          },
-          "skipped": {
-            "type": "integer",
-            "title": "Skipped"
-          }
-        },
-        "type": "object",
-        "required": [
-          "queued",
-          "skipped"
-        ],
-        "title": "RequeueRead"
-      },
-      "RequeueWrite": {
-        "properties": {
-          "include_outdated": {
-            "type": "boolean",
-            "title": "Include Outdated",
-            "default": false
-          },
-          "entity_type": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "hike",
-                  "location",
-                  "region",
-                  "achievement",
-                  "photo",
-                  "hike_geographic_label"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entity Type"
-          },
-          "entity_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entity Id"
-          },
-          "locale": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "sv",
-                  "cs"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Locale"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "RequeueWrite"
-      },
       "RestrictionType": {
         "type": "string",
         "enum": [
@@ -14826,15 +14963,55 @@ export const openapi = {
         ],
         "title": "ReviewSummary"
       },
-      "ReviewWrite-Output": {
+      "ReviewWrite": {
         "properties": {
-          "review_status": {
-            "$ref": "#/components/schemas/TranslationReviewStatus"
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "forward",
+                  "backward"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accept_all": {
+            "type": "boolean",
+            "title": "Accept All",
+            "default": false
           },
           "expected": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TranslationReviewStatus"
+                "$ref": "#/components/schemas/CollectionReview"
               },
               {
                 "type": "null"
@@ -14843,9 +15020,6 @@ export const openapi = {
           }
         },
         "type": "object",
-        "required": [
-          "review_status"
-        ],
         "title": "ReviewWrite"
       },
       "RouteCard": {
@@ -14953,6 +15127,28 @@ export const openapi = {
             ],
             "title": "Hike Id"
           },
+          "matched_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Text"
+          },
+          "matched_locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Locale"
+          },
           "locale": {
             "anyOf": [
               {
@@ -15034,6 +15230,28 @@ export const openapi = {
               }
             ],
             "title": "Hike Id"
+          },
+          "matched_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Text"
+          },
+          "matched_locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Locale"
           }
         },
         "type": "object",
@@ -15062,6 +15280,17 @@ export const openapi = {
             },
             "type": "object",
             "title": "Context"
+          },
+          "protected_translation_removals": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Protected Translation Removals"
           }
         },
         "additionalProperties": false,
@@ -15617,6 +15846,24 @@ export const openapi = {
         ],
         "title": "StartFieldHike"
       },
+      "Submission": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "queued",
+          "skipped"
+        ],
+        "title": "Submission"
+      },
       "TrackCollectionDetail": {
         "properties": {
           "id": {
@@ -15873,136 +16120,121 @@ export const openapi = {
         ],
         "title": "TrailType"
       },
-      "TranslationCandidateRead": {
+      "TranslationConfigurationRead": {
         "properties": {
-          "entity_type": {
+          "name": {
             "type": "string",
-            "enum": [
-              "hike",
-              "location",
-              "region",
-              "achievement",
-              "photo",
-              "hike_geographic_label"
-            ],
-            "title": "Entity Type"
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
           },
-          "entity_id": {
+          "model": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9._:-]+$",
+            "title": "Model"
+          },
+          "reasoning_effort": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "pattern": "^[a-z]+$",
+            "title": "Reasoning Effort"
+          },
+          "instructions": {
+            "type": "string",
+            "title": "Instructions"
+          },
+          "swedish": {
+            "$ref": "#/components/schemas/LanguageConfiguration"
+          },
+          "czech": {
+            "$ref": "#/components/schemas/LanguageConfiguration"
+          },
+          "id": {
             "type": "string",
             "format": "uuid",
-            "title": "Entity Id"
+            "title": "Id"
           },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "locale": {
-            "type": "string",
-            "enum": [
-              "sv",
-              "cs"
-            ],
-            "title": "Locale"
-          },
-          "review_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Review Status"
-          },
-          "is_missing": {
-            "type": "boolean",
-            "title": "Is Missing"
-          },
-          "is_outdated": {
-            "type": "boolean",
-            "title": "Is Outdated"
-          },
-          "already_queued": {
-            "type": "boolean",
-            "title": "Already Queued"
+          "field_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Field Types"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
-          "entity_type",
-          "entity_id",
-          "title",
-          "locale",
-          "review_status",
-          "is_missing",
-          "is_outdated",
-          "already_queued"
+          "name",
+          "model",
+          "reasoning_effort",
+          "instructions",
+          "swedish",
+          "czech",
+          "id"
         ],
-        "title": "TranslationCandidateRead"
+        "title": "TranslationConfigurationRead"
+      },
+      "TranslationConfigurationWrite": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9._:-]+$",
+            "title": "Model"
+          },
+          "reasoning_effort": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "pattern": "^[a-z]+$",
+            "title": "Reasoning Effort"
+          },
+          "instructions": {
+            "type": "string",
+            "title": "Instructions"
+          },
+          "swedish": {
+            "$ref": "#/components/schemas/LanguageConfiguration"
+          },
+          "czech": {
+            "$ref": "#/components/schemas/LanguageConfiguration"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "model",
+          "reasoning_effort",
+          "instructions",
+          "swedish",
+          "czech"
+        ],
+        "title": "TranslationConfigurationWrite"
       },
       "TranslationMetadata": {
         "properties": {
           "locale": {
             "type": "string",
             "title": "Locale"
-          },
-          "review_status": {
-            "$ref": "#/components/schemas/TranslationReviewStatus"
-          },
-          "is_outdated": {
-            "type": "boolean",
-            "title": "Is Outdated"
           }
         },
         "type": "object",
         "required": [
-          "locale",
-          "review_status",
-          "is_outdated"
+          "locale"
         ],
         "title": "TranslationMetadata"
-      },
-      "TranslationReviewStatus": {
-        "type": "string",
-        "enum": [
-          "manual",
-          "source",
-          "unreviewed",
-          "approved",
-          "needs_retranslation"
-        ],
-        "title": "TranslationReviewStatus"
-      },
-      "TranslationReviewWrite": {
-        "properties": {
-          "expected": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected"
-          },
-          "review_status": {
-            "type": "string",
-            "enum": [
-              "unreviewed",
-              "approved",
-              "needs_retranslation",
-              "manual"
-            ],
-            "title": "Review Status"
-          }
-        },
-        "type": "object",
-        "required": [
-          "review_status"
-        ],
-        "title": "TranslationReviewWrite"
       },
       "ValidationError": {
         "properties": {
@@ -16086,87 +16318,6 @@ export const openapi = {
           "url"
         ],
         "title": "YouTubeVideoCard"
-      },
-      "knut_vandrar_backend__api__authored__ReviewWrite": {
-        "properties": {
-          "review_status": {
-            "$ref": "#/components/schemas/TranslationReviewStatus"
-          },
-          "expected": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TranslationReviewStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "review_status"
-        ],
-        "title": "ReviewWrite"
-      },
-      "knut_vandrar_backend__api__tracks__ReviewWrite": {
-        "properties": {
-          "name": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 300,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "direction": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "forward",
-                  "backward"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Direction"
-          },
-          "stage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/StageReview"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "accept_all": {
-            "type": "boolean",
-            "title": "Accept All",
-            "default": false
-          },
-          "expected": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CollectionReview"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "title": "ReviewWrite"
       }
     },
     "securitySchemes": {

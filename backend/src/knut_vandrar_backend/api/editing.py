@@ -50,6 +50,7 @@ class SectionPatch(BaseModel):
     changes: list[FieldChange] = Field(min_length=1, max_length=512)
     # Publication/lifecycle changes can change whether a background write is permissible.
     context: dict[str, JsonValue] = Field(default_factory=dict)
+    protected_translation_removals: dict[str, dict[str, UUID]] = Field(default_factory=dict)
 
     def apply(
         self,

@@ -1,0 +1,319 @@
+"""Field-level translation operations serialized under the owning content row."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID, uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import delete, select, update
+from sqlalchemy.orm import Session
+
+from knut_vandrar_backend.models.hike import HikeSlugAlias
+from knut_vandrar_backend.models.translation import (
+    FieldSourceRevision,
+    FieldTranslation,
+    FieldTranslationHistory,
+    TranslationJob,
+)
+from knut_vandrar_backend.translations.core import unique_slug
+from knut_vandrar_backend.translations.fields import (
+    FIELDS_BY_OWNER,
+    SOURCE,
+    STORES,
+    TARGETS,
+    TargetLocale,
+    TextField,
+    fingerprint,
+    present,
+)
+
+ACTIVE = ("queued", "running")
+Action = Literal["save", "approve", "revoke_approval", "protect", "remove_protection", "promote"]
+
+
+@dataclass(frozen=True)
+class Unit:
+    field: TextField
+    owner_id: UUID
+    locale: TargetLocale
+    source: str | None
+    target: str | None
+    source_revision: UUID | None
+    state: FieldTranslation | None
+
+    @property
+    def revision(self) -> UUID | None:
+        return self.state.revision if self.state else None
+
+    @property
+    def source_fingerprint(self) -> str | None:
+        return fingerprint(self.source)
+
+    @property
+    def current(self) -> bool:
+        return bool(
+            self.source_fingerprint
+            and self.state
+            and present(self.target)
+            and self.state.source_fingerprint == self.source_fingerprint
+        )
+
+    @property
+    def protected(self) -> bool:
+        return bool(self.state and self.state.protected and present(self.target))
+
+    @property
+    def approved(self) -> bool:
+        return bool(self.state and self.state.approved and present(self.target))
+
+    def require_context(
+        self, source_revision: UUID | None, source_fingerprint: str, target_revision: UUID | None
+    ) -> None:
+        if (self.source_revision, self.source_fingerprint, self.revision) != (
+            source_revision,
+            source_fingerprint,
+            target_revision,
+        ):
+            raise HTTPException(412, {"code": "context_changed", "field": self.field.key})
+
+
+@dataclass(frozen=True)
+class Generation:
+    provider: str
+    model: str
+    configuration_fingerprint: str
+    generated_at: datetime
+
+
+def lock_owner(db: Session, field: TextField, owner_id: UUID) -> Any:
+    return db.get(STORES[field.owner].owner, owner_id, with_for_update=True, populate_existing=True)
+
+
+def read_unit(db: Session, field: TextField, owner_id: UUID, locale: TargetLocale) -> Unit:
+    store = STORES[field.owner]
+    source_row = store.read(db, owner_id, SOURCE)
+    target_row = store.read(db, owner_id, locale)
+    rev = db.get(FieldSourceRevision, (field.key, owner_id), populate_existing=True)
+    state = db.get(FieldTranslation, (field.key, owner_id, locale), populate_existing=True)
+    return Unit(
+        field,
+        owner_id,
+        locale,
+        getattr(source_row, field.name, None),
+        getattr(target_row, field.name, None),
+        rev.revision if rev else None,
+        state,
+    )
+
+
+def supersede(db: Session, field: TextField, owner_id: UUID, locale: str | None = None) -> None:
+    query = update(TranslationJob).where(
+        TranslationJob.field_type == field.key,
+        TranslationJob.entity_id == owner_id,
+        TranslationJob.status.in_(ACTIVE),
+    )
+    if locale is not None:
+        query = query.where(TranslationJob.target_locale == locale)
+    db.execute(query.values(status="superseded", claim_token=None, claim_expires_at=None))
+
+
+def track_source_changes(
+    db: Session,
+    kind: str,
+    owner_id: UUID,
+    previous: Any,
+    incoming: dict[str, Any],
+    confirmed: dict[str, dict[str, UUID]] | None = None,
+) -> None:
+    """Record field changes and remove targets before clearing their English source.
+
+    Call while holding the owner lock, before updating the English row.
+    """
+    for field in FIELDS_BY_OWNER[kind]:
+        if field.name not in incoming:
+            continue
+        old = getattr(previous, field.name, None)
+        new = incoming[field.name]
+        if old == new:
+            continue
+        if not present(new):
+            remove_targets(db, field, owner_id, (confirmed or {}).get(field.key, {}))
+        state = db.get(FieldSourceRevision, (field.key, owner_id), populate_existing=True)
+        if state is None:
+            state = FieldSourceRevision(field_type=field.key, owner_id=owner_id)
+            db.add(state)
+        state.revision = uuid4()
+        supersede(db, field, owner_id)
+    db.flush()
+
+
+def remove_targets(
+    db: Session, field: TextField, owner_id: UUID, confirmation: dict[str, UUID]
+) -> None:
+    units = [read_unit(db, field, owner_id, locale) for locale in TARGETS]
+    protected = {unit.locale: unit.revision for unit in units if unit.protected}
+    if protected != confirmation:
+        raise HTTPException(
+            409,
+            {
+                "code": "protected_translation_removal",
+                "field": field.key,
+                "targets": {locale: str(revision) for locale, revision in protected.items()},
+            },
+        )
+    for unit in units:
+        if present(unit.target):
+            write_target(db, unit, field.empty, action="source_removed")
+
+
+def apply_action(db: Session, unit: Unit, action: Action, text: str | None = None) -> None:
+    if not present(unit.source):
+        raise HTTPException(422, "Add English source text first")
+    if action == "save":
+        try:
+            value = unit.field.clean(text)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if value == unit.target or not (present(value) or present(unit.target)):
+            return
+        write_target(db, unit, value, action="manual")
+        return
+    if not present(unit.target) or unit.state is None:
+        raise HTTPException(422, "This action requires an existing translation")
+    state = unit.state
+    match action:
+        case "approve":
+            if not unit.current:
+                raise HTTPException(422, "Promote the outdated translation to current first")
+            state.approved = True
+        case "revoke_approval":
+            state.approved = False
+        case "protect":
+            state.protected = True
+        case "remove_protection":
+            state.protected = False
+        case "promote":
+            state.source_fingerprint = unit.source_fingerprint
+            state.approved = True
+    state.revision = uuid4()
+    supersede(db, unit.field, unit.owner_id, unit.locale)
+    record_history(db, unit, state, action, unit.target)
+    db.flush()
+
+
+def write_target(
+    db: Session,
+    unit: Unit,
+    value: str | None,
+    *,
+    action: str,
+    generation: Generation | None = None,
+    restored: dict[str, Any] | None = None,
+) -> None:
+    field = unit.field
+    if generation is not None and (unit.protected or not present(unit.source)):
+        raise ValueError("The translation target is no longer eligible")
+    store = STORES[field.owner]
+    row = store.read(db, unit.owner_id, unit.locale)
+    if row is None:
+        row = store.row(
+            **{store.owner_key: unit.owner_id},
+            locale_code=unit.locale,
+            **{item.name: item.empty for item in FIELDS_BY_OWNER[field.owner]},
+        )
+        if field.owner == "hike":
+            english = store.read(db, unit.owner_id, SOURCE)
+            title = value if field.name == "title" else getattr(english, "title", None)
+            row.slug = unique_slug(db, unit.locale, title or str(unit.owner_id), unit.owner_id)
+        db.add(row)
+    elif field.key == "hike.title" and present(value):
+        assert value is not None
+        update_slug(db, row, value)
+    state = unit.state
+    if state is None:
+        state = FieldTranslation(
+            field_type=field.key, owner_id=unit.owner_id, target_locale=unit.locale
+        )
+        db.add(state)
+    if present(unit.target) and unit.state is not None:
+        record_history(db, unit, state, "replaced", unit.target)
+    state.revision = uuid4()
+    state.source_fingerprint = unit.source_fingerprint if present(value) else None
+    state.protected = present(value) and generation is None
+    state.approved = state.protected
+    state.provider = generation.provider if generation else None
+    state.model = generation.model if generation else None
+    state.generated_at = generation.generated_at if generation else None
+    state.configuration_fingerprint = generation.configuration_fingerprint if generation else None
+    if restored is not None and present(value):
+        for attribute in (
+            "source_fingerprint",
+            "protected",
+            "approved",
+            "provider",
+            "model",
+            "generated_at",
+            "configuration_fingerprint",
+        ):
+            setattr(state, attribute, restored[attribute])
+    setattr(row, field.name, value)
+    if generation is None:
+        supersede(db, field, unit.owner_id, unit.locale)
+    record_history(db, unit, state, action, value)
+    db.flush()
+
+
+def update_slug(db: Session, row: Any, title: str) -> None:
+    slug = unique_slug(db, row.locale_code, title, row.hike_id)
+    if slug == row.slug:
+        return
+    alias = db.scalar(
+        select(HikeSlugAlias).where(
+            HikeSlugAlias.locale_code == row.locale_code,
+            HikeSlugAlias.slug == row.slug,
+        )
+    )
+    if alias is None:
+        db.add(HikeSlugAlias(hike_id=row.hike_id, locale_code=row.locale_code, slug=row.slug))
+    row.slug = slug
+
+
+def record_history(
+    db: Session, unit: Unit, state: FieldTranslation, action: str, value: str | None
+) -> None:
+    db.add(
+        FieldTranslationHistory(
+            field_type=unit.field.key,
+            owner_id=unit.owner_id,
+            target_locale=unit.locale,
+            action=action,
+            snapshot={
+                "text": value,
+                "source_fingerprint": state.source_fingerprint,
+                "protected": state.protected,
+                "approved": state.approved,
+                "provider": state.provider,
+                "model": state.model,
+                "configuration_fingerprint": state.configuration_fingerprint,
+                "generated_at": state.generated_at.isoformat() if state.generated_at else None,
+            },
+        )
+    )
+
+
+def retire_units(db: Session, owner: str, owner_ids: list[UUID]) -> None:
+    if not owner_ids:
+        return
+    fields = [field.key for field in FIELDS_BY_OWNER[owner]]
+    db.execute(
+        update(TranslationJob)
+        .where(
+            TranslationJob.field_type.in_(fields),
+            TranslationJob.entity_id.in_(owner_ids),
+            TranslationJob.status.in_(ACTIVE),
+        )
+        .values(status="superseded", claim_token=None, claim_expires_at=None)
+    )
+    for model in (FieldTranslation, FieldSourceRevision):
+        db.execute(delete(model).where(model.field_type.in_(fields), model.owner_id.in_(owner_ids)))

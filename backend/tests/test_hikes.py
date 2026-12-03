@@ -19,7 +19,7 @@ from knut_vandrar_backend.media.covers import backfill_desktop_covers
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeCoverAsset, HikeCoverImage, HikeTranslation
 from knut_vandrar_backend.models.reference import InfoCardType
-from tests.helpers import _db_session, _get_jobs, _planned_payload, _png_image
+from tests.helpers import _db_session, _get_jobs, _planned_payload, _png_image, _save_translation
 
 
 @pytest.mark.parametrize("locale", ["en", "sv", "cs"])
@@ -620,20 +620,30 @@ def test_hike_geographic_label_is_optional_and_localized(client: TestClient) -> 
         "Sörmland · Southeastern Sweden"
     )
 
-    swedish = {
-        "title": "Vandring i Sörmland",
-        "summary_markdown": "En längre vandring.",
-        "geographic_label": "Sörmland · Sydöstra Sverige",
-    }
-    translated = client.put(f"{hike_url}/translations/sv", json=swedish)
-    assert translated.status_code == 200
-    public_url = f"/api/hikes/sv/{translated.json()['slug']}"
-    assert client.get(public_url).json()["translation"]["geographic_label"] == (
-        "Sörmland · Sydöstra Sverige"
+    owner = created.json()["id"]
+    assert _save_translation(client, "hike", "title", owner, "sv", "Vandring i Sörmland").is_success
+    assert _save_translation(
+        client,
+        "hike_geographic_label",
+        "geographic_label",
+        owner,
+        "sv",
+        "Sörmland · Sydöstra Sverige",
+    ).is_success
+    public_url = "/api/hikes/sv/vandring-i-sormland"
+    assert (
+        client.get(public_url).json()["translation"]["geographic_label"]
+        == "Sörmland · Sydöstra Sverige"
     )
-
-    cleared = client.put(f"{hike_url}/translations/sv", json={**swedish, "geographic_label": " "})
-    assert cleared.status_code == 200
+    assert (
+        _save_translation(
+            client, "hike_geographic_label", "geographic_label", owner, "sv", None
+        ).status_code
+        == 409
+    )
+    assert _save_translation(
+        client, "hike_geographic_label", "geographic_label", owner, "sv", None, confirm=True
+    ).is_success
     assert client.get(public_url).json()["translation"]["geographic_label"] is None
     assert _get_jobs(client) == []
 
@@ -1074,12 +1084,9 @@ def test_discovery_is_public_bounded_and_uses_only_existing_translations(
 ) -> None:
     first = client.post("/_test/published-hikes", json=_planned_payload()).json()
     second = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    content = _planned_payload()["english"]
-    assert isinstance(content, dict)
-    translated = {**content, "title": "Min första vandring"}
-    assert (
-        client.put(f"/api/hikes/{first['id']}/translations/sv", json=translated).status_code == 200
-    )
+    assert _save_translation(
+        client, "hike", "title", first["id"], "sv", "Min första vandring"
+    ).is_success
     client.headers.pop("Authorization")
 
     response = client.get("/api/discovery/hikes", params={"limit": 1})

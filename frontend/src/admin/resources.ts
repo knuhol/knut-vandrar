@@ -18,7 +18,6 @@ export const resources = [
     kind: 'hike',
     write: 'HikeWrite',
     english: 'HikeEnglishContent',
-    excludedTranslationFields: ['geographic_label'],
     image: 'cover-image',
     imageMaxBytes: uploadLimits.photo,
     imageLimitMessage: 'photoFileTooLarge' as const,
@@ -68,32 +67,6 @@ export const resources = [
   },
 ] satisfies { name: EntityListingResource; [key: string]: unknown }[]
 export type Resource = (typeof resources)[number]
-export const geographicLabelResource = {
-  name: 'hike-geographic-labels',
-  label: messages.geographicLabels,
-  kind: 'hike_geographic_label',
-  english: 'HikeGeographicLabelContent',
-} as const
-
-export const translationResources = [
-  ...resources.filter(supportsTranslations),
-  geographicLabelResource,
-]
-
-export interface TranslationResource {
-  name: string
-  label: string
-  kind: string
-  english: string
-  excludedTranslationFields?: string[]
-}
-
-export type TranslatableResource = Resource & TranslationResource
-
-export function supportsTranslations(resource: Resource): resource is TranslatableResource {
-  return typeof resource.english === 'string'
-}
-
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export interface Schema {
   $ref?: string

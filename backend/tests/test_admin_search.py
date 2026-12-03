@@ -169,3 +169,42 @@ def test_accent_folding_for_ranked_names_and_relationships(
         ]
         assert hits[-1]["related"]["title"] == name
     assert client.get("/api/admin-search", params={"q": "\u030c"}).json() == []
+
+
+def test_localized_search_includes_original_spelling_relationships_and_deduplication(
+    client: TestClient,
+) -> None:
+    from tests.test_field_translations import change, edit_source, location, read
+
+    owner, _ = location(client)
+    owner_id = owner.split("/")[-1]
+    target = f"/api/translations/fields/location/name/{owner_id}"
+    units = client.get(target).json()
+    for unit in units:
+        raw = "Žlutá řeka" if unit["locale"] == "cs" else "Žlutá řeka leden"
+        assert change(client, target, unit, action="save", text=raw).is_success
+    assert edit_source(client, owner, "name", "National Park", "English river").is_success
+    assert change(client, target, read(client, target), action="revoke_approval").is_success
+    with _db_session(client) as db, db.begin():
+        hike = Hike(location_id=UUID(owner_id))
+        db.add(hike)
+        db.flush()
+        db.add(
+            HikeTranslation(
+                hike_id=hike.id,
+                locale_code="en",
+                title="English hike",
+                slug="english-hike",
+                summary_markdown="",
+            )
+        )
+    hits = client.get("/api/admin-search", params={"q": "zluta reka", "limit": 1}).json()
+    assert [(hit["entity"], hit["title"], hit["name_match"]) for hit in hits] == [
+        ("trail", "English river", True),
+        ("hike", "English hike", False),
+    ]
+    assert (hits[0]["matched_locale"], hits[0]["matched_text"]) == ("cs", "Žlutá řeka")
+    assert (hits[1]["related"]["matched_locale"], hits[1]["related"]["matched_text"]) == (
+        "cs",
+        "Žlutá řeka",
+    )
