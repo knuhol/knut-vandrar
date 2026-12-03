@@ -28,7 +28,7 @@ from knut_vandrar_backend.models.location import (
 from knut_vandrar_backend.models.page import PageLocale
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.track import TrackCollection
-from knut_vandrar_backend.tracks.selection import collection_attachment
+from knut_vandrar_backend.tracks.selection import collection_deletable
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 
 ListingResource = Literal[
@@ -55,6 +55,7 @@ class AdminListItem(BaseModel):
     time_zone: str | None = None
     distance_km: float | None = None
     direction: str | None = None
+    can_delete: bool | None = None
     thumbnail_url: str | None = None
 
     @field_validator("start_at", "end_at")
@@ -189,11 +190,12 @@ def _tracks() -> ListingQuery:
         TrackCollection.id,
         TrackCollection.name.label("title"),
         case(
-            (collection_attachment("trail"), "trail"),
-            (collection_attachment("hike"), "hike"),
+            (TrackCollection.location_id.is_not(None), "trail"),
+            (TrackCollection.hike_id.is_not(None), "hike"),
             else_="unattached",
         ).label("status"),
         TrackCollection.direction,
+        collection_deletable().label("can_delete"),
     )
 
 

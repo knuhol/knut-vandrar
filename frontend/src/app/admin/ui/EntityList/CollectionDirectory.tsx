@@ -1,26 +1,46 @@
 import { Stack, Typography } from '@mui/material'
 
 import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
-import { RelationshipPanel } from './Relations'
+import { RelationLink, RelationshipPanel } from './Relations'
 import type { AdminListItem, Relation } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
 
-export function collectionLinks(item: AdminListItem): Relation[] {
-  const owner = item.relations.find(
-    (link) =>
-      link.role === 'owner' &&
-      (item.status === 'trail' ? link.entity !== 'hike' : link.entity === 'hike'),
+export function CollectionRelationships({
+  links,
+  padded = false,
+}: {
+  links: Relation[]
+  padded?: boolean
+}) {
+  if (links.length === 0) {
+    return null
+  }
+  const groups = Map.groupBy(links, (link) => link.entity)
+  const roleLabels = messages.trackCollections.roles
+  return (
+    <Stack gap={0.75}>
+      {Array.from(groups, ([entity, group]) => {
+        const byId = Map.groupBy(group, (link) => link.id)
+        const entities = Array.from(byId.values(), ([link]) => link)
+        return (
+          <RelationshipPanel key={entity} padded={padded} links={entities}>
+            {entities.map((link) => (
+              <RelationLink
+                key={link.id}
+                link={link}
+                metadata={byId
+                  .get(link.id)
+                  ?.map(({ role }) => roleLabels[role as keyof typeof roleLabels])
+                  .filter(Boolean)
+                  .join(' · ')}
+              />
+            ))}
+          </RelationshipPanel>
+        )
+      })}
+    </Stack>
   )
-  if (owner) {
-    return [owner]
-  }
-  // A collection without an owner can still be selected or have stage progress on several hikes.
-  if (item.status !== 'hike') {
-    return []
-  }
-  const hikes = item.relations.filter((link) => link.entity === 'hike')
-  return [...new Map(hikes.map((link) => [link.id, link])).values()]
 }
 
 export function CollectionDirectory({ items }: { items: AdminListItem[] }) {
@@ -53,7 +73,7 @@ export function CollectionDirectory({ items }: { items: AdminListItem[] }) {
                     </Typography>
                   )}
                 </Stack>
-                <RelationshipPanel links={collectionLinks(item)} />
+                <CollectionRelationships links={item.relations} />
               </DirectoryRow>
             ))}
           </DirectoryGroup>

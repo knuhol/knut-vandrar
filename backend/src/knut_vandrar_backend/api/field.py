@@ -23,6 +23,7 @@ from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.mapshare import (
     DiscoverySetting,
     DiscoveryState,
+    PollingHealth,
     change_discovery,
     read_operations,
 )
@@ -45,6 +46,7 @@ from knut_vandrar_backend.tracking.replay import ReplayState
 from knut_vandrar_backend.tracking.routes import compiled_route
 from knut_vandrar_backend.tracking.statistics import tracking_totals
 from knut_vandrar_backend.tracking.store import tracked_fixes
+from knut_vandrar_backend.tracking.worker import retrieve_final_points
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 
 router = APIRouter(
@@ -64,6 +66,7 @@ class PlannedFieldHike(FieldHike):
 
 
 class FieldStage(BaseModel):
+    ordinal: int
     number: str
     name: str | None
     start: str | None
@@ -79,7 +82,8 @@ class FieldStageSummary(BaseModel):
 
 
 class FieldTracking(BaseModel):
-    on: bool
+    polling_health: PollingHealth | None
+    poll_error: str | None
     last_point: datetime | None
     interval_minutes: int
 
@@ -124,6 +128,10 @@ class FinishFieldHike(BaseModel):
     status: Literal[HikeStatus.COMPLETED, HikeStatus.ABORTED]
 
 
+class FinishedFieldHike(BaseModel):
+    final_mapshare_error: str | None
+
+
 def stage_summary(
     db: DatabaseSession, hike: Hike, at: datetime | None = None
 ) -> FieldStageSummary | None:
@@ -134,7 +142,20 @@ def stage_summary(
     except (OSError, ValueError):
         return None
     stages = read_stages(db, hike, route)
-    current = next((stage for stage in stages if stage.status == "pending"), None)
+    current = next(
+        (
+            FieldStage(
+                ordinal=ordinal,
+                number=stage.number,
+                name=stage.name,
+                start=stage.start,
+                end=stage.end,
+            )
+            for ordinal, stage in enumerate(stages, start=1)
+            if stage.status == "pending"
+        ),
+        None,
+    )
     sources = hike.import_sources or {}
     recorded: float | None
     if sources.get("distance_km") == "live" and hike.distance_km is not None:
@@ -150,11 +171,7 @@ def stage_summary(
     return FieldStageSummary(
         completed=sum(stage.status == "completed" for stage in stages),
         total=len(stages),
-        current=FieldStage(
-            number=current.number, name=current.name, start=current.start, end=current.end
-        )
-        if current
-        else None,
+        current=current,
         recorded_km=recorded,
         planned_km=route.index.total / 1000,
     )
@@ -181,7 +198,9 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
         at = playback.time if playback else datetime.now(UTC)
         hiking_progress = None
         try:
-            progress = read_tracking_progress(db, hike, at, replaying=playback is not None)
+            progress = read_tracking_progress(
+                db, hike, at, replaying=playback is not None, operational=True
+            )
             if progress.status != "conflict":
                 hiking_progress = FieldHikingProgress.model_validate(progress, from_attributes=True)
         except HTTPException as error:
@@ -204,8 +223,8 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
                 default=None,
             ),
             tracking=FieldTracking(
-                on=playback is not None
-                or (operations.polling_expected and operations.polling_health != "unavailable"),
+                polling_health=None if playback else operations.polling_health,
+                poll_error=None if playback else operations.poll_error,
                 last_point=operations.last_tracking_point,
                 interval_minutes=operations.configuration.tracking_interval_minutes,
             ),
@@ -290,7 +309,12 @@ def start_field_hike(hike_id: UUID, body: StartFieldHike, db: DatabaseSession) -
     hike.actual_end_at = None
     sources = dict(hike.import_sources or {})
     sources.pop("completion_cutoff", None)
-    hike.import_sources = {**sources, "actual_start_at": "manual", "route_locked": True}
+    hike.import_sources = {
+        **sources,
+        "actual_start_at": "manual",
+        "route_locked": True,
+        "observations": "live",
+    }
     try:
         db.commit()
     except IntegrityError as exc:
@@ -301,8 +325,10 @@ def start_field_hike(hike_id: UUID, body: StartFieldHike, db: DatabaseSession) -
     return Response(status_code=204)
 
 
-@router.post("/{hike_id}/finish", status_code=204)
-def finish_field_hike(hike_id: UUID, body: FinishFieldHike, db: DatabaseSession) -> Response:
+@router.post("/{hike_id}/finish")
+def finish_field_hike(
+    hike_id: UUID, body: FinishFieldHike, db: DatabaseSession
+) -> FinishedFieldHike:
     lock_tracking(db)
     config = db.get(GarminSettings, 1, with_for_update=True)
     hike = locked_hike(db, hike_id)
@@ -311,6 +337,7 @@ def finish_field_hike(hike_id: UUID, body: FinishFieldHike, db: DatabaseSession)
     session = db.get(HikeReplay, hike.id)
     now = datetime.now(UTC)
     ended_at = replay.finish_replay(db, hike, session, now) if session else now
+    final_error = None if session else retrieve_final_points(db, hike, config, ended_at)
     complete(db, hike, ended_at, field=True)
     if hike.published and hike.actual_start_at is None:
         raise HTTPException(
@@ -320,7 +347,7 @@ def finish_field_hike(hike_id: UUID, body: FinishFieldHike, db: DatabaseSession)
     if config and not session:
         reset_discovery(config)
     db.commit()
-    return Response(status_code=204)
+    return FinishedFieldHike(final_mapshare_error=final_error)
 
 
 @router.post("/{hike_id}/nights/detect", status_code=204)

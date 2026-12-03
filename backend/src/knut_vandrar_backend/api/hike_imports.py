@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from tzfpy import get_tzs
@@ -30,7 +30,6 @@ from knut_vandrar_backend.models.enums import (
 )
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
-from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.models.tracking import GarminPoint
 from knut_vandrar_backend.overnights.service import reconcile as reconcile_overnights
@@ -59,7 +58,7 @@ from knut_vandrar_backend.tracks.import_zip import (
     ordered_gpx,
 )
 from knut_vandrar_backend.tracks.recorded_route import optimise_recording
-from knut_vandrar_backend.tracks.selection import set_selected_collection
+from knut_vandrar_backend.tracks.selection import lock_replacement, set_selected_collection
 from knut_vandrar_backend.translations.core import TARGET_LOCALES, unique_slug
 
 router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"])
@@ -225,10 +224,27 @@ class HikeImport(BaseModel):
 
 type RouteInput = tuple[str, dict[str, Any]]
 type Recording = tuple[bytes, SourcePreview]
+type ObservationRole = Literal["recorded", "mapshare"]
 
 
 class ImportedHike(BaseModel):
     id: UUID
+
+
+class ObservationImport(BaseModel):
+    source: ObservationRole
+    applied: int = 0
+    duplicates: int = 0
+    outside_cutoff: int = 0
+    unusable: int = 0
+    suppressed: bool = False
+    totals_updated: bool = False
+
+
+class HikeSourceImport(ImportedHike):
+    observations: list[ObservationImport] = Field(default_factory=list)
+    template_applied: bool = False
+    duplicate_submission: bool = False
 
 
 def resolve_location(db: Session, hike: Hike, payload: HikeImport) -> TrackCollection | None:
@@ -256,7 +272,14 @@ def resolve_location(db: Session, hike: Hike, payload: HikeImport) -> TrackColle
     if payload.location_id:
         if collection and collection.location_id not in (None, payload.location_id):
             raise ValueError("The selected route template belongs to a different location")
-        if db.get(HikingLocation, payload.location_id) is None:
+        if (
+            db.get(
+                HikingLocation,
+                payload.location_id,
+                with_for_update={"read": True, "key_share": True},
+            )
+            is None
+        ):
             raise ValueError("Unknown location")
         hike.location_id = payload.location_id
     elif payload.location_name.strip():
@@ -353,15 +376,18 @@ def uploaded_files(payload: HikeImport) -> Iterable[tuple[ImportFile, str, bytes
 
 def analyse_uploads(
     payload: HikeImport, analysed: list[SourcePreview], routes: list[RouteInput]
-) -> tuple[list[Recording], dict[str, list[Fix]]]:
+) -> tuple[list[Recording], dict[ObservationRole, list[Fix]], dict[ObservationRole, int]]:
     recordings = []
-    observations: dict[str, list[Fix]] = {}
+    observations: dict[ObservationRole, list[Fix]] = {}
+    unusable: dict[ObservationRole, int] = {}
     for file, name, raw in uploaded_files(payload):
         if file.role == "mapshare":
-            fixes = [fix for fix in parse_kml(raw) if fix.data["valid"]]
-            if not fixes:
-                raise ValueError("The inReach tracking export contains no valid points")
+            parsed = parse_kml(raw)
+            fixes = [fix for fix in parsed if fix.data["valid"]]
             observations.setdefault("mapshare", []).extend(fixes)
+            unusable["mapshare"] = len(parsed) - len(fixes)
+            if not fixes:
+                continue
             km, ascent = tracking_totals(fixes)
             analysed.append(
                 SourcePreview(
@@ -412,6 +438,7 @@ def analyse_uploads(
                 )
             if fixes:
                 preview.distance_km, preview.ascent_m = tracking_totals(fixes)
+            unusable["recorded"] = unusable.get("recorded", 0) + len(points) - len(fixes)
             observations.setdefault("recorded", []).extend(fixes)
             recordings.append((raw, preview))
             continue
@@ -429,7 +456,7 @@ def analyse_uploads(
                 },
             )
         )
-    return recordings, observations
+    return recordings, observations, unusable
 
 
 def set_route_endpoints(
@@ -469,9 +496,6 @@ def save_route(
 ) -> None:
     if creating and not routes and not recordings:
         raise ValueError("Add a route template or an actual route")
-    previous = (
-        db.get(TrackCollection, hike.track_collection_id) if hike.track_collection_id else None
-    )
     recorded_route = bool(not routes and recordings)
     if recorded_route:
         seen_digests: set[str] = set()
@@ -511,41 +535,30 @@ def save_route(
     if routes:
         if not preserve_endpoints:
             set_route_endpoints(hike, routes)
-        if previous and previous.hike_id == hike.id and previous.details.get("imported"):
-            target = previous
-        else:
-            target = TrackCollection(
-                hike_id=hike.id,
-                source_id=f"import:{uuid4().hex}",
-                name=f"{(payload.title or 'GPX')[:250]} · {hike.id}",
-            )
-            db.add(target)
-            db.flush()
-        target.details = {
-            "imported": True,
-            "recorded": recorded_route,
-            "preserve_order": payload.collection_id is None,
-            "staged": any(details.get("stage") for _, details in routes),
-        }
-        existing_routes = list(
-            db.scalars(select(TrackRoute).where(TrackRoute.collection_id == target.id))
+        template_id = uuid4()
+        target = TrackCollection(
+            id=template_id,
+            hike_id=hike.id,
+            source_id=f"import:{template_id.hex}",
+            name=f"{(payload.title or 'GPX')[:250]} · {template_id}",
+            details={
+                "imported": True,
+                "recorded": recorded_route,
+                "preserve_order": payload.collection_id is None,
+                "staged": any(details.get("stage") for _, details in routes),
+            },
         )
-        by_digest: dict[str, list[TrackRoute]] = {}
-        for row in existing_routes:
-            by_digest.setdefault(row.digest, []).append(row)
-        next_id = max((int(row.source_id) for row in existing_routes), default=0) + 1
+        db.add(target)
+        db.flush()
         for index, (digest, details) in enumerate(routes):
-            if matches := by_digest.get(digest):
-                row = matches.pop()
-                row.overrides = {}
-            else:
-                row = TrackRoute(collection_id=target.id, source_id=str(next_id), digest=digest)
-                db.add(row)
-                next_id += 1
-            row.details = {**details, "source_order": index}
-        for unused in by_digest.values():
-            for row in unused:
-                db.delete(row)
+            db.add(
+                TrackRoute(
+                    collection_id=target.id,
+                    source_id=str(index + 1),
+                    digest=digest,
+                    details={**details, "source_order": index},
+                )
+            )
         set_selected_collection(db, hike, target.id)
 
 
@@ -553,8 +566,6 @@ def update_totals(hike: Hike, analysed: list[SourcePreview], sources: dict[str, 
     for role in ("planning", "mapshare", "recorded"):
         items = [item for item in analysed if item.source == role]
         if not items:
-            continue
-        if role == "mapshare" and hike.status == HikeStatus.ONGOING:
             continue
         for field in ("distance_km", "ascent_m", "start_at", "end_at"):
             if role == "planning" and field.endswith("_at"):
@@ -601,18 +612,32 @@ def update_totals(hike: Hike, analysed: list[SourcePreview], sources: dict[str, 
         )
 
 
-def reconcile_observations(
-    db: Session, hike: Hike, observations: dict[str, list[Fix]], sources: dict[str, Any]
-) -> bool:
+def prepare_observations(
+    db: Session,
+    hike: Hike,
+    observations: dict[ObservationRole, list[Fix]],
+    unusable: dict[ObservationRole, int],
+    analysed: list[SourcePreview],
+    sources: dict[str, Any],
+) -> tuple[list[ObservationImport], list[SourcePreview], list[Fix]]:
     cutoff = sources.get("completion_cutoff")
     boundary = datetime.fromisoformat(cutoff) if cutoff else None
+    accepted = [item for item in analysed if item.source == "planning"]
+    outcomes = []
+    canonical = []
     for role in ("recorded", "mapshare"):
         fixes = observations.get(role)
-        if (
-            not fixes
-            or (role == "mapshare" and hike.status == HikeStatus.ONGOING)
-            or (role == "mapshare" and sources.get("observations") == "recorded")
-        ):
+        if fixes is None:
+            continue
+        outcome = ObservationImport(source=role, unusable=unusable.get(role, 0))
+        outcomes.append(outcome)
+        if role == "mapshare" and sources.get("observations") == "recorded":
+            outcome.suppressed = True
+            continue
+        if not fixes:
+            if role == "recorded" and boundary is None:
+                # Geometry-only recordings can still supply distance and ascent.
+                accepted.extend(item for item in analysed if item.source == role)
             continue
         prefix = role + ":"
         existing = list(
@@ -622,6 +647,7 @@ def reconcile_observations(
                 )
             )
         )
+        existing_keys = {row.source_id for row in existing}
         combined = {
             row.source_id: Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data)
             for row in existing
@@ -629,9 +655,14 @@ def reconcile_observations(
         }
         for fix in fixes:
             key = prefix + hashlib.sha256(fix.source_id.encode()).hexdigest()
-            if key in combined:
+            if boundary is not None and fix.recorded_at > boundary:
+                outcome.outside_cutoff += 1
+                continue
+            if key in existing_keys or key in combined:
+                outcome.duplicates += 1
                 continue
             combined[key] = fix
+            outcome.applied += 1
             db.add(
                 GarminPoint(
                     hike_id=hike.id,
@@ -641,38 +672,35 @@ def reconcile_observations(
                     data=fix.data,
                 )
             )
-        ordered = sorted(combined.values(), key=lambda fix: fix.recorded_at)
-        if sources.get("actual_start_at") == role:
-            hike.actual_start_at = ordered[0].recorded_at
-        if sources.get("actual_end_at") == role and len(ordered) > 1:
-            hike.actual_end_at = ordered[-1].recorded_at
-        if len(ordered) > 1:
-            km, ascent = tracking_totals(ordered)
-            for field, total in (("distance_km", km), ("ascent_m", ascent)):
-                if sources.get(field) == role and total is not None:
-                    setattr(hike, field, total)
-        db.flush()
-        if hike.track_collection_id:
-            reconcile_stages(
-                db, hike, compiled_route(db, hike), ordered, authoritative=role == "recorded"
+        if outcome.applied:
+            canonical = sorted(combined.values(), key=lambda fix: fix.recorded_at)
+            sources["observations"] = role
+            km, ascent = tracking_totals(canonical)
+            accepted.append(
+                SourcePreview(
+                    source=role,
+                    point_count=len(canonical),
+                    distance_km=km,
+                    ascent_m=ascent,
+                    start_at=canonical[0].recorded_at,
+                    end_at=canonical[-1].recorded_at,
+                )
             )
-        reconcile_overnights(
-            db, hike, ordered, ordered[-1].recorded_at, live=False, preserve_unmatched=True
-        )
-        sources["observations"] = role
-        return True
-    return False
+    return outcomes, accepted, canonical
 
 
-def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool) -> None:
+def apply_import(
+    db: Session, hike: Hike, payload: HikeImport, *, creating: bool
+) -> HikeSourceImport:
     sources = dict(hike.import_sources or {})
     roles = [file.role for file in payload.files]
-    if (
-        not creating
-        and {"mapshare", "recorded"}.intersection(roles)
-        and hike.id == active_replay_id(db)
-    ):
-        raise ValueError("An operational replay uses only its associated tracking fixture")
+    if not creating and {"mapshare", "recorded"}.intersection(roles):
+        if hike.status == HikeStatus.ONGOING:
+            raise ValueError(
+                "Finish or cancel the hike before importing actual route or inReach files"
+            )
+        if hike.id == active_replay_id(db):
+            raise ValueError("An operational replay uses only its associated tracking fixture")
     uploads_template = "planning" in roles
     has_template_input = bool(
         payload.collection_id or uploads_template or payload.use_recorded_route
@@ -710,10 +738,13 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
             raise ValueError(
                 "To optimise the actual route, upload a recording without choosing another route template"
             )
+    if replacing_template:
+        lock_replacement(db, hike.track_collection_id, payload.collection_id)
+    previous_template = hike.track_collection_id
     analysed, routes, reusable = selected_sources(db, hike, payload)
     if creating and hike.location_id is None:
         raise ValueError("Select an existing trail or hiking area, or create a hiking area")
-    recordings, observations = analyse_uploads(payload, analysed, routes)
+    recordings, observations, unusable = analyse_uploads(payload, analysed, routes)
     if not creating and not payload.use_recorded_route:
         recordings = []
     recordings.sort(
@@ -721,28 +752,6 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
             utc(entry[1].start_at) if entry[1].start_at else datetime.max.replace(tzinfo=UTC)
         )
     )
-    cutoff = sources.get("completion_cutoff")
-    if cutoff:
-        boundary = datetime.fromisoformat(cutoff)
-        for role, fixes in observations.items():
-            retained = sorted(
-                (fix for fix in fixes if fix.recorded_at <= boundary),
-                key=lambda fix: fix.recorded_at,
-            )
-            observations[role] = retained
-            analysed = [item for item in analysed if item.source != role]
-            if retained:
-                km, ascent = tracking_totals(retained)
-                analysed.append(
-                    SourcePreview(
-                        source="recorded" if role == "recorded" else "mapshare",
-                        point_count=len(retained),
-                        distance_km=km,
-                        ascent_m=ascent,
-                        start_at=retained[0].recorded_at,
-                        end_at=retained[-1].recorded_at,
-                    )
-                )
     if creating:
         zones = sorted({zone for source in analysed for zone in source.time_zones})
         zone = payload.time_zone or (zones[0] if len(zones) == 1 else None)
@@ -774,8 +783,8 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
             creating=creating,
             preserve_endpoints=preserve_endpoints,
         )
+    replacing_template = replacing_template and hike.track_collection_id != previous_template
     if replacing_template:
-        db.execute(delete(StageCompletion).where(StageCompletion.hike_id == hike.id))
         if hike.route_scope == RouteScope.TRAIL_SECTION:
             hike.route_scope = None
         hike.start_stage = None
@@ -788,29 +797,74 @@ def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool
         sources["optimised_recording"] = True
         sources.pop("planned_distance_km", None)
         sources.pop("planned_ascent_m", None)
-    update_totals(hike, analysed, sources)
-    reconciled = reconcile_observations(db, hike, observations, sources)
+    outcomes, accepted, canonical = prepare_observations(
+        db, hike, observations, unusable, analysed, sources
+    )
+    total_fields = ("distance_km", "ascent_m", "actual_start_at", "actual_end_at")
+    before = {field: (getattr(hike, field), sources.get(field)) for field in total_fields}
+    update_totals(hike, accepted, sources)
+    for outcome in outcomes:
+        outcome.totals_updated = any(
+            sources.get(field) == outcome.source
+            and before[field] != (getattr(hike, field), outcome.source)
+            for field in total_fields
+        )
+    template_applied = bool(reusable or routes)
+    applied = template_applied or any(
+        result.applied or result.totals_updated for result in outcomes
+    )
+    duplicate = not applied and any(result.duplicates for result in outcomes)
+    if not creating and not applied and not duplicate:
+        reasons = []
+        if any(result.suppressed for result in outcomes):
+            reasons.append(
+                "InReach points were ignored because the actual GPX recording takes precedence."
+            )
+        if any(result.outside_cutoff for result in outcomes):
+            reasons.append("Points after the hike’s tracking cutoff were rejected.")
+        if any(result.unusable for result in outcomes):
+            reasons.append("Points without usable observations were rejected.")
+        raise ValueError(" ".join(reasons) or "No applicable source data was found.")
+    if canonical:
+        db.flush()
+        if hike.track_collection_id:
+            reconcile_stages(
+                db,
+                hike,
+                compiled_route(db, hike),
+                canonical,
+                authoritative=sources["observations"] == "recorded",
+            )
+        reconcile_overnights(
+            db, hike, canonical, canonical[-1].recorded_at, live=False, preserve_unmatched=True
+        )
     hike.import_sources = sources
-    if (first_assignment or replacing_template) and hike.track_collection_id and not reconciled:
+    if (first_assignment or replacing_template) and hike.track_collection_id and not canonical:
         db.flush()
         start = hike.actual_start_at or datetime.min.replace(tzinfo=UTC)
         end = hike.actual_end_at or datetime.now(UTC)
         history = tracked_fixes(db, hike, start, end)
         if replacing_template or history:
             reconcile_stages(db, hike, compiled_route(db, hike), history, authoritative=True)
+    return HikeSourceImport(
+        id=hike.id,
+        observations=outcomes,
+        template_applied=template_applied,
+        duplicate_submission=duplicate,
+    )
 
 
-def prior_import(db: Session, request_id: UUID | None, fingerprint: str) -> ImportedHike | None:
+def prior_import(db: Session, request_id: UUID | None, fingerprint: str) -> HikeSourceImport | None:
     previous = db.get(Hike, request_id) if request_id else None
     if previous is None:
         return None
     if (previous.import_sources or {}).get("creation_request") != fingerprint:
         raise HTTPException(409, "This request ID was already used for a different import")
-    return ImportedHike(id=previous.id)
+    return HikeSourceImport(id=previous.id, duplicate_submission=True)
 
 
 @router.post("", status_code=201)
-def create_import(payload: HikeImport, db: DatabaseSession) -> ImportedHike:
+def create_import(payload: HikeImport, db: DatabaseSession) -> HikeSourceImport:
     hike = Hike(
         id=payload.request_id or uuid4(), status=HikeStatus(payload.status), published=False
     )
@@ -830,7 +884,7 @@ def create_import(payload: HikeImport, db: DatabaseSession) -> ImportedHike:
             return previous
         raise
     try:
-        apply_import(db, hike, payload, creating=True)
+        result = apply_import(db, hike, payload, creating=True)
     except (ValueError, ParseError, FileNotFoundError) as error:
         raise HTTPException(
             422,
@@ -851,20 +905,20 @@ def create_import(payload: HikeImport, db: DatabaseSession) -> ImportedHike:
         )
     )
     db.commit()
-    return ImportedHike(id=hike.id)
+    return result
 
 
 @router.post("/{hike_id}/sources")
 def supplement(
     hike_id: UUID, payload: HikeImport, db: DatabaseSession, expected: str | None = None
-) -> ImportedHike:
+) -> HikeSourceImport:
     hike = db.get(Hike, hike_id, with_for_update=True)
     if not hike:
         raise HTTPException(404, "Hike not found")
     if expected is not None and expected != publication_revision(hike):
         raise HTTPException(412, {"code": "context_changed"})
     try:
-        apply_import(db, hike, payload, creating=False)
+        result = apply_import(db, hike, payload, creating=False)
     except (ValueError, ParseError, FileNotFoundError) as error:
         raise HTTPException(
             422,
@@ -873,7 +927,7 @@ def supplement(
             else str(error),
         ) from error
     db.commit()
-    return ImportedHike(id=hike.id)
+    return result
 
 
 @router.post("/{hike_id}/publish")

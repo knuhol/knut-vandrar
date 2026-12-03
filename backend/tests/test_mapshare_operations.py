@@ -2,15 +2,18 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from email.message import Message
 from urllib.error import HTTPError, URLError
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.tracking import GarminPoint
+from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings
+from knut_vandrar_backend.models.translation import TranslationJob
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tracking import connection, worker
+from knut_vandrar_backend.tracking import connection, discovery, worker
 from knut_vandrar_backend.tracking.garmin import Fix
 from tests.helpers import _planned_payload
 
@@ -216,6 +219,63 @@ def test_password_values_are_absent_from_validation_conflicts_and_diagnostics(
     assert client.get(OPERATIONS).json()["verification"] == result.json()
 
 
+def test_discovery_enriches_localized_titles_without_queuing_paid_work(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = app.state.testing_session_local
+    monkeypatch.setattr(discovery, "SessionLocal", factory)
+    monkeypatch.setattr(discovery, "tile_index", lambda _: ("tiles", 10))
+    monkeypatch.setattr(
+        discovery,
+        "read_poi_tile",
+        lambda *_: [([15.0, 59.0], {"name": "Forest", "name:sv": "Skogen"}, None)],
+    )
+    now = datetime.now(UTC)
+    with factory.begin() as db:
+        config = db.get(GarminSettings, 1)
+        assert config is not None
+        hike = discovery.discover(
+            db, config, Fix("first", now, now, {"valid": True, "coordinates": [15, 59]})
+        )
+        hike_id = hike.id
+        existing = TranslationJob(
+            entity_type="hike",
+            entity_id=uuid4(),
+            target_locale="sv",
+            source_revision=1,
+            profile_fingerprint="fixture",
+            reason="explicit_request",
+        )
+        db.add(existing)
+        db.flush()
+        existing_id = existing.id
+    discovery.enrich_discovery()
+    with factory() as db:
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        assert hike.published and not hike.import_sources["discovery_place_pending"]
+        titles = {row.locale_code: row.title.split(" · ")[0] for row in hike.translations}
+        assert titles == {"en": "Forest", "sv": "Skogen", "cs": "Forest"}
+        (job,) = db.scalars(select(TranslationJob))
+        assert job.id == existing_id and job.status == "queued"
+    response = client.post(
+        "/api/translations/requeue",
+        json={
+            "entity_type": "hike",
+            "entity_id": str(hike_id),
+            "locale": "cs",
+            "include_outdated": True,
+        },
+    )
+    assert response.status_code == 200 and response.json()["queued"] == 1
+    with factory() as db:
+        jobs = {job.id: job for job in db.scalars(select(TranslationJob))}
+        assert jobs.pop(existing_id).status == "queued"
+        (job,) = jobs.values()
+        assert job.entity_id == hike_id and job.target_locale == "cs"
+
+
 def test_planned_hike_with_imported_points_never_reports_live_tracking(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -240,3 +300,42 @@ def test_planned_hike_with_imported_points_never_reports_live_tracking(
     progress = client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
     assert progress["status"] == "notStarted"
     assert progress["tracking_interval_minutes"] is None
+
+
+def test_start_ignores_saved_import_end_and_keeps_imported_points(
+    client: TestClient,
+) -> None:
+    from uuid import UUID
+
+    hike_id = UUID(client.post("/_test/published-hikes", json=_planned_payload()).json()["id"])
+    now = datetime.now(UTC)
+    factory = app.state.testing_session_local
+    with factory.begin() as db:
+        hike = db.get(Hike, hike_id)
+        hike.import_sources = {"actual_end_at": "mapshare", "observations": "mapshare"}
+        hike.actual_end_at = now - timedelta(days=1)
+        hike.planned_start_at = hike.planned_end_at = None
+        db.add(
+            GarminPoint(
+                hike_id=hike_id,
+                source_id="mapshare:sample",
+                recorded_at=now,
+                retrieved_at=now,
+                data={"valid": True, "coordinates": [14, 58]},
+            )
+        )
+    response = client.patch(
+        f"/api/hikes/{hike_id}",
+        json={
+            "context": {"published": True, "status": "planned"},
+            "changes": [
+                {"path": ["status"], "before": "planned", "value": "ongoing"},
+                {"path": ["actual_start_at"], "before": None, "value": now.isoformat()},
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["actual_end_at"] is None
+    assert client.get(OPERATIONS).json()["last_tracking_point"] is None
+    with factory() as db:
+        assert db.get(GarminPoint, (hike_id, "mapshare:sample")) is not None

@@ -4,14 +4,18 @@ import base64
 import math
 import re
 import xml.etree.ElementTree as ET
+from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import BoundedSemaphore, Thread
 from typing import Any
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_KML_BYTES = 16 * 1024 * 1024
+FETCH_TIMEOUT_SECONDS = 15
+_fetch_slots = BoundedSemaphore(4)
 
 
 class MapShareFormatError(ValueError):
@@ -111,12 +115,35 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch_fixes(feed_url: str, password: str, start: datetime, end: datetime) -> list[Fix]:
+def _read_feed(feed_url: str, password: str, start: datetime, end: datetime) -> list[Fix]:
     query = urlencode(
         {key: date.strftime("%Y-%m-%dT%H:%M:%SZ") for key, date in (("d1", start), ("d2", end))}
     )
     auth = base64.b64encode(f"mapshare:{password}".encode()).decode()
     request = Request(f"{feed_url}?{query}", headers={"Authorization": f"Basic {auth}"})
-    with build_opener(_NoRedirect()).open(request, timeout=15) as response:
+    with build_opener(_NoRedirect()).open(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
         raw = response.read(MAX_KML_BYTES + 1)
     return parse_kml(raw, datetime.now(UTC))
+
+
+def fetch_fixes(feed_url: str, password: str, start: datetime, end: datetime) -> list[Fix]:
+    # Bound how long callers hold the tracking lease, including during DNS and slow responses.
+    # A timed-out read can finish in the background but has no database access.
+    if not _fetch_slots.acquire(blocking=False):
+        raise TimeoutError("MapShare reads are still outstanding")
+    result: Future[list[Fix]] = Future()
+
+    def fetch() -> None:
+        try:
+            result.set_result(_read_feed(feed_url, password, start, end))
+        except Exception as error:
+            result.set_exception(error)
+        finally:
+            _fetch_slots.release()
+
+    try:
+        Thread(target=fetch, daemon=True).start()
+    except RuntimeError:
+        _fetch_slots.release()
+        raise
+    return result.result(timeout=FETCH_TIMEOUT_SECONDS)

@@ -112,17 +112,6 @@ def overlaps_night(row: OvernightStay, day: str, candidate: Candidate) -> bool:
     )
 
 
-def clear_provisional(db: Session, hike: Hike) -> None:
-    for row in read_stays(db, hike.id):
-        if row.provisional_date is None:
-            continue
-        if not row.overnight_dates and not row.manual:
-            db.delete(row)
-        else:
-            row.provisional_date = None
-            row.stationary_since = None
-
-
 def location_key(longitude: float, latitude: float) -> str:
     coordinates = f"{longitude!r},{latitude!r}".encode()
     return accommodation_cache_prefix() + md5(coordinates, usedforsecurity=False).hexdigest()

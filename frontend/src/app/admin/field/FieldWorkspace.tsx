@@ -29,6 +29,7 @@ import { mapsharePath } from '@/admin/mapshare'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
 import { replayPath, type ReplayAction } from '@/hiking/replay'
+import { record, text } from '@/admin/resources'
 
 const labels = messages.field
 const actionMenu = 'field-hike-actions'
@@ -40,6 +41,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
   const { snapshot, readError, pending, run, refresh } = useFieldWorkspace()
   const [now, setNow] = useState(Date.now)
   const [commandError, setCommandError] = useState('')
+  const [finishWarning, setFinishWarning] = useState('')
   const [testError, setTestError] = useState<{ target?: string; message: string }>()
   const [savedReview, setSavedReview] = useState(false)
   const [held, setHeld] = useState<HeldReview | null>(null)
@@ -132,12 +134,23 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     const name = hike.name?.trim() || labels.untitled
     const detail = fill(complete ? labels.completeDetail : labels.cancelDetail, { name })
     if (
-      (await confirmAdminWithText(
+      !(await confirmAdminWithText(
         complete ? 'complete' : 'cancelFieldHike',
         held ? detail + ' ' + messages.discardUnsavedChanges : detail,
         { expected: name, label: labels.confirmHikeName, backLabel: labels.goBack },
-      )) &&
-      (await action(() => api(`${fieldPath}/${hike.id}/finish`, 'POST', { status })))
+      ))
+    ) {
+      return
+    }
+    setFinishWarning('')
+    if (
+      await action(async () => {
+        const saved = record(await api(`${fieldPath}/${hike.id}/finish`, 'POST', { status }))
+        const failure = text(saved.final_mapshare_error)
+        if (failure) {
+          setFinishWarning(fill(labels.finalMapshareFailed, { reason: failure }))
+        }
+      })
     ) {
       setHeld(null)
       setSavedReview(false)
@@ -189,6 +202,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     <>
       {readError && <ReadError message={readError} retry={refresh} />}
       {commandError && <AdminMessage severity="error" message={commandError} />}
+      {finishWarning && <AdminMessage severity="warning" message={finishWarning} />}
       {pending === 'action' && <OperationStatus label={labels.writing} />}
       {hike ? (
         <>
@@ -311,6 +325,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
             tracking={hike.tracking}
             now={operationalNow}
             walkingSpeed={statistics.walkingSpeed}
+            replay={hike.replay}
           />
           {live?.replay && (
             <FieldReplayControls

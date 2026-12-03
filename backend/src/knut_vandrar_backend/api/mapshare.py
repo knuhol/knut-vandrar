@@ -224,6 +224,9 @@ class PollingHike(BaseModel):
     name: str | None
 
 
+type PollingHealth = Literal["idle", "waiting", "healthy", "failed", "stale", "unavailable"]
+
+
 class MapShareOperations(BaseModel):
     configuration: MapShareSettings
     configuration_revision: str
@@ -232,7 +235,7 @@ class MapShareOperations(BaseModel):
     discovery: DiscoveryState
     ongoing_hike: PollingHike | None
     polling_expected: bool
-    polling_health: Literal["idle", "waiting", "healthy", "failed", "stale", "unavailable"]
+    polling_health: PollingHealth
     poll_error: str | None
     last_poll_attempt: datetime | None
     last_successful_poll: datetime | None
@@ -249,7 +252,7 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
     # Read the trigger and its diagnostics in one snapshot, including during discovery handoff.
     singleton = select(literal(1).label("id")).subquery()
     last_fix = (
-        inreach_points()
+        inreach_points(live_only=True)
         .with_only_columns(GarminPoint.recorded_at)
         .where(GarminPoint.hike_id == Hike.id)
         .order_by(GarminPoint.recorded_at.desc())
@@ -294,7 +297,7 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
     )
     error = config.poll_error if config and current_target else None
     interval = settings.garmin_poll_seconds
-    health: Literal["idle", "waiting", "healthy", "failed", "stale", "unavailable"]
+    health: PollingHealth
     if not trigger:
         health = "idle"
     elif not configured(config) or (hike_id and discovery.armed_at):

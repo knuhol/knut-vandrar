@@ -39,7 +39,12 @@ const hike: OngoingFieldHike = {
   last_night: night,
   has_active_night: true,
   last_departure_at: null,
-  tracking: { on: true, interval_minutes: 10, last_point: night.arrival_at },
+  tracking: {
+    polling_health: 'healthy',
+    poll_error: null,
+    interval_minutes: 10,
+    last_point: night.arrival_at,
+  },
   stages: null,
 }
 const poi: FieldPoi = {
@@ -131,7 +136,9 @@ test.each([
 ])('%s requires the hike name and an explicit press', async (action, status) => {
   const request = jest
     .mocked(api)
-    .mockImplementation((path) => Promise.resolve(path.endsWith('/finish') ? null : snapshot))
+    .mockImplementation((path) =>
+      Promise.resolve(path.endsWith('/finish') ? { final_mapshare_error: 'Timeout' } : snapshot),
+    )
   render(
     <>
       <AdminConfirmation />
@@ -173,6 +180,7 @@ test.each([
   await waitFor(() => {
     expect(request).toHaveBeenCalledWith('admin/field/hike/finish', 'POST', { status })
   })
+  expect(await screen.findByText(/final MapShare retrieval failed/)).toHaveTextContent('Timeout')
 })
 
 test('confirmation runs early detection and opens the standard overnight review', async () => {
@@ -485,7 +493,7 @@ test.each([
         total: 17,
         recorded_km: null,
         planned_km: 12,
-        current: { start, end, name: 'Bergslagsleden 14', number: '14' },
+        current: { ordinal: 14, start, end, name: 'Bergslagsleden 14', number: '14' },
       }}
     />,
   )
@@ -494,15 +502,15 @@ test.each([
   expect(screen.queryByRole('progressbar')).toBeNull()
 })
 
-test('an unnumbered stage uses the number of completed stages', () => {
+test('a skipped stage still counts toward the ordinal of an unnumbered stage', () => {
   render(
     <FieldHikeOverview
       stages={{
-        completed: 2,
+        completed: 1,
         total: 7,
         recorded_km: 17,
         planned_km: 113,
-        current: { start: 'Fältjägarstugan', end: 'Helags', name: null, number: '' },
+        current: { ordinal: 3, start: 'Fältjägarstugan', end: 'Helags', name: null, number: '' },
       }}
       statistics={fieldHikingStatistics(undefined, 0)}
     />,
@@ -520,7 +528,7 @@ test('a reverse hike shows its stage in hike order', () => {
         total: 62,
         recorded_km: 10,
         planned_km: 588,
-        current: { start: 'Kvarnsjön', end: 'Berga vägskäl', name: null, number: '61' },
+        current: { ordinal: 2, start: 'Kvarnsjön', end: 'Berga vägskäl', name: null, number: '61' },
       }}
       statistics={fieldHikingStatistics(undefined, 0)}
     />,
@@ -568,6 +576,21 @@ test('a stageless hike uses the canonical progress metrics and puts speed in liv
   ).toMatchObject({ estimate: undefined, walkingSpeed: undefined, elapsedTime: '2 days 0 hours' })
 })
 
+test('a failed poll and an overdue fix are independent and recovery clears the poll failure', () => {
+  const now = Date.parse(night.arrival_at ?? '') + 16 * 60_000
+  const tracking = { ...hike.tracking, polling_health: 'failed' as const, poll_error: 'Timeout' }
+  const view = render(<LiveTracking tracking={tracking} now={now} />)
+  expect(screen.getByText(labels.failed).closest('.MuiChip-root')).toHaveClass('MuiChip-colorError')
+  expect(screen.getByText('Timeout')).toBeVisible()
+  expect(screen.getByText(/Point overdue/)).toBeVisible()
+  expect(screen.queryByText(labels.on)).not.toBeInTheDocument()
+
+  view.rerender(<LiveTracking tracking={hike.tracking} now={now} />)
+  expect(screen.getByText(labels.on).closest('.MuiChip-root')).toHaveClass('MuiChip-colorSuccess')
+  expect(screen.queryByText('Timeout')).not.toBeInTheDocument()
+  expect(screen.getByText(/Point overdue/)).toBeVisible()
+})
+
 test('the overview rounds distances for display and tracks their unrounded ratio', () => {
   const start = 'Svartå visitor centre via the southern trail entrance'
   const end = 'Sixtorp through the nature reserve and around the eastern shore'
@@ -576,7 +599,7 @@ test('the overview rounds distances for display and tracks their unrounded ratio
       stages={{
         completed: 7,
         total: 17,
-        current: { start, end, number: '8', name: null },
+        current: { ordinal: 8, start, end, number: '8', name: null },
         recorded_km: 117.2,
         planned_km: 286.6,
       }}

@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { Stack } from '@mui/material'
 import { useEditorRead } from './useEditorRead'
 import { ReadError } from './ReadError'
@@ -6,7 +6,7 @@ import { ReadError } from './ReadError'
 import { type Location } from './EntityList/DirectoryRead'
 import { DirectoryLink } from './EntityList/DirectoryParts'
 import { RegionRelationships } from './EntityList/Regions'
-import { collectionLinks } from './EntityList/CollectionDirectory'
+import { CollectionRelationships } from './EntityList/CollectionDirectory'
 import { RelationshipPanel } from './EntityList/Relations'
 import { LocationDisclosures } from './Locations/LocationRow'
 import { entityHref, isHikeChild } from '@/admin/routes'
@@ -18,9 +18,11 @@ import { text, type Json } from '@/admin/resources'
 export function EditorRelationships({
   resource,
   saved,
+  onLocationDependencies,
 }: {
   resource: string
   saved: Record<string, Json>
+  onLocationDependencies?: (linked: boolean | undefined) => void
 }) {
   const child = isHikeChild(resource)
   const ownerKey = child ? 'hike_id' : 'id'
@@ -45,6 +47,13 @@ export function EditorRelationships({
   const supported =
     child || ['hikes', 'locations', 'regions', 'track-collections'].includes(resource)
   const { data: row, error, refresh } = useEditorRead(entityId && supported ? read : undefined)
+  useEffect(() => {
+    onLocationDependencies?.(
+      row?.id === entityId && 'kind' in row
+        ? Boolean(row.hike_count || row.track_collection_count)
+        : undefined,
+    )
+  }, [entityId, onLocationDependencies, row])
   const feedback = error ? <ReadError message={error} retry={refresh} /> : null
   if (!row || row.id !== entityId) {
     return feedback
@@ -70,11 +79,10 @@ export function EditorRelationships({
   } else if (child) {
     panels = <RelationshipPanel padded links={[{ id: row.id, entity: 'hike', name: row.title }]} />
   } else if (resource === 'track-collections') {
-    const links = collectionLinks(row)
-    if (links.length === 0) {
+    if (row.relations.length === 0) {
       return feedback
     }
-    panels = <RelationshipPanel padded links={links} />
+    panels = <CollectionRelationships padded links={row.relations} />
   } else if (resource === 'hikes') {
     // The listing also includes ownership and historical stage progress.
     // Use the acknowledged selection so a stale listing cannot show the old template.

@@ -1,6 +1,5 @@
 """One-shot Garmin hike discovery and manual start coordination."""
 
-import contextlib
 from datetime import UTC, datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -24,7 +23,7 @@ from knut_vandrar_backend.tracking.connection import (
     require_field_test,
 )
 from knut_vandrar_backend.tracking.garmin import Fix
-from knut_vandrar_backend.translations.core import enqueue_translation, unique_slug
+from knut_vandrar_backend.translations.core import unique_slug
 
 DISCOVERY_LOCK = 675_282_014
 
@@ -187,5 +186,3 @@ def enrich_discovery() -> None:
             row.title = f"{name[:210]} · {date}"
             if row.locale_code != "en" and not tags.get(f"name:{row.locale_code}"):
                 row.review_status = TranslationReviewStatus.UNREVIEWED
-                with contextlib.suppress(LookupError):
-                    enqueue_translation(db, hike, row.locale_code, "explicit_request")

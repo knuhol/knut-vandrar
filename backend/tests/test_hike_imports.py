@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -73,7 +74,10 @@ def test_import_draft_visibility_publication_and_source_priority(
     assert client.get(path, headers=anonymous).status_code == 404
     assert client.get("/api/hikes", headers=anonymous).json()["total"] == 0
     assert client.get("/api/discovery/hikes").json()["total"] == 0
-    assert client.post(f"/api/hike-imports/{hike_id}/sources", json=payload).status_code == 200
+    duplicate = client.post(f"/api/hike-imports/{hike_id}/sources", json=payload)
+    assert duplicate.status_code == 200
+    assert duplicate.json()["duplicate_submission"] is True
+    assert duplicate.json()["observations"][0]["duplicates"] == 2
     assert client.get(path + "/planned-map").json()["stages"] == []
     blockers = client.post(f"/api/hike-imports/{hike_id}/publish").json()["detail"]
     assert blockers == ["sv: title", "sv: slug", "cs: title", "cs: slug"]
@@ -239,9 +243,10 @@ def test_mixed_import_preserves_route_and_prefers_recording(
     detail = client.get(path).json()
     assert detail["actual_start_at"].startswith("2026-09-17T11:00")
     assert 0.55 < detail["distance_km"] < 0.59
-    assert (
-        detail["ascent_m"] == 0
-    )  # Flat MapShare elevations are usable when recorded elevation is absent.
+    assert detail["ascent_m"] == 30  # A suppressed source cannot supply totals.
+    recorded_result, mapshare_result = result.json()["observations"]
+    assert recorded_result["applied"] == 2
+    assert mapshare_result["suppressed"] is True
     route = client.get(path + "/planned-map").json()
     assert route["stages"] == []
     assert route["lines"][0][-1][:2] == [15.02, 59]
@@ -278,11 +283,83 @@ def test_mixed_import_preserves_route_and_prefers_recording(
             db.scalar(select(StageCompletion).where(StageCompletion.hike_id == UUID(hike_id)))
             is None
         )
-    assert (
-        client.post(f"/api/hike-imports/{hike_id}/sources", json={"files": [files[1]]}).status_code
-        == 200
-    )
+    suppressed = client.post(sources_path, json={"files": [files[1]]})
+    assert suppressed.status_code == 422
+    assert "actual GPX recording takes precedence" in suppressed.json()["detail"]
     assert client.get(path).json()["distance_km"] == detail["distance_km"]
+
+
+def test_ongoing_import_rejection_and_historical_cutoff(client: TestClient) -> None:
+    from sqlalchemy import select
+
+    from knut_vandrar_backend.models.enums import HikeStatus
+    from knut_vandrar_backend.models.hike import Hike
+    from knut_vandrar_backend.models.tracking import GarminPoint
+    from knut_vandrar_backend.tracking.garmin import utc
+    from tests.test_garmin_tracking import GPX, _fix, _kml
+
+    start, middle, late = _fix(0, 15), _fix(10, 15.005), _fix(20, 15.01)
+    sources = {"actual_start_at": "live", "route_locked": True}
+    factory = app.state.testing_session_local
+    with factory.begin() as db:
+        hike = Hike(
+            status=HikeStatus.ONGOING, actual_start_at=start.recorded_at, import_sources=sources
+        )
+        db.add(hike)
+        db.flush()
+        hike_id = hike.id
+        db.add(
+            GarminPoint(
+                hike_id=hike_id,
+                source_id="live-fix",
+                recorded_at=start.recorded_at,
+                retrieved_at=start.recorded_at,
+                data=start.data,
+            )
+        )
+    path = f"/api/hike-imports/{hike_id}/sources"
+    kml = {"name": "history.kml", "role": "mapshare", "content": _kml(start, middle, late).decode()}
+    recorded = {"name": "walk.gpx", "role": "recorded", "content": GPX.decode()}
+    for file in (recorded, kml):
+        response = client.post(path, json={"files": [file]})
+        assert response.status_code == 422
+        assert "Finish or cancel the hike" in response.json()["detail"]
+    with factory.begin() as db:
+        hike = db.get(Hike, hike_id)
+        assert hike.import_sources == sources
+        assert utc(hike.actual_start_at) == start.recorded_at
+        assert hike.actual_end_at is None
+        assert db.scalars(select(GarminPoint.source_id)).all() == ["live-fix"]
+        hike.status = HikeStatus.COMPLETED
+        hike.import_sources = {**sources, "completion_cutoff": middle.recorded_at.isoformat()}
+
+    result = client.post(path, json={"files": [kml]})
+    assert result.status_code == 200, result.text
+    assert result.json()["observations"] == [
+        {
+            "source": "mapshare",
+            "applied": 2,
+            "duplicates": 0,
+            "outside_cutoff": 1,
+            "unusable": 0,
+            "suppressed": False,
+            "totals_updated": True,
+        }
+    ]
+    repeat = client.post(path, json={"files": [kml]})
+    assert repeat.status_code == 200
+    assert repeat.json()["duplicate_submission"] is True
+    assert repeat.json()["observations"][0]["duplicates"] == 2
+    assert repeat.json()["observations"][0]["outside_cutoff"] == 1
+    with factory() as db:
+        points = db.scalars(select(GarminPoint)).all()
+        assert len(points) == 3
+        assert {utc(point.recorded_at) for point in points} == {
+            start.recorded_at,
+            middle.recorded_at,
+        }
+        assert "live-fix" in {point.source_id for point in points}
+        assert utc(db.get(Hike, hike_id).actual_end_at) == middle.recorded_at
 
 
 def test_recording_archives_share_an_expansion_budget(
@@ -497,14 +574,15 @@ def test_collection_review_and_rename_propagate_to_shared_hikes(
     stage = {**draft["stages"][0], "stage": "7A", "name": "Forest crossing", "start": "Trailhead"}
     assert client.put(review_path, json={"stage": stage}).status_code == 200
     assert client.get(review_path).json()["stages"][0]["stage"] == ("7A" if staged else "")
-    checkpoint = {
+    checkpoint: dict[str, Any] = {
+        "context": {"source_revision": draft["source_revision"]},
         "changes": [
             {
                 "path": ["stages", stage["source_id"], "name"],
                 "before": "Forest crossing",
                 "value": "New checkpoint",
             }
-        ]
+        ],
     }
     fresh = client.patch(review_path, json=checkpoint)
     assert fresh.status_code == 200, fresh.text
@@ -527,6 +605,17 @@ def test_collection_review_and_rename_propagate_to_shared_hikes(
     checkpoint["changes"][0]["value"] = "Stale edit"
     assert client.patch(review_path, json=checkpoint).status_code == 412
     assert client.get(review_path).json()["stages"][0]["name"] == "New checkpoint"
+    invalid_stage = {
+        "context": checkpoint["context"],
+        "changes": [
+            {"path": ["stages", stage["source_id"], "start"], "before": "Trailhead", "value": 123}
+        ],
+    }
+    invalid = client.patch(review_path, json=invalid_stage)
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"][0]["loc"] == ["stages", stage["source_id"], "start"]
+    assert client.delete(review_path, params={"expected": draft["revision"]}).status_code == 412
+    assert client.get(review_path).json()["stages"][0]["start"] == "Trailhead"
     assert (
         client.post(
             f"{path}/reviews",
@@ -537,6 +626,19 @@ def test_collection_review_and_rename_propagate_to_shared_hikes(
     )
     accepted = client.put(review_path, json={"accept_all": True}).json()
     assert accepted["stages"][0]["reviewed"] is True
+    staged_file = next((tmp_path / ".track-drafts" / draft["id"]).rglob("*.gpx"))
+    staged_file.unlink()
+    missing = client.post(f"{review_path}/finish")
+    assert (
+        missing.status_code == 409 and "Upload the original ZIP again" in missing.json()["detail"]
+    )
+    assert client.get(review_path).json() == accepted
+    restored = client.post(
+        f"{path}/reviews",
+        params={"draft_id": draft["id"], "expected": accepted["revision"]},
+        content=input_bytes,
+    )
+    assert restored.status_code == 200 and restored.json()["stages"] == accepted["stages"]
     saved = client.post(f"{review_path}/finish")
     assert saved.status_code == 201, saved.text
     collection = saved.json()
@@ -547,15 +649,67 @@ def test_collection_review_and_rename_propagate_to_shared_hikes(
     assert client.get(f"{path}?unattached=true").json()["total"] == 1
     again = client.post(f"{path}/reviews", content=input_bytes).json()
     duplicate_path = f"{path}/reviews/{again['id']}"
+    changed_source = BytesIO()
+    with ZipFile(BytesIO(input_bytes)) as previous, ZipFile(changed_source, "w") as replacement_zip:
+        for filename in previous.namelist():
+            contents = previous.read(filename)
+            if filename.endswith(".gpx"):
+                contents = contents.replace(b'lat="59"', b'lat="59.0001"', 1)
+            replacement_zip.writestr(filename, contents)
+    replaced = client.post(
+        f"{path}/reviews",
+        params={"draft_id": again["id"], "expected": again["revision"]},
+        content=changed_source.getvalue(),
+    )
+    assert (
+        replaced.status_code == 200
+        and replaced.json()["source_revision"] != again["source_revision"]
+    )
+    before = again["stages"][0]
+    stale = client.patch(
+        duplicate_path,
+        json={
+            "context": {"source_revision": again["source_revision"]},
+            "changes": [
+                {
+                    "path": ["stages", before["source_id"], "name"],
+                    "before": before["name"],
+                    "value": "Stale archive edit",
+                }
+            ],
+        },
+    )
+    assert stale.status_code == 412 and client.get(duplicate_path).json() == replaced.json()
     assert client.put(duplicate_path, json={"accept_all": True}).status_code == 200
     assert client.post(f"{duplicate_path}/finish").status_code == 409
     staging = tmp_path / ".track-drafts" / again["id"]
     assert staging.is_dir()
     assert client.delete(duplicate_path, headers={"Authorization": ""}).status_code == 401
-    assert client.delete(duplicate_path).status_code == 204
+    duplicate_snapshot = client.get(duplicate_path).json()
+    assert (
+        client.delete(
+            duplicate_path, params={"expected": duplicate_snapshot["revision"]}
+        ).status_code
+        == 204
+    )
     assert client.get(duplicate_path).status_code == 404
     assert not staging.exists()
     assert client.get(f"{path}/{collection['id']}").status_code == 200
+    last_stage = collection["stages"][-1]
+    invalid = client.patch(
+        f"{path}/{collection['id']}",
+        json={
+            "changes": [
+                {
+                    "path": ["stages", last_stage["id"], "name"],
+                    "before": last_stage["name"],
+                    "value": "",
+                }
+            ]
+        },
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"][0]["loc"] == ["stages", last_stage["id"], "name"]
 
     hike_ids = []
     location_id = None
@@ -640,6 +794,73 @@ def test_only_unattached_collections_can_be_deleted(client: TestClient) -> None:
     assert client.get(f"{path}/{unattached_id}").status_code == 404
     with app.state.testing_session_local() as db:
         assert db.get(TrackRoute, route_id) is None
+
+
+def test_template_replacement_preserves_other_hikes_history_and_location_dependencies(
+    client: TestClient,
+) -> None:
+    from knut_vandrar_backend.models.hike import Hike
+    from knut_vandrar_backend.models.location import HikingLocation
+    from knut_vandrar_backend.models.stage import StageCompletion
+    from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+    from tests.helpers import _planned_payload
+
+    owner = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    from uuid import UUID
+
+    owner_id = UUID(owner)
+    factory = app.state.testing_session_local
+    with factory.begin() as db:
+        other = Hike()
+        location = HikingLocation()
+        replacement = TrackCollection(name="Replacement", source_id="replace")
+        db.add_all([other, location, replacement])
+        db.flush()
+        original = TrackCollection(name="Original", source_id="original", hike_id=owner_id)
+        location_template = TrackCollection(
+            name="Location template",
+            source_id="location",
+            direction="forward",
+            location_id=location.id,
+        )
+        db.add_all([original, location_template])
+        db.flush()
+        route = TrackRoute(collection_id=original.id, source_id="1", details={}, digest="0" * 64)
+        db.add(route)
+        db.flush()
+        db.get(Hike, owner_id).track_collection_id = original.id
+        db.add_all(
+            StageCompletion(hike_id=hike_id, track_id=route.id) for hike_id in (owner_id, other.id)
+        )
+        original_id, replacement_id = original.id, replacement.id
+        other_id, route_id = other.id, route.id
+        location_id, location_template_id = location.id, location_template.id
+    tracks = "/api/track-collections"
+    location_path = f"/api/locations/{location_id}"
+    assert client.delete(location_path).status_code == 409
+    assert client.delete(f"/api/hikes/{owner}").status_code == 409
+    assert client.delete(f"{tracks}/{original_id}").status_code == 409
+    result = client.put(
+        f"/api/hikes/{owner}", json=_planned_payload(track_collection_id=str(replacement_id))
+    )
+    assert result.status_code == 200, result.text
+    detail = client.get(f"{tracks}/{original_id}").json()
+    assert detail["hike_id"] is None and detail["can_delete"] is False
+    assert [(link["id"], link["role"]) for link in detail["relations"]] == [
+        (str(other_id), "stages")
+    ]
+    assert client.delete(f"{tracks}/{original_id}").status_code == 409
+    with factory() as db:
+        assert db.get(StageCompletion, (owner_id, route_id)) is None
+        assert db.get(StageCompletion, (other_id, route_id)) is not None
+    assert client.patch(
+        f"{tracks}/{location_template_id}",
+        json={
+            "changes": [{"path": ["attach_trail_id"], "before": str(location_id), "value": None}]
+        },
+    ).is_success
+    assert client.delete(location_path).status_code == 204
+    assert client.get(f"{tracks}/{location_template_id}").json()["can_delete"] is True
 
 
 def test_conditional_hike_edits_preserve_incomplete_draft_and_other_sections(

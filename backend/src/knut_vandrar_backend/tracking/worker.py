@@ -27,6 +27,29 @@ def ongoing_hikes(db: Session) -> list[Hike]:
     return list(db.scalars(select(Hike).where(Hike.status == HikeStatus.ONGOING).limit(2)))
 
 
+def retrieve_final_points(
+    db: Session, hike: Hike, config: GarminSettings | None, cutoff: datetime
+) -> str | None:
+    """Make one final read while the caller owns the tracking lease and hike lock."""
+    feed_url = settings.garmin_feed_url
+    if not feed_url or config is None or not config.password.strip():
+        return "MapShare is unavailable. Check the saved MapShare configuration."
+    end = utc(cutoff)
+    sync = db.get(GarminSync, hike.id)
+    start = utc(hike.actual_start_at or hike.planned_start_at or (sync.started_at if sync else end))
+    if start > end:
+        return "The hike has no tracking window before the cutoff."
+    since = max(start, end - MAX_WINDOW)
+    if sync and sync.covered_until and utc(sync.started_at) == start:
+        since = min(end, max(since, utc(sync.covered_until) - OVERLAP))
+    try:
+        fixes = fetch_fixes(feed_url, config.password, since, end)
+    except FEED_ERRORS as error:
+        return feed_error(error)[1]
+    ingest_fixes(db, hike, fixes, since, end)
+    return None
+
+
 def poll() -> None:
     feed_url = settings.garmin_feed_url
     if not feed_url:

@@ -2514,7 +2514,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportedHike"
+                  "$ref": "#/components/schemas/HikeSourceImport"
                 }
               }
             }
@@ -2599,7 +2599,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportedHike"
+                  "$ref": "#/components/schemas/HikeSourceImport"
                 }
               }
             }
@@ -4491,6 +4491,15 @@ export const openapi = {
               "type": "string",
               "format": "uuid",
               "title": "Draft Id"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Expected"
             }
           }
         ],
@@ -8141,6 +8150,16 @@ export const openapi = {
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageRead"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -8459,8 +8478,15 @@ export const openapi = {
           }
         },
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinishedFieldHike"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -9153,6 +9179,17 @@ export const openapi = {
             ],
             "title": "Direction"
           },
+          "can_delete": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Delete"
+          },
           "thumbnail_url": {
             "anyOf": [
               {
@@ -9384,6 +9421,10 @@ export const openapi = {
             "type": "string",
             "title": "Revision"
           },
+          "source_revision": {
+            "type": "string",
+            "title": "Source Revision"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -9423,6 +9464,7 @@ export const openapi = {
         "type": "object",
         "required": [
           "revision",
+          "source_revision",
           "id",
           "name",
           "direction",
@@ -9966,6 +10008,10 @@ export const openapi = {
       },
       "FieldStage": {
         "properties": {
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal"
+          },
           "number": {
             "type": "string",
             "title": "Number"
@@ -10006,6 +10052,7 @@ export const openapi = {
         },
         "type": "object",
         "required": [
+          "ordinal",
           "number",
           "name",
           "start",
@@ -10089,9 +10136,26 @@ export const openapi = {
       },
       "FieldTracking": {
         "properties": {
-          "on": {
-            "type": "boolean",
-            "title": "On"
+          "polling_health": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollingHealth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "poll_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poll Error"
           },
           "last_point": {
             "anyOf": [
@@ -10112,7 +10176,8 @@ export const openapi = {
         },
         "type": "object",
         "required": [
-          "on",
+          "polling_health",
+          "poll_error",
           "last_point",
           "interval_minutes"
         ],
@@ -10178,6 +10243,26 @@ export const openapi = {
           "status"
         ],
         "title": "FinishFieldHike"
+      },
+      "FinishedFieldHike": {
+        "properties": {
+          "final_mapshare_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Mapshare Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "final_mapshare_error"
+        ],
+        "title": "FinishedFieldHike"
       },
       "GpxCollectionCard": {
         "properties": {
@@ -10808,6 +10893,17 @@ export const openapi = {
             ],
             "title": "End Stage"
           },
+          "final_mapshare_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Mapshare Error"
+          },
           "publication_revision": {
             "anyOf": [
               {
@@ -11159,6 +11255,37 @@ export const openapi = {
           "slug"
         ],
         "title": "HikeSlugRead"
+      },
+      "HikeSourceImport": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/ObservationImport"
+            },
+            "type": "array",
+            "title": "Observations"
+          },
+          "template_applied": {
+            "type": "boolean",
+            "title": "Template Applied",
+            "default": false
+          },
+          "duplicate_submission": {
+            "type": "boolean",
+            "title": "Duplicate Submission",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "HikeSourceImport"
       },
       "HikeStatus": {
         "type": "string",
@@ -12463,16 +12590,7 @@ export const openapi = {
             "title": "Polling Expected"
           },
           "polling_health": {
-            "type": "string",
-            "enum": [
-              "idle",
-              "waiting",
-              "healthy",
-              "failed",
-              "stale",
-              "unavailable"
-            ],
-            "title": "Polling Health"
+            "$ref": "#/components/schemas/PollingHealth"
           },
           "poll_error": {
             "anyOf": [
@@ -12601,6 +12719,55 @@ export const openapi = {
           "name"
         ],
         "title": "NamedLocationLink"
+      },
+      "ObservationImport": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ObservationRole"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied",
+            "default": 0
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates",
+            "default": 0
+          },
+          "outside_cutoff": {
+            "type": "integer",
+            "title": "Outside Cutoff",
+            "default": 0
+          },
+          "unusable": {
+            "type": "integer",
+            "title": "Unusable",
+            "default": 0
+          },
+          "suppressed": {
+            "type": "boolean",
+            "title": "Suppressed",
+            "default": false
+          },
+          "totals_updated": {
+            "type": "boolean",
+            "title": "Totals Updated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "ObservationImport"
+      },
+      "ObservationRole": {
+        "type": "string",
+        "enum": [
+          "recorded",
+          "mapshare"
+        ]
       },
       "OngoingFieldHike": {
         "properties": {
@@ -13982,6 +14149,17 @@ export const openapi = {
           "tokens"
         ],
         "title": "PlannedMap"
+      },
+      "PollingHealth": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "waiting",
+          "healthy",
+          "failed",
+          "stale",
+          "unavailable"
+        ]
       },
       "PollingHike": {
         "properties": {
@@ -15493,6 +15671,17 @@ export const openapi = {
             "type": "boolean",
             "title": "Unattached"
           },
+          "can_delete": {
+            "type": "boolean",
+            "title": "Can Delete"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/ListingRelation"
+            },
+            "type": "array",
+            "title": "Relations"
+          },
           "staged": {
             "type": "boolean",
             "title": "Staged"
@@ -15514,6 +15703,8 @@ export const openapi = {
           "location_id",
           "hike_id",
           "unattached",
+          "can_delete",
+          "relations",
           "staged",
           "stages"
         ],

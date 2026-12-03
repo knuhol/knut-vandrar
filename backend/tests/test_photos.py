@@ -1,7 +1,7 @@
 """Photo delivery, upload limits, metadata, and image normalization."""
 
 from io import BytesIO
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -231,7 +231,6 @@ def test_photo_manual_edit_preserves_other_text_and_never_queues(client: TestCli
 
 
 def test_conditional_images_and_draft_owner_preconditions(client: TestClient) -> None:
-    from uuid import uuid4
 
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     path = f"/api/hikes/{hike['id']}"
@@ -289,3 +288,41 @@ def test_translation_patch_preserves_review_and_never_queues(client: TestClient)
     assert saved.json()["translation"]["review_status"] == "approved"
     with app.state.testing_session_local() as db:
         assert not db.scalars(select(TranslationJob)).all()
+
+
+def test_upload_failure_only_cleans_up_its_own_files(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from knut_vandrar_backend.api import photos
+
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    path = f"/api/hikes/{hike['id']}/photos"
+    content = _png_image((20, 20))
+    collision = uuid4()
+    existing = photos.photo_directory(collision)
+    existing.mkdir(parents=True)
+    original = existing / "original"
+    original.write_bytes(b"already present")
+    assert client.post(f"{path}?request_id={collision}", content=content).status_code == 409
+    assert original.read_bytes() == b"already present"
+
+    upload_id = uuid4()
+    upload = f"{path}?request_id={upload_id}"
+    owned = photos.photo_directory(upload_id)
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError("Simulated metadata failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(photos, "set_source", fail)
+        with pytest.raises(RuntimeError, match="Simulated metadata failure"):
+            client.post(upload, content=content)
+    assert not owned.exists()
+    assert client.get(path).json()["total"] == 0
+    saved = client.post(upload, content=content)
+    assert saved.status_code == 201
+    assert client.post(upload, content=content).json()["id"] == str(upload_id)
+    assert (owned / "original").read_bytes() == content
+    assert original.read_bytes() == b"already present"
+    assert client.get(path).json()["total"] == 1

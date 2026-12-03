@@ -31,7 +31,7 @@ from knut_vandrar_backend.models.reference import InfoCardType, Language
 from knut_vandrar_backend.models.translation import TranslationProfile
 from knut_vandrar_backend.overnights import location, poi
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tracking import connection
+from knut_vandrar_backend.tracking import connection, worker
 from tests.helpers import TEST_WRITE_TOKEN
 
 
@@ -58,6 +58,7 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
 def isolate_replay_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
     # Request fixtures use test databases. Native replay tests drive the scheduler explicitly.
     monkeypatch.setattr(main, "settings", replace(settings, deployment_environment="prod"))
+    monkeypatch.setattr(worker, "fetch_fixes", lambda *_: [])
 
 
 @pytest.fixture()

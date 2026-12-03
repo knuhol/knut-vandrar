@@ -121,7 +121,9 @@ def require(db: Session, entity_id: UUID) -> PageLocale:
 def save(db: Session, row: PageLocale, payload: PageWrite | PageDraftWrite) -> PageRead:
     definition = db.get(PageDefinition, payload.page_key)
     if definition is None or definition.template.value != payload.content.type:
-        raise HTTPException(422, "Content must match the page template")
+        raise HTTPException(
+            422, [{"loc": ["content", "type"], "msg": "Content must match the page template"}]
+        )
     for key, value in payload.model_dump(mode="json").items():
         setattr(row, key, value)
     db.add(row)
@@ -129,7 +131,15 @@ def save(db: Session, row: PageLocale, payload: PageWrite | PageDraftWrite) -> P
         db.commit()
     except IntegrityError as error:
         db.rollback()
-        raise HTTPException(409, "This page already has content for that locale") from error
+        constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+        if (
+            constraint != "uq_page_locale"
+            and "page_locales.page_key, page_locales.locale" not in str(error.orig)
+        ):
+            raise
+        raise HTTPException(
+            409, [{"loc": ["locale"], "msg": "This page already has content for that locale"}]
+        ) from error
     return read(row)
 
 
@@ -190,11 +200,14 @@ def detail(entity_id: UUID, db: DatabaseSession) -> PageRead:
 
 @admin_router.put("/{entity_id}", response_model=PageRead)
 def update(entity_id: UUID, payload: PageWrite, db: DatabaseSession) -> PageRead:
-    return save(db, require(db, entity_id), payload)
+    return save(db, locked_page(db, entity_id), payload)
 
 
 @admin_router.delete("/{entity_id}", status_code=204)
-def delete(entity_id: UUID, db: DatabaseSession) -> Response:
-    db.delete(require(db, entity_id))
+def delete(entity_id: UUID, expected: PageRead, db: DatabaseSession) -> Response:
+    row = locked_page(db, entity_id)
+    if read(row) != expected:
+        raise HTTPException(412, {"code": "context_changed"})
+    db.delete(row)
     db.commit()
     return Response(status_code=204)

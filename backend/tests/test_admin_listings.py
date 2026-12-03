@@ -128,10 +128,11 @@ def test_tracks_include_every_attachment_and_filter_hike_use(client: TestClient)
         db.add(Hike(track_collection_id=used.id))
     path = f"{LISTINGS}/track-collections"
     rows = client.get(path).json()["items"]
-    assert [row["status"] for row in rows] == ["hike", "unattached", "trail"]
+    assert [row["status"] for row in rows] == ["unattached", "unattached", "trail"]
+    assert [row["can_delete"] for row in rows] == [False, True, False]
     assert rows[-1]["direction"] == "backward"
     attached = client.get(path, params={"status": "hike"}).json()["items"]
-    assert [row["title"] for row in attached] == ["A Selected"]
+    assert attached == []
 
 
 def test_page_search_includes_page_key_and_keeps_each_locale_independent(

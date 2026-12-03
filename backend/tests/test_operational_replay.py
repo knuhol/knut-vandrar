@@ -242,7 +242,8 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     progress = client.get(progress_path, headers={"Authorization": ""}).json()
     assert progress["operational_replay"] == ongoing["replay"]
     assert ongoing["stages"]["completed"] >= 1
-    assert ongoing["tracking"]["on"] and ongoing["tracking"]["last_point"]
+    assert ongoing["tracking"]["polling_health"] is None
+    assert ongoing["tracking"]["last_point"]
     night = ongoing["attention"][0]
     assert not night["confirmed"]
     assert night["arrival_at"]
@@ -306,7 +307,9 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         assert [item["id"] for item in client.get(FIELD).json()["ongoing"]["attention"]] == [
             item["id"] for item in view["attention"][index + 1 :]
         ]
-    assert client.post(f"{FIELD}/{hike_id}/finish", json={"status": "completed"}).status_code == 204
+    assert client.post(f"{FIELD}/{hike_id}/finish", json={"status": "completed"}).json() == {
+        "final_mapshare_error": None,
+    }
     assert client.get(public).status_code == 404
     with _db_session(client) as db:
         saved = db.get(Hike, hike_id)
@@ -410,12 +413,12 @@ def test_operational_replay_native_recovery_and_serialization(
             assert db.scalar(select(func.count()).select_from(GarminPoint)) == count
         gate = Barrier(2, timeout=5)
 
-        def finish() -> int:
+        def finish() -> field.FinishedFieldHike:
             with factory() as db:
                 gate.wait()
                 return field.finish_field_hike(
                     hike_id, field.FinishFieldHike(status=HikeStatus.ABORTED), db
-                ).status_code
+                )
 
         def resume() -> int:
             with factory() as db:
@@ -428,7 +431,7 @@ def test_operational_replay_native_recovery_and_serialization(
 
         with ThreadPoolExecutor(max_workers=2) as threads:
             finishing, resuming = threads.submit(finish), threads.submit(resume)
-            assert finishing.result(timeout=10) == 204
+            assert finishing.result(timeout=10).final_mapshare_error is None
             assert resuming.result(timeout=10) in (200, 404)
         with factory() as db:
             assert replay.active_replay(db) is None
