@@ -136,6 +136,7 @@ function TrackEditor({
   const [error, setError] = useState('')
   const [commandBusy, setCommandBusy] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [sourceChanged, setSourceChanged] = useState(false)
 
   const stages = rows(review.id ? review.stages : collection.stages)
   const staged = (review.id ? review.staged : collection.staged) === true
@@ -166,26 +167,35 @@ function TrackEditor({
     try {
       await action()
     } catch (error_) {
-      if (error_ instanceof ApiError && error_.status === 422) {
+      if (error_ instanceof ApiError && [409, 422].includes(error_.status)) {
+        const mapped = error_.issues.filter(({ path }) => {
+          if (path[0] === 'stages') {
+            return path.length === 3 && path[2] in record(record(value.stages)[path[1]])
+          }
+          return path.length === 1 && path[0] in value
+        })
         setFieldErrors(
-          Object.fromEntries(error_.issues.map((issue) => [issue.path.join('.'), issue.message])),
+          Object.fromEntries(mapped.map((issue) => [issue.path.join('.'), issue.message])),
         )
-        if (!background && error_.issues.length > 0) {
-          const first = error_.issues[0].path
+        if (!background && mapped.length > 0) {
+          const first = mapped[0].path
           if (first[0] === 'stages') {
             setSelected(first[1])
           }
           requestAnimationFrame(() => {
-            revealIssues(error_.issues)
+            revealIssues(mapped)
           })
         }
-        if (error_.issues.length > 0) {
+        if (mapped.length > 0 && mapped.length === error_.issues.length) {
           return
         }
       }
       if (error_ instanceof ApiError && error_.status === 412) {
         try {
           const fresh = record(await api(path))
+          setSourceChanged(
+            (previous) => previous || fresh.source_revision !== baseline.source_revision,
+          )
           setBaseline(fresh)
           state.accept(editable(fresh, isReview))
         } catch {
@@ -201,10 +211,13 @@ function TrackEditor({
     }
   }
   async function remove(path: string, detail: string, subject: string) {
+    const target = isReview
+      ? `${path}?expected=${encodeURIComponent(text(baseline.revision))}`
+      : path
     if (await confirmAdmin('delete', detail, subject)) {
       await run(
         async () => {
-          await api(path, 'DELETE')
+          await api(target, 'DELETE')
           onDirtyChange(false)
           window.location.replace(adminHref('track-collections'))
         },
@@ -229,9 +242,14 @@ function TrackEditor({
     const sent = changes(state.baseline, value)
     let next = baseline
     if (sent.length > 0) {
-      next = record(await api(path, 'PATCH', { changes: sent }))
+      const context: Record<string, Json> =
+        isReview && sent.some(({ path }) => path[0] === 'stages')
+          ? { source_revision: baseline.source_revision }
+          : {}
+      next = record(await api(path, 'PATCH', { changes: sent, context }))
       state.accept(editable(next, isReview), sent)
       setBaseline(next)
+      setSourceChanged(false)
     }
     if (command.accept_all || (record(command.stage).reviewed === true && !current?.reviewed)) {
       const stage = rows(next.stages).find((item) => item.source_id === selected)
@@ -299,7 +317,13 @@ function TrackEditor({
         : messages.persistence.reviewStages
       : undefined
   const canAttach = !collection.hike_id && !collection.location_id && Boolean(collection.direction)
-  const canDelete = isReview || collection.unattached === true
+  const canDelete = isReview || collection.can_delete === true
+  async function toggleTrailAssignment() {
+    if (attachTrail && !(await confirmAdmin('detachTrail', labels.detachTrailConfirmation))) {
+      return
+    }
+    state.edit({ ...value, attach_trail_id: attachTrail ? null : collection.location_id })
+  }
   const mainSection: SectionInfo = isReview
     ? {
         id: 'review',
@@ -408,6 +432,19 @@ function TrackEditor({
                 }}
               />
             </EditorFieldRow>
+          )}
+          {collection.location_id && (
+            <EditorActionRow inline>
+              <Button
+                variant="outlined"
+                disabled={busy}
+                onClick={() => {
+                  void toggleTrailAssignment()
+                }}
+              >
+                {attachTrail ? labels.detachTrail : labels.restoreTrailAssignment}
+              </Button>
+            </EditorActionRow>
           )}
         </>
       )}
@@ -558,8 +595,9 @@ function TrackEditor({
         </Panels>
       )}
       <FieldConflicts state={state} resolve={state.resolve} />
+      {sourceChanged && <Alert severity="warning">{labels.reviewSourceChanged}</Alert>}
       <PersistenceControls
-        automatic={isReview}
+        automatic={isReview && !sourceChanged}
         pending={busy && !commandBusy}
         blocked={busy || state.conflicts.length > 0}
         failure={error}
@@ -629,7 +667,7 @@ function TrackEditor({
                       )}
                     </Stack>
                   )}
-                  {canDelete && (
+                  {canDelete ? (
                     <EditorDeleteAction
                       label={isReview ? labels.deleteReview : labels.deleteCollection}
                       disabled={busy}
@@ -649,6 +687,10 @@ function TrackEditor({
                         }
                       }}
                     />
+                  ) : (
+                    <Typography variant="caption" color="text.secondary">
+                      {labels.deleteDependencies}
+                    </Typography>
                   )}
                 </>
               }

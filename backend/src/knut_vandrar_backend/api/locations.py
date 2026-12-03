@@ -128,9 +128,17 @@ def read_location(
 
 
 def save_location(db: Session, entity: HikingLocation, payload: LocationWrite) -> None:
-    for region_id in payload.region_ids:
-        if db.get(Region, region_id) is None:
-            raise HTTPException(422, "Unknown region")
+    for region_id in sorted(payload.region_ids):
+        if db.get(Region, region_id, with_for_update={"read": True, "key_share": True}) is None:
+            raise HTTPException(
+                422,
+                [
+                    {
+                        "loc": ["region_ids"],
+                        "msg": f"Region {region_id} no longer exists. Choose a saved region.",
+                    }
+                ],
+            )
     fields = payload.model_dump(exclude={"english", "ratings", *COLLECTIONS})
     if "discovery_bounds" not in payload.model_fields_set and payload.kind == "area":
         fields.pop("discovery_bounds", None)
@@ -224,10 +232,22 @@ def update_location(
 @router.delete("/{location_id}", status_code=204)
 def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
     from knut_vandrar_backend.models.hike import Hike
+    from knut_vandrar_backend.models.track import TrackCollection
 
+    entity = db.get(HikingLocation, location_id, with_for_update=True)
+    if entity is None:
+        raise HTTPException(404, "Location not found")
     if db.scalar(select(Hike.id).where(Hike.location_id == location_id).limit(1)):
-        raise HTTPException(409, "Location is still associated with hikes")
-    db.delete(require_location(db, location_id))
+        raise HTTPException(
+            409, "Change the location on linked hikes before deleting this location."
+        )
+    if db.scalar(
+        select(TrackCollection.id).where(TrackCollection.location_id == location_id).limit(1)
+    ):
+        raise HTTPException(
+            409, "Remove the location assignment from linked route templates first."
+        )
+    db.delete(entity)
     db.commit()
     return Response(status_code=204)
 

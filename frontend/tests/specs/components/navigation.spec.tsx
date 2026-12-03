@@ -11,6 +11,20 @@ import { KeyboardShortcuts } from '@/components/KeyboardShortcuts'
 import { messages } from '@/i18n/messages'
 
 const mockPush = jest.fn()
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+
+afterEach(() => {
+  if (originalMatchMedia) {
+    Object.defineProperty(window, 'matchMedia', originalMatchMedia)
+  } else {
+    Reflect.deleteProperty(window, 'matchMedia')
+  }
+})
+
+function mockSectionScroll() {
+  window.matchMedia = jest.fn().mockReturnValue({ matches: true })
+  return jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+}
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/en',
@@ -62,9 +76,9 @@ test('hovering About me preloads the responsive portrait', () => {
   )
 })
 
-test('homepage shortcuts open the author page and jump to hikes without dropping the query', () => {
+test('homepage shortcuts open the author page and jump to hikes without dropping the query', async () => {
   window.history.replaceState(null, '', '/en?offset=6')
-  window.matchMedia = jest.fn().mockReturnValue({ matches: true })
+  const scroll = mockSectionScroll()
   render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
       <Navigation locale="en" />
@@ -81,6 +95,9 @@ test('homepage shortcuts open the author page and jump to hikes without dropping
   fireEvent.keyDown(window, { key: 'h' })
   expect(window.location.hash).toBe('#hikes')
   expect(window.location.search).toBe('?offset=6')
+  await waitFor(() => {
+    expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
+  })
 })
 
 test('shortcut help opens with ? and turning off character keys removes shortcut metadata', () => {
@@ -173,7 +190,7 @@ test('the language menu uses decorative flags and preserves the selected option'
 
 test('selecting the current page section closes the main menu and releases its scroll lock', async () => {
   window.history.replaceState(null, '', '/en')
-  window.matchMedia = jest.fn().mockReturnValue({ matches: true })
+  const scroll = mockSectionScroll()
   render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
       <Navigation locale="en" />
@@ -185,6 +202,7 @@ test('selecting the current page section closes the main menu and releases its s
   await waitFor(() => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(document.body).not.toHaveAttribute('data-scroll-locked')
+    expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
   })
   expect(window.location.hash).toBe('#hikes')
 })

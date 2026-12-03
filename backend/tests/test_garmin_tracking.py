@@ -420,6 +420,43 @@ def test_tracking_midnight_follows_stockholm_daylight_saving() -> None:
     )
 
 
+def test_tracking_midnight_follows_hike_zone_across_dst() -> None:
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo("America/New_York")
+    assert tracking._local_midnight(datetime(2026, 11, 1, 23, 30, tzinfo=UTC), zone) == datetime(
+        2026, 11, 1, 4, tzinfo=UTC
+    )
+    assert tracking._local_midnight(datetime(2026, 11, 2, 5, 1, tzinfo=UTC), zone) == datetime(
+        2026, 11, 2, 5, tzinfo=UTC
+    )
+
+
+def test_mapshare_fetch_bounds_slow_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    from threading import Event
+
+    from knut_vandrar_backend.tracking import garmin
+
+    release = Event()
+    done = Event()
+
+    def blocked(*_arguments: object) -> list[Fix]:
+        try:
+            assert release.wait(5)
+        finally:
+            done.set()
+        return []
+
+    monkeypatch.setattr(garmin, "_read_feed", blocked)
+    monkeypatch.setattr(garmin, "FETCH_TIMEOUT_SECONDS", 0.02)
+    try:
+        with pytest.raises(TimeoutError):
+            garmin.fetch_fixes("https://example.test", "synthetic", START, START)
+    finally:
+        release.set()
+    assert done.wait(5)
+
+
 def test_walking_pace_uses_forward_movement_between_overnight_stops() -> None:
     route = Route([[[15, 59], [15.2, 59]]], 15)
     fixes = [

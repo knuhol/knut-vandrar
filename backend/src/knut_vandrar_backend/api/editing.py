@@ -1,5 +1,6 @@
 """Field-level compare-and-set for editor writes. Call under the owner's row lock."""
 
+from collections.abc import Callable
 from copy import deepcopy
 from typing import Any
 from uuid import UUID
@@ -89,20 +90,39 @@ class SectionPatch(BaseModel):
             raise HTTPException(412, conflicts)
         return result
 
-    def validate_values[M: BaseModel](self, model: type[M], values: dict[str, Any]) -> M:
+    def validate_values[M: BaseModel](
+        self,
+        model: type[M],
+        values: dict[str, Any],
+        *,
+        map_path: Callable[[list[str | int]], list[str | int]] | None = None,
+        path_prefix: tuple[str, ...] = (),
+    ) -> M:
         try:
             return model.model_validate(values, extra="forbid")
         except ValidationError as error:
-            raise validation_response(error, self.changes[0].path) from error
+            raise validation_response(
+                error, self.changes[0].path, map_path=map_path, path_prefix=path_prefix
+            ) from error
 
 
-def validation_response(error: ValidationError, fallback: list[str] | None = None) -> HTTPException:
+def validation_response(
+    error: ValidationError,
+    fallback: list[str] | None = None,
+    *,
+    map_path: Callable[[list[str | int]], list[str | int]] | None = None,
+    path_prefix: tuple[str, ...] = (),
+) -> HTTPException:
     issues = []
     for item in error.errors():
         location = list(item["loc"])
         cause = item.get("ctx", {}).get("error")
         if isinstance(cause, FieldProblem):
             location.append(cause.field)
+        if path_prefix:
+            location = [*path_prefix, *location]
+        if map_path:
+            location = map_path(location)
         issues.append(
             {
                 "loc": location or fallback,

@@ -269,7 +269,11 @@ const referenceDefinitions: Partial<
         [
           title(value) === record(value).id ? messages.entityList.untitled : title(value),
           text(record(value).direction),
-          record(value).hike_id ? messages.customHikeCollection : messages.trailCollection,
+          record(value).hike_id
+            ? messages.customHikeCollection
+            : record(value).location_id
+              ? messages.trailCollection
+              : messages.directories.unassigned,
         ]
           .filter(Boolean)
           .join(' — '),
@@ -277,7 +281,11 @@ const referenceDefinitions: Partial<
   },
 }
 
-export function referencesFor(resource: Resource, value: Json): Record<string, ReferenceOptions> {
+export function referencesFor(
+  resource: Resource,
+  value: Json,
+  id?: string,
+): Record<string, ReferenceOptions> {
   const current = record(value)
   return Object.fromEntries(
     Object.entries(referenceDefinitions[resource.write] || {}).map(([key, definition]) => {
@@ -287,6 +295,9 @@ export function referencesFor(resource: Resource, value: Json): Record<string, R
           return selected ? [[parameter, selected]] : []
         }),
       )
+      if (key === 'track_collection_id' && id) {
+        filters.hike_id = id
+      }
       return [
         key,
         {

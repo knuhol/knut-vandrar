@@ -29,11 +29,35 @@ export function LiveTracking({
   tracking,
   now,
   walkingSpeed,
+  replay,
 }: {
   tracking: OngoingFieldHike['tracking']
   now: number
   walkingSpeed?: string
+  replay?: OngoingFieldHike['replay']
 }) {
+  const health = tracking.polling_health
+  const status = {
+    healthy: { label: labels.on, color: 'success' },
+    waiting: { label: labels.waiting, color: 'default' },
+    failed: { label: labels.failed, color: 'error' },
+    stale: { label: labels.stale, color: 'warning' },
+    idle: { label: labels.off, color: 'default' },
+    unavailable: { label: labels.off, color: 'default' },
+  } as const
+  const display = replay
+    ? { label: messages.developer[replay.status], color: 'default' as const }
+    : status[health ?? 'unavailable']
+  const diagnosis = {
+    failed: tracking.poll_error || messages.garmin.pollFailed,
+    stale: messages.garmin.pollStale,
+    waiting: messages.garmin.pollWaiting,
+    unavailable: messages.garmin.pollUnavailable,
+  }
+  const pollProblem =
+    !replay && health && health in diagnosis
+      ? diagnosis[health as keyof typeof diagnosis]
+      : undefined
   const age = tracking.last_point ? minutesSince(tracking.last_point, now) : undefined
   const exactAge = tracking.last_point
     ? Math.max(0, (now - Date.parse(tracking.last_point)) / 60_000)
@@ -45,16 +69,15 @@ export function LiveTracking({
       : freshness === 'stale'
         ? messages.garmin.pointStale
         : undefined
-  const freshnessColor =
-    tracking.on && freshnessLabel
-      ? freshness === 'stale'
-        ? 'error.light'
-        : 'warning.light'
-      : undefined
+  const freshnessColor = freshnessLabel
+    ? freshness === 'stale'
+      ? 'error.light'
+      : 'warning.light'
+    : undefined
   const lastPoint =
     age === undefined
       ? labels.noPoint
-      : tracking.on
+      : replay || (health && health !== 'idle' && health !== 'unavailable')
         ? fill(labels.pointInterval, { age, interval: tracking.interval_minutes })
         : fill(labels.pointAge, { duration: fieldDuration(age) })
 
@@ -64,22 +87,18 @@ export function LiveTracking({
         <FieldInformationRow
           label={labels.trackingStatus}
           value={
-            <Chip
-              label={tracking.on ? labels.on : labels.off}
-              color={tracking.on ? 'success' : 'default'}
-              size="small"
-              variant="outlined"
-            />
+            <Chip label={display.label} color={display.color} size="small" variant="outlined" />
           }
         />
         <FieldInformationRow
           label={messages.garmin.lastPoint}
-          value={freshnessLabel && tracking.on ? `${lastPoint} · ${freshnessLabel}` : lastPoint}
+          value={freshnessLabel ? `${lastPoint} · ${freshnessLabel}` : lastPoint}
           valueColor={freshnessColor}
         />
         {walkingSpeed && <FieldInformationRow label={labels.walkingSpeed} value={walkingSpeed} />}
       </FieldGroup>
-      {!tracking.on && (
+      {pollProblem && <Typography color="text.secondary">{pollProblem}</Typography>}
+      {!replay && health !== 'healthy' && (
         <EditorActionRow inline>
           <Button variant="outlined" href={garminHref}>
             {labels.settings}
@@ -152,7 +171,7 @@ export function FieldHikeOverview({
           <FieldGroup spaced={primary}>
             <Stack gap={0.25}>
               <Typography color="text.secondary">
-                {fill(labels.stageOfTotal, { number: stages.completed + 1, total: stages.total })}
+                {fill(labels.stageOfTotal, { number: currentStage.ordinal, total: stages.total })}
               </Typography>
               <Typography fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>
                 {stageName(currentStage)}

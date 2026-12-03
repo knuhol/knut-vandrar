@@ -20,7 +20,7 @@ const hike: Relation = {
   countries: [],
 }
 
-test('collections show their owner, with linked hikes as a fallback for ownerless collections', () => {
+test('collections show ownership, selections and historical use independently', () => {
   const location: Relation = { ...hike, id: 'loc', name: 'Forest trail', entity: 'trail' }
   const use: Relation = { ...hike, id: 'use', name: 'Another hike', role: 'selected' }
   render(
@@ -29,15 +29,15 @@ test('collections show their owner, with linked hikes as a fallback for ownerles
         item('c', 'Forest track', { status: 'hike', relations: [hike, use] }),
         item('l', 'Trail track', { status: 'trail', relations: [location, hike, use] }),
         item('s', 'Shared track', {
-          status: 'hike',
+          status: 'unattached',
           relations: [use, { ...use, role: 'stages' }, { ...hike, role: 'stages' }],
         }),
         item('free', 'Spare track', { status: 'unattached' }),
       ]}
     />,
   )
-  for (const caption of ['Linked trail', 'Linked hike', 'Linked hikes']) {
-    expect(screen.getByText(caption)).toBeVisible()
+  for (const caption of ['Linked trail', 'Linked hikes']) {
+    expect(screen.getAllByText(caption)[0]).toBeVisible()
   }
   const destinations = (title: string) => {
     const row = screen.getByRole('link', { name: title }).closest('li')
@@ -48,10 +48,16 @@ test('collections show their owner, with linked hikes as a fallback for ownerles
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'))
   }
-  expect(destinations('Forest track')).toEqual(['/admin/track-collections/c', '/admin/hikes/h'])
+  expect(destinations('Forest track')).toEqual([
+    '/admin/track-collections/c',
+    '/admin/hikes/h',
+    '/admin/hikes/use',
+  ])
   expect(destinations('Trail track')).toEqual([
     '/admin/track-collections/l',
     '/admin/locations/loc',
+    '/admin/hikes/h',
+    '/admin/hikes/use',
   ])
   expect(destinations('Shared track')).toEqual([
     '/admin/track-collections/s',

@@ -12,6 +12,10 @@ from knut_vandrar_backend.tracks.gpx import clean_name, endpoints, normalize, st
 FIELDS = ("name", "stage", "start", "end")
 
 
+class MissingStagedRoute(FileNotFoundError):
+    """The review can recover its staged route from the original ZIP."""
+
+
 def ingest(data: dict[str, Any], item: dict[str, Any], staging: Path) -> None:
     if "collection_name" in item:
         data["source_name"] = item["collection_name"]
@@ -82,7 +86,10 @@ def publish(db: Session, draft: TrackDraft, staging: Path, media_root: Path) -> 
     db.add(collection)
     db.flush()
     for identifier, route in routes.items():
-        raw = track_path(staging, route["digest"]).read_bytes()
+        try:
+            raw = track_path(staging, route["digest"]).read_bytes()
+        except FileNotFoundError as error:
+            raise MissingStagedRoute from error
         # Apply editorial names to the downloadable file too.
         content, _ = normalize(raw, route["overrides"].get("name", route["details"]["name"]))
         db.add(

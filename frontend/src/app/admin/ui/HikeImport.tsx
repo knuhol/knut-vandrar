@@ -44,6 +44,7 @@ export function HikeImport({
   onSaved,
   refreshingImport = false,
   disabled = false,
+  ongoing = false,
 }: {
   revision?: string
   onStale?: () => void
@@ -53,6 +54,7 @@ export function HikeImport({
   id?: string
   onSaved: (id: string) => void | Promise<void>
   refreshingImport?: boolean
+  ongoing?: boolean
 }) {
   const requestId = useRef<string | null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
@@ -71,6 +73,7 @@ export function HikeImport({
   const [operation, setOperation] = useState(messages.persistence.processing)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [outcomes, setOutcomes] = useState<Record<string, Json>[]>([])
   const validation = useExplicitFieldErrors()
   const changed = Boolean(
     entries.length > 0 ||
@@ -165,6 +168,7 @@ export function HikeImport({
   }
 
   async function save() {
+    setOutcomes([])
     requestId.current ??= crypto.randomUUID()
     const files = await Promise.all(
       entries.map(async ({ file, role }) => {
@@ -197,7 +201,20 @@ export function HikeImport({
       ),
     )
     requestId.current = null
-    setEntries([])
+    const results = Array.isArray(result.observations)
+      ? result.observations.map((observation) => record(observation))
+      : []
+    setOutcomes(results)
+    setEntries((previous) =>
+      previous.filter(({ role }) =>
+        results.some(
+          (outcome) =>
+            outcome.source === role &&
+            (outcome.suppressed ||
+              (!outcome.applied && !outcome.duplicates && !outcome.totals_updated)),
+        ),
+      ),
+    )
     setTitle('')
     setTimeZone(null)
     setLocation(null)
@@ -468,6 +485,25 @@ export function HikeImport({
         />
       )}
       {error && <Alert severity="error">{error}</Alert>}
+      {outcomes.map((outcome) => {
+        const role = outcome.source === 'recorded' ? 'recorded' : 'mapshare'
+        const warning = Boolean(outcome.suppressed || outcome.outside_cutoff || outcome.unusable)
+        const details = [
+          outcome.applied && labels.outcomes.applied.replace('{count}', text(outcome.applied)),
+          outcome.duplicates &&
+            labels.outcomes.duplicates.replace('{count}', text(outcome.duplicates)),
+          outcome.outside_cutoff &&
+            labels.outcomes.outsideCutoff.replace('{count}', text(outcome.outside_cutoff)),
+          outcome.unusable && labels.outcomes.unusable.replace('{count}', text(outcome.unusable)),
+          outcome.suppressed && labels.outcomes.suppressed,
+          outcome.totals_updated && labels.outcomes.totals,
+        ].filter(Boolean)
+        return (
+          <Alert key={role} severity={warning ? 'warning' : 'success'}>
+            {labels[role]} · {details.join(' ')}
+          </Alert>
+        )
+      })}
       {!busy &&
         !refreshingImport &&
         (disabled ||
@@ -525,6 +561,9 @@ export function HikeImport({
     </>
   )
   if (id) {
+    if (ongoing) {
+      return null
+    }
     return (
       <Stack spacing={2}>
         {disabled && <Alert severity="info">{messages.persistence.saveFirst}</Alert>}

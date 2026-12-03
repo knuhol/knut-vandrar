@@ -193,6 +193,7 @@ function Editor({
   const discovery = useEditorRead(needsDiscovery ? readOngoingHike : undefined)
   const ongoingUnavailable = needsDiscovery && (discovery.data ?? true)
   const isLocation = resource.name === 'locations'
+  const [linkedLocation, setLinkedLocation] = useState<boolean>()
   const isRegion = resource.name === 'regions'
   const isChild = isHikeChild(resource.name)
   const pageIdentity = resource.manualLocales
@@ -218,6 +219,7 @@ function Editor({
   const [savingScope, setSavingScope] = useState('')
   const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({ publish: [] })
   const [failures, setFailures] = useState<Record<string, string>>({})
+  const [finishWarning, setFinishWarning] = useState('')
   const [translationDirty, setTranslationDirty] = useState(false)
   const [czechLabelDirty, setCzechLabelDirty] = useState(false)
   const [labelDirty, setLabelDirty] = useState(false)
@@ -449,6 +451,11 @@ function Editor({
         return
       }
       acknowledge(saved)
+      if (saved.final_mapshare_error) {
+        setFinishWarning(
+          messages.field.finalMapshareFailed.replace('{reason}', text(saved.final_mapshare_error)),
+        )
+      }
       setSource((previous) => ({ ...previous, ...saved }))
       setPublished(saved.published !== false)
       setHasGeographicLabel(saved.has_geographic_label === true)
@@ -482,7 +489,7 @@ function Editor({
         error instanceof Error &&
         'status' in error &&
         error instanceof ApiError &&
-        error.status === 422
+        (error.status === 422 || (error.status === 409 && error.issues.length > 0))
       ) {
         const found =
           error.issues.length > 0
@@ -493,10 +500,7 @@ function Editor({
         )
         setFailures((previous) => ({
           ...previous,
-          [scope]:
-            resource.kind !== 'hike' || currentIssues.length > 0
-              ? messages.persistence.invalid
-              : '',
+          [scope]: resource.kind !== 'hike' || currentIssues.length > 0 ? error.message : '',
         }))
         showValidation(scope, currentIssues, explicit && latestInput.current === value)
       } else {
@@ -628,7 +632,12 @@ function Editor({
     setCommand('delete')
     setMessage('')
     try {
-      await api(`${resource.name}/${id}`, 'DELETE')
+      const path = `${resource.name}/${id}`
+      if (resource.manualLocales) {
+        await api(path, 'DELETE', source)
+      } else {
+        await api(path, 'DELETE')
+      }
       onDirtyChange(false)
       window.location.replace(
         hikeId && isHikeChild(resource.name)
@@ -636,6 +645,11 @@ function Editor({
           : adminHref(resource.name),
       )
     } catch (error) {
+      if (error instanceof ApiError && error.status === 412) {
+        refresh?.()
+        setMessage(messages.persistence.confirmAgain, 'delete')
+        return
+      }
       setMessage(error instanceof Error ? error.message : messages.deleteFailed, 'delete')
     } finally {
       setCommand('')
@@ -791,7 +805,7 @@ function Editor({
   }
   async function changeHikeRelationship(field: 'location_id' | 'track_collection_id', next: Json) {
     const current = record(latestInput.current)
-    if (current[field] === next) {
+    if (current[field] === next || (field === 'track_collection_id' && !next && hikeTemplate)) {
       return
     }
     const changingLocation = field === 'location_id'
@@ -819,7 +833,6 @@ function Editor({
     changeValue({
       ...latest,
       [field]: next,
-      ...(changingLocation && { track_collection_id: null }),
     })
   }
   function renderSave(scope: string, title: string, fields: string[], children: ReactNode) {
@@ -906,7 +919,7 @@ function Editor({
             : undefined
         }
         sections={fieldSections}
-        references={referencesFor(resource, value)}
+        references={referencesFor(resource, value, id)}
         value={value}
         context={{
           draftStorage: Boolean(draftMode || (!id && resource.manualLocales)),
@@ -1086,6 +1099,7 @@ function Editor({
   function importControls() {
     return (
       <HikeImport
+        ongoing={source.status === 'ongoing'}
         revision={text(source.publication_revision)}
         onStale={refresh}
         onWriteChange={trackRelatedWrite}
@@ -1102,13 +1116,17 @@ function Editor({
   }
   function specialist(sectionId: string) {
     if (sectionId === 'supplementary') {
+      const ongoing = source.status === 'ongoing'
       return (
         <EditorSection
           sectionId="supplementary"
           title={messages.hikeEditor.sections.tracking}
-          progress="optional"
+          disabled={ongoing}
+          progress={ongoing ? 'inapplicable' : 'optional'}
           nestedDirty={importDirty}
-          summary={messages.hikeEditor.recordingsSummary}
+          summary={
+            ongoing ? messages.hikeImport.afterTracking : messages.hikeEditor.recordingsSummary
+          }
         >
           {importControls()}
         </EditorSection>
@@ -1387,7 +1405,7 @@ function Editor({
         return (
           <EditorDeleteAction
             label={messages.delete + resource.kind}
-            disabled={busy || Boolean(savingScope)}
+            disabled={busy || Boolean(savingScope) || (isLocation && linkedLocation !== false)}
             onDelete={() => {
               void remove()
             }}
@@ -1396,6 +1414,11 @@ function Editor({
               <OperationStatus label={messages.persistence.deleting} />
             )}
             {feedbackAt('delete')}
+            {isLocation && linkedLocation && (
+              <Typography variant="caption" color="text.secondary">
+                {messages.entityEditor.locationDependencies}
+              </Typography>
+            )}
           </EditorDeleteAction>
         )
       default:
@@ -1431,7 +1454,7 @@ function Editor({
           savedStatus: source.status,
           readinessFields: missingFields,
         }}
-        references={referencesFor(resource, value)}
+        references={referencesFor(resource, value, id)}
         issues={fieldIssues}
         onChange={changeValue}
         onRelationshipChange={(field, next) => {
@@ -1487,7 +1510,16 @@ function Editor({
         </>
       }
       relationships={
-        !resource.manualLocales && <EditorRelationships resource={resource.name} saved={source} />
+        !resource.manualLocales && (
+          <>
+            <EditorRelationships
+              resource={resource.name}
+              saved={source}
+              onLocationDependencies={isLocation ? setLinkedLocation : undefined}
+            />
+            {finishWarning && <Alert severity="warning">{finishWarning}</Alert>}
+          </>
+        )
       }
     />
   )

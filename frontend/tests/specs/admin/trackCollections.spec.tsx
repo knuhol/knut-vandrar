@@ -31,12 +31,26 @@ function editor(location: string, onChange: (value: Json) => void) {
 test('collection choices follow the selected location and reset after a trail change', async () => {
   const request = jest.mocked(api)
   request.mockResolvedValueOnce({
-    items: [{ id: 'first', name: 'Trail northbound', direction: 'forward', hike_id: null }],
+    items: [
+      {
+        id: 'first',
+        name: 'Trail northbound',
+        direction: 'forward',
+        location_id: 'first-trail',
+        hike_id: null,
+      },
+    ],
     total: 1,
   })
   request.mockResolvedValueOnce({
     items: [
-      { id: 'second', name: 'Second trail collection', direction: 'backward', hike_id: null },
+      {
+        id: 'second',
+        name: 'Second trail collection',
+        direction: 'backward',
+        location_id: 'second-trail',
+        hike_id: null,
+      },
     ],
     total: 1,
   })
@@ -76,6 +90,12 @@ test('the template selection is scoped to the location and grouped with route fi
   expect(referencesFor(hike, { location_id: 'trail' }).track_collection_id.filters).toEqual({
     location_id: 'trail',
   })
+  expect(referencesFor(hike, { location_id: 'trail' }, 'hike').track_collection_id.filters).toEqual(
+    {
+      location_id: 'trail',
+      hike_id: 'hike',
+    },
+  )
   expect(referencesFor(hike, { location_id: null }).track_collection_id.disabled).toBe(true)
   const route = fieldGroups(schemaFor('HikeWrite')).find((group) => group.title === 'route')
   expect(route?.fields).toContain('track_collection_id')

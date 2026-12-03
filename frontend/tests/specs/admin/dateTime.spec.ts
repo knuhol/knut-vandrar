@@ -2,7 +2,6 @@
 
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 import { hikeLocalTime, hikeUtcTime, localDateTime, utcDateTime } from '@/admin/dateTime'
 
@@ -51,13 +50,13 @@ describe('admin date/time conversion in Europe/Stockholm', () => {
 
 test('round-trips time zones with a fractional-hour offset', () => {
   // Jest virtualizes process.env; a child process gives Date a real, isolated TZ.
-  const moduleUrl = pathToFileURL(path.resolve(__dirname, '../../../src/admin/dateTime.ts')).href
+  const modulePath = path.resolve(__dirname, '../../../src/admin/dateTime.ts')
   const output = execFileSync(
     process.execPath,
     [
-      '--input-type=module',
+      '--input-type=commonjs',
       '--eval',
-      `import { localDateTime, utcDateTime } from ${JSON.stringify(moduleUrl)};
+      `const { localDateTime, utcDateTime } = require(${JSON.stringify(modulePath)});
        process.stdout.write(JSON.stringify([
          localDateTime('2026-01-15T12:00:00Z'),
          utcDateTime('2026-01-15T17:45'),

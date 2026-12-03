@@ -126,7 +126,11 @@ def test_manual_locale_create_update_delete_and_template_validation(client: Test
         client.put(f"/api/page-locales/{entity_id}", json=payload, headers=HEADERS).status_code
         == 422
     )
-    assert client.delete(f"/api/page-locales/{entity_id}", headers=HEADERS).status_code == 204
+    path = f"/api/page-locales/{entity_id}"
+    assert client.request("DELETE", path, json=response.json(), headers=HEADERS).status_code == 412
+    published = client.get(path, headers=HEADERS).json()
+    assert published["published"] is True
+    assert client.request("DELETE", path, json=published, headers=HEADERS).status_code == 204
     assert client.get("/api/pages/czech-translation-notes?locale=sv").status_code == 404
 
 
