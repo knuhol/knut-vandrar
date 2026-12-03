@@ -5,6 +5,7 @@ import logging
 import shutil
 from io import BytesIO
 from pathlib import Path
+from stat import S_ISDIR
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
@@ -12,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
 from PIL import Image
 from sqlalchemy import event, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
@@ -35,6 +37,24 @@ logger = logging.getLogger(__name__)
 
 def photo_directory(photo_id: UUID) -> Path:
     return settings.media_root / "photos" / str(photo_id)
+
+
+def directory_identity(path: Path) -> tuple[int, int] | None:
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    return (info.st_dev, info.st_ino) if S_ISDIR(info.st_mode) else None
+
+
+def remove_owned_directory(path: Path, identity: tuple[int, int] | None) -> None:
+    if identity is not None and directory_identity(path) == identity:
+        try:
+            shutil.rmtree(path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            logger.exception("Could not remove photo directory %s", path)
 
 
 def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str, Any]]:
@@ -171,19 +191,33 @@ def upload_photo(
         original_type=original_type,
         digest=digest,
     )
-    directory = photo_directory(photo.id)
+    photo_id = photo.id
+    directory = photo_directory(photo_id)
     try:
         directory.mkdir(parents=True, mode=0o700)
+    except FileExistsError as error:
+        raise HTTPException(
+            409,
+            "This upload directory already exists. Select the file again to retry with a new upload identifier.",
+        ) from error
+    identity = directory_identity(directory)
+    committing = False
+    try:
         (directory / "original").write_bytes(content)
         for name, value in variants.items():
             (directory / name).write_bytes(value)
         db.add(photo)
         db.flush()
         set_source(db, "photo", photo, {"alt": "", "caption": None})
+        committing = True
         db.commit()
     except Exception:
         db.rollback()
-        shutil.rmtree(directory, ignore_errors=True)
+        try:
+            if not committing or db.get(Photo, photo_id) is None:
+                remove_owned_directory(directory, identity)
+        except SQLAlchemyError:
+            logger.warning("Could not verify the failed photo upload %s", photo_id, exc_info=True)
         raise
     return read_photo(db, photo, "en")
 
@@ -297,21 +331,17 @@ def get_original(photo_id: UUID, db: DatabaseSession) -> FileResponse:
 
 @event.listens_for(Session, "after_flush")
 def collect_deleted_files(db: Session, _: Any) -> None:
-    paths = db.info.setdefault("deleted_photo_paths", set())
+    paths = db.info.setdefault("deleted_photo_paths", {})
     for entity in db.deleted:
         if isinstance(entity, Photo):
-            paths.add(photo_directory(entity.id))
+            path = photo_directory(entity.id)
+            paths[path] = directory_identity(path)
 
 
 @event.listens_for(Session, "after_commit")
 def delete_committed_files(db: Session) -> None:
-    for path in db.info.pop("deleted_photo_paths", set()):
-        try:
-            shutil.rmtree(path)
-        except FileNotFoundError:
-            pass
-        except OSError:
-            logger.exception("Could not remove photo directory %s", path)
+    for path, identity in db.info.pop("deleted_photo_paths", {}).items():
+        remove_owned_directory(path, identity)
 
 
 @event.listens_for(Session, "after_rollback")

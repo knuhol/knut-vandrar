@@ -182,7 +182,9 @@ def _inreach_fixes(db: DatabaseSession, hike: Hike) -> list[Fix]:
 
 
 def _inreach_points(hike: Hike) -> Select[GarminPoint]:
-    query = inreach_points().where(GarminPoint.hike_id == hike.id)
+    query = inreach_points(live_only=hike.status == HikeStatus.ONGOING).where(
+        GarminPoint.hike_id == hike.id
+    )
     cutoff = (hike.import_sources or {}).get("completion_cutoff")
     boundary = datetime.fromisoformat(cutoff) if cutoff else hike.actual_end_at
     if boundary:
@@ -421,7 +423,13 @@ def put_stage_override(
             body.completion_at.astimezone(ZoneInfo(hike.time_zone))
         except OverflowError as exc:
             raise HTTPException(
-                422, "Completion timestamp is out of range in the hike time zone"
+                422,
+                [
+                    {
+                        "loc": ["completion_at"],
+                        "msg": "Completion timestamp is out of range in the hike time zone",
+                    }
+                ],
             ) from exc
     set_override(db, hike_id, track_id, body)
     result = next(stage for stage in read_stages(db, hike, route) if stage.track_id == track_id)
@@ -545,6 +553,7 @@ def read_tracking_progress(
     *,
     replaying: bool,
     include_stages: bool = False,
+    operational: bool = False,
 ) -> Progress:
     if not requested.track_collection_id:
         query = _inreach_points(requested)
@@ -563,7 +572,7 @@ def read_tracking_progress(
         active = replaying or (
             requested.status == HikeStatus.ONGOING
             and config
-            and config.active
+            and (operational or config.active)
             and config.password
             and settings.garmin_feed_url
         )
@@ -616,7 +625,10 @@ def read_tracking_progress(
     if sync is None:
         return blank.model_copy(update={"status": "unavailable"})
     config = db.get(GarminSettings, 1)
-    if replaying or (settings.garmin_feed_url and config and config.active and config.password):
+    time_zone = ZoneInfo(hike.time_zone)
+    if replaying or (
+        settings.garmin_feed_url and config and (operational or config.active) and config.password
+    ):
         interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
         progress = _live_progress(
             db,
@@ -625,10 +637,10 @@ def read_tracking_progress(
             route,
             now,
             interval,
-            time_zone=ZoneInfo(hike.time_zone) if replaying else TRACKING_TIME_ZONE,
+            time_zone=time_zone,
         )
         return progress.model_copy(update={"stage_statuses": blank.stage_statuses})
-    progress = _live_progress(db, hike, sync, route, now)
+    progress = _live_progress(db, hike, sync, route, now, time_zone=time_zone)
     return progress.model_copy(update={"status": "stopped", "stage_statuses": blank.stage_statuses})
 
 
@@ -696,7 +708,12 @@ def get_tracking_replay(
         start=start,
         end=end,
         progress=_progress(
-            route, fixes, at or start, replay=True, tracking_interval_minutes=interval
+            route,
+            fixes,
+            at or start,
+            replay=True,
+            tracking_interval_minutes=interval,
+            time_zone=ZoneInfo(hike.time_zone),
         ).model_copy(update={"stage_statuses": _stage_statuses(stages)}),
         overnight_stays=mapped_stays,
     )

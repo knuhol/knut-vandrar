@@ -387,7 +387,8 @@
     "storageRequired": "Required to save.",
     "publishLocale": "Publish the {language} version of {page} at {pathname}?",
     "unpublishLocale": "Remove the {language} version of {page} from {pathname}? Its content remains available as a draft.",
-    "deleteLocation": "Permanently delete “{name}”, including its logo, descriptions and any route templates it owns?",
+    "deleteLocation": "Permanently delete “{name}”, including its logo and descriptions?",
+    "locationDependencies": "Resolve the linked hikes and route templates before deleting this location.",
     "deleteRegion": "Permanently delete the region “{name}” and its translations?",
     "regionDeleteHint": "Remove this region from its linked trails and hiking areas before deleting.",
     "pageCaptions": {
@@ -441,7 +442,7 @@
   "published": "Published",
   "draft": "Draft",
   "trackCollection": "Route template",
-  "trackCollectionHelp": "Choose a template assigned to the selected location. Manage imports under Route templates.",
+  "trackCollectionHelp": "Choose a template from this location or the library. Manage imports under Route templates.",
   "customHikeCollection": "Hike-specific template",
   "trailCollection": "Trail template",
   "achievements": "Achievements",
@@ -474,7 +475,17 @@
     "deleteReview": "Delete unfinished import",
     "confirmDeleteReview": "Permanently delete the unfinished import “{name}” and its review progress?",
     "deleteCollection": "Delete route template",
-    "confirmDelete": "Permanently delete the unattached route template “{name}”? This also removes any saved stage results for its tracks.",
+    "confirmDelete": "Permanently delete the route template “{name}”?",
+    "reviewSourceChanged": "The saved archive changed. Review the current stages and your edits before saving again.",
+    "deleteDependencies": "Resolve the location assignment, current selections or saved stage results shown under linked entities before deleting this template.",
+    "detachTrail": "Remove location assignment",
+    "restoreTrailAssignment": "Restore location assignment",
+    "detachTrailConfirmation": "Remove this template’s location assignment? Any hike using this template keeps its selection and saved stage results.",
+    "roles": {
+      "owner": "Owner",
+      "selected": "Current selection",
+      "stages": "Saved stage results"
+    },
     "categories": {
       "unattached": "Unattached",
       "trail": "Linked to locations",
@@ -540,6 +551,15 @@
     "coverMissing": "No cover image attached"
   },
   "hikeImport": {
+    "afterTracking": "Actual route and inReach files can be imported after the hike ends.",
+    "outcomes": {
+      "applied": "Added {count} points.",
+      "duplicates": "{count} points were already saved.",
+      "outsideCutoff": "Rejected {count} points after the tracking cutoff.",
+      "unusable": "Ignored {count} points without usable observations.",
+      "suppressed": "Ignored because the actual GPX recording takes precedence.",
+      "totals": "Updated hike totals or timestamps."
+    },
     "applyingSources": "Importing files and prefilling hike data…",
     "refreshingPrefilled": "Refreshing the editor with imported data…",
     "noTemplate": "No route template",
@@ -710,6 +730,7 @@
     "linkedEntities": "Linked entities"
   },
   "persistence": {
+    "confirmAgain": "The saved record changed. Review the refreshed record and confirm deletion again.",
     "autosave": "Autosave",
     "explicit": "Manual save",
     "saved": "Saved",
@@ -781,6 +802,11 @@
     "waitOperation": "Wait for the current operation to finish."
   },
   "confirmActions": {
+    "detachTrail": {
+      "title": "Remove the location assignment?",
+      "button": "Remove assignment",
+      "destructive": true
+    },
     "changeLocation": {
       "title": "Change the hike location?",
       "button": "Change location",
@@ -900,9 +926,9 @@
   },
   "deleteHikeDetail": "Deleting “{name}” permanently removes its translations, photos, achievements, overnight stays and stage overrides.",
   "hikeEditor": {
-    "changeLocation": "Saving this change replaces the current location. Changing the location removes any selected route template association.",
-    "changeLocationWithTemplate": "Saving this change replaces the current location and removes the selected route template association. Stage completion will no longer show the previous template’s stages. Its saved stage results are retained.",
-    "changeRouteTemplate": "Saving this change removes the current template association. Stage completion will use the selected template’s stages, if any. Saved results are retained for their original stages. Route details and metrics are kept as entered.",
+    "changeLocation": "Saving this change replaces the current location.",
+    "changeLocationWithTemplate": "Changing the location keeps the selected route template. If it belongs to a different location, select a replacement before saving.",
+    "changeRouteTemplate": "Saving replaces the route template and clears this hike’s saved results for the previous template. Other hikes keep their selections and stage results.",
     "recordingsSummary": "Actual route GPX/ZIP and inReach KML",
     "deleteCard": "Delete card",
     "deleteAchievement": "Delete achievement",
@@ -1098,7 +1124,11 @@
     "walkingSpeed": "Walking speed",
     "on": "On",
     "off": "Off",
+    "waiting": "Waiting",
+    "failed": "Failed",
+    "stale": "Stale",
     "noPoint": "No tracking point received.",
+    "finalMapshareFailed": "The hike ended, but the final MapShare retrieval failed. {reason} Previously saved points are retained.",
     "pointInterval": "{age} / {interval} min",
     "pointAge": "{duration} ago",
     "overview": "Hike overview",

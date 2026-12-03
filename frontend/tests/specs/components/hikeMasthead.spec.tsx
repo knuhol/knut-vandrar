@@ -54,19 +54,23 @@ test('provides responsive cover sources and reveals the image once it loads', as
   render(<HikeMasthead hike={hike} />)
 
   const image = screen.getByRole('img', { name: 'Sörmlandsleden' })
-  const sources = image.closest('picture')?.querySelectorAll('source')
-  expect(sources?.[0]).toHaveAttribute('media', '(min-width: 2560px)')
-  expect(sources?.[0]).toHaveAttribute('type', 'image/avif')
-  expect(sources?.[0]).toHaveAttribute(
+  const picture = image.closest('picture')
+  if (!picture) {
+    throw new Error('Missing responsive cover picture')
+  }
+  const sources = picture.querySelectorAll('source')
+  expect(sources[0]).toHaveAttribute('media', '(min-width: 2560px)')
+  expect(sources[0]).toHaveAttribute('type', 'image/avif')
+  expect(sources[0]).toHaveAttribute(
     'srcset',
     'https://api.example.test/api/hikes/example/cover-image?variant=wide&v=wide',
   )
-  expect(sources?.[1]).toHaveAttribute(
+  expect(sources[1]).toHaveAttribute(
     'srcset',
     'https://api.example.test/api/hikes/example/cover-image?v=large',
   )
-  expect(sources?.[2]).toHaveAttribute('media', '(min-width: 1500px)')
-  expect(sources?.[2]).toHaveAttribute(
+  expect(sources[2]).toHaveAttribute('media', '(min-width: 1500px)')
+  expect(sources[2]).toHaveAttribute(
     'srcset',
     'https://api.example.test/api/hikes/example/cover-image?variant=desktop&v=desktop',
   )
@@ -79,6 +83,9 @@ test('provides responsive cover sources and reveals the image once it loads', as
   expect(image).toHaveClass('image-reveal')
   expect(image).not.toHaveAttribute('data-image-ready')
 
+  // JSDOM does not apply the cover's Tailwind positioning or compute the image's layout.
+  picture.style.position = 'absolute'
+  Object.defineProperty(image, 'height', { value: 600 })
   fireEvent.load(image)
   await waitFor(() => {
     expect(image).toHaveAttribute('data-image-ready')

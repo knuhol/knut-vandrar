@@ -3,9 +3,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from email.message import Message
 from os import getenv
 from threading import Barrier, Event
 from time import monotonic, sleep
+from typing import cast
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
@@ -102,6 +104,52 @@ def test_field_detect_now_keeps_the_early_stay_in_the_standard_review(client: Te
 
 
 @pytest.mark.usefixtures("mapshare_ready")
+def test_field_poll_health_recovers_without_changing_last_point(client: TestClient) -> None:
+    now = datetime.now(UTC)
+    with _db_session(client) as db, db.begin():
+        hike = Hike(status=HikeStatus.ONGOING, actual_start_at=now - timedelta(hours=1))
+        db.add(hike)
+        db.flush()
+        hike_id = hike.id
+        db.add(record(hike_id, fix(now - timedelta(minutes=22))))
+        config = db.get(GarminSettings, 1)
+        assert config is not None
+        config.active = False
+        password = config.password
+
+    def tracking_read() -> dict[str, str | int | None]:
+        return cast(dict[str, str | int | None], client.get(FIELD).json()["ongoing"]["tracking"])
+
+    waiting = tracking_read()
+    assert waiting["polling_health"] == "waiting"
+    with _db_session(client) as db, db.begin():
+        config = db.get(GarminSettings, 1)
+        assert config is not None
+        config.poll_target = connection.poll_target(password, str(hike_id))
+        config.poll_attempted_at = now
+        config.poll_error = "The MapShare feed timed out."
+    failed = tracking_read()
+    assert failed["polling_health"] == "failed"
+    assert failed["poll_error"] == "The MapShare feed timed out."
+    assert failed["last_point"] == waiting["last_point"]
+    with _db_session(client) as db, db.begin():
+        config = db.get(GarminSettings, 1)
+        assert config is not None
+        config.poll_attempted_at = now - timedelta(hours=1)
+        config.poll_error = None
+    assert tracking_read()["polling_health"] == "stale"
+    with _db_session(client) as db, db.begin():
+        config = db.get(GarminSettings, 1)
+        assert config is not None
+        config.poll_attempted_at = config.poll_succeeded_at = now
+    recovered = tracking_read()
+    assert recovered["polling_health"] == "healthy"
+    assert recovered["poll_error"] is None
+    assert recovered["last_point"] == waiting["last_point"]
+    assert client.get(f"/api/hikes/{hike_id}/tracking-progress").json()["status"] == "stopped"
+
+
+@pytest.mark.usefixtures("mapshare_ready")
 def test_field_start_gates_and_eligible_order(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -177,7 +225,8 @@ def test_field_start_gates_and_eligible_order(
     assert client.post(url, json=start_body(client)).status_code == 204
     snapshot = client.get(FIELD).json()["ongoing"]
     assert snapshot["id"] == late and snapshot["tracking"] == {
-        "on": True,
+        "polling_health": "waiting",
+        "poll_error": None,
         "last_point": None,
         "interval_minutes": 15,
     }
@@ -196,19 +245,50 @@ def test_field_start_gates_and_eligible_order(
 
 
 @pytest.mark.parametrize("terminal", ["completed", "aborted"])
+@pytest.mark.parametrize("field_workspace", [True, False])
+@pytest.mark.parametrize("fails", [True, False])
 def test_field_finish_preserves_observations_and_unreviewed_stays(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, terminal: str
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    terminal: str,
+    field_workspace: bool,
+    fails: bool,
 ) -> None:
+    from urllib.error import HTTPError
+
+    from knut_vandrar_backend.models.hike import HikeTranslation
+
     monkeypatch.setattr(service, "resolve_accommodation", lambda *_: None)
-    start = datetime(2026, 9, 17, 15, tzinfo=UTC)
+    monkeypatch.setattr(worker, "settings", replace(settings, garmin_mapshare_username="fixture"))
+    start = datetime.now(UTC) - timedelta(hours=4)
     night_id, hike_id = uuid4(), uuid4()
+    night_date = start.date().isoformat()
+    previous = fix(start + timedelta(hours=2, minutes=10))
+    last = fix(start + timedelta(hours=2, minutes=20), 15.01)
+    windows: list[tuple[datetime, datetime]] = []
+
+    def retrieve(_url: str, _password: str, since: datetime, end: datetime) -> list[Fix]:
+        windows.append((since, end))
+        if fails:
+            raise HTTPError("https://example.test", 429, "Too Many Requests", Message(), None)
+        return [previous, last, fix(end + timedelta(minutes=5))]
+
+    monkeypatch.setattr(worker, "fetch_fixes", retrieve)
     with _db_session(client) as db, db.begin():
         db.add(Hike(id=hike_id, status=HikeStatus.ONGOING, actual_start_at=start, published=False))
+        db.add(GarminSettings(id=1, password="fixture"))
         db.flush()
         db.add_all(
             [
                 record(hike_id, fix(start + timedelta(hours=2))),
-                record(hike_id, fix(start + timedelta(hours=2, minutes=10))),
+                record(hike_id, previous),
+                HikeTranslation(
+                    hike_id=hike_id,
+                    locale_code="en",
+                    slug="fixture",
+                    title="Walk",
+                    summary_markdown="",
+                ),
             ]
         )
         db.add(
@@ -219,24 +299,50 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
                 longitude=15,
                 accommodation_type="tent",
                 overnight_dates=[],
-                provisional_date="2026-09-17",
+                provisional_date=night_date,
                 stationary_since=start + timedelta(hours=2),
                 arrival_at=start + timedelta(hours=2),
                 location_status="land",
             )
         )
     before = datetime.now(UTC)
-    assert client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal}).status_code == 204
-    assert client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal}).status_code == 409
+    if field_workspace:
+        result = client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal})
+        assert (
+            client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal}).status_code == 409
+        )
+    else:
+        result = client.put(
+            f"/api/hikes/{hike_id}",
+            json=_planned_payload(
+                status=terminal,
+                actual_start_at=start.isoformat(),
+                actual_end_at=before.isoformat(),
+            ),
+        )
+    assert result.status_code == 200, result.text
+    error = result.json()["final_mapshare_error"]
+    assert "429" in error if fails else error is None
+    assert len(windows) == 1
     assert client.get(FIELD).json()["ongoing"] is None
     with _db_session(client) as db:
         hike = db.get(Hike, hike_id)
         stay = db.get(OvernightStay, night_id)
         assert hike and hike.actual_start_at and hike.actual_end_at and not hike.published
-        assert hike.status == terminal and hike.actual_start_at.replace(tzinfo=UTC) == start
-        assert before <= hike.actual_end_at.replace(tzinfo=UTC) <= datetime.now(UTC)
-        assert stay and stay.provisional_date == "2026-09-17" and stay.departure_at is None
-        assert len(db.scalars(select(GarminPoint).where(GarminPoint.hike_id == hike_id)).all()) == 2
+        assert hike.status == terminal
+        expected_start = (
+            start if field_workspace or terminal == "aborted" else start + timedelta(hours=2)
+        )
+        assert hike.actual_start_at.replace(tzinfo=UTC) == expected_start
+        end = hike.actual_end_at.replace(tzinfo=UTC)
+        if field_workspace or terminal == "aborted":
+            assert before <= end <= datetime.now(UTC)
+        else:
+            assert end == (previous if fails else last).recorded_at
+        assert stay and stay.provisional_date == night_date and stay.departure_at is None
+        assert len(db.scalars(select(GarminPoint).where(GarminPoint.hike_id == hike_id)).all()) == (
+            2 if fails else 3
+        )
 
 
 def test_after_midnight_arrival_and_departure_same_local_date() -> None:
@@ -638,8 +744,12 @@ def test_native_postgres_tracking_races(monkeypatch: pytest.MonkeyPatch) -> None
                 assert active_hike is not None and active_hike.actual_start_at is not None
                 when = active_hike.actual_start_at
             fetching, release = Event(), Event()
+            calls = []
 
             def delayed_poll(*_: object) -> list[Fix]:
+                calls.append(True)
+                if len(calls) == 2:
+                    return [fix(when), fix(when + timedelta(microseconds=1), 15.01)]
                 fetching.set()
                 assert release.wait(5)
                 return [fix(when)]
@@ -670,8 +780,10 @@ def test_native_postgres_tracking_races(monkeypatch: pytest.MonkeyPatch) -> None
             with factory.begin() as db:
                 completed = db.get(Hike, active)
                 assert completed is not None and completed.status == HikeStatus.COMPLETED
+                assert len(calls) == 2
                 assert (
-                    db.scalar(select(GarminPoint).where(GarminPoint.hike_id == active)) is not None
+                    len(db.scalars(select(GarminPoint).where(GarminPoint.hike_id == active)).all())
+                    == 2
                 )
                 for item in ids:
                     reset = db.get(Hike, item)

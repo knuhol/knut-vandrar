@@ -296,6 +296,7 @@ class HikeCoverSources(BaseModel):
 
 
 class HikeRead(HikeExtra):
+    final_mapshare_error: str | None = None
     publication_revision: str | None = None
     published: bool = True
     time_zone: str

@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.stage import StageCompletion
-from knut_vandrar_backend.overnights.service import reconcile
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.statistics import tracking_totals
 from knut_vandrar_backend.tracking.store import tracked_fixes
@@ -29,19 +28,20 @@ def retained_fixes(db: Session, hike: Hike, cutoff: datetime) -> list[Fix]:
     return retained
 
 
-def complete(db: Session, hike: Hike, cutoff: datetime, *, field: bool = False) -> None:
+def complete(
+    db: Session, hike: Hike, cutoff: datetime, *, field: bool = False, cancelled: bool = False
+) -> None:
     cutoff = utc(cutoff)
     retained = retained_fixes(db, hike, cutoff)
     sources = dict(hike.import_sources or {})
     sources["completion_cutoff"] = cutoff.isoformat()
-    hike.actual_end_at = cutoff if field or not retained else retained[-1].recorded_at
-    sources["actual_end_at"] = (
-        sources.get("observations", "live") if retained and not field else "manual"
-    )
+    use_cutoff = field or cancelled or not retained
+    hike.actual_end_at = cutoff if use_cutoff else retained[-1].recorded_at
+    sources["actual_end_at"] = "manual" if use_cutoff else sources.get("observations", "live")
     if retained:
         if hike.end_latitude is None and hike.end_longitude is None:
             hike.end_longitude, hike.end_latitude = retained[-1].data["coordinates"]
-        if not field or hike.actual_start_at is None:
+        if (not field and not cancelled) or hike.actual_start_at is None:
             hike.actual_start_at = retained[0].recorded_at
         for metric, value in zip(
             ("distance_km", "ascent_m"), tracking_totals(retained), strict=True
@@ -49,19 +49,6 @@ def complete(db: Session, hike: Hike, cutoff: datetime, *, field: bool = False) 
             if sources.get(metric) != "manual":
                 setattr(hike, metric, value)
                 sources[metric] = sources.get("observations", "live")
-        if not field:
-            reconcile(db, hike, retained, hike.actual_end_at, live=False)
-    if field and retained:
-        # A lifecycle timestamp does not establish an observed arrival or departure.
-        reconcile(
-            db,
-            hike,
-            retained,
-            retained[-1].recorded_at,
-            live=True,
-            preserve_unmatched=True,
-            field_boundaries=True,
-        )
     db.execute(
         update(StageCompletion)
         .where(StageCompletion.hike_id == hike.id, StageCompletion.automatic_at > cutoff)

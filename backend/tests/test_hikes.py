@@ -709,7 +709,9 @@ def test_hike_selects_only_its_own_or_current_trail_collection(client: TestClien
     result = client.put(
         f"/api/hikes/{first['id']}", json=_planned_payload(track_collection_id=None)
     )
-    assert result.status_code == 200 and result.json()["track_collection_id"] is None
+    assert result.status_code == 422
+    assert result.json()["detail"][0]["loc"] == ["track_collection_id"]
+    assert client.get(f"/api/hikes/{first['id']}").json()["track_collection_id"] == str(ids[2])
 
 
 @pytest.mark.parametrize("status", [HikeStatus.PLANNED, HikeStatus.COMPLETED, HikeStatus.ABORTED])
@@ -761,8 +763,14 @@ def test_replacing_a_template_reuses_the_selection_and_releases_the_old_import(
     assert client.get(templates).json()["total"] == 3
     assert client.get(f"{templates}/{old_id}").json()["hike_id"] is None
     listing = client.get("/api/admin-listings/track-collections", params={"status": "unattached"})
-    assert {row["id"] for row in listing.json()["items"]} == {old_id, legacy_id}
+    assert {row["id"] for row in listing.json()["items"]} == {old_id}
     assert all(not row["relations"] for row in listing.json()["items"])
+    owned = client.get("/api/admin-listings/track-collections", params={"status": "hike"}).json()[
+        "items"
+    ]
+    assert [(row["id"], row["relations"][0]["role"], row["can_delete"]) for row in owned] == [
+        (legacy_id, "owner", True)
+    ]
     for identifier in (old_id, legacy_id):
         assert client.get(f"{templates}/{identifier}").json()["unattached"] is True
         assert client.delete(f"{templates}/{identifier}").status_code == 204

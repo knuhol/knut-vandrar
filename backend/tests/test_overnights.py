@@ -265,13 +265,15 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: Test
     ]
 
     calculate([*fixes, fix(20, 17, 15.04)], when(20, 19))
-    assert len(client.get(path).json()) == 2
+    before_finish = client.get(path).json()
+    assert len(before_finish) == 2
+    assert before_finish[1]["provisional_date"] is not None
     completed = client.put(
         f"/api/hikes/{hike_id}",
         json={**fields, "status": "completed", "actual_end_at": when(20, 19).isoformat()},
     )
     assert completed.status_code == 200, completed.text
-    assert client.get(path).json() == [edited]
+    assert client.get(path).json() == before_finish
 
 
 def test_water_stays_are_withheld_until_a_land_location_is_saved(

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.editing import SectionPatch
+from knut_vandrar_backend.api.listing_relations import ListingRelation, listing_relations
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.models.enums import LocationKind
@@ -27,8 +28,12 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracks.admin_bundle import review_bundle
 from knut_vandrar_backend.tracks.gpx import normalize, store, track_path
 from knut_vandrar_backend.tracks.import_zip import MAX_ARCHIVE_BYTES
-from knut_vandrar_backend.tracks.selection import collection_attachment
-from knut_vandrar_backend.tracks.service import FIELDS, publish
+from knut_vandrar_backend.tracks.selection import (
+    collection_attachment,
+    collection_deletable,
+    lock_template_routes,
+)
+from knut_vandrar_backend.tracks.service import FIELDS, MissingStagedRoute, publish
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +144,7 @@ class StageReview(BaseModel):
 
 class CollectionReview(BaseModel):
     revision: str
+    source_revision: str
     id: UUID
     name: str
     direction: Literal["forward", "backward"]
@@ -180,6 +186,8 @@ class CollectionStage(BaseModel):
 
 class TrackCollectionDetail(TrackCollectionRead):
     unattached: bool
+    can_delete: bool
+    relations: list[ListingRelation]
     staged: bool
     stages: list[CollectionStage]
 
@@ -216,6 +224,12 @@ def collection_detail(db: Session, collection: TrackCollection) -> TrackCollecti
     return TrackCollectionDetail(
         **TrackCollectionRead.model_validate(collection).model_dump(),
         unattached=is_unattached(db, collection.id),
+        can_delete=bool(
+            db.scalar(select(collection_deletable()).where(TrackCollection.id == collection.id))
+        ),
+        relations=listing_relations(db, "track-collections", [collection.id]).get(
+            collection.id, []
+        ),
         staged=len(stages) > 1 and collection.details.get("staged", True),
         stages=stages,
     )
@@ -241,6 +255,18 @@ def review_detail(draft: TrackDraft) -> CollectionReview:
         )
     return CollectionReview(
         revision=hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest(),
+        source_revision=hashlib.sha256(
+            json.dumps(
+                {
+                    key: [
+                        route["details"].get("source_digest", route["digest"]),
+                        route["details"]["source_order"],
+                    ]
+                    for key, route in data["routes"].items()
+                },
+                sort_keys=True,
+            ).encode()
+        ).hexdigest(),
         id=draft.id,
         name=data["name"],
         direction=data["direction"],
@@ -271,14 +297,37 @@ def clean_review_staging(staging: Path, draft_id: UUID) -> None:
             logger.warning("Could not clean up GPX staging for review %s", draft_id, exc_info=True)
 
 
+def collection_conflict(error: IntegrityError) -> HTTPException:
+    constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+    if (
+        constraint == "uq_track_collection_name"
+        or "UNIQUE constraint failed: track_collections.name" in str(error.orig)
+    ):
+        return HTTPException(
+            409, [{"loc": ["name"], "msg": "A route template with this name already exists"}]
+        )
+    if constraint == "track_collections_location_id_source_id_key" or (
+        "UNIQUE constraint failed: track_collections.location_id, track_collections.source_id"
+        in str(error.orig)
+    ):
+        return HTTPException(
+            409,
+            [
+                {
+                    "loc": ["attach_trail_id"],
+                    "msg": "This location already has a template from the same source",
+                }
+            ],
+        )
+    raise error
+
+
 def commit_collection(db: Session) -> None:
     try:
         db.commit()
     except IntegrityError as error:
         db.rollback()
-        raise HTTPException(
-            409, "Route template name or trail assignment already exists"
-        ) from error
+        raise collection_conflict(error) from error
 
 
 class ReviewSummary(BaseModel):
@@ -357,18 +406,25 @@ def patch_review(draft_id: UUID, patch: SectionPatch, db: DatabaseSession) -> Co
     for change in patch.changes:
         if change.path[0] == "stages" and (len(change.path) != 3 or change.path[1] not in stages):
             raise HTTPException(412, {"code": "structure_changed"})
-    values = patch.apply(current)
+    expected_context = (
+        {"source_revision": review.source_revision}
+        if any(change.path[0] == "stages" for change in patch.changes)
+        else {}
+    )
+    values = patch.apply(current, context=expected_context)
     metadata = patch.validate_values(
         ReviewWrite, {key: values[key] for key in ("name", "direction")}
     )
     data = copy.deepcopy(draft.data)
     if not metadata.name or not metadata.name.strip():
         raise HTTPException(422, [{"loc": ["name"], "msg": "Enter a route template name"}])
-    data["name"] = checked_name(metadata.name)
+    data["name"] = checked_name(metadata.name, ["name"])
     data["direction"] = metadata.direction
     for identifier in {c.path[1] for c in patch.changes if c.path[0] == "stages"}:
         stage = patch.validate_values(
-            StageReview, {**stages[identifier].model_dump(), **values["stages"][identifier]}
+            StageReview,
+            {**stages[identifier].model_dump(), **values["stages"][identifier]},
+            path_prefix=("stages", identifier),
         )
         if not stage.name.strip() or len(stage.name.strip()) > 300:
             raise HTTPException(
@@ -391,7 +447,7 @@ def write_review_stage(data: dict[str, Any], stage: StageReview) -> None:
     if not route:
         raise HTTPException(404, "Stage not found")
     route["overrides"] = {field: getattr(stage, field) for field in FIELDS}
-    route["overrides"]["name"] = checked_name(stage.name)
+    route["overrides"]["name"] = checked_name(stage.name, ["stages", stage.source_id, "name"])
     if data.get("expected", len(data["routes"])) == 1:
         route["overrides"]["stage"] = ""
     route["reviewed"] = stage.reviewed
@@ -404,7 +460,7 @@ def save_review(draft_id: UUID, payload: ReviewWrite, db: DatabaseSession) -> Co
     if payload.expected is not None and review_detail(draft) != payload.expected:
         raise HTTPException(412, {"code": "context_changed"})
     if payload.name is not None:
-        data["name"] = checked_name(payload.name)
+        data["name"] = checked_name(payload.name, ["name"])
     if payload.direction:
         data["direction"] = payload.direction
     if payload.stage:
@@ -418,16 +474,18 @@ def save_review(draft_id: UUID, payload: ReviewWrite, db: DatabaseSession) -> Co
     return review_detail(draft)
 
 
-def checked_name(value: str) -> str:
+def checked_name(value: str, path: list[str]) -> str:
     name = value.strip()
     if not name or len(name) > 300:
-        raise HTTPException(422, "Enter a name of 1 to 300 characters")
+        raise HTTPException(422, [{"loc": path, "msg": "Enter a name of 1 to 300 characters"}])
     return name
 
 
 @router.delete("/reviews/{draft_id}", status_code=204)
-def delete_review(draft_id: UUID, db: DatabaseSession) -> Response:
+def delete_review(draft_id: UUID, expected: str, db: DatabaseSession) -> Response:
     draft = require_review(db, draft_id, lock=True)
+    if review_detail(draft).revision != expected:
+        raise HTTPException(412, {"code": "context_changed"})
     staging = staging_root(draft)
     db.delete(draft)
     db.commit()
@@ -444,14 +502,19 @@ def finish_review(
         raise HTTPException(412, {"code": "context_changed"})
     if draft.data["errors"] or not draft.data.get("membership_complete"):
         raise HTTPException(422, "Resolve the missing or invalid stages before saving")
-    draft.data = {**draft.data, "name": checked_name(draft.data["name"])}
+    draft.data = {**draft.data, "name": checked_name(draft.data["name"], ["name"])}
     try:
         collection = publish(db, draft, staging_root(draft), settings.media_root)
+    except MissingStagedRoute as error:
+        raise HTTPException(
+            409,
+            "A staged GPX file is missing. Upload the original ZIP again to restore the files and keep your review.",
+        ) from error
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     except IntegrityError as error:
         db.rollback()
-        raise HTTPException(409, "Route template name already exists") from error
+        raise collection_conflict(error) from error
     commit_collection(db)
     clean_review_staging(staging_root(draft), draft_id)
     return collection_detail(db, collection)
@@ -482,15 +545,25 @@ def patch_collection(
         if change.path[0] == "stages" and len(change.path) != 3:
             raise HTTPException(422, "Edit a stage by ID")
     values = patch.apply(current)
+    stage_ids = list(values["stages"])
+
+    def stage_path(path: list[str | int]) -> list[str | int]:
+        if len(path) >= 2 and path[0] == "stages" and isinstance(path[1], int):
+            return ["stages", stage_ids[path[1]], *path[2:]]
+        return path
+
     payload = patch.validate_values(
         TrackCollectionWrite,
         {
             "name": values["name"],
-            "attach_trail_id": values["attach_trail_id"]
-            if any(c.path == ["attach_trail_id"] for c in patch.changes)
-            else None,
+            **(
+                {"attach_trail_id": values["attach_trail_id"]}
+                if any(c.path == ["attach_trail_id"] for c in patch.changes)
+                else {}
+            ),
             "stages": [{"id": key, **stage} for key, stage in values["stages"].items()],
         },
+        map_path=stage_path,
     )
     return edit_collection(collection_id, payload, db)
 
@@ -502,9 +575,15 @@ def edit_collection(
     collection = db.get(TrackCollection, collection_id, with_for_update=True)
     if not collection:
         raise HTTPException(404, "Route template not found")
-    collection.name = checked_name(payload.name)
-    if payload.attach_trail_id:
-        trail = db.get(HikingLocation, payload.attach_trail_id)
+    collection.name = checked_name(payload.name, ["name"])
+    if "attach_trail_id" in payload.model_fields_set and payload.attach_trail_id is None:
+        collection.location_id = None
+    elif payload.attach_trail_id:
+        trail = db.get(
+            HikingLocation,
+            payload.attach_trail_id,
+            with_for_update={"read": True, "key_share": True},
+        )
         if (
             not trail
             or trail.kind != LocationKind.TRAIL
@@ -513,14 +592,28 @@ def edit_collection(
             or not collection.direction
         ):
             raise HTTPException(
-                422, "Only an unattached route template can be assigned to an existing trail"
+                422,
+                [
+                    {
+                        "loc": ["attach_trail_id"],
+                        "msg": "Only an unattached route template can be assigned to an existing trail",
+                    }
+                ],
             )
         collection.location_id = trail.id
     for stage in payload.stages:
         row = db.get(TrackRoute, stage.id)
         if not row or row.collection_id != collection.id:
-            raise HTTPException(422, "Stage does not belong to this route template")
-        name = checked_name(stage.name)
+            raise HTTPException(
+                422,
+                [
+                    {
+                        "loc": ["stages", str(stage.id), "name"],
+                        "msg": "Stage does not belong to this route template",
+                    }
+                ],
+            )
+        name = checked_name(stage.name, ["stages", str(stage.id), "name"])
         if name != (row.overrides.get("name") or row.details.get("name")):
             raw = track_path(settings.media_root, row.digest).read_bytes()
             content, _ = normalize(raw, name)
@@ -535,8 +628,12 @@ def delete_collection(collection_id: UUID, db: DatabaseSession) -> Response:
     collection = db.get(TrackCollection, collection_id, with_for_update=True)
     if not collection:
         raise HTTPException(404, "Route template not found")
-    if not is_unattached(db, collection_id):
-        raise HTTPException(409, "Only unattached route templates can be deleted")
+    lock_template_routes(db, [collection_id])
+    if not db.scalar(select(collection_deletable()).where(TrackCollection.id == collection_id)):
+        raise HTTPException(
+            409,
+            "Remove the location assignment and resolve current selections or saved stage results before deleting this route template.",
+        )
     db.execute(delete(TrackRoute).where(TrackRoute.collection_id == collection_id))
     db.delete(collection)
     db.commit()

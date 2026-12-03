@@ -152,16 +152,18 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
         return read_authored(db, kind, require(db, entity_id), locale)
 
     def remove(entity_id: UUID, db: DatabaseSession) -> Response:
+        entity = require(db, entity_id)
         if kind == "region":
             from knut_vandrar_backend.models.location import LocationRegion
 
+            db.refresh(entity, with_for_update=True)
             if db.scalar(
                 select(LocationRegion.region_id)
                 .where(LocationRegion.region_id == entity_id)
                 .limit(1)
             ):
                 raise HTTPException(409, "Region is still associated with locations")
-        db.delete(require(db, entity_id))
+        db.delete(entity)
         db.commit()
         return Response(status_code=204)
 

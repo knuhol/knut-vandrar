@@ -98,7 +98,6 @@ def _track_relationships(
         )
         .join(Hike, Hike.id == TrackCollection.hike_id)
         .where(
-            Hike.track_collection_id == TrackCollection.id,
             (Hike.id if by_hike else TrackCollection.id).in_(ids),
         )
     )

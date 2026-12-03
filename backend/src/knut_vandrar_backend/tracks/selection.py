@@ -2,11 +2,52 @@
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, select, update
+from sqlalchemy import ColumnElement, and_, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.track import TrackCollection
+from knut_vandrar_backend.models.stage import StageCompletion
+from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+
+
+def lock_replacement(db: Session, previous: UUID | None, selected: UUID | None) -> None:
+    if previous is not None and previous != selected:
+        db.scalars(
+            select(TrackCollection.id)
+            .where(TrackCollection.id.in_([value for value in (previous, selected) if value]))
+            .order_by(TrackCollection.id)
+            .with_for_update()
+        ).all()
+
+
+def lock_template_routes(db: Session, collection_ids: list[UUID]) -> None:
+    # Lock parents before routes. The route lock also waits for pending stage-result FK checks.
+    db.scalars(
+        select(TrackRoute.id)
+        .where(TrackRoute.collection_id.in_(collection_ids))
+        .order_by(TrackRoute.id)
+        .with_for_update()
+    ).all()
+
+
+def template_usage(*, excluding: UUID | None = None) -> ColumnElement[bool]:
+    selected = select(Hike.id).where(Hike.track_collection_id == TrackCollection.id)
+    history = (
+        select(StageCompletion.hike_id)
+        .join(TrackRoute, TrackRoute.id == StageCompletion.track_id)
+        .where(TrackRoute.collection_id == TrackCollection.id)
+    )
+    if excluding is not None:
+        selected = selected.where(Hike.id != excluding)
+        history = history.where(StageCompletion.hike_id != excluding)
+    return or_(
+        selected.correlate(TrackCollection.__table__).exists(),
+        history.correlate(TrackCollection.__table__).exists(),
+    )
+
+
+def collection_deletable() -> ColumnElement[bool]:
+    return and_(TrackCollection.location_id.is_(None), ~template_usage())
 
 
 def validate_selection(
@@ -46,6 +87,16 @@ def validate_selection(
 def set_selected_collection(db: Session, hike: Hike, collection_id: UUID | None) -> None:
     previous = hike.track_collection_id
     if previous != collection_id and previous is not None:
+        if collection_id is None:
+            raise ValueError("Replace the selected route template to change it.")
+        db.execute(
+            delete(StageCompletion).where(
+                StageCompletion.hike_id == hike.id,
+                StageCompletion.track_id.in_(
+                    select(TrackRoute.id).where(TrackRoute.collection_id == previous)
+                ),
+            )
+        )
         # Keep the template and its tracks available after replacing a hike-owned import.
         db.execute(
             update(TrackCollection)
