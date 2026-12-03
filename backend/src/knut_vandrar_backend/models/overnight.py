@@ -18,6 +18,8 @@ class NightEvidence(TypedDict, total=False):
     departure: str | None
     reviewed_at: str
     follow_departure: bool
+    requested: bool
+    rejected: bool
 
 
 class OvernightStay(Base):

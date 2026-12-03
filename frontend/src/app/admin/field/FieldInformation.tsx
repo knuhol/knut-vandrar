@@ -6,23 +6,70 @@ import { adminColor } from '@/admin/palette'
 
 type FieldIconProps = { icon: LucideIcon; entity?: 'hike' | 'garmin' }
 
-function InformationIcon({ icon: Icon, entity = 'hike' }: FieldIconProps) {
+export function FieldIcon({
+  icon: Icon,
+  entity = 'hike',
+  color,
+}: FieldIconProps & { color?: string }) {
   return (
     <Box
       component={Icon}
       size={18}
+      strokeWidth={2}
       aria-hidden
       sx={{
-        color: `var(--field-information-accent, ${adminColor('entity', entity)})`,
+        color: color ?? `var(--field-information-accent, ${adminColor('entity', entity)})`,
         flexShrink: 0,
       }}
     />
   )
 }
 
-export function FieldGroup({ separated, children }: { separated?: boolean; children: ReactNode }) {
+export function FieldIconText({
+  icon,
+  entity,
+  color,
+  secondary,
+  children,
+}: FieldIconProps & { color?: string; children: ReactNode; secondary?: string }) {
   return (
-    <Stack gap={1} sx={separated ? { borderTop: 1, borderColor: 'divider', pt: 1.5 } : undefined}>
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: 'auto minmax(0, 1fr)',
+        alignItems: 'center',
+        columnGap: 1,
+        minWidth: 0,
+      }}
+    >
+      <FieldIcon icon={icon} entity={entity} color={color} />
+      {children}
+      {secondary && (
+        <Typography color="text.secondary" sx={{ gridColumn: 2 }}>
+          {secondary}
+        </Typography>
+      )}
+    </Box>
+  )
+}
+
+export function FieldGroup({
+  separated,
+  spaced,
+  children,
+}: {
+  separated?: boolean
+  spaced?: boolean
+  children: ReactNode
+}) {
+  return (
+    <Stack
+      gap={1}
+      sx={{
+        pt: separated || spaced ? 1.5 : undefined,
+        ...(separated && { borderTop: 1, borderColor: 'divider' }),
+      }}
+    >
       {children}
     </Stack>
   )
@@ -52,7 +99,7 @@ export function FieldMetric({
 }: FieldIconProps & { label: string; value: ReactNode }) {
   return (
     <Stack gap={0.25} minWidth={0}>
-      <InformationIcon icon={icon} entity={entity} />
+      <FieldIcon icon={icon} entity={entity} />
       <Typography component="dt" color="text.secondary" sx={{ order: 2, overflowWrap: 'anywhere' }}>
         {label}
       </Typography>
@@ -64,30 +111,29 @@ export function FieldMetric({
 }
 
 export function FieldInformationRow({
-  icon,
-  entity,
   label,
   value,
   valueColor,
-}: Partial<FieldIconProps> & { label: string; value?: ReactNode; valueColor?: string }) {
+}: {
+  label: string
+  value: ReactNode
+  valueColor?: string
+}) {
   return (
-    <Stack direction="row" gap={1} alignItems="baseline">
-      {icon && <InformationIcon icon={icon} entity={entity} />}
-      <Typography color={value == null ? 'text.primary' : 'text.secondary'}>{label}</Typography>
-      {value != null && (
-        <Box
-          sx={{
-            ml: 'auto',
-            minWidth: 0,
-            textAlign: 'end',
-            fontWeight: 600,
-            color: valueColor,
-            overflowWrap: 'anywhere',
-          }}
-        >
-          {value}
-        </Box>
-      )}
+    <Stack direction="row" gap={1} alignItems="center">
+      <Typography color="text.secondary">{label}</Typography>
+      <Box
+        sx={{
+          ml: 'auto',
+          minWidth: 0,
+          textAlign: 'end',
+          fontWeight: 600,
+          color: valueColor,
+          overflowWrap: 'anywhere',
+        }}
+      >
+        {value}
+      </Box>
     </Stack>
   )
 }

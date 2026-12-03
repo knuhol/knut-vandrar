@@ -91,10 +91,10 @@ Copy the generated `DEV_GATE_PASSWORD_HASH` entry into
 `/etc/knut-vandrar/development.env`, then delete the temporary file. Do not reuse
 the admin password. The next authorized development deployment loads this setting;
 no manual Traefik configuration is required. A missing or invalid hash leaves the
-preview locked. Authentication endpoints are unavailable outside the dev
-hostname/environment. Locally, `/preview` is available on localhost or loopback
-addresses as a visual-only preview, with the form inert and no gate applied to
-local pages. The page remains unavailable on production.
+preview locked. Authentication endpoints require the configured website origin
+and the dev environment. With `DEPLOYMENT_ENVIRONMENT=local`,
+`/preview` is available as a visual-only preview, with the form inert and no gate
+applied to local pages. The page remains unavailable on production.
 
 Successful entry sets an eight-hour, Secure, HttpOnly, host-only cookie and returns
 to the requested page. Changing the hash invalidates existing cookies. Login

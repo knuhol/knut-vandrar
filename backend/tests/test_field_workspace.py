@@ -52,6 +52,55 @@ def record(hike_id: UUID, observed: Fix) -> GarminPoint:
     )
 
 
+def test_field_detect_now_keeps_the_early_stay_in_the_standard_review(client: TestClient) -> None:
+    hike_id = UUID(client.post("/_test/published-hikes", json=_planned_payload()).json()["id"])
+    path = f"{FIELD}/{hike_id}/nights"
+    now = datetime.now(UTC)
+    arrival = now - timedelta(minutes=2)
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        hike.status = HikeStatus.ONGOING
+        hike.actual_start_at = arrival
+
+    assert client.post(f"{path}/detect", headers={"Authorization": ""}).status_code == 401
+    assert client.post(f"{path}/detect").status_code == 409
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        db.add(record(hike_id, fix(arrival)))
+        db.flush()
+        advance_hike(db, hike, now)
+    assert client.get(FIELD).json()["ongoing"]["attention"] == []
+
+    assert client.post(f"{path}/detect").status_code == 204
+    (night,) = client.get(FIELD).json()["ongoing"]["attention"]
+    assert not night["confirmed"]
+    assert night["has_detection_location"]
+    assert client.post(f"{path}/detect").status_code == 409
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        advance_hike(db, hike, now + timedelta(minutes=1))
+    (current,) = client.get(FIELD).json()["ongoing"]["attention"]
+    assert current["id"] == night["id"]
+    assert (
+        client.put(
+            f"{path}/{night['id']}",
+            json={"revision": current["revision"], "accommodation_type": "tent", "name": "Camp"},
+        ).status_code
+        == 204
+    )
+    ongoing = client.get(FIELD).json()["ongoing"]
+    assert ongoing["attention"] == []
+    assert ongoing["recorded_nights"] == 1
+    assert ongoing["last_night"]["name"] == "Camp"
+    assert ongoing["has_active_night"]
+    response = client.post(f"{path}/detect")
+    assert response.status_code == 409
+    assert response.json()["detail"] == "An overnight stay is already active."
+
+
 @pytest.mark.usefixtures("mapshare_ready")
 def test_field_start_gates_and_eligible_order(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -203,6 +252,152 @@ def test_after_midnight_arrival_and_departure_same_local_date() -> None:
     assert preliminary.day == confirmed.day
     assert confirmed.departure is not None
     assert confirmed.arrival.astimezone(zone).date() == confirmed.departure.astimezone(zone).date()
+
+
+def test_early_and_confirmed_detections_on_the_same_date_share_a_number(
+    client: TestClient,
+) -> None:
+    zone = ZoneInfo("Europe/Stockholm")
+    arrival = datetime(2026, 9, 17, 20, tzinfo=zone).astimezone(UTC)
+    next_location = arrival + timedelta(hours=5)
+    now = next_location + timedelta(minutes=5)
+    with _db_session(client) as db, db.begin():
+        hike = Hike(
+            id=uuid4(), status=HikeStatus.ONGOING, time_zone=zone.key, actual_start_at=arrival
+        )
+        db.add(hike)
+        db.flush()
+        confirmed, provisional = service.reconcile(
+            db,
+            hike,
+            [fix(arrival), fix(next_location, 15.01), fix(now, 15.01)],
+            now,
+            live=True,
+            field_boundaries=True,
+            detect_now=True,
+        )
+        assert confirmed.overnight_dates == ["2026-09-17"]
+        assert confirmed.provisional_date is None
+        assert (confirmed.longitude, confirmed.latitude) == (15, 59)
+        assert provisional.provisional_date == "2026-09-17"
+        assert [night.number for night, _, _ in field_overnights.field_nights(db, hike)] == [1, 1]
+
+
+def test_field_night_numbers_keep_gaps_after_rejection(client: TestClient) -> None:
+    hike_id = uuid4()
+    zone = ZoneInfo("Europe/Stockholm")
+    local_start = datetime(2026, 10, 24, 0, 15, tzinfo=zone)
+    with _db_session(client) as db, db.begin():
+        hike = Hike(
+            id=hike_id,
+            status=HikeStatus.ONGOING,
+            actual_start_at=local_start.astimezone(UTC),
+            time_zone=zone.key,
+        )
+        db.add(hike)
+        for day, longitude in ((24, 15), (26, 15.1), (27, 15.2), (27, 15.3)):
+            db.add(
+                OvernightStay(
+                    hike_id=hike_id,
+                    latitude=59,
+                    longitude=longitude,
+                    accommodation_type="tent",
+                    overnight_dates=[f"2026-10-{day}"],
+                )
+            )
+    ongoing = client.get(FIELD).json()["ongoing"]
+    assert [night["number"] for night in ongoing["attention"]] == [4, 4, 3, 1]
+    assert ongoing["recorded_nights"] == 3
+    third_night = ongoing["attention"][2]
+    assert (
+        client.delete(
+            f"{FIELD}/{hike_id}/nights/{third_night['id']}",
+            params={"revision": third_night["revision"]},
+        ).status_code
+        == 204
+    )
+    ongoing = client.get(FIELD).json()["ongoing"]
+    assert [night["number"] for night in ongoing["attention"]] == [4, 4, 1]
+    assert ongoing["recorded_nights"] == 2
+    assert (
+        client.post(
+            f"/api/hikes/{hike_id}/overnight-stays",
+            json={
+                "overnight_dates": ["2026-10-26"],
+                "latitude": 59,
+                "longitude": 15.15,
+                "accommodation_type": "tent",
+            },
+        ).status_code
+        == 201
+    )
+    with _db_session(client) as db:
+        saved = db.get(Hike, hike_id)
+        assert saved is not None
+        assert [night.number for night, _, _ in field_overnights.field_nights(db, saved)] == [
+            1,
+            3,
+            4,
+            4,
+        ]
+
+
+def test_rejecting_a_grouped_night_preserves_the_other_night(client: TestClient) -> None:
+    start = datetime(2026, 9, 17, 18, tzinfo=UTC)
+    end = start + timedelta(days=2)
+    hike_id = uuid4()
+    observed = [fix(start), fix(end)]
+    with _db_session(client) as db, db.begin():
+        hike = Hike(id=hike_id, status=HikeStatus.ONGOING, actual_start_at=start, published=True)
+        db.add(hike)
+        db.flush()
+        (grouped,) = service.reconcile(db, hike, observed, end, live=True)
+        assert grouped.overnight_dates == ["2026-09-17", "2026-09-18"]
+
+    latest, oldest = client.get(FIELD).json()["ongoing"]["attention"]
+    path = f"{FIELD}/{hike_id}/nights/{latest['id']}"
+    assert client.post(f"{FIELD}/{hike_id}/nights/detect").status_code == 409
+    assert client.delete(path, params={"revision": "stale"}).status_code == 409
+    assert client.delete(path, params={"revision": latest["revision"]}).status_code == 204
+    with _db_session(client) as db, db.begin():
+        saved = db.get(Hike, hike_id)
+        assert saved is not None
+        (visible,) = service.reconcile(db, saved, observed, end, live=True)
+        assert visible.overnight_dates == ["2026-09-17"]
+    ongoing = client.get(FIELD).json()["ongoing"]
+    assert [night["id"] for night in ongoing["attention"]] == [oldest["id"]]
+    assert ongoing["recorded_nights"] == 1
+
+
+def test_rejected_provisional_stay_does_not_block_another_location(client: TestClient) -> None:
+    zone = ZoneInfo("Europe/Stockholm")
+    start = datetime(2026, 9, 17, 20, tzinfo=zone).astimezone(UTC)
+    move = start + timedelta(hours=5)
+    later = move + timedelta(minutes=5)
+    hike_id = uuid4()
+    with _db_session(client) as db, db.begin():
+        hike = Hike(id=hike_id, status=HikeStatus.ONGOING, time_zone=zone.key)
+        db.add(hike)
+        db.flush()
+        service.reconcile(db, hike, [fix(start)], start, live=True, detect_now=True)
+    (provisional,) = client.get(FIELD).json()["ongoing"]["attention"]
+    path = f"{FIELD}/{hike_id}/nights/{provisional['id']}"
+    assert client.delete(path, params={"revision": provisional["revision"]}).status_code == 204
+    with _db_session(client) as db, db.begin():
+        saved = db.get(Hike, hike_id)
+        assert saved is not None
+        assert not service.reconcile(db, saved, [fix(start)], start, live=True, detect_now=True)
+        (next_stay,) = service.reconcile(
+            db,
+            saved,
+            [fix(start), fix(move, 15.01), fix(later, 15.01)],
+            later,
+            live=True,
+            field_boundaries=True,
+            detect_now=True,
+        )
+        assert next_stay.provisional_date == "2026-09-17"
+        assert next_stay.longitude == 15.01
 
 
 @pytest.mark.parametrize("first_review", ["after_departure", "before_departure", "with_correction"])

@@ -31,7 +31,7 @@ def advance() -> None:
                 advance_hike(db, hike, now)
 
 
-def advance_hike(db: Session, hike: Hike, now: datetime) -> None:
+def advance_hike(db: Session, hike: Hike, now: datetime, *, detect_now: bool = False) -> None:
     sync = db.get(GarminSync, hike.id)
     start = hike.actual_start_at or hike.planned_start_at or (sync.started_at if sync else None)
     if start is None:
@@ -55,4 +55,12 @@ def advance_hike(db: Session, hike: Hike, now: datetime) -> None:
                 setattr(hike, field, value)
                 sources[field] = "live"
         hike.import_sources = sources
-    reconcile(db, hike, fixes, end, live=hike.status == HikeStatus.ONGOING, field_boundaries=True)
+    reconcile(
+        db,
+        hike,
+        fixes,
+        end,
+        live=hike.status == HikeStatus.ONGOING,
+        field_boundaries=True,
+        detect_now=detect_now,
+    )

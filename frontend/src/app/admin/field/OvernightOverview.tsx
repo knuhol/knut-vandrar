@@ -1,10 +1,17 @@
-import { Stack, Typography } from '@mui/material'
+import type { ReactNode } from 'react'
+import { Box, Typography } from '@mui/material'
 import { CalendarDays, CircleCheck, Clock, ListChecks, LogIn, LogOut, Tent } from 'lucide-react'
 
 import { AccommodationOption } from '../ui/AccommodationOption'
 import { Panel } from '../ui/EditorPanels'
-import { FieldGroup, FieldInformationRow, FieldMetric, FieldMetrics } from './FieldInformation'
-import { fieldDate, fieldDuration, fill, minutesSince } from './fieldPresentation'
+import { FieldGroup, FieldIconText, FieldMetric, FieldMetrics } from './FieldInformation'
+import {
+  fieldDate,
+  fieldDuration,
+  fill,
+  minutesSince,
+  relativeNightDate,
+} from './fieldPresentation'
 import { hikeLocalTime } from '@/admin/dateTime'
 import type { FieldNight, OngoingFieldHike } from '@/admin/field'
 import { adminColor } from '@/admin/palette'
@@ -16,10 +23,12 @@ export function NightTimes({
   night,
   timeZone,
   now,
+  separated,
 }: {
   night: FieldNight
   timeZone: string
   now: number
+  separated?: boolean
 }) {
   const arrival = night.arrival_at
   const departure = night.departure_at
@@ -40,8 +49,13 @@ export function NightTimes({
       : labels.unknown
 
   return (
-    <FieldGroup separated>
-      <FieldInformationRow icon={CalendarDays} label={date} />
+    <FieldGroup spaced separated={separated}>
+      <FieldIconText
+        icon={CalendarDays}
+        secondary={arrival ? relativeNightDate(arrival, now, timeZone) : undefined}
+      >
+        <Typography>{date}</Typography>
+      </FieldIconText>
       <FieldMetrics>
         <FieldMetric
           icon={LogIn}
@@ -62,40 +76,50 @@ export function NightTimes({
   )
 }
 
-export function OvernightOverview({ hike, now }: { hike: OngoingFieldHike; now: number }) {
+export function OvernightOverview({
+  hike,
+  now,
+  headingBadge,
+  reportAction,
+}: {
+  hike: OngoingFieldHike
+  now: number
+  headingBadge?: ReactNode
+  reportAction: ReactNode
+}) {
   const last = hike.last_night
   return (
-    <Panel title={labels.overnights} icon={Tent} entity="hike">
-      <Stack
-        direction="row"
-        alignItems="center"
-        gap={0.75}
-        sx={{ color: adminColor('readiness', 'ready') }}
-      >
-        <CircleCheck size={17} aria-hidden />
-        <Typography variant="body2">{labels.allReviewed}</Typography>
-      </Stack>
+    <Panel title={labels.overnights} headingBadge={headingBadge} icon={Tent} entity="hike">
+      <Box sx={{ color: adminColor('readiness', 'ready') }}>
+        <FieldIconText icon={CircleCheck} color="inherit">
+          <Typography>{labels.allReviewed}</Typography>
+        </FieldIconText>
+      </Box>
       <FieldMetrics>
         <FieldMetric icon={ListChecks} label={labels.recordedNights} value={hike.recorded_nights} />
-        <FieldMetric
-          icon={Clock}
-          label={labels.sinceDeparture}
-          value={
-            hike.last_departure_at
-              ? fieldDuration(minutesSince(hike.last_departure_at, now))
-              : labels.unknown
-          }
-        />
+        {!last?.ongoing && (
+          <FieldMetric
+            icon={Clock}
+            label={labels.sinceDeparture}
+            value={
+              hike.last_departure_at
+                ? fieldDuration(minutesSince(hike.last_departure_at, now))
+                : labels.unknown
+            }
+          />
+        )}
       </FieldMetrics>
       {last ? (
         <>
           <FieldGroup separated>
             <Typography component="h3" fontWeight={600}>
-              {fill(labels.night, { number: last.number })}
+              {last.number === null
+                ? labels.unnumberedNight
+                : fill(labels.night, { number: last.number })}
             </Typography>
           </FieldGroup>
           <NightTimes night={last} timeZone={hike.time_zone} now={now} />
-          <FieldGroup separated>
+          <FieldGroup spaced>
             <AccommodationOption value={last.accommodation_type} label={last.name ?? undefined} />
           </FieldGroup>
         </>
@@ -104,6 +128,7 @@ export function OvernightOverview({ hike, now }: { hike: OngoingFieldHike; now: 
           {labels.noNights}
         </Typography>
       )}
+      {reportAction}
     </Panel>
   )
 }

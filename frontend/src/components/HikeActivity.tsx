@@ -15,12 +15,15 @@ export const PublishActivityContext = createContext<
 
 export function isSendingLive(progress: TrackingProgress | undefined, now: number | undefined) {
   const recorded = progress?.latest_recorded_at
+  const replay = progress?.operational_replay
+  const effectiveTime = replay ? Date.parse(replay.time) : now
   return (
     progress?.status === 'active' &&
+    (!replay || replay.status === 'running') &&
     Boolean(progress.position) &&
     recorded != null &&
-    now !== undefined &&
-    now - Date.parse(recorded) < freshFixWindowMs
+    effectiveTime !== undefined &&
+    effectiveTime - Date.parse(recorded) < freshFixWindowMs
   )
 }
 

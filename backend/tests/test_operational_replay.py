@@ -182,7 +182,12 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     assert client.post(start_path, json={"configuration_revision": "fixture"}).status_code == 409
     assert client.post(f"{FIELD}/{hike_id}/replay-test").is_success
     assert client.post(start_path, json={"configuration_revision": "fixture"}).status_code == 204
-    assert client.get("/api/hikes/ongoing").json() is None
+    assert client.get("/api/hikes/ongoing", headers={"Authorization": ""}).json()["id"] == str(
+        hike_id
+    )
+    with monkeypatch.context() as outside_local:
+        outside_local.setattr(replay, "settings", replace(local, deployment_environment="dev"))
+        assert client.get("/api/hikes/ongoing").json() is None
     assert client.post("/api/settings/mapshare/connection-test").status_code == 409
     assert client.put(FIELD + "/discovery", json={"armed": True}).status_code == 409
     assert client.delete(f"/api/hikes/{hike_id}").status_code == 409
@@ -233,6 +238,9 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     advance_to(provisional_at + timedelta(minutes=5))
     ongoing = client.get(FIELD).json()["ongoing"]
     assert ongoing["replay"] == client.get(public, headers={"Authorization": ""}).json()
+    progress_path = f"/api/hikes/{hike_id}/tracking-progress"
+    progress = client.get(progress_path, headers={"Authorization": ""}).json()
+    assert progress["operational_replay"] == ongoing["replay"]
     assert ongoing["stages"]["completed"] >= 1
     assert ongoing["tracking"]["on"] and ongoing["tracking"]["last_point"]
     night = ongoing["attention"][0]
@@ -281,6 +289,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     view = client.get(FIELD).json()["ongoing"]
     assert view["replay"]["status"] == "exhausted" and view["id"] == str(hike_id)
     map_progress = client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
+    assert map_progress["operational_replay"]["status"] == "exhausted"
     field_progress = view["hiking_progress"]
     assert field_progress["average_metres_per_day"] is not None
     assert field_progress == {key: map_progress[key] for key in field_progress}

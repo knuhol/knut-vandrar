@@ -1,6 +1,6 @@
 """Derive overnight dates from recorded GPS fixes in the hike's local timezone."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -38,6 +38,7 @@ class Candidate:
     departure: datetime | None
     day: date
     provisional: bool = False
+    requested: bool = False
 
 
 @dataclass
@@ -96,6 +97,8 @@ def candidates(
     live: bool,
     field_boundaries: bool = False,
     policy: DetectionPolicy = POLICY,
+    detect_now: bool = False,
+    requested_arrivals: Collection[datetime] = (),
 ) -> Iterator[Candidate]:
     for anchor, next_fix in _segments(fixes, until, policy):
         arrival = anchor.recorded_at
@@ -137,13 +140,16 @@ def candidates(
             day += ONE_DAY
             boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
 
+        requested = detect_now or arrival in requested_arrivals
         if (
             live
             and departure is None
             and not confirmed
-            and until - arrival >= policy.provisional_delay(local_arrival.hour)
+            and (requested or until - arrival >= policy.provisional_delay(local_arrival.hour))
         ):
-            yield Candidate(coordinates, arrival, None, first_night, provisional=True)
+            yield Candidate(
+                coordinates, arrival, None, first_night, provisional=True, requested=requested
+            )
 
 
 def observed_departures(fixes: Iterable[Fix], until: datetime) -> dict[datetime, datetime]:

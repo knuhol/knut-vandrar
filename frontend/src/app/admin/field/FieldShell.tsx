@@ -30,6 +30,12 @@ export function FieldShell({ children }: { children: ReactNode }) {
         '& h2.MuiTypography-root': {
           fontSize: '1.125rem',
         },
+        '& section :has(> h2.MuiTypography-root) > svg.lucide': {
+          width: 18,
+          height: 18,
+          strokeWidth: 2,
+          flexShrink: 0,
+        },
       }}
     >
       {children}

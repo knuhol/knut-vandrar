@@ -89,6 +89,7 @@ def capture_night(evidence: NightEvidence, candidate: Candidate) -> NightEvidenc
         "detected_arrival": evidence.get("detected_arrival", candidate.arrival.isoformat()),
         "arrival": candidate.arrival.isoformat(),
         "departure": candidate.departure.isoformat() if candidate.departure else None,
+        **({"requested": True} if candidate.requested else {}),
     }
 
 
@@ -290,6 +291,7 @@ def reconcile(
     live: bool,
     preserve_unmatched: bool = False,
     field_boundaries: bool = False,
+    detect_now: bool = False,
 ) -> list[OvernightStay]:
     # The caller locks the hike before reading fixes and reconciling.
     existing = list(
@@ -310,20 +312,40 @@ def reconcile(
         if row.manual and not row.deleted
     }
     field_confirmed = {row: nights for row, nights in field_confirmed.items() if nights}
+    field_rejected = {
+        row: {day for day, evidence in (row.field_nights or {}).items() if evidence.get("rejected")}
+        for row in existing
+        if row.deleted
+    }
     protected = set().union(
         *(
             set(row.suppressed_dates)
-            | (source_dates(row) if row.deleted else set(row.manual_dates or []))
+            | (
+                source_dates(row) - field_rejected[row]
+                if row.deleted
+                else set(row.manual_dates or [])
+            )
             for row in existing
             if (row.manual and row not in field_confirmed) or row.deleted
         )
     )
     current: dict[str, list[OvernightStay]] = {}
+    rejected_by_date: dict[str, list[OvernightStay]] = {}
     for existing_row in existing:
-        if not existing_row.manual and not existing_row.deleted:
+        if existing_row.deleted:
+            for day in field_rejected[existing_row]:
+                rejected_by_date.setdefault(day, []).append(existing_row)
+        elif not existing_row.manual:
             for day in source_dates(existing_row):
                 current.setdefault(day, []).append(existing_row)
     ordered_fixes = tuple(fixes)
+    requested_arrivals = {
+        datetime.fromisoformat(evidence["detected_arrival"])
+        for row in existing
+        if row.provisional_date and not row.deleted
+        if (evidence := night_evidence(row, row.provisional_date)).get("requested")
+        and evidence.get("detected_arrival")
+    }
     if field_confirmed:
         departures = observed_departures(ordered_fixes, until)
         for confirmed_row, nights in field_confirmed.items():
@@ -344,9 +366,13 @@ def reconcile(
             ZoneInfo(hike.time_zone),
             live=live,
             field_boundaries=field_boundaries,
+            detect_now=detect_now,
+            requested_arrivals=requested_arrivals,
         ):
             day = candidate.day.isoformat()
-            if day in protected:
+            if day in protected or any(
+                overlaps_night(row, day, candidate) for row in rejected_by_date.get(day, ())
+            ):
                 continue
             owner = next(
                 (

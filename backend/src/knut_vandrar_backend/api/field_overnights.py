@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from hashlib import sha256
 from typing import Literal
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
@@ -22,7 +23,7 @@ from knut_vandrar_backend.tracking.garmin import utc
 class FieldNight(BaseModel):
     id: UUID
     revision: str
-    number: int
+    number: int | None
     date: date
     confirmed: bool
     attention: bool
@@ -75,9 +76,15 @@ def _revision(row: OvernightStay, day: str, evidence: NightEvidence) -> str:
 
 
 def field_nights(db: Session, hike: Hike, *, write: bool = False) -> list[StoredNight]:
+    start_day = (
+        utc(hike.actual_start_at).astimezone(ZoneInfo(hike.time_zone)).date()
+        if hike.actual_start_at is not None
+        else None
+    )
     nights: list[StoredNight] = []
     for row in read_stays(db, hike.id, for_update=write):
         for day in sorted(source_dates(row)):
+            night_date = date.fromisoformat(day)
             evidence = night_evidence(row, day)
             confirmed = day != row.provisional_date
             arrival = row.stationary_since if not confirmed else row.arrival_at
@@ -89,8 +96,10 @@ def field_nights(db: Session, hike: Hike, *, write: bool = False) -> list[Stored
                     FieldNight(
                         id=UUID(evidence["id"]),
                         revision=_revision(row, day, evidence),
-                        number=0,
-                        date=date.fromisoformat(day),
+                        number=(night_date - start_day).days + 1
+                        if start_day is not None and night_date >= start_day
+                        else None,
+                        date=night_date,
                         confirmed=confirmed,
                         attention=automatic and not evidence.get("reviewed_at"),
                         ongoing=ongoing,
@@ -111,8 +120,6 @@ def field_nights(db: Session, hike: Hike, *, write: bool = False) -> list[Stored
             entry[0].id,
         )
     )
-    for number, (night, _, _) in enumerate(nights, start=1):
-        night.number = number
     return nights
 
 
@@ -155,12 +162,56 @@ def nearby_accommodation(db: Session, hike: Hike, night_id: UUID) -> list[FieldP
     return _nearby(evidence)
 
 
-def review_night(db: Session, hike: Hike, night_id: UUID, body: FieldNightReview) -> None:
+def _night_for_write(db: Session, hike: Hike, night_id: UUID, revision: str) -> StoredNight:
     night, row, evidence = _find_night(db, hike, night_id, write=True)
-    if body.revision != night.revision:
+    if revision != night.revision:
         raise HTTPException(
             409, "The saved overnight details changed. Review the current values before retrying."
         )
+    return night, row, evidence
+
+
+def _split_night(db: Session, row: OvernightStay, day: str, remaining: set[str]) -> OvernightStay:
+    row.overnight_dates = [value for value in row.overnight_dates if value != day]
+    if row.provisional_date == day:
+        row.provisional_date = None
+        row.stationary_since = None
+    row.field_nights = {key: value for key, value in (row.field_nights or {}).items() if key != day}
+    row.arrival_at = _timestamp(row.field_nights.get(min(remaining), {}), "arrival", row.arrival_at)
+    row.departure_at = _timestamp(
+        row.field_nights.get(max(remaining), {}), "departure", row.departure_at
+    )
+    separated = OvernightStay(
+        id=uuid4(),
+        hike_id=row.hike_id,
+        latitude=row.latitude,
+        longitude=row.longitude,
+        location_status=row.location_status,
+        location_checked_at=row.location_checked_at,
+        accommodation_type=row.accommodation_type,
+        name=row.name,
+    )
+    db.add(separated)
+    return separated
+
+
+def reject_night(db: Session, hike: Hike, night_id: UUID, revision: str) -> None:
+    night, row, evidence = _night_for_write(db, hike, night_id, revision)
+    day = night.date.isoformat()
+    remaining = source_dates(row) - {day}
+    if remaining:
+        row = _split_night(db, row, day, remaining)
+    row.arrival_at, row.departure_at = night.arrival_at, night.departure_at
+    row.overnight_dates = [day]
+    row.provisional_date = None
+    row.stationary_since = None
+    row.field_nights = {day: {**evidence, "rejected": True}}
+    row.enrichment_key = None
+    row.deleted = True
+
+
+def review_night(db: Session, hike: Hike, night_id: UUID, body: FieldNightReview) -> None:
+    night, row, evidence = _night_for_write(db, hike, night_id, body.revision)
     now = datetime.now(UTC)
     day = night.date.isoformat()
     name = (body.name.strip() or None) if body.name else None
@@ -190,29 +241,7 @@ def review_night(db: Session, hike: Hike, night_id: UUID, body: FieldNightReview
 
     if remaining:
         # Only split a grouped stay when this night must keep its own accommodation or confirmation.
-        original = row
-        original.overnight_dates = [value for value in original.overnight_dates if value != day]
-        if original.provisional_date == day:
-            original.provisional_date = None
-            original.stationary_since = None
-        original.field_nights = {
-            key: value for key, value in (original.field_nights or {}).items() if key != day
-        }
-        original.arrival_at = _timestamp(
-            original.field_nights.get(min(remaining), {}), "arrival", original.arrival_at
-        )
-        original.departure_at = _timestamp(
-            original.field_nights.get(max(remaining), {}), "departure", original.departure_at
-        )
-        row = OvernightStay(
-            id=uuid4(),
-            hike_id=hike.id,
-            latitude=original.latitude,
-            longitude=original.longitude,
-            location_status=original.location_status,
-            location_checked_at=original.location_checked_at,
-        )
-        db.add(row)
+        row = _split_night(db, row, day, remaining)
     if poi is not None:
         row.latitude, row.longitude = poi.latitude, poi.longitude
         row.location_checked_at, row.location_status = now, poi.location_status

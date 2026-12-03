@@ -75,7 +75,11 @@ from knut_vandrar_backend.overnights.service import clear_provisional, read_stay
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.completion import complete, retained_fixes
 from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start
-from knut_vandrar_backend.tracking.replay import active_replay_id, require_field_replay_lifecycle
+from knut_vandrar_backend.tracking.replay import (
+    active_replay_id,
+    local_replay_available,
+    require_field_replay_lifecycle,
+)
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.tracks.selection import set_selected_collection, validate_selection
 from knut_vandrar_backend.translations.content import set_manual, set_source
@@ -141,13 +145,14 @@ def list_hikes(
 def get_ongoing_hike(db: DatabaseSession, locale: str = SOURCE_LOCALE) -> OngoingHikeRead | None:
     _require_locale(db, locale)
     active = ongoing_hikes(db)
-    if len(active) != 1 or active[0].id == active_replay_id(db):
+    if len(active) != 1:
         return None
-    translation = _display_translation(db, active[0], locale)
+    hike = active[0]
+    if (not local_replay_available() or not hike.published) and hike.id == active_replay_id(db):
+        return None
+    translation = _display_translation(db, hike, locale)
     return (
-        OngoingHikeRead(id=active[0].id, locale=locale, slug=translation.slug)
-        if translation
-        else None
+        OngoingHikeRead(id=hike.id, locale=locale, slug=translation.slug) if translation else None
     )
 
 

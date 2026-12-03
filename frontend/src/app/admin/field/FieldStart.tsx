@@ -44,7 +44,9 @@ export function FieldStart({
         : ''
   const test = duplicates.find((hike) => hike.id === target)?.replay_test ?? snapshot.test
   const simulated = Boolean(target)
-  const error = testError?.target === (target || undefined) ? testError?.message : undefined
+  const failureFor = (hikeId?: string) =>
+    testError?.target === hikeId ? testError?.message : undefined
+  const error = failureFor(target || undefined)
   const validUntil = test.valid_until
   const checkedAt = test.result ? Date.parse(test.result.tested_at) : now
   const remaining =
@@ -53,13 +55,14 @@ export function FieldStart({
       : 0
   const armed = snapshot.discovery.armed_at
   const disabled = Boolean(pending)
-  const ready = (valid?: string | null) => Boolean(valid && Date.parse(valid) > now)
+  const ready = (valid?: string | null, hikeId?: string) =>
+    !failureFor(hikeId) && Boolean(valid && Date.parse(valid) > now)
   const evidence = [target, test.result?.tested_at, Boolean(remaining), Boolean(error)].join(':')
   const [manual, setManual] = useState<{ evidence: string; open: boolean }>()
   const open = manual?.evidence === evidence ? manual.open : !remaining
   const validity = remaining ? fill(labels.testRemaining, { minutes: remaining }) : undefined
   const status =
-    validUntil && !remaining
+    validUntil && !remaining && !error
       ? labels.testExpired
       : simulated
         ? messages.developer.testRequired
@@ -187,7 +190,10 @@ export function FieldStart({
                   variant="contained"
                   disabled={
                     disabled ||
-                    !ready((hike.replay_test ?? snapshot.test).valid_until) ||
+                    !ready(
+                      (hike.replay_test ?? snapshot.test).valid_until,
+                      hike.replay_test ? hike.id : undefined,
+                    ) ||
                     Boolean(armed)
                   }
                   onClick={() => {

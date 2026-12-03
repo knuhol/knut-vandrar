@@ -1,11 +1,18 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
-import type { PlannedMap, TrackingProgress } from '@/api/tracking'
+import type { PlannedMap, TrackingProgress, TrackingReplay } from '@/api/tracking'
 import { DynamicHikeMap } from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/DynamicHikeMap'
+import { PublishActivityContext } from '@/components/HikeActivity'
+import type { ReplayState } from '@/hiking/replay'
 import { messages } from '@/i18n/messages'
 
 jest.mock('@/config/breakpoints', () => ({ responsiveMedia: { tablet: '(min-width: 641px)' } }))
+
+const originalFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = originalFetch
+})
 
 const mockReadProgress = jest.fn<
   Promise<{ ok: boolean; status?: number; json?: () => Promise<TrackingProgress> }>,
@@ -15,15 +22,21 @@ const mockReadPlannedMap = jest.fn<
   Promise<{ ok: boolean; json: () => Promise<PlannedMap> }>,
   unknown[]
 >()
+const mockReadOperationalReplay = jest.fn<
+  Promise<{ ok: boolean; json: () => Promise<ReplayState> }>,
+  unknown[]
+>()
 jest.mock('@/api/tracking', () => ({
   overnightsClient: () => () => Promise.resolve([]),
   trackingClient: () => ({
     '/api/hikes/{hike_id}/planned-map': {
       get: (...args: unknown[]) => mockReadPlannedMap(...args),
     },
-    '/api/hikes/{hike_id}/tracking-replay': { get: () => Promise.resolve({ ok: false }) },
     '/api/hikes/{hike_id}/tracking-progress': {
       get: (...args: unknown[]) => mockReadProgress(...args),
+    },
+    '/api/hikes/{hike_id}/operational-replay': {
+      get: (...args: unknown[]) => mockReadOperationalReplay(...args),
     },
   }),
 }))
@@ -173,6 +186,72 @@ test.each([false, true])(
     expect(viewport).toHaveAttribute('data-has-stop', String(!replaying))
   },
 )
+
+test('historical replay refreshes KML progress through the website origin', async () => {
+  const replay: TrackingReplay = {
+    start: '2026-09-17T10:30:00Z',
+    end: '2026-09-17T12:30:00Z',
+    progress: progress(500, 15.01),
+    overnight_stays: [],
+  }
+  const fetchReplay = jest
+    .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ ...replay, progress: progress(1000, 15.02) }),
+    } as Response)
+  globalThis.fetch = fetchReplay
+  render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
+      <DynamicHikeMap
+        hikeId="example-hike"
+        route={route}
+        overnightStays={[]}
+        timeZone="UTC"
+        replay={replay}
+      />
+    </NextIntlClientProvider>,
+  )
+
+  expect(await screen.findByText('15.02,59')).toBeVisible()
+  expect(fetchReplay.mock.calls[0]?.[0]).toMatch(
+    /^\/api\/hikes\/example-hike\/replay\?at=2026-09-17T10%3A30%3A/,
+  )
+})
+
+test('the operational map publishes fresh tracking to the public badges', async () => {
+  const replay = { status: 'running', time: '2026-09-17T10:35:00Z', speed: 60 } as const
+  mockReadOperationalReplay.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(replay) })
+  mockReadProgress.mockResolvedValueOnce({
+    ok: true,
+    json: () =>
+      Promise.resolve({
+        ...progress(500, 15.01),
+        latest_recorded_at: '2026-09-17T10:30:00Z',
+        operational_replay: replay,
+      }),
+  })
+  const publish = jest.fn()
+  await act(() => {
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
+        <PublishActivityContext.Provider value={publish}>
+          <DynamicHikeMap
+            hikeId="example-hike"
+            hikeSlug="replay-hike"
+            route={route}
+            overnightStays={[]}
+            timeZone="UTC"
+            operational={replay}
+            ongoing
+          />
+        </PublishActivityContext.Provider>
+      </NextIntlClientProvider>,
+    )
+    return Promise.resolve()
+  })
+  expect(publish).toHaveBeenLastCalledWith({ slug: 'replay-hike', sending: true, replay: false })
+})
 
 test('refreshes progress in place', async () => {
   jest.useFakeTimers()

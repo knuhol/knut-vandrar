@@ -8481,6 +8481,53 @@ export const openapi = {
         }
       }
     },
+    "/api/admin/field/{hike_id}/nights/detect": {
+      "post": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Detect Field Night",
+        "operationId": "detect_field_night_api_admin_field__hike_id__nights_detect_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
     "/api/admin/field/{hike_id}/nights/{night_id}/pois": {
       "get": {
         "tags": [
@@ -8594,6 +8641,70 @@ export const openapi = {
             }
           }
         },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Reject Field Night",
+        "operationId": "reject_field_night_api_admin_field__hike_id__nights__night_id__delete",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "night_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Night Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Revision"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -9679,7 +9790,14 @@ export const openapi = {
             "title": "Revision"
           },
           "number": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Number"
           },
           "date": {
@@ -12527,6 +12645,10 @@ export const openapi = {
               }
             ]
           },
+          "has_active_night": {
+            "type": "boolean",
+            "title": "Has Active Night"
+          },
           "last_departure_at": {
             "anyOf": [
               {
@@ -12581,6 +12703,7 @@ export const openapi = {
           "attention",
           "recorded_nights",
           "last_night",
+          "has_active_night",
           "last_departure_at",
           "tracking",
           "stages"
@@ -13945,6 +14068,16 @@ export const openapi = {
               "conflict"
             ],
             "title": "Status"
+          },
+          "operational_replay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayState"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "position": {
             "anyOf": [

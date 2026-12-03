@@ -32,6 +32,7 @@ const breakpoints = Object.fromEntries(
 )
 
 const nextConfig = {
+  allowedDevOrigins: ['knuholmac.tailbb043d.ts.net'],
   experimental: { globalNotFound: true },
   // Let next-intl resolve the original localized URL before rewriting it.
   // Normalizing first can redirect rewritten routes back to their public URL.

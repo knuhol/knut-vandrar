@@ -12,6 +12,7 @@ import {
 
 import { trackingClient, type OngoingHike } from '@/api/tracking'
 import { publicConfig } from '@/config/public'
+import { replayRefreshMs } from '@/hiking/replay'
 import type { Locale } from '@/i18n/routing'
 
 const client = trackingClient(publicConfig.apiBaseUrl)
@@ -35,6 +36,7 @@ export function HikeActivityProvider({
     let timer: ReturnType<typeof setTimeout>
 
     async function refresh() {
+      let delay = liveRefreshMs
       try {
         const response = await client['/api/hikes/ongoing'].get({
           query: { locale },
@@ -59,6 +61,9 @@ export function HikeActivityProvider({
         })
         const progress = result.ok ? await result.json() : undefined
         controller.signal.throwIfAborted()
+        if (progress?.operational_replay && progress.operational_replay.status !== 'exhausted') {
+          delay = replayRefreshMs
+        }
         setSendingHikeId(isSendingLive(progress, Date.now()) ? current.id : undefined)
       } catch {
         if (!controller.signal.aborted) {
@@ -66,7 +71,7 @@ export function HikeActivityProvider({
         }
       } finally {
         if (!controller.signal.aborted) {
-          timer = globalThis.setTimeout(() => void refresh(), liveRefreshMs)
+          timer = globalThis.setTimeout(() => void refresh(), delay)
         }
       }
     }

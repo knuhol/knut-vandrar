@@ -7,7 +7,7 @@ import type { GeoJSONSource, Map, MapLayerMouseEvent, Popup } from 'maplibre-gl'
 
 import { detailGroup, detailOutlineIcon, detailRow, detailText } from './mapDetailContent'
 import { openMapDetails } from './mapDetailsPopup'
-import { overnightLabels, overnightNightRanges } from './overnightLabels'
+import { overnightDateLabel, overnightLabel, overnightNightRanges } from './overnightLabels'
 import styles from './RouteMap.module.css'
 import type { OvernightStay } from '@/api/tracking'
 import { accommodationType } from '@/hiking/presentation'
@@ -112,6 +112,19 @@ export function useOvernightLayer({
     () => overnightNightRanges(stays, startsAt, timeZone),
     [stays, startsAt, timeZone],
   )
+  const nightLabels = useMemo(
+    () =>
+      nightRanges.map((ranges) =>
+        overnightLabel(
+          ranges,
+          locale,
+          (first, last) =>
+            first === last ? t('nightNumber', { number: first }) : t('nightRange', { first, last }),
+          (numbers) => t('nightList', { numbers }),
+        ),
+      ),
+    [locale, nightRanges, t],
+  )
   const lastSnapshot = useRef<{ source: GeoJSONSource; contents: string } | undefined>(undefined)
 
   const renderDetails = useEffectEvent((key: string, target: HTMLDivElement) => {
@@ -125,15 +138,9 @@ export function useOvernightLayer({
     const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
     const localDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone })
     const localTime = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone })
-    const [first, last] = nightRanges[index] ?? []
-    const night =
-      first === undefined || last === undefined
-        ? undefined
-        : first === last
-          ? t('overnightNight', { number: first })
-          : t('overnightNightRange', { first, last })
+    const night = nightLabels[index]
     const heading = detailText('h2', undefined, styles.mapDetailsHeading)
-    heading.append(detailOutlineIcon(accommodationIcons[type].shapes), night ?? kind)
+    heading.append(detailOutlineIcon(accommodationIcons[type].shapes), night || kind)
     const place = detailText('div', undefined, styles.overnightPlace)
     if (stay.name || night) {
       place.append(detailText('p', stay.name || kind, styles.detailValue))
@@ -152,11 +159,7 @@ export function useOvernightLayer({
     if (stay.arrival_at) {
       addTimestamp('arrival', t('overnightArrival'), stay.arrival_at)
     } else if (stay.overnight_dates.length > 0) {
-      const range = date.formatRange(
-        new Date(stay.overnight_dates[0]),
-        new Date(stay.overnight_dates[stay.overnight_dates.length - 1]),
-      )
-      timing.append(detailText('p', range))
+      timing.append(detailText('p', overnightDateLabel(stay.overnight_dates, locale)))
     }
     if (stay.departure_at) {
       addTimestamp('departure', t('overnightDeparture'), stay.departure_at)
@@ -395,10 +398,7 @@ export function useOvernightLayer({
       return
     }
     const visible = enabled ? stays : []
-    const texts = overnightLabels(enabled ? nightRanges : [], (first, last) =>
-      first === last ? t('nightNumber', { number: first }) : t('nightRange', { first, last }),
-    )
-    const data = featureData(visible, texts)
+    const data = featureData(visible, nightLabels)
     const contents = JSON.stringify(data)
     const previous = lastSnapshot.current
     if (previous?.source === mapSource && previous.contents === contents) {
@@ -406,9 +406,9 @@ export function useOvernightLayer({
     }
     lastSnapshot.current = { source: mapSource, contents }
     void mapSource.setData(data)
-  }, [enabled, map, nightRanges, stays, t])
+  }, [enabled, map, nightLabels, stays])
 
   useEffect(() => {
     map?.getContainer().dispatchEvent(new Event('overnights:updated'))
-  }, [effectiveTime, enabled, map, nightRanges, stays, t])
+  }, [effectiveTime, enabled, map, nightLabels, stays, t])
 }

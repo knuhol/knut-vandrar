@@ -43,8 +43,9 @@ export async function confirmAdminWithText(
   action: ConfirmAction,
   detail: string,
   text: ConfirmationText,
+  subject?: string,
 ) {
-  return (await ask(action, detail, false, undefined, text)) === true
+  return (await ask(action, detail, false, subject, text)) === true
 }
 
 export function resolveFieldConflict(detail: string) {

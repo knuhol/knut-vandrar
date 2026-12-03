@@ -5,16 +5,16 @@ import { Button } from '@/components/Button'
 import { Heading } from '@/components/Heading'
 import { Logo } from '@/components/Logo'
 import { messages } from '@/i18n/messages'
-import { localPreviewHost, previewConfig, previewDestination, previewHost } from '@/preview/config'
+import { serverConfig } from '@/config/server'
+import { previewConfig, previewDestination, previewHost } from '@/preview/config'
 
 export default async function PreviewPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string | string[]; error?: string | string[] }>
 }) {
-  const host = (await headers()).get('host')
-  const localPreview = localPreviewHost(host)
-  if (!localPreview && !previewHost(host)) {
+  const localPreview = serverConfig.deploymentEnvironment === 'local'
+  if (!localPreview && !previewHost((await headers()).get('host'))) {
     notFound()
   }
   const t = messages.en.Site.previewAccess

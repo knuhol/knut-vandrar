@@ -1,0 +1,72 @@
+import { act, render, screen } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
+
+import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
+import type { OngoingHike, TrackingProgress } from '@/api/tracking'
+import { HikeActivityProvider } from '@/components/HikeActivityProvider'
+import { replayRefreshMs } from '@/hiking/replay'
+import { messages } from '@/i18n/messages'
+
+const hike: OngoingHike = { id: 'ongoing-hike', slug: 'replay-hike', locale: 'en' }
+const mockProgress = jest.fn<Promise<{ ok: boolean; json: () => Promise<TrackingProgress> }>, []>()
+
+jest.mock('@/api/tracking', () => ({
+  trackingClient: () => ({
+    '/api/hikes/ongoing': {
+      get: () => Promise.resolve({ ok: true, json: () => Promise.resolve(hike) }),
+    },
+    '/api/hikes/{hike_id}/tracking-progress': { get: () => mockProgress() },
+  }),
+}))
+
+test('public badges track fresh operational replay, pause, resume, and exhaustion off the map page', async () => {
+  const recordedAt = '2026-04-30T12:00:00Z'
+  const position = {
+    coordinates: [15, 59],
+    line: 0,
+    edge: 0,
+    distance: 500,
+    offset: 0,
+    recorded_at: recordedAt,
+  }
+  for (const status of ['running', 'paused', 'running', 'exhausted'] as const) {
+    mockProgress.mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          revision: 'route',
+          status: 'active',
+          position,
+          latest_recorded_at: recordedAt,
+          completed: 500,
+          remaining: 1500,
+          percentage: 25,
+          backtracked: 0,
+          operational_replay: { status, time: '2026-04-30T12:10:00Z', speed: 60 },
+        }),
+    })
+  }
+  jest.useFakeTimers({ now: Date.parse('2026-12-03T03:00:00Z') })
+  try {
+    await act(() => {
+      render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
+          <HikeActivityProvider locale="en" initialHike={hike}>
+            <HikeLiveBadge slug={hike.slug} />
+            <HikeLiveBadge slug="another-hike" />
+          </HikeActivityProvider>
+        </NextIntlClientProvider>,
+      )
+      return Promise.resolve()
+    })
+    expect(screen.getAllByText('Live')).toHaveLength(1)
+    await act(() => jest.advanceTimersByTimeAsync(replayRefreshMs))
+    expect(screen.queryByText('Live')).not.toBeInTheDocument()
+    await act(() => jest.advanceTimersByTimeAsync(replayRefreshMs))
+    expect(screen.getAllByText('Live')).toHaveLength(1)
+    await act(() => jest.advanceTimersByTimeAsync(replayRefreshMs))
+    expect(screen.queryByText('Live')).not.toBeInTheDocument()
+  } finally {
+    jest.useRealTimers()
+  }
+})

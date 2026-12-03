@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { IconButton, Menu, MenuItem, Typography } from '@mui/material'
+import { Button, Chip, IconButton, Menu, MenuItem, Typography } from '@mui/material'
 import { Ellipsis } from 'lucide-react'
 
 import { AdminMessage } from '../ui/AdminMessage'
+import { EditorActionRow } from '../ui/EditorActions'
 import { EntityHeader } from '../ui/EntityHeader'
 import { LifecycleStatus } from '../ui/LifecycleStatus'
 import { OperationStatus } from '../ui/PersistenceControls'
@@ -143,6 +144,12 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     }
   }
 
+  async function reportNight(hikeId: string) {
+    if (await confirmAdmin('reportNight', labels.reportNightDetail)) {
+      await action(() => api(`${fieldPath}/${hikeId}/nights/detect`, 'POST'))
+    }
+  }
+
   if (!snapshot) {
     return readError ? (
       <ReadError message={readError} retry={refresh} />
@@ -159,8 +166,24 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
       : undefined
   const operationalNow = hike?.replay ? Date.parse(hike.replay.time) : now
   const statistics = fieldHikingStatistics(hike?.hiking_progress, operationalNow)
+  const savedBadge = savedReview && (
+    <Chip role="status" label={labels.saved} color="success" variant="outlined" size="small" />
+  )
   const queue = live?.attention ?? []
   const attention = held ? (refreshedNight ?? held.night) : queue.at(0)
+  const reportAction = live && !attention && !live.has_active_night && (
+    <EditorActionRow inline>
+      <Button
+        variant="outlined"
+        disabled={Boolean(pending) || live.id !== hike?.id}
+        onClick={() => {
+          void reportNight(live.id)
+        }}
+      >
+        {labels.reportNight}
+      </Button>
+    </EditorActionRow>
+  )
 
   return (
     <>
@@ -169,16 +192,6 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
       {pending === 'action' && <OperationStatus label={labels.writing} />}
       {hike ? (
         <>
-          {live?.replay && (
-            <FieldReplayControls
-              state={live.replay}
-              zone={live.time_zone}
-              pending={Boolean(pending)}
-              onAction={(command: ReplayAction) => {
-                void action(() => api(replayPath(live.id), 'POST', { action: command }))
-              }}
-            />
-          )}
           <EntityHeader
             entity="hike"
             name={hike.name || labels.untitled}
@@ -248,13 +261,14 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
               </>
             }
           />
-          {savedReview && (
-            <Typography role="status" variant="body2" color="success.light">
-              {labels.saved}
-            </Typography>
-          )}
+          <FieldHikeOverview
+            stages={hike.stages}
+            progress={hike.hiking_progress}
+            statistics={statistics}
+          />
           {attention ? (
             <OvernightReview
+              headingBadge={savedBadge}
               key={attention.id}
               hikeId={hike.id}
               night={attention}
@@ -276,20 +290,38 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
                 setSavedReview(saved)
                 return saved
               }}
+              onReject={(revision) =>
+                run('review', () =>
+                  api(
+                    `${fieldPath}/${hike.id}/nights/${attention.id}?revision=${encodeURIComponent(revision)}`,
+                    'DELETE',
+                  ),
+                )
+              }
             />
           ) : (
-            <OvernightOverview hike={hike} now={operationalNow} />
+            <OvernightOverview
+              headingBadge={savedBadge}
+              reportAction={reportAction}
+              hike={hike}
+              now={operationalNow}
+            />
           )}
           <LiveTracking
             tracking={hike.tracking}
             now={operationalNow}
             walkingSpeed={statistics.walkingSpeed}
           />
-          <FieldHikeOverview
-            stages={hike.stages}
-            progress={hike.hiking_progress}
-            statistics={statistics}
-          />
+          {live?.replay && (
+            <FieldReplayControls
+              state={live.replay}
+              zone={live.time_zone}
+              pending={Boolean(pending)}
+              onAction={(command: ReplayAction) => {
+                void action(() => api(replayPath(live.id), 'POST', { action: command }))
+              }}
+            />
+          )}
         </>
       ) : (
         <FieldStart

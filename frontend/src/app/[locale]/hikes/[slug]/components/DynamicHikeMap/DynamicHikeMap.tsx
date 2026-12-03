@@ -145,15 +145,15 @@ export function DynamicHikeMap({
       let replayFinished = false
       try {
         if (clock !== undefined) {
-          const response = await client['/api/hikes/{hike_id}/tracking-replay'].get({
-            params: { hike_id: hikeId },
-            query: { at: new Date(clock).toISOString() },
-            signal: controller.signal,
-          })
+          const query = new URLSearchParams({ at: new Date(clock).toISOString() })
+          const response = await fetch(
+            `/api/hikes/${encodeURIComponent(hikeId)}/replay?${query.toString()}`,
+            { signal: controller.signal, cache: 'no-store' },
+          )
           if (!response.ok) {
             throw new Error('Tracking request failed')
           }
-          const result = await response.json()
+          const result = (await response.json()) as TrackingReplay
           if (!controller.signal.aborted) {
             setProgress(result.progress)
             setReplayStays(result.overnight_stays)
@@ -283,7 +283,7 @@ export function DynamicHikeMap({
     }
   }, [lastFixTime, ongoing, replayStart, hasOperationalReplay])
 
-  const sending = isSendingLive(shown, effectiveTime)
+  const sending = (!session || session.status === 'running') && isSendingLive(shown, effectiveTime)
   const publishActivity = usePublishHikeActivity()
   const replaying = replay !== undefined
   const displayedRoute = useMemo(
@@ -296,9 +296,9 @@ export function DynamicHikeMap({
 
   useEffect(() => {
     if (showActivity && hikeSlug) {
-      publishActivity?.({ slug: hikeSlug, sending, replay: replaying || hasOperationalReplay })
+      publishActivity?.({ slug: hikeSlug, sending, replay: replaying })
     }
-  }, [hikeSlug, publishActivity, replaying, sending, showActivity, hasOperationalReplay])
+  }, [hikeSlug, publishActivity, replaying, sending, showActivity])
 
   useEffect(() => {
     return () => {
@@ -417,7 +417,7 @@ export function DynamicHikeMap({
           replayControl={controls}
           overnightStays={replay ? replayStays : liveStays}
           timeZone={timeZone}
-          startsAt={startsAt ?? replay?.start}
+          startsAt={startsAt}
           effectiveTime={effectiveTime}
           stalePosition={!sending}
           completed={completedHike && !replaying}

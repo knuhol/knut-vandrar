@@ -16,6 +16,7 @@ from knut_vandrar_backend.api.field_overnights import (
     FieldPoi,
     field_nights,
     nearby_accommodation,
+    reject_night,
     review_night,
 )
 from knut_vandrar_backend.api.hikes import DatabaseSession
@@ -29,6 +30,7 @@ from knut_vandrar_backend.api.tracking import read_tracking_progress
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.tracking import GarminSettings, HikeReplay
+from knut_vandrar_backend.overnights.worker import advance_hike
 from knut_vandrar_backend.stages.service import read_stages
 from knut_vandrar_backend.tracking import replay
 from knut_vandrar_backend.tracking.completion import complete
@@ -97,6 +99,7 @@ class OngoingFieldHike(FieldHike):
     attention: list[FieldNight]
     recorded_nights: int
     last_night: FieldNight | None
+    has_active_night: bool
     last_departure_at: datetime | None
     tracking: FieldTracking
     stages: FieldStageSummary | None
@@ -190,11 +193,12 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
             name=selected.name,
             time_zone=hike.time_zone,
             attention=sorted(
-                (night for night, _, _ in nights if night.attention),
-                key=lambda night: (night.confirmed, -night.number),
+                (night for night, _, _ in reversed(nights) if night.attention),
+                key=lambda night: night.confirmed,
             ),
-            recorded_nights=sum(night.confirmed for night, _, _ in nights),
+            recorded_nights=len({night.date for night, _, _ in nights if night.confirmed}),
             last_night=nights[-1][0] if nights else None,
+            has_active_night=any(night.ongoing for night, _, _ in nights),
             last_departure_at=max(
                 (night.departure_at for night, _, _ in nights if night.departure_at is not None),
                 default=None,
@@ -319,6 +323,28 @@ def finish_field_hike(hike_id: UUID, body: FinishFieldHike, db: DatabaseSession)
     return Response(status_code=204)
 
 
+@router.post("/{hike_id}/nights/detect", status_code=204)
+def detect_field_night(hike_id: UUID, db: DatabaseSession) -> Response:
+    hike = locked_hike(db, hike_id)
+    if hike.status != HikeStatus.ONGOING:
+        raise HTTPException(409, "The hike is no longer ongoing.")
+    nights = field_nights(db, hike)
+    if any(night.ongoing for night, _, _ in nights):
+        raise HTTPException(409, "An overnight stay is already active.")
+    if any(night.attention for night, _, _ in nights):
+        raise HTTPException(409, "Review the pending overnight stays before reporting another one.")
+    session = db.get(HikeReplay, hike_id)
+    playback = replay.replay_state(session) if session and replay.local_replay_available() else None
+    now = playback.time if playback else datetime.now(UTC)
+    advance_hike(db, hike, now, detect_now=True)
+    if not any(night.ongoing and night.attention for night, _, _ in field_nights(db, hike)):
+        raise HTTPException(
+            409, "No current overnight stay could be detected from the tracking points."
+        )
+    db.commit()
+    return Response(status_code=204)
+
+
 @router.get("/{hike_id}/nights/{night_id}/pois", openapi_extra={"x-admin-only": True})
 def get_field_pois(hike_id: UUID, night_id: UUID, db: DatabaseSession) -> list[FieldPoi]:
     hike = db.get(Hike, hike_id)
@@ -335,5 +361,17 @@ def save_field_night(
     if hike.status != HikeStatus.ONGOING:
         raise HTTPException(409, "The hike is no longer ongoing.")
     review_night(db, hike, night_id, body)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/{hike_id}/nights/{night_id}", status_code=204)
+def reject_field_night(
+    hike_id: UUID, night_id: UUID, revision: str, db: DatabaseSession
+) -> Response:
+    hike = locked_hike(db, hike_id)
+    if hike.status != HikeStatus.ONGOING:
+        raise HTTPException(409, "The hike is no longer ongoing.")
+    reject_night(db, hike, night_id, revision)
     db.commit()
     return Response(status_code=204)

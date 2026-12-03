@@ -44,7 +44,7 @@ from knut_vandrar_backend.stages.service import (
 from knut_vandrar_backend.tracking.fixtures import load_recording
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.match import Projection, match
-from knut_vandrar_backend.tracking.replay import replay_state
+from knut_vandrar_backend.tracking.replay import ReplayState, replay_state
 from knut_vandrar_backend.tracking.routes import (
     CompiledRoute,
     compiled_route,
@@ -106,6 +106,7 @@ class Position(RoutePoint):
 class Progress(BaseModel):
     revision: str
     status: TrackStatus
+    operational_replay: ReplayState | None = None
     position: Position | None = None
     first_recorded_at: datetime | None = None
     latest_recorded_at: datetime | None = None
@@ -526,13 +527,15 @@ def get_tracking_progress(
         else None
     )
     playback = replay_state(session) if session else None
-    return read_tracking_progress(
+    progress = read_tracking_progress(
         db,
         requested,
         playback.time if playback else datetime.now(UTC),
         replaying=playback is not None,
         include_stages=True,
     )
+    progress.operational_replay = playback
+    return progress
 
 
 def read_tracking_progress(

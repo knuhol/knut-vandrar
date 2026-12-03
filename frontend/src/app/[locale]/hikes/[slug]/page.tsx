@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { hasLocale } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
-import { headers } from 'next/headers'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { IconArrowDown } from '@tabler/icons-react'
 
@@ -41,7 +40,7 @@ import { hikePresentation, locationPresentation, visibleHikeCards } from '@/hiki
 import { pageMetadata } from '@/seo/metadata'
 import { metadataDescription } from '@/seo/text'
 import { hikeLanguages, hikePath, hikeSharingImage } from '@/seo/urls'
-import { isLoopbackHostname, siteIdentity } from '@/config/site'
+import { siteIdentity } from '@/config/site'
 import { hikeData } from '@/seo/structuredData'
 import { StructuredData } from '@/components/StructuredData'
 
@@ -114,15 +113,15 @@ export default async function HikePage({ params }: Props) {
 
 async function getTrackingMap(hike: Hike) {
   const params = { hike_id: hike.id }
-  const host = serverConfig.deploymentEnvironment === 'local' ? (await headers()).get('host') : null
-  if (serverConfig.deploymentEnvironment === 'local' && hike.status === 'ongoing') {
+  const local = serverConfig.deploymentEnvironment === 'local'
+  if (local && hike.status === 'ongoing') {
     const status = await client['/api/hikes/{hike_id}/operational-replay'].get({ params })
     if (status.ok) {
       const map = await client['/api/hikes/{hike_id}/planned-map'].get({ params })
       return { route: map.ok ? await map.json() : undefined, operational: await status.json() }
     }
   }
-  if (host && isLoopbackHostname(new URL(`http://${host}`).hostname)) {
+  if (local) {
     const response = await client['/api/hikes/{hike_id}/tracking-replay'].get({ params })
     if (response.ok) {
       const replay = await response.json()

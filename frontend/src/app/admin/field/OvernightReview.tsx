@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Button, Chip, List, ListItemButton, Stack, Typography } from '@mui/material'
-import { Check, Tent } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Button, Chip, Stack, Typography } from '@mui/material'
+import { Tent } from 'lucide-react'
 
 import { AccommodationControl } from '../ui/AccommodationControl'
 import { AccommodationOption } from '../ui/AccommodationOption'
@@ -11,8 +11,9 @@ import { PersistenceControls } from '../ui/PersistenceControls'
 import { ReadError } from '../ui/ReadError'
 import { FieldGroup } from './FieldInformation'
 import { NightTimes } from './OvernightOverview'
-import { fill, relativeNightDate } from './fieldPresentation'
+import { fill } from './fieldPresentation'
 import { ApiError, api } from '@/admin/client'
+import { confirmAdmin } from '@/admin/confirm'
 import { fieldPath, type FieldNight, type FieldNightReview, type FieldPoi } from '@/admin/field'
 import messages from '@/admin/messages/en.json'
 
@@ -26,6 +27,7 @@ type Draft = {
 }
 
 export function OvernightReview({
+  headingBadge,
   night,
   timeZone,
   hikeId,
@@ -35,7 +37,9 @@ export function OvernightReview({
   pending,
   onHold,
   onSave,
+  onReject,
 }: {
+  headingBadge?: ReactNode
   night: FieldNight
   timeZone: string
   hikeId: string
@@ -45,6 +49,7 @@ export function OvernightReview({
   pending: boolean
   onHold: (hold: boolean) => void
   onSave: (body: FieldNightReview) => Promise<boolean>
+  onReject: (revision: string) => Promise<boolean>
 }) {
   const [results, setResults] = useState<FieldPoi[]>()
   const [lookupError, setLookupError] = useState('')
@@ -135,8 +140,32 @@ export function OvernightReview({
     } catch (error) {
       if (error instanceof ApiError) {
         setNameError(error.issues.find((issue) => issue.path[0] === 'name')?.message ?? '')
+        if (error.status === 422 && value.snap && error.issues.length === 0) {
+          setDraft({ ...value, snap: undefined })
+          setResults(undefined)
+          setLookupError('')
+          setRetry((current) => current + 1)
+          setFailure(labels.snapUnavailable)
+          return
+        }
       }
       setFailure(error instanceof Error ? error.message : messages.garmin.saveFailed)
+    }
+  }
+
+  async function reject() {
+    if (!(await confirmAdmin('rejectNight', labels.rejectNightDetail))) {
+      return
+    }
+    setFailure('')
+    setDraft(value)
+    onHold(true)
+    try {
+      if (await onReject(value.revision)) {
+        discard()
+      }
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : messages.deleteFailed)
     }
   }
 
@@ -168,10 +197,18 @@ export function OvernightReview({
   }
 
   return (
-    <Panel title={labels.overnights} entity="hike" icon={Tent} dirty={draft ? true : undefined}>
+    <Panel
+      title={labels.overnights}
+      headingBadge={headingBadge}
+      entity="hike"
+      icon={Tent}
+      dirty={draft ? true : undefined}
+    >
       <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
         <Typography variant="subtitle1" component="h3" fontWeight={600}>
-          {fill(labels.night, { number: night.number })}
+          {night.number === null
+            ? labels.unnumberedNight
+            : fill(labels.night, { number: night.number })}
         </Typography>
         <Chip
           label={night.confirmed ? labels.unreviewed : labels.unconfirmed}
@@ -179,19 +216,14 @@ export function OvernightReview({
           color="warning"
           size="small"
         />
-        {night.arrival_at && (
-          <Typography variant="body2" color="text.secondary">
-            {relativeNightDate(night.arrival_at, now, timeZone)}
-          </Typography>
-        )}
         {remaining > 0 && (
           <Typography variant="caption" color="text.secondary">
             {fill(labels.anotherNight, { count: remaining })}
           </Typography>
         )}
       </Stack>
-      <NightTimes night={night} timeZone={timeZone} now={now} />
-      <FieldGroup separated>
+      <NightTimes night={night} timeZone={timeZone} now={now} separated />
+      <FieldGroup spaced>
         {unavailable || changed ? (
           <AdminMessage
             severity="warning"
@@ -254,54 +286,33 @@ export function OvernightReview({
             <Typography component="h4" variant="subtitle2" color="text.secondary">
               {labels.nearby}
             </Typography>
-            {only ? (
-              <Stack
-                direction="row"
-                alignItems="center"
-                justifyContent="space-between"
-                gap={1}
-                flexWrap="wrap"
-              >
-                {pointDescription(only)}
-                <Button
-                  variant="outlined"
-                  aria-pressed={isSelected(only)}
-                  disabled={pending || unavailable || only.location_status === 'water'}
-                  onClick={() => {
-                    selectPoi(only)
-                  }}
+            <Stack component="ul" gap={1} sx={{ m: 0, p: 0, listStyle: 'none' }}>
+              {results.map((poi) => (
+                <Stack
+                  component="li"
+                  key={[poi.latitude, poi.longitude, poi.name, poi.accommodation_type].join(':')}
+                  direction="row"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  gap={1}
+                  flexWrap="wrap"
                 >
-                  {isSelected(only) ? labels.selected : labels.snap}
-                </Button>
-              </Stack>
-            ) : (
-              <List disablePadding>
-                {results.map((poi) => (
-                  <ListItemButton
-                    key={[poi.latitude, poi.longitude, poi.name, poi.accommodation_type].join(':')}
-                    component="button"
+                  {pointDescription(poi)}
+                  <Button
                     type="button"
-                    disabled={pending || unavailable || poi.location_status === 'water'}
-                    selected={isSelected(poi)}
+                    variant="outlined"
                     aria-pressed={isSelected(poi)}
+                    disabled={pending || unavailable || poi.location_status === 'water'}
                     onClick={() => {
                       selectPoi(poi)
                     }}
-                    sx={{
-                      width: '100%',
-                      minHeight: 'var(--admin-touch-target)',
-                      justifyContent: 'space-between',
-                      gap: 1,
-                      px: 1,
-                      borderRadius: 1,
-                    }}
                   >
-                    {pointDescription(poi)}
-                    {isSelected(poi) && <Check size={16} aria-hidden />}
-                  </ListItemButton>
-                ))}
-              </List>
-            )}
+                    {isSelected(poi) ? labels.selected : labels.snap}
+                  </Button>
+                </Stack>
+              ))}
+            </Stack>
+            {value.snap && <Typography color="text.secondary">{labels.snapOnSave}</Typography>}
           </Stack>
         )}
         <AccommodationControl
@@ -318,7 +329,7 @@ export function OvernightReview({
           }}
         />
       </FieldGroup>
-      <FieldGroup separated>
+      <FieldGroup spaced>
         <PersistenceControls
           automatic={false}
           showMode={false}
@@ -330,6 +341,18 @@ export function OvernightReview({
           action={action}
           mobileAction={action}
           onSave={save}
+          secondaryActions={
+            <Button
+              variant="outlined"
+              color="error"
+              disabled={pending || changed || unavailable}
+              onClick={() => {
+                void reject()
+              }}
+            >
+              {messages.confirmActions.rejectNight.button}
+            </Button>
+          }
         />
       </FieldGroup>
     </Panel>

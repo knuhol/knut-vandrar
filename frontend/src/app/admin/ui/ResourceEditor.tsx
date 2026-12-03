@@ -54,7 +54,7 @@ import {
   ownsField,
   type HikeFieldScope,
 } from '@/admin/hikeWorkspace'
-import { confirmAdmin } from '@/admin/confirm'
+import { confirmAdmin, confirmAdminWithText } from '@/admin/confirm'
 import { editorStructure, editorFieldSections, isFieldSection } from '@/admin/editorStructure'
 import { saveFormShortcut } from '@/admin/shortcuts'
 import {
@@ -180,6 +180,15 @@ function Editor({
   refreshing?: boolean
 }) {
   const [source, setSource] = useState(() => record(saved))
+  const savedName = text(
+    source.english_title ||
+      source.name ||
+      source.title ||
+      record(source.translation).title ||
+      record(source.content).title ||
+      source.alt,
+  )
+  const hikeName = savedName.trim() || messages.field.untitled
   const needsDiscovery = resource.kind === 'hike' && source.status !== 'ongoing'
   const discovery = useEditorRead(needsDiscovery ? readOngoingHike : undefined)
   const ongoingUnavailable = needsDiscovery && (discovery.data ?? true)
@@ -583,8 +592,19 @@ function Editor({
   }
 
   async function remove() {
+    const isHike = resource.kind === 'hike'
+    const name = isHike
+      ? hikeName
+      : text(
+          source.english_title ||
+            source.name ||
+            source.title ||
+            record(source.content).title ||
+            source.alt ||
+            id,
+        )
     const confirmation = (
-      resource.kind === 'hike'
+      isHike
         ? messages.deleteHikeDetail
         : isLocation
           ? messages.entityEditor.deleteLocation
@@ -593,18 +613,16 @@ function Editor({
             : messages.permanentlyDeleteThisRecordRelatedContent
     )
       .replace('{kind}', resource.kind)
-      .replace(
-        '{name}',
-        text(
-          source.english_title ||
-            source.name ||
-            source.title ||
-            record(source.content).title ||
-            source.alt ||
-            id,
-        ),
-      )
-    if (!(await confirmAdmin('delete', confirmation, resource.kind))) {
+      .replace('{name}', () => name)
+    const confirmed = isHike
+      ? await confirmAdminWithText(
+          'delete',
+          confirmation,
+          { expected: hikeName, label: messages.field.confirmHikeName, backLabel: messages.cancel },
+          resource.kind,
+        )
+      : await confirmAdmin('delete', confirmation, resource.kind)
+    if (!confirmed) {
       return
     }
     setCommand('delete')
@@ -1451,16 +1469,7 @@ function Editor({
     <EntityHeader
       entity={entity}
       accent={isChild ? 'hike' : undefined}
-      name={
-        text(
-          source.english_title ||
-            source.name ||
-            source.title ||
-            record(source.translation).title ||
-            record(source.content).title ||
-            source.alt,
-        ) || resource.label
-      }
+      name={hikeEditor ? hikeName : savedName || resource.label}
       actionsLabel={hikeEditor ? messages.hikeEditor.actions : undefined}
       publication={publication}
       dirty={dirty || importDirty}
