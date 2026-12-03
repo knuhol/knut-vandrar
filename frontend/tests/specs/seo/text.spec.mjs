@@ -14,12 +14,12 @@ test('converts authored Markdown into clean, bounded metadata text', () => {
     ['Visible[^note]\n\n[^note]: Footnote', 'Visible'],
   ]
   const script = `
-    import { plainText, metadataDescription } from './src/seo/text.ts';
+    const { plainText, metadataDescription } = require('./src/seo/text.ts');
     const cases = JSON.parse(process.argv[1]);
     console.log(JSON.stringify({ texts: cases.map(([markdown]) => plainText(markdown)), fallback: metadataDescription('', 'Fallback'), bounded: metadataDescription('Long hiking story '.repeat(30), 'Fallback') }));
   `
   const result = JSON.parse(
-    execFileSync(process.execPath, ['--input-type=module', '-e', script, JSON.stringify(cases)], {
+    execFileSync(process.execPath, ['--input-type=commonjs', '-e', script, JSON.stringify(cases)], {
       encoding: 'utf8',
     }),
   )
