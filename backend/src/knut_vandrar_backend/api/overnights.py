@@ -49,7 +49,7 @@ def _save(
 ) -> OvernightStay:
     dates = {day.isoformat() for day in payload.overnight_dates}
     for other in read_stays(db, hike.id):
-        if other.id == row.id or not (dates & source_dates(other)):
+        if other.id == row.id or not ((dates - source_dates(row)) & source_dates(other)):
             continue
         raise HTTPException(409, "Dates overlap another overnight stay")
     now = datetime.now(UTC)
@@ -70,6 +70,14 @@ def _save(
     row.provisional_date = None
     row.stationary_since = None
     row.enrichment_key = None
+    kept = {
+        day: evidence.copy() for day, evidence in (row.field_nights or {}).items() if day in dates
+    }
+    for evidence in kept.values():
+        evidence.pop("arrival", None)
+        evidence.pop("departure", None)
+        evidence.pop("follow_departure", None)
+    row.field_nights = kept or None
     db.commit()
     db.refresh(row)
     return row

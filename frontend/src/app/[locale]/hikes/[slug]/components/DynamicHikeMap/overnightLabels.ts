@@ -3,6 +3,20 @@ import type { OvernightStay } from '@/api/tracking'
 type LabelStay = Pick<OvernightStay, 'overnight_dates' | 'provisional_date'>
 
 const dayMs = 86_400_000
+type NightRange = [first: number, last: number]
+
+function consecutiveRanges(numbers: number[]): NightRange[] {
+  const ranges: NightRange[] = []
+  for (const number of [...new Set(numbers)].sort((a, b) => a - b)) {
+    const previous = ranges.at(-1)
+    if (previous && number === previous[1] + 1) {
+      previous[1] = number
+    } else {
+      ranges.push([number, number])
+    }
+  }
+  return ranges
+}
 
 function overnightDays(stay: LabelStay): number[] {
   const dates = stay.provisional_date
@@ -26,22 +40,40 @@ export function overnightNightRanges(
   stays: LabelStay[],
   startsAt: string | undefined,
   timeZone: string,
-): ([first: number, last: number] | undefined)[] {
-  const daysByStay = stays.map((stay) => overnightDays(stay))
-  const firstDay = daysByStay.reduce(
-    (earliest, days) => Math.min(earliest, ...days),
-    startsAt ? localDay(startsAt, timeZone) : Infinity,
-  )
-  return daysByStay.map((days) =>
-    days.length === 0
-      ? undefined
-      : [(Math.min(...days) - firstDay) / dayMs + 1, (Math.max(...days) - firstDay) / dayMs + 1],
+): NightRange[][] {
+  const firstDay = startsAt ? localDay(startsAt, timeZone) : Infinity
+  return stays.map((stay) =>
+    consecutiveRanges(
+      overnightDays(stay)
+        .map((day) => (day - firstDay) / dayMs + 1)
+        .filter((night) => Number.isInteger(night) && night >= 1),
+    ),
   )
 }
 
-export function overnightLabels(
-  ranges: ReturnType<typeof overnightNightRanges>,
-  formatNights: (first: number, last: number) => string,
-): string[] {
-  return ranges.map((range) => (range ? formatNights(...range) : ''))
+export function overnightLabel(
+  ranges: NightRange[],
+  locale: string,
+  formatRange: (first: number, last: number) => string,
+  formatList: (numbers: string) => string,
+): string {
+  if (ranges.length === 0) {
+    return ''
+  }
+  if (ranges.length === 1) {
+    return formatRange(...ranges[0])
+  }
+  const number = new Intl.NumberFormat(locale)
+  const numbers = ranges.map(([start, end]) =>
+    start === end ? number.format(start) : `${number.format(start)}–${number.format(end)}`,
+  )
+  return formatList(new Intl.ListFormat(locale).format(numbers))
+}
+
+export function overnightDateLabel(dates: string[], locale: string): string {
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const ranges = consecutiveRanges(dates.map((day) => Date.parse(day) / dayMs))
+  return new Intl.ListFormat(locale).format(
+    ranges.map(([first, last]) => date.formatRange(first * dayMs, last * dayMs)),
+  )
 }

@@ -1,0 +1,192 @@
+import { Box, Button, Chip, LinearProgress, Stack, Typography } from '@mui/material'
+import { Footprints, Hourglass, RadioTower } from 'lucide-react'
+
+import { Panel } from '../ui/EditorPanels'
+import { EditorActionRow } from '../ui/EditorActions'
+import { FieldGroup, FieldInformationRow, FieldMetric, FieldMetrics } from './FieldInformation'
+import {
+  fieldDuration,
+  type fieldHikingStatistics,
+  fill,
+  garminHref,
+  minutesSince,
+} from './fieldPresentation'
+import type { OngoingFieldHike } from '@/admin/field'
+import messages from '@/admin/messages/en.json'
+import { trackingPointFreshness } from '@/maps/trackingFreshness'
+
+const labels = messages.field
+const kilometres = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
+const overviewAccent = 'var(--field-information-accent)'
+
+type FieldStages = NonNullable<OngoingFieldHike['stages']>
+
+function stageName({ start, end, name }: NonNullable<FieldStages['current']>) {
+  return start && end ? `${start} – ${end}` : name || labels.unknown
+}
+
+export function LiveTracking({
+  tracking,
+  now,
+  walkingSpeed,
+}: {
+  tracking: OngoingFieldHike['tracking']
+  now: number
+  walkingSpeed?: string
+}) {
+  const age = tracking.last_point ? minutesSince(tracking.last_point, now) : undefined
+  const exactAge = tracking.last_point
+    ? Math.max(0, (now - Date.parse(tracking.last_point)) / 60_000)
+    : undefined
+  const freshness = trackingPointFreshness(exactAge, tracking.interval_minutes)
+  const freshnessLabel =
+    freshness === 'overdue'
+      ? messages.garmin.pointLate
+      : freshness === 'stale'
+        ? messages.garmin.pointStale
+        : undefined
+  const freshnessColor =
+    tracking.on && freshnessLabel
+      ? freshness === 'stale'
+        ? 'error.light'
+        : 'warning.light'
+      : undefined
+  const lastPoint =
+    age === undefined
+      ? labels.noPoint
+      : tracking.on
+        ? fill(labels.pointInterval, { age, interval: tracking.interval_minutes })
+        : fill(labels.pointAge, { duration: fieldDuration(age) })
+
+  return (
+    <Panel title={labels.liveTracking} icon={RadioTower} entity="garmin">
+      <FieldGroup>
+        <FieldInformationRow
+          label={labels.trackingStatus}
+          value={
+            <Chip
+              label={tracking.on ? labels.on : labels.off}
+              color={tracking.on ? 'success' : 'default'}
+              size="small"
+              variant="outlined"
+            />
+          }
+        />
+        <FieldInformationRow
+          label={messages.garmin.lastPoint}
+          value={freshnessLabel && tracking.on ? `${lastPoint} · ${freshnessLabel}` : lastPoint}
+          valueColor={freshnessColor}
+        />
+        {walkingSpeed && <FieldInformationRow label={labels.walkingSpeed} value={walkingSpeed} />}
+      </FieldGroup>
+      {!tracking.on && (
+        <EditorActionRow inline>
+          <Button variant="outlined" href={garminHref}>
+            {labels.settings}
+          </Button>
+        </EditorActionRow>
+      )}
+    </Panel>
+  )
+}
+
+export function FieldHikeOverview({
+  stages,
+  progress,
+  statistics,
+}: {
+  stages?: OngoingFieldHike['stages']
+  progress?: OngoingFieldHike['hiking_progress']
+  statistics: ReturnType<typeof fieldHikingStatistics>
+}) {
+  const { averageProgress, estimate, elapsedTime } = statistics
+  const completedKm =
+    progress?.completed != null ? progress.completed / 1000 : (stages?.recorded_km ?? null)
+  const distance = stages
+    ? fill(labels.kilometres, {
+        actual: completedKm == null ? labels.unknown : kilometres.format(completedKm),
+        planned: kilometres.format(stages.planned_km),
+      })
+    : completedKm == null
+      ? undefined
+      : fill(labels.distanceKm, { distance: kilometres.format(completedKm) })
+  const distanceProgress =
+    stages && stages.planned_km > 0 && completedKm != null
+      ? Math.min(100, Math.max(0, (completedKm / stages.planned_km) * 100))
+      : undefined
+  const currentStage = stages?.current
+  const primary = Boolean(distance || elapsedTime)
+  return (
+    <Box
+      sx={{
+        '--field-information-accent': 'var(--mui-palette-success-main)',
+        '& > .MuiPaper-root': {
+          borderInlineStartColor: overviewAccent,
+          bgcolor: `color-mix(in srgb, ${overviewAccent} 5%, var(--mui-palette-background-paper))`,
+        },
+        '& > .MuiPaper-root > :has(> h2)': { color: overviewAccent },
+      }}
+    >
+      <Panel title={labels.overview} icon={Footprints} entity={null}>
+        {primary && (
+          <FieldGroup>
+            {elapsedTime && <FieldInformationRow label={labels.elapsed} value={elapsedTime} />}
+            {distance && <FieldInformationRow label={labels.distance} value={distance} />}
+            {distanceProgress !== undefined && (
+              <LinearProgress
+                variant="determinate"
+                value={distanceProgress}
+                aria-label={labels.distanceProgress}
+                aria-valuetext={distance}
+                sx={{
+                  height: '12px',
+                  borderRadius: 1,
+                  bgcolor: `color-mix(in srgb, ${overviewAccent} 22%, var(--mui-palette-background-paper))`,
+                  '& .MuiLinearProgress-bar': { bgcolor: overviewAccent, borderRadius: 'inherit' },
+                }}
+              />
+            )}
+          </FieldGroup>
+        )}
+        {stages && currentStage && (
+          <FieldGroup spaced={primary}>
+            <Stack gap={0.25}>
+              <Typography color="text.secondary">
+                {fill(labels.stageOfTotal, { number: stages.completed + 1, total: stages.total })}
+              </Typography>
+              <Typography fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>
+                {stageName(currentStage)}
+              </Typography>
+            </Stack>
+          </FieldGroup>
+        )}
+        {(averageProgress || estimate) && (
+          <FieldGroup
+            separated={Boolean(currentStage) || (primary && distanceProgress === undefined)}
+            spaced={primary}
+          >
+            <FieldMetrics>
+              {averageProgress && (
+                <FieldMetric
+                  icon={Footprints}
+                  label={labels.averageProgress}
+                  value={averageProgress}
+                />
+              )}
+              {estimate && (
+                <FieldMetric
+                  icon={Hourglass}
+                  label={labels.estimatedTimeLeft}
+                  value={estimate.value}
+                />
+              )}
+            </FieldMetrics>
+          </FieldGroup>
+        )}
+        {!primary && !currentStage && !averageProgress && !estimate && (
+          <Typography color="text.secondary">{labels.noHikingStatistics}</Typography>
+        )}
+      </Panel>
+    </Box>
+  )
+}

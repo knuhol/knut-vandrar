@@ -2693,6 +2693,207 @@ export const openapi = {
         }
       }
     },
+    "/api/admin/replay/sources": {
+      "get": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Sources",
+        "operationId": "sources_api_admin_replay_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReplaySource"
+                  },
+                  "type": "array",
+                  "title": "Response Sources Api Admin Replay Sources Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/replay/sources/{source_id}": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Duplicate",
+        "operationId": "duplicate_api_admin_replay_sources__source_id__post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaySource"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/hikes/{hike_id}/operational-replay": {
+      "get": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Status",
+        "operationId": "status_api_hikes__hike_id__operational_replay_get",
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operational replay is unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/replay/{hike_id}/control": {
+      "post": {
+        "tags": [
+          "replay"
+        ],
+        "summary": "Control",
+        "operationId": "control_api_admin_replay__hike_id__control_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayControl"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
     "/api/hikes": {
       "get": {
         "tags": [
@@ -8026,6 +8227,506 @@ export const openapi = {
           }
         }
       }
+    },
+    "/api/admin/field": {
+      "get": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Get Field Workspace",
+        "operationId": "get_field_workspace_api_admin_field_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldWorkspace"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/field/discovery": {
+      "put": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Set Field Discovery",
+        "operationId": "set_field_discovery_api_admin_field_discovery_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoverySetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ]
+      }
+    },
+    "/api/admin/field/{hike_id}/replay-test": {
+      "post": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Test Replay Hike",
+        "operationId": "test_replay_hike_api_admin_field__hike_id__replay_test_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldTest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/admin/field/{hike_id}/start": {
+      "post": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Start Field Hike",
+        "operationId": "start_field_hike_api_admin_field__hike_id__start_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartFieldHike"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/admin/field/{hike_id}/finish": {
+      "post": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Finish Field Hike",
+        "operationId": "finish_field_hike_api_admin_field__hike_id__finish_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishFieldHike"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/admin/field/{hike_id}/nights/detect": {
+      "post": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Detect Field Night",
+        "operationId": "detect_field_night_api_admin_field__hike_id__nights_detect_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/admin/field/{hike_id}/nights/{night_id}/pois": {
+      "get": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Get Field Pois",
+        "operationId": "get_field_pois_api_admin_field__hike_id__nights__night_id__pois_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "night_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Night Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FieldPoi"
+                  },
+                  "title": "Response Get Field Pois Api Admin Field  Hike Id  Nights  Night Id  Pois Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/field/{hike_id}/nights/{night_id}": {
+      "put": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Save Field Night",
+        "operationId": "save_field_night_api_admin_field__hike_id__nights__night_id__put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "night_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Night Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FieldNightReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Reject Field Night",
+        "operationId": "reject_field_night_api_admin_field__hike_id__nights__night_id__delete",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "night_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Night Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8977,6 +9678,506 @@ export const openapi = {
           "value"
         ],
         "title": "FieldChange"
+      },
+      "FieldHikingProgress": {
+        "properties": {
+          "first_recorded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Recorded At"
+          },
+          "latest_recorded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Recorded At"
+          },
+          "average_metres_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Metres Per Day"
+          },
+          "walking_metres_per_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walking Metres Per Hour"
+          },
+          "current_walking_metres_per_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Walking Metres Per Hour"
+          },
+          "tracking_interval_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Interval Minutes"
+          },
+          "completed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed"
+          },
+          "remaining": {
+            "type": "number",
+            "title": "Remaining"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_recorded_at",
+          "latest_recorded_at",
+          "average_metres_per_day",
+          "walking_metres_per_hour",
+          "current_walking_metres_per_hour",
+          "tracking_interval_minutes",
+          "completed",
+          "remaining"
+        ],
+        "title": "FieldHikingProgress"
+      },
+      "FieldNight": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed"
+          },
+          "attention": {
+            "type": "boolean",
+            "title": "Attention"
+          },
+          "ongoing": {
+            "type": "boolean",
+            "title": "Ongoing"
+          },
+          "arrival_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival At"
+          },
+          "departure_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure At"
+          },
+          "accommodation_type": {
+            "$ref": "#/components/schemas/AccommodationType"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "has_detection_location": {
+            "type": "boolean",
+            "title": "Has Detection Location"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "number",
+          "date",
+          "confirmed",
+          "attention",
+          "ongoing",
+          "arrival_at",
+          "departure_at",
+          "accommodation_type",
+          "name",
+          "has_detection_location"
+        ],
+        "title": "FieldNight"
+      },
+      "FieldNightReview": {
+        "properties": {
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "accommodation_type": {
+            "$ref": "#/components/schemas/AccommodationType"
+          },
+          "snap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapToPoi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "accommodation_type"
+        ],
+        "title": "FieldNightReview"
+      },
+      "FieldPoi": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "accommodation_type": {
+            "$ref": "#/components/schemas/AccommodationType"
+          },
+          "distance_metres": {
+            "type": "number",
+            "title": "Distance Metres"
+          },
+          "location_status": {
+            "$ref": "#/components/schemas/LocationStatus"
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude",
+          "name",
+          "accommodation_type",
+          "distance_metres",
+          "location_status",
+          "automatic"
+        ],
+        "title": "FieldPoi"
+      },
+      "FieldStage": {
+        "properties": {
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "name",
+          "start",
+          "end"
+        ],
+        "title": "FieldStage"
+      },
+      "FieldStageSummary": {
+        "properties": {
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recorded_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Km"
+          },
+          "planned_km": {
+            "type": "number",
+            "title": "Planned Km"
+          }
+        },
+        "type": "object",
+        "required": [
+          "completed",
+          "total",
+          "current",
+          "recorded_km",
+          "planned_km"
+        ],
+        "title": "FieldStageSummary"
+      },
+      "FieldTest": {
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MapShareConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "type": "object",
+        "title": "FieldTest"
+      },
+      "FieldTracking": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          },
+          "last_point": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Point"
+          },
+          "interval_minutes": {
+            "type": "integer",
+            "title": "Interval Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "on",
+          "last_point",
+          "interval_minutes"
+        ],
+        "title": "FieldTracking"
+      },
+      "FieldWorkspace": {
+        "properties": {
+          "ongoing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OngoingFieldHike"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planned": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedFieldHike"
+            },
+            "type": "array",
+            "title": "Planned",
+            "default": []
+          },
+          "discovery": {
+            "$ref": "#/components/schemas/DiscoveryState"
+          },
+          "test": {
+            "$ref": "#/components/schemas/FieldTest"
+          },
+          "configuration_revision": {
+            "type": "string",
+            "title": "Configuration Revision"
+          },
+          "connection_revision": {
+            "type": "string",
+            "title": "Connection Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "discovery",
+          "test",
+          "configuration_revision",
+          "connection_revision"
+        ],
+        "title": "FieldWorkspace"
+      },
+      "FinishFieldHike": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "aborted"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "FinishFieldHike"
       },
       "GpxCollectionCard": {
         "properties": {
@@ -11401,6 +12602,114 @@ export const openapi = {
         ],
         "title": "NamedLocationLink"
       },
+      "OngoingFieldHike": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone"
+          },
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/FieldNight"
+            },
+            "type": "array",
+            "title": "Attention"
+          },
+          "recorded_nights": {
+            "type": "integer",
+            "title": "Recorded Nights"
+          },
+          "last_night": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldNight"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_active_night": {
+            "type": "boolean",
+            "title": "Has Active Night"
+          },
+          "last_departure_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Departure At"
+          },
+          "tracking": {
+            "$ref": "#/components/schemas/FieldTracking"
+          },
+          "stages": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldStageSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hiking_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldHikingProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "time_zone",
+          "attention",
+          "recorded_nights",
+          "last_night",
+          "has_active_night",
+          "last_departure_at",
+          "tracking",
+          "stages"
+        ],
+        "title": "OngoingFieldHike"
+      },
       "OngoingHikeRead": {
         "properties": {
           "locale": {
@@ -12478,6 +13787,60 @@ export const openapi = {
         ],
         "title": "PhotoWrite"
       },
+      "PlannedFieldHike": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone"
+          },
+          "planned_start_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Start At"
+          },
+          "replay_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "time_zone",
+          "planned_start_at"
+        ],
+        "title": "PlannedFieldHike"
+      },
       "PlannedMap": {
         "properties": {
           "tracking_only": {
@@ -12705,6 +14068,16 @@ export const openapi = {
               "conflict"
             ],
             "title": "Status"
+          },
+          "operational_replay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayState"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "position": {
             "anyOf": [
@@ -13104,6 +14477,73 @@ export const openapi = {
         ],
         "title": "Replay"
       },
+      "ReplayControl": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "pause",
+              "resume",
+              "slower",
+              "faster"
+            ],
+            "title": "Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "ReplayControl"
+      },
+      "ReplaySource": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "ReplaySource"
+      },
+      "ReplayState": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "speed": {
+            "type": "integer",
+            "title": "Speed"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "paused",
+              "exhausted"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "speed",
+          "status"
+        ],
+        "title": "ReplayState"
+      },
       "RequeueRead": {
         "properties": {
           "queued": {
@@ -13452,6 +14892,28 @@ export const openapi = {
           "changes"
         ],
         "title": "SectionPatch"
+      },
+      "SnapToPoi": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Longitude"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "SnapToPoi"
       },
       "SocialFeedCard": {
         "properties": {
@@ -13963,6 +15425,19 @@ export const openapi = {
           "type"
         ],
         "title": "StandardPageContent"
+      },
+      "StartFieldHike": {
+        "properties": {
+          "configuration_revision": {
+            "type": "string",
+            "title": "Configuration Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configuration_revision"
+        ],
+        "title": "StartFieldHike"
       },
       "TrackCollectionDetail": {
         "properties": {

@@ -1,6 +1,6 @@
 """Derive overnight dates from recorded GPS fixes in the hike's local timezone."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -38,6 +38,7 @@ class Candidate:
     departure: datetime | None
     day: date
     provisional: bool = False
+    requested: bool = False
 
 
 @dataclass
@@ -47,6 +48,7 @@ class Stay:
     departure: datetime | None
     dates: list[date] = field(default_factory=list)
     provisional: Candidate | None = None
+    nights: dict[str, Candidate] = field(default_factory=dict)
 
 
 def _segments(
@@ -93,7 +95,10 @@ def candidates(
     zone: ZoneInfo,
     *,
     live: bool,
+    field_boundaries: bool = False,
     policy: DetectionPolicy = POLICY,
+    detect_now: bool = False,
+    requested_arrivals: Collection[datetime] = (),
 ) -> Iterator[Candidate]:
     for anchor, next_fix in _segments(fixes, until, policy):
         arrival = anchor.recorded_at
@@ -106,7 +111,28 @@ def candidates(
         if boundary <= arrival:
             day += ONE_DAY
             boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
+        first_night = day - ONE_DAY
         confirmed = False
+
+        # A late arrival can qualify after its first boundary. Later boundaries
+        # add nights to the same stay and must preserve that first date.
+        first_boundary_confirms = arrival + policy.confirmation_inactivity <= boundary <= end
+        if (
+            field_boundaries
+            and not first_boundary_confirms
+            and end - arrival >= policy.confirmation_inactivity
+        ):
+            local_end = end.astimezone(zone)
+            overnight_hours = (
+                local_end.date() > local_arrival.date()
+                or local_arrival.hour < policy.confirmation_hour
+            )
+            if overnight_hours and (
+                departure is not None or local_end.hour >= policy.confirmation_hour
+            ):
+                yield Candidate(coordinates, arrival, departure, first_night)
+                confirmed = True
+
         while boundary <= end:
             if boundary - arrival >= policy.confirmation_inactivity:
                 yield Candidate(coordinates, arrival, departure, day - ONE_DAY)
@@ -114,13 +140,24 @@ def candidates(
             day += ONE_DAY
             boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
 
+        requested = detect_now or arrival in requested_arrivals
         if (
             live
             and departure is None
             and not confirmed
-            and until - arrival >= policy.provisional_delay(local_arrival.hour)
+            and (requested or until - arrival >= policy.provisional_delay(local_arrival.hour))
         ):
-            yield Candidate(coordinates, arrival, None, day - ONE_DAY, provisional=True)
+            yield Candidate(
+                coordinates, arrival, None, first_night, provisional=True, requested=requested
+            )
+
+
+def observed_departures(fixes: Iterable[Fix], until: datetime) -> dict[datetime, datetime]:
+    return {
+        anchor.recorded_at: departure.recorded_at
+        for anchor, departure in _segments(fixes, until, POLICY)
+        if departure is not None
+    }
 
 
 def group(candidates: Iterable[Candidate]) -> list[Stay]:
@@ -134,9 +171,34 @@ def group(candidates: Iterable[Candidate]) -> list[Stay]:
             stays.append(Stay(candidate.coordinates, candidate.arrival, candidate.departure))
         stay = stays[-1]
         stay.departure = candidate.departure
+        stay.nights[candidate.day.isoformat()] = candidate
         if candidate.provisional:
             stay.provisional = candidate
         else:
             stay.dates.append(candidate.day)
         previous_day = candidate.day
     return stays
+
+
+def detection_checkpoints(
+    fixes: Iterable[Fix], start: datetime, end: datetime, zone: ZoneInfo
+) -> list[datetime]:
+    """Schedule the same inactivity thresholds while accelerating an observation stream."""
+    checkpoints = {end}
+    for anchor, departure in _segments(fixes, end, POLICY):
+        arrival = anchor.recorded_at
+        boundary = departure.recorded_at if departure else end
+        if boundary <= start:
+            continue
+        local = arrival.astimezone(zone)
+        for delay in (POLICY.provisional_delay(local.hour), POLICY.confirmation_inactivity):
+            at = arrival + delay
+            if start < at <= boundary:
+                checkpoints.add(at)
+        day = max(local.date(), start.astimezone(zone).date())
+        while day <= boundary.astimezone(zone).date():
+            at = datetime.combine(day, time(POLICY.confirmation_hour), zone).astimezone(UTC)
+            if start < at <= boundary:
+                checkpoints.add(at)
+            day += ONE_DAY
+    return sorted(checkpoints)

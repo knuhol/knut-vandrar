@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, DialogContentText } from '@mui/material'
+import { Button, DialogContentText, TextField } from '@mui/material'
 import { TriangleAlert } from 'lucide-react'
 
 import { AdminDialog } from './AdminDialog'
-import type { Confirmation, Decision } from '@/admin/confirm'
+import type { Confirmation, ConfirmationText, Decision } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
 
-export function AdminConfirmation() {
+export function AdminConfirmation({ presentation }: { presentation?: 'field' }) {
   const [request, setRequest] = useState<Confirmation>()
+  const [enteredText, setEnteredText] = useState('')
   const active = useRef<Confirmation | undefined>(undefined)
   useEffect(() => {
     function open(event: Event) {
@@ -21,6 +22,7 @@ export function AdminConfirmation() {
         return
       }
       active.current = next
+      setEnteredText('')
       setRequest(next)
     }
     window.addEventListener('admin-confirm', open)
@@ -42,12 +44,18 @@ export function AdminConfirmation() {
       title={action?.title.replace('{subject}', request?.subject ?? '')}
       detail={request?.detail}
       label={action?.button.replace('{subject}', request?.subject ?? '')}
-      destructive={action?.destructive}
+      destructive={Boolean(request?.text) || action?.destructive}
       actionColor={
-        action && 'destructivePrimary' in action && action.destructivePrimary ? 'error' : 'primary'
+        request?.text || (action && 'destructivePrimary' in action && action.destructivePrimary)
+          ? 'error'
+          : 'primary'
       }
       allowSaved={request?.allowSaved}
       compact={request?.action === 'armDiscovery' || request?.action === 'disarmDiscovery'}
+      presentation={presentation}
+      text={request?.text}
+      enteredText={enteredText}
+      onTextChange={setEnteredText}
       finish={finish}
     />
   )
@@ -62,6 +70,10 @@ function ConfirmationDialog({
   actionColor,
   allowSaved,
   compact,
+  presentation,
+  text,
+  enteredText,
+  onTextChange,
   finish,
 }: {
   open: boolean
@@ -72,13 +84,19 @@ function ConfirmationDialog({
   actionColor?: 'error' | 'primary'
   allowSaved?: boolean
   compact: boolean
+  presentation?: 'field'
+  text?: ConfirmationText
+  enteredText: string
+  onTextChange: (value: string) => void
   finish: (decision: Decision) => void
 }) {
   const id = useId()
   const cancel = useRef<HTMLButtonElement>(null)
+  const canConfirm = !text || enteredText.trim() === text.expected.trim()
   return (
     <AdminDialog
       compact={compact}
+      presentation={presentation}
       focusOnOpen={cancel}
       open={open}
       onClose={() => {
@@ -96,8 +114,11 @@ function ConfirmationDialog({
           <Button
             variant="contained"
             color={actionColor}
+            disabled={!canConfirm}
             onClick={() => {
-              finish(true)
+              if (canConfirm) {
+                finish(true)
+              }
             }}
           >
             {label}
@@ -110,7 +131,7 @@ function ConfirmationDialog({
               finish(false)
             }}
           >
-            {messages.cancel}
+            {text?.backLabel ?? messages.cancel}
           </Button>
           {allowSaved && (
             <Button
@@ -126,9 +147,26 @@ function ConfirmationDialog({
         </>
       }
     >
-      <DialogContentText id={id} sx={{ whiteSpace: 'pre-line' }}>
+      <DialogContentText
+        id={id}
+        sx={{
+          whiteSpace: 'pre-line',
+          ...(text && { overflowWrap: 'anywhere', fontSize: '1rem' }),
+        }}
+      >
         {detail}
       </DialogContentText>
+      {text && (
+        <TextField
+          label={text.label}
+          value={enteredText}
+          onChange={(event) => {
+            onTextChange(event.target.value)
+          }}
+          autoComplete="off"
+          sx={{ mt: 2 }}
+        />
+      )}
     </AdminDialog>
   )
 }

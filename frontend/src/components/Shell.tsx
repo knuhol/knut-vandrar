@@ -1,5 +1,4 @@
 import { getTranslations } from 'next-intl/server'
-import { headers } from 'next/headers'
 
 import { Navigation } from './Navigation/Navigation'
 import { OngoingHikeLink } from './Navigation/OngoingHikeLink'
@@ -12,15 +11,19 @@ import type { UIComponentProps } from './uiComponentProps'
 
 import { Link } from '@/i18n/navigation'
 import type { Locale } from '@/i18n/routing'
-import { headerLogoVariant, softwareLinks } from '@/config/site'
+import { serverConfig } from '@/config/server'
+import { softwareLinks } from '@/config/site'
 import { PageKey, staticPages } from '@/content/staticPages'
 
+const logoVariants = {
+  local: 'monochromaticForest',
+  dev: 'monochromaticOrange',
+  prod: 'standard',
+} as const
+
 export async function Header({ locale }: UIComponentProps<{ locale: Locale }>) {
-  const [t, requestHeaders] = await Promise.all([
-    getTranslations({ locale, namespace: 'Site' }),
-    headers(),
-  ])
-  const logoVariant = headerLogoVariant(requestHeaders.get('host'))
+  const t = await getTranslations({ locale, namespace: 'Site' })
+  const logoVariant = logoVariants[serverConfig.deploymentEnvironment]
 
   return (
     <>

@@ -17,6 +17,7 @@ export function EntityHeader({
   actions,
   actionsLabel,
   relationships,
+  compact = false,
 }: {
   entity?: Identity
   accent?: Identity
@@ -27,17 +28,22 @@ export function EntityHeader({
   actions?: ReactNode
   actionsLabel?: string
   relationships?: ReactNode
+  compact?: boolean
 }) {
   return (
-    <Stack component="section" aria-label={actionsLabel} gap={1.25} sx={{ pb: 2.5 }}>
+    <Stack component="section" aria-label={actionsLabel} gap={1.25} sx={{ pb: compact ? 0 : 2.5 }}>
       <Stack
         direction="row"
         alignItems="flex-start"
         justifyContent="space-between"
         gap={1}
-        flexWrap="wrap"
+        flexWrap={compact ? 'nowrap' : 'wrap'}
       >
-        <Stack gap={1} alignItems="flex-start" sx={{ minWidth: 0, flex: '1 1 16rem' }}>
+        <Stack
+          gap={1}
+          alignItems="flex-start"
+          sx={{ minWidth: 0, flex: compact ? 1 : '1 1 16rem' }}
+        >
           {(publication || dirty) && (
             <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" minWidth={0}>
               {publication && <DraftBadge {...publication} />}

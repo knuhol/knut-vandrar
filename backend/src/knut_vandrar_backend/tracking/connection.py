@@ -18,12 +18,18 @@ from knut_vandrar_backend.tracking.garmin import MapShareFormatError, fetch_fixe
 FailureStatus = Literal["authentication_failed", "feed_failed"]
 ConnectionStatus = Literal["connected", "empty", "authentication_failed", "feed_failed"]
 FEED_ERRORS = (OSError, ValueError, ParseError, client.HTTPException)
+FIELD_TEST_VALIDITY = timedelta(hours=1)
 
 
 class MapShareConnection(BaseModel):
     status: ConnectionStatus
     tested_at: datetime
     detail: str | None = None
+
+
+class FieldTest(BaseModel):
+    result: MapShareConnection | None = None
+    valid_until: datetime | None = None
 
 
 def connection_revision(password: str) -> str:
@@ -91,11 +97,50 @@ def require_connection(password: str) -> MapShareConnection:
     return result
 
 
-def remember_verification(config: GarminSettings, result: MapShareConnection) -> None:
+def remember_verification(
+    config: GarminSettings, result: MapShareConnection, *, field_test: bool = False
+) -> None:
+    evidence = (config.verification or {}).get("field_test")
+    if field_test:
+        evidence = {
+            "revision": field_test_revision(config),
+            "result": result.model_dump(mode="json"),
+        }
     config.verification = {
         "revision": connection_revision(config.password),
         "result": result.model_dump(mode="json"),
+        "field_test": evidence,
     }
+
+
+def field_test_revision(config: GarminSettings | None) -> str:
+    inputs = [
+        connection_revision(config.password if config else ""),
+        config.tracking_interval_minutes if config else None,
+        settings.garmin_poll_seconds,
+    ]
+    return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
+
+
+def saved_field_test(config: GarminSettings | None) -> FieldTest:
+    evidence = (config.verification or {}).get("field_test") if config else None
+    if not config or not evidence or evidence["revision"] != field_test_revision(config):
+        return FieldTest()
+    result = MapShareConnection.model_validate(evidence["result"])
+    return FieldTest(
+        result=result,
+        valid_until=result.tested_at + FIELD_TEST_VALIDITY
+        if result.status in {"connected", "empty"}
+        else None,
+    )
+
+
+def require_field_test(config: GarminSettings | None, revision: str | None = None) -> None:
+    if revision is not None and revision != field_test_revision(config):
+        raise HTTPException(409, "The saved Garmin settings changed. Run the field test again.")
+    valid_until = saved_field_test(config).valid_until
+    if valid_until is None or valid_until <= datetime.now(UTC):
+        raise HTTPException(409, "Run a successful field test before continuing.")
 
 
 def saved_verification(config: GarminSettings | None, revision: str) -> MapShareConnection | None:

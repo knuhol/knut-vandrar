@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { RouteMap } from './RouteMap'
 import { HikeProgressPanel } from './HikeProgressPanel'
+import { MapUnavailable } from './MapUnavailable'
+import { ReplayControls } from './ReplayControls'
 
 import {
   overnightsClient,
@@ -16,7 +18,15 @@ import {
 } from '@/api/tracking'
 import { responsiveMedia } from '@/config/breakpoints'
 import { publicConfig } from '@/config/public'
-import { formatElapsedHikeTime } from '@/hiking/stats'
+import {
+  defaultReplaySpeed,
+  replayPath,
+  replayRefreshMs,
+  replaySpeed,
+  replayTime,
+  type ReplayAction,
+  type ReplayState,
+} from '@/hiking/replay'
 
 import { isSendingLive, liveRefreshMs, usePublishHikeActivity } from '@/components/HikeActivity'
 
@@ -25,9 +35,6 @@ const draftClient = trackingClient(publicConfig.apiBaseUrl, true)
 const getPublicOvernights = overnightsClient(publicConfig.apiBaseUrl)
 const getDraftOvernights = overnightsClient(publicConfig.apiBaseUrl, true)
 const minuteMs = 60_000
-const replayRefreshMs = 1000
-const replayMinutesPerSecond = 60
-const replayTimeMultiplier = replayMinutesPerSecond * 60
 
 function progressPanelMedia() {
   return typeof window.matchMedia === 'function'
@@ -58,6 +65,7 @@ export function DynamicHikeMap({
   route: initialRoute,
   ongoing,
   replay: availableReplay,
+  operational,
   overnightStays,
   timeZone,
   startsAt,
@@ -69,12 +77,13 @@ export function DynamicHikeMap({
   draft?: boolean
   hikeId: string
   hikeSlug?: string
-  route: PlannedMap
+  route?: PlannedMap
   ongoing?: boolean
   overnightStays: OvernightStay[]
   timeZone: string
   startsAt?: string
   replay?: TrackingReplay
+  operational?: ReplayState
   completed?: boolean
   aborted?: boolean
   areaName?: string
@@ -91,6 +100,16 @@ export function DynamicHikeMap({
   )
   const statsOpen = statsPreference ?? statsDefault
   const [route, setRoute] = useState(initialRoute)
+  const [session, setSession] = useState(operational)
+  const [commandPending, setCommandPending] = useState(false)
+  const [commandError, setCommandError] = useState('')
+  const [commandRevision, setCommandRevision] = useState(0)
+  const [historicalSpeed, setHistoricalSpeed] = useState<number>(defaultReplaySpeed)
+  const [historicalPaused, setHistoricalPaused] = useState(false)
+  const [historicalEnded, setHistoricalEnded] = useState(false)
+  const clockAnchor = useRef<{ at: number; anchored: number | null; speed: number } | null>(null)
+  const hasOperationalReplay = Boolean(operational)
+  const routeRevision = route?.revision
   const [replayEnabled, setReplayEnabled] = useState(
     Boolean(availableReplay) && overnightStays.length === 0,
   )
@@ -101,51 +120,72 @@ export function DynamicHikeMap({
   const [progress, setProgress] = useState<TrackingProgress | undefined>(replay?.progress)
   const replayStart = replay ? Date.parse(replay.start) : undefined
   const replayEnd = replay ? Date.parse(replay.end) : undefined
-  const [effectiveTime, setEffectiveTime] = useState(replayStart)
+  const [effectiveTime, setEffectiveTime] = useState(
+    operational ? Date.parse(operational.time) : replayStart,
+  )
 
   useEffect(() => {
     if ((!ongoing || trackingEnded) && replayStart === undefined) {
       return
     }
-    const startedAt = performance.now()
+    if (replayStart !== undefined && clockAnchor.current === null) {
+      clockAnchor.current = {
+        at: replayStart,
+        anchored: performance.now(),
+        speed: defaultReplaySpeed,
+      }
+    }
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     async function refresh() {
       const clock =
-        replayStart === undefined || replayEnd === undefined
-          ? undefined
-          : Math.min(
-              replayEnd,
-              replayStart + (performance.now() - startedAt) * replayTimeMultiplier,
-            )
+        clockAnchor.current && replayStart !== undefined && replayEnd !== undefined
+          ? replayTime(clockAnchor.current, replayEnd, performance.now())
+          : undefined
       let replayFinished = false
       try {
         if (clock !== undefined) {
-          const response = await client['/api/hikes/{hike_id}/tracking-replay'].get({
-            params: { hike_id: hikeId },
-            query: { at: new Date(clock).toISOString() },
-            signal: controller.signal,
-          })
+          const query = new URLSearchParams({ at: new Date(clock).toISOString() })
+          const response = await fetch(
+            `/api/hikes/${encodeURIComponent(hikeId)}/replay?${query.toString()}`,
+            { signal: controller.signal, cache: 'no-store' },
+          )
           if (!response.ok) {
             throw new Error('Tracking request failed')
           }
-          const result = await response.json()
+          const result = (await response.json()) as TrackingReplay
           if (!controller.signal.aborted) {
             setProgress(result.progress)
             setReplayStays(result.overnight_stays)
             setEffectiveTime(clock)
             replayFinished = clock === replayEnd
+            setHistoricalEnded(replayFinished)
           }
           return
         }
         const params = { hike_id: hikeId }
         const options = { params, signal: controller.signal }
         const staysRequest = getOvernights(hikeId, controller.signal).catch(() => undefined)
+        const sessionRequest = hasOperationalReplay
+          ? client['/api/hikes/{hike_id}/operational-replay'].get(options).catch(() => undefined)
+          : undefined
         const result = await client['/api/hikes/{hike_id}/tracking-progress'].get(options)
+        const status = await sessionRequest
+        const currentSession = status?.ok ? await status.json() : undefined
         const stays = await staysRequest
         controller.signal.throwIfAborted()
         if (stays) {
           setLiveStays(stays)
+        }
+        if (hasOperationalReplay && (currentSession || status?.status === 404)) {
+          setSession(currentSession)
+        }
+        if (currentSession) {
+          setEffectiveTime(Date.parse(currentSession.time))
+        }
+        if (result.status === 404 && currentSession) {
+          // A tracking-only replay has no geometry until its first valid fix.
+          return
         }
         if (result.status === 404) {
           const finalMap = await client['/api/hikes/{hike_id}/planned-map'].get(options)
@@ -165,7 +205,7 @@ export function DynamicHikeMap({
           throw new Error('Tracking request failed')
         }
         const update = await result.json()
-        if (update.revision !== route.revision) {
+        if (update.revision !== routeRevision) {
           const response = await client['/api/hikes/{hike_id}/planned-map'].get(options)
           if (!response.ok) {
             throw new Error('Tracking request failed')
@@ -176,14 +216,20 @@ export function DynamicHikeMap({
         }
         controller.signal.throwIfAborted()
         setProgress(update)
-        setEffectiveTime(Date.now())
+        if (!hasOperationalReplay) {
+          setEffectiveTime(Date.now())
+        }
       } catch {
         // Preserve the last position and retry at the normal refresh interval.
       } finally {
-        if (!controller.signal.aborted && !replayFinished) {
+        if (
+          !controller.signal.aborted &&
+          !replayFinished &&
+          (!historicalPaused || clock === undefined)
+        ) {
           timer = globalThis.setTimeout(
             () => void refresh(),
-            clock === undefined ? liveRefreshMs : replayRefreshMs,
+            clock === undefined && !hasOperationalReplay ? liveRefreshMs : replayRefreshMs,
           )
         }
       }
@@ -200,15 +246,24 @@ export function DynamicHikeMap({
     ongoing,
     replayStart,
     replayEnd,
-    route.revision,
+    routeRevision,
+    hasOperationalReplay,
+    commandRevision,
+    historicalSpeed,
+    historicalPaused,
     trackingEnded,
   ])
 
-  const shown = (ongoing || replay) && progress?.revision === route.revision ? progress : undefined
+  const shown = (ongoing || replay) && progress?.revision === routeRevision ? progress : undefined
   const lastFix = shown?.latest_recorded_at
   const lastFixTime = lastFix ? Date.parse(lastFix) : undefined
   useEffect(() => {
-    if (!ongoing || replayStart !== undefined || lastFixTime === undefined) {
+    if (
+      !ongoing ||
+      hasOperationalReplay ||
+      replayStart !== undefined ||
+      lastFixTime === undefined
+    ) {
       return
     }
     const recordedAt = lastFixTime
@@ -226,17 +281,17 @@ export function DynamicHikeMap({
     return () => {
       globalThis.clearTimeout(timer)
     }
-  }, [lastFixTime, ongoing, replayStart])
+  }, [lastFixTime, ongoing, replayStart, hasOperationalReplay])
 
-  const sending = isSendingLive(shown, effectiveTime)
+  const sending = (!session || session.status === 'running') && isSendingLive(shown, effectiveTime)
   const publishActivity = usePublishHikeActivity()
   const replaying = replay !== undefined
   const displayedRoute = useMemo(
-    () => (replaying && route.stop ? { ...route, stop: null } : route),
+    () => (replaying && route?.stop ? { ...route, stop: null } : route),
     [replaying, route],
   )
-  const completedHike = route.hike_status ? route.hike_status === 'completed' : hikeCompleted
-  const abortedHike = route.hike_status ? route.hike_status === 'aborted' : aborted
+  const completedHike = route?.hike_status ? route.hike_status === 'completed' : hikeCompleted
+  const abortedHike = route?.hike_status ? route.hike_status === 'aborted' : aborted
   const showActivity = (Boolean(ongoing) && !trackingEnded) || replaying
 
   useEffect(() => {
@@ -251,50 +306,101 @@ export function DynamicHikeMap({
     }
   }, [hikeSlug, publishActivity])
 
-  const completed = shown?.completed ?? 0
-  const finished = shown?.remaining === 0 && route.total > 0
-  const percentage = finished ? 100 : Math.min(99, Math.round(shown?.percentage ?? 0))
-  const firstFixTime = shown?.first_recorded_at
-  const elapsedMilliseconds =
-    firstFixTime && effectiveTime !== undefined
-      ? Math.max(0, effectiveTime - Date.parse(firstFixTime))
-      : undefined
-  const elapsedHours =
-    elapsedMilliseconds === undefined ? undefined : elapsedMilliseconds / (60 * minuteMs)
-  const elapsedTime =
-    elapsedMilliseconds === undefined
-      ? undefined
-      : formatElapsedHikeTime(t, Math.floor(elapsedMilliseconds / minuteMs))
+  function toggleHistorical() {
+    if (!availableReplay) {
+      return
+    }
+    clockAnchor.current = null
+    setHistoricalSpeed(defaultReplaySpeed)
+    setHistoricalPaused(false)
+    setHistoricalEnded(false)
+    setReplayEnabled(!replayEnabled)
+    setProgress(replayEnabled ? undefined : availableReplay.progress)
+    setReplayStays(availableReplay.overnight_stays)
+    setEffectiveTime(replayEnabled ? undefined : Date.parse(availableReplay.start))
+  }
 
-  const metersPerHour =
-    shown?.average_metres_per_day != null && elapsedHours !== undefined && elapsedHours > 0
-      ? completed / elapsedHours
-      : undefined
-  const walkingPace = shown?.walking_metres_per_hour
-  let estimate: { value: string; unit: 'walking' | 'days' } | undefined
-  if (shown && metersPerHour !== undefined && metersPerHour > 0 && !finished) {
-    const daysLeft = shown.remaining / metersPerHour / 24
-    const withinFinalDay = daysLeft < 1
-    if (withinFinalDay && walkingPace != null && walkingPace > 0) {
-      const walkingMinutes = (shown.remaining / walkingPace) * 60
-      const minutesWithPauses = walkingMinutes * 1.25
-      const roundedMinutes = Math.max(15, Math.round(minutesWithPauses / 15) * 15)
-      const hours = Math.floor(roundedMinutes / 60)
-      const minutes = roundedMinutes % 60
-      const value =
-        hours > 0 && minutes > 0
-          ? t('estimatedHikeHoursAndMinutes', { hours, minutes })
-          : hours > 0
-            ? t('estimatedHikeHours', { hours })
-            : t('estimatedHikeMinutes', { minutes })
-      estimate = { value, unit: 'walking' }
-    } else {
-      estimate = {
-        value: t('estimatedHikeDays', { days: Math.max(1, Math.round(daysLeft)) }),
-        unit: 'days',
+  function changeHistorical(action: ReplayAction) {
+    if (!clockAnchor.current || replayEnd === undefined) {
+      return
+    }
+    const real = performance.now()
+    const at = replayTime(clockAnchor.current, replayEnd, real)
+    const paused = action === 'pause' || (action !== 'resume' && historicalPaused)
+    const speed =
+      action === 'slower' || action === 'faster'
+        ? replaySpeed(historicalSpeed, action)
+        : historicalSpeed
+    clockAnchor.current = { at, speed, anchored: paused ? null : real }
+    setHistoricalSpeed(speed)
+    setHistoricalPaused(paused)
+    setEffectiveTime(at)
+  }
+
+  async function changeOperational(action: ReplayAction) {
+    if (commandPending) {
+      return
+    }
+    setCommandPending(true)
+    setCommandError('')
+    try {
+      const response = await fetch(`/api/admin/backend/${replayPath(hikeId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      })
+      if (!response.ok) {
+        setCommandError(response.status === 401 ? t('replay.signIn') : t('replay.error'))
+      } else {
+        const playback = (await response.json()) as ReplayState
+        setSession(playback)
+        setEffectiveTime(Date.parse(playback.time))
       }
+    } catch {
+      setCommandError(t('replay.error'))
+    } finally {
+      setCommandPending(false)
+      setCommandRevision((value) => value + 1)
     }
   }
+
+  const controls = session ? (
+    <ReplayControls
+      operational
+      enabled
+      speed={session.speed}
+      status={session.status}
+      time={Date.parse(session.time)}
+      timeZone={timeZone}
+      pending={commandPending}
+      error={commandError}
+      onAction={(action) => void changeOperational(action)}
+    />
+  ) : (
+    availableReplay && (
+      <ReplayControls
+        enabled={replayEnabled}
+        speed={historicalSpeed}
+        status={historicalEnded ? 'exhausted' : historicalPaused ? 'paused' : 'running'}
+        time={effectiveTime}
+        timeZone={timeZone}
+        onAction={changeHistorical}
+        onToggle={toggleHistorical}
+      />
+    )
+  )
+
+  if (!displayedRoute) {
+    return (
+      <section id="map" aria-label={t('title')}>
+        {controls}
+        <MapUnavailable hasMapShareCard={hasMapShareCard} />
+      </section>
+    )
+  }
+
+  const finished = shown?.remaining === 0 && displayedRoute.total > 0
+  const percentage = finished ? 100 : Math.min(99, Math.round(shown?.percentage ?? 0))
 
   return (
     <section id="map" aria-label={t('title')} className="min-w-0 scroll-mt-(--header-height)">
@@ -308,20 +414,10 @@ export function DynamicHikeMap({
           route={displayedRoute}
           progress={shown}
           trackingStages={showActivity}
-          replayControl={
-            availableReplay && {
-              active: replayEnabled,
-              onToggle: () => {
-                setReplayEnabled(!replayEnabled)
-                setProgress(replayEnabled ? undefined : availableReplay.progress)
-                setReplayStays(availableReplay.overnight_stays)
-                setEffectiveTime(replayEnabled ? undefined : Date.parse(availableReplay.start))
-              },
-            }
-          }
+          replayControl={controls}
           overnightStays={replay ? replayStays : liveStays}
           timeZone={timeZone}
-          startsAt={startsAt ?? replay?.start}
+          startsAt={startsAt}
           effectiveTime={effectiveTime}
           stalePosition={!sending}
           completed={completedHike && !replaying}
@@ -338,10 +434,8 @@ export function DynamicHikeMap({
                   setStatsPreference(!statsOpen)
                 }}
                 progress={shown}
-                total={route.total}
+                total={displayedRoute.total}
                 percentage={percentage}
-                elapsedTime={elapsedTime}
-                estimate={estimate}
                 now={effectiveTime}
                 sending={sending}
               />

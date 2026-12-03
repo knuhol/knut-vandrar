@@ -75,6 +75,11 @@ from knut_vandrar_backend.overnights.service import clear_provisional, read_stay
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.completion import complete, retained_fixes
 from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start
+from knut_vandrar_backend.tracking.replay import (
+    active_replay_id,
+    local_replay_available,
+    require_field_replay_lifecycle,
+)
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.tracks.selection import set_selected_collection, validate_selection
 from knut_vandrar_backend.translations.content import set_manual, set_source
@@ -142,11 +147,12 @@ def get_ongoing_hike(db: DatabaseSession, locale: str = SOURCE_LOCALE) -> Ongoin
     active = ongoing_hikes(db)
     if len(active) != 1:
         return None
-    translation = _display_translation(db, active[0], locale)
+    hike = active[0]
+    if (not local_replay_available() or not hike.published) and hike.id == active_replay_id(db):
+        return None
+    translation = _display_translation(db, hike, locale)
     return (
-        OngoingHikeRead(id=active[0].id, locale=locale, slug=translation.slug)
-        if translation
-        else None
+        OngoingHikeRead(id=hike.id, locale=locale, slug=translation.slug) if translation else None
     )
 
 
@@ -342,6 +348,16 @@ def replace_hike(
 def save_hike(
     hike: Hike, payload: HikeWrite, request: Request, db: Session, changed: set[str] | None = None
 ) -> HikeRead:
+    require_field_replay_lifecycle(db, hike, payload.status)
+    if (
+        hike.status == HikeStatus.ONGOING
+        and hike.id == active_replay_id(db)
+        and (
+            payload.actual_start_at != hike.actual_start_at
+            or payload.actual_end_at != hike.actual_end_at
+        )
+    ):
+        raise HTTPException(409, "The operational replay controls its actual timestamps.")
     completing = hike.status == HikeStatus.ONGOING and payload.status == HikeStatus.COMPLETED
     if completing and payload.actual_end_at is None:
         payload.actual_end_at = datetime.now(UTC)
@@ -428,6 +444,8 @@ def delete_hike(hike_id: UUID, db: DatabaseSession) -> Response:
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(status_code=404, detail="Hike not found")
+    if hike.id == active_replay_id(db):
+        raise HTTPException(409, "Finish this replay in the Field workspace before deleting it.")
     # Match the workers' lock order before deleting their jobs.
     db.get(HikeGeographicLabel, hike_id, with_for_update=True)
     db.query(TranslationJob).filter(
@@ -590,13 +608,14 @@ def _detail(db: Session, hike: Hike, translation: HikeTranslation, request: Requ
     live_tracking = None
     mapshare_url = None
     mapshare_password = None
-    if hike.status == HikeStatus.ONGOING:
+    operational_replay = hike.status == HikeStatus.ONGOING and hike.id == active_replay_id(db)
+    if hike.status == HikeStatus.ONGOING and not operational_replay:
         mapshare = db.get(GarminSettings, 1)
         url = settings.garmin_mapshare_url
         if mapshare and mapshare.active and mapshare.password and url:
             mapshare_url = HttpUrl(url)
             mapshare_password = mapshare.password
-    if hike.status in {HikeStatus.PLANNED, HikeStatus.ONGOING}:
+    if hike.status in {HikeStatus.PLANNED, HikeStatus.ONGOING} and not operational_replay:
         live_tracking = LivePositionCard(
             type="live_position", state="active" if mapshare_url else "inactive"
         )

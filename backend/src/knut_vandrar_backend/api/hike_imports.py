@@ -38,6 +38,7 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
 from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start
 from knut_vandrar_backend.tracking.garmin import Fix, parse_kml, utc
+from knut_vandrar_backend.tracking.replay import active_replay_id
 from knut_vandrar_backend.tracking.routes import compiled_route
 from knut_vandrar_backend.tracking.statistics import tracking_totals
 from knut_vandrar_backend.tracking.store import tracked_fixes
@@ -666,6 +667,12 @@ def reconcile_observations(
 def apply_import(db: Session, hike: Hike, payload: HikeImport, *, creating: bool) -> None:
     sources = dict(hike.import_sources or {})
     roles = [file.role for file in payload.files]
+    if (
+        not creating
+        and {"mapshare", "recorded"}.intersection(roles)
+        and hike.id == active_replay_id(db)
+    ):
+        raise ValueError("An operational replay uses only its associated tracking fixture")
     uploads_template = "planning" in roles
     has_template_input = bool(
         payload.collection_id or uploads_template or payload.use_recorded_route

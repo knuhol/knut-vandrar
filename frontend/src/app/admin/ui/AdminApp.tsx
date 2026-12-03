@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Refine } from '@refinedev/core'
 import { Alert, Button } from '@mui/material'
+import { DevelopmentTools } from '../developmentTools/DevelopmentTools'
+import { FieldShell } from '../field/FieldShell'
+import { FieldWorkspace } from '../field/FieldWorkspace'
 import { AdminConfirmation } from './AdminConfirmation'
 
 import { SearchWorkspace } from './SearchWorkspace'
@@ -92,6 +95,32 @@ export function AdminApp({
     }
   }, [])
 
+  const sessionNotice = expired && (
+    <Alert
+      severity="warning"
+      action={
+        <Button
+          href={route.workspace === 'field' ? '/admin/field' : '/admin'}
+          target="_blank"
+          rel="noopener"
+        >
+          {messages.persistence.signIn}
+        </Button>
+      }
+    >
+      {messages.persistence.session}
+    </Alert>
+  )
+  if (route.workspace === 'field') {
+    return (
+      <FieldShell>
+        <AdminConfirmation presentation="field" />
+        {sessionNotice}
+        <FieldWorkspace onDirtyChange={onDirtyChange} />
+      </FieldShell>
+    )
+  }
+
   const active =
     route.workspace === 'resource'
       ? isHikeChild(route.resource.name)
@@ -119,18 +148,7 @@ export function AdminApp({
           onDirtyChange(false)
         }}
       >
-        {expired && (
-          <Alert
-            severity="warning"
-            action={
-              <Button href="/admin" target="_blank" rel="noopener">
-                {messages.persistence.signIn}
-              </Button>
-            }
-          >
-            {messages.persistence.session}
-          </Alert>
-        )}
+        {sessionNotice}
         {route.workspace === 'search' && <SearchWorkspace />}
         {route.workspace === 'resource' &&
           (route.recordId ? (
@@ -153,6 +171,7 @@ export function AdminApp({
         )}
         {route.workspace === 'choose-hike' && <ChooseHike resource={route.child} />}
         {route.workspace === 'translations' && <TranslationRequest onDirtyChange={onDirtyChange} />}
+        {route.workspace === 'dev-tools' && environment === 'local' && <DevelopmentTools />}
         {route.workspace === 'garmin-inreach' && <GarminWorkspace onDirtyChange={onDirtyChange} />}
       </AdminShell>
     </Refine>

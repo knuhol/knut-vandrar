@@ -120,6 +120,9 @@ def test_active_connection_edit_preserves_saved_configuration_and_lifecycle_on_f
         result = client.put(MAPSHARE, json={**body, "password": password})
         assert result.status_code == (200 if password == "working" else 409)
 
+    assert client.put(f"/api/hikes/{hike_id}", json=start).status_code == 409
+    assert client.get(DISCOVERY).json()["armed_at"] == armed
+    assert client.put(DISCOVERY, json={"armed": False, "expected_armed_at": armed}).is_success
     assert client.put(f"/api/hikes/{hike_id}", json=start).is_success
     current = client.get(OPERATIONS).json()
     assert current["ongoing_hike"]["id"] == hike_id

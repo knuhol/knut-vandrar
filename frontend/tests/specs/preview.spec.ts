@@ -17,7 +17,9 @@ import {
 } from '@/preview/security'
 
 jest.mock('server-only', () => ({}))
-jest.mock('@/config/server', () => ({ serverConfig: { deploymentEnvironment: 'dev' } }))
+jest.mock('@/config/server', () => ({
+  serverConfig: { deploymentEnvironment: 'dev', siteOrigin: 'https://dev.vandrar.se' },
+}))
 
 const directory = mkdtempSync(path.join(tmpdir(), 'knut-preview-'))
 const password = 'temporary-preview-test-password'

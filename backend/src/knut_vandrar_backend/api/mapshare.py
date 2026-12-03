@@ -27,11 +27,13 @@ from knut_vandrar_backend.tracking.connection import (
     poll_target,
     remember_verification,
     require_connection,
+    require_field_test,
     saved_verification,
     verify_connection,
 )
-from knut_vandrar_backend.tracking.discovery import lock_tracking
+from knut_vandrar_backend.tracking.discovery import lock_tracking, reset_discovery
 from knut_vandrar_backend.tracking.garmin import utc
+from knut_vandrar_backend.tracking.replay import active_replay_id
 from knut_vandrar_backend.tracking.store import inreach_points
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
@@ -100,6 +102,10 @@ def save_settings(
     body: MapShareSettings, config: GarminSettings, db: DatabaseSession
 ) -> MapShareSettings:
     if config.password != body.password:
+        if active_replay_id(db):
+            raise HTTPException(
+                409, "Finish the operational replay before changing the MapShare password."
+            )
         hikes = ongoing_hikes(db)
         verification = require_connection(body.password) if hikes or config.armed_at else None
         config.password = body.password
@@ -110,8 +116,13 @@ def save_settings(
             if hikes and (sync := db.get(GarminSync, hikes[0].id)):
                 sync.retry_after = None
     config.active = body.active
-    if "tracking_interval_minutes" in body.model_fields_set:
+    if (
+        "tracking_interval_minutes" in body.model_fields_set
+        and config.tracking_interval_minutes != body.tracking_interval_minutes
+    ):
         config.tracking_interval_minutes = body.tracking_interval_minutes
+        if config.verification:
+            config.verification = {**config.verification, "field_test": None}
     saved = read_settings(config)
     db.commit()
     return saved
@@ -128,9 +139,11 @@ def test_connection(
     configuration_revision: str | None = None,
 ) -> MapShareConnection:
     config = lock_settings(db)
+    if active_replay_id(db):
+        raise HTTPException(409, "MapShare testing is unavailable during an operational replay.")
     check_revision(config.password, body.configuration_revision if body else configuration_revision)
     result = verify_connection(config.password)
-    remember_verification(config, result)
+    remember_verification(config, result, field_test=True)
     db.commit()
     return result
 
@@ -173,6 +186,12 @@ def get_discovery(db: DatabaseSession) -> DiscoveryState:
 
 @router.put("/discovery")
 def set_discovery(body: DiscoverySetting, db: DatabaseSession) -> DiscoveryState:
+    return change_discovery(body, db)
+
+
+def change_discovery(
+    body: DiscoverySetting, db: DatabaseSession, *, field: bool = False
+) -> DiscoveryState:
     lock_tracking(db)
     config = db.get(GarminSettings, 1, with_for_update=True)
     state = discovery_state(config, bool(ongoing_hikes(db)))
@@ -182,14 +201,17 @@ def set_discovery(body: DiscoverySetting, db: DatabaseSession) -> DiscoveryState
         password = config.password if config else ""
         if state.ongoing:
             raise HTTPException(409, "Finish the ongoing hike before arming discovery.")
-        check_revision(password, body.configuration_revision)
+        if field:
+            require_field_test(config, body.configuration_revision)
+        else:
+            check_revision(password, body.configuration_revision)
         result = require_connection(password)
+        if field:
+            require_field_test(config)
         assert config is not None
         remember_verification(config, result)
     if config and body.armed != bool(state.armed_at):
-        config.armed_at = datetime.now(UTC) if body.armed else None
-        config.discovery_next_poll = None
-        config.discovery_cursor = None
+        reset_discovery(config, datetime.now(UTC) if body.armed else None)
         if body.armed:
             config.poll_target = None
     current = discovery_state(config, state.ongoing)
@@ -220,6 +242,10 @@ class MapShareOperations(BaseModel):
 
 @router.get("/operations", openapi_extra={"x-admin-only": True})
 def get_operations(db: DatabaseSession) -> MapShareOperations:
+    return read_operations(db)[0]
+
+
+def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSettings | None]:
     # Read the trigger and its diagnostics in one snapshot, including during discovery handoff.
     singleton = select(literal(1).label("id")).subquery()
     last_fix = (
@@ -231,7 +257,7 @@ def get_operations(db: DatabaseSession) -> MapShareOperations:
         .correlate(Hike)
         .scalar_subquery()
     )
-    config, hike_id, title, sync, point = db.execute(
+    rows = db.execute(
         select(GarminSettings, Hike.id, HikeTranslation.title, GarminSync, last_fix)
         .select_from(singleton)
         .outerjoin(GarminSettings, GarminSettings.id == singleton.c.id)
@@ -241,7 +267,14 @@ def get_operations(db: DatabaseSession) -> MapShareOperations:
             (HikeTranslation.hike_id == Hike.id) & (HikeTranslation.locale_code == SOURCE_LOCALE),
         )
         .outerjoin(GarminSync, GarminSync.hike_id == Hike.id)
-    ).one()
+        .limit(2)
+    ).all()
+    if len(rows) != 1:
+        raise HTTPException(
+            409,
+            "More than one hike is ongoing. Resolve the lifecycle conflict in standard administration.",
+        )
+    config, hike_id, title, sync, point = rows[0]
     discovery = discovery_state(config, hike_id is not None)
     trigger = str(hike_id) if hike_id else "discovery" if discovery.armed_at else None
     configuration = read_settings(config)
@@ -274,7 +307,7 @@ def get_operations(db: DatabaseSession) -> MapShareOperations:
         health = "stale"
     else:
         health = "healthy"
-    return MapShareOperations(
+    operations = MapShareOperations(
         configuration=configuration,
         configuration_revision=revision,
         mapshare_url=settings.garmin_mapshare_url,
@@ -289,3 +322,4 @@ def get_operations(db: DatabaseSession) -> MapShareOperations:
         last_tracking_point=utc(point) if point else None,
         verification=saved_verification(config, revision),
     )
+    return operations, config

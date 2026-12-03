@@ -10,11 +10,11 @@ export const dynamic = 'force-dynamic'
 
 export default async function AdminPage({ params }: PageProps<'/admin/[[...segments]]'>) {
   const route = adminRoute((await params).segments)
-  if (!route) {
+  const environment = serverConfig.deploymentEnvironment
+  if (!route || (route.workspace === 'dev-tools' && environment !== 'local')) {
     notFound()
   }
   const authenticated = await hasSession()
-  const environment = serverConfig.deploymentEnvironment
   return authenticated ? (
     <AdminApp route={route} environment={environment} />
   ) : (

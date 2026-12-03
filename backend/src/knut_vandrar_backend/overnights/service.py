@@ -4,7 +4,7 @@ from bisect import bisect_right
 from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from hashlib import md5
-from uuid import UUID
+from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, exists, or_, select
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.maps.geometry import distance
 from knut_vandrar_backend.models.enums import AccommodationType
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.overnight import OvernightLookup, OvernightStay
+from knut_vandrar_backend.models.overnight import NightEvidence, OvernightLookup, OvernightStay
 from knut_vandrar_backend.overnights.detect import (
     ONE_DAY,
     POLICY,
@@ -23,6 +23,7 @@ from knut_vandrar_backend.overnights.detect import (
     Stay,
     candidates,
     group,
+    observed_departures,
 )
 from knut_vandrar_backend.overnights.location import (
     LOCATION_RETRY_INTERVAL,
@@ -39,7 +40,9 @@ from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.routes import compiled_route
 
 
-def read_stays(db: Session, hike_id: UUID, *, verified_only: bool = False) -> list[OvernightStay]:
+def read_stays(
+    db: Session, hike_id: UUID, *, verified_only: bool = False, for_update: bool = False
+) -> list[OvernightStay]:
     query = (
         select(OvernightStay)
         .where(OvernightStay.hike_id == hike_id, OvernightStay.deleted.is_(False))
@@ -61,11 +64,52 @@ def read_stays(db: Session, hike_id: UUID, *, verified_only: bool = False) -> li
             OvernightStay.location_status == "land",
             or_(OvernightStay.provisional_date.is_(None), OvernightStay.manual.is_(True), matched),
         )
-    return list(db.scalars(query))
+    return list(db.scalars(query.with_for_update() if for_update else query))
 
 
 def source_dates(row: OvernightStay) -> set[str]:
     return {*row.overnight_dates, *([row.provisional_date] if row.provisional_date else [])}
+
+
+def night_evidence(row: OvernightStay, day: str) -> NightEvidence:
+    # Existing rows have no reliable original GPS anchor or review decision.
+    return {"id": str(uuid5(row.id, day)), **(row.field_nights or {}).get(day, {})}
+
+
+def reviewed_nights(row: OvernightStay) -> set[str]:
+    return {
+        day for day, evidence in (row.field_nights or {}).items() if evidence.get("reviewed_at")
+    }
+
+
+def capture_night(evidence: NightEvidence, candidate: Candidate) -> NightEvidence:
+    return {
+        **evidence,
+        "detected": evidence.get("detected", candidate.coordinates[:2]),
+        "detected_arrival": evidence.get("detected_arrival", candidate.arrival.isoformat()),
+        "arrival": candidate.arrival.isoformat(),
+        "departure": candidate.departure.isoformat() if candidate.departure else None,
+        **({"requested": True} if candidate.requested else {}),
+    }
+
+
+def overlaps_night(row: OvernightStay, day: str, candidate: Candidate) -> bool:
+    evidence = night_evidence(row, day)
+    if evidence.get("detected_arrival") == candidate.arrival.isoformat():
+        return True
+    origin = evidence.get("detected", [row.longitude, row.latitude])
+    if distance(origin, candidate.coordinates) > STAY_RADIUS_METRES:
+        return False
+    arrival = utc(row.arrival_at) if row.arrival_at else None
+    departure = utc(row.departure_at) if row.departure_at else None
+    if stamp := evidence.get("arrival"):
+        arrival = datetime.fromisoformat(stamp)
+    if stamp := evidence.get("departure"):
+        departure = datetime.fromisoformat(stamp)
+    return not (
+        (departure and departure <= candidate.arrival)
+        or (arrival and candidate.departure and candidate.departure <= arrival)
+    )
 
 
 def clear_provisional(db: Session, hike: Hike) -> None:
@@ -102,6 +146,13 @@ def _apply(
     dates: list[str],
     nearby_fixes: Sequence[Fix],
 ) -> None:
+    row.arrival_at = stay.arrival
+    row.departure_at = stay.departure
+    row.overnight_dates = dates
+    row.provisional_date = stay.provisional.day.isoformat() if stay.provisional else None
+    row.stationary_since = stay.provisional.arrival if stay.provisional else None
+    if reviewed_nights(row):
+        return
     longitude, latitude = stay.coordinates[:2]
     now = datetime.now(UTC)
     if (
@@ -135,11 +186,6 @@ def _apply(
             row.location_status = "land"
             row.location_checked_at = now
     row.longitude, row.latitude = longitude, latitude
-    row.arrival_at = stay.arrival
-    row.departure_at = stay.departure
-    row.overnight_dates = dates
-    row.provisional_date = stay.provisional.day.isoformat() if stay.provisional else None
-    row.stationary_since = stay.provisional.arrival if stay.provisional else None
     refresh_accommodation(db, row, now)
 
 
@@ -166,6 +212,8 @@ def save_accommodation_lookup(
 
 
 def refresh_accommodation(db: Session, row: OvernightStay, now: datetime) -> None:
+    if reviewed_nights(row):
+        return
     if row.location_status != "land":
         row.enrichment_key = None
         row.accommodation_type, row.name = DEFAULT
@@ -195,14 +243,15 @@ def refresh_accommodation(db: Session, row: OvernightStay, now: datetime) -> Non
 
 
 def _extend_manual_stays(
-    existing: list[OvernightStay], derived: Iterable[Candidate]
+    existing: list[OvernightStay], derived: Iterable[Candidate], *, preserve_unmatched: bool
 ) -> Iterable[Candidate]:
     manual = [row for row in existing if row.manual and not row.deleted]
     by_date = {}
     for row in manual:
-        row.overnight_dates = list(row.manual_dates or [])
-        row.provisional_date = None
-        row.stationary_since = None
+        if not preserve_unmatched:
+            row.overnight_dates = list(row.manual_dates or [])
+            row.provisional_date = None
+            row.stationary_since = None
         for day in row.overnight_dates:
             by_date[date.fromisoformat(day)] = row
     for candidate in derived:
@@ -222,7 +271,14 @@ def _extend_manual_stays(
             row.provisional_date = day
             row.stationary_since = candidate.arrival
         else:
-            row.overnight_dates = sorted([*row.overnight_dates, day])
+            row.overnight_dates = sorted({*row.overnight_dates, day})
+            if row.provisional_date == day:
+                row.provisional_date = None
+                row.stationary_since = None
+        row.field_nights = {
+            **(row.field_nights or {}),
+            day: capture_night(night_evidence(row, day), candidate),
+        }
         by_date[candidate.day] = row
 
 
@@ -234,41 +290,161 @@ def reconcile(
     *,
     live: bool,
     preserve_unmatched: bool = False,
+    field_boundaries: bool = False,
+    detect_now: bool = False,
 ) -> list[OvernightStay]:
     # The caller locks the hike before reading fixes and reconciling.
-    existing = list(db.scalars(select(OvernightStay).where(OvernightStay.hike_id == hike.id)))
+    existing = list(
+        db.scalars(
+            select(OvernightStay)
+            .where(OvernightStay.hike_id == hike.id)
+            .order_by(OvernightStay.id)
+            .with_for_update()
+        )
+    )
+    field_confirmed = {
+        row: {
+            day: evidence
+            for day, evidence in (row.field_nights or {}).items()
+            if evidence.get("follow_departure")
+        }
+        for row in existing
+        if row.manual and not row.deleted
+    }
+    field_confirmed = {row: nights for row, nights in field_confirmed.items() if nights}
+    field_rejected = {
+        row: {day for day, evidence in (row.field_nights or {}).items() if evidence.get("rejected")}
+        for row in existing
+        if row.deleted
+    }
     protected = set().union(
         *(
             set(row.suppressed_dates)
-            | (source_dates(row) if row.deleted else set(row.manual_dates or []))
+            | (
+                source_dates(row) - field_rejected[row]
+                if row.deleted
+                else set(row.manual_dates or [])
+            )
             for row in existing
-            if row.manual or row.deleted
+            if (row.manual and row not in field_confirmed) or row.deleted
         )
     )
-    current = {
-        day: row
-        for row in existing
-        if not row.manual and not row.deleted
-        for day in source_dates(row)
-    }
+    current: dict[str, list[OvernightStay]] = {}
+    rejected_by_date: dict[str, list[OvernightStay]] = {}
+    for existing_row in existing:
+        if existing_row.deleted:
+            for day in field_rejected[existing_row]:
+                rejected_by_date.setdefault(day, []).append(existing_row)
+        elif not existing_row.manual:
+            for day in source_dates(existing_row):
+                current.setdefault(day, []).append(existing_row)
     ordered_fixes = tuple(fixes)
-    candidates_to_reconcile = (
-        candidate
-        for candidate in candidates(ordered_fixes, until, ZoneInfo(hike.time_zone), live=live)
-        if candidate.day.isoformat() not in protected
+    requested_arrivals = {
+        datetime.fromisoformat(evidence["detected_arrival"])
+        for row in existing
+        if row.provisional_date and not row.deleted
+        if (evidence := night_evidence(row, row.provisional_date)).get("requested")
+        and evidence.get("detected_arrival")
+    }
+    if field_confirmed:
+        departures = observed_departures(ordered_fixes, until)
+        for confirmed_row, nights in field_confirmed.items():
+            for day, evidence in nights.items():
+                if detected := evidence.get("detected_arrival"):
+                    departure = departures.get(datetime.fromisoformat(detected))
+                    if departure is not None:
+                        confirmed_row.departure_at = departure
+                        confirmed_row.field_nights = {
+                            **(confirmed_row.field_nights or {}),
+                            day: {**evidence, "departure": departure.isoformat()},
+                        }
+
+    def unclaimed_candidates() -> Iterable[Candidate]:
+        for candidate in candidates(
+            ordered_fixes,
+            until,
+            ZoneInfo(hike.time_zone),
+            live=live,
+            field_boundaries=field_boundaries,
+            detect_now=detect_now,
+            requested_arrivals=requested_arrivals,
+        ):
+            day = candidate.day.isoformat()
+            if day in protected or any(
+                overlaps_night(row, day, candidate) for row in rejected_by_date.get(day, ())
+            ):
+                continue
+            owner = next(
+                (
+                    saved
+                    for saved, nights in field_confirmed.items()
+                    if day in nights and overlaps_night(saved, day, candidate)
+                ),
+                None,
+            )
+            if owner is None:
+                yield candidate
+            elif candidate.departure is not None:
+                owner.departure_at = candidate.departure
+                owner.field_nights = {
+                    **(owner.field_nights or {}),
+                    day: {
+                        **night_evidence(owner, day),
+                        "departure": candidate.departure.isoformat(),
+                    },
+                }
+
+    derived = group(
+        _extend_manual_stays(
+            [row for row in existing if row not in field_confirmed],
+            unclaimed_candidates(),
+            preserve_unmatched=preserve_unmatched,
+        )
     )
-    derived = group(_extend_manual_stays(existing, candidates_to_reconcile))
     retained: set[OvernightStay] = set()
+    used_evidence: set[str] = set()
     for stay in derived:
         dates = [day.isoformat() for day in stay.dates]
-        matching = dates + ([stay.provisional.day.isoformat()] if stay.provisional else [])
+        matching = {
+            day: sorted(
+                (prior for prior in current.get(day, []) if overlaps_night(prior, day, candidate)),
+                key=lambda row: (
+                    night_evidence(row, day).get("detected_arrival")
+                    != candidate.arrival.isoformat(),
+                    distance([row.longitude, row.latitude], candidate.coordinates),
+                ),
+            )
+            for day, candidate in stay.nights.items()
+        }
         row = next(
-            (current[day] for day in matching if day in current and current[day] not in retained),
-            None,
+            (prior for rows in matching.values() for prior in rows if prior not in retained), None
         )
         if row is None:
-            row = OvernightStay(hike_id=hike.id)
+            row = OvernightStay(id=uuid4(), hike_id=hike.id)
             db.add(row)
+        previous = row.field_nights or {}
+        protected_reviews = reviewed_nights(row)
+        evidence_by_day = (
+            dict(previous)
+            if preserve_unmatched
+            else {day: previous[day] for day in protected_reviews}
+        )
+        saved_provisional = row.provisional_date
+        saved_stationary = row.stationary_since
+        saved_departure = row.departure_at
+        keep_dates = set(row.overnight_dates or []) if preserve_unmatched else protected_reviews
+        dates = sorted(set(dates) | keep_dates)
+        for day, candidate in stay.nights.items():
+            evidence = next(
+                (
+                    source
+                    for prior in matching[day]
+                    if (source := night_evidence(prior, day))["id"] not in used_evidence
+                ),
+                night_evidence(row, day),
+            )
+            used_evidence.add(evidence["id"])
+            evidence_by_day[day] = capture_night(evidence, candidate)
         window_end = min(stay.departure or until, until, stay.arrival + timedelta(minutes=30))
         start_index = bisect_right(ordered_fixes, stay.arrival, key=lambda fix: fix.recorded_at)
         end_index = bisect_right(ordered_fixes, window_end, key=lambda fix: fix.recorded_at)
@@ -276,9 +452,26 @@ def reconcile(
             fix for fix in ordered_fixes[start_index:end_index] if fix.recorded_at != stay.departure
         ]
         _apply(db, hike, row, stay, dates, nearby)
+        if preserve_unmatched:
+            if saved_provisional and saved_provisional not in dates and not row.provisional_date:
+                row.provisional_date = saved_provisional
+                row.stationary_since = saved_stationary
+            if row.departure_at is None:
+                row.departure_at = saved_departure
+        row.field_nights = evidence_by_day
         retained.add(row)
     if not preserve_unmatched:
-        for row in set(current.values()) - retained:
-            db.delete(row)
+        for row in {row for rows in current.values() for row in rows} - retained:
+            remaining = {
+                day
+                for day in reviewed_nights(row)
+                if night_evidence(row, day)["id"] not in used_evidence
+            }
+            if remaining:
+                row.overnight_dates = sorted(remaining)
+                row.provisional_date = None
+                row.stationary_since = None
+            else:
+                db.delete(row)
     db.flush()
     return read_stays(db, hike.id)

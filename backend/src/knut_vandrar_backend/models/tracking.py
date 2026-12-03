@@ -55,3 +55,20 @@ class GarminSettings(Base):
     poll_attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     poll_succeeded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     poll_error: Mapped[str | None] = mapped_column(String(256))
+
+
+class HikeReplay(Base):
+    """Fixture association and the last committed position of an operational replay."""
+
+    __tablename__ = "hike_replays"
+
+    hike_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
+    )
+    fixture_id: Mapped[UUID] = mapped_column()
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fixture_revision: Mapped[str | None] = mapped_column(String(64))
+    position: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    running_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    speed: Mapped[int] = mapped_column(server_default=text("60"), default=60)
