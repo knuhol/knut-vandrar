@@ -82,6 +82,13 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
         client.get(prefix + "/tracking-progress").json()["position"]["coordinates"]
         == fix(20).data["coordinates"]
     )
+    field_view = client.get("/api/admin/field").json()["ongoing"]
+    assert field_view["stages"] is None
+    assert (
+        utc(datetime.fromisoformat(field_view["hiking_progress"]["first_recorded_at"]))
+        == fix(10).recorded_at
+    )
+    assert field_view["hiking_progress"]["average_metres_per_day"] is None
     assert (
         client.post(
             prefix + "/completion-preview", params={"cutoff": activation.isoformat()}

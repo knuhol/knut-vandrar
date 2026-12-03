@@ -5,20 +5,17 @@ from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
 
 from sqlalchemy import select, text
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings, GarminSync
+from knut_vandrar_backend.models.tracking import GarminSettings, GarminSync, HikeReplay
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
 from knut_vandrar_backend.tracking.connection import FEED_ERRORS, feed_error, poll_target
 from knut_vandrar_backend.tracking.discovery import DISCOVERY_LOCK, discover
 from knut_vandrar_backend.tracking.garmin import fetch_fixes, utc
-from knut_vandrar_backend.tracking.routes import compiled_route
-from knut_vandrar_backend.tracking.store import tracked_fixes
+from knut_vandrar_backend.tracking.ingest import ingest_fixes
 
 logger = logging.getLogger(__name__)
 OVERLAP = timedelta(days=2)
@@ -37,10 +34,12 @@ def poll() -> None:
     with SessionLocal.begin() as db:
         if not db.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": LOCK_ID}):
             return
+        hikes = ongoing_hikes(db)
+        if any(db.get(HikeReplay, hike.id) for hike in hikes):
+            return
         config = db.get(GarminSettings, 1, with_for_update=True)
         if config is None or not config.password.strip():
             return
-        hikes = ongoing_hikes(db)
         if len(hikes) > 1 or (hikes and config.armed_at):
             return
         now = datetime.now(UTC)
@@ -132,32 +131,9 @@ def poll() -> None:
         ):
             config.poll_error = "The hike tracking window changed during the poll."
             return
-        rows = [
-            {
-                "hike_id": hike.id,
-                "source_id": fix.source_id,
-                "recorded_at": fix.recorded_at,
-                "retrieved_at": fix.retrieved_at,
-                "data": fix.data,
-            }
-            for fix in fixes
-            if start <= fix.recorded_at <= end
-        ]
-        for offset in range(0, len(rows), 500):
-            db.execute(
-                insert(GarminPoint).values(rows[offset : offset + 500]).on_conflict_do_nothing()
-            )
+        ingest_fixes(db, current, fixes, start, end)
         sync.covered_until = end
         sync.retry_after = None
         sync.succeeded_at = now
         config.poll_succeeded_at = now
         config.poll_error = None
-        if not current.track_collection_id:
-            return
-        try:
-            route = compiled_route(db, current)
-        except (OSError, ValueError) as exc:
-            logger.info("Stages unavailable for hike %s (%s)", current.id, type(exc).__name__)
-        else:
-            if route.stages:
-                reconcile_stages(db, current, route, tracked_fixes(db, current, start, end))

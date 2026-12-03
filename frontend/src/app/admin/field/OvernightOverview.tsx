@@ -1,0 +1,134 @@
+import type { ReactNode } from 'react'
+import { Box, Typography } from '@mui/material'
+import { CalendarDays, CircleCheck, Clock, ListChecks, LogIn, LogOut, Tent } from 'lucide-react'
+
+import { AccommodationOption } from '../ui/AccommodationOption'
+import { Panel } from '../ui/EditorPanels'
+import { FieldGroup, FieldIconText, FieldMetric, FieldMetrics } from './FieldInformation'
+import {
+  fieldDate,
+  fieldDuration,
+  fill,
+  minutesSince,
+  relativeNightDate,
+} from './fieldPresentation'
+import { hikeLocalTime } from '@/admin/dateTime'
+import type { FieldNight, OngoingFieldHike } from '@/admin/field'
+import { adminColor } from '@/admin/palette'
+import messages from '@/admin/messages/en.json'
+
+const labels = messages.field
+
+export function NightTimes({
+  night,
+  timeZone,
+  now,
+  separated,
+}: {
+  night: FieldNight
+  timeZone: string
+  now: number
+  separated?: boolean
+}) {
+  const arrival = night.arrival_at
+  const departure = night.departure_at
+  const formatter = fieldDate(timeZone)
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' })
+  const date =
+    arrival &&
+    departure &&
+    hikeLocalTime(arrival, timeZone).slice(0, 10) !==
+      hikeLocalTime(departure, timeZone).slice(0, 10)
+      ? formatter.formatRange(Date.parse(arrival), Date.parse(departure))
+      : arrival || departure
+        ? formatter.format(Date.parse(arrival || departure || ''))
+        : fieldDate('UTC').format(Date.parse(night.date))
+  const duration =
+    arrival && (departure || night.ongoing)
+      ? fieldDuration(minutesSince(arrival, departure ? Date.parse(departure) : now))
+      : labels.unknown
+
+  return (
+    <FieldGroup spaced separated={separated}>
+      <FieldIconText
+        icon={CalendarDays}
+        secondary={arrival ? relativeNightDate(arrival, now, timeZone) : undefined}
+      >
+        <Typography>{date}</Typography>
+      </FieldIconText>
+      <FieldMetrics>
+        <FieldMetric
+          icon={LogIn}
+          label={labels.arrival}
+          value={arrival ? time.format(Date.parse(arrival)) : labels.unknown}
+        />
+        {(!night.ongoing || departure) && (
+          <FieldMetric
+            icon={LogOut}
+            label={labels.departure}
+            value={departure ? time.format(Date.parse(departure)) : labels.unknown}
+          />
+        )}
+        <FieldMetric icon={Clock} label={labels.duration} value={duration} />
+      </FieldMetrics>
+      {night.ongoing && <Typography color="text.secondary">{labels.ongoingStay}</Typography>}
+    </FieldGroup>
+  )
+}
+
+export function OvernightOverview({
+  hike,
+  now,
+  headingBadge,
+  reportAction,
+}: {
+  hike: OngoingFieldHike
+  now: number
+  headingBadge?: ReactNode
+  reportAction: ReactNode
+}) {
+  const last = hike.last_night
+  return (
+    <Panel title={labels.overnights} headingBadge={headingBadge} icon={Tent} entity="hike">
+      <Box sx={{ color: adminColor('readiness', 'ready') }}>
+        <FieldIconText icon={CircleCheck} color="inherit">
+          <Typography>{labels.allReviewed}</Typography>
+        </FieldIconText>
+      </Box>
+      <FieldMetrics>
+        <FieldMetric icon={ListChecks} label={labels.recordedNights} value={hike.recorded_nights} />
+        {!last?.ongoing && (
+          <FieldMetric
+            icon={Clock}
+            label={labels.sinceDeparture}
+            value={
+              hike.last_departure_at
+                ? fieldDuration(minutesSince(hike.last_departure_at, now))
+                : labels.unknown
+            }
+          />
+        )}
+      </FieldMetrics>
+      {last ? (
+        <>
+          <FieldGroup separated>
+            <Typography component="h3" fontWeight={600}>
+              {last.number === null
+                ? labels.unnumberedNight
+                : fill(labels.night, { number: last.number })}
+            </Typography>
+          </FieldGroup>
+          <NightTimes night={last} timeZone={hike.time_zone} now={now} />
+          <FieldGroup spaced>
+            <AccommodationOption value={last.accommodation_type} label={last.name ?? undefined} />
+          </FieldGroup>
+        </>
+      ) : (
+        <Typography variant="body2" color="text.secondary">
+          {labels.noNights}
+        </Typography>
+      )}
+      {reportAction}
+    </Panel>
+  )
+}

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
-const { origin, hostname } = new URL(process.argv[2])
+const { origin } = new URL(process.argv[2])
+const ignoreHTTPSErrors = process.env.TEST_IGNORE_HTTPS_ERRORS === '1'
 const browser = await chromium.launch()
 const publicPath = '/en'
 const adminPath = '/admin/hikes'
@@ -39,7 +40,7 @@ async function mobileLogin() {
   const page = await browser.newPage({
     viewport: { width: 390, height: 700 },
     hasTouch: true,
-    ignoreHTTPSErrors: ['localhost', '127.0.0.1', '[::1]'].includes(hostname),
+    ignoreHTTPSErrors,
   })
   try {
     await page.goto(new URL(adminPath, origin).href)
@@ -66,7 +67,7 @@ async function mobileLogin() {
 
 try {
   const page = await browser.newPage({
-    ignoreHTTPSErrors: ['localhost', '127.0.0.1', '[::1]'].includes(hostname),
+    ignoreHTTPSErrors,
   })
   await page.goto(new URL(publicPath, origin).href)
   const publicAppearance = await appearance(page, publicPath)

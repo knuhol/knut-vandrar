@@ -1,5 +1,5 @@
 import { Box, IconButton, ListItemButton, Stack, Typography } from '@mui/material'
-import { ExternalLink, LogOut, X } from 'lucide-react'
+import { Compass, ExternalLink, LogOut, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { AdminBranding } from './AdminBranding'
@@ -108,23 +108,38 @@ export function AdminNavigation({
             >
               {label}
             </Typography>
-            {destinations.map(({ name, label: destination }) => (
-              <ListItemButton
-                component="a"
-                sx={itemSx}
-                key={name}
-                href={adminHref(name)}
-                selected={name === active}
-                aria-current={name === active ? 'location' : undefined}
-              >
-                <NavigationIcon>
-                  <WorkspaceIcon resource={name} />
-                </NavigationIcon>
-                <Typography component="span" variant="listingName">
-                  {destination}
-                </Typography>
-              </ListItemButton>
-            ))}
+            {destinations
+              .filter((item) => !('localOnly' in item) || environment === 'local')
+              .map(({ name, label: destination }) => (
+                <ListItemButton
+                  component="a"
+                  data-developer={name === 'dev-tools' || undefined}
+                  sx={
+                    name === 'dev-tools'
+                      ? {
+                          ...itemSx,
+                          color: 'var(--developer-accent)',
+                          '&.Mui-selected': {
+                            ...itemSx['&.Mui-selected'],
+                            color: 'var(--developer-accent)',
+                            borderInlineStartColor: 'var(--developer-accent)',
+                          },
+                        }
+                      : itemSx
+                  }
+                  key={name}
+                  href={adminHref(name)}
+                  selected={name === active}
+                  aria-current={name === active ? 'location' : undefined}
+                >
+                  <NavigationIcon>
+                    <WorkspaceIcon resource={name} />
+                  </NavigationIcon>
+                  <Typography component="span" variant="listingName">
+                    {destination}
+                  </Typography>
+                </ListItemButton>
+              ))}
           </Box>
         ))}
       </Stack>
@@ -140,6 +155,14 @@ export function AdminNavigation({
         <Stack
           sx={{ px: 1.5, py: 0.75, pb: onClose ? 'max(6px, env(safe-area-inset-bottom))' : 0.75 }}
         >
+          <ListItemButton component="a" href={adminHref('field')} sx={itemSx}>
+            <NavigationIcon>
+              <Compass size={17} aria-hidden />
+            </NavigationIcon>
+            <Typography component="span" variant="listingRelationship">
+              {messages.field.title}
+            </Typography>
+          </ListItemButton>
           <ListItemButton component="a" href="/" target="_blank" rel="noopener" sx={itemSx}>
             <NavigationIcon>
               <ExternalLink size={17} aria-hidden />

@@ -14,6 +14,7 @@ from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+from knut_vandrar_backend.models.tracking import GarminPoint
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import reconcile
 from knut_vandrar_backend.tracking import routes
@@ -116,6 +117,52 @@ def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(
     )
 
 
+def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    hike_id = seed(tmp_path)
+    monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
+    stage_path = f"/api/hikes/{hike_id}/stages"
+    first, second, _ = client.get(stage_path).json()
+    view = "/api/admin/field"
+    initial = client.get(view).json()["ongoing"]["stages"]
+    assert initial["completed"] == 0 and initial["total"] == 3
+    assert initial["recorded_km"] is None and initial["planned_km"] > 1
+    assert initial["current"]["number"] == first["number"]
+    assert (initial["current"]["start"], initial["current"]["end"]) == ("South", "North")
+    assert client.put(f"{stage_path}/{first['track_id']}", json={"status": "completed"}).is_success
+    with app.state.testing_session_local.begin() as db:
+        for fix in (_fix(0, 15), _fix(10, 15.004)):
+            db.add(
+                GarminPoint(
+                    hike_id=hike_id,
+                    source_id=fix.source_id,
+                    recorded_at=fix.recorded_at,
+                    retrieved_at=fix.recorded_at,
+                    data=fix.data,
+                )
+            )
+    updated = client.get(view).json()["ongoing"]["stages"]
+    assert updated["completed"] == 1 and updated["total"] == 3
+    assert updated["current"]["number"] == second["number"]
+    assert (updated["current"]["start"], updated["current"]["end"]) == ("South", "North")
+    assert 0 < updated["recorded_km"] < updated["planned_km"] == initial["planned_km"]
+
+    with app.state.testing_session_local.begin() as db:
+        hike = db.get(Hike, hike_id)
+        assert hike and hike.track_collection_id
+        template = db.get(TrackCollection, hike.track_collection_id)
+        assert template
+        template.hike_id = None
+        hike.start_stage, hike.end_stage = 3, 1
+    reversed_view = client.get(view).json()["ongoing"]["stages"]
+    assert reversed_view["current"]["number"] == "3"
+    assert (reversed_view["current"]["start"], reversed_view["current"]["end"]) == (
+        "North",
+        "South",
+    )
+
+
 def test_delayed_data_and_recalculation_preserve_manual_corrections(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -211,3 +258,6 @@ def test_standalone_gpx_keeps_route_without_stage_data(
     assert planned["total"] > 0
     assert planned["stages"] == []
     assert client.get(f"{prefix}/stages").json() == []
+    overview = client.get("/api/admin/field").json()["ongoing"]["stages"]
+    assert overview["total"] == 0 and overview["current"] is None
+    assert overview["planned_km"] == planned["total"] / 1000

@@ -1,0 +1,71 @@
+.panel,
+.inactive {
+  color: var(--color-cream);
+  background: var(--color-ink);
+  border: 1px solid var(--developer-accent);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.panel {
+  display: grid;
+  gap: var(--spacing);
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 2) var(--spacing);
+}
+
+.info,
+.actions,
+.inactive {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing) calc(var(--spacing) * 2);
+}
+
+.info svg,
+.inactive svg {
+  color: var(--developer-accent);
+  flex: none;
+}
+
+.readout {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  column-gap: 0;
+}
+
+.actions .readout {
+  padding-inline-start: calc(var(--spacing) * 2);
+}
+
+.inactive,
+.actions button {
+  min-block-size: calc(var(--spacing) * 11);
+  min-inline-size: calc(var(--spacing) * 11);
+}
+
+.inactive {
+  padding-inline: calc(var(--spacing) * 2);
+}
+
+.actions button {
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--developer-accent);
+}
+
+@media (hover: hover) {
+  .actions button:not(:disabled):hover,
+  .inactive:hover {
+    background: color-mix(in srgb, var(--developer-accent) 10%, var(--color-ink));
+  }
+}
+
+.actions button:disabled {
+  color: color-mix(in srgb, var(--color-cream) 60%, var(--color-ink));
+}

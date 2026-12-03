@@ -46,6 +46,7 @@ export function PersistenceControls({
   blocked = false,
   automatic,
   action = messages.save,
+  mobileAction = messages.save,
   failure,
   operation,
   onSave,
@@ -62,6 +63,7 @@ export function PersistenceControls({
   blocked?: boolean
   automatic?: boolean
   action?: string
+  mobileAction?: string
   failure?: string
   operation?: string
   onSave: (explicit: boolean) => void | Promise<void | false>
@@ -146,7 +148,7 @@ export function PersistenceControls({
                     }
               }
             >
-              {auto ? messages.retry : mobile ? messages.save : action}
+              {auto ? messages.retry : mobile ? mobileAction : action}
             </Button>
           )}
           <Stack>

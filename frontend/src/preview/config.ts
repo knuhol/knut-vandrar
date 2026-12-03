@@ -6,7 +6,7 @@ import { serverConfig } from '@/config/server'
 
 export const previewConfig = {
   enabled: serverConfig.deploymentEnvironment === 'dev',
-  origin: 'https://dev.vandrar.se',
+  origin: serverConfig.siteOrigin,
   passwordHash: process.env.DEV_GATE_PASSWORD_HASH || '',
   database: process.env.DEV_GATE_DATABASE || path.resolve('.preview/attempts.sqlite'),
   cookie: '__Host-dev_access',
@@ -20,13 +20,6 @@ export const previewHeaders = {
 
 export function previewHost(host: string | null) {
   return previewConfig.enabled && host === new URL(previewConfig.origin).host
-}
-
-export function localPreviewHost(host: string | null) {
-  return (
-    serverConfig.deploymentEnvironment === 'local' &&
-    /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host || '')
-  )
 }
 
 export function previewDestination(value: string | null) {

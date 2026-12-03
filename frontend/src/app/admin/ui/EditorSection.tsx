@@ -27,6 +27,7 @@ export function EditorSection({
   summary: detailSummary,
   progress: detailProgress,
   status,
+  expansion,
 }: {
   title: string
   disabled?: boolean
@@ -39,6 +40,7 @@ export function EditorSection({
   summary?: string
   progress?: Readiness
   status?: React.ReactNode
+  expansion?: { open: boolean; change: (open: boolean) => void }
 }) {
   const sections = useEditorSections()
   const id = useId()
@@ -69,7 +71,7 @@ export function EditorSection({
   const disabled = detailDisabled ?? definition?.disabled
   const progress = detailProgress ?? definition?.progress
   const summary = detailSummary ?? definition?.summary
-  const expanded = !disabled && sections.isExpanded(key)
+  const expanded = !disabled && (expansion?.open ?? sections.isExpanded(key))
   const marked = dirty || nestedDirty
   const tinted = dirty || (nestedDirty && !expanded)
   return (
@@ -89,7 +91,11 @@ export function EditorSection({
       expanded={expanded}
       data-unsaved={marked || undefined}
       onChange={(_, next) => {
-        sections.toggle(key, next)
+        if (expansion) {
+          expansion.change(next)
+        } else {
+          sections.toggle(key, next)
+        }
       }}
       slotProps={{
         region: status ? { 'aria-labelledby': `${id}-title` } : undefined,

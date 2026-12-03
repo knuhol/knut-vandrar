@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Box, Chip, Link, Stack, Typography } from '@mui/material'
-import { Activity, CircleAlert, CirclePause, Clock3, RadioTower } from 'lucide-react'
+import { Activity, CircleAlert, CirclePause, Clock3 } from 'lucide-react'
 
+import { ConnectionTestPanel, connected } from './ConnectionTestPanel'
 import { AdminMessage } from './AdminMessage'
 import { EditorReadOnlyFields } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
@@ -16,6 +17,7 @@ import { RelationLink } from './EntityList/Relations'
 import { MapShareSettings, type MapShareSaveScope } from './MapShareSettings'
 import { OperationStatus } from './PersistenceControls'
 import { ReadError } from './ReadError'
+import { useAdminPolling } from './useAdminPolling'
 import { useEditableRecord } from './useEditableRecord'
 import { api } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
@@ -143,66 +145,6 @@ function TrackingReadings({ current, error }: { current: MapShareOperations; err
   )
 }
 
-function connected(result: MapShareOperations['verification']) {
-  return result?.status === 'connected' || result?.status === 'empty'
-}
-
-function ConnectionTestPanel({
-  verification,
-  error,
-  passwordDirty,
-  testing,
-  disabled,
-  onTest,
-}: {
-  verification: MapShareOperations['verification']
-  error?: string
-  passwordDirty: boolean
-  testing: boolean
-  disabled: boolean
-  onTest: () => void
-}) {
-  const verified = connected(verification)
-  return (
-    <Panel title={labels.connectionTest} icon={RadioTower} entity="garmin">
-      {testing ? (
-        <OperationStatus label={labels.testing} />
-      ) : error ? (
-        <AdminMessage severity="error" title={labels.testFailed} message={error} />
-      ) : verification ? (
-        <AdminMessage
-          severity={verified ? 'success' : 'error'}
-          title={
-            verified ? labels.verification.connected : labels.verification[verification.status]
-          }
-          message={
-            verification.status === 'empty'
-              ? labels.verification.empty
-              : (verification.detail ?? undefined)
-          }
-        >
-          <Typography component="div" variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            {labels.lastTested}{' '}
-            <time dateTime={verification.tested_at}>
-              {dateTime.format(Date.parse(verification.tested_at))}
-            </time>
-          </Typography>
-        </AdminMessage>
-      ) : (
-        <AdminMessage message={labels.notTested} />
-      )}
-      {passwordDirty && (
-        <Typography variant="body2" color="text.secondary">
-          {labels.saveBeforeTest}
-        </Typography>
-      )}
-      <Button type="button" variant="outlined" disabled={disabled} onClick={onTest}>
-        {labels.test}
-      </Button>
-    </Panel>
-  )
-}
-
 export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const [current, setCurrent] = useState<MapShareOperations>()
   const [readError, setReadError] = useState(false)
@@ -216,7 +158,6 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
   const [discoveryError, setDiscoveryError] = useState('')
   const command = useRef(false)
   const request = useRef(0)
-  const refreshSignal = useRef<AbortSignal>(undefined)
   const state = useEditableRecord(() => null)
   const accept = state.accept
   const dirty = !valuesEqual(state.baseline, state.value)
@@ -253,24 +194,15 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
     [accept],
   )
 
-  useEffect(() => {
-    const controller = new AbortController()
-    refreshSignal.current = controller.signal
-    let timer: number
-    async function refresh() {
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
       if (!command.current) {
-        await read(controller.signal)
+        await read(signal)
       }
-      if (!controller.signal.aborted) {
-        timer = window.setTimeout(() => void refresh(), 10_000)
-      }
-    }
-    void refresh()
-    return () => {
-      controller.abort()
-      window.clearTimeout(timer)
-    }
-  }, [read, retry])
+    },
+    [read],
+  )
+  const refreshSignal = useAdminPolling(refresh, retry)
 
   async function run(kind: Operation, action: () => Promise<void>) {
     const signal = refreshSignal.current
