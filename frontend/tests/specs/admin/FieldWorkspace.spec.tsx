@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { FieldStageOverview } from '@/app/admin/field/FieldReadings'
+import { FieldHikeOverview, LiveTracking } from '@/app/admin/field/FieldReadings'
+import { fieldHikingStatistics, relativeNightDate } from '@/app/admin/field/fieldPresentation'
 import { FieldWorkspace } from '@/app/admin/field/FieldWorkspace'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
 import { api } from '@/admin/client'
 import type { FieldNight, FieldPoi, FieldWorkspaceRead, OngoingFieldHike } from '@/admin/field'
 import messages from '@/admin/messages/en.json'
@@ -52,12 +54,132 @@ const snapshot = {
   connection_revision: 'connection',
 } satisfies FieldWorkspaceRead
 
-test('ongoing confirmed nights await departure before review', async () => {
-  jest.mocked(api).mockResolvedValue(snapshot)
+test.each([
+  [messages.confirmActions.complete.button, 'completed'],
+  [messages.confirmActions.cancelFieldHike.button, 'aborted'],
+])('%s requires the hike name and an explicit press', async (action, status) => {
+  const request = jest
+    .mocked(api)
+    .mockImplementation((path) => Promise.resolve(path.endsWith('/finish') ? null : snapshot))
+  render(
+    <>
+      <AdminConfirmation />
+      <FieldWorkspace onDirtyChange={jest.fn()} />
+    </>,
+  )
+
+  async function openDialog() {
+    fireEvent.click(await screen.findByRole('button', { name: labels.actions }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: action }))
+    return within(await screen.findByRole('dialog'))
+  }
+
+  let dialog = await openDialog()
+  await waitFor(() => {
+    expect(dialog.getByRole('button', { name: labels.goBack })).toHaveFocus()
+  })
+  let input = dialog.getByRole('textbox', { name: labels.confirmHikeName })
+  expect(dialog.getByText(/“Walk”.*stop live tracking/)).toBeVisible()
+  expect(dialog.getByRole('button', { name: action })).toBeDisabled()
+  fireEvent.change(input, { target: { value: 'walk' } })
+  expect(dialog.getByRole('button', { name: action })).toBeDisabled()
+  fireEvent.change(input, { target: { value: 'Walk' } })
+  fireEvent.click(dialog.getByRole('button', { name: labels.goBack }))
+  expect(request.mock.calls.some(([, method]) => method === 'POST')).toBe(false)
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  dialog = await openDialog()
+  input = dialog.getByRole('textbox', { name: labels.confirmHikeName })
+  expect(input).toHaveValue('')
+  fireEvent.change(input, { target: { value: '  Walk  ' } })
+  const confirm = dialog.getByRole('button', { name: action })
+  expect(confirm).toBeEnabled()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(request.mock.calls.some(([, method]) => method === 'POST')).toBe(false)
+  fireEvent.click(confirm)
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith('admin/field/hike/finish', 'POST', { status })
+  })
+})
+
+test('ongoing confirmed nights can be reviewed before departure', async () => {
+  let reviewed = false
+  const request = jest.mocked(api).mockImplementation((path, method) => {
+    if (method === 'PUT') {
+      reviewed = true
+      return Promise.resolve(null)
+    }
+    if (path.endsWith('/pois')) {
+      return Promise.resolve([])
+    }
+    return Promise.resolve({
+      ...snapshot,
+      ongoing: { ...hike, attention: reviewed ? [] : [night] },
+    })
+  })
   render(<FieldWorkspace onDirtyChange={jest.fn()} />)
-  expect(await screen.findByText(labels.reviewAfterDeparture)).toBeVisible()
-  expect(screen.queryByText(labels.allReviewed)).toBeNull()
-  expect(screen.queryByRole('button', { name: labels.reviewNight })).toBeNull()
+  await screen.findByText(labels.noMatches)
+  expect(screen.getByText(new RegExp(labels.ongoingStay))).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: labels.reviewNight }))
+  expect(request).toHaveBeenCalledWith(
+    'admin/field/hike/nights/night',
+    'PUT',
+    expect.objectContaining({ revision: night.revision }),
+  )
+  expect(await screen.findByText(labels.allReviewed)).toBeVisible()
+  expect(screen.getByText(new RegExp(labels.ongoingStay))).toBeVisible()
+})
+
+test.each([
+  ['2026-03-28T22:59:59Z', 'Today'],
+  ['2026-03-28T23:00:00Z', 'Yesterday'],
+  ['2026-03-29T22:00:00Z', '2 days ago'],
+  ['2026-03-30T22:00:00Z', '3 days ago'],
+])('uses Stockholm calendar dates across the spring clock change at %s', (now, label) => {
+  expect(relativeNightDate('2026-03-28T22:59:00Z', Date.parse(now), 'Europe/Stockholm')).toBe(label)
+})
+
+test('a replay updates the relative date at local midnight and keeps unsaved accommodation', async () => {
+  jest.useFakeTimers()
+  try {
+    jest.setSystemTime(new Date('2026-12-03T12:00:00Z'))
+    let time = '2026-03-28T22:59:30Z'
+    const activeNight: FieldNight = {
+      ...night,
+      date: '2026-03-28',
+      arrival_at: '2026-03-28T22:30:00Z',
+    }
+    jest.mocked(api).mockImplementation((path) =>
+      Promise.resolve(
+        path.endsWith('/pois')
+          ? []
+          : {
+              ...snapshot,
+              ongoing: {
+                ...hike,
+                attention: [activeNight],
+                time_zone: 'Europe/Stockholm',
+                replay: { time, status: 'running', speed: 60 },
+              },
+            },
+      ),
+    )
+    render(<FieldWorkspace onDirtyChange={jest.fn()} />)
+    expect(await screen.findByText('Today')).toBeVisible()
+    await screen.findByText(labels.noMatches)
+    const input = screen.getByRole('textbox', { name: labels.name })
+    fireEvent.change(input, { target: { value: 'My trail camp' } })
+
+    time = '2026-03-28T23:00:00Z'
+    await act(() => jest.advanceTimersByTimeAsync(1000))
+    expect(screen.getByText('Yesterday')).toBeVisible()
+    expect(screen.getByText('Sat, 28 Mar 2026')).toBeVisible()
+    expect(input).toHaveValue('My trail camp')
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 test('selecting the same POI again and polling preserve accommodation edits and snapping', async () => {
@@ -89,8 +211,6 @@ test('selecting the same POI again and polling preserve accommodation edits and 
     activeNight = {
       ...activeNight,
       confirmed: true,
-      ongoing: false,
-      departure_at: '2026-09-18T09:00:00Z',
     }
     await act(() => jest.advanceTimersByTimeAsync(10_000))
     expect(screen.getByText(labels.unreviewed)).toBeVisible()
@@ -114,7 +234,8 @@ test.each([
   [null, null, 'Bergslagsleden 14'],
 ])('displays the current stage with start %s and end %s', (start, end, description) => {
   render(
-    <FieldStageOverview
+    <FieldHikeOverview
+      statistics={fieldHikingStatistics(undefined, 0)}
       stages={{
         completed: 0,
         total: 1,
@@ -125,4 +246,78 @@ test.each([
     />,
   )
   expect(screen.getByText(description)).toBeVisible()
+})
+
+test('a stageless hike uses the canonical progress metrics and puts speed in live tracking', () => {
+  const progress = {
+    first_recorded_at: '2026-09-17T10:00:00Z',
+    latest_recorded_at: '2026-09-19T09:55:00Z',
+    average_metres_per_day: 30_000,
+    walking_metres_per_hour: 4000,
+    current_walking_metres_per_hour: 4200,
+    tracking_interval_minutes: 10,
+    completed: 60_000,
+    remaining: 8000,
+  }
+  const now = Date.parse('2026-09-19T10:00:00Z')
+  const statistics = fieldHikingStatistics(progress, now)
+  render(
+    <>
+      <FieldHikeOverview progress={progress} statistics={statistics} />
+      <LiveTracking tracking={hike.tracking} now={now} walkingSpeed={statistics.walkingSpeed} />
+    </>,
+  )
+
+  const overview = within(screen.getByRole('region', { name: labels.overview }))
+  expect(overview.getByText('30 km/day')).toBeVisible()
+  expect(overview.getByText('2 h 30 m')).toBeVisible()
+  expect(overview.getByText('2 days 0 hours')).toBeVisible()
+  expect(overview.queryByRole('progressbar')).toBeNull()
+  expect(overview.queryByText(labels.walkingSpeed)).toBeNull()
+  expect(
+    within(screen.getByRole('region', { name: labels.liveTracking })).getByText('4.2 km/h'),
+  ).toBeVisible()
+  expect(
+    fieldHikingStatistics(
+      { ...progress, average_metres_per_day: null, tracking_interval_minutes: null },
+      now,
+    ),
+  ).toMatchObject({ estimate: undefined, walkingSpeed: undefined, elapsedTime: '2 days 0 hours' })
+})
+
+test('the overview leads with distance and elapsed, then stages and expedition statistics', () => {
+  const start = 'Svartå visitor centre via the southern trail entrance'
+  const end = 'Sixtorp through the nature reserve and around the eastern shore'
+  render(
+    <FieldHikeOverview
+      stages={{
+        completed: 13,
+        total: 14,
+        current: { start, end, number: '14', name: null },
+        recorded_km: 124.4,
+        planned_km: 286.6,
+      }}
+      statistics={{
+        elapsedTime: '7 days 21 hours',
+        averageProgress: '30 km/day',
+        walkingSpeed: undefined,
+        estimate: { value: '5 days', unit: 'days' },
+      }}
+    />,
+  )
+
+  const overview = within(screen.getByRole('region', { name: labels.overview }))
+  const order = [
+    overview.getByText('124.4 / 286.6 km'),
+    overview.getByText('7 days 21 hours'),
+    overview.getByRole('progressbar', { name: labels.stages }),
+    overview.getByText(`${start} – ${end} · Stage 14`),
+    overview.getByText('30 km/day'),
+  ]
+  for (const [index, node] of order.slice(1).entries()) {
+    expect(
+      order[index].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  }
+  expect(overview.getByText(labels.distance)).toBeVisible()
 })

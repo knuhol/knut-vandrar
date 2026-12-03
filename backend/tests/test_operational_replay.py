@@ -248,21 +248,22 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         advance_to(candidate.departure + timedelta(minutes=1))
         completed = client.get(FIELD).json()["ongoing"]["attention"]
         accumulated.append(candidate.day.isoformat())
-        assert [item["date"] for item in completed] == accumulated
+        assert [item["date"] for item in completed] == list(reversed(accumulated))
         assert all(
             item["confirmed"] and not item["ongoing"] and item["attention"] for item in completed
         )
-    assert len(accumulated) >= 3 and completed[0]["id"] == night["id"]
+    assert len(accumulated) >= 3 and completed[-1]["id"] == night["id"]
 
+    latest = expected_nights[-1]
     poi = NearbyPoi(
-        first.coordinates[1] + 0.0001,
-        first.coordinates[0],
+        latest.coordinates[1] + 0.0001,
+        latest.coordinates[0],
         "Replay shelter",
         AccommodationType.SHELTER,
         11,
     )
     monkeypatch.setattr(field_overnights, "nearby_pois", lambda *_: [poi])
-    path = f"{FIELD}/{hike_id}/nights/{confirmed['id']}"
+    path = f"{FIELD}/{hike_id}/nights/{completed[0]['id']}"
     assert (
         client.put(
             path,
@@ -279,6 +280,10 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     advance_to(recording.end)
     view = client.get(FIELD).json()["ongoing"]
     assert view["replay"]["status"] == "exhausted" and view["id"] == str(hike_id)
+    map_progress = client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
+    field_progress = view["hiking_progress"]
+    assert field_progress["average_metres_per_day"] is not None
+    assert field_progress == {key: map_progress[key] for key in field_progress}
     assert [item["id"] for item in view["attention"]] == [item["id"] for item in completed[1:]]
     for index, outstanding in enumerate(view["attention"]):
         assert client.put(

@@ -9568,6 +9568,105 @@ export const openapi = {
         ],
         "title": "FieldChange"
       },
+      "FieldHikingProgress": {
+        "properties": {
+          "first_recorded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Recorded At"
+          },
+          "latest_recorded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Recorded At"
+          },
+          "average_metres_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Metres Per Day"
+          },
+          "walking_metres_per_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walking Metres Per Hour"
+          },
+          "current_walking_metres_per_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Walking Metres Per Hour"
+          },
+          "tracking_interval_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Interval Minutes"
+          },
+          "completed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed"
+          },
+          "remaining": {
+            "type": "number",
+            "title": "Remaining"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_recorded_at",
+          "latest_recorded_at",
+          "average_metres_per_day",
+          "walking_metres_per_hour",
+          "current_walking_metres_per_hour",
+          "tracking_interval_minutes",
+          "completed",
+          "remaining"
+        ],
+        "title": "FieldHikingProgress"
+      },
       "FieldNight": {
         "properties": {
           "id": {
@@ -12447,6 +12546,16 @@ export const openapi = {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/FieldStageSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hiking_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldHikingProgress"
               },
               {
                 "type": "null"

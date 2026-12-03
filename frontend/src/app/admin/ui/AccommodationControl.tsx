@@ -21,6 +21,7 @@ export function AccommodationControl({
   name,
   disabled,
   error,
+  presentation,
   onKindChange,
   onNameChange,
 }: {
@@ -28,6 +29,7 @@ export function AccommodationControl({
   name: string
   disabled?: boolean
   error?: string
+  presentation?: 'field'
   onKindChange: (kind: Kind) => void
   onNameChange: (name: string) => void
 }) {
@@ -49,6 +51,7 @@ export function AccommodationControl({
           minHeight: 'var(--admin-touch-target)',
           pl: 0,
           '& .MuiInputAdornment-root': { m: 0 },
+          ...(presentation === 'field' && { '& .MuiOutlinedInput-input': { pl: 1.25 } }),
         }}
         startAdornment={
           <InputAdornment

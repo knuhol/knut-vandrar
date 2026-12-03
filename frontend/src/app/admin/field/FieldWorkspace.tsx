@@ -9,15 +9,15 @@ import { EntityHeader } from '../ui/EntityHeader'
 import { LifecycleStatus } from '../ui/LifecycleStatus'
 import { OperationStatus } from '../ui/PersistenceControls'
 import { ReadError } from '../ui/ReadError'
-import { FieldStageOverview, LiveTracking } from './FieldReadings'
+import { FieldHikeOverview, LiveTracking } from './FieldReadings'
 import { FieldStart } from './FieldStart'
 import { OvernightOverview } from './OvernightOverview'
 import { OvernightReview } from './OvernightReview'
-import { fill } from './fieldPresentation'
+import { fieldHikingStatistics, fill } from './fieldPresentation'
 import { FieldReplayControls } from './FieldReplayControls'
 import { useFieldWorkspace } from './useFieldWorkspace'
 import { api } from '@/admin/client'
-import { confirmAdmin } from '@/admin/confirm'
+import { confirmAdmin, confirmAdminWithText } from '@/admin/confirm'
 import {
   fieldPath,
   type FieldNight,
@@ -128,13 +128,13 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
 
   async function finish(hike: OngoingFieldHike, status: Finish) {
     const complete = status === 'completed'
-    const detail = fill(complete ? labels.completeDetail : labels.cancelDetail, {
-      name: hike.name || labels.untitled,
-    })
+    const name = hike.name?.trim() || labels.untitled
+    const detail = fill(complete ? labels.completeDetail : labels.cancelDetail, { name })
     if (
-      (await confirmAdmin(
+      (await confirmAdminWithText(
         complete ? 'complete' : 'cancelFieldHike',
         held ? detail + ' ' + messages.discardUnsavedChanges : detail,
+        { expected: name, label: labels.confirmHikeName, backLabel: labels.goBack },
       )) &&
       (await action(() => api(`${fieldPath}/${hike.id}/finish`, 'POST', { status })))
     ) {
@@ -158,8 +158,9 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
       ? live.attention.find((night) => night.id === held.night.id)
       : undefined
   const operationalNow = hike?.replay ? Date.parse(hike.replay.time) : now
-  const actionable = live?.attention.filter((night) => !night.confirmed || !night.ongoing) ?? []
-  const attention = held ? (refreshedNight ?? held.night) : actionable.at(0)
+  const statistics = fieldHikingStatistics(hike?.hiking_progress, operationalNow)
+  const queue = live?.attention ?? []
+  const attention = held ? (refreshedNight ?? held.night) : queue.at(0)
 
   return (
     <>
@@ -259,7 +260,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
               night={attention}
               timeZone={hike.time_zone}
               now={operationalNow}
-              remaining={actionable.filter((night) => night.id !== attention.id).length}
+              remaining={queue.filter((night) => night.id !== attention.id).length}
               unavailable={Boolean(held && !refreshedNight && pending !== 'review')}
               pending={Boolean(pending)}
               onHold={(hold) => {
@@ -279,8 +280,16 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
           ) : (
             <OvernightOverview hike={hike} now={operationalNow} />
           )}
-          <LiveTracking tracking={hike.tracking} now={operationalNow} />
-          {hike.stages && <FieldStageOverview stages={hike.stages} />}
+          <LiveTracking
+            tracking={hike.tracking}
+            now={operationalNow}
+            walkingSpeed={statistics.walkingSpeed}
+          />
+          <FieldHikeOverview
+            stages={hike.stages}
+            progress={hike.hiking_progress}
+            statistics={statistics}
+          />
         </>
       ) : (
         <FieldStart

@@ -1,6 +1,15 @@
 import { Stack } from '@mui/material'
 import type { ReactNode } from 'react'
 
+const fieldText = [
+  '.MuiTypography-root:not(h1, h2)',
+  '.MuiButton-root',
+  '.MuiChip-root',
+  '.MuiFormLabel-root',
+  '.MuiFormHelperText-root',
+  '.MuiInputBase-input',
+].join(', ')
+
 export function FieldShell({ children }: { children: ReactNode }) {
   return (
     <Stack
@@ -11,7 +20,16 @@ export function FieldShell({ children }: { children: ReactNode }) {
         maxWidth: '40rem',
         boxSizing: 'border-box',
         mx: 'auto',
-        p: { xs: 1.5, sm: 2 },
+        px: { xs: 1.5, sm: 2 },
+        pt: { xs: 1.5, sm: 2 },
+        pb: 'calc(32px + env(safe-area-inset-bottom, 0px))',
+        [`& :is(${fieldText})`]: {
+          fontSize: '1rem',
+          lineHeight: 1.5,
+        },
+        '& h2.MuiTypography-root': {
+          fontSize: '1.125rem',
+        },
       }}
     >
       {children}

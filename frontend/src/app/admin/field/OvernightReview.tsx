@@ -9,8 +9,9 @@ import { EditorActionRow } from '../ui/EditorActions'
 import { Panel } from '../ui/EditorPanels'
 import { PersistenceControls } from '../ui/PersistenceControls'
 import { ReadError } from '../ui/ReadError'
+import { FieldGroup } from './FieldInformation'
 import { NightTimes } from './OvernightOverview'
-import { fill } from './fieldPresentation'
+import { fill, relativeNightDate } from './fieldPresentation'
 import { ApiError, api } from '@/admin/client'
 import { fieldPath, type FieldNight, type FieldNightReview, type FieldPoi } from '@/admin/field'
 import messages from '@/admin/messages/en.json'
@@ -169,7 +170,7 @@ export function OvernightReview({
   return (
     <Panel title={labels.overnights} entity="hike" icon={Tent} dirty={draft ? true : undefined}>
       <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-        <Typography variant="subtitle1" component="h3">
+        <Typography variant="subtitle1" component="h3" fontWeight={600}>
           {fill(labels.night, { number: night.number })}
         </Typography>
         <Chip
@@ -178,6 +179,11 @@ export function OvernightReview({
           color="warning"
           size="small"
         />
+        {night.arrival_at && (
+          <Typography variant="body2" color="text.secondary">
+            {relativeNightDate(night.arrival_at, now, timeZone)}
+          </Typography>
+        )}
         {remaining > 0 && (
           <Typography variant="caption" color="text.secondary">
             {fill(labels.anotherNight, { count: remaining })}
@@ -185,142 +191,147 @@ export function OvernightReview({
         )}
       </Stack>
       <NightTimes night={night} timeZone={timeZone} now={now} />
-      {unavailable || changed ? (
-        <AdminMessage
-          severity="warning"
-          message={unavailable ? labels.unavailableReview : labels.changedReview}
-        >
-          <EditorActionRow inline>
-            <Button onClick={discard} variant="outlined" color="inherit">
-              {labels.discardReview}
-            </Button>
-            {!unavailable && (
-              <Button
-                onClick={() => {
-                  update({ revision: night.revision })
-                }}
-                variant="outlined"
-              >
-                {labels.keepReview}
+      <FieldGroup separated>
+        {unavailable || changed ? (
+          <AdminMessage
+            severity="warning"
+            message={unavailable ? labels.unavailableReview : labels.changedReview}
+          >
+            <EditorActionRow inline>
+              <Button onClick={discard} variant="outlined" color="inherit">
+                {labels.discardReview}
               </Button>
-            )}
-          </EditorActionRow>
-        </AdminMessage>
-      ) : null}
-      {lookupError && (
-        <ReadError
-          message={lookupError}
-          retry={() => {
-            setLookupError('')
-            setRetry((current) => current + 1)
-          }}
-        />
-      )}
-      {loading && (
-        <Typography role="status" variant="body2" color="text.secondary">
-          {labels.poiLoading}
-        </Typography>
-      )}
-      {!hasOrigin && (
-        <Typography variant="body2" color="text.secondary">
-          {labels.noOrigin}
-        </Typography>
-      )}
-      {results?.length === 0 && (
-        <Typography variant="body2" color="text.secondary">
-          {labels.noMatches}
-        </Typography>
-      )}
-      {results && results.length > 0 && (
-        <Stack
-          component="section"
-          aria-label={labels.nearby}
-          spacing={0.75}
-          sx={{
-            p: 1,
-            border: 1,
-            borderColor: 'divider',
-            borderRadius: 1,
-            bgcolor: 'background.paper',
-          }}
-        >
-          <Typography component="h4" variant="subtitle2" color="text.secondary">
-            {labels.nearby}
-          </Typography>
-          {only ? (
-            <Stack
-              direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              gap={1}
-              flexWrap="wrap"
-            >
-              {pointDescription(only)}
-              <Button
-                variant="outlined"
-                aria-pressed={isSelected(only)}
-                disabled={pending || unavailable || only.location_status === 'water'}
-                onClick={() => {
-                  selectPoi(only)
-                }}
-              >
-                {isSelected(only) ? labels.selected : labels.snap}
-              </Button>
-            </Stack>
-          ) : (
-            <List disablePadding>
-              {results.map((poi) => (
-                <ListItemButton
-                  key={[poi.latitude, poi.longitude, poi.name, poi.accommodation_type].join(':')}
-                  component="button"
-                  type="button"
-                  disabled={pending || unavailable || poi.location_status === 'water'}
-                  selected={isSelected(poi)}
-                  aria-pressed={isSelected(poi)}
+              {!unavailable && (
+                <Button
                   onClick={() => {
-                    selectPoi(poi)
+                    update({ revision: night.revision })
                   }}
-                  sx={{
-                    width: '100%',
-                    minHeight: 'var(--admin-touch-target)',
-                    justifyContent: 'space-between',
-                    gap: 1,
-                    px: 1,
-                    borderRadius: 1,
+                  variant="outlined"
+                >
+                  {labels.keepReview}
+                </Button>
+              )}
+            </EditorActionRow>
+          </AdminMessage>
+        ) : null}
+        {lookupError && (
+          <ReadError
+            message={lookupError}
+            retry={() => {
+              setLookupError('')
+              setRetry((current) => current + 1)
+            }}
+          />
+        )}
+        {loading && (
+          <Typography role="status" variant="body2" color="text.secondary">
+            {labels.poiLoading}
+          </Typography>
+        )}
+        {!hasOrigin && (
+          <Typography variant="body2" color="text.secondary">
+            {labels.noOrigin}
+          </Typography>
+        )}
+        {results?.length === 0 && (
+          <Typography variant="body2" color="text.secondary">
+            {labels.noMatches}
+          </Typography>
+        )}
+        {results && results.length > 0 && (
+          <Stack
+            component="section"
+            aria-label={labels.nearby}
+            spacing={0.75}
+            sx={{
+              p: 1,
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 1,
+              bgcolor: 'background.paper',
+            }}
+          >
+            <Typography component="h4" variant="subtitle2" color="text.secondary">
+              {labels.nearby}
+            </Typography>
+            {only ? (
+              <Stack
+                direction="row"
+                alignItems="center"
+                justifyContent="space-between"
+                gap={1}
+                flexWrap="wrap"
+              >
+                {pointDescription(only)}
+                <Button
+                  variant="outlined"
+                  aria-pressed={isSelected(only)}
+                  disabled={pending || unavailable || only.location_status === 'water'}
+                  onClick={() => {
+                    selectPoi(only)
                   }}
                 >
-                  {pointDescription(poi)}
-                  {isSelected(poi) && <Check size={16} aria-hidden />}
-                </ListItemButton>
-              ))}
-            </List>
-          )}
-        </Stack>
-      )}
-      <AccommodationControl
-        kind={value.accommodation_type}
-        name={value.name}
-        error={nameError}
-        disabled={pending || unavailable}
-        onKindChange={(kind) => {
-          update({ accommodation_type: kind })
-        }}
-        onNameChange={(name) => {
-          update({ name })
-        }}
-      />
-      <PersistenceControls
-        automatic={false}
-        showMode={false}
-        signature={draft ? JSON.stringify(value) : ''}
-        persisted={Boolean(draft)}
-        pending={pending}
-        blocked={changed || unavailable || loading}
-        failure={failure || undefined}
-        action={action}
-        mobileAction={action}
-        onSave={save}
-      />
+                  {isSelected(only) ? labels.selected : labels.snap}
+                </Button>
+              </Stack>
+            ) : (
+              <List disablePadding>
+                {results.map((poi) => (
+                  <ListItemButton
+                    key={[poi.latitude, poi.longitude, poi.name, poi.accommodation_type].join(':')}
+                    component="button"
+                    type="button"
+                    disabled={pending || unavailable || poi.location_status === 'water'}
+                    selected={isSelected(poi)}
+                    aria-pressed={isSelected(poi)}
+                    onClick={() => {
+                      selectPoi(poi)
+                    }}
+                    sx={{
+                      width: '100%',
+                      minHeight: 'var(--admin-touch-target)',
+                      justifyContent: 'space-between',
+                      gap: 1,
+                      px: 1,
+                      borderRadius: 1,
+                    }}
+                  >
+                    {pointDescription(poi)}
+                    {isSelected(poi) && <Check size={16} aria-hidden />}
+                  </ListItemButton>
+                ))}
+              </List>
+            )}
+          </Stack>
+        )}
+        <AccommodationControl
+          presentation="field"
+          kind={value.accommodation_type}
+          name={value.name}
+          error={nameError}
+          disabled={pending || unavailable}
+          onKindChange={(kind) => {
+            update({ accommodation_type: kind })
+          }}
+          onNameChange={(name) => {
+            update({ name })
+          }}
+        />
+      </FieldGroup>
+      <FieldGroup separated>
+        <PersistenceControls
+          automatic={false}
+          showMode={false}
+          signature={draft ? JSON.stringify(value) : ''}
+          persisted={Boolean(draft)}
+          pending={pending}
+          blocked={changed || unavailable || loading}
+          failure={failure || undefined}
+          action={action}
+          mobileAction={action}
+          onSave={save}
+        />
+      </FieldGroup>
     </Panel>
   )
 }

@@ -1,3 +1,5 @@
+import { englishHikingStatistics } from '@/hiking/statisticsMessages'
+
 export const messages = {
   sv: {
     Site: {
@@ -461,17 +463,7 @@ export const messages = {
         lastPositionUpdate: 'Last update: {time}',
         trackingInterval: 'Next expected update: {elapsed, number} / {interval, number} min',
         trackingStats: 'Hike statistics',
-        elapsedHikeMinutes: '{minutes, plural, one {# minute} other {# minutes}}',
-        elapsedHikeHoursAndMinutes:
-          '{hours, plural, one {# hour} other {# hours}} {minutes, plural, one {# minute} other {# minutes}}',
-        elapsedHikeTime:
-          '{days, plural, one {# day} other {# days}} {hours, plural, one {# hour} other {# hours}}',
-        currentWalkingSpeed: '{speed} km/h',
-        averageHikeProgress: '{kilometers} km/day',
-        estimatedHikeHours: '{hours, plural, one {# hour} other {# hours}}',
-        estimatedHikeMinutes: '{minutes, plural, one {# minute} other {# minutes}}',
-        estimatedHikeHoursAndMinutes: '{hours} h {minutes} m',
-        estimatedHikeDays: '{days, plural, one {# day} other {# days}}',
+        ...englishHikingStatistics,
         status: {
           notStarted: 'Tracking has not started',
           active: 'Tracking active',

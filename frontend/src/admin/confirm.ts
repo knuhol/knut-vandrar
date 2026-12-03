@@ -2,11 +2,18 @@ import type messages from './messages/en.json'
 
 export type ConfirmAction = keyof typeof messages.confirmActions
 export type Decision = boolean | 'saved'
+export interface ConfirmationText {
+  expected: string
+  label: string
+  backLabel: string
+}
+
 export interface Confirmation {
   subject?: string
   allowSaved: boolean
   action: ConfirmAction
   detail: string
+  text?: ConfirmationText
   resolve: (value: Decision) => void
 }
 
@@ -15,11 +22,12 @@ function ask(
   detail: string,
   allowSaved: boolean,
   subject?: string,
+  text?: ConfirmationText,
 ): Promise<Decision> {
   return new Promise((resolve) => {
     const event = new CustomEvent<Confirmation>('admin-confirm', {
       cancelable: true,
-      detail: { action, detail, allowSaved, resolve, subject },
+      detail: { action, detail, allowSaved, resolve, subject, text },
     })
     if (window.dispatchEvent(event)) {
       resolve(false)
@@ -29,6 +37,14 @@ function ask(
 
 export async function confirmAdmin(action: ConfirmAction, detail: string, subject?: string) {
   return (await ask(action, detail, false, subject)) === true
+}
+
+export async function confirmAdminWithText(
+  action: ConfirmAction,
+  detail: string,
+  text: ConfirmationText,
+) {
+  return (await ask(action, detail, false, undefined, text)) === true
 }
 
 export function resolveFieldConflict(detail: string) {

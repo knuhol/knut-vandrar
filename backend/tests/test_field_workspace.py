@@ -205,8 +205,9 @@ def test_after_midnight_arrival_and_departure_same_local_date() -> None:
     assert confirmed.arrival.astimezone(zone).date() == confirmed.departure.astimezone(zone).date()
 
 
+@pytest.mark.parametrize("first_review", ["after_departure", "before_departure", "with_correction"])
 def test_tracking_retains_each_automatically_confirmed_night_until_review(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, first_review: str
 ) -> None:
     monkeypatch.setattr(service, "check_location", lambda *_: "land")
     monkeypatch.setattr(service, "resolve_accommodation", lambda *_: None)
@@ -230,46 +231,63 @@ def test_tracking_retains_each_automatically_confirmed_night_until_review(
             for item in client.get(FIELD).json()["ongoing"]["attention"]
         ]
 
-    (provisional,) = advance(arrival + timedelta(hours=1))
-    assert not provisional.confirmed and provisional.ongoing
-    (first,) = advance(arrival + timedelta(hours=3))
-    assert first.id == provisional.id and first.confirmed and first.ongoing
-
-    first, second = advance(arrival + timedelta(hours=26))
-    assert [night.date.isoformat() for night in (first, second)] == ["2026-09-17", "2026-09-18"]
-    assert first.id == provisional.id
-    expected_ids = [first.id, second.id]
-    assert all(night.confirmed and night.attention and night.ongoing for night in (first, second))
-    with _db_session(client) as db, db.begin():
-        (grouped,) = service.read_stays(db, hike_id)
-        assert service.reviewed_nights(grouped) == set()
-        db.add(record(hike_id, fix(departure, 15.01)))
-
-    now = departure + timedelta(hours=4)
-    current, first, second = advance(now)
-    assert not current.confirmed
-    assert all(night.confirmed and not night.ongoing for night in (first, second))
-    assert [first.id, second.id] == expected_ids
-
-    for night, expected in ((first, [current.id, second.id]), (second, [current.id])):
+    def review(night: field_overnights.FieldNight, name: str | None) -> None:
         assert client.put(
             f"{FIELD}/{hike_id}/nights/{night.id}",
             json={
                 "revision": night.revision,
                 "accommodation_type": night.accommodation_type,
-                "name": night.name,
+                "name": name,
             },
         ).is_success
-        assert [remaining.id for remaining in advance(now + timedelta(minutes=5))] == expected
+
+    (provisional,) = advance(arrival + timedelta(hours=1))
+    assert not provisional.confirmed and provisional.ongoing
+    (first,) = advance(arrival + timedelta(hours=3))
+    assert first.id == provisional.id and first.confirmed and first.ongoing
+
+    second_morning = arrival + timedelta(hours=26)
+    second, first = advance(second_morning)
+    assert [night.date.isoformat() for night in (second, first)] == ["2026-09-18", "2026-09-17"]
+    assert first.id == provisional.id
+    assert all(night.confirmed and night.attention and night.ongoing for night in (first, second))
+    with _db_session(client) as db, db.begin():
+        (grouped,) = service.read_stays(db, hike_id)
+        assert service.reviewed_nights(grouped) == set()
+
+    if first_review != "after_departure":
+        name = "Corrected camp" if first_review == "with_correction" else first.name
+        review(first, name)
+        assert [night.id for night in advance(second_morning + timedelta(minutes=5))] == [second.id]
+
+    with _db_session(client) as db, db.begin():
+        db.add(record(hike_id, fix(departure, 15.01)))
+
+    now = departure + timedelta(hours=4)
+    current, *completed = advance(now)
+    assert not current.confirmed
+    expected_ids = [second.id, first.id] if first_review == "after_departure" else [second.id]
+    assert [night.id for night in completed] == expected_ids
+    assert all(night.confirmed and not night.ongoing for night in completed)
+    for night in completed:
+        review(night, night.name)
+        assert expected_ids.pop(0) == night.id
+        assert [remaining.id for remaining in advance(now + timedelta(minutes=5))] == [
+            current.id,
+            *expected_ids,
+        ]
 
     with _db_session(client) as db:
         hike = db.get(Hike, hike_id)
         assert hike is not None
         nights = field_overnights.field_nights(db, hike)
-        assert {night.id for night, _, evidence in nights if evidence.get("reviewed_at")} == {
-            first.id,
-            second.id,
-        }
+        reviewed = {night.id: night for night, _, evidence in nights if evidence.get("reviewed_at")}
+        assert set(reviewed) == {first.id, second.id}
+        assert all(
+            night.departure_at == departure and not night.ongoing for night in reviewed.values()
+        )
+        if first_review == "with_correction":
+            assert reviewed[first.id].name == "Corrected camp"
 
 
 def test_overnight_attention_and_explicit_snap(
@@ -296,9 +314,9 @@ def test_overnight_attention_and_explicit_snap(
         data = client.get(FIELD).json()["ongoing"]["attention"]
         return [field_overnights.FieldNight.model_validate(item) for item in data]
 
-    current, oldest, following = attention()
-    assert not current.confirmed and oldest.confirmed and following.confirmed
-    assert [oldest.number, following.number, current.number] == [1, 2, 3]
+    current, latest, oldest = attention()
+    assert not current.confirmed and latest.confirmed and oldest.confirmed
+    assert [current.number, latest.number, oldest.number] == [3, 2, 1]
     matches = [NearbyPoi(59, 15.1002, "Hut", AccommodationType.SHELTER, 11)]
 
     def nearby(lat: float, lon: float) -> list[NearbyPoi]:
@@ -330,15 +348,15 @@ def test_overnight_attention_and_explicit_snap(
         ).status_code
         == 204
     )
-    assert [night.id for night in attention()] == [oldest.id, following.id]
-    oldest_path = f"{FIELD}/{hike_id}/nights/{oldest.id}"
+    assert [night.id for night in attention()] == [latest.id, oldest.id]
+    latest_path = f"{FIELD}/{hike_id}/nights/{latest.id}"
     assert (
         client.put(
-            oldest_path,
+            latest_path,
             json={
-                "revision": oldest.revision,
+                "revision": latest.revision,
                 "accommodation_type": "tent",
-                "name": "First camp",
+                "name": "Previous camp",
             },
         ).status_code
         == 204
@@ -363,8 +381,8 @@ def test_overnight_attention_and_explicit_snap(
             15.1,
             59,
         ]
-        assert next(stay for stay in stays if stay.name == "First camp").longitude == 15
-    assert [night.id for night in attention()] == [following.id]
+        assert next(stay for stay in stays if stay.name == "Previous camp").longitude == 15
+    assert [night.id for night in attention()] == [oldest.id]
 
 
 def test_native_postgres_tracking_races(monkeypatch: pytest.MonkeyPatch) -> None:

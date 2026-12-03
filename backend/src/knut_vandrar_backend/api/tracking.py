@@ -526,7 +526,23 @@ def get_tracking_progress(
         else None
     )
     playback = replay_state(session) if session else None
-    now = playback.time if playback else datetime.now(UTC)
+    return read_tracking_progress(
+        db,
+        requested,
+        playback.time if playback else datetime.now(UTC),
+        replaying=playback is not None,
+        include_stages=True,
+    )
+
+
+def read_tracking_progress(
+    db: DatabaseSession,
+    requested: Hike,
+    now: datetime,
+    *,
+    replaying: bool,
+    include_stages: bool = False,
+) -> Progress:
     if not requested.track_collection_id:
         query = _inreach_points(requested)
         latest = db.scalar(
@@ -541,7 +557,7 @@ def get_tracking_progress(
         ).one()
         config = db.get(GarminSettings, 1)
         status: TrackStatus = "notStarted"
-        active = playback is not None or (
+        active = replaying or (
             requested.status == HikeStatus.ONGOING
             and config
             and config.active
@@ -585,7 +601,7 @@ def get_tracking_progress(
         completed=0,
         percentage=0,
         backtracked=0,
-        stage_statuses=_stage_statuses(read_stages(db, requested, route)),
+        stage_statuses=_stage_statuses(read_stages(db, requested, route)) if include_stages else {},
     )
     if requested.status != HikeStatus.ONGOING:
         return blank
@@ -593,11 +609,11 @@ def get_tracking_progress(
     if len(hikes) != 1:
         return blank.model_copy(update={"status": "conflict"})
     hike = hikes[0]
-    sync = db.get(GarminSync, hike_id)
+    sync = db.get(GarminSync, requested.id)
     if sync is None:
         return blank.model_copy(update={"status": "unavailable"})
     config = db.get(GarminSettings, 1)
-    if playback or (settings.garmin_feed_url and config and config.active and config.password):
+    if replaying or (settings.garmin_feed_url and config and config.active and config.password):
         interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
         progress = _live_progress(
             db,
@@ -606,7 +622,7 @@ def get_tracking_progress(
             route,
             now,
             interval,
-            time_zone=ZoneInfo(hike.time_zone) if playback else TRACKING_TIME_ZONE,
+            time_zone=ZoneInfo(hike.time_zone) if replaying else TRACKING_TIME_ZONE,
         )
         return progress.model_copy(update={"stage_statuses": blank.stage_statuses})
     progress = _live_progress(db, hike, sync, route, now)

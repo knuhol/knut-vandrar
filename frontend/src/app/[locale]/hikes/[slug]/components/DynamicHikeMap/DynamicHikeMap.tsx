@@ -27,7 +27,6 @@ import {
   type ReplayAction,
   type ReplayState,
 } from '@/hiking/replay'
-import { formatElapsedHikeTime } from '@/hiking/stats'
 
 import { isSendingLive, liveRefreshMs, usePublishHikeActivity } from '@/components/HikeActivity'
 
@@ -400,50 +399,8 @@ export function DynamicHikeMap({
     )
   }
 
-  const completed = shown?.completed ?? 0
   const finished = shown?.remaining === 0 && displayedRoute.total > 0
   const percentage = finished ? 100 : Math.min(99, Math.round(shown?.percentage ?? 0))
-  const firstFixTime = shown?.first_recorded_at
-  const elapsedMilliseconds =
-    firstFixTime && effectiveTime !== undefined
-      ? Math.max(0, effectiveTime - Date.parse(firstFixTime))
-      : undefined
-  const elapsedHours =
-    elapsedMilliseconds === undefined ? undefined : elapsedMilliseconds / (60 * minuteMs)
-  const elapsedTime =
-    elapsedMilliseconds === undefined
-      ? undefined
-      : formatElapsedHikeTime(t, Math.floor(elapsedMilliseconds / minuteMs))
-
-  const metersPerHour =
-    shown?.average_metres_per_day != null && elapsedHours !== undefined && elapsedHours > 0
-      ? completed / elapsedHours
-      : undefined
-  const walkingPace = shown?.walking_metres_per_hour
-  let estimate: { value: string; unit: 'walking' | 'days' } | undefined
-  if (shown && metersPerHour !== undefined && metersPerHour > 0 && !finished) {
-    const daysLeft = shown.remaining / metersPerHour / 24
-    const withinFinalDay = daysLeft < 1
-    if (withinFinalDay && walkingPace != null && walkingPace > 0) {
-      const walkingMinutes = (shown.remaining / walkingPace) * 60
-      const minutesWithPauses = walkingMinutes * 1.25
-      const roundedMinutes = Math.max(15, Math.round(minutesWithPauses / 15) * 15)
-      const hours = Math.floor(roundedMinutes / 60)
-      const minutes = roundedMinutes % 60
-      const value =
-        hours > 0 && minutes > 0
-          ? t('estimatedHikeHoursAndMinutes', { hours, minutes })
-          : hours > 0
-            ? t('estimatedHikeHours', { hours })
-            : t('estimatedHikeMinutes', { minutes })
-      estimate = { value, unit: 'walking' }
-    } else {
-      estimate = {
-        value: t('estimatedHikeDays', { days: Math.max(1, Math.round(daysLeft)) }),
-        unit: 'days',
-      }
-    }
-  }
 
   return (
     <section id="map" aria-label={t('title')} className="min-w-0 scroll-mt-(--header-height)">
@@ -479,8 +436,6 @@ export function DynamicHikeMap({
                 progress={shown}
                 total={displayedRoute.total}
                 percentage={percentage}
-                elapsedTime={elapsedTime}
-                estimate={estimate}
                 now={effectiveTime}
                 sending={sending}
               />

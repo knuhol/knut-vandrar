@@ -15,6 +15,7 @@ import { useFormatter, useTranslations } from 'next-intl'
 
 import styles from './RouteMap.module.css'
 import type { TrackingProgress } from '@/api/tracking'
+import { hikeProgressStatistics } from '@/hiking/stats'
 import { trackingPointFreshness } from '@/maps/trackingFreshness'
 
 type MetricProps = { icon: TablerIcon; label: string; value: string }
@@ -50,8 +51,6 @@ export function HikeProgressPanel({
   progress,
   total,
   percentage,
-  elapsedTime,
-  estimate,
   now,
   sending,
 }: {
@@ -60,8 +59,6 @@ export function HikeProgressPanel({
   progress?: TrackingProgress
   total: number
   percentage: number
-  elapsedTime?: string
-  estimate?: { value: string; unit: 'walking' | 'days' }
   now?: number
   sending: boolean
 }) {
@@ -69,12 +66,14 @@ export function HikeProgressPanel({
   const format = useFormatter()
   const statsId = useId()
   const completed = progress?.completed ?? (total > 0 ? 0 : undefined)
-  const {
-    average_metres_per_day: average,
-    current_walking_metres_per_hour: speed,
-    latest_recorded_at: lastFix,
-    tracking_interval_minutes: interval,
-  } = progress ?? {}
+  const { latest_recorded_at: lastFix, tracking_interval_minutes: interval } = progress ?? {}
+  const { averageProgress, elapsedTime, estimate, walkingSpeed } = hikeProgressStatistics(
+    progress,
+    now,
+    progress?.remaining === 0 && total > 0,
+    t,
+    format.number,
+  )
   const lastFixTime = lastFix ? Date.parse(lastFix) : undefined
   const minutes =
     lastFixTime !== undefined && now !== undefined
@@ -148,15 +147,15 @@ export function HikeProgressPanel({
             value={percentage}
           />
         )}
-        {(average != null || estimate || elapsedTime) && (
+        {(averageProgress || estimate || elapsedTime) && (
           <div className={group}>
-            {(average != null || estimate) && (
+            {(averageProgress || estimate) && (
               <div className="grid grid-cols-2 gap-2">
-                {average != null && (
+                {averageProgress && (
                   <Metric
                     icon={IconFootsteps}
                     label={t('details.average')}
-                    value={t('averageHikeProgress', { kilometers: kilometers(average) })}
+                    value={averageProgress}
                   />
                 )}
                 {estimate && (
@@ -177,17 +176,8 @@ export function HikeProgressPanel({
         )}
         {lastFixTime !== undefined && now !== undefined && (
           <div className={group}>
-            {speed != null && interval != null && (
-              <MetricRow
-                icon={IconGauge}
-                label={t('details.speed')}
-                value={t('currentWalkingSpeed', {
-                  speed: format.number(speed / 1000, {
-                    minimumFractionDigits: 1,
-                    maximumFractionDigits: 1,
-                  }),
-                })}
-              />
+            {walkingSpeed && (
+              <MetricRow icon={IconGauge} label={t('details.speed')} value={walkingSpeed} />
             )}
             {interval != null && minutes !== undefined ? (
               <div className={`flex items-start gap-2 ${trackingColor}`}>

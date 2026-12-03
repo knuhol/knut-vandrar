@@ -25,6 +25,7 @@ from knut_vandrar_backend.api.mapshare import (
     change_discovery,
     read_operations,
 )
+from knut_vandrar_backend.api.tracking import read_tracking_progress
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.tracking import GarminSettings, HikeReplay
@@ -81,6 +82,17 @@ class FieldTracking(BaseModel):
     interval_minutes: int
 
 
+class FieldHikingProgress(BaseModel):
+    first_recorded_at: datetime | None
+    latest_recorded_at: datetime | None
+    average_metres_per_day: float | None
+    walking_metres_per_hour: float | None
+    current_walking_metres_per_hour: float | None
+    tracking_interval_minutes: int | None
+    completed: float | None
+    remaining: float
+
+
 class OngoingFieldHike(FieldHike):
     attention: list[FieldNight]
     recorded_nights: int
@@ -88,6 +100,7 @@ class OngoingFieldHike(FieldHike):
     last_departure_at: datetime | None
     tracking: FieldTracking
     stages: FieldStageSummary | None
+    hiking_progress: FieldHikingProgress | None = None
     replay: ReplayState | None = None
 
 
@@ -118,8 +131,6 @@ def stage_summary(
     except (OSError, ValueError):
         return None
     stages = read_stages(db, hike, route)
-    if not stages:
-        return None
     current = next((stage for stage in stages if stage.status == "pending"), None)
     sources = hike.import_sources or {}
     recorded: float | None
@@ -164,6 +175,15 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
         playback = (
             replay.replay_state(session) if session and replay.local_replay_available() else None
         )
+        at = playback.time if playback else datetime.now(UTC)
+        hiking_progress = None
+        try:
+            progress = read_tracking_progress(db, hike, at, replaying=playback is not None)
+            if progress.status != "conflict":
+                hiking_progress = FieldHikingProgress.model_validate(progress, from_attributes=True)
+        except HTTPException as error:
+            if error.status_code != 404:
+                raise
         nights = field_nights(db, hike)
         result.ongoing = OngoingFieldHike(
             id=hike.id,
@@ -171,10 +191,7 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
             time_zone=hike.time_zone,
             attention=sorted(
                 (night for night, _, _ in nights if night.attention),
-                key=lambda night: (
-                    night.confirmed,
-                    night.number if night.confirmed else -night.number,
-                ),
+                key=lambda night: (night.confirmed, -night.number),
             ),
             recorded_nights=sum(night.confirmed for night, _, _ in nights),
             last_night=nights[-1][0] if nights else None,
@@ -188,7 +205,8 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
                 last_point=operations.last_tracking_point,
                 interval_minutes=operations.configuration.tracking_interval_minutes,
             ),
-            stages=stage_summary(db, hike, playback.time if playback else None),
+            stages=stage_summary(db, hike, at),
+            hiking_progress=hiking_progress,
             replay=playback,
         )
     else:

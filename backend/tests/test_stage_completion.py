@@ -258,3 +258,6 @@ def test_standalone_gpx_keeps_route_without_stage_data(
     assert planned["total"] > 0
     assert planned["stages"] == []
     assert client.get(f"{prefix}/stages").json() == []
+    overview = client.get("/api/admin/field").json()["ongoing"]["stages"]
+    assert overview["total"] == 0 and overview["current"] is None
+    assert overview["planned_km"] == planned["total"] / 1000
