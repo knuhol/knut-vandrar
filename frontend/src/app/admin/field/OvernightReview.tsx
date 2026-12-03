@@ -140,7 +140,9 @@ export function OvernightReview({
   }
 
   function selectPoi(poi: FieldPoi) {
-    update({ snap: poi, name: poi.name ?? '', accommodation_type: poi.accommodation_type })
+    if (!isSelected(poi)) {
+      update({ snap: poi, name: poi.name ?? '', accommodation_type: poi.accommodation_type })
+    }
   }
 
   function isSelected(poi: FieldPoi) {

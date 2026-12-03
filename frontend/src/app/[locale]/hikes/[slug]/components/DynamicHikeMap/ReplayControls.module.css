@@ -1,17 +1,16 @@
 .panel,
 .inactive {
-  color: var(--developer-ink);
-  background: color-mix(in srgb, var(--developer-accent) 25%, var(--color-cream));
-  border: 1px solid var(--developer-ink);
+  color: var(--color-cream);
+  background: var(--color-ink);
+  border: 1px solid var(--developer-accent);
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
-  padding: calc(var(--spacing) * 2);
 }
 
 .panel {
-  border-inline-start: calc(var(--spacing) * 0.75) solid var(--developer-ink);
   display: grid;
   gap: var(--spacing);
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 2) var(--spacing);
 }
 
 .info,
@@ -20,7 +19,27 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--spacing) * 2);
+  gap: var(--spacing) calc(var(--spacing) * 2);
+}
+
+.info svg,
+.inactive svg {
+  color: var(--developer-accent);
+  flex: none;
+}
+
+.readout {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  column-gap: 0;
+}
+
+.actions .readout {
+  padding-inline-start: calc(var(--spacing) * 2);
 }
 
 .inactive,
@@ -29,20 +48,24 @@
   min-inline-size: calc(var(--spacing) * 11);
 }
 
-.inactive,
-.actions button:disabled {
-  border-style: dashed;
+.inactive {
+  padding-inline: calc(var(--spacing) * 2);
 }
 
 .actions button {
   display: grid;
   place-items: center;
-  border: 1px solid currentColor;
   border-radius: var(--radius-sm);
-  background: var(--developer-accent);
-  color: var(--developer-ink);
+  color: var(--developer-accent);
+}
+
+@media (hover: hover) {
+  .actions button:not(:disabled):hover,
+  .inactive:hover {
+    background: color-mix(in srgb, var(--developer-accent) 10%, var(--color-ink));
+  }
 }
 
 .actions button:disabled {
-  background: transparent;
+  color: color-mix(in srgb, var(--color-cream) 60%, var(--color-ink));
 }

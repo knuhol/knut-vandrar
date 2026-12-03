@@ -129,6 +129,7 @@ def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
     assert initial["completed"] == 0 and initial["total"] == 3
     assert initial["recorded_km"] is None and initial["planned_km"] > 1
     assert initial["current"]["number"] == first["number"]
+    assert (initial["current"]["start"], initial["current"]["end"]) == ("South", "North")
     assert client.put(f"{stage_path}/{first['track_id']}", json={"status": "completed"}).is_success
     with app.state.testing_session_local.begin() as db:
         for fix in (_fix(0, 15), _fix(10, 15.004)):
@@ -144,7 +145,22 @@ def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
     updated = client.get(view).json()["ongoing"]["stages"]
     assert updated["completed"] == 1 and updated["total"] == 3
     assert updated["current"]["number"] == second["number"]
+    assert (updated["current"]["start"], updated["current"]["end"]) == ("South", "North")
     assert 0 < updated["recorded_km"] < updated["planned_km"] == initial["planned_km"]
+
+    with app.state.testing_session_local.begin() as db:
+        hike = db.get(Hike, hike_id)
+        assert hike and hike.track_collection_id
+        template = db.get(TrackCollection, hike.track_collection_id)
+        assert template
+        template.hike_id = None
+        hike.start_stage, hike.end_stage = 3, 1
+    reversed_view = client.get(view).json()["ongoing"]["stages"]
+    assert reversed_view["current"]["number"] == "3"
+    assert (reversed_view["current"]["start"], reversed_view["current"]["end"]) == (
+        "North",
+        "South",
+    )
 
 
 def test_delayed_data_and_recalculation_preserve_manual_corrections(

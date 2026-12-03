@@ -45,10 +45,11 @@ export function ReplayControls({
     >
       <div className={styles.info}>
         <replayIcons.developer size={17} aria-hidden />
-        <span>{t(`replay.${status}`)}</span>
-        <span>{t('replay.speed', { speed })}</span>
+        <span>
+          {t('toggleLabels.replay')} · {t(`replay.${status}`)}
+        </span>
         {time !== undefined && (
-          <time dateTime={new Date(time).toISOString()}>
+          <time className={styles.readout} dateTime={new Date(time).toISOString()}>
             {format.dateTime(new Date(time), {
               timeZone,
               month: 'short',
@@ -92,6 +93,7 @@ export function ReplayControls({
             <replayIcons.stop size={18} aria-hidden />
           </button>
         )}
+        <span className={styles.readout}>{t('replay.speed', { speed })}</span>
       </div>
       {error && <span role="alert">{error}</span>}
     </div>

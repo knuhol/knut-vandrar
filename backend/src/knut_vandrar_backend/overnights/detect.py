@@ -110,14 +110,15 @@ def candidates(
             boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
         first_night = day - ONE_DAY
         confirmed = False
-        while boundary <= end:
-            if boundary - arrival >= policy.confirmation_inactivity:
-                yield Candidate(coordinates, arrival, departure, day - ONE_DAY)
-                confirmed = True
-            day += ONE_DAY
-            boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
 
-        if field_boundaries and not confirmed and end - arrival >= policy.confirmation_inactivity:
+        # A late arrival can qualify after its first boundary. Later boundaries
+        # add nights to the same stay and must preserve that first date.
+        first_boundary_confirms = arrival + policy.confirmation_inactivity <= boundary <= end
+        if (
+            field_boundaries
+            and not first_boundary_confirms
+            and end - arrival >= policy.confirmation_inactivity
+        ):
             local_end = end.astimezone(zone)
             overnight_hours = (
                 local_end.date() > local_arrival.date()
@@ -128,6 +129,13 @@ def candidates(
             ):
                 yield Candidate(coordinates, arrival, departure, first_night)
                 confirmed = True
+
+        while boundary <= end:
+            if boundary - arrival >= policy.confirmation_inactivity:
+                yield Candidate(coordinates, arrival, departure, day - ONE_DAY)
+                confirmed = True
+            day += ONE_DAY
+            boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
 
         if (
             live

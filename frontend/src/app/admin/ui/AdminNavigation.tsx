@@ -1,5 +1,5 @@
 import { Box, IconButton, ListItemButton, Stack, Typography } from '@mui/material'
-import { ExternalLink, LogOut, X } from 'lucide-react'
+import { Compass, ExternalLink, LogOut, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { AdminBranding } from './AdminBranding'
@@ -155,6 +155,26 @@ export function AdminNavigation({
         <Stack
           sx={{ px: 1.5, py: 0.75, pb: onClose ? 'max(6px, env(safe-area-inset-bottom))' : 0.75 }}
         >
+          <ListItemButton
+            component="a"
+            href={adminHref('field')}
+            sx={{
+              ...itemSx,
+              mb: 0.5,
+              color: 'primary.main',
+              border: 1,
+              borderColor: 'color-mix(in srgb, currentColor 50%, transparent)',
+              bgcolor: 'color-mix(in srgb, currentColor 8%, transparent)',
+              '&:hover': { bgcolor: 'color-mix(in srgb, currentColor 15%, transparent)' },
+            }}
+          >
+            <NavigationIcon>
+              <Compass size={17} aria-hidden />
+            </NavigationIcon>
+            <Typography component="span" variant="listingRelationship">
+              {messages.field.title}
+            </Typography>
+          </ListItemButton>
           <ListItemButton component="a" href="/" target="_blank" rel="noopener" sx={itemSx}>
             <NavigationIcon>
               <ExternalLink size={17} aria-hidden />

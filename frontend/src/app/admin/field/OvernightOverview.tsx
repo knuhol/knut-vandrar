@@ -74,17 +74,24 @@ function NightDatum({ label, children }: { label: string; children: React.ReactN
 
 export function OvernightOverview({ hike, now }: { hike: OngoingFieldHike; now: number }) {
   const last = hike.last_night
+  const awaitingDeparture = hike.attention.some((night) => night.confirmed && night.ongoing)
   return (
     <Panel title={labels.overnights} icon={Tent} entity="hike">
-      <Stack
-        direction="row"
-        alignItems="center"
-        gap={0.75}
-        sx={{ color: adminColor('readiness', 'ready') }}
-      >
-        <CircleCheck size={17} aria-hidden />
-        <Typography variant="body2">{labels.allReviewed}</Typography>
-      </Stack>
+      {awaitingDeparture ? (
+        <Typography variant="body2" color="text.secondary">
+          {labels.reviewAfterDeparture}
+        </Typography>
+      ) : (
+        <Stack
+          direction="row"
+          alignItems="center"
+          gap={0.75}
+          sx={{ color: adminColor('readiness', 'ready') }}
+        >
+          <CircleCheck size={17} aria-hidden />
+          <Typography variant="body2">{labels.allReviewed}</Typography>
+        </Stack>
+      )}
       <Stack direction="row" gap={3} flexWrap="wrap">
         <Box>
           <Typography variant="h6">{hike.recorded_nights}</Typography>

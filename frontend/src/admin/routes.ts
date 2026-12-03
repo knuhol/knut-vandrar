@@ -28,7 +28,7 @@ const destinations = [...resources, ...tools]
 export const adminNavigation = [
   {
     label: messages.adminNavigation.hiking,
-    names: ['hikes', 'field', 'track-collections', 'locations', 'regions'],
+    names: ['hikes', 'track-collections', 'locations', 'regions'],
   },
   { label: messages.adminNavigation.content, names: ['page-locales'] },
   { label: messages.adminNavigation.system, names: ['garmin-inreach', 'dev-tools'] },

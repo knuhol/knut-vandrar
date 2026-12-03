@@ -225,7 +225,10 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     assert changed.speed == 120 and changed.time == recording.start + timedelta(minutes=36)
     assert command("faster").time == changed.time
     zone = ZoneInfo("Europe/Stockholm")
-    first = next(candidates(recording.fixes, recording.end, zone, live=True, field_boundaries=True))
+    expected_nights = list(
+        candidates(recording.fixes, recording.end, zone, live=True, field_boundaries=True)
+    )
+    first = expected_nights[0]
     provisional_at = first.arrival + POLICY.provisional_delay(first.arrival.astimezone(zone).hour)
     advance_to(provisional_at + timedelta(minutes=5))
     ongoing = client.get(FIELD).json()["ongoing"]
@@ -235,6 +238,22 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     night = ongoing["attention"][0]
     assert not night["confirmed"]
     assert night["arrival_at"]
+    advance_to(first.arrival + timedelta(hours=12))
+    (confirmed,) = client.get(FIELD).json()["ongoing"]["attention"]
+    assert confirmed["id"] == night["id"] and confirmed["confirmed"] and confirmed["ongoing"]
+
+    accumulated = []
+    for candidate in expected_nights:
+        assert candidate.departure is not None
+        advance_to(candidate.departure + timedelta(minutes=1))
+        completed = client.get(FIELD).json()["ongoing"]["attention"]
+        accumulated.append(candidate.day.isoformat())
+        assert [item["date"] for item in completed] == accumulated
+        assert all(
+            item["confirmed"] and not item["ongoing"] and item["attention"] for item in completed
+        )
+    assert len(accumulated) >= 3 and completed[0]["id"] == night["id"]
+
     poi = NearbyPoi(
         first.coordinates[1] + 0.0001,
         first.coordinates[0],
@@ -243,12 +262,12 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         11,
     )
     monkeypatch.setattr(field_overnights, "nearby_pois", lambda *_: [poi])
-    path = f"{FIELD}/{hike_id}/nights/{night['id']}"
+    path = f"{FIELD}/{hike_id}/nights/{confirmed['id']}"
     assert (
         client.put(
             path,
             json={
-                "revision": night["revision"],
+                "revision": completed[0]["revision"],
                 "accommodation_type": "shelter",
                 "name": "Replay shelter",
                 "snap": {"latitude": poi.latitude, "longitude": poi.longitude},
@@ -260,20 +279,19 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     advance_to(recording.end)
     view = client.get(FIELD).json()["ongoing"]
     assert view["replay"]["status"] == "exhausted" and view["id"] == str(hike_id)
-    assert len([night for night in view["attention"] if night["departure_at"]]) >= 2
-    for night in view["attention"]:
-        if night["departure_at"]:
-            assert (
-                client.put(
-                    f"{FIELD}/{hike_id}/nights/{night['id']}",
-                    json={
-                        "revision": night["revision"],
-                        "accommodation_type": night["accommodation_type"],
-                        "name": night["name"],
-                    },
-                ).status_code
-                == 204
-            )
+    assert [item["id"] for item in view["attention"]] == [item["id"] for item in completed[1:]]
+    for index, outstanding in enumerate(view["attention"]):
+        assert client.put(
+            f"{FIELD}/{hike_id}/nights/{outstanding['id']}",
+            json={
+                "revision": outstanding["revision"],
+                "accommodation_type": outstanding["accommodation_type"],
+                "name": outstanding["name"],
+            },
+        ).is_success
+        assert [item["id"] for item in client.get(FIELD).json()["ongoing"]["attention"]] == [
+            item["id"] for item in view["attention"][index + 1 :]
+        ]
     assert client.post(f"{FIELD}/{hike_id}/finish", json={"status": "completed"}).status_code == 204
     assert client.get(public).status_code == 404
     with _db_session(client) as db:

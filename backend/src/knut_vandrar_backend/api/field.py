@@ -63,6 +63,8 @@ class PlannedFieldHike(FieldHike):
 class FieldStage(BaseModel):
     number: str
     name: str | None
+    start: str | None
+    end: str | None
 
 
 class FieldStageSummary(BaseModel):
@@ -134,7 +136,11 @@ def stage_summary(
     return FieldStageSummary(
         completed=sum(stage.status == "completed" for stage in stages),
         total=len(stages),
-        current=FieldStage(number=current.number, name=current.name) if current else None,
+        current=FieldStage(
+            number=current.number, name=current.name, start=current.start, end=current.end
+        )
+        if current
+        else None,
         recorded_km=recorded,
         planned_km=route.index.total / 1000,
     )

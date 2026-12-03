@@ -9763,12 +9763,36 @@ export const openapi = {
               }
             ],
             "title": "Name"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
           }
         },
         "type": "object",
         "required": [
           "number",
-          "name"
+          "name",
+          "start",
+          "end"
         ],
         "title": "FieldStage"
       },

@@ -8,7 +8,6 @@ import { ReadError } from '../ui/ReadError'
 import { api } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
-import { adminHref } from '@/admin/routes'
 import type { ReplaySource } from '@/hiking/replay'
 
 const labels = messages.developer
@@ -110,13 +109,7 @@ export function DevelopmentTools() {
         )}
         {saveError && <AdminMessage severity="error" message={saveError} />}
         {created && (
-          <AdminMessage severity="success" message={`${labels.created} ${created.title}`}>
-            <EditorActionRow inline>
-              <Button href={adminHref('field')} variant="outlined">
-                {labels.viewField}
-              </Button>
-            </EditorActionRow>
-          </AdminMessage>
+          <AdminMessage severity="success" message={`${labels.created} ${created.title}`} />
         )}
       </DeveloperPanel>
     </Stack>

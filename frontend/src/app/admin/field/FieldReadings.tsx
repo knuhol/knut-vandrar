@@ -11,6 +11,19 @@ import { trackingPointFreshness } from '@/maps/trackingFreshness'
 const labels = messages.field
 const kilometres = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
 
+type FieldStages = NonNullable<OngoingFieldHike['stages']>
+
+function stageDescription({ start, end, number, name }: NonNullable<FieldStages['current']>) {
+  const stageNumber = number && fill(labels.stage, { number })
+  if (start && end) {
+    return [`${start} – ${end}`, stageNumber].filter(Boolean).join(' · ')
+  }
+  if (name && name.split(/[^\p{L}\p{N}]+/u).includes(number)) {
+    return name
+  }
+  return [name, stageNumber].filter(Boolean).join(' · ') || labels.unknown
+}
+
 export function LiveTracking({
   tracking,
   now,
@@ -74,11 +87,7 @@ export function LiveTracking({
   )
 }
 
-export function FieldStageOverview({
-  stages,
-}: {
-  stages: NonNullable<OngoingFieldHike['stages']>
-}) {
+export function FieldStageOverview({ stages }: { stages: FieldStages }) {
   const count = fill(labels.stageCount, { completed: stages.completed, total: stages.total })
   const distance = fill(labels.kilometres, {
     actual: stages.recorded_km == null ? labels.unknown : kilometres.format(stages.recorded_km),
@@ -106,16 +115,15 @@ export function FieldStageOverview({
       </Stack>
       {stages.current && (
         <Stack direction="row" justifyContent="space-between" gap={1}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
             {labels.currentStage}
           </Typography>
-          <Typography variant="body2" textAlign="right">
-            {[
-              stages.current.number && fill(labels.stage, { number: stages.current.number }),
-              stages.current.name,
-            ]
-              .filter(Boolean)
-              .join(' · ') || labels.unknown}
+          <Typography
+            variant="body2"
+            textAlign="right"
+            sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
+          >
+            {stageDescription(stages.current)}
           </Typography>
         </Stack>
       )}
