@@ -1185,6 +1185,10 @@
     "imports": "Import recordings",
     "automaticPopulation": "Can be populated automatically."
   },
+  "adminBreadcrumbs": {
+    "label": "Breadcrumbs",
+    "importReview": "Review {name} import"
+  },
   "adminNavigation": {
     "content": "Content",
     "translations": "Translations",

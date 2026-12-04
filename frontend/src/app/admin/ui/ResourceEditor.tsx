@@ -1453,6 +1453,7 @@ function Editor({
     <EntityHeader
       entity={entity}
       name={hikeEditor ? hikeName : savedName || resource.label}
+      breadcrumbName={savedName}
       actionsLabel={hikeEditor ? messages.hikeEditor.actions : undefined}
       publication={publication}
       dirty={dirty || importDirty}

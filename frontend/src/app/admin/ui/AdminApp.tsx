@@ -69,6 +69,7 @@ export function AdminApp({
       }
       event.preventDefault()
       event.stopPropagation()
+      link.focus({ preventScroll: true })
       if (await confirmAdmin('discard', messages.discardUnsavedChanges)) {
         dirty.current = false
         window.location.assign(next.href)
@@ -121,8 +122,6 @@ export function AdminApp({
     )
   }
 
-  const active = route.workspace === 'resource' ? route.resource.name : route.workspace
-
   return (
     <Refine
       dataProvider={dataProvider}
@@ -131,7 +130,7 @@ export function AdminApp({
     >
       <AdminConfirmation />
       <AdminShell
-        active={active}
+        route={route}
         environment={environment}
         canSignOut={async () =>
           !dirty.current || (await confirmAdmin('discard', messages.discardUnsavedChanges))

@@ -1,0 +1,56 @@
+import { adminBreadcrumbLabel, adminBreadcrumbRoute, adminRoute } from '@/admin/routes'
+
+function route(path: string) {
+  const parsed = adminRoute(path.split('/').filter(Boolean))
+  if (!parsed) {
+    throw new Error('Invalid admin fixture route ' + path)
+  }
+  return parsed
+}
+
+test.each([
+  '',
+  'hikes',
+  'track-collections',
+  'locations',
+  'regions',
+  'page-locales',
+  'translations',
+  'translation-configurations',
+  'garmin-inreach',
+  'settings',
+  'search',
+  'field',
+  'dev-tools',
+])('%s has no breadcrumb on the root workspace', (path) => {
+  expect(adminBreadcrumbRoute(route(path))).toBeUndefined()
+})
+
+test.each([
+  ['hikes/example', 'hikes', 'Hikes', 'Muddus'],
+  ['locations/example', 'locations', 'Locations', 'Skuleskogen'],
+  ['regions/example', 'regions', 'Regions', 'Höga Kusten'],
+  ['page-locales/example', 'page-locales', 'Pages', 'About Knut'],
+  [
+    'translation-configurations/example',
+    'translation-configurations',
+    'Translation configurations',
+    'General content',
+  ],
+])('%s uses the canonical directory and saved name', (path, parent, label, name) => {
+  const trail = adminBreadcrumbRoute(route(path))
+  expect(trail?.ancestors).toEqual([{ href: '/admin/' + parent, label }])
+  expect(trail && adminBreadcrumbLabel(trail, name)).toBe(name)
+  expect(trail && adminBreadcrumbLabel(trail, '  ')).not.toContain('example')
+})
+
+test.each([
+  ['hikes/new', 'Create hike'],
+  ['track-collections/new', 'Create route template'],
+  ['track-collections/reviews/example', 'Review route'],
+  ['translation-configurations/new', 'Add configuration'],
+  ['translation-configurations/assignments', 'Field assignments'],
+])('%s has an explicit breadcrumb label without a saved name', (path, label) => {
+  const trail = adminBreadcrumbRoute(route(path))
+  expect(trail && adminBreadcrumbLabel(trail)).toBe(label)
+})

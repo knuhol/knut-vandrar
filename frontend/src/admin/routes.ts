@@ -58,6 +58,89 @@ export type AdminRoute =
       >
     }
 
+export interface AdminBreadcrumbLink {
+  label: string
+  href: string
+}
+
+interface AdminBreadcrumbRoute {
+  ancestors: AdminBreadcrumbLink[]
+  fallback: string
+  savedNameLabel?: string
+}
+
+function nestedBreadcrumb(
+  workspace: string,
+  label: string,
+  fallback: string,
+  savedNameLabel?: string,
+): AdminBreadcrumbRoute {
+  return { ancestors: [{ label, href: adminHref(workspace) }], fallback, savedNameLabel }
+}
+
+export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | undefined {
+  const { workspace } = route
+  switch (workspace) {
+    case 'resource': {
+      const { recordId, resource } = route
+      if (recordId) {
+        return nestedBreadcrumb(
+          resource.name,
+          resource.label,
+          recordId === 'new' ? messages.create + ' ' + resource.kind : resource.label,
+        )
+      }
+      break
+    }
+    case 'track-collections': {
+      const labels = messages.trackCollections
+      if (route.creating) {
+        return nestedBreadcrumb(workspace, labels.title, labels.create)
+      }
+      if (route.selection?.review) {
+        return nestedBreadcrumb(
+          workspace,
+          labels.title,
+          labels.review,
+          messages.adminBreadcrumbs.importReview,
+        )
+      }
+      if (route.selection) {
+        return nestedBreadcrumb(workspace, labels.title, labels.title)
+      }
+      break
+    }
+    case 'translation-configurations': {
+      const labels = messages.managedTranslations
+      if (route.assignments) {
+        return nestedBreadcrumb(workspace, labels.configurations, labels.fieldAssignments)
+      }
+      if (route.recordId) {
+        return nestedBreadcrumb(
+          workspace,
+          labels.configurations,
+          route.recordId === 'new' ? labels.addConfiguration : labels.configuration,
+        )
+      }
+      break
+    }
+    case 'dev-tools':
+    case 'field':
+    case 'garmin-inreach':
+    case 'search':
+    case 'translations':
+      break
+  }
+}
+
+export function adminBreadcrumbLabel(route: AdminBreadcrumbRoute, savedName?: string) {
+  const name = savedName?.trim()
+  if (!name) {
+    return route.fallback
+  }
+  return route.savedNameLabel?.replace('{name}', () => name) ?? name
+}
+
 export function adminHref(workspace: string, ...segments: string[]) {
   return ['/admin', workspace, ...segments.map((segment) => encodeURIComponent(segment))].join('/')
 }

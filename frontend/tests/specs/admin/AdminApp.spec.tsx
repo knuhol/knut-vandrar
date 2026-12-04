@@ -90,7 +90,7 @@ test('opening a hike loads the photo and achievement editors without React error
     .mockImplementation((path) =>
       Promise.resolve(
         path === 'hikes/hike-id?locale=en'
-          ? { id: 'hike-id', status: 'planned', published: false, english: { title: 'Muddus' } }
+          ? { id: 'hike-id', status: 'planned', published: false, english_title: 'Muddus' }
           : [],
       ),
     )
@@ -103,6 +103,13 @@ test('opening a hike loads the photo and achievement editors without React error
       />,
     )
     await screen.findByText('Photo editor')
+    const trail = screen.getByRole('navigation', { name: messages.adminBreadcrumbs.label })
+    expect(within(trail).getByRole('link', { name: 'Hikes' })).toHaveAttribute(
+      'href',
+      '/admin/hikes',
+    )
+    expect(trail.querySelector('[aria-current="page"]')).toHaveTextContent('Muddus')
+    expect(within(trail).queryByRole('link', { name: 'Muddus' })).not.toBeInTheDocument()
     expect(screen.getByText(messages.draft)).toBeInTheDocument()
     expect(screen.getByText('Achievement editor')).toBeInTheDocument()
     expect(error).not.toHaveBeenCalled()
@@ -325,6 +332,9 @@ test('a stale publication revision refreshes the hike and a retry reveals field 
 
 test('Hikes exposes a stable link to each editor and every admin workspace', () => {
   render(<AdminApp environment="local" route={{ workspace: 'resource', resource: resources[0] }} />)
+  expect(
+    screen.queryByRole('navigation', { name: messages.adminBreadcrumbs.label }),
+  ).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Muddus' })).toHaveAttribute(
     'href',
     '/admin/hikes/hike-id',
@@ -471,6 +481,11 @@ test.each([true, false])(
       />,
     )
     expect(await screen.findByDisplayValue('Kungsleden')).toBeInTheDocument()
+    const trail = screen.getByRole('navigation', { name: messages.adminBreadcrumbs.label })
+    expect(within(trail).getByRole('link')).toHaveAttribute('href', '/admin/track-collections')
+    expect(trail.querySelector('[aria-current="page"]')).toHaveTextContent(
+      review ? 'Review Kungsleden import' : 'Kungsleden',
+    )
     expect(api).toHaveBeenCalledWith(
       review ? 'track-collections/reviews/record-id' : 'track-collections/record-id',
       'GET',
