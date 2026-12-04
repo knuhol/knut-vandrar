@@ -66,6 +66,7 @@ import { editorStructure, editorFieldSections, isFieldSection } from '@/admin/ed
 import { saveFormShortcut } from '@/admin/shortcuts'
 import { initialHikeSection, isHikePublicationField } from '@/admin/hikeWorkflow'
 import { resourceIdentity } from '@/admin/entities'
+import { adminLocaleRank } from '@/admin/locales'
 import { adminHref } from '@/admin/routes'
 import { photoAccept } from '@/admin/uploads'
 import messages from '@/admin/messages/en.json'
@@ -1391,9 +1392,10 @@ function Editor({
     translationBlockers.map((item) => hikeTranslationBlockerSection(item.field_type)),
   )
   const readinessMessages = useMemo(() => {
-    const groups = Map.groupBy(translationBlockers, (item) =>
-      hikeTranslationBlockerSection(item.field_type),
+    const ordered = translationBlockers.toSorted(
+      (a, b) => adminLocaleRank(a.locale) - adminLocaleRank(b.locale),
     )
+    const groups = Map.groupBy(ordered, (item) => hikeTranslationBlockerSection(item.field_type))
     return new Map(
       Array.from(groups, ([section, items]) => [
         section,

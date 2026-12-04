@@ -39,13 +39,14 @@ import { useEditorEvent } from './useEditorEvent'
 import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
 import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
+import { adminTargetLocales } from '@/admin/locales'
 import {
   readTranslation,
   isMarkdownField,
   isTranslationRequired,
-  targetLocales,
   translationChanged,
   translationMessages as m,
+  translationWriteOrder,
   writeTranslation,
   type TargetLocale,
   type TranslationAction,
@@ -573,7 +574,7 @@ function ManagedFieldContent({
 
   const saveDrafts = useEditorEvent<Parameters<SaveTargetFields>, Promise<boolean>>(
     async (acknowledgedOwner, acknowledgedSource) => {
-      for (const locale of targetLocales) {
+      for (const locale of translationWriteOrder) {
         if (
           drafts[locale] &&
           !(await save(locale, 'save', undefined, acknowledgedOwner, acknowledgedSource))
@@ -595,7 +596,7 @@ function ManagedFieldContent({
     }
   }, [register, draftsDirty, field, saveDrafts, id])
 
-  const autosaveLocale = targetLocales.find((locale) => {
+  const autosaveLocale = translationWriteOrder.find((locale) => {
     const draft = drafts[locale]
     const latest = target(locale)
     return (
@@ -702,7 +703,7 @@ function ManagedFieldContent({
   const popupLocale = menu?.locale
   const targetFlags = useMemo(
     () =>
-      targetLocales.map((locale) => {
+      adminTargetLocales.map((locale) => {
         const unit = units.find((item) => item.locale === locale)
         return (
           <TranslationFlag
@@ -823,7 +824,7 @@ function ManagedFieldContent({
             </FormLabel>
             <Stack data-editor-input gap={editorFieldGap}>
               {sourceEditor}
-              {targetLocales.map((locale, index) => input(locale, targetFlags[index]))}
+              {adminTargetLocales.map((locale, index) => input(locale, targetFlags[index]))}
             </Stack>
           </Box>
         </EditorFieldRow>

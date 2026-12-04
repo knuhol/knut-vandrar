@@ -144,7 +144,11 @@ Use the Achievements listing row as the shared presentation for collections insi
 
 Keep single-line translation inputs in the shared three-language inline editor, including achievement titles and descriptions and photo captions and alt text. Use language switching and the English comparison for textarea fields. Page locales remain independently authored.
 
+Show content languages in English, Czech, Swedish order. Show Czech before Swedish in target-only controls, queues and configuration tabs. Use the shared [admin locale order](../frontend/src/admin/locales.ts) for editors, language lists, filters and grouped readiness messages.
+
 Count and navigate human review by one entity and field per queue. Keep individual language lifecycle states and AI request counts. Use Command + Enter on macOS and Ctrl + Enter on Windows and Linux to save and advance within the active human editorial workspace. The shortcut works from either target input, elsewhere in the workspace, or when the page itself has focus. Give menus, popovers and dialogs control of keyboard events while open. Plain Enter continues to insert newlines in textareas and operate focused controls. Put the shortcut hint inside the action button with the shared shortcut-capable button and hide the hint on touch-only devices. Freeze the editorial workspace with the shared admin loading bar through persistence and advancement. Preserve the draft on failure.
+
+Both human queues share a three-column status transition. Cap the saved-state track at 12.5 rem and divide the remaining space equally between the states when the track is constrained. Reserve 16 px for the arrow and 6 px on each side. Anchor the flags and arrow at the top and wrap status text at its regular size. Keep column positions stable across all saved and anticipated statuses, including long failure messages.
 
 Offer the shared Preview Markdown action for the English editor and each corresponding target editor, including editorial queues. Render the working text with the existing Markdown renderer. Keep input updates and edit guards immediate, and defer preview rendering while typing. Use native textarea content sizing when supported, retaining the existing row bounds and the previous sizing behavior on older browsers.
 

@@ -4,19 +4,17 @@ import { LanguageIndicator } from '../LanguageIndicator'
 import { DraftBadge } from '../DraftBadge'
 import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
 import type { AdminListItem } from '@/admin/listings'
+import { adminLocaleRank } from '@/admin/locales'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
 import { staticPages, type PageKey } from '@/content/staticPages'
 import { getPathname } from '@/i18n/navigation'
-import { routing, type Locale } from '@/i18n/routing'
+import type { Locale } from '@/i18n/routing'
 
 export function Pages({ items, descending }: { items: AdminListItem[]; descending: boolean }) {
   const pages = Map.groupBy(items, (item) => item.context as PageKey)
   for (const variants of pages.values()) {
-    variants.sort(
-      (a, b) =>
-        routing.locales.indexOf(a.status as Locale) - routing.locales.indexOf(b.status as Locale),
-    )
+    variants.sort((a, b) => adminLocaleRank(a.status) - adminLocaleRank(b.status))
   }
   const keys = [...pages.keys()].sort((a, b) => a.localeCompare(b, 'en') * (descending ? -1 : 1))
   return (

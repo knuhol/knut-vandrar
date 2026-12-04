@@ -38,6 +38,7 @@ import { useTranslationPoll } from './useTranslationPoll'
 import { modelWarnings, selectableModel, useTranslationModels } from './useTranslationModels'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
+import { adminTargetLocales, type AdminTargetLocale } from '@/admin/locales'
 import {
   translationChanged,
   translationMessages as m,
@@ -55,7 +56,11 @@ const policiesPath = 'translations/policies'
 const reasoningLabels: Partial<Record<string, string>> = m.reasoning
 const assignmentLabels: Partial<Record<string, string>> = m.assignmentFields
 const reasoning = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
-const languages = { czech: 'cs', swedish: 'sv' } as const
+const settingsByLocale = { cs: 'czech', sv: 'swedish' } as const satisfies Record<
+  AdminTargetLocale,
+  keyof Config
+>
+type LanguageSettingsKey = (typeof settingsByLocale)[AdminTargetLocale]
 const ownerIcons = {
   hike: 'hike',
   location: 'hikingArea',
@@ -71,7 +76,7 @@ type LanguageSettings = {
   glossary: (Omit<GlossaryTerm, 'do_not_translate'> & { do_not_translate?: boolean })[]
 }
 type ConfigWrite = Pick<Config, 'name' | 'model' | 'reasoning_effort' | 'instructions'> &
-  Record<keyof typeof languages, LanguageSettings>
+  Record<LanguageSettingsKey, LanguageSettings>
 type Policy = FromSchema<TranslationSchema['FieldPolicyRead']>
 type Assignment = Pick<Policy, 'configuration_id' | 'missing'>
 type AssignmentDraft = { value: Assignment; expected: Assignment }
@@ -219,7 +224,7 @@ function ConfigEditor({
   const [baseline, setBaseline] = useState(() => (record ? writable(record) : emptyConfig()))
   const [draft, setDraft] = useState(baseline)
   const [lastRecord, setLastRecord] = useState(record)
-  const [tab, setTab] = useState<'shared' | keyof typeof languages>('shared')
+  const [tab, setTab] = useState<'shared' | LanguageSettingsKey>('shared')
   const [copy, setCopy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -374,10 +379,10 @@ function ConfigEditor({
         sx={{ borderBottom: 1, borderColor: 'divider' }}
       >
         <Tab value="shared" label={m.sharedSettings} />
-        {Object.entries(languages).map(([key, locale]) => (
+        {adminTargetLocales.map((locale) => (
           <Tab
-            key={key}
-            value={key}
+            key={locale}
+            value={settingsByLocale[locale]}
             icon={<LanguageIndicator locale={locale} />}
             iconPosition="start"
             label={messages.galleryLanguages[locale]}

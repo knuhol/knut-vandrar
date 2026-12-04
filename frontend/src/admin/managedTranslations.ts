@@ -1,12 +1,16 @@
 import type { FromSchema, NormalizeOAS } from 'fets'
 import { api, ApiError } from './client'
 import { confirmAdmin } from './confirm'
+import { adminTargetLocales, type AdminTargetLocale } from './locales'
 import messages from './messages/en.json'
 import { record, text, type Json } from './resources'
 import type { openapi } from '@/generated/openapi'
 
-export const targetLocales = ['sv', 'cs'] as const
-export type TargetLocale = (typeof targetLocales)[number]
+export type TargetLocale = AdminTargetLocale
+
+// Drafts are persisted one at a time in the existing save order.
+export const translationWriteOrder = ['sv', 'cs'] as const satisfies readonly TargetLocale[]
+
 export type TranslationSchema = NormalizeOAS<typeof openapi>['components']['schemas']
 export type TranslationUnit = FromSchema<TranslationSchema['FieldTranslationRead']>
 export type TranslationBlocker = FromSchema<TranslationSchema['TranslationBlocker']>
@@ -148,7 +152,7 @@ export async function patchWithTranslationConfirmation(path: string, body: Recor
       }
       const field = text(details.field)
       const targets = record(details.targets)
-      const languages = targetLocales
+      const languages = adminTargetLocales
         .filter((locale) => targets[locale])
         .map((locale) => messages.galleryLanguages[locale])
         .join(', ')

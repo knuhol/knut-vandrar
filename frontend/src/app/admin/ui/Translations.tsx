@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from 'react'
 import { Alert, Box, Button, Stack, Tab, Tabs, Typography } from '@mui/material'
-import { ArrowRight, CircleAlert, Eye, EyeOff, TriangleAlert } from 'lucide-react'
+import { CircleAlert, Eye, EyeOff, TriangleAlert } from 'lucide-react'
 import type { FromSchema } from 'fets'
 
 import { ShortcutButton } from './ShortcutButton'
@@ -24,6 +24,7 @@ import {
   useTranslationSourceVisibility,
 } from './ManagedTranslationField'
 import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
+import { TranslationStatusTransition } from './TranslationStatusTransition'
 import { OperationStatus } from './PersistenceControls'
 import { ReadError } from './ReadError'
 import { TranslationProcessing } from './TranslationProcessing'
@@ -38,6 +39,7 @@ import { useTranslationPoll } from './useTranslationPoll'
 import { modelWarnings, useTranslationModels } from './useTranslationModels'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
+import { adminTargetLocales } from '@/admin/locales'
 import { adminHref } from '@/admin/routes'
 import { commandEnterShortcut, isCommandEnter, submitSaveForm } from '@/admin/shortcuts'
 import messages from '@/admin/messages/en.json'
@@ -443,7 +445,6 @@ function HumanTranslationQueue({
 
 type EditorialDraft = { unit: TranslationUnit; value: string }
 type EditorialChange = Parameters<typeof writeEditorialTranslations>[1][number]
-const reviewLanguages = ['cs', 'sv'] as const
 
 function sameContext(a: TranslationUnit, b: TranslationUnit) {
   return (
@@ -568,7 +569,7 @@ function HumanTranslationItem({
   const writing = useRef(false)
   const { menu, popupId, cancelClose, closeMenu, scheduleClose, openMenu } = useTranslationPopover()
 
-  const candidates = reviewLanguages.flatMap((locale) => {
+  const candidates = adminTargetLocales.flatMap((locale) => {
     const draft = drafts[locale]
     return draft ? [draft] : []
   })
@@ -577,7 +578,7 @@ function HumanTranslationItem({
     setSeen({ item, other })
     const incoming = translationDrafts(item, other)
     let conflict = false
-    for (const locale of reviewLanguages) {
+    for (const locale of adminTargetLocales) {
       const current = drafts[locale]
       if (current && current.value !== (current.unit.target ?? '')) {
         const saved = incoming[locale]
@@ -803,7 +804,7 @@ function HumanTranslationItem({
           }
           target={
             <Stack gap={2}>
-              {reviewLanguages.map((locale) => {
+              {adminTargetLocales.map((locale) => {
                 const draft = drafts[locale]
                 if (!draft) {
                   return null
@@ -911,11 +912,10 @@ const ReviewTarget = memo(function ReviewTarget({
   const anticipated = flagState(forecast)
   return (
     <Stack gap={0.5}>
-      <Stack direction="row" gap={0.75} alignItems="center">
-        <ReviewState
-          name={m.savedTranslationState}
-          status={saved?.label ?? m.currentAndApproved}
-          flag={
+      <TranslationStatusTransition
+        saved={{
+          status: saved?.label ?? m.currentAndApproved,
+          flag: (
             <TranslationFlag
               compact
               locale={unit.locale}
@@ -930,20 +930,13 @@ const ReviewTarget = memo(function ReviewTarget({
               }
               onLeave={scheduleClose}
             />
-          }
-        />
-        <Box
-          component={ArrowRight}
-          size={16}
-          aria-hidden
-          sx={{ color: 'text.secondary', flex: 'none' }}
-        />
-        <ReviewState
-          name={m.anticipatedTranslationState}
-          status={anticipated?.label ?? m.currentAndApproved}
-          flag={<TranslationFlag locale={unit.locale} item={forecast} compact />}
-        />
-      </Stack>
+          ),
+        }}
+        anticipated={{
+          status: anticipated?.label ?? m.currentAndApproved,
+          flag: <TranslationFlag locale={unit.locale} item={forecast} compact />,
+        }}
+      />
       <EditingTextField
         fullWidth
         disabled={disabled}
@@ -967,30 +960,6 @@ const ReviewTarget = memo(function ReviewTarget({
     </Stack>
   )
 })
-
-function ReviewState({
-  name,
-  status,
-  flag,
-}: {
-  name: string
-  status: string
-  flag: React.ReactNode
-}) {
-  return (
-    <Stack direction="row" gap={0.25} alignItems="center" minWidth={0}>
-      {flag}
-      <Stack>
-        <Typography variant="caption" color="text.secondary">
-          {name}
-        </Typography>
-        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-          {status}
-        </Typography>
-      </Stack>
-    </Stack>
-  )
-}
 
 function LastTextChange({ date, source }: { date?: string | null; source?: boolean }) {
   return (
