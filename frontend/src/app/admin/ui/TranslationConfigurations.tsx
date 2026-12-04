@@ -11,6 +11,7 @@ import {
   Checkbox,
   FormControlLabel,
   IconButton,
+  Link,
   ListItemButton,
   MenuItem,
   Stack,
@@ -23,6 +24,7 @@ import {
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import type { FromSchema } from 'fets'
 
+import { AdminBreadcrumbs } from './AdminBreadcrumbs'
 import { EntityIcon, WorkspaceIcon } from './EntityList/DirectoryParts'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { editorFieldGap } from './adminFormLayout'
@@ -129,15 +131,15 @@ export function TranslationConfigurations({
   const configurations = read.data?.configurations
   const selected = configurations?.find(({ id }) => id === recordId)
   if (recordId) {
+    const showEditor = Boolean(selected || recordId === 'new')
     return (
       <Stack gap={2} sx={translationWorkspaceSx}>
-        {read.error && <ReadError message={read.error} retry={read.refresh} />}
-        {(selected || recordId === 'new') && (
+        {!showEditor && <AdminBreadcrumbs />}
+        {showEditor && (
           <ConfigEditor record={selected} onDirtyChange={onDirtyChange} refresh={read.refresh} />
         )}
-        {!selected && configurations && recordId !== 'new' && (
-          <Alert severity="info">{messages.loadFailed}</Alert>
-        )}
+        {read.error && <ReadError message={read.error} retry={read.refresh} />}
+        {!showEditor && configurations && <Alert severity="info">{messages.loadFailed}</Alert>}
       </Stack>
     )
   }
@@ -345,7 +347,26 @@ function ConfigEditor({
       <TranslationWorkspaceHeading
         resource={workspace}
         title={editing && record ? record.name : m.addConfiguration}
-        description={editing ? usage(assigned) : undefined}
+        breadcrumbName={record?.name}
+        description={editing && !assigned ? usage(assigned) : undefined}
+        supportingAction={
+          editing &&
+          assigned > 0 && (
+            <Link
+              href={assignmentsPath}
+              underline="hover"
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.75,
+                minHeight: { xs: 'var(--admin-touch-target)', md: 0 },
+              }}
+            >
+              {usage(assigned)}
+              <ChevronRight size={15} aria-hidden />
+            </Link>
+          )
+        }
         actions={
           editing && (
             <Stack gap={0.5} alignItems={{ sm: 'end' }}>
