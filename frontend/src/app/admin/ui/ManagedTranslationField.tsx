@@ -8,31 +8,21 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
 } from 'react'
-import {
-  Alert,
-  Box,
-  Button,
-  IconButton,
-  Menu,
-  MenuItem,
-  Stack,
-  Tooltip,
-  Typography,
-} from '@mui/material'
-import { Eye, EyeOff, MoreHorizontal } from 'lucide-react'
+import { Alert, Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material'
+import { Eye, EyeOff } from 'lucide-react'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { LanguageIndicator } from './LanguageIndicator'
 import { DraftOwner } from './PersistenceControls'
 import { useEditorRead } from './useEditorRead'
+import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
 import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import {
   readTranslation,
   targetLocales,
-  translationActions,
   translationChanged,
   translationMessages as m,
   writeTranslation,
@@ -43,7 +33,10 @@ import {
 import messages from '@/admin/messages/en.json'
 import type { Locale } from '@/i18n/routing'
 
-export type SaveTargetFields = (acknowledgedOwner?: string) => Promise<boolean>
+export type SaveTargetFields = (
+  acknowledgedOwner?: string,
+  acknowledgedSource?: string,
+) => Promise<boolean>
 
 export const ManagedTranslationScope = createContext<{
   id: string
@@ -117,7 +110,7 @@ export function TranslationComparison({
   )
 }
 
-function flagState(item?: TranslationUnit) {
+export function flagState(item?: TranslationUnit, anticipated = false) {
   if (item?.processing === 'failed') {
     return { label: item.failure || m.failed, color: 'error.main' }
   }
@@ -130,11 +123,17 @@ function flagState(item?: TranslationUnit) {
       color: 'warning.main',
     }
   }
+  if (item?.retranslation_requested) {
+    return { label: m.retranslationRequested, color: 'warning.main' }
+  }
   if (item?.freshness === 'outdated') {
     return { label: m.outdated, color: 'warning.main' }
   }
+  if (anticipated) {
+    return { label: m.anticipatedOutdated, color: 'warning.main', dashed: true }
+  }
   if (item?.availability === 'available' && !item.approved) {
-    return { label: m.unreviewed, color: 'info.main' }
+    return { label: m.review, color: 'info.main' }
   }
   return undefined
 }
@@ -142,15 +141,35 @@ function flagState(item?: TranslationUnit) {
 export function TranslationFlag({
   locale,
   item,
+  anticipated,
   selected,
-  onClick,
+  popupId,
+  compact = false,
+  onSelect,
+  onOpen,
+  onLeave,
 }: {
   locale: Locale
   item?: TranslationUnit
+  anticipated?: boolean
   selected?: boolean
-  onClick?: (event: MouseEvent<HTMLButtonElement>) => void
+  popupId?: string
+  compact?: boolean
+  onSelect?: () => void
+  onOpen?: (anchor: HTMLButtonElement, focus: boolean) => void
+  onLeave?: () => void
 }) {
-  const status = flagState(item)
+  const press = useRef<{ x: number; y: number; time: number } | undefined>(undefined)
+  const suppressClick = useRef(false)
+  const lastPointer = useRef('')
+  const cancel = useCallback(() => {
+    if (press.current) {
+      window.clearTimeout(press.current.time)
+      press.current = undefined
+    }
+  }, [])
+  useEffect(() => cancel, [cancel])
+  const status = flagState(item, anticipated)
   const label = [messages.galleryLanguages[locale], status?.label].filter(Boolean).join(' · ')
   const artwork = (
     <Box
@@ -160,7 +179,7 @@ export function TranslationFlag({
         width: 23,
         height: 23,
         borderRadius: '50%',
-        outline: status ? '2px solid' : undefined,
+        outline: status ? `2px ${status.dashed ? 'dashed' : 'solid'}` : undefined,
         outlineColor: status?.color,
         '& > span': { m: 0 },
         ...(status?.active
@@ -172,27 +191,102 @@ export function TranslationFlag({
           : {}),
       }}
     >
-      <LanguageIndicator locale={locale} />
+      <LanguageIndicator locale={locale} tooltip={!(onSelect || onOpen)} />
     </Box>
   )
-  return onClick ? (
-    <Tooltip title={label}>
+  const size = compact ? 28 : 40
+  const frame = {
+    display: 'grid',
+    placeItems: 'center',
+    width: size,
+    height: size,
+    flex: 'none',
+    boxSizing: 'border-box',
+    borderBottom: '2px solid',
+    borderColor: selected ? 'primary.main' : 'transparent',
+  } as const
+  if (!onSelect && !onOpen) {
+    return <Box sx={frame}>{artwork}</Box>
+  }
+  function hold(event: PointerEvent<HTMLButtonElement>) {
+    lastPointer.current = event.pointerType
+    suppressClick.current = false
+    if (!onOpen || !['touch', 'pen'].includes(event.pointerType)) {
+      return
+    }
+    const anchor = event.currentTarget
+    press.current = {
+      x: event.clientX,
+      y: event.clientY,
+      time: window.setTimeout(() => {
+        suppressClick.current = true
+        onOpen(anchor, true)
+      }, 500),
+    }
+  }
+  return (
+    <Tooltip
+      title={label}
+      disableTouchListener
+      disableHoverListener={Boolean(onOpen)}
+      disableFocusListener={Boolean(popupId)}
+    >
       <IconButton
         aria-label={label}
         aria-pressed={selected}
-        onClick={onClick}
-        size="small"
-        sx={{
-          borderRadius: 0,
-          borderBottom: '2px solid',
-          borderColor: selected ? 'primary.main' : 'transparent',
+        aria-haspopup={onOpen ? 'dialog' : undefined}
+        aria-controls={popupId}
+        aria-expanded={onOpen ? Boolean(popupId) : undefined}
+        onPointerDown={hold}
+        onPointerUp={cancel}
+        onPointerCancel={cancel}
+        onPointerMove={(event) => {
+          if (
+            press.current &&
+            Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 10
+          ) {
+            cancel()
+          }
         }}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') {
+            onOpen?.(event.currentTarget, false)
+          }
+        }}
+        onPointerLeave={(event) => {
+          cancel()
+          if (event.pointerType === 'mouse') {
+            onLeave?.()
+          }
+        }}
+        onContextMenu={(event) => {
+          if (onOpen && ['touch', 'pen'].includes(lastPointer.current)) {
+            event.preventDefault()
+          }
+        }}
+        onKeyDown={(event) => {
+          if (onOpen && (event.key === 'ArrowDown' || (event.shiftKey && event.key === 'Enter'))) {
+            event.preventDefault()
+            onOpen(event.currentTarget, true)
+          }
+        }}
+        onClick={(event) => {
+          if (suppressClick.current) {
+            suppressClick.current = false
+            return
+          }
+          if (onSelect) {
+            onSelect()
+          } else {
+            onOpen?.(event.currentTarget, true)
+          }
+        }}
+        size="small"
+        sx={{ ...frame, borderRadius: 0, p: 0 }}
       >
         {artwork}
       </IconButton>
     </Tooltip>
-  ) : (
-    <Box sx={{ display: 'grid', placeItems: 'center', width: 34 }}>{artwork}</Box>
   )
 }
 
@@ -206,6 +300,7 @@ export function ManagedTranslationField({
   sourceValue,
   long,
   maxLength,
+  showLabel = true,
 }: {
   field: string
   id: string
@@ -214,13 +309,14 @@ export function ManagedTranslationField({
   sourceValue: string
   long: boolean
   maxLength?: number
+  showLabel?: boolean
 }) {
   const scope = useContext(ManagedTranslationScope)
   const owner = useContext(DraftOwner)
   const [language, setLanguage] = useState<Locale>('en')
   const [visible, toggleSource] = useTranslationSourceVisibility()
   const [drafts, setDrafts] = useState<Partial<Record<TargetLocale, TargetDraft>>>({})
-  const [menu, setMenu] = useState<{ anchor: HTMLElement; locale: TargetLocale }>()
+  const { menu, popupId, cancelClose, closeMenu, scheduleClose, openMenu } = useTranslationPopover()
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState<TargetLocale>()
   const [pending, setPending] = useState(false)
@@ -276,6 +372,7 @@ export function ManagedTranslationField({
       action: TranslationAction,
       item?: TranslationUnit,
       acknowledgedOwner?: string,
+      acknowledgedSource?: string,
     ) => {
       if (lock.current) {
         return false
@@ -309,7 +406,7 @@ export function ManagedTranslationField({
             refresh.current()
             return false
           }
-          if ((latest.source ?? '') !== draft.sourceAtEdit) {
+          if ((latest.source ?? '') !== (acknowledgedSource ?? draft.sourceAtEdit)) {
             setConflict(locale)
             setError(m.saveSourceFirst)
             refresh.current()
@@ -317,7 +414,10 @@ export function ManagedTranslationField({
           }
           unit = latest
         }
-        if (!unit || (unit.source ?? '') !== sourceValue) {
+        if (
+          !unit ||
+          (action === 'save' && (unit.source ?? '') !== (acknowledgedSource ?? sourceValue))
+        ) {
           setError(m.saveSourceFirst)
           if (draft) {
             setConflict(locale)
@@ -367,7 +467,6 @@ export function ManagedTranslationField({
             return { ...old, [locale]: { ...pendingDraft, baseline: result } }
           })
         }
-        setMenu(undefined)
         if (action === 'save') {
           onSaved?.()
         }
@@ -398,9 +497,12 @@ export function ManagedTranslationField({
     if (!register || !draftsDirty) {
       return
     }
-    register(field, async (acknowledgedOwner) => {
+    register(field, async (acknowledgedOwner, acknowledgedSource) => {
       for (const locale of targetLocales) {
-        if (drafts[locale] && !(await save(locale, 'save', undefined, acknowledgedOwner))) {
+        if (
+          drafts[locale] &&
+          !(await save(locale, 'save', undefined, acknowledgedOwner, acknowledgedSource))
+        ) {
           return false
         }
       }
@@ -500,27 +602,65 @@ export function ManagedTranslationField({
     setError('')
   }
 
+  function anticipated(locale: TargetLocale) {
+    const unit = target(locale)
+    return Boolean(
+      !owner &&
+      unit?.target &&
+      unit.freshness === 'current' &&
+      sourceValue.trim() &&
+      (unit.source ?? '') !== sourceValue,
+    )
+  }
+
+  function flag(locale: TargetLocale, selected?: boolean, onSelect?: () => void) {
+    const unit = target(locale)
+    return (
+      <TranslationFlag
+        key={locale}
+        locale={locale}
+        item={unit}
+        anticipated={anticipated(locale)}
+        selected={selected}
+        onSelect={onSelect}
+        popupId={menu?.locale === locale ? popupId : undefined}
+        onOpen={
+          unit
+            ? (anchor, focus) => {
+                openMenu(anchor, locale, focus)
+              }
+            : undefined
+        }
+        onLeave={scheduleClose}
+      />
+    )
+  }
+
   return (
     <Stack gap={0.75} sx={{ minWidth: 0, width: '100%' }}>
-      <Typography component="span" variant="body2">
-        {label}
-      </Typography>
       {long ? (
         <>
-          <Stack direction="row" gap={0.5} alignItems="center">
-            {(['en', ...targetLocales] as const).map((locale) => (
+          <Stack direction="row" justifyContent="space-between" gap={1} alignItems="center">
+            {showLabel && (
+              <Typography component="span" variant="body2">
+                {label}
+              </Typography>
+            )}
+            <Stack direction="row" gap={0.5} alignItems="center" sx={{ ml: 'auto' }}>
               <TranslationFlag
-                key={locale}
-                locale={locale}
-                item={locale === 'en' ? undefined : target(locale)}
-                selected={locale === language}
-                onClick={() => {
-                  setLanguage(locale)
+                locale="en"
+                selected={language === 'en'}
+                onSelect={() => {
+                  setLanguage('en')
+                  closeMenu(false)
                 }}
               />
-            ))}
-            {language !== 'en' && (
-              <>
+              {targetLocales.map((locale) =>
+                flag(locale, locale === language, () => {
+                  setLanguage(locale)
+                }),
+              )}
+              {language !== 'en' && (
                 <Tooltip title={visible ? m.hideSource : m.showSource}>
                   <IconButton
                     aria-label={visible ? m.hideSource : m.showSource}
@@ -530,17 +670,8 @@ export function ManagedTranslationField({
                     {visible ? <EyeOff size={17} /> : <Eye size={17} />}
                   </IconButton>
                 </Tooltip>
-                <IconButton
-                  aria-label={m.actions}
-                  onClick={(event) => {
-                    setMenu({ anchor: event.currentTarget, locale: language })
-                  }}
-                  size="small"
-                >
-                  <MoreHorizontal size={19} />
-                </IconButton>
-              </>
-            )}
+              )}
+            </Stack>
           </Stack>
           {language === 'en' ? (
             editor
@@ -548,36 +679,54 @@ export function ManagedTranslationField({
             <TranslationComparison
               visible={visible}
               source={
-                <EditingTextField
-                  multiline
-                  fullWidth
-                  value={target(language)?.source || ''}
-                  slotProps={{ input: { readOnly: true }, htmlInput: { 'aria-label': m.source } }}
-                />
+                <Stack gap={0.5}>
+                  <Typography variant="body2" color="text.secondary">
+                    {m.source}
+                  </Typography>
+                  <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                    {sourceValue}
+                  </Typography>
+                </Stack>
               }
-              target={input(language)}
+              target={
+                <Stack gap={0.5}>
+                  <Typography variant="body2" color="text.secondary">
+                    {m.languageTranslation.replace(
+                      '{language}',
+                      messages.galleryLanguages[language],
+                    )}
+                  </Typography>
+                  {input(language)}
+                </Stack>
+              }
             />
           )}
         </>
       ) : (
-        <>
-          <Stack direction="row" gap={0.5} alignItems="flex-start">
-            <TranslationFlag locale="en" />
-            {editor}
-          </Stack>
-          {targetLocales.map((locale) => (
-            <Stack key={locale} direction="row" gap={0.5} alignItems="flex-start">
-              <TranslationFlag
-                locale={locale}
-                item={target(locale)}
-                onClick={(event) => {
-                  setMenu({ anchor: event.currentTarget, locale })
-                }}
-              />
-              {input(locale)}
+        <Box
+          sx={{
+            display: 'grid',
+            columnGap: 1.5,
+            rowGap: 0.5,
+            gridTemplateColumns: { xs: '1fr', sm: 'minmax(68px, 0.22fr) minmax(0, 1fr)' },
+          }}
+        >
+          <Typography component="span" variant="body2" sx={{ pt: { sm: 1 } }}>
+            {label}
+          </Typography>
+          <Stack gap={0.5}>
+            <Stack direction="row" gap={0.5} alignItems="flex-start">
+              <TranslationFlag locale="en" />
+              {editor}
             </Stack>
-          ))}
-        </>
+            {targetLocales.map((locale) => (
+              <Stack key={locale} direction="row" gap={0.5} alignItems="flex-start">
+                {flag(locale)}
+                {input(locale)}
+              </Stack>
+            ))}
+          </Stack>
+        </Box>
       )}
       {(error || loaded.error) && <Alert severity="error">{error || loaded.error}</Alert>}
       {conflict && (
@@ -600,66 +749,21 @@ export function ManagedTranslationField({
           </Button>
         </Stack>
       )}
-      <Menu
-        anchorEl={menu?.anchor}
-        open={Boolean(menu)}
-        onClose={() => {
-          setMenu(undefined)
+      <TranslationPopover
+        popup={menu}
+        id={popupId}
+        unit={selection}
+        pending={pending}
+        status={selection ? flagState(selection, anticipated(selection.locale)) : undefined}
+        close={closeMenu}
+        hovered={cancelClose}
+        left={scheduleClose}
+        onAction={(action) => {
+          if (selection) {
+            void save(selection.locale, action, selection)
+          }
         }}
-      >
-        {selection && (
-          <Box component="li" sx={{ px: 2, py: 1 }}>
-            <Typography>
-              {m.freshness} ·{' '}
-              {selection.freshness
-                ? m[selection.freshness]
-                : m[selection.availability === 'missing' ? 'missing' : 'notApplicable']}
-            </Typography>
-            {selection.availability === 'available' && (
-              <>
-                <Typography>
-                  {m.protection} · {selection.protected ? m.protected : m.unprotected}
-                </Typography>
-                <Typography>
-                  {m.approval} · {selection.approved ? m.approved : m.unreviewed}
-                </Typography>
-              </>
-            )}
-            {selection.provider && (
-              <Box component="details" sx={{ mt: 1, maxWidth: 360, overflowWrap: 'anywhere' }}>
-                <summary>{m.viewGeneration}</summary>
-                <Typography>
-                  {selection.provider} · {selection.model}
-                </Typography>
-                {selection.generated_at && (
-                  <Typography>{new Date(selection.generated_at).toLocaleString()}</Typography>
-                )}
-                {selection.configuration_fingerprint && (
-                  <Typography variant="body2">{selection.configuration_fingerprint}</Typography>
-                )}
-              </Box>
-            )}
-          </Box>
-        )}
-        {selection && drafts[selection.locale] && (
-          <MenuItem
-            disabled={pending || Boolean(conflict)}
-            onClick={() => void save(selection.locale, 'save')}
-          >
-            {m.save}
-          </MenuItem>
-        )}
-        {selection &&
-          translationActions(selection).map((action) => (
-            <MenuItem
-              key={action}
-              disabled={pending}
-              onClick={() => void save(selection.locale, action, selection)}
-            >
-              {m[action]}
-            </MenuItem>
-          ))}
-      </Menu>
+      />
     </Stack>
   )
 }

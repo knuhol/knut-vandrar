@@ -81,12 +81,24 @@ class ContentStore:
     hike_scope: Literal["self", "location", "region", "child"]
     identity_store: str | None = None
     projected_search_name: bool = False
+    parent_section: str | None = None
 
     def read(self, db: Session, owner_id: UUID, locale: str) -> Any:
         return db.scalar(
             select(self.row)
             .where(getattr(self.row, self.owner_key) == owner_id, self.row.locale_code == locale)
             .execution_options(populate_existing=True)
+        )
+
+    def title(self, db: Session, owner_id: UUID, fallback: str) -> str:
+        row = self.read(db, owner_id, SOURCE)
+        return next(
+            (
+                value
+                for name in self.identity_fields
+                if isinstance(value := getattr(row, name, None), str) and present(value)
+            ),
+            fallback,
         )
 
     @property
@@ -147,6 +159,7 @@ STORES = {
         ("alt", "caption"),
         "child",
         projected_search_name=True,
+        parent_section="gallery",
     ),
     "achievement": ContentStore(
         HikeAchievement,
@@ -156,6 +169,7 @@ STORES = {
         "achievements",
         ("title",),
         "child",
+        parent_section="achievements",
     ),
 }
 
@@ -226,7 +240,7 @@ FIELDS = {
             fixed_required=True,
         ),
         TextField("photo", "alt", "Photo alt text", 1000, empty="", searchable=True),
-        TextField("photo", "caption", "Photo caption", 5000, long=True, searchable=True),
+        TextField("photo", "caption", "Photo caption", 5000, searchable=True),
         TextField(
             "achievement",
             "title",
@@ -237,7 +251,7 @@ FIELDS = {
             default_missing="required",
             fixed_required=True,
         ),
-        TextField("achievement", "description", "Achievement description", long=True),
+        TextField("achievement", "description", "Achievement description"),
     )
 }
 FIELDS_BY_OWNER = {
@@ -265,20 +279,19 @@ def describe_owner(db: Session, field: TextField, owner_id: UUID) -> Translation
     entity = db.get(store.editor_owner, owner_id)
     if entity is None:
         return None
-    row = STORES[store.identity_store or field.owner].read(db, owner_id, SOURCE)
-    title = next(
-        (
-            value
-            for name in store.identity_fields
-            if isinstance(value := getattr(row, name, None), str) and present(value)
-        ),
-        field.label,
-    )
     hike_id = store.hike_id(entity)
-    prefix = f"/admin/hikes/{hike_id}" if store.hike_scope == "child" else "/admin"
-    return TranslationOwner(
-        store.entity, owner_id, title, hike_id, f"{prefix}/{store.directory}/{owner_id}"
+    section = store.parent_section
+    identity = STORES[store.identity_store or field.owner]
+    if section and hike_id:
+        identity, owner_id = STORES["hike"], hike_id
+    title = identity.title(db, owner_id, field.label)
+    path = f"/admin/{identity.directory}/{owner_id}" + (
+        f"#{section}" if section and hike_id else ""
     )
+    entity_type = identity.entity
+    if isinstance(entity, HikingLocation):
+        entity_type = "hikingArea" if entity.kind == "area" else "trail"
+    return TranslationOwner(entity_type, owner_id, title, hike_id, path)
 
 
 def present(value: str | None) -> bool:

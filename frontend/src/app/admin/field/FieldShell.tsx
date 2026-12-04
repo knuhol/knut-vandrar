@@ -24,11 +24,10 @@ export function FieldShell({ children }: { children: ReactNode }) {
         pt: { xs: 1.5, sm: 2 },
         pb: 'calc(32px + env(safe-area-inset-bottom, 0px))',
         [`& :is(${fieldText})`]: {
-          fontSize: '1rem',
-          lineHeight: 1.5,
+          typography: 'body1',
         },
         '& h2.MuiTypography-root': {
-          fontSize: '1.125rem',
+          typography: 'subtitle1',
         },
         '& section :has(> h2.MuiTypography-root) > svg.lucide': {
           width: 18,

@@ -13,12 +13,12 @@ from knut_vandrar_backend.models.translation import FieldTranslationHistory
 from tests.helpers import _db_session
 
 
-def location(client: TestClient) -> tuple[str, str]:
+def location(client: TestClient, name: str = "National Park") -> tuple[str, str]:
     owner = client.post(
         "/api/locations",
         json={
             "english": {
-                "name": "National Park",
+                "name": name,
                 "season_note": "Summer",
                 "overnight_restrictions_note": "No fires",
             },
@@ -308,7 +308,38 @@ def test_configuration_management_and_policy_independence(client: TestClient) ->
         **saved,
         "missing_policy": "required",
         "configuration_id": None,
+        "configuration_name": None,
     }
+
+
+def test_field_assignments_reject_conflicts_atomically(client: TestClient) -> None:
+    path = "/api/translations/policies"
+    saved = {policy["field_type"]: policy for policy in client.get(path).json()}
+    fields = ("location.season_note", "photo.caption")
+    changes = [
+        {
+            "field_type": field,
+            "configuration_id": None,
+            "missing": "optional",
+            "expected": {
+                "configuration_id": saved[field]["configuration_id"],
+                "missing": saved[field]["missing"],
+            },
+        }
+        for field in fields
+    ]
+    assert client.put(
+        path + "/photo/caption", json={"configuration_id": None, "missing": "fallback"}
+    ).is_success
+    assert client.put(path, json=changes).status_code == 412
+    after = {policy["field_type"]: policy for policy in client.get(path).json()}
+    assert after[fields[0]] == saved[fields[0]]
+    changes[1]["expected"] = {"configuration_id": None, "missing": "fallback"}
+    result = client.put(path, json=changes)
+    assert result.is_success, result.text
+    assert [(policy["field_type"], policy["missing"]) for policy in result.json()] == [
+        (field, "optional") for field in fields
+    ]
 
 
 def test_public_reads_apply_per_field_policy_and_keep_outdated_text(client: TestClient) -> None:
@@ -395,6 +426,7 @@ def test_invalid_localized_slug_is_a_blocker_and_never_appears_in_discovery(
 
 def test_editorial_focus_uses_identity_when_other_items_move(client: TestClient) -> None:
     _, endpoint = location(client)
+    _, another = location(client, "Another park")
     assert client.put(
         "/api/translations/policies/location/season_note",
         json={"configuration_id": None, "missing": "fallback"},
@@ -402,12 +434,95 @@ def test_editorial_focus_uses_identity_when_other_items_move(client: TestClient)
     url = "/api/translations/editorial/manual"
     first = client.get(url).json()
     assert first["total"] == 2 and first["position"] == 1 and first["previous"] is None
+    assert client.get("/api/translations/editorial-counts").json()["manual"] == 2
     second = client.get(url, params={"focus": first["next"]}).json()
     assert second["total"] == 2 and second["position"] == 2
-    assert change(client, endpoint, first["item"], action="save", text="Léto").is_success
+    first_endpoint = next(
+        path for path in (endpoint, another) if path.endswith(first["item"]["owner_id"])
+    )
+    assert change(client, first_endpoint, first["item"], action="save", text="Léto").is_success
+    half_done = client.get(url, params={"focus": first["item"]["key"]}).json()
+    assert half_done["item"]["key"] == first["item"]["key"] and half_done["total"] == 2
+    assert half_done["item"]["locale"] != first["item"]["locale"]
+    assert change(
+        client, first_endpoint, half_done["item"], action="save", text="Sommar"
+    ).is_success
     focused = client.get(url, params={"focus": second["item"]["key"]}).json()
     assert focused["item"]["key"] == second["item"]["key"]
     assert focused["total"] == 1 and focused["position"] == 1
     moved = client.get(url, params={"focus": first["item"]["key"]}).json()
-    assert moved["item"] is None and moved["next"] is not None and moved["total"] == 1
-    assert moved["next"].split(":")[-1] == focused["item"]["locale"]
+    assert moved["item"] is None and moved["next"] == focused["item"]["key"] and moved["total"] == 1
+
+
+def test_editorial_batch_is_atomic_and_keeps_unresolved_requests(client: TestClient) -> None:
+    owner, endpoint = location(client)
+
+    def targets() -> dict[str, dict[str, Any]]:
+        return {unit["locale"]: unit for unit in client.get(endpoint).json()}
+
+    def transition(unit: dict[str, Any], action: str, value: str | None = None) -> dict[str, Any]:
+        return {
+            "locale": unit["locale"],
+            "source_revision": unit["source_revision"],
+            "source_fingerprint": unit["source_fingerprint"],
+            "target_revision": unit["target_revision"],
+            "action": action,
+            "text": value,
+        }
+
+    for locale, value in (("sv", "Sommar"), ("cs", "Léto")):
+        assert change(client, endpoint, targets()[locale], action="save", text=value).is_success
+    assert edit_source(client, owner, "season_note", "Summer", "Autumn").is_success
+    assert change(client, endpoint, targets()["cs"], action="remove_protection").is_success
+    assert change(client, endpoint, targets()["cs"], action="request_retranslation").is_success
+    assert change(client, endpoint, targets()["cs"], action="protect").is_success
+    before = targets()
+    edit = transition(before["sv"], "save", "Höst")
+    promote = transition(before["cs"], "promote")
+    assert (
+        client.patch(
+            endpoint, json={"changes": [edit, {**promote, "target_revision": None}]}
+        ).status_code
+        == 412
+    )
+    assert targets() == before
+    result = client.patch(endpoint, json={"changes": [edit, promote]})
+    assert result.status_code == 200, result.text
+    sv, cs = result.json()
+    assert sv["target"] == "Höst" and sv["approved"] and sv["protected"]
+    assert sv["source_changed_at"] and sv["target_changed_at"] != before["sv"]["target_changed_at"]
+    assert cs["freshness"] == "current" and cs["retranslation_requested"]
+    assert cs["target"] == "Léto" and cs["target_changed_at"] == before["cs"]["target_changed_at"]
+
+
+def test_nested_translation_blockers_keep_child_identity_and_link_to_parent(
+    client: TestClient,
+) -> None:
+    from tests.helpers import _planned_payload
+
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    owner = hike["id"]
+    names = {
+        name: client.post(
+            "/api/achievements",
+            json={"hike_id": owner, "icon": "trophy", "sort_order": 0, "english": {"title": name}},
+        ).json()["id"]
+        for name in ("Summit", "Beach")
+    }
+    assert client.put(
+        "/api/translations/policies/achievement/title",
+        json={"configuration_id": None, "missing": "required"},
+    ).is_success
+    focused = client.get("/api/translations/editorial/manual").json()["item"]
+    assert focused["field_type"] == "achievement.title"
+    assert focused["owner_id"] in names.values()
+    assert focused["owner"]["entity"] == "hike"
+    assert focused["owner"]["path"] == f"/admin/hikes/{owner}#achievements"
+    blockers = client.get(f"/api/hikes/{owner}/translation-readiness").json()
+    assert {
+        item["nested_title"]: item["owner_id"]
+        for item in blockers
+        if item["field_type"] == "achievement.title"
+        and item["locale"] == "sv"
+        and item["owner"]["path"] == f"/admin/hikes/{owner}#achievements"
+    } == names

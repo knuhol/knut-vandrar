@@ -70,6 +70,7 @@ interface FieldProps {
   compact?: boolean
   bare?: boolean
   displayLabel?: string
+  showManagedLabel?: boolean
   reference?: string
   value: Json
   baseline?: Json
@@ -113,6 +114,7 @@ export function Fields({
   onChange,
   label,
   displayLabel,
+  showManagedLabel,
   reference,
   references,
   required = false,
@@ -636,6 +638,7 @@ export function Fields({
     )
   }
   const markdown = label.includes('markdown')
+  const multiline = multilineText || markdown || label.includes('note') || label === 'description'
   if (field.type === 'number' || field.type === 'integer') {
     return (
       <NumberField
@@ -671,7 +674,7 @@ export function Fields({
         error={Boolean(issue)}
         sx={root.schema === 'HikeWrite' && readiness ? missingHelperSx : undefined}
         helperText={hint || resolve(schema).description || field.description}
-        multiline={multilineText || markdown || label.includes('note') || label === 'description'}
+        multiline={multiline}
         minRows={
           markdown
             ? compact && ['description_markdown', 'body_markdown'].includes(label)
@@ -740,8 +743,9 @@ export function Fields({
       label={labelText}
       editor={control}
       sourceValue={text(value)}
-      long={managedField.long}
+      long={multiline}
       maxLength={managedField.max_length ?? undefined}
+      showLabel={showManagedLabel}
     />
   )
 }

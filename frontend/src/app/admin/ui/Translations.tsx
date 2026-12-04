@@ -1,25 +1,45 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { Alert, Box, Button, LinearProgress, Stack, Tab, Tabs, Typography } from '@mui/material'
-import { Eye, EyeOff } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Alert, Box, Button, Stack, Tab, Tabs, Typography } from '@mui/material'
+import { ArrowRight, CircleAlert, Eye, EyeOff, TriangleAlert } from 'lucide-react'
 import type { FromSchema } from 'fets'
-import { Panel } from './EditorPanels'
+
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
-import { LanguageIndicator } from './LanguageIndicator'
-import { TranslationComparison, useTranslationSourceVisibility } from './ManagedTranslationField'
+import {
+  flagState,
+  TranslationComparison,
+  TranslationFlag,
+  useTranslationSourceVisibility,
+} from './ManagedTranslationField'
+import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
+import { OperationStatus } from './PersistenceControls'
 import { ReadError } from './ReadError'
+import { TranslationProcessing } from './TranslationProcessing'
+import {
+  adminTranslationTime,
+  TranslationOwnerLink,
+  TranslationSurface,
+  TranslationWorkspaceHeading,
+  translationWorkspaceSx,
+} from './TranslationWorkspaceParts'
 import { useTranslationPoll } from './useTranslationPoll'
+import { modelWarnings, useTranslationModels } from './useTranslationModels'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { saveFormShortcut } from '@/admin/shortcuts'
+import { adminHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
+import { record } from '@/admin/resources'
 import {
   readTranslation,
   translationMessages as m,
+  translationSubmissionFeedback,
+  writeEditorialTranslations,
   writeTranslation,
   type TranslationAction,
   type TranslationSchema,
+  type TranslationUnit,
+  type TargetLocale,
 } from '@/admin/managedTranslations'
 
 const tabs = ['ai', 'manual', 'review', 'processing'] as const
@@ -28,22 +48,16 @@ type HumanQueue = 'manual' | 'review'
 type Counts = FromSchema<TranslationSchema['EditorialCounts']>
 type EditorialFocus = FromSchema<TranslationSchema['EditorialFocus']>
 type EditorialItem = FromSchema<TranslationSchema['EditorialItem']>
-type Processing = FromSchema<TranslationSchema['ProcessingRead']>
-const processingStates = [
-  'queued',
-  'running',
-  'retry',
-  'succeeded',
-  'failed',
-  'superseded',
-] as const
+type OtherTarget = NonNullable<EditorialFocus['other_target']>
+type Submission = FromSchema<TranslationSchema['Submission']>
+const labels = { ai: m.awaitingAi, manual: m.manual, review: m.review, processing: m.processing }
+
 export function TranslationRequest({
   onDirtyChange,
 }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
-  const [tab, setTab] = useState<Workspace>('ai')
+  const [tab, setTab] = useState<Workspace>('manual')
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [feedback, setFeedback] = useState<{ text: string; error: boolean }>()
   const load = useCallback(
     async (signal: AbortSignal) =>
       (await api('translations/editorial-counts', 'GET', undefined, signal)) as unknown as Counts,
@@ -62,108 +76,83 @@ export function TranslationRequest({
     setDirty(false)
     setTab(next)
   }
-
-  async function submitModel(model: string, count: number) {
-    if (
-      busy ||
-      !(await confirmAdmin(
-        'paid',
-        m.confirmModel.replace('{count}', String(count)).replace('{model}', model),
-      ))
-    ) {
-      return
-    }
-    setBusy(true)
-    setFeedback(undefined)
-    try {
-      const result = (await api('translations/models/submit', 'POST', {
-        model,
-        confirm_paid: true,
-        authorized_count: count,
-      })) as unknown as { queued: number; skipped: number }
-      setFeedback({
-        text: submissionFeedback(result),
-        error: false,
-      })
-      counts.refresh()
-    } catch (error) {
-      counts.refresh()
-      setFeedback({
-        text: error instanceof Error ? error.message : messages.requestFailed,
-        error: true,
-      })
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <Stack gap={2}>
-      <Typography component="h1" variant="h5">
-        {m.title}
-      </Typography>
+    <Stack gap={3} sx={translationWorkspaceSx}>
+      <TranslationWorkspaceHeading
+        resource="translations"
+        title={m.title}
+        description={m.workspaceDescription}
+      />
       <Tabs
         value={tab}
-        variant="scrollable"
-        scrollButtons="auto"
-        allowScrollButtonsMobile
         aria-label={m.title}
         onChange={(_, next: Workspace) => {
           void selectTab(next)
         }}
+        sx={{ borderBottom: 1, borderColor: 'divider' }}
       >
-        {tabs.map((key) => {
-          const label = key === 'ai' ? m.awaitingAi : m[key]
+        {tabs.map((name) => {
+          const count = name !== 'processing' && counts.data?.[name]
+          const signal = name === 'processing' && counts.data?.processing_signal
           return (
             <Tab
-              key={key}
-              value={key}
-              id={`translations-tab-${key}`}
-              aria-controls="translation-tab-panel"
+              key={name}
+              value={name}
+              disabled={busy}
+              id={`translations-tab-${name}`}
+              aria-controls="translations-panel"
               label={
-                key !== 'processing' && counts.data
-                  ? `${label} (${String(counts.data[key])})`
-                  : label
+                <Stack direction="row" alignItems="center" gap={0.75}>
+                  {labels[name]}
+                  {typeof count === 'number' && (
+                    <Box
+                      component="span"
+                      sx={{
+                        px: 0.75,
+                        minWidth: 20,
+                        borderRadius: 0.5,
+                        bgcolor:
+                          name === tab
+                            ? 'color-mix(in srgb, var(--mui-palette-primary-main) 15%, transparent)'
+                            : 'action.hover',
+                        color: count ? 'text.primary' : 'text.secondary',
+                      }}
+                    >
+                      {count}
+                    </Box>
+                  )}
+                  {signal && (
+                    <Box
+                      component={signal === 'error' ? CircleAlert : TriangleAlert}
+                      size={16}
+                      sx={{ color: signal === 'error' ? 'error.main' : 'warning.main' }}
+                      aria-label={signal === 'error' ? m.needsAttention : m.scheduledRetries}
+                    />
+                  )}
+                </Stack>
               }
             />
           )
         })}
       </Tabs>
-      {counts.error && <ReadError message={counts.error} retry={counts.refresh} />}
       <Stack
+        id="translations-panel"
         role="tabpanel"
-        id="translation-tab-panel"
         aria-labelledby={`translations-tab-${tab}`}
         gap={2}
       >
+        {counts.error && (
+          <Box inert={busy}>
+            <ReadError message={counts.error} retry={counts.refresh} />
+          </Box>
+        )}
         {tab === 'ai' && (
-          <>
-            <Typography color="text.secondary">{m.creditUnavailable}</Typography>
-            {counts.data?.models.map(({ model, count }) => (
-              <Panel key={model} title={model}>
-                <Stack
-                  direction="row"
-                  flexWrap="wrap"
-                  gap={2}
-                  alignItems="center"
-                  justifyContent="space-between"
-                >
-                  <Typography>{m.resultCount.replace('{count}', String(count))}</Typography>
-                  <Button
-                    variant="contained"
-                    disabled={busy}
-                    onClick={() => void submitModel(model, count)}
-                  >
-                    {m.submitModel.replace('{model}', model)}
-                  </Button>
-                </Stack>
-              </Panel>
-            ))}
-            {counts.data?.models.length === 0 && <Typography>{m.nothingWaiting}</Typography>}
-            {feedback && (
-              <Alert severity={feedback.error ? 'error' : 'success'}>{feedback.text}</Alert>
-            )}
-          </>
+          <AiTranslations
+            counts={counts.data}
+            busy={busy}
+            onBusy={setBusy}
+            refresh={counts.refresh}
+          />
         )}
         {(tab === 'manual' || tab === 'review') && (
           <HumanTranslationQueue
@@ -182,11 +171,153 @@ export function TranslationRequest({
   )
 }
 
-function submissionFeedback(result: { queued: number; skipped: number }) {
-  const queued = m.requestsQueued.replace('{count}', String(result.queued))
-  return result.skipped
-    ? `${queued} · ${m.requestsSkipped.replace('{count}', String(result.skipped))}`
-    : queued
+function AiTranslations({
+  counts,
+  busy,
+  onBusy,
+  refresh,
+}: {
+  counts?: Counts
+  busy: boolean
+  onBusy: (busy: boolean) => void
+  refresh: () => void
+}) {
+  const catalog = useTranslationModels()
+  const [feedback, setFeedback] = useState<{ text: string; error: boolean }>()
+  const running = useRef(false)
+  async function submit(model: string, count: number) {
+    if (running.current || busy || catalog.error) {
+      return
+    }
+    running.current = true
+    onBusy(true)
+    setFeedback(undefined)
+    let authorized = count
+    let before: number | undefined
+    try {
+      while (authorized > 0) {
+        const detail =
+          before === undefined
+            ? m.confirmModel
+            : m.confirmExpanded.replace('{before}', String(before))
+        if (
+          !(await confirmAdmin(
+            before === undefined ? 'submitTranslations' : 'reconfirmTranslations',
+            detail.replaceAll('{count}', String(authorized)).replace('{model}', model),
+            model,
+            authorized,
+          ))
+        ) {
+          break
+        }
+        try {
+          const result = (await api('translations/models/submit', 'POST', {
+            model,
+            confirm_paid: true,
+            authorized_count: authorized,
+          })) as unknown as Submission
+          setFeedback({ text: translationSubmissionFeedback(result), error: false })
+          refresh()
+          break
+        } catch (error) {
+          const reason = error instanceof ApiError ? record(error.detail) : {}
+          const revised = reason.eligible_count
+          if (
+            reason.code !== 'workload_expanded' ||
+            typeof revised !== 'number' ||
+            revised <= authorized
+          ) {
+            throw error
+          }
+          before = authorized
+          authorized = revised
+          refresh()
+        }
+      }
+    } catch (error) {
+      setFeedback({
+        text: error instanceof Error ? error.message : messages.requestFailed,
+        error: true,
+      })
+      refresh()
+    } finally {
+      running.current = false
+      onBusy(false)
+    }
+  }
+  return (
+    <Stack gap={1.5}>
+      <Typography component="h2" variant="h6">
+        {m.readyForAi}
+      </Typography>
+      {catalog.error && <ReadError message={catalog.error} retry={catalog.refresh} />}
+      {counts &&
+        (counts.models.length > 0 ? (
+          <TranslationSurface>
+            {counts.models.map(({ model, count }) => {
+              const state = catalog.data?.models.find(({ id }) => id === model)
+              const warnings = modelWarnings(state)
+              return (
+                <Box
+                  key={model}
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: {
+                      xs: '1fr',
+                      sm: 'minmax(144px, 0.3fr) minmax(0, 1fr) auto',
+                    },
+                    alignItems: 'center',
+                    p: 1.25,
+                    px: 2,
+                    gap: 1,
+                    '& + &': { borderTop: 1, borderColor: 'divider' },
+                  }}
+                >
+                  <Stack gap={0.5} minWidth={0}>
+                    <Typography fontWeight={500}>{model}</Typography>
+                    {warnings.map((warning) => (
+                      <Typography key={warning} variant="body2" color="warning.main">
+                        {warning}
+                      </Typography>
+                    ))}
+                    {warnings.length > 0 &&
+                      state?.configurations.map(({ id, name }) => (
+                        <Button
+                          key={id}
+                          size="small"
+                          href={adminHref('translation-configurations', id)}
+                          sx={{ alignSelf: 'start', textAlign: 'start' }}
+                        >
+                          {name}
+                        </Button>
+                      ))}
+                  </Stack>
+                  <Typography variant="body2" color="text.secondary">
+                    {m.eligibleCount.replace('{count}', String(count))}
+                  </Typography>
+                  <Button
+                    variant="contained"
+                    disabled={
+                      busy ||
+                      Boolean(catalog.error) ||
+                      state?.available !== true ||
+                      !state.compatible
+                    }
+                    onClick={() => void submit(model, count)}
+                    sx={{ justifySelf: 'start' }}
+                  >
+                    {m.submitModel.replace('{model}', model)}
+                  </Button>
+                </Box>
+              )
+            })}
+          </TranslationSurface>
+        ) : (
+          <Typography color="text.secondary">{m.nothingWaiting}</Typography>
+        ))}
+      {feedback && <Alert severity={feedback.error ? 'error' : 'success'}>{feedback.text}</Alert>}
+    </Stack>
+  )
 }
 
 function HumanTranslationQueue({
@@ -203,9 +334,11 @@ function HumanTranslationQueue({
   const [focus, setFocus] = useState<{
     key?: string
     retained?: EditorialItem
-    advancing?: boolean
+    beforeSave?: EditorialFocus
+    advancing?: 'find' | 'open'
   }>({})
   const { key, advancing } = focus
+  const wasAdvancing = useRef(false)
   const load = useCallback(
     async (signal: AbortSignal) => ({
       key,
@@ -223,20 +356,40 @@ function HumanTranslationQueue({
   const page =
     result.data?.key === key && result.data?.advancing === advancing ? result.data?.page : undefined
   const latest = page?.item
-  if (page && focus.advancing) {
-    setFocus({ key: page.next ?? page.previous ?? undefined })
-  } else if (latest && latest !== focus.retained) {
-    setFocus({ key: latest.key, retained: latest })
-  } else if (page && !latest && !focus.retained && (page.next || page.previous)) {
-    setFocus({ key: page.next ?? page.previous ?? undefined })
+  if (page && advancing === 'find') {
+    const next = page.next ?? page.previous
+    setFocus(
+      next
+        ? { ...focus, key: next, advancing: 'open' }
+        : { key: latest?.key, retained: latest ?? undefined },
+    )
+  } else if (
+    page &&
+    !latest &&
+    (advancing === 'open' || !focus.retained) &&
+    (page.next || page.previous)
+  ) {
+    setFocus({ ...focus, key: page.next ?? page.previous ?? undefined })
+  } else if (page && (advancing === 'open' || (latest && latest !== focus.retained))) {
+    setFocus({ key: latest?.key, retained: latest ?? undefined })
   }
-  const item = latest ?? focus.retained
-
-  function navigate(key?: string) {
-    setFocus({ key })
+  useEffect(() => {
+    if (advancing) {
+      onBusy(!result.error)
+    } else if (wasAdvancing.current) {
+      onBusy(false)
+    }
+    wasAdvancing.current = Boolean(advancing)
+  }, [advancing, onBusy, result.error])
+  const view =
+    (advancing && focus.beforeSave) ??
+    page ??
+    (result.data?.page.item?.key === key ? result.data?.page : undefined)
+  const item = (advancing ? focus.retained : latest) ?? focus.retained
+  function navigate(next?: string) {
+    setFocus({ key: next })
     onDirty(false)
   }
-
   return (
     <>
       {result.error && <ReadError message={result.error} retry={result.refresh} />}
@@ -244,37 +397,133 @@ function HumanTranslationQueue({
         <HumanTranslationItem
           key={item.key}
           item={item}
-          queue={queue}
-          previous={page?.previous}
-          next={page?.next}
-          pendingMembership={!page}
-          resolved={Boolean(page && !latest)}
+          other={view?.other_target ?? undefined}
+          position={view?.position ?? undefined}
+          total={view?.total ?? 0}
+          previous={view?.previous ?? undefined}
+          next={view?.next ?? undefined}
+          pendingMembership={!page && !view}
+          advancing={Boolean(advancing && !result.error)}
+          resolved={Boolean(!advancing && page && !latest)}
           onDirty={onDirty}
           onBusy={onBusy}
           navigate={navigate}
           refresh={result.refresh}
           onSaved={() => {
             refreshCounts()
-            setFocus({ key: item.key, retained: item, advancing: true })
+            setFocus({ key: item.key, retained: item, beforeSave: view, advancing: 'find' })
             onDirty(false)
           }}
         />
-      ) : page ? (
-        <Typography>{m.nothingWaiting}</Typography>
       ) : (
-        <Typography role="status">{m.loading}</Typography>
+        page && <Typography color="text.secondary">{m.nothingWaiting}</Typography>
       )}
     </>
   )
 }
 
+type EditorialDraft = { unit: TranslationUnit; value: string }
+type EditorialChange = Parameters<typeof writeEditorialTranslations>[1][number]
+const reviewLanguages = ['cs', 'sv'] as const
+
+function sameContext(a: TranslationUnit, b: TranslationUnit) {
+  return (
+    a.source_fingerprint === b.source_fingerprint &&
+    a.source_revision === b.source_revision &&
+    a.target_revision === b.target_revision
+  )
+}
+
+function translationDrafts(item: EditorialItem, other?: OtherTarget) {
+  const drafts: Partial<Record<TargetLocale, EditorialDraft>> = {}
+  for (const unit of other ? [item, other] : [item]) {
+    if (unit.availability !== 'not_applicable') {
+      drafts[unit.locale] = {
+        unit: {
+          ...unit,
+          missing_policy: unit.missing_policy ?? 'optional',
+          protection_locked: unit.protection_locked ?? false,
+        },
+        value: unit.target ?? '',
+      }
+    }
+  }
+  return drafts
+}
+
+function editorialAction({ unit, value }: EditorialDraft): EditorialChange | undefined {
+  if (unit.protection_locked) {
+    return undefined
+  }
+  if (value !== (unit.target ?? '')) {
+    return value.trim() ? { unit, action: 'save', value } : undefined
+  }
+  if (unit.freshness === 'outdated') {
+    return { unit, action: 'promote', value: null }
+  }
+  if (unit.freshness === 'current' && !unit.approved && !unit.retranslation_requested) {
+    return { unit, action: 'approve', value: null }
+  }
+  return undefined
+}
+
+function anticipatedUnit(unit: TranslationUnit, action?: TranslationAction): TranslationUnit {
+  if (!action) {
+    return unit
+  }
+  return {
+    ...unit,
+    availability: 'available',
+    freshness: 'current',
+    approved: true,
+    protected: action === 'save' || unit.protected,
+    retranslation_requested: action !== 'save' && unit.retranslation_requested,
+    processing: null,
+    failure: null,
+  }
+}
+
+function editorialSaveShortcut(event: KeyboardEvent<HTMLFormElement>) {
+  const target = event.target
+  if (
+    event.key !== 'Enter' ||
+    event.altKey ||
+    event.shiftKey ||
+    event.defaultPrevented ||
+    event.nativeEvent.isComposing ||
+    !(target instanceof HTMLElement) ||
+    target.closest('form') !== event.currentTarget
+  ) {
+    return
+  }
+  const modified = event.metaKey !== event.ctrlKey
+  if (
+    !(
+      target instanceof HTMLInputElement &&
+      target.type === 'text' &&
+      !(event.metaKey && event.ctrlKey)
+    ) &&
+    !(target instanceof HTMLTextAreaElement && modified)
+  ) {
+    return
+  }
+  event.preventDefault()
+  const submit = event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]')
+  if (!event.repeat && submit && !submit.disabled) {
+    event.currentTarget.requestSubmit(submit)
+  }
+}
+
 function HumanTranslationItem({
   item,
-  queue,
+  other,
+  position,
+  total,
   previous,
   next,
   resolved,
   pendingMembership,
+  advancing,
   refresh,
   onDirty,
   onBusy,
@@ -282,48 +531,64 @@ function HumanTranslationItem({
   onSaved,
 }: {
   item: EditorialItem
-  queue: HumanQueue
-  previous?: string | null
-  next?: string | null
+  other?: OtherTarget
+  position?: number
+  total: number
+  previous?: string
+  next?: string
   resolved: boolean
   pendingMembership: boolean
+  advancing: boolean
   refresh: () => void
   onDirty: (dirty: boolean) => void
   onBusy: (busy: boolean) => void
   navigate: (key?: string) => void
   onSaved: () => void
 }) {
-  const [baseline, setBaseline] = useState(item)
-  const [target, setTarget] = useState(item.target ?? '')
+  const [drafts, setDrafts] = useState(() => translationDrafts(item, other))
+  const [seen, setSeen] = useState({ item, other })
   const [visible, toggle] = useTranslationSourceVisibility()
-  const [busy, setBusy] = useState(false)
+  const [operation, setOperation] = useState<'save' | 'contextual'>()
+  const busy = operation !== undefined
   const [error, setError] = useState('')
   const [changed, setChanged] = useState(false)
-  const [seen, setSeen] = useState(item)
-  const dirty = target !== (baseline.target ?? '')
-  if (item !== seen) {
-    setSeen(item)
-    if (!dirty) {
-      setBaseline(item)
-      setTarget(item.target ?? '')
-      setChanged(false)
-      setError('')
-    } else if (
-      item.source_revision !== baseline.source_revision ||
-      item.source_fingerprint !== baseline.source_fingerprint ||
-      item.target_revision !== baseline.target_revision
-    ) {
+  const writing = useRef(false)
+  const { menu, popupId, cancelClose, closeMenu, scheduleClose, openMenu } = useTranslationPopover()
+
+  const candidates = reviewLanguages.flatMap((locale) => {
+    const draft = drafts[locale]
+    return draft ? [draft] : []
+  })
+  const dirty = candidates.some(({ unit, value }) => value !== (unit.target ?? ''))
+  if (item !== seen.item || other !== seen.other) {
+    setSeen({ item, other })
+    const incoming = translationDrafts(item, other)
+    let conflict = false
+    for (const locale of reviewLanguages) {
+      const current = drafts[locale]
+      if (current && current.value !== (current.unit.target ?? '')) {
+        const saved = incoming[locale]
+        conflict ||= !saved || !sameContext(current.unit, saved.unit)
+        incoming[locale] = current
+      }
+    }
+    setDrafts(incoming)
+    if (conflict) {
       setChanged(true)
       setError(m.conflict)
     }
   }
-  const action: TranslationAction =
-    dirty || !baseline.target
-      ? 'save'
-      : queue === 'review' && baseline.freshness === 'current'
-        ? 'approve'
-        : 'promote'
-  const primary = m.andNext.replace('{action}', action === 'save' ? messages.save : m[action])
+
+  const changes = candidates.flatMap((draft) => {
+    const change = editorialAction(draft)
+    return change ? [change] : []
+  })
+  const blocked = candidates.some(
+    ({ unit, value }) => value !== (unit.target ?? '') && (!value.trim() || unit.protection_locked),
+  )
+  const frozen = busy || advancing
+  const locked = frozen || changed || resolved || pendingMembership
+  const selection = menu && drafts[menu.locale]
   useEffect(() => {
     onDirty(dirty)
     return () => {
@@ -331,16 +596,33 @@ function HumanTranslationItem({
     }
   }, [onDirty, dirty])
 
-  async function act(next: TranslationAction) {
-    if (busy || changed || resolved || pendingMembership) {
+  function accept(units: TranslationUnit[], preserveInput: boolean) {
+    setDrafts((old) => {
+      const result = { ...old }
+      for (const unit of units) {
+        const previous = old[unit.locale]
+        const pending = previous && previous.value !== (previous.unit.target ?? '')
+        result[unit.locale] = {
+          unit,
+          value: preserveInput && pending ? previous.value : (unit.target ?? ''),
+        }
+      }
+      return result
+    })
+  }
+
+  async function persist(operation: () => Promise<void>, advance = false) {
+    if (writing.current) {
       return
     }
-    setBusy(true)
+    writing.current = true
+    setOperation(advance ? 'save' : 'contextual')
     onBusy(true)
     setError('')
+    let completed = false
     try {
-      await writeTranslation(baseline, next, next === 'save' ? target : null)
-      onSaved()
+      await operation()
+      completed = true
     } catch (error_) {
       if (error_ instanceof ApiError && error_.status === 412) {
         setError(m.conflict)
@@ -350,93 +632,175 @@ function HumanTranslationItem({
         setError(error_ instanceof Error ? error_.message : messages.saveFailed)
       }
     } finally {
-      setBusy(false)
-      onBusy(false)
+      writing.current = false
+      setOperation(undefined)
+      if (!advance || !completed) {
+        onBusy(false)
+      }
     }
+  }
+
+  async function saveAndNext() {
+    if (locked || blocked || changes.length === 0) {
+      return
+    }
+    closeMenu(false)
+    await persist(async () => {
+      accept(await writeEditorialTranslations(item, changes), false)
+      onSaved()
+    }, true)
+  }
+
+  async function act(unit: TranslationUnit, action: TranslationAction) {
+    if (locked) {
+      return
+    }
+    await persist(async () => {
+      accept([await writeTranslation(unit, action)], true)
+      refresh()
+    })
   }
 
   async function reload() {
-    if (busy) {
-      return
-    }
-    setBusy(true)
-    onBusy(true)
-    try {
-      const latest = (await readTranslation(item.field_type, item.owner_id)).find(
-        (candidate) => candidate.locale === item.locale,
+    await persist(async () => {
+      const latest = (await readTranslation(item.field_type, item.owner_id)).filter(
+        (unit) => unit.availability !== 'not_applicable',
       )
-      if (!latest || latest.availability === 'not_applicable') {
-        refresh()
+      if (latest.length === 0) {
         setError(m.sourceRemoved)
-      } else {
-        setBaseline({ ...baseline, ...latest })
-        if (!dirty) {
-          setTarget(latest.target ?? '')
-        }
-        refresh()
-        setError('')
+        return
       }
+      accept(latest, true)
       setChanged(false)
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : messages.loadFailed)
-    } finally {
-      setBusy(false)
-      onBusy(false)
-    }
+      refresh()
+    })
   }
 
   async function leave(key?: string) {
-    if (busy || (dirty && !(await confirmAdmin('discard', m.unsaved)))) {
-      return
+    if (!frozen && (!dirty || (await confirmAdmin('discard', m.unsaved)))) {
+      navigate(key)
     }
-    navigate(key)
   }
 
   return (
-    <Panel title={item.owner.title}>
+    <TranslationSurface>
+      {(operation === 'save' || advancing) && (
+        <Box sx={{ px: 2.5, pt: 2.5 }}>
+          <OperationStatus label={m.savingAndAdvancing} />
+        </Box>
+      )}
       <Stack
         component="form"
         gap={2}
+        sx={{ p: 2.5 }}
         noValidate
-        onKeyDown={saveFormShortcut}
+        inert={frozen}
+        aria-busy={frozen}
+        onKeyDown={editorialSaveShortcut}
         onSubmit={(event) => {
           event.preventDefault()
-          void act(action)
+          void saveAndNext()
         }}
       >
-        <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
-          <Typography>{item.label}</Typography>
-          <LanguageIndicator locale={item.locale} />
-          <Button href={item.owner.path}>{m.viewOwner}</Button>
-          {item.long && (
-            <Button onClick={toggle} startIcon={visible ? <EyeOff size={17} /> : <Eye size={17} />}>
-              {visible ? m.hideSource : m.showSource}
-            </Button>
-          )}
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          gap={1}
+          justifyContent="space-between"
+          alignItems="start"
+        >
+          <Stack gap={1.25} minWidth={0}>
+            <Typography component="h2" variant="h6">
+              {item.label}
+            </Typography>
+            <TranslationOwnerLink owner={item.owner} />
+          </Stack>
+          <Stack
+            direction={{ xs: 'row', sm: 'column' }}
+            justifyContent="space-between"
+            alignItems={{ xs: 'center', sm: 'end' }}
+            alignSelf={{ xs: 'stretch', sm: 'start' }}
+            gap={0.75}
+          >
+            {position && (
+              <Typography variant="body2" color="text.secondary">
+                {m.itemPosition
+                  .replace('{position}', String(position))
+                  .replace('{total}', String(total))}
+              </Typography>
+            )}
+            {item.long && (
+              <Button
+                color="inherit"
+                startIcon={visible ? <EyeOff size={16} /> : <Eye size={16} />}
+                disabled={frozen}
+                onClick={toggle}
+              >
+                {visible ? m.hideSource : m.showSource}
+              </Button>
+            )}
+          </Stack>
         </Stack>
         <TranslationComparison
           visible={!item.long || visible}
           source={
-            <EditingTextField
-              label={m.source}
-              fullWidth
-              value={baseline.source || ''}
-              multiline={item.long}
-              minRows={item.long ? 4 : undefined}
-              slotProps={{ input: { readOnly: true } }}
-            />
+            <Stack gap={0.5}>
+              <Stack direction="row" gap={0.5} alignItems="center">
+                <TranslationFlag locale="en" compact />
+                <Typography color="text.secondary" variant="body2">
+                  {m.source}
+                </Typography>
+              </Stack>
+              <Typography
+                tabIndex={item.long ? 0 : undefined}
+                aria-label={item.long ? m.source : undefined}
+                sx={{
+                  whiteSpace: 'pre-wrap',
+                  overflowWrap: 'anywhere',
+                  ...(item.long && { maxHeight: '20lh', overflowY: 'auto' }),
+                }}
+              >
+                {item.source}
+              </Typography>
+              <LastTextChange date={item.source_changed_at} source />
+            </Stack>
           }
           target={
-            <EditingTextField
-              label={messages.galleryLanguages[item.locale]}
-              fullWidth
-              value={target}
-              multiline={item.long}
-              minRows={item.long ? 4 : undefined}
-              onChange={(event) => {
-                setTarget(event.target.value)
-              }}
-            />
+            <Stack gap={2}>
+              {reviewLanguages.map((locale) => {
+                const draft = drafts[locale]
+                if (!draft) {
+                  return null
+                }
+                const change = changes.find((entry) => entry.unit.locale === locale)
+                return (
+                  <ReviewTarget
+                    key={locale}
+                    draft={draft}
+                    disabled={frozen}
+                    forecast={anticipatedUnit(draft.unit, blocked ? undefined : change?.action)}
+                    savedFlag={
+                      <TranslationFlag
+                        compact
+                        locale={locale}
+                        item={draft.unit}
+                        popupId={menu?.locale === locale ? popupId : undefined}
+                        onOpen={
+                          frozen
+                            ? undefined
+                            : (anchor, focus) => {
+                                openMenu(anchor, locale, focus)
+                              }
+                        }
+                        onLeave={scheduleClose}
+                      />
+                    }
+                    onChange={(value) => {
+                      setDrafts((old) => ({ ...old, [locale]: { ...draft, value } }))
+                    }}
+                  />
+                )
+              })}
+            </Stack>
           }
         />
         {resolved && <Alert severity="info">{m.queueMoved}</Alert>}
@@ -454,206 +818,140 @@ function HumanTranslationItem({
             {error}
           </Alert>
         )}
-        <Stack direction="row" flexWrap="wrap" gap={1}>
+        <Stack direction="row" justifyContent="space-between" gap={1.5} flexWrap="wrap">
           <Button
             type="submit"
             variant="contained"
-            disabled={
-              busy ||
-              changed ||
-              resolved ||
-              pendingMembership ||
-              (action === 'save' && (!target.trim() || item.protection_locked))
-            }
+            disabled={locked || blocked || changes.length === 0}
           >
-            {primary}
+            {m.saveAndNext}
           </Button>
-          {queue === 'manual' &&
-            !dirty &&
-            baseline.protected &&
-            !item.protection_locked &&
-            baseline.configuration_id &&
-            baseline.freshness === 'outdated' && (
-              <Button
-                variant="outlined"
-                disabled={busy || changed || resolved || pendingMembership}
-                onClick={() => void act('remove_protection')}
-              >
-                {m.andNext.replace('{action}', m.remove_protection)}
-              </Button>
-            )}
-          <Button disabled={busy || !previous} onClick={() => void leave(previous ?? undefined)}>
-            {m.previous}
-          </Button>
-          <Button disabled={busy || !next} onClick={() => void leave(next ?? undefined)}>
-            {m.next}
-          </Button>
-          <Button disabled={busy} onClick={() => void leave(next ?? undefined)}>
-            {m.skip}
-          </Button>
+          <Stack direction="row" gap={1}>
+            <Button
+              variant="outlined"
+              color="inherit"
+              disabled={frozen || !previous}
+              onClick={() => void leave(previous)}
+            >
+              {m.previous}
+            </Button>
+            <Button
+              variant="outlined"
+              title={m.skip}
+              disabled={frozen || (!next && !resolved && total < 2)}
+              onClick={() => void leave(next)}
+            >
+              {m.next}
+            </Button>
+          </Stack>
         </Stack>
       </Stack>
-    </Panel>
+      <TranslationPopover
+        popup={frozen ? undefined : menu}
+        id={popupId}
+        unit={selection?.unit}
+        pending={locked}
+        status={flagState(selection?.unit)}
+        close={closeMenu}
+        hovered={cancelClose}
+        left={scheduleClose}
+        onAction={(action) => {
+          if (selection) {
+            void act(selection.unit, action)
+          }
+        }}
+      />
+    </TranslationSurface>
   )
 }
 
-function TranslationProcessing({
-  onBusy,
-  refreshCounts,
+function ReviewTarget({
+  draft: { unit, value },
+  forecast,
+  savedFlag,
+  disabled,
+  onChange,
 }: {
-  onBusy: (busy: boolean) => void
-  refreshCounts: () => void
+  draft: EditorialDraft
+  forecast: TranslationUnit
+  savedFlag: React.ReactNode
+  disabled: boolean
+  onChange: (value: string) => void
 }) {
-  const [offset, setOffset] = useState(0)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const [feedback, setFeedback] = useState('')
-  const load = useCallback(
-    async (signal: AbortSignal) =>
-      (await api(
-        `translations/processing?offset=${String(offset)}`,
-        'GET',
-        undefined,
-        signal,
-      )) as unknown as Processing,
-    [offset],
-  )
-  const processing = useTranslationPoll(load)
-
-  async function retry(id: string, model: string) {
-    if (pending || !(await confirmAdmin('paid', m.confirmRetry.replace('{model}', model)))) {
-      return
-    }
-    setPending(true)
-    onBusy(true)
-    setError('')
-    try {
-      const result = (await api(`translations/processing/${id}/retry`, 'POST', {
-        model,
-        confirm_paid: true,
-        confirm_additional_charge: true,
-      })) as unknown as { queued: number; skipped: number }
-      setFeedback(submissionFeedback(result))
-      refreshCounts()
-      processing.refresh()
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : messages.requestFailed)
-    } finally {
-      setPending(false)
-      onBusy(false)
-    }
-  }
-  const data = processing.data
+  const locale = messages.galleryLanguages[unit.locale]
+  const saved = flagState(unit)
+  const anticipated = flagState(forecast)
   return (
-    <Stack gap={2}>
-      {processing.error && <ReadError message={processing.error} retry={processing.refresh} />}
-      {error && <Alert severity="error">{error}</Alert>}
-      {feedback && <Alert severity="info">{feedback}</Alert>}
-      {data?.models.length === 0 && <Typography>{m.nothingWaiting}</Typography>}
-      {data?.models.map(({ model, counts }) => {
-        const stages = new Map(Object.entries(counts))
-        const total = [...stages.values()].reduce((sum, count) => sum + count, 0)
-        const finished =
-          (stages.get('succeeded') ?? 0) +
-          (stages.get('superseded') ?? 0) +
-          (stages.get('failed') ?? 0)
-        return (
-          <Panel key={model} title={model}>
-            <Stack gap={1.5}>
-              <Typography>
-                {m.submitted} · {total}
-              </Typography>
-              <LinearProgress
-                variant="determinate"
-                aria-label={`${m.processing} · ${model}`}
-                value={total ? (finished / total) * 100 : 0}
-              />
-              <Stack direction="row" flexWrap="wrap" gap={2}>
-                {processingStates.map((status) => (
-                  <Typography key={status} variant="body2">
-                    {m[status]} · {stages.get(status) ?? 0}
-                  </Typography>
-                ))}
-              </Stack>
-              {data.jobs.items
-                .filter((job) => job.model === model)
-                .map((job) => {
-                  const retryModel = job.retry_model
-                  const status = processingStates.find((stage) => stage === job.status)
-                  const locale = job.target_locale
-                  const backoff =
-                    status === 'queued' &&
-                    job.attempts > 0 &&
-                    Date.parse(job.available_at) > Date.now()
-                  return (
-                    <Stack
-                      key={job.id}
-                      direction={{ xs: 'column', sm: 'row' }}
-                      gap={1}
-                      justifyContent="space-between"
-                      sx={{ borderTop: 1, borderColor: 'divider', pt: 1 }}
-                    >
-                      <Box>
-                        <Typography>
-                          {job.owner ? (
-                            <Button href={job.owner.path}>{job.owner.title}</Button>
-                          ) : (
-                            job.entity_id
-                          )}{' '}
-                          · {job.field_type ?? m.legacyModel} ·{' '}
-                          {locale === 'sv' || locale === 'cs'
-                            ? messages.galleryLanguages[locale]
-                            : locale}
-                        </Typography>
-                        <Typography
-                          color={job.status === 'failed' ? 'error' : 'text.secondary'}
-                          variant="body2"
-                        >
-                          {backoff
-                            ? `${m.retry} · ${new Date(job.available_at).toLocaleString()}`
-                            : status
-                              ? m[status]
-                              : job.status}
-                          {job.current_submission === false && ` · ${m.earlierSubmission}`}
-                          {job.last_error ? ` · ${job.last_error}` : ''}
-                        </Typography>
-                      </Box>
-                      {retryModel && (
-                        <Button
-                          variant="outlined"
-                          disabled={pending}
-                          onClick={() => void retry(job.id, retryModel)}
-                        >
-                          {m.retryWith.replace('{model}', retryModel)}
-                        </Button>
-                      )}
-                    </Stack>
-                  )
-                })}
-            </Stack>
-          </Panel>
-        )
-      })}
-      {data && data.jobs.total > data.jobs.limit && (
-        <Stack direction="row" gap={1}>
-          <Button
-            disabled={offset === 0}
-            onClick={() => {
-              setOffset(Math.max(0, offset - data.jobs.limit))
-            }}
-          >
-            {m.previous}
-          </Button>
-          <Button
-            disabled={offset + data.jobs.limit >= data.jobs.total}
-            onClick={() => {
-              setOffset(offset + data.jobs.limit)
-            }}
-          >
-            {m.next}
-          </Button>
-        </Stack>
-      )}
+    <Stack gap={0.5}>
+      <Stack direction="row" gap={0.75} alignItems="center">
+        <ReviewState
+          name={m.savedTranslationState}
+          status={saved?.label ?? m.currentAndApproved}
+          flag={savedFlag}
+        />
+        <Box
+          component={ArrowRight}
+          size={16}
+          aria-hidden
+          sx={{ color: 'text.secondary', flex: 'none' }}
+        />
+        <ReviewState
+          name={m.anticipatedTranslationState}
+          status={anticipated?.label ?? m.currentAndApproved}
+          flag={<TranslationFlag locale={unit.locale} item={forecast} compact />}
+        />
+      </Stack>
+      <EditingTextField
+        fullWidth
+        disabled={disabled}
+        multiline={unit.long}
+        minRows={unit.long ? 4 : undefined}
+        maxRows={unit.long ? 8 : undefined}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value)
+        }}
+        slotProps={{ htmlInput: { 'aria-label': locale, lang: unit.locale } }}
+      />
+      <LastTextChange date={unit.target_changed_at} />
     </Stack>
+  )
+}
+
+function ReviewState({
+  name,
+  status,
+  flag,
+}: {
+  name: string
+  status: string
+  flag: React.ReactNode
+}) {
+  return (
+    <Stack direction="row" gap={0.25} alignItems="center" minWidth={0}>
+      {flag}
+      <Stack>
+        <Typography variant="caption" color="text.secondary">
+          {name}
+        </Typography>
+        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+          {status}
+        </Typography>
+      </Stack>
+    </Stack>
+  )
+}
+
+function LastTextChange({ date, source }: { date?: string | null; source?: boolean }) {
+  return (
+    <Typography
+      variant="caption"
+      color="text.secondary"
+      component={date ? 'time' : 'span'}
+      dateTime={date ?? undefined}
+    >
+      {source ? m.sourceLastChanged : m.lastTextChange} ·{' '}
+      {date ? adminTranslationTime.format(new Date(date)) : m.unknownChangeTime}
+    </Typography>
   )
 }

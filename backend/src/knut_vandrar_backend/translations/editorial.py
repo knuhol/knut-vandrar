@@ -35,9 +35,10 @@ def editorial_items(dialect: str) -> Subquery:
         value = getattr(source, field.name)
         target_value = getattr(target, field.name)
         missing = or_(target_value.is_(None), ~has_text(target_value, dialect))
-        outdated_or_missing = or_(
+        needs_translation = or_(
             missing,
             FieldTranslation.source_fingerprint.is_distinct_from(hash_column(value, dialect)),
+            FieldTranslation.retranslation_requested.is_(True),
         )
         protected = func.coalesce(FieldTranslation.protected, False) & ~missing
         approved = func.coalesce(FieldTranslation.approved, False)
@@ -60,15 +61,17 @@ def editorial_items(dialect: str) -> Subquery:
                 TranslationJob.status == "failed",
                 TranslationJob.failure_code == UNCERTAIN_OUTCOME,
                 TranslationJob.source_fingerprint == hash_column(value, dialect),
-                TranslationJob.target_token.is_not_distinct_from(FieldTranslation.revision),
+                TranslationJob.target_content_token.is_not_distinct_from(
+                    FieldTranslation.content_revision
+                ),
             )
             .exists()
         )
         manual = TranslationFieldPolicy.configuration_id.is_(None)
         queue = case(
-            (and_(outdated_or_missing, or_(manual, protected)), "manual"),
-            (and_(outdated_or_missing, ~active, ~uncertain), "ai"),
-            (and_(~outdated_or_missing, ~approved), "review"),
+            (and_(needs_translation, or_(manual, protected)), "manual"),
+            (and_(needs_translation, ~active, ~uncertain), "ai"),
+            (and_(~needs_translation, ~approved), "review"),
             else_=None,
         )
         projections.append(
@@ -104,3 +107,18 @@ def editorial_items(dialect: str) -> Subquery:
             .where(source.locale_code == SOURCE, has_text(value, dialect))
         )
     return union_all(*projections).subquery("editorial_items")
+
+
+def editorial_instances(items: Subquery) -> Subquery:
+    """Group human work by field within each queue, retaining one locale to open."""
+    return (
+        select(
+            items.c.queue,
+            items.c.field_type,
+            items.c.owner_id,
+            func.min(items.c.locale).label("locale"),
+        )
+        .where(items.c.queue.in_(("manual", "review")))
+        .group_by(items.c.queue, items.c.field_type, items.c.owner_id)
+        .subquery("editorial_instances")
+    )

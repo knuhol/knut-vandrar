@@ -1,7 +1,7 @@
 """Field-level translation operations serialized under the owning content row."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -16,6 +16,7 @@ from knut_vandrar_backend.models.translation import (
     FieldTranslationHistory,
     TranslationJob,
 )
+from knut_vandrar_backend.translations.configuration import policy_for
 from knut_vandrar_backend.translations.core import unique_slug
 from knut_vandrar_backend.translations.fields import (
     FIELDS_BY_OWNER,
@@ -30,7 +31,16 @@ from knut_vandrar_backend.translations.fields import (
 
 ACTIVE = ("queued", "running")
 UNCERTAIN_OUTCOME = "provider_outcome_uncertain"
-Action = Literal["save", "approve", "revoke_approval", "protect", "remove_protection", "promote"]
+Action = Literal[
+    "save",
+    "approve",
+    "revoke_approval",
+    "protect",
+    "remove_protection",
+    "promote",
+    "request_retranslation",
+    "cancel_retranslation",
+]
 
 
 @dataclass(frozen=True)
@@ -42,10 +52,24 @@ class Unit:
     target: str | None
     source_revision: UUID | None
     state: FieldTranslation | None
+    source_changed_at: datetime | None = None
 
     @property
     def revision(self) -> UUID | None:
         return self.state.revision if self.state else None
+
+    @property
+    def content_revision(self) -> UUID | None:
+        return self.state.content_revision if self.state else None
+
+    @property
+    def retranslation_requested(self) -> bool:
+        return bool(
+            self.state
+            and self.state.retranslation_requested
+            and present(self.source)
+            and present(self.target)
+        )
 
     @property
     def source_fingerprint(self) -> str | None:
@@ -105,6 +129,7 @@ def read_unit(db: Session, field: TextField, owner_id: UUID, locale: TargetLocal
         getattr(target_row, field.name, None),
         rev.revision if rev else None,
         state,
+        rev.changed_at if rev else None,
     )
 
 
@@ -174,6 +199,7 @@ def track_source_changes(
             state = FieldSourceRevision(field_type=field.key, owner_id=owner_id)
             db.add(state)
         state.revision = uuid4()
+        state.changed_at = datetime.now(UTC)
         supersede(db, field, owner_id)
     db.flush()
 
@@ -215,6 +241,26 @@ def apply_action(db: Session, unit: Unit, action: Action, text: str | None = Non
         raise HTTPException(422, "This action requires an existing translation")
     state = unit.state
     match action:
+        case "request_retranslation" | "cancel_retranslation":
+            if active_unit(db, unit):
+                raise HTTPException(
+                    409,
+                    {
+                        "code": "translation_work_active",
+                        "message": "Wait for translation processing to finish before changing the request.",
+                    },
+                )
+            requested = action == "request_retranslation"
+            if requested and (
+                unit.protected or policy_for(db, unit.field, lock=True).configuration_id is None
+            ):
+                raise HTTPException(
+                    422,
+                    "Only unprotected translations with an AI configuration can request retranslation",
+                )
+            if requested == state.retranslation_requested:
+                return
+            state.retranslation_requested = requested
         case "approve":
             if not unit.current:
                 raise HTTPException(422, "Promote the outdated translation to current first")
@@ -274,15 +320,24 @@ def write_target(
         db.add(state)
     if present(unit.target) and unit.state is not None:
         record_history(db, unit, state, "replaced", unit.target)
+    if generation is not None or unit.target != value or not state.content_revision:
+        state.content_revision = uuid4()
+    if unit.target != value:
+        state.text_changed_at = datetime.now(UTC)
+    previous_request = unit.retranslation_requested
     state.revision = uuid4()
     state.source_fingerprint = unit.source_fingerprint if present(value) else None
     state.protected = present(value) and generation is None
     state.approved = state.protected
+    state.retranslation_requested = False
     state.provider = generation.provider if generation else None
     state.model = generation.model if generation else None
     state.generated_at = generation.generated_at if generation else None
     state.configuration_fingerprint = generation.configuration_fingerprint if generation else None
     if restored is not None and present(value):
+        state.retranslation_requested = bool(restored.get("retranslation_requested")) or (
+            unit.target == value and previous_request
+        )
         for attribute in (
             "source_fingerprint",
             "protected",
@@ -329,6 +384,7 @@ def record_history(
                 "source_fingerprint": state.source_fingerprint,
                 "protected": state.protected,
                 "approved": state.approved,
+                "retranslation_requested": state.retranslation_requested,
                 "provider": state.provider,
                 "model": state.model,
                 "configuration_fingerprint": state.configuration_fingerprint,

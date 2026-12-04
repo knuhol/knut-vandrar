@@ -11,7 +11,7 @@ from pydantic import SecretStr
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend import main
-from knut_vandrar_backend.api import auth
+from knut_vandrar_backend.api import auth, translation_configurations
 from knut_vandrar_backend.api.hikes import DatabaseSession, replace_hike
 from knut_vandrar_backend.api.schemas.hike import (
     GpxCollectionCard,
@@ -34,6 +34,7 @@ from knut_vandrar_backend.models.translation import (
 from knut_vandrar_backend.overnights import location, poi
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking import connection, worker
+from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.fields import FIELDS
 from tests.helpers import TEST_WRITE_TOKEN
 
@@ -67,6 +68,13 @@ def isolate_replay_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setattr(
         auth, "settings", replace(settings, api_write_token=SecretStr(TEST_WRITE_TOKEN))
+    )
+    test_models = {"test-model", "another-model"}
+    monkeypatch.setattr(
+        model_catalog, "COMPATIBLE_MODELS", model_catalog.COMPATIBLE_MODELS | test_models
+    )
+    monkeypatch.setattr(
+        translation_configurations, "model_inventory", lambda: (dict.fromkeys(test_models), None)
     )
     monkeypatch.setattr(location, "_check", lambda latitude, longitude, window: "land")
     monkeypatch.setattr(poi, "match_accommodation", lambda latitude, longitude: poi.DEFAULT)

@@ -41,6 +41,7 @@ class PhotoFieldState(Record):
     source_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     protected: bool = False
     approved: bool = False
+    retranslation_requested: bool = False
     configuration_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     provider: str | None = Field(default=None, max_length=60)
     model: str | None = Field(default=None, max_length=120)

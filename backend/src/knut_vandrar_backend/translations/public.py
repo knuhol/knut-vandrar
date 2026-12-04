@@ -180,6 +180,12 @@ def publication_translation_blockers(db: Session, hike: Hike) -> list[dict[str, 
             blockers.append(
                 dict(
                     owner=owner,
+                    owner_id=owner_id,
+                    nested_title=(
+                        STORES[field.owner].title(db, owner_id, field.label)
+                        if owner.id != owner_id
+                        else None
+                    ),
                     field_type=key,
                     field_label=field.label,
                     locale=locale,

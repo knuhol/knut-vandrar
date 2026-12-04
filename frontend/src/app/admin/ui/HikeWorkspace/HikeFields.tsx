@@ -93,7 +93,13 @@ export function HikeFields({
     mandatory.add('stop_latitude')
     mandatory.add('stop_longitude')
   }
-  function field(name: string, caption?: string, comparison = false) {
+  function field(
+    name: string,
+    {
+      comparison = false,
+      showManagedLabel = true,
+    }: { comparison?: boolean; showManagedLabel?: boolean } = {},
+  ) {
     const path = name.split('.')
     const key = path[path.length - 1]
     const parent = path.length === 1 ? schema : nonNull(schema.properties?.english ?? {})
@@ -102,7 +108,7 @@ export function HikeFields({
       return null
     }
     const longText = key.includes('markdown')
-    const label = caption ?? fieldLabels[key] ?? sharedFieldLabels[key] ?? key
+    const label = fieldLabels[key] ?? sharedFieldLabels[key] ?? key
     const labelAdornment = canPopulateHikeField(scope, name) ? (
       <HikeAutomationIndicator section={scope} field={name} fieldLabel={label} />
     ) : undefined
@@ -118,7 +124,8 @@ export function HikeFields({
         references={references}
         issues={issues}
         label={key}
-        displayLabel={caption ?? fieldLabels[key]}
+        displayLabel={fieldLabels[key]}
+        showManagedLabel={showManagedLabel}
         mandatory={mandatory.has(name) || parent.required?.includes(key)}
         required={
           parent.required?.includes(key) && !(context.draftStorage && name === 'english.title')
@@ -272,8 +279,8 @@ export function HikeFields({
                   />,
                 ],
                 values: [
-                  field('start_' + key, undefined, true),
-                  field('end_' + key, undefined, true),
+                  field('start_' + key, { comparison: true }),
+                  field('end_' + key, { comparison: true }),
                 ],
               }))}
             />
@@ -283,14 +290,11 @@ export function HikeFields({
     }
     case 'englishContent':
       return (
-        <Panels minWidth="63rem" columns="minmax(0,.84fr) minmax(0,1.36fr)">
-          <Panel
-            dirty={modified(hikePanelFields.introduction)}
-            title={c.editorial}
-            icon={BookOpen}
-            formWidth="wide"
-          >
-            {hikePanelFields.introduction.map((name) => field(name))}
+        <Stack gap={1.5}>
+          <Panel dirty={modified(hikePanelFields.introduction)} title={c.editorial} icon={BookOpen}>
+            <Panels formWidths={['wide', 'wide']}>
+              {hikePanelFields.introduction.map((name) => field(name))}
+            </Panels>
           </Panel>
           <Panel
             dirty={modified([hikePanelFields.manuscript])}
@@ -298,9 +302,9 @@ export function HikeFields({
             formWidth="full"
             icon={FileText}
           >
-            {field(hikePanelFields.manuscript)}
+            {field(hikePanelFields.manuscript, { showManagedLabel: false })}
           </Panel>
-        </Panels>
+        </Stack>
       )
     case 'cards':
       return (

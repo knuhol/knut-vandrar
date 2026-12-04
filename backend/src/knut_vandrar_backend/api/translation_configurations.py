@@ -4,6 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.schemas.translation import (
     DuplicateConfiguration,
+    FieldPolicyChange,
     FieldPolicyRead,
     FieldPolicyWrite,
     TranslationConfigurationRead,
@@ -25,6 +27,12 @@ from knut_vandrar_backend.models.translation import (
 from knut_vandrar_backend.translations.configuration import missing_policy
 from knut_vandrar_backend.translations.fields import FIELDS, STORES
 from knut_vandrar_backend.translations.lifecycle import ACTIVE, active_jobs
+from knut_vandrar_backend.translations.model_catalog import (
+    CatalogError,
+    TranslationModel,
+    model_inventory,
+    model_status,
+)
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
 router = APIRouter(
@@ -32,6 +40,64 @@ router = APIRouter(
     tags=["translation configuration"],
     dependencies=[Depends(require_admin_auth)],
 )
+
+
+class ConfigurationLink(BaseModel):
+    id: UUID
+    name: str
+
+
+class ConfiguredModel(TranslationModel):
+    configurations: list[ConfigurationLink]
+
+
+class ModelCatalog(BaseModel):
+    models: list[ConfiguredModel]
+    error: CatalogError | None
+
+
+@router.get("/models", openapi_extra={"x-admin-only": True})
+def translation_models(db: DatabaseSession) -> ModelCatalog:
+    configurations: dict[str, list[ConfigurationLink]] = {}
+    for model, configuration_id, name in db.execute(
+        select(
+            TranslationConfiguration.model,
+            TranslationConfiguration.id,
+            TranslationConfiguration.name,
+        ).order_by(TranslationConfiguration.name, TranslationConfiguration.id)
+    ):
+        configurations.setdefault(model, []).append(
+            ConfigurationLink(id=configuration_id, name=name)
+        )
+    inventory, error = model_inventory()
+    models = (
+        model_status(model, inventory)
+        for model in sorted(configurations.keys() | (inventory or {}).keys())
+    )
+    return ModelCatalog(
+        models=[
+            ConfiguredModel(
+                **model.model_dump(),
+                configurations=configurations.get(model.id, []),
+            )
+            for model in models
+            if model.id in configurations or model.selectable
+        ],
+        error=error,
+    )
+
+
+def require_supported_model(model: str, *, replacing: bool = True) -> None:
+    inventory, _ = model_inventory()
+    status = model_status(model, inventory)
+    if status.available is None:
+        raise HTTPException(503, "OpenAI model availability could not be verified. Try again.")
+    if not status.compatible or not status.available:
+        raise HTTPException(
+            409, "This model is unavailable for translation. Select a supported model."
+        )
+    if replacing and status.shutdown_date:
+        raise HTTPException(422, "This model is deprecated. Select a supported replacement.")
 
 
 def require_configuration(
@@ -85,6 +151,7 @@ def list_configurations(db: DatabaseSession) -> list[TranslationConfigurationRea
 def create_configuration(
     payload: TranslationConfigurationWrite, db: DatabaseSession
 ) -> TranslationConfigurationRead:
+    require_supported_model(payload.model)
     return save_configuration(db, TranslationConfiguration(**payload.model_dump()))
 
 
@@ -94,6 +161,7 @@ def edit_configuration(
 ) -> TranslationConfigurationRead:
     record = require_configuration(db, configuration_id, lock=True)
     require_configuration_idle(db, configuration_id)
+    require_supported_model(payload.model)
     for key, value in payload.model_dump().items():
         setattr(record, key, value)
     return save_configuration(db, record)
@@ -104,6 +172,7 @@ def duplicate_configuration(
     configuration_id: UUID, payload: DuplicateConfiguration, db: DatabaseSession
 ) -> TranslationConfigurationRead:
     original = require_configuration(db, configuration_id)
+    require_supported_model(original.model)
     values = TranslationConfigurationWrite.model_validate(
         original, from_attributes=True
     ).model_dump(exclude={"name"})
@@ -170,7 +239,31 @@ def list_policies(db: DatabaseSession) -> list[FieldPolicyRead]:
 def edit_policy(
     kind: str, name: str, payload: FieldPolicyWrite, db: DatabaseSession
 ) -> FieldPolicyRead:
-    field_type = f"{kind}.{name}"
+    result = apply_policy(db, f"{kind}.{name}", payload)
+    commit_policies(db)
+    return result
+
+
+@router.put("/policies")
+def edit_field_assignments(
+    changes: list[FieldPolicyChange], db: DatabaseSession
+) -> list[FieldPolicyRead]:
+    if len({item.field_type for item in changes}) != len(changes):
+        raise HTTPException(422, "Each field can be changed only once per submission")
+    result = [
+        apply_policy(db, item.field_type, item, item.expected)
+        for item in sorted(changes, key=lambda item: item.field_type)
+    ]
+    commit_policies(db)
+    return result
+
+
+def apply_policy(
+    db: Session,
+    field_type: str,
+    payload: FieldPolicyWrite,
+    expected: FieldPolicyWrite | None = None,
+) -> FieldPolicyRead:
     field = FIELDS.get(field_type)
     if field is None:
         raise HTTPException(404, "Unknown translation field")
@@ -179,6 +272,13 @@ def edit_policy(
     policy = db.get(TranslationFieldPolicy, field_type, with_for_update=True)
     if policy is None:
         raise HTTPException(409, "Register the field assignment in a migration")
+    if expected is not None and (expected.configuration_id, expected.missing) != (
+        policy.configuration_id,
+        missing_policy(policy),
+    ):
+        raise HTTPException(
+            412, "A field assignment changed. Refresh and review the current values."
+        )
     active = active_jobs(db, TranslationJob.field_type == field_type)
     if active and payload.configuration_id != policy.configuration_id:
         raise HTTPException(
@@ -188,7 +288,10 @@ def edit_policy(
         require_configuration(db, payload.configuration_id)
     policy.configuration_id = payload.configuration_id
     policy.missing = payload.missing
-    result = read_policy(policy, active)
+    return read_policy(policy, active)
+
+
+def commit_policies(db: Session) -> None:
     try:
         db.commit()
     except IntegrityError as exc:
@@ -196,4 +299,3 @@ def edit_policy(
         raise HTTPException(
             409, "The selected configuration changed. Reload the assignments and try again."
         ) from exc
-    return result

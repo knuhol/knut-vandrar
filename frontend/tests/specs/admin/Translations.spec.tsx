@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { api } from '@/admin/client'
 import { ManagedTranslationField } from '@/app/admin/ui/ManagedTranslationField'
+import { TranslationRequest } from '@/app/admin/ui/Translations'
 
 jest.mock('@/admin/client')
 const request = jest.mocked(api)
@@ -36,7 +37,7 @@ beforeEach(() => {
   ])
 })
 
-it('edits independent short text rows and saves through the target flag', async () => {
+it('edits independent short text rows and saves with the keyboard save shortcut', async () => {
   render(
     <ManagedTranslationField
       field={field}
@@ -65,8 +66,7 @@ it('edits independent short text rows and saves through the target flag', async 
   request.mockImplementation((_path, method) =>
     Promise.resolve(method === 'PATCH' ? saved : [saved, { ...base, locale: 'cs' }]),
   )
-  fireEvent.click(screen.getByRole('button', { name: /swedish.*required for publication/i }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Save translation' }))
+  fireEvent.keyDown(target, { key: 'Enter', ctrlKey: true })
   await waitFor(() => {
     expect(request).toHaveBeenCalledWith(
       `translations/fields/hike/title/hike-1/sv`,
@@ -89,9 +89,9 @@ it('keeps the active long-text language and remembers whether English is shown',
     />,
   )
   fireEvent.click(await screen.findByRole('button', { name: /swedish/i }))
-  expect(screen.getByRole('textbox', { name: 'English source' })).toHaveValue('Hike')
+  expect(screen.getByText('Hike', { exact: true })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Hide English source' }))
-  expect(screen.queryByRole('textbox', { name: 'English source' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Hike', { exact: true })).not.toBeInTheDocument()
   view.unmount()
   render(
     <ManagedTranslationField
@@ -105,7 +105,7 @@ it('keeps the active long-text language and remembers whether English is shown',
   )
   fireEvent.click(await screen.findByRole('button', { name: /czech/i }))
   expect(screen.getByRole('button', { name: 'Show English source' })).toBeVisible()
-  expect(screen.queryByRole('textbox', { name: 'English source' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Hike', { exact: true })).not.toBeInTheDocument()
 })
 
 it('keeps independent drafts and advances the baseline after a metadata-only save', async () => {
@@ -149,7 +149,7 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
   fireEvent.change(sv, { target: { value: 'Ny vandring' } })
   fireEvent.change(cs, { target: { value: 'Česká túra' } })
   fireEvent.click(screen.getByRole('button', { name: 'Swedish' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Revoke approval' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Revoke approval' }))
   await waitFor(() => {
     expect(request).toHaveBeenCalledWith(
       'translations/fields/hike/title/hike-1/sv',
@@ -168,4 +168,107 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
     )
     expect(cs).toHaveValue('Česká túra')
   })
+})
+
+it('anticipates staleness from unsaved English and restores the persistent state after reverting', async () => {
+  const available = {
+    ...base,
+    locale: 'sv',
+    target: 'Vandring',
+    availability: 'available',
+    freshness: 'current',
+    approved: true,
+    configuration_id: 'configured',
+  }
+  request.mockResolvedValue([available, { ...base, locale: 'cs' }])
+
+  const renderField = (sourceValue: string) => (
+    <ManagedTranslationField
+      field={field}
+      id="hike-1"
+      label="Title"
+      long={false}
+      sourceValue={sourceValue}
+      editor={<input aria-label="Title · English" value={sourceValue} readOnly />}
+    />
+  )
+  const view = render(renderField('Hike'))
+  await screen.findByDisplayValue('Vandring')
+  expect(screen.getByRole('button', { name: 'Swedish' })).toBeVisible()
+  view.rerender(renderField('Hike revised'))
+  const anticipated = screen.getByRole('button', { name: /Swedish.*will become outdated/i })
+  expect(anticipated).toBeVisible()
+  fireEvent.keyDown(anticipated, { key: 'ArrowDown' })
+  expect(await screen.findByRole('button', { name: 'Request retranslation' })).toBeVisible()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(anticipated).toHaveFocus()
+  view.rerender(renderField('Hike'))
+  expect(screen.getByRole('button', { name: 'Swedish' })).toBeVisible()
+  expect(request.mock.calls.every(([, method]) => method === 'GET')).toBe(true)
+})
+
+it('shows both saved and future states and submits both selected transitions together', async () => {
+  const timestamp = '2026-11-29T08:14:00Z'
+  const swedish = {
+    ...base,
+    locale: 'sv',
+    target: 'Vandring',
+    availability: 'available',
+    freshness: 'outdated',
+    protected: true,
+    approved: true,
+    source_changed_at: timestamp,
+    target_changed_at: timestamp,
+    target_revision: 'sv-revision',
+    retranslation_requested: false,
+  }
+  const czech = { ...swedish, locale: 'cs', target: 'Túra', target_revision: 'cs-revision' }
+  const item = {
+    ...swedish,
+    key: 'hike.title:hike-1',
+    owner: { entity: 'hike', id: 'hike-1', title: 'The trail', path: '/admin/hikes/hike-1' },
+  }
+  const focus = { item, other_target: czech, total: 1, position: 1, next: null, previous: null }
+  let saved = false
+  request.mockImplementation((path, method) => {
+    if (method === 'PATCH') {
+      saved = true
+      return Promise.resolve([
+        { ...czech, target: 'Nová túra', freshness: 'current' },
+        { ...swedish, freshness: 'current' },
+      ])
+    }
+    if (path === 'translations/editorial-counts') {
+      return Promise.resolve({ ai: 0, manual: saved ? 0 : 1, review: 0 })
+    }
+    return Promise.resolve(saved ? { ...focus, total: 0, item: null, other_target: null } : focus)
+  })
+  render(<TranslationRequest />)
+  const target = await screen.findByRole('textbox', { name: 'Czech' })
+  expect(target).toHaveValue('Túra')
+  expect(screen.getAllByText('After saving')).toHaveLength(2)
+  expect(screen.getAllByText('Current and approved')).toHaveLength(2)
+  expect(screen.getByText(/^Last changed ·/)).toBeVisible()
+  expect(screen.getAllByText(/^Last saved text change ·/)).toHaveLength(2)
+  fireEvent.change(target, { target: { value: 'Nová túra' } })
+  fireEvent.keyDown(target, { key: 'Enter' })
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith('translations/fields/hike/title/hike-1', 'PATCH', {
+      changes: [
+        expect.objectContaining({
+          locale: 'cs',
+          action: 'save',
+          text: 'Nová túra',
+          target_revision: 'cs-revision',
+        }),
+        expect.objectContaining({
+          locale: 'sv',
+          action: 'promote',
+          text: null,
+          target_revision: 'sv-revision',
+        }),
+      ],
+    })
+  })
+  await screen.findByText('No items are waiting.')
 })

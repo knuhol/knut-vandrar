@@ -38,9 +38,9 @@ export function AdminDialog({
                 sx: {
                   ...(compact && { minWidth: 0, m: 2 }),
                   ...(presentation === 'field' && {
-                    '& .MuiDialogTitle-root': { fontSize: '1.125rem' },
+                    '& .MuiDialogTitle-root': { typography: 'subtitle1' },
                     '& :is(.MuiButton-root, .MuiDialogContentText-root, .MuiFormLabel-root, .MuiInputBase-input)':
-                      { fontSize: '1rem' },
+                      { typography: 'body1' },
                   }),
                 },
               }

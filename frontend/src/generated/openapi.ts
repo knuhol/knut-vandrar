@@ -6219,6 +6219,90 @@ export const openapi = {
           }
         },
         "x-admin-only": true
+      },
+      "patch": {
+        "tags": [
+          "translations"
+        ],
+        "summary": "Update Field Translations",
+        "operationId": "update_field_translations_api_translations_fields__kind___name___owner_id__patch",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Owner Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FieldTranslationBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FieldTranslationRead"
+                  },
+                  "title": "Response Update Field Translations Api Translations Fields  Kind   Name   Owner Id  Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
       }
     },
     "/api/translations/fields/{kind}/{name}/{owner_id}/{locale}": {
@@ -6492,6 +6576,74 @@ export const openapi = {
         ]
       }
     },
+    "/api/translations/processing/submissions": {
+      "get": {
+        "tags": [
+          "translations"
+        ],
+        "summary": "Submission History",
+        "operationId": "submission_history_api_translations_processing_submissions_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ModelProgress_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
     "/api/translations/processing": {
       "get": {
         "tags": [
@@ -6536,11 +6688,29 @@ export const openapi = {
               "enum": [
                 "all",
                 "current",
-                "history"
+                "history",
+                "attention"
               ],
               "type": "string",
               "default": "all",
               "title": "Scope"
+            }
+          },
+          {
+            "name": "submission_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Submission Id"
             }
           }
         ],
@@ -6637,6 +6807,39 @@ export const openapi = {
             "description": "API write access is not configured"
           }
         }
+      }
+    },
+    "/api/translations/models": {
+      "get": {
+        "tags": [
+          "translation configuration"
+        ],
+        "summary": "Translation Models",
+        "operationId": "translation_models_api_translations_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCatalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
       }
     },
     "/api/translations/configurations": {
@@ -6934,6 +7137,64 @@ export const openapi = {
           }
         ],
         "x-admin-only": true
+      },
+      "put": {
+        "tags": [
+          "translation configuration"
+        ],
+        "summary": "Edit Field Assignments",
+        "operationId": "edit_field_assignments_api_translations_policies_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/FieldPolicyChange"
+                },
+                "type": "array",
+                "title": "Changes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FieldPolicyRead"
+                  },
+                  "type": "array",
+                  "title": "Response Edit Field Assignments Api Translations Policies Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ]
       }
     },
     "/api/translations/policies/{kind}/{name}": {
@@ -8289,7 +8550,7 @@ export const openapi = {
             "title": "Description",
             "x-managed-translation": {
               "field_type": "achievement.description",
-              "long": true
+              "long": false
             }
           }
         },
@@ -8335,7 +8596,7 @@ export const openapi = {
             "title": "Description",
             "x-managed-translation": {
               "field_type": "achievement.description",
-              "long": true
+              "long": false
             }
           },
           "id": {
@@ -8906,6 +9167,76 @@ export const openapi = {
         ],
         "title": "CompletionPreview"
       },
+      "ConfigurationLink": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ConfigurationLink"
+      },
+      "ConfiguredModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "compatible": {
+            "type": "boolean",
+            "title": "Compatible"
+          },
+          "available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "shutdown_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shutdown Date"
+          },
+          "configurations": {
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationLink"
+            },
+            "type": "array",
+            "title": "Configurations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "compatible",
+          "available",
+          "shutdown_date",
+          "configurations"
+        ],
+        "title": "ConfiguredModel"
+      },
       "ConnectionTestRequest": {
         "properties": {
           "configuration_revision": {
@@ -9070,13 +9401,20 @@ export const openapi = {
             "type": "array",
             "title": "Models"
           },
-          "credit": {
-            "type": "string",
-            "title": "Credit",
-            "default": "unavailable",
-            "enum": [
-              "unavailable"
-            ]
+          "processing_signal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Signal"
           }
         },
         "type": "object",
@@ -9094,6 +9432,16 @@ export const openapi = {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/EditorialItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "other_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldTranslationRead"
               },
               {
                 "type": "null"
@@ -9232,6 +9580,30 @@ export const openapi = {
             ],
             "title": "Target Revision"
           },
+          "source_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Changed At"
+          },
+          "target_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Changed At"
+          },
           "availability": {
             "type": "string",
             "enum": [
@@ -9263,6 +9635,10 @@ export const openapi = {
           "approved": {
             "type": "boolean",
             "title": "Approved"
+          },
+          "retranslation_requested": {
+            "type": "boolean",
+            "title": "Retranslation Requested"
           },
           "provider": {
             "anyOf": [
@@ -9331,6 +9707,17 @@ export const openapi = {
             ],
             "title": "Configuration Id"
           },
+          "configuration_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Name"
+          },
           "processing": {
             "anyOf": [
               {
@@ -9383,10 +9770,13 @@ export const openapi = {
           "source_fingerprint",
           "source_revision",
           "target_revision",
+          "source_changed_at",
+          "target_changed_at",
           "availability",
           "freshness",
           "protected",
           "approved",
+          "retranslation_requested",
           "provider",
           "model",
           "configuration_fingerprint",
@@ -9733,6 +10123,47 @@ export const openapi = {
         ],
         "title": "FieldPoi"
       },
+      "FieldPolicyChange": {
+        "properties": {
+          "configuration_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Id"
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "required",
+              "fallback",
+              "optional"
+            ],
+            "title": "Missing"
+          },
+          "field_type": {
+            "type": "string",
+            "title": "Field Type"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/FieldPolicyWrite"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "configuration_id",
+          "missing",
+          "field_type",
+          "expected"
+        ],
+        "title": "FieldPolicyChange"
+      },
       "FieldPolicyRead": {
         "properties": {
           "configuration_id": {
@@ -10027,6 +10458,24 @@ export const openapi = {
         ],
         "title": "FieldTracking"
       },
+      "FieldTranslationBatch": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/LocaleTranslationWrite"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "title": "FieldTranslationBatch"
+      },
       "FieldTranslationRead": {
         "properties": {
           "field_type": {
@@ -10111,6 +10560,30 @@ export const openapi = {
             ],
             "title": "Target Revision"
           },
+          "source_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Changed At"
+          },
+          "target_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Changed At"
+          },
           "availability": {
             "type": "string",
             "enum": [
@@ -10142,6 +10615,10 @@ export const openapi = {
           "approved": {
             "type": "boolean",
             "title": "Approved"
+          },
+          "retranslation_requested": {
+            "type": "boolean",
+            "title": "Retranslation Requested"
           },
           "provider": {
             "anyOf": [
@@ -10210,6 +10687,17 @@ export const openapi = {
             ],
             "title": "Configuration Id"
           },
+          "configuration_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Name"
+          },
           "processing": {
             "anyOf": [
               {
@@ -10255,10 +10743,13 @@ export const openapi = {
           "source_fingerprint",
           "source_revision",
           "target_revision",
+          "source_changed_at",
+          "target_changed_at",
           "availability",
           "freshness",
           "protected",
           "approved",
+          "retranslation_requested",
           "provider",
           "model",
           "configuration_fingerprint",
@@ -10276,7 +10767,9 @@ export const openapi = {
               "revoke_approval",
               "protect",
               "remove_protection",
-              "promote"
+              "promote",
+              "request_retranslation",
+              "cancel_retranslation"
             ],
             "title": "Action"
           },
@@ -12107,6 +12600,17 @@ export const openapi = {
             ],
             "title": "Field Type"
           },
+          "field_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Label"
+          },
           "entity_id": {
             "type": "string",
             "format": "uuid",
@@ -12171,6 +12675,11 @@ export const openapi = {
             "format": "date-time",
             "title": "Available At"
           },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -12222,6 +12731,7 @@ export const openapi = {
           "status",
           "attempts",
           "available_at",
+          "created_at",
           "updated_at",
           "failure_code",
           "last_error"
@@ -12333,6 +12843,86 @@ export const openapi = {
           "state"
         ],
         "title": "LivePositionCard"
+      },
+      "LocaleTranslationWrite": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "save",
+              "approve",
+              "revoke_approval",
+              "protect",
+              "remove_protection",
+              "promote",
+              "request_retranslation",
+              "cancel_retranslation"
+            ],
+            "title": "Action"
+          },
+          "source_fingerprint": {
+            "type": "string",
+            "title": "Source Fingerprint"
+          },
+          "source_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Revision"
+          },
+          "target_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Revision"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "confirm_protected_removal": {
+            "type": "boolean",
+            "title": "Confirm Protected Removal",
+            "default": false
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "sv",
+              "cs"
+            ],
+            "title": "Locale"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "source_fingerprint",
+          "source_revision",
+          "target_revision",
+          "locale"
+        ],
+        "title": "LocaleTranslationWrite"
       },
       "LocationEnglish": {
         "properties": {
@@ -13081,6 +13671,39 @@ export const openapi = {
         ],
         "title": "MapShareSettings"
       },
+      "ModelCatalog": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModel"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "missing_key",
+                  "authentication",
+                  "provider"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "error"
+        ],
+        "title": "ModelCatalog"
+      },
       "ModelCount": {
         "properties": {
           "model": {
@@ -13110,6 +13733,11 @@ export const openapi = {
             "format": "uuid",
             "title": "Submission Id"
           },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submitted At"
+          },
           "counts": {
             "additionalProperties": {
               "type": "integer"
@@ -13122,6 +13750,7 @@ export const openapi = {
         "required": [
           "model",
           "submission_id",
+          "submitted_at",
           "counts"
         ],
         "title": "ModelProgress"
@@ -14019,6 +14648,37 @@ export const openapi = {
         ],
         "title": "Page[LocationRead]"
       },
+      "Page_ModelProgress_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ModelProgress"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ModelProgress]"
+      },
       "Page_NamedLocationLink_": {
         "properties": {
           "items": {
@@ -14262,7 +14922,7 @@ export const openapi = {
             "title": "Caption",
             "x-managed-translation": {
               "field_type": "photo.caption",
-              "long": true,
+              "long": false,
               "max_length": 5000
             }
           }
@@ -16413,6 +17073,29 @@ export const openapi = {
         "properties": {
           "owner": {
             "$ref": "#/components/schemas/TranslationOwnerRead"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "nested_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nested Title"
           },
           "field_type": {
             "type": "string",

@@ -10,6 +10,7 @@ export interface ConfirmationText {
 
 export interface Confirmation {
   subject?: string
+  requestCount?: number
   allowSaved: boolean
   action: ConfirmAction
   detail: string
@@ -23,11 +24,12 @@ function ask(
   allowSaved: boolean,
   subject?: string,
   text?: ConfirmationText,
+  requestCount?: number,
 ): Promise<Decision> {
   return new Promise((resolve) => {
     const event = new CustomEvent<Confirmation>('admin-confirm', {
       cancelable: true,
-      detail: { action, detail, allowSaved, resolve, subject, text },
+      detail: { action, detail, allowSaved, resolve, subject, text, requestCount },
     })
     if (window.dispatchEvent(event)) {
       resolve(false)
@@ -35,8 +37,13 @@ function ask(
   })
 }
 
-export async function confirmAdmin(action: ConfirmAction, detail: string, subject?: string) {
-  return (await ask(action, detail, false, subject)) === true
+export async function confirmAdmin(
+  action: ConfirmAction,
+  detail: string,
+  subject?: string,
+  requestCount?: number,
+) {
+  return (await ask(action, detail, false, subject, undefined, requestCount)) === true
 }
 
 export async function confirmAdminWithText(

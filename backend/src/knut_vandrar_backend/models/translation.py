@@ -60,6 +60,7 @@ class TranslationJob(Base):
     source_token: Mapped[UUID | None] = mapped_column()
     source_fingerprint: Mapped[str | None] = mapped_column(String(64))
     target_token: Mapped[UUID | None] = mapped_column()
+    target_content_token: Mapped[UUID | None] = mapped_column()
     configuration: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
     configuration_id: Mapped[UUID | None] = mapped_column()
     submission_id: Mapped[UUID | None] = mapped_column()
@@ -94,6 +95,7 @@ class FieldSourceRevision(Base):
     field_type: Mapped[str] = mapped_column(String(100), primary_key=True)
     owner_id: Mapped[UUID] = mapped_column(primary_key=True)
     revision: Mapped[UUID] = mapped_column(default=uuid4)
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class FieldTranslation(Base):
@@ -107,9 +109,14 @@ class FieldTranslation(Base):
         ForeignKey("languages.code", ondelete="RESTRICT"), primary_key=True
     )
     revision: Mapped[UUID] = mapped_column(default=uuid4)
+    content_revision: Mapped[UUID] = mapped_column(default=uuid4)
+    text_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_fingerprint: Mapped[str | None] = mapped_column(String(64))
     protected: Mapped[bool] = mapped_column(default=False)
     approved: Mapped[bool] = mapped_column(default=False)
+    retranslation_requested: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false")
+    )
     provider: Mapped[str | None] = mapped_column(String(60))
     model: Mapped[str | None] = mapped_column(String(120))
     configuration_fingerprint: Mapped[str | None] = mapped_column(String(64))

@@ -21,16 +21,20 @@ class FieldTranslationRead(BaseModel):
     source_fingerprint: str | None
     source_revision: UUID | None
     target_revision: UUID | None
+    source_changed_at: datetime | None
+    target_changed_at: datetime | None
     availability: Literal["not_applicable", "missing", "available"]
     freshness: Literal["current", "outdated"] | None
     protected: bool
     approved: bool
+    retranslation_requested: bool
     provider: str | None
     model: str | None
     configuration_fingerprint: str | None
     generated_at: datetime | None
     missing_policy: MissingPolicy = "optional"
     configuration_id: UUID | None = None
+    configuration_name: str | None = None
     processing: Literal["queued", "running", "failed"] | None = None
     failure: str | None = None
     protection_locked: bool = False
@@ -50,6 +54,8 @@ class FieldTranslationRead(BaseModel):
             source_fingerprint=unit.source_fingerprint,
             source_revision=unit.source_revision,
             target_revision=unit.revision,
+            source_changed_at=unit.source_changed_at,
+            target_changed_at=state.text_changed_at if state else None,
             availability="available"
             if available
             else "missing"
@@ -58,6 +64,7 @@ class FieldTranslationRead(BaseModel):
             freshness=("current" if unit.current else "outdated") if available else None,
             protected=unit.protected,
             approved=unit.approved,
+            retranslation_requested=unit.retranslation_requested,
             provider=state.provider if state else None,
             model=state.model if state else None,
             configuration_fingerprint=state.configuration_fingerprint if state else None,
@@ -73,6 +80,14 @@ class FieldTranslationWrite(BaseModel):
     target_revision: UUID | None
     text: str | None = None
     confirm_protected_removal: bool = False
+
+
+class LocaleTranslationWrite(FieldTranslationWrite):
+    locale: TargetLocale
+
+
+class FieldTranslationBatch(BaseModel):
+    changes: list[LocaleTranslationWrite] = Field(min_length=1, max_length=2)
 
 
 class GlossaryTerm(BaseModel):
@@ -115,6 +130,11 @@ class FieldPolicyWrite(BaseModel):
     missing: MissingPolicy
 
 
+class FieldPolicyChange(FieldPolicyWrite):
+    field_type: str
+    expected: FieldPolicyWrite
+
+
 class FieldPolicyRead(FieldPolicyWrite):
     model_config = ConfigDict(from_attributes=True)
     field_type: str
@@ -138,6 +158,8 @@ class TranslationOwnerRead(BaseModel):
 
 class TranslationBlocker(BaseModel):
     owner: TranslationOwnerRead
+    owner_id: UUID | None = None
+    nested_title: str | None = None
     field_type: str
     field_label: str
     locale: Literal["en", "sv", "cs"]

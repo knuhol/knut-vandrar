@@ -30,7 +30,6 @@ import { hikeCountState } from '@/admin/hikeWorkflow'
 import { api } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
-import { adminHref } from '@/admin/routes'
 import { achievementSection, achievementTextFields, schemaFor, text } from '@/admin/resources'
 import type { Hike } from '@/api/hikes'
 
@@ -169,8 +168,15 @@ function AchievementEditor({
         next.en = entity
         setSaved({ ...next })
       }
-      for (const write of [...targetSaves.current.values()]) {
-        if (!(await write(entity.id))) {
+      for (const [fieldType, write] of [...targetSaves.current]) {
+        const field = fieldType.endsWith('.description') ? 'description' : 'title'
+        const previous = content(saved.en)[field]
+        if (
+          !(await write(
+            entity.id,
+            !saved.en || previous !== draft[field] ? content(entity)[field] : undefined,
+          ))
+        ) {
           break
         }
       }
@@ -242,11 +248,6 @@ function AchievementEditor({
           void save(true)
         }}
       >
-        {saved.en && (
-          <Button variant="outlined" href={adminHref('hikes', hikeId, 'achievements', saved.en.id)}>
-            {messages.directories.childDetails}
-          </Button>
-        )}
         <Stack gap={1}>
           <EditorFieldRow>
             <TextField
@@ -295,16 +296,15 @@ function AchievementEditor({
               <Box key={textKey} hidden={textKey !== field}>
                 <ManagedTranslationField
                   field={'achievement.' + textKey}
+                  long={false}
                   id={saved.en?.id ?? ''}
                   label={label}
-                  long={textKey === 'description'}
                   sourceValue={draft[textKey]}
                   maxLength={achievementTextFields[textKey].maxLength}
                   editor={
                     <EditingTextField
                       fullWidth
                       value={draft[textKey]}
-                      multiline={textKey === 'description'}
                       required={textKey === 'title'}
                       data-field={'en.' + textKey}
                       error={Boolean(validation.issues['en.' + textKey])}

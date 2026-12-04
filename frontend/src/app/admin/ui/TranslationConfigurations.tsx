@@ -1,42 +1,80 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
   Checkbox,
   FormControlLabel,
+  IconButton,
+  ListItemButton,
   MenuItem,
   Stack,
+  Tab,
+  Tabs,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material'
+import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import type { FromSchema } from 'fets'
-import { EditorFieldGrid, EditorFieldRow } from './EditorFieldRow'
-import { Panel, Panels } from './EditorPanels'
+
+import { EntityIcon, WorkspaceIcon } from './EntityList/DirectoryParts'
+import { EditorFieldRow } from './EditorFieldRow'
 import { LanguageIndicator } from './LanguageIndicator'
+import { PersistenceControls } from './PersistenceControls'
 import { ReadError } from './ReadError'
+import {
+  TranslationSurface,
+  TranslationWorkspaceHeading,
+  translationWorkspaceSx,
+} from './TranslationWorkspaceParts'
 import { useTranslationPoll } from './useTranslationPoll'
-import { api } from '@/admin/client'
+import { modelWarnings, selectableModel, useTranslationModels } from './useTranslationModels'
+import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { saveFormShortcut } from '@/admin/shortcuts'
 import {
   translationChanged,
-  translationFieldPath,
   translationMessages as m,
   type TranslationSchema,
 } from '@/admin/managedTranslations'
 import messages from '@/admin/messages/en.json'
+import { adminHref } from '@/admin/routes'
+import { saveFormShortcut } from '@/admin/shortcuts'
 
-const languages = { swedish: 'sv', czech: 'cs' } as const
+const workspace = 'translation-configurations'
+const directoryPath = adminHref(workspace)
+const assignmentsPath = adminHref(workspace, 'assignments')
+const endpoint = 'translations/configurations'
+const policiesPath = 'translations/policies'
+const reasoningLabels: Partial<Record<string, string>> = m.reasoning
+const assignmentLabels: Partial<Record<string, string>> = m.assignmentFields
 const reasoning = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
-
+const languages = { czech: 'cs', swedish: 'sv' } as const
+const ownerIcons = {
+  hike: 'hike',
+  location: 'hikingArea',
+  region: 'region',
+  photo: 'photo',
+  achievement: 'achievement',
+} as const
+const assignmentColumns = { xs: '1fr', sm: 'minmax(0, 5fr) minmax(0, 2.25fr) minmax(0, 2.25fr)' }
 type Config = FromSchema<TranslationSchema['TranslationConfigurationRead']>
-type ConfigWrite = FromSchema<TranslationSchema['TranslationConfigurationWrite']>
-type LanguageSettings = ConfigWrite['swedish']
+type GlossaryTerm = FromSchema<TranslationSchema['GlossaryTerm']>
+type LanguageSettings = {
+  instructions: string
+  glossary: (Omit<GlossaryTerm, 'do_not_translate'> & { do_not_translate?: boolean })[]
+}
+type ConfigWrite = Pick<Config, 'name' | 'model' | 'reasoning_effort' | 'instructions'> &
+  Record<keyof typeof languages, LanguageSettings>
 type Policy = FromSchema<TranslationSchema['FieldPolicyRead']>
 type Assignment = Pick<Policy, 'configuration_id' | 'missing'>
+type AssignmentDraft = { value: Assignment; expected: Assignment }
+type Dirty = { onDirtyChange?: (dirty: boolean) => void }
 
 function emptyConfig(): ConfigWrite {
   return {
@@ -49,20 +87,33 @@ function emptyConfig(): ConfigWrite {
   }
 }
 
-function editable(config: Config): ConfigWrite {
-  const { name, model, reasoning_effort, instructions, swedish, czech } = config
+function writable({
+  name,
+  model,
+  reasoning_effort,
+  instructions,
+  swedish,
+  czech,
+}: Config): ConfigWrite {
   return { name, model, reasoning_effort, instructions, swedish, czech }
 }
 
+function usage(count: number) {
+  if (count === 0) {
+    return m.noUsage
+  }
+  return count === 1 ? m.oneAssignedField : m.assignedCount.replace('{count}', String(count))
+}
+
 export function TranslationConfigurations({
+  recordId,
+  assignments,
   onDirtyChange,
-}: {
-  onDirtyChange?: (dirty: boolean) => void
-}) {
+}: Dirty & { recordId?: string; assignments?: boolean }) {
   const load = useCallback(async (signal: AbortSignal) => {
     const [configurations, policies] = await Promise.all([
-      api('translations/configurations', 'GET', undefined, signal),
-      api('translations/policies', 'GET', undefined, signal),
+      api(endpoint, 'GET', undefined, signal),
+      api(policiesPath, 'GET', undefined, signal),
     ])
     return {
       configurations: configurations as unknown as Config[],
@@ -70,466 +121,775 @@ export function TranslationConfigurations({
     }
   }, [])
   const read = useTranslationPoll(load)
-  const [picked, setPicked] = useState('')
-  const [draft, setDraft] = useState<ConfigWrite>()
-  const [baseline, setBaseline] = useState<ConfigWrite>()
-  const [copyOf, setCopyOf] = useState<string>()
-  const [changes, setChanges] = useState<Record<string, Assignment>>({})
+  const configurations = read.data?.configurations
+  const selected = configurations?.find(({ id }) => id === recordId)
+  if (recordId) {
+    return (
+      <Stack gap={2} sx={translationWorkspaceSx}>
+        {read.error && <ReadError message={read.error} retry={read.refresh} />}
+        {(selected || recordId === 'new') && (
+          <ConfigEditor record={selected} onDirtyChange={onDirtyChange} refresh={read.refresh} />
+        )}
+        {!selected && configurations && recordId !== 'new' && (
+          <Alert severity="info">{messages.loadFailed}</Alert>
+        )}
+      </Stack>
+    )
+  }
+  return (
+    <Stack gap={3} sx={translationWorkspaceSx}>
+      <TranslationWorkspaceHeading
+        resource={workspace}
+        title={m.configurations}
+        description={m.configurationsDescription}
+        showActions={!assignments}
+        actions={
+          <Button href={adminHref(workspace, 'new')} variant="contained">
+            {m.addConfiguration}
+          </Button>
+        }
+      />
+      <Tabs
+        value={assignments ? 'assignments' : 'directory'}
+        aria-label={m.configurations}
+        sx={{ borderBottom: 1, borderColor: 'divider' }}
+      >
+        <Tab value="directory" href={directoryPath} label={m.configurationDirectory} />
+        <Tab value="assignments" href={assignmentsPath} label={m.fieldAssignments} />
+      </Tabs>
+      {read.error && <ReadError message={read.error} retry={read.refresh} />}
+      {read.data &&
+        (assignments ? (
+          <FieldAssignments
+            configurations={read.data.configurations}
+            policies={read.data.policies}
+            onDirtyChange={onDirtyChange}
+            refresh={read.refresh}
+          />
+        ) : (
+          <ConfigDirectory configurations={read.data.configurations} />
+        ))}
+    </Stack>
+  )
+}
+
+function ConfigDirectory({ configurations }: { configurations: Config[] }) {
+  if (configurations.length === 0) {
+    return <Typography color="text.secondary">{m.noConfigurations}</Typography>
+  }
+  return (
+    <TranslationSurface>
+      {configurations.map((config) => (
+        <ListItemButton
+          component="a"
+          href={adminHref(workspace, config.id)}
+          key={config.id}
+          sx={{
+            minHeight: 65,
+            px: 2,
+            py: 1.5,
+            gap: 1.5,
+            '& + &': { borderTop: 1, borderColor: 'divider' },
+          }}
+        >
+          <Box sx={{ color: 'primary.main', display: 'flex' }}>
+            <WorkspaceIcon resource={workspace} />
+          </Box>
+          <Stack gap={0.25} minWidth={0} sx={{ flex: 1 }}>
+            <Typography variant="listingName" color="primary.main">
+              {config.name}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {usage(config.field_types?.length ?? 0)}
+            </Typography>
+          </Stack>
+          <ChevronRight size={18} aria-hidden />
+        </ListItemButton>
+      ))}
+    </TranslationSurface>
+  )
+}
+
+function ConfigEditor({
+  record,
+  refresh,
+  onDirtyChange,
+}: Dirty & { record?: Config; refresh: () => void }) {
+  const [baseline, setBaseline] = useState(() => (record ? writable(record) : emptyConfig()))
+  const [draft, setDraft] = useState(baseline)
+  const [lastRecord, setLastRecord] = useState(record)
+  const [tab, setTab] = useState<'shared' | keyof typeof languages>('shared')
+  const [copy, setCopy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const modified = Boolean(draft && JSON.stringify(draft) !== JSON.stringify(baseline))
-  const assigned = read.data?.configurations.find((config) => config.id === picked)
-  const assignedFields = assigned?.field_types ?? []
-  const dirty = modified || Object.keys(changes).length > 0
-
+  const running = useRef(false)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
+  const editing = Boolean(record && !copy)
+  const active = editing && Boolean(record?.active)
+  const assigned = editing ? (record?.field_types?.length ?? 0) : 0
+  const models = useTranslationModels()
+  const availableModels = models.data?.models.filter(selectableModel) ?? []
+  const selectedModel = models.data?.models.find(({ id }) => id === draft.model)
+  const listedModel = selectedModel && selectableModel(selectedModel)
+  const validModel = Boolean(listedModel && !models.error)
+  const warnings = modelWarnings(selectedModel)
+  if (record !== lastRecord) {
+    setLastRecord(record)
+    if (record && !dirty && !copy && !busy) {
+      const saved = writable(record)
+      setBaseline(saved)
+      setDraft(saved)
+    }
+  }
   useEffect(() => {
     onDirtyChange?.(dirty || busy)
     return () => onDirtyChange?.(false)
   }, [dirty, busy, onDirtyChange])
 
-  function open(config: Config) {
-    const value = editable(config)
-    setPicked(config.id)
-    setDraft(value)
-    setBaseline(value)
-    setCopyOf(undefined)
+  function set<K extends keyof ConfigWrite>(field: K, value: ConfigWrite[K]) {
+    setDraft((current) => ({ ...current, [field]: value }))
   }
 
-  async function select(value: string) {
-    if (busy || (modified && !(await confirmAdmin('discard', messages.discardUnsavedChanges)))) {
+  async function perform(action: () => Promise<void>) {
+    if (running.current || active) {
       return
     }
-    setError('')
-    const config = read.data?.configurations.find((candidate) => candidate.id === value)
-    if (config) {
-      open(config)
-    } else {
-      setPicked('')
-      setCopyOf(undefined)
-      setBaseline(emptyConfig())
-      setDraft(emptyConfig())
-    }
-  }
-
-  async function perform(work: () => Promise<void>) {
-    if (busy) {
-      return
-    }
+    running.current = true
     setBusy(true)
     setError('')
     try {
-      await work()
-      read.refresh()
+      await action()
       window.dispatchEvent(new Event(translationChanged))
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : messages.saveFailed)
+      refresh()
     } finally {
       setBusy(false)
+      running.current = false
     }
   }
 
   function save() {
-    if (!draft || assigned?.active) {
+    if ((!dirty && editing) || !draft.name.trim() || !validModel) {
       return
     }
-    const values = draft
     void perform(async () => {
-      const config = (await (copyOf
-        ? api(`translations/configurations/${copyOf}/duplicate`, 'POST', { name: values.name })
-        : picked
-          ? api(`translations/configurations/${picked}`, 'PUT', values)
-          : api('translations/configurations', 'POST', values))) as unknown as Config
-      open(config)
+      const saved = (await api(
+        editing && record ? `${endpoint}/${record.id}` : endpoint,
+        editing ? 'PUT' : 'POST',
+        draft,
+      )) as unknown as Config
+      const values = writable(saved)
+      setBaseline(values)
+      setDraft(
+        (current) =>
+          Object.fromEntries(
+            Object.entries(current).map(([field, value]) => [
+              field,
+              Object.is(value, draft[field as keyof ConfigWrite])
+                ? values[field as keyof ConfigWrite]
+                : value,
+            ]),
+          ) as ConfigWrite,
+      )
+      if (!editing) {
+        window.location.replace(adminHref(workspace, saved.id))
+      } else {
+        refresh()
+      }
     })
   }
 
   async function duplicate() {
     if (
-      !assigned ||
-      (modified && !(await confirmAdmin('discard', messages.discardUnsavedChanges)))
+      !record ||
+      busy ||
+      (dirty && !(await confirmAdmin('discard', messages.discardUnsavedChanges)))
     ) {
       return
     }
-    const values = editable(assigned)
-    setPicked('')
-    setCopyOf(assigned.id)
-    setBaseline(values)
-    setDraft({ ...values, name: '' })
+    setCopy(true)
+    setError('')
+    setDraft({ ...writable(record), name: '' })
+    setBaseline(writable(record))
+    setTab('shared')
   }
 
   async function remove() {
-    if (
-      !assigned ||
-      assigned.active ||
-      !(await confirmAdmin('delete', m.confirmDelete, assigned.name))
-    ) {
+    if (!record || assigned || !(await confirmAdmin('delete', m.confirmDelete, record.name))) {
       return
     }
-    void perform(async () => {
-      await api(`translations/configurations/${assigned.id}`, 'DELETE')
-      setPicked('')
-      setDraft(undefined)
-      setBaseline(undefined)
-      setCopyOf(undefined)
-    })
-  }
-
-  function changePolicy(policy: Policy, value: Assignment) {
-    setChanges((old) => {
-      const next = { ...old }
-      if (value.configuration_id === policy.configuration_id && value.missing === policy.missing) {
-        delete next[policy.field_type]
-      } else {
-        next[policy.field_type] = value
-      }
-      return next
-    })
-  }
-
-  function savePolicy(key: string) {
-    void perform(async () => {
-      await api(`translations/policies/${translationFieldPath(key)}`, 'PUT', changes[key])
-      setChanges((old) => {
-        const next = { ...old }
-        delete next[key]
-        return next
-      })
+    await perform(async () => {
+      await api(`${endpoint}/${record.id}`, 'DELETE')
+      window.location.replace(directoryPath)
     })
   }
 
   return (
-    <Stack gap={2}>
-      <Typography component="h1" variant="h5">
-        {m.configurations}
-      </Typography>
-      {read.error && <ReadError message={read.error} retry={read.refresh} />}
-      {error && <Alert severity="error">{error}</Alert>}
-      <Panel title={m.configuration}>
-        <Stack gap={2}>
+    <Stack
+      component="form"
+      gap={2}
+      onKeyDown={saveFormShortcut}
+      onSubmit={(event) => {
+        event.preventDefault()
+        save()
+      }}
+    >
+      <TranslationWorkspaceHeading
+        resource={workspace}
+        title={editing && record ? record.name : m.addConfiguration}
+        description={editing ? usage(assigned) : undefined}
+        actions={
+          editing && (
+            <Stack gap={0.5} alignItems={{ sm: 'end' }}>
+              <Stack direction="row" flexWrap="wrap" gap={1}>
+                <Button variant="outlined" disabled={busy} onClick={() => void duplicate()}>
+                  {m.duplicate}
+                </Button>
+                <Button
+                  variant="outlined"
+                  color="error"
+                  disabled={busy || active || assigned > 0}
+                  onClick={() => void remove()}
+                >
+                  {m.deleteConfiguration}
+                </Button>
+              </Stack>
+              {assigned > 0 && (
+                <Typography variant="caption" color="text.secondary">
+                  {m.reassignToDelete}
+                </Typography>
+              )}
+            </Stack>
+          )
+        }
+      />
+      <Tabs
+        value={tab}
+        onChange={(_, value: typeof tab) => {
+          setTab(value)
+        }}
+        aria-label={m.configuration}
+        sx={{ borderBottom: 1, borderColor: 'divider' }}
+      >
+        <Tab value="shared" label={m.sharedSettings} />
+        {Object.entries(languages).map(([key, locale]) => (
+          <Tab
+            key={key}
+            value={key}
+            icon={<LanguageIndicator locale={locale} />}
+            iconPosition="start"
+            label={messages.galleryLanguages[locale]}
+          />
+        ))}
+      </Tabs>
+      {tab === 'shared' ? (
+        <Stack gap={1}>
+          <EditorFieldRow>
+            <TextField
+              label={m.configurationName}
+              value={draft.name}
+              required
+              disabled={active || busy}
+              onChange={(event) => {
+                set('name', event.target.value)
+              }}
+            />
+          </EditorFieldRow>
           <EditorFieldRow>
             <TextField
               select
-              label={m.configuration}
-              value={picked}
-              disabled={busy}
-              onChange={(event) => void select(event.target.value)}
+              label={m.model}
+              value={draft.model}
+              required
+              disabled={active || busy || availableModels.length === 0 || Boolean(models.error)}
+              onChange={(event) => {
+                set('model', event.target.value)
+              }}
             >
-              <MenuItem value="">{m.newConfiguration}</MenuItem>
-              {read.data?.configurations.map((config) => (
-                <MenuItem key={config.id} value={config.id}>
-                  {config.name}
+              {!listedModel && (
+                <MenuItem value={draft.model} disabled>
+                  {draft.model || m.selectModel}
+                </MenuItem>
+              )}
+              {availableModels.map(({ id }) => (
+                <MenuItem key={id} value={id}>
+                  {id}
                 </MenuItem>
               ))}
             </TextField>
           </EditorFieldRow>
-          {!draft && (
-            <Button
-              variant="outlined"
-              sx={{ alignSelf: 'flex-start' }}
-              onClick={() => void select('')}
-            >
-              {m.newConfiguration}
-            </Button>
+          {warnings.length > 0 && (
+            <Alert severity="warning">
+              {warnings.join(' ')} {selectedModel?.shutdown_date && m.replaceDeprecatedModel}
+            </Alert>
           )}
-          {draft && (
-            <Stack
-              component="form"
-              gap={2}
-              noValidate
-              onKeyDown={saveFormShortcut}
-              onSubmit={(event) => {
-                event.preventDefault()
-                save()
+          {models.error && <ReadError message={models.error} retry={models.refresh} />}
+          {models.data && !models.error && availableModels.length === 0 && (
+            <ReadError message={m.noSupportedModels} retry={models.refresh} />
+          )}
+          <EditorFieldRow>
+            <TextField
+              select
+              label={m.reasoningEffort}
+              value={draft.reasoning_effort}
+              disabled={active || busy}
+              onChange={(event) => {
+                set('reasoning_effort', event.target.value)
               }}
             >
-              <EditorFieldGrid>
-                <TextField
-                  label={m.configurationName}
-                  disabled={busy || assigned?.active}
-                  required
-                  value={draft.name}
-                  onChange={(event) => {
-                    setDraft({ ...draft, name: event.target.value })
-                  }}
-                />
-                {!copyOf && (
-                  <>
-                    <TextField
-                      label={m.model}
-                      disabled={busy || assigned?.active}
-                      required
-                      value={draft.model}
-                      onChange={(event) => {
-                        setDraft({ ...draft, model: event.target.value })
-                      }}
-                    />
-                    <TextField
-                      select
-                      label={m.reasoningEffort}
-                      disabled={busy || assigned?.active}
-                      required
-                      value={draft.reasoning_effort}
-                      onChange={(event) => {
-                        setDraft({ ...draft, reasoning_effort: event.target.value })
-                      }}
-                    >
-                      {[...new Set([...reasoning, draft.reasoning_effort])].map((effort) => (
-                        <MenuItem key={effort} value={effort}>
-                          {effort}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                  </>
-                )}
-              </EditorFieldGrid>
-              {!copyOf && (
-                <>
-                  <TextField
-                    label={m.instructions}
-                    disabled={busy || assigned?.active}
-                    value={draft.instructions}
-                    multiline
-                    minRows={2}
-                    onChange={(event) => {
-                      setDraft({ ...draft, instructions: event.target.value })
-                    }}
-                  />
-                  <Panels>
-                    {(['swedish', 'czech'] as const).map((language) => (
-                      <LanguageConfigForm
-                        key={language}
-                        language={languages[language]}
-                        value={draft[language]}
-                        disabled={busy || Boolean(assigned?.active)}
-                        onChange={(value) => {
-                          setDraft({ ...draft, [language]: value })
-                        }}
-                      />
-                    ))}
-                  </Panels>
-                </>
-              )}
-              {assigned && (
-                <Typography color="text.secondary">
-                  {m.usage} ·{' '}
-                  {assignedFields.length > 0
-                    ? assignedFields
-                        .map(
-                          (key) =>
-                            read.data?.policies.find((policy) => policy.field_type === key)
-                              ?.label ?? key,
-                        )
-                        .join(', ')
-                    : m.noUsage}
-                </Typography>
-              )}
-              <Stack direction="row" flexWrap="wrap" gap={1}>
-                <Button
-                  type="submit"
-                  variant="contained"
-                  disabled={
-                    busy ||
-                    assigned?.active ||
-                    !draft.name.trim() ||
-                    (!copyOf && !draft.model.trim())
-                  }
-                >
-                  {copyOf ? m.duplicate : messages.save}
-                </Button>
-                {assigned && (
-                  <>
-                    <Button variant="outlined" disabled={busy} onClick={() => void duplicate()}>
-                      {m.duplicate}
-                    </Button>
-                    <Button
-                      variant="outlined"
-                      color="error"
-                      disabled={busy || assigned.active || assignedFields.length > 0}
-                      onClick={() => void remove()}
-                    >
-                      {messages.remove}
-                    </Button>
-                  </>
-                )}
-              </Stack>
-            </Stack>
-          )}
+              {[...new Set([...reasoning, draft.reasoning_effort])].map((effort) => (
+                <MenuItem key={effort} value={effort}>
+                  {reasoningLabels[effort] ?? effort}
+                </MenuItem>
+              ))}
+            </TextField>
+          </EditorFieldRow>
+          <TextField
+            label={m.instructions}
+            value={draft.instructions}
+            disabled={active || busy}
+            onChange={(event) => {
+              set('instructions', event.target.value)
+            }}
+            multiline
+            minRows={3}
+          />
         </Stack>
-      </Panel>
-      <Panel title={m.fieldAssignments}>
-        <Stack gap={1}>
-          {read.data?.policies.map((policy) => {
-            const value = changes[policy.field_type] ?? policy
-            return (
-              <Box key={policy.field_type} sx={{ py: 1, borderBottom: 1, borderColor: 'divider' }}>
-                <Typography sx={{ mb: 0.75 }}>{policy.label}</Typography>
-                <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}>
-                  <TextField
-                    select
-                    label={m.configuration}
-                    value={value.configuration_id ?? ''}
-                    disabled={busy || policy.active}
-                    onChange={(event) => {
-                      changePolicy(policy, {
-                        missing: value.missing,
-                        configuration_id: event.target.value || null,
-                      })
-                    }}
-                  >
-                    <MenuItem value="">{m.manualOnly}</MenuItem>
-                    {read.data?.configurations.map((config) => (
-                      <MenuItem key={config.id} value={config.id}>
-                        {config.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  <TextField
-                    select
-                    label={m.missingBehavior}
-                    value={value.missing}
-                    disabled={busy || policy.allowed_missing.length === 1}
-                    onChange={(event) => {
-                      changePolicy(policy, {
-                        configuration_id: value.configuration_id,
-                        missing: event.target.value as Assignment['missing'],
-                      })
-                    }}
-                  >
-                    {policy.allowed_missing.map((option) => (
-                      <MenuItem key={option} value={option}>
-                        {m[option]}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  <Button
-                    variant="outlined"
-                    disabled={
-                      busy ||
-                      !changes[policy.field_type] ||
-                      (policy.active && value.configuration_id !== policy.configuration_id)
-                    }
-                    onClick={() => {
-                      savePolicy(policy.field_type)
-                    }}
-                  >
-                    {messages.save}
-                  </Button>
-                </Stack>
-              </Box>
-            )
-          })}
-        </Stack>
-      </Panel>
+      ) : (
+        <LanguageConfigForm
+          key={tab}
+          value={draft[tab]}
+          disabled={active || busy}
+          onChange={(value) => {
+            set(tab, value)
+          }}
+        />
+      )}
+      <PersistenceControls
+        submit
+        showMode={false}
+        automatic={false}
+        action={m.saveConfiguration}
+        signature={dirty ? JSON.stringify(draft) : ''}
+        pending={busy}
+        persisted={editing}
+        blocked={active || !draft.name.trim() || !validModel}
+        reason={active ? m.activeSettings : undefined}
+        failure={error}
+        onSave={save}
+      />
     </Stack>
   )
 }
 
 function LanguageConfigForm({
-  language,
   value,
   disabled,
   onChange,
 }: {
-  language: 'sv' | 'cs'
   value: LanguageSettings
   disabled: boolean
   onChange: (value: LanguageSettings) => void
 }) {
+  const [keys, setKeys] = useState(() => value.glossary.map(() => crypto.randomUUID()))
+  function update(index: number, patch: Partial<LanguageSettings['glossary'][number]>) {
+    onChange({
+      ...value,
+      glossary: value.glossary.map((term, line) => (line === index ? { ...term, ...patch } : term)),
+    })
+  }
+  const columns = {
+    xs: 'minmax(0, 1fr) auto',
+    md: 'minmax(0, 0.9fr) minmax(0, 1.5fr) minmax(0, 1.8fr) 40px',
+  }
   return (
-    <Panel
-      title={messages.galleryLanguages[language]}
-      headingBadge={<LanguageIndicator locale={language} />}
-    >
-      <Stack gap={1}>
-        <TextField
-          label={m.languageInstructions}
-          value={value.instructions}
-          multiline
-          minRows={2}
-          onChange={(event) => {
-            onChange({ ...value, instructions: event.target.value })
-          }}
-        />
-        <Typography variant="subtitle1">{m.glossary}</Typography>
-        {value.glossary.map((term, index) => {
-          function edit(next: typeof term) {
-            onChange({
-              ...value,
-              glossary: value.glossary.map((item, position) => (position === index ? next : item)),
-            })
-          }
-          return (
-            <Stack key={index} gap={1} sx={{ borderBottom: 1, borderColor: 'divider', pb: 1 }}>
-              <EditorFieldGrid>
-                <TextField
-                  label={m.sourceTerm}
-                  required
-                  value={term.source_term}
-                  onChange={(event) => {
-                    edit({ ...term, source_term: event.target.value })
-                  }}
-                />
-                <TextField
-                  label={m.targetTerm}
-                  value={term.target_term ?? ''}
-                  onChange={(event) => {
-                    edit({ ...term, target_term: event.target.value || null })
-                  }}
-                />
-              </EditorFieldGrid>
-              <TextField
-                label={m.glossaryContext}
-                value={term.context ?? ''}
-                onChange={(event) => {
-                  edit({ ...term, context: event.target.value || null })
+    <Stack gap={2}>
+      <TextField
+        label={m.languageInstructions}
+        value={value.instructions}
+        disabled={disabled}
+        onChange={(event) => {
+          onChange({ ...value, instructions: event.target.value })
+        }}
+        multiline
+        minRows={3}
+      />
+      <Stack gap={0.5}>
+        <Stack direction="row" gap={1} justifyContent="space-between" alignItems="center">
+          <Typography component="h2" variant="h6">
+            {m.glossary}
+          </Typography>
+          <Button
+            type="button"
+            variant="outlined"
+            startIcon={<Plus size={16} />}
+            disabled={disabled}
+            onClick={() => {
+              setKeys((previous) => [...previous, crypto.randomUUID()])
+              onChange({
+                ...value,
+                glossary: [
+                  ...value.glossary,
+                  { source_term: '', target_term: null, context: null, do_not_translate: false },
+                ],
+              })
+            }}
+          >
+            {m.addTerm}
+          </Button>
+        </Stack>
+        {value.glossary.length > 0 && (
+          <TranslationSurface>
+            <Box
+              sx={{
+                display: { xs: 'none', md: 'grid' },
+                gridTemplateColumns: columns,
+                gap: 1,
+                px: 2,
+                py: 0.75,
+                bgcolor: 'divider',
+              }}
+            >
+              {[m.sourceTerm, m.targetLanguageTerm, m.glossaryContext].map((title) => (
+                <Typography key={title} variant="body2" fontWeight={500}>
+                  {title}
+                </Typography>
+              ))}
+            </Box>
+            {value.glossary.map((term, index) => (
+              <Box
+                key={keys[index] ?? `term-${String(index)}`}
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: columns,
+                  gap: 1,
+                  alignItems: 'start',
+                  px: 2,
+                  py: 0.5,
                 }}
-              />
-              <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
-                <FormControlLabel
-                  label={m.doNotTranslate}
-                  control={
-                    <Checkbox
-                      checked={Boolean(term.do_not_translate)}
-                      onChange={(event) => {
-                        edit({ ...term, do_not_translate: event.target.checked })
-                      }}
-                    />
-                  }
-                />
-                <Button
-                  variant="outlined"
-                  color="error"
+              >
+                <TextField
+                  value={term.source_term}
+                  placeholder={m.sourceTerm}
                   disabled={disabled}
-                  onClick={() => {
-                    onChange({
-                      ...value,
-                      glossary: value.glossary.filter((_, position) => position !== index),
-                    })
+                  required
+                  slotProps={{ htmlInput: { 'aria-label': m.sourceTerm } }}
+                  onChange={(event) => {
+                    update(index, { source_term: event.target.value })
                   }}
+                />
+                <Stack
+                  direction={{ xs: 'column', lg: 'row' }}
+                  gap={0.5}
+                  alignItems={{ lg: 'center' }}
+                  sx={{ gridColumn: { xs: '1', md: 'auto' }, minWidth: 0, order: { xs: 2, md: 0 } }}
                 >
-                  {messages.remove}
-                </Button>
-              </Stack>
-            </Stack>
-          )
-        })}
-        <Button
-          variant="outlined"
-          disabled={disabled}
-          sx={{ alignSelf: 'flex-start' }}
-          onClick={() => {
-            onChange({
-              ...value,
-              glossary: [
-                ...value.glossary,
-                { source_term: '', target_term: null, context: null, do_not_translate: false },
-              ],
-            })
-          }}
-        >
-          {m.addTerm}
-        </Button>
+                  <TextField
+                    fullWidth
+                    value={term.target_term ?? ''}
+                    placeholder={m.targetTerm}
+                    disabled={disabled || term.do_not_translate}
+                    slotProps={{ htmlInput: { 'aria-label': m.targetTerm } }}
+                    onChange={(event) => {
+                      update(index, { target_term: event.target.value || null })
+                    }}
+                  />
+                  <FormControlLabel
+                    sx={{ m: 0, whiteSpace: 'nowrap' }}
+                    label={<Typography variant="caption">{m.doNotTranslate}</Typography>}
+                    control={
+                      <Checkbox
+                        size="small"
+                        checked={Boolean(term.do_not_translate)}
+                        disabled={disabled}
+                        onChange={(event) => {
+                          update(index, { do_not_translate: event.target.checked })
+                        }}
+                      />
+                    }
+                  />
+                </Stack>
+                <TextField
+                  value={term.context ?? ''}
+                  placeholder={m.glossaryContext}
+                  disabled={disabled}
+                  slotProps={{ htmlInput: { 'aria-label': m.glossaryContext } }}
+                  sx={{ gridColumn: { xs: '1 / -1', md: 'auto' }, order: { xs: 3, md: 0 } }}
+                  onChange={(event) => {
+                    update(index, { context: event.target.value || null })
+                  }}
+                />
+                <Tooltip title={messages.remove}>
+                  <span>
+                    <IconButton
+                      aria-label={messages.remove}
+                      color="error"
+                      disabled={disabled}
+                      onClick={() => {
+                        setKeys((previous) => previous.filter((_, line) => line !== index))
+                        onChange({
+                          ...value,
+                          glossary: value.glossary.filter((_, line) => line !== index),
+                        })
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </Box>
+            ))}
+          </TranslationSurface>
+        )}
       </Stack>
-    </Panel>
+    </Stack>
+  )
+}
+
+function sameAssignment(a: Assignment, b: Assignment) {
+  return a.configuration_id === b.configuration_id && a.missing === b.missing
+}
+
+function FieldAssignments({
+  configurations,
+  policies,
+  refresh,
+  onDirtyChange,
+}: Dirty & { configurations: Config[]; policies: Policy[]; refresh: () => void }) {
+  const [changes, setChanges] = useState<Partial<Record<string, AssignmentDraft>>>({})
+  const [shown, setShown] = useState<Record<string, boolean>>({ hike: true })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const running = useRef(false)
+  const dirty = Object.keys(changes).length > 0
+  const conflicts = new Set(
+    policies
+      .filter((policy) => {
+        const change = changes[policy.field_type]
+        return change && !sameAssignment(change.expected, policy)
+      })
+      .map((policy) => policy.field_type),
+  )
+  useEffect(() => {
+    onDirtyChange?.(dirty || busy)
+    return () => onDirtyChange?.(false)
+  }, [dirty, busy, onDirtyChange])
+
+  function edit(policy: Policy, value: Assignment, acknowledge = false) {
+    setChanges((previous) => {
+      const next = { ...previous }
+      const saved = { missing: policy.missing, configuration_id: policy.configuration_id }
+      const expected = acknowledge ? saved : (previous[policy.field_type]?.expected ?? saved)
+      if (sameAssignment(value, expected)) {
+        delete next[policy.field_type]
+      } else {
+        next[policy.field_type] = { value, expected }
+      }
+      return next
+    })
+    setError('')
+  }
+
+  async function save() {
+    if (running.current || !dirty || conflicts.size > 0) {
+      return
+    }
+    running.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await api(
+        policiesPath,
+        'PUT',
+        Object.entries(changes).flatMap(([field_type, change]) =>
+          change ? [{ field_type, ...change.value, expected: change.expected }] : [],
+        ),
+      )
+      setChanges({})
+      window.dispatchEvent(new Event(translationChanged))
+    } catch (error_) {
+      setError(
+        error_ instanceof ApiError && error_.status === 412
+          ? m.changedAssignments
+          : error_ instanceof Error
+            ? error_.message
+            : messages.saveFailed,
+      )
+    } finally {
+      refresh()
+      setBusy(false)
+      running.current = false
+    }
+  }
+
+  return (
+    <Stack
+      component="form"
+      gap={1}
+      onKeyDown={saveFormShortcut}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void save()
+      }}
+    >
+      {Object.entries(m.assignmentGroups).map(([kind, title]) => {
+        const fields = policies.filter((policy) => policy.owner_type === kind)
+        if (fields.length === 0) {
+          return null
+        }
+        return (
+          <Accordion
+            key={kind}
+            disableGutters
+            expanded={Boolean(shown[kind])}
+            onChange={(_, expanded) => {
+              setShown((previous) => ({ ...previous, [kind]: expanded }))
+            }}
+            sx={{ '&::before': { display: 'none' } }}
+          >
+            <AccordionSummary expandIcon={<ChevronDown size={18} />} sx={{ minHeight: 56 }}>
+              <Stack direction="row" gap={1} alignItems="center">
+                <EntityIcon entity={ownerIcons[kind as keyof typeof ownerIcons]} />
+                <Typography fontWeight={500}>{title}</Typography>
+              </Stack>
+            </AccordionSummary>
+            <AccordionDetails sx={{ p: 0, pb: 1 }}>
+              <Box
+                sx={{
+                  display: { xs: 'none', sm: 'grid' },
+                  gridTemplateColumns: assignmentColumns,
+                  gap: 2,
+                  px: 2,
+                  py: 0.75,
+                  bgcolor: 'divider',
+                }}
+              >
+                {[m.field, m.aiConfiguration, m.missingBehavior].map((label) => (
+                  <Typography key={label} variant="body2" fontWeight={500}>
+                    {label}
+                  </Typography>
+                ))}
+              </Box>
+              {fields.map((policy) => {
+                const value = changes[policy.field_type]?.value ?? policy
+                const fieldName = assignmentLabels[policy.field_type] ?? policy.label
+                return (
+                  <Box
+                    key={policy.field_type}
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: assignmentColumns,
+                      gap: { xs: 0.75, sm: 2 },
+                      px: 2,
+                      py: 0.5,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Stack minWidth={0}>
+                      <Typography>{fieldName}</Typography>
+                      {conflicts.has(policy.field_type) && (
+                        <Stack gap={0.5} alignItems="start">
+                          <Typography variant="caption" color="warning.main">
+                            {m.savedAssignment
+                              .replace(
+                                '{configuration}',
+                                configurations.find(({ id }) => id === policy.configuration_id)
+                                  ?.name ?? m.manualOnly,
+                              )
+                              .replace('{missing}', m[policy.missing])}
+                          </Typography>
+                          <Stack direction="row" gap={0.5} flexWrap="wrap">
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                edit(policy, value, true)
+                              }}
+                            >
+                              {m.keepInput}
+                            </Button>
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                edit(policy, policy, true)
+                              }}
+                            >
+                              {m.useSaved}
+                            </Button>
+                          </Stack>
+                        </Stack>
+                      )}
+                    </Stack>
+                    <TextField
+                      select
+                      size="small"
+                      value={value.configuration_id ?? ''}
+                      disabled={busy || policy.active}
+                      slotProps={{
+                        select: {
+                          displayEmpty: true,
+                          inputProps: { 'aria-label': `${policy.label} · ${m.aiConfiguration}` },
+                        },
+                      }}
+                      onChange={(event) => {
+                        edit(policy, {
+                          missing: value.missing,
+                          configuration_id: event.target.value || null,
+                        })
+                      }}
+                    >
+                      <MenuItem value="">{m.manualOnly}</MenuItem>
+                      {configurations.map(({ id, name }) => (
+                        <MenuItem key={id} value={id}>
+                          {name}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    {policy.allowed_missing.length === 1 ? (
+                      <Typography variant="body2">{m[policy.allowed_missing[0]]}</Typography>
+                    ) : (
+                      <TextField
+                        select
+                        size="small"
+                        value={value.missing}
+                        disabled={busy}
+                        slotProps={{
+                          select: {
+                            inputProps: { 'aria-label': `${policy.label} · ${m.missingBehavior}` },
+                          },
+                        }}
+                        onChange={(event) => {
+                          edit(policy, {
+                            configuration_id: value.configuration_id,
+                            missing: event.target.value as Assignment['missing'],
+                          })
+                        }}
+                      >
+                        {policy.allowed_missing.map((option) => (
+                          <MenuItem key={option} value={option}>
+                            {m[option]}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    )}
+                  </Box>
+                )
+              })}
+            </AccordionDetails>
+          </Accordion>
+        )
+      })}
+      <PersistenceControls
+        submit
+        showMode={false}
+        automatic={false}
+        action={m.saveAssignments}
+        signature={dirty ? JSON.stringify(changes) : ''}
+        pending={busy}
+        blocked={conflicts.size > 0}
+        failure={error || (conflicts.size > 0 ? m.changedAssignments : '')}
+        onSave={() => void save()}
+      />
+    </Stack>
   )
 }

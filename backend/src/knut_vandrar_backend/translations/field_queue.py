@@ -25,7 +25,11 @@ from knut_vandrar_backend.translations.lifecycle import (
 
 
 def eligible(unit: Unit) -> bool:
-    return bool(unit.source_fingerprint and not unit.protected and not unit.current)
+    return bool(
+        unit.source_fingerprint
+        and not unit.protected
+        and (not unit.current or unit.retranslation_requested)
+    )
 
 
 class WorkloadExpanded(ValueError):
@@ -75,7 +79,7 @@ def enqueue(
             TranslationJob.status == "failed",
             TranslationJob.failure_code == UNCERTAIN_OUTCOME,
             TranslationJob.source_fingerprint == unit.source_fingerprint,
-            TranslationJob.target_token.is_not_distinct_from(unit.revision),
+            TranslationJob.target_content_token.is_not_distinct_from(unit.content_revision),
         )
     if db.scalar(previous.limit(1)) is not None:
         return False
@@ -89,6 +93,7 @@ def enqueue(
             source_token=unit.source_revision,
             source_fingerprint=unit.source_fingerprint,
             target_token=unit.revision,
+            target_content_token=unit.content_revision,
             reason="explicit_retry" if retry_of else "explicit_request",
             profile_fingerprint=configuration_fingerprint(snapshot),
             configuration=snapshot,

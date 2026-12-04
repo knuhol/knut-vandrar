@@ -66,7 +66,7 @@ import { editorStructure, editorFieldSections, isFieldSection } from '@/admin/ed
 import { saveFormShortcut } from '@/admin/shortcuts'
 import { initialHikeSection, isHikePublicationField } from '@/admin/hikeWorkflow'
 import { resourceIdentity } from '@/admin/entities'
-import { adminHref, isHikeChild, hikeSectionHref } from '@/admin/routes'
+import { adminHref } from '@/admin/routes'
 import { photoAccept } from '@/admin/uploads'
 import messages from '@/admin/messages/en.json'
 import { pageLocaleIdentity } from '@/admin/pageLocale'
@@ -109,7 +109,6 @@ const stageRouteFields = [
 interface EditorProps {
   resource: Resource
   recordId: string
-  hikeId?: string
   onDirtyChange: (dirty: boolean) => void
 }
 
@@ -117,7 +116,7 @@ async function readOngoingHike(signal: AbortSignal) {
   return record(await api('settings/mapshare/discovery', 'GET', undefined, signal)).ongoing === true
 }
 
-export function ResourceEditor({ resource, recordId, hikeId, onDirtyChange }: EditorProps) {
+export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProps) {
   const id = recordId === 'new' ? '' : recordId
   const { name } = resource
   const lastWrite = useRef<Record<string, Json> | null>(null)
@@ -128,12 +127,6 @@ export function ResourceEditor({ resource, recordId, hikeId, onDirtyChange }: Ed
     async (signal: AbortSignal) => {
       const atStart = lastWrite.current
       const saved = record(await api(`${name}/${id}?locale=en`, 'GET', undefined, signal))
-      if (isHikeChild(name) && saved.hike_id) {
-        const owner = record(
-          await api('hikes/' + text(saved.hike_id) + '?locale=en', 'GET', undefined, signal),
-        )
-        saved.owner_published = owner.published
-      }
       // A retry can overlap a write. Prefer the snapshot acknowledged since this read began.
       return atStart === lastWrite.current || !lastWrite.current ? saved : lastWrite.current
     },
@@ -152,9 +145,9 @@ export function ResourceEditor({ resource, recordId, hikeId, onDirtyChange }: Ed
       </EditorCreation>
     )
   }
-  const props = { resource, id, hikeId, onDirtyChange, acknowledge }
+  const props = { resource, id, onDirtyChange, acknowledge }
   return id ? (
-    <EditorRecord key={adminHref(name, id, ...(hikeId ? [hikeId] : []))} read={read}>
+    <EditorRecord key={adminHref(name, id)} read={read}>
       {(data, refresh, refreshing) => (
         <Editor {...props} saved={data} refresh={refresh} refreshing={refreshing} />
       )}
@@ -169,7 +162,6 @@ function Editor({
   id,
   onDirtyChange,
   saved,
-  hikeId,
   refresh,
   acknowledge,
   refreshing = false,
@@ -206,7 +198,6 @@ function Editor({
   const isLocation = resource.name === 'locations'
   const [linkedLocation, setLinkedLocation] = useState<boolean>()
   const isRegion = resource.name === 'regions'
-  const isChild = isHikeChild(resource.name)
   const pageIdentity = resource.manualLocales
     ? pageLocaleIdentity(source.page_key, source.locale)
     : undefined
@@ -261,12 +252,7 @@ function Editor({
   const [imageFailure, setImageFailure] = useState('')
   const [imageConflict, setImageConflict] = useState<string>()
   const [imageRevision, setImageRevision] = useState(text(source.image_revision) || 'none')
-  const owner =
-    resource.kind === 'hike' && !published
-      ? id
-      : isHikeChild(resource.name) && source.owner_published === false
-        ? text(source.hike_id)
-        : null
+  const owner = resource.kind === 'hike' && !published ? id : null
   const draftMode =
     Boolean(owner) || (!published && (resource.kind === 'hike' || resource.manualLocales))
 
@@ -357,15 +343,6 @@ function Editor({
     }
   }, [guardChanges, writing, onDirtyChange])
 
-  // A concurrent reassignment can arrive with a refresh. Keep this editor mounted
-  // until every local change has been acknowledged before following its new owner.
-  useEffect(() => {
-    const owner = text(source.hike_id)
-    if (id && isHikeChild(resource.name) && owner && owner !== hikeId && !guardChanges && !busy) {
-      window.location.replace(adminHref('hikes', owner, resource.name, id) + window.location.hash)
-    }
-  }, [source.hike_id, id, resource.name, hikeId, guardChanges, busy])
-
   function report(scope: string, found: FieldIssue[]) {
     setIssues((previous) => ({ ...previous, [scope]: found }))
   }
@@ -407,7 +384,7 @@ function Editor({
     if (id && scoped.length === 0) {
       edits.accept(savedValue, changes(savedValue, rawSnapshot))
       report(scope, [])
-      return true
+      return savedValue
     }
     const submitted = id
       ? scoped.reduce((base, edit) => withField(base, edit.path, edit.value), savedValue)
@@ -462,16 +439,10 @@ function Editor({
       }
       const saved = record(
         id
-          ? await patchWithTranslationConfirmation(
-              draftPath(
-                `${resource.name}/${id}`,
-                isHikeChild(resource.name) && !explicit ? owner : null,
-              ),
-              {
-                changes: scoped,
-                context,
-              },
-            )
+          ? await patchWithTranslationConfirmation(`${resource.name}/${id}`, {
+              changes: scoped,
+              context,
+            })
           : await api(
               resource.name + (resource.manualLocales ? '/drafts' : ''),
               'POST',
@@ -518,7 +489,7 @@ function Editor({
       }))
       edits.accept(persisted, captured)
       report(scope, [])
-      return true
+      return persisted
     } catch (error) {
       if (
         error instanceof Error &&
@@ -686,11 +657,7 @@ function Editor({
         await api(path, 'DELETE')
       }
       onDirtyChange(false)
-      window.location.replace(
-        hikeId && isHikeChild(resource.name)
-          ? hikeSectionHref(hikeId, resource.name)
-          : adminHref(resource.name),
-      )
+      window.location.replace(adminHref(resource.name))
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         refresh?.()
@@ -925,9 +892,20 @@ function Editor({
           const savedSource = await save(scope, scoped, explicit, snapshot)
           if (explicit && (scoped.length === 0 || savedSource)) {
             for (const [field, write] of [...targetSaves.current]) {
+              const sourcePath = ['english', field.split('.').at(-1) ?? '']
+              const sourceAcknowledged =
+                savedSource &&
+                scoped.some(
+                  ({ path }) =>
+                    path.length === sourcePath.length &&
+                    path.every((part, index) => sourcePath[index] === part),
+                )
               if (
-                ownsField(fields, ['english', field.split('.').at(-1) ?? '']) &&
-                !(await write(scoped.length > 0 ? id : undefined))
+                ownsField(fields, sourcePath) &&
+                !(await write(
+                  scoped.length > 0 ? id : undefined,
+                  sourceAcknowledged ? text(fieldAt(savedSource, sourcePath)) : undefined,
+                ))
               ) {
                 break
               }
@@ -953,7 +931,7 @@ function Editor({
           editorPanelLayout({
             resource: resource.name,
             sectionId,
-            entity: isChild ? 'hike' : entity,
+            entity,
             value,
             baseline: id ? savedValue : undefined,
           })
@@ -1361,10 +1339,11 @@ function Editor({
     }
     return matching.map((item) => (
       <Typography
-        key={`${item.field_type}:${item.owner.id}:${item.locale}:${item.reason}`}
+        key={`${item.field_type}:${item.owner_id ?? item.owner.id}:${item.locale}:${item.reason}`}
         variant="body2"
         color="warning.main"
       >
+        {item.nested_title && `${item.nested_title} · `}
         {item.field_label} · {messages.galleryLanguages[item.locale]} ·{' '}
         {item.reason === 'invalid_slug'
           ? translationMessages.invalidSlug
@@ -1398,7 +1377,6 @@ function Editor({
   const workspaceHeader = (
     <EntityHeader
       entity={entity}
-      accent={isChild ? 'hike' : undefined}
       name={hikeEditor ? hikeName : savedName || resource.label}
       actionsLabel={hikeEditor ? messages.hikeEditor.actions : undefined}
       publication={publication}
@@ -1534,13 +1512,9 @@ function Editor({
             </HikeDraftEditing.Provider>
           </EditorWorkspace>
         ) : id ? (
-          <EditorWorkspace entity={isChild ? 'hike' : entity}>{editor}</EditorWorkspace>
+          <EditorWorkspace entity={entity}>{editor}</EditorWorkspace>
         ) : (
-          <EditorCreation
-            entity={entity}
-            accent={isChild ? 'hike' : undefined}
-            title={messages.create + ' ' + resource.kind}
-          >
+          <EditorCreation entity={entity} title={messages.create + ' ' + resource.kind}>
             <EditorSections linked numbered initialSection={groups[0]?.id}>
               {renderForm(groups)}
             </EditorSections>

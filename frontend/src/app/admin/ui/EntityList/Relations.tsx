@@ -15,7 +15,7 @@ export function formatCountries(codes: string[]) {
   return codes.map((code) => (/^[a-z]{2}$/i.test(code) ? countryNames.of(code) : code)).join(', ')
 }
 
-type NamedRelation = {
+export type NamedRelation = {
   id: string
   entity: keyof typeof messages.directories.linked
   name: string | null

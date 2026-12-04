@@ -1000,3 +1000,24 @@ def test_photo_replacement_requires_explicit_protected_translation_authorization
     with destination.factory.begin() as db:
         unit = read_unit(db, field, PHOTO, "sv")
         assert unit.target == "sv caption" and unit.protected and not unit.current
+
+
+def test_photo_archive_round_trips_pending_retranslation(
+    environments: tuple[Environment, Environment],
+) -> None:
+    from knut_vandrar_backend.translations.fields import FIELDS
+    from knut_vandrar_backend.translations.lifecycle import read_unit
+
+    source, destination = environments
+    field = FIELDS["photo.caption"]
+    with source.factory.begin() as db:
+        state = read_unit(db, field, PHOTO, "sv").state
+        assert state is not None
+        # Older versions could request retranslation of a protected field.
+        state.retranslation_requested = True
+    archive = _export(source)
+    _import(destination, archive)
+    with destination.factory() as db:
+        item = read_unit(db, field, PHOTO, "sv")
+        assert item.retranslation_requested and item.target == "sv caption" and item.protected
+        assert not read_unit(db, field, PHOTO, "cs").retranslation_requested

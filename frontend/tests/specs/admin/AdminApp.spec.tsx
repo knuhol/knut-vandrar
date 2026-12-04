@@ -5,7 +5,7 @@ import type * as TranslationFieldModule from '@/app/admin/ui/ManagedTranslationF
 import type * as SectionModule from '@/app/admin/ui/EditorSection'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
-import { adminNavigation, adminRoute } from '@/admin/routes'
+import { adminNavigation, adminRoute, entityHref } from '@/admin/routes'
 import { resources, type Json } from '@/admin/resources'
 import { api, ApiError } from '@/admin/client'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
@@ -346,7 +346,7 @@ test('Hikes exposes a stable link to each editor and every admin workspace', () 
     within(navigation)
       .getAllByRole('heading')
       .map((heading) => heading.textContent),
-  ).toEqual(['Hiking', 'Content', 'System'])
+  ).toEqual(['Content', 'Translations', 'System'])
   expect(
     within(navigation).getByRole('link', { name: messages.adminNavigation.search }),
   ).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K')
@@ -354,10 +354,10 @@ test('Hikes exposes a stable link to each editor and every admin workspace', () 
     within(navigation).getByRole('link', { name: messages.adminNavigation.publicWebsite }),
   ).toHaveAttribute('target', '_blank')
   expect(
-    within(navigation).getByRole('link', { name: messages.managedTranslations.title }),
+    within(navigation).getByRole('link', { name: messages.adminNavigation.translate }),
   ).toHaveAttribute('href', '/admin/translations')
   expect(
-    within(navigation).getByRole('link', { name: messages.managedTranslations.configurations }),
+    within(navigation).getByRole('link', { name: messages.adminNavigation.configure }),
   ).toHaveAttribute('href', '/admin/translation-configurations')
 })
 
@@ -520,22 +520,20 @@ test('a same-template route refresh retains the selected draft and a different t
   await screen.findByDisplayValue('track-collections/two')
 })
 
-test('old child directories choose a hike and child bookmarks address a single record', () => {
-  for (const child of ['photos', 'achievements']) {
+test('nested records open in the owning hike section', () => {
+  for (const [child, entity, section] of [
+    ['photos', 'photo', 'gallery'],
+    ['achievements', 'achievement', 'achievements'],
+  ] as const) {
     expect(
       adminNavigation.flatMap((group) => group.destinations.map((item) => item.name)),
     ).not.toContain(child)
-    expect(adminRoute([child])).toEqual({ workspace: 'choose-hike', child })
-    expect(adminRoute([child, 'record'])).toMatchObject({
-      workspace: 'resource',
-      recordId: 'record',
-    })
-    expect(adminRoute(['hikes', 'owner', child, 'record'])).toMatchObject({
-      workspace: 'resource',
-      hikeId: 'owner',
-      recordId: 'record',
-      resource: { name: child },
-    })
+    expect(adminRoute([child])).toBeUndefined()
+    expect(adminRoute([child, 'record'])).toBeUndefined()
+    expect(adminRoute(['hikes', 'owner', child, 'record'])).toBeUndefined()
+    expect(entityHref({ entity, id: 'record', hike_id: 'owner' })).toBe(
+      '/admin/hikes/owner#' + section,
+    )
   }
 })
 

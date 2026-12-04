@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { Box, ButtonBase, Paper, Stack, Typography } from '@mui/material'
-import { ChevronRight, Search } from 'lucide-react'
+import { ChevronRight, Languages, Search, SlidersHorizontal } from 'lucide-react'
 
 import { recordEntrySx } from '../listingPresentation'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
@@ -200,6 +200,12 @@ export function WorkspaceIcon({ resource }: { resource: string }) {
   }
   if (resource === 'search') {
     return <Search size={17} aria-hidden />
+  }
+  if (resource === 'translations') {
+    return <Languages size={17} aria-hidden />
+  }
+  if (resource === 'translation-configurations') {
+    return <SlidersHorizontal size={17} aria-hidden />
   }
   if (resource === 'locations') {
     return (

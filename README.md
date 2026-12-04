@@ -20,7 +20,7 @@ cp .env.example .env
 ./scripts/compose.sh up --build
 ```
 
-Compose starts PostgreSQL, waits for its health check, applies Alembic migrations, then starts the API, translation worker, and frontend. `.env` is the source for local configuration. `.env.example` has the same variables and structure with safe local placeholders. The PostgreSQL database name, user, and password are required. Set `OPENAI_API_KEY` to let the worker process explicitly requested translations; without it, a submitted batch reports an authentication failure. The existing host-run `DATABASE_URL` is preserved; Compose creates its container URL from the PostgreSQL variables because containers use Docker service DNS rather than the host address.
+Compose starts PostgreSQL, waits for its health check, applies Alembic migrations, then starts the API, translation worker, and frontend. `.env` is the source for local configuration. `.env.example` has the same variables and structure with safe local placeholders. The PostgreSQL database name, user, and password are required. Set `OPENAI_API_KEY` for the admin API to list available models and for the worker to process explicitly requested translations. The key needs read access to OpenAI’s Models endpoint. The existing host-run `DATABASE_URL` is preserved; Compose creates its container URL from the PostgreSQL variables because containers use Docker service DNS rather than the host address.
 
 The root npm shortcut for the foreground startup command above is `npm run dev`. Other root shortcuts are listed below.
 

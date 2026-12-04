@@ -9,7 +9,7 @@ import { RegionRelationships } from './EntityList/Regions'
 import { CollectionRelationships } from './EntityList/CollectionDirectory'
 import { RelationshipPanel } from './EntityList/Relations'
 import { LocationDisclosures } from './Locations/LocationRow'
-import { entityHref, isHikeChild } from '@/admin/routes'
+import { entityHref } from '@/admin/routes'
 import { api } from '@/admin/client'
 import type { AdminListItem } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
@@ -24,28 +24,22 @@ export function EditorRelationships({
   saved: Record<string, Json>
   onLocationDependencies?: (linked: boolean | undefined) => void
 }) {
-  const child = isHikeChild(resource)
-  const ownerKey = child ? 'hike_id' : 'id'
-  const entityId = text(saved[ownerKey])
-  const path = child ? 'hikes' : resource === 'locations' ? 'locations/directory' : resource
+  const entityId = text(saved.id)
+  const path = resource === 'locations' ? 'locations/directory' : resource
   // A new saved snapshot may change relationships even when the entity ID stays the same.
   const read = useCallback(
     async (signal: AbortSignal) => {
       const result = await api(
-        'admin-listings/' +
-          path +
-          '?limit=1&entity_id=' +
-          encodeURIComponent(text(saved[ownerKey])),
+        'admin-listings/' + path + '?limit=1&entity_id=' + encodeURIComponent(text(saved.id)),
         'GET',
         undefined,
         signal,
       )
       return (result as unknown as { items?: (AdminListItem | Location)[] }).items?.[0]
     },
-    [path, saved, ownerKey],
+    [path, saved],
   )
-  const supported =
-    child || ['hikes', 'locations', 'regions', 'track-collections'].includes(resource)
+  const supported = ['hikes', 'locations', 'regions', 'track-collections'].includes(resource)
   const { data: row, error, refresh } = useEditorRead(entityId && supported ? read : undefined)
   useEffect(() => {
     onLocationDependencies?.(
@@ -76,8 +70,6 @@ export function EditorRelationships({
         <LocationDisclosures location={location} padded />
       </>
     )
-  } else if (child) {
-    panels = <RelationshipPanel padded links={[{ id: row.id, entity: 'hike', name: row.title }]} />
   } else if (resource === 'track-collections') {
     if (row.relations.length === 0) {
       return feedback

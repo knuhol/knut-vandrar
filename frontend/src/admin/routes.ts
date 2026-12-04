@@ -6,34 +6,30 @@ export const searchInputId = 'admin-search-query'
 
 const tools = [
   { name: 'track-collections', label: messages.trackCollections.title },
-  { name: 'translations', label: messages.managedTranslations.title },
-  { name: 'translation-configurations', label: messages.managedTranslations.configurations },
+  { name: 'translations', label: messages.adminNavigation.translate },
+  { name: 'translation-configurations', label: messages.adminNavigation.configure },
   { name: 'garmin-inreach', label: messages.garmin.title },
   { name: 'search', label: messages.globalSearch.title },
   { name: 'field', label: messages.field.title },
   { name: 'dev-tools', label: messages.developer.title, localOnly: true },
 ] as const
 
-export const childSections = { photos: 'gallery', achievements: 'achievements' } as const
-export type ChildResource = keyof typeof childSections
+const childSections = { photos: 'gallery', achievements: 'achievements' } as const
+type ChildResource = keyof typeof childSections
 
-export function isHikeChild(name: string): name is ChildResource {
+function isHikeChild(name: string): name is ChildResource {
   return Object.hasOwn(childSections, name)
-}
-
-export function hikeSectionHref(hikeId: string, resource: ChildResource) {
-  return adminHref('hikes', hikeId) + '#' + childSections[resource]
 }
 
 const destinations = [...resources, ...tools]
 export const adminNavigation = [
   {
-    label: messages.adminNavigation.hiking,
-    names: ['hikes', 'track-collections', 'locations', 'regions'],
+    label: messages.adminNavigation.content,
+    names: ['hikes', 'track-collections', 'locations', 'regions', 'page-locales'],
   },
   {
-    label: messages.adminNavigation.content,
-    names: ['page-locales', 'translations', 'translation-configurations'],
+    label: messages.adminNavigation.translations,
+    names: ['translations', 'translation-configurations'],
   },
   { label: messages.adminNavigation.system, names: ['garmin-inreach', 'dev-tools'] },
 ].map(({ label, names }) => ({
@@ -52,10 +48,15 @@ export interface TrackSelection {
 }
 
 export type AdminRoute =
-  | { workspace: 'resource'; resource: Resource; recordId?: string; hikeId?: string }
-  | { workspace: 'choose-hike'; child: ChildResource }
+  | { workspace: 'resource'; resource: Resource; recordId?: string }
   | { workspace: 'track-collections'; selection?: TrackSelection; creating?: boolean }
-  | { workspace: Exclude<(typeof tools)[number]['name'], 'track-collections'> }
+  | { workspace: 'translation-configurations'; recordId?: string; assignments?: boolean }
+  | {
+      workspace: Exclude<
+        (typeof tools)[number]['name'],
+        'track-collections' | 'translation-configurations'
+      >
+    }
 
 export function adminHref(workspace: string, ...segments: string[]) {
   return ['/admin', workspace, ...segments.map((segment) => encodeURIComponent(segment))].join('/')
@@ -63,9 +64,10 @@ export function adminHref(workspace: string, ...segments: string[]) {
 
 export function entityHref(link: { entity: Identity; id: string; hike_id?: string | null }) {
   const resource = entityResources[link.entity]
-  return link.hike_id
-    ? adminHref('hikes', link.hike_id, resource, link.id)
-    : adminHref(resource, link.id)
+  if (link.hike_id && isHikeChild(resource)) {
+    return adminHref('hikes', link.hike_id) + '#' + childSections[resource]
+  }
+  return adminHref(resource, link.id)
 }
 
 export function adminRoute(segments: string[] = []): AdminRoute | undefined {
@@ -73,23 +75,8 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
   if (segments.some((part) => !/^[\w-]+$/.test(part))) {
     return undefined
   }
-  if (
-    name === 'hikes' &&
-    recordId &&
-    recordId !== 'new' &&
-    segments.length === 4 &&
-    isHikeChild(segments[2]) &&
-    segments[3] !== 'new'
-  ) {
-    const resource = resources.find((item) => item.name === segments[2])
-    return resource && { workspace: 'resource', resource, recordId: segments[3], hikeId: recordId }
-  }
-  if (
-    isHikeChild(name) &&
-    segments.length <= 2 &&
-    (!recordId || (name === 'achievements' && recordId === 'new'))
-  ) {
-    return { workspace: 'choose-hike', child: name }
+  if (isHikeChild(name)) {
+    return undefined
   }
   if (name === 'track-collections' && recordId) {
     if (recordId === 'new' && segments.length === 2) {
@@ -104,11 +91,18 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
   if (segments.length > 2) {
     return undefined
   }
+  if (name === 'translation-configurations') {
+    return recordId === 'assignments'
+      ? { workspace: name, assignments: true }
+      : { workspace: name, recordId }
+  }
   const resource = resources.find((item) => item.name === name)
   if (resource && !(resource.uploadOnly && recordId === 'new')) {
     return { workspace: 'resource', resource, recordId }
   }
-  const tool = tools.find((item) => item.name === name)
+  const tool = tools.find(
+    (item) => item.name === name && item.name !== 'translation-configurations',
+  )
   if (name === 'settings' && !recordId) {
     return { workspace: 'garmin-inreach' }
   }

@@ -1,28 +1,30 @@
 """Contextual editing, editorial queues and explicit paid model requests."""
 
 from datetime import UTC, datetime
-from typing import Annotated, Literal, cast
+from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import String, case, func, or_, select, tuple_
+from sqlalchemy import String, and_, case, func, or_, select, tuple_
 from sqlalchemy import cast as sql_cast
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.editing import require_draft_owner
 from knut_vandrar_backend.api.schemas.pagination import Page
 from knut_vandrar_backend.api.schemas.translation import (
+    FieldTranslationBatch,
     FieldTranslationRead,
     FieldTranslationWrite,
     TranslationOwnerRead,
 )
+from knut_vandrar_backend.api.translation_configurations import require_supported_model
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationJob
 from knut_vandrar_backend.translations.configuration import missing_policy, policy_for
-from knut_vandrar_backend.translations.editorial import editorial_items
+from knut_vandrar_backend.translations.editorial import editorial_instances, editorial_items
 from knut_vandrar_backend.translations.field_queue import (
     WorkloadExpanded,
     eligible,
@@ -40,6 +42,7 @@ from knut_vandrar_backend.translations.fields import (
     present,
 )
 from knut_vandrar_backend.translations.lifecycle import (
+    UNCERTAIN_OUTCOME,
     Unit,
     active_unit,
     apply_action,
@@ -79,28 +82,53 @@ def update_field_translation(
     draft_owner: UUID | None = None,
 ) -> FieldTranslationRead:
     field = require_field(f"{kind}.{name}")
+    return persist_target_changes(db, field, owner_id, [(locale, payload)], draft_owner)[0]
+
+
+@router.patch("/fields/{kind}/{name}/{owner_id}")
+def update_field_translations(
+    kind: str,
+    name: str,
+    owner_id: UUID,
+    payload: FieldTranslationBatch,
+    db: DatabaseSession,
+) -> list[FieldTranslationRead]:
+    changes: list[tuple[TargetLocale, FieldTranslationWrite]] = [
+        (change.locale, change) for change in payload.changes
+    ]
+    if len({locale for locale, _ in changes}) != len(changes):
+        raise HTTPException(422, "Each language can be changed only once per save")
+    field = require_field(f"{kind}.{name}")
+    return persist_target_changes(db, field, owner_id, changes)
+
+
+def persist_target_changes(
+    db: Session,
+    field: TextField,
+    owner_id: UUID,
+    changes: list[tuple[TargetLocale, FieldTranslationWrite]],
+    draft_owner: UUID | None = None,
+) -> list[FieldTranslationRead]:
     require_draft_owner(db, draft_owner, draft_owner)
     entity = lock_owner(db, field, owner_id)
     if entity is None:
         raise HTTPException(404, "Translation owner not found")
-    require_draft_owner(
-        db,
-        draft_owner,
-        STORES[field.owner].hike_id(entity),
-    )
-    unit = read_unit(db, field, owner_id, locale)
-    unit.require_context(
-        payload.source_revision, payload.source_fingerprint, payload.target_revision
-    )
-    if (
-        payload.action == "save"
-        and not present(payload.text)
-        and unit.protected
-        and not payload.confirm_protected_removal
-    ):
-        raise HTTPException(409, {"code": "protected_translation_removal", "field": field.key})
-    apply_action(db, unit, payload.action, payload.text)
-    result = field_read(db, read_unit(db, field, owner_id, locale))
+    require_draft_owner(db, draft_owner, STORES[field.owner].hike_id(entity))
+    units = [(read_unit(db, field, owner_id, locale), payload) for locale, payload in changes]
+    for unit, payload in units:
+        unit.require_context(
+            payload.source_revision, payload.source_fingerprint, payload.target_revision
+        )
+        if (
+            payload.action == "save"
+            and not present(payload.text)
+            and unit.protected
+            and not payload.confirm_protected_removal
+        ):
+            raise HTTPException(409, {"code": "protected_translation_removal", "field": field.key})
+    for unit, payload in units:
+        apply_action(db, unit, payload.action, payload.text)
+    result = [field_read(db, read_unit(db, field, owner_id, unit.locale)) for unit, _ in units]
     db.commit()
     return result
 
@@ -117,6 +145,10 @@ def field_read(db: Session, unit: Unit) -> FieldTranslationRead:
     policy = policy_for(db, unit.field)
     data.missing_policy = missing_policy(policy)
     data.configuration_id = policy.configuration_id
+    if policy.configuration_id and (
+        configuration := db.get(TranslationConfiguration, policy.configuration_id)
+    ):
+        data.configuration_name = configuration.name
     data.protection_locked = active_unit(db, unit)
     if eligible(unit) and policy.configuration_id is not None:
         job = db.scalar(
@@ -126,8 +158,18 @@ def field_read(db: Session, unit: Unit) -> FieldTranslationRead:
                 TranslationJob.entity_id == unit.owner_id,
                 TranslationJob.target_locale == unit.locale,
                 TranslationJob.source_fingerprint == unit.source_fingerprint,
-                TranslationJob.source_token.is_not_distinct_from(unit.source_revision),
-                TranslationJob.target_token.is_not_distinct_from(unit.revision),
+                or_(
+                    and_(
+                        TranslationJob.source_token.is_not_distinct_from(unit.source_revision),
+                        TranslationJob.target_token.is_not_distinct_from(unit.revision),
+                    ),
+                    and_(
+                        TranslationJob.failure_code == UNCERTAIN_OUTCOME,
+                        TranslationJob.target_content_token.is_not_distinct_from(
+                            unit.content_revision
+                        ),
+                    ),
+                ),
             )
             .order_by(TranslationJob.created_at.desc(), TranslationJob.id.desc())
             .limit(1)
@@ -148,7 +190,7 @@ class EditorialCounts(BaseModel):
     manual: int
     review: int
     models: list[ModelCount]
-    credit: Literal["unavailable"] = "unavailable"
+    processing_signal: Literal["error", "warning"] | None = None
 
 
 class EditorialItem(FieldTranslationRead):
@@ -158,6 +200,7 @@ class EditorialItem(FieldTranslationRead):
 
 class EditorialFocus(BaseModel):
     item: EditorialItem | None
+    other_target: FieldTranslationRead | None = None
     previous: str | None
     next: str | None
     position: int | None
@@ -186,6 +229,7 @@ class Submission(BaseModel):
 class ModelProgress(BaseModel):
     model: str
     submission_id: UUID
+    submitted_at: datetime
     counts: dict[str, int]
 
 
@@ -193,6 +237,7 @@ class JobRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     field_type: str | None
+    field_label: str | None = None
     entity_id: UUID
     entity_type: str
     owner: TranslationOwnerRead | None = None
@@ -203,6 +248,7 @@ class JobRead(BaseModel):
     status: str
     attempts: int
     available_at: datetime
+    created_at: datetime
     updated_at: datetime
     failure_code: str | None
     last_error: str | None
@@ -217,21 +263,34 @@ class ProcessingRead(BaseModel):
 @router.get("/editorial-counts", openapi_extra={"x-admin-only": True})
 def editorial_counts(db: DatabaseSession) -> EditorialCounts:
     items = editorial_items(db.get_bind().dialect.name)
-    counts = {"ai": 0, "manual": 0, "review": 0}
-    models = []
-    for queue, model, count in db.execute(
-        select(items.c.queue, items.c.model, func.count())
-        .where(
-            items.c.queue.is_not(None),
+    instances = editorial_instances(items)
+    counts: dict[str, int] = dict(
+        db.execute(select(instances.c.queue, func.count()).group_by(instances.c.queue)).all()
+    )
+    models = [
+        ModelCount(model=model, count=count)
+        for model, count in db.execute(
+            select(items.c.model, func.count())
+            .where(items.c.queue == "ai", items.c.model.is_not(None))
+            .group_by(items.c.model)
+            .order_by(items.c.model)
         )
-        .group_by(items.c.queue, items.c.model)
-        .order_by(items.c.model)
-    ):
-        counts[queue] += count
-        if queue == "ai" and model is not None:
-            models.append(ModelCount(model=model, count=count))
+    ]
+    batches = submission_batches()
+    current = select(batches.c.submission_id).where(batches.c.position == 1)
+    states = set(
+        db.scalars(select(processing_status()).where(processing_attention(current)).distinct())
+    )
     return EditorialCounts(
-        ai=counts["ai"], manual=counts["manual"], review=counts["review"], models=models
+        ai=sum(model.count for model in models),
+        manual=counts.get("manual", 0),
+        review=counts.get("review", 0),
+        models=models,
+        processing_signal="error"
+        if "failed" in states
+        else "warning"
+        if "retry" in states
+        else None,
     )
 
 
@@ -242,16 +301,20 @@ def editorial_focus(
     focus: str | None = None,
 ) -> EditorialFocus:
     items = editorial_items(db.get_bind().dialect.name)
-    columns = (items.c.field_type, items.c.owner_id, items.c.locale)
-    key = columns[0] + ":" + sql_cast(columns[1], String) + ":" + columns[2]
+    instances = editorial_instances(items)
+    columns = (instances.c.field_type, instances.c.owner_id)
+    key = columns[0] + ":" + sql_cast(columns[1], String)
     ranked = (
         select(
-            *columns, key.label("key"), func.row_number().over(order_by=columns).label("position")
+            *columns,
+            instances.c.locale,
+            key.label("key"),
+            func.row_number().over(order_by=columns).label("position"),
         )
-        .where(items.c.queue == queue)
+        .where(instances.c.queue == queue)
         .cte("queue_items")
     )
-    ordered = (ranked.c.field_type, ranked.c.owner_id, ranked.c.locale)
+    ordered = (ranked.c.field_type, ranked.c.owner_id)
     count = select(func.count()).select_from(ranked).scalar_subquery()
     if focus is None:
         selected = select(ranked).where(ranked.c.position == 1).subquery()
@@ -259,11 +322,11 @@ def editorial_focus(
         next_key = select(ranked.c.key).where(ranked.c.position == 2).scalar_subquery()
     else:
         try:
-            field_type, owner, locale = focus.split(":")
-            cursor = (field_type, UUID(owner), locale)
+            field_type, owner, *legacy_locale = focus.split(":")
+            cursor = (field_type, UUID(owner))
         except ValueError as exc:
             raise HTTPException(422, "Invalid translation identity") from exc
-        if field_type not in FIELDS or locale not in TARGETS:
+        if field_type not in FIELDS or (legacy_locale and legacy_locale not in (["cs"], ["sv"])):
             raise HTTPException(422, "Invalid translation identity")
         selected = select(ranked).where(tuple_(*ordered) == tuple_(*cursor)).subquery()
         previous = (
@@ -285,6 +348,7 @@ def editorial_focus(
     ).subquery()
     row = db.execute(select(summary, selected).outerjoin(selected, summary.c.total > 0)).one()
     item = None
+    other = None
     if row.field_type is not None:
         field = FIELDS[row.field_type]
         owner_info = describe_owner(db, field, row.owner_id)
@@ -292,11 +356,19 @@ def editorial_focus(
             unit = read_unit(db, field, row.owner_id, row.locale)
             item = EditorialItem(
                 **field_read(db, unit).model_dump(),
-                key=f"{field.key}:{row.owner_id}:{row.locale}",
+                key=row.key,
                 owner=TranslationOwnerRead.model_validate(owner_info),
             )
+            other = field_read(
+                db, read_unit(db, field, row.owner_id, "cs" if unit.locale == "sv" else "sv")
+            )
     return EditorialFocus(
-        item=item, previous=row.previous, next=row.following, position=row.position, total=row.total
+        item=item,
+        other_target=other,
+        previous=row.previous,
+        next=row.following,
+        position=row.position,
+        total=row.total,
     )
 
 
@@ -311,6 +383,7 @@ def paid_conflict(db: Session, error: OperationalError) -> None:
 
 @router.post("/models/submit")
 def submit_model(payload: BatchRequest, db: DatabaseSession) -> Submission:
+    require_supported_model(payload.model, replacing=False)
     try:
         queued, skipped = enqueue_model(db, payload.model, payload.authorized_count)
         db.commit()
@@ -345,14 +418,8 @@ def retry_model(db: Session, job: TranslationJob) -> str | None:
     return config.model
 
 
-@router.get("/processing", openapi_extra={"x-admin-only": True})
-def processing(
-    db: DatabaseSession,
-    limit: Annotated[int, Query(ge=1, le=100)] = 30,
-    offset: Annotated[int, Query(ge=0)] = 0,
-    scope: Literal["all", "current", "history"] = "all",
-) -> ProcessingRead:
-    status = case(
+def processing_status() -> Any:
+    return case(
         (
             (TranslationJob.status == "queued")
             & (TranslationJob.attempts > 0)
@@ -361,10 +428,34 @@ def processing(
         ),
         else_=TranslationJob.status,
     )
-    batches = (
+
+
+def processing_attention(current: Any) -> Any:
+    newer = aliased(TranslationJob)
+    has_newer = (
+        select(newer.id)
+        .where(
+            newer.field_type == TranslationJob.field_type,
+            newer.entity_id == TranslationJob.entity_id,
+            newer.target_locale == TranslationJob.target_locale,
+            tuple_(newer.created_at, newer.id)
+            > tuple_(TranslationJob.created_at, TranslationJob.id),
+        )
+        .exists()
+    )
+    return (processing_status() == "retry") | (
+        (TranslationJob.status == "failed")
+        & TranslationJob.field_type.is_not(None)
+        & (TranslationJob.submission_id.in_(current) | ~has_newer)
+    )
+
+
+def submission_batches() -> Any:
+    return (
         select(
             TranslationJob.model,
             TranslationJob.submission_id,
+            func.min(TranslationJob.created_at).label("submitted_at"),
             func.row_number()
             .over(
                 partition_by=TranslationJob.model,
@@ -379,25 +470,75 @@ def processing(
         .group_by(TranslationJob.model, TranslationJob.submission_id)
         .subquery()
     )
-    models: dict[tuple[str, UUID], dict[str, int]] = {}
-    for model, batch, stage, count in db.execute(
-        select(TranslationJob.model, TranslationJob.submission_id, status, func.count())
+
+
+@router.get("/processing/submissions", openapi_extra={"x-admin-only": True})
+def submission_history(
+    db: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> Page[ModelProgress]:
+    batches = submission_batches()
+    history = select(batches).where(batches.c.position > 1)
+    total = db.scalar(select(func.count()).select_from(history.subquery())) or 0
+    page = (
+        history.order_by(batches.c.submitted_at.desc(), batches.c.submission_id)
+        .limit(limit)
+        .offset(offset)
+        .subquery()
+    )
+    return Page(items=batch_progress(db, page), total=total, offset=offset, limit=limit)
+
+
+def batch_progress(db: Session, batches: Any) -> list[ModelProgress]:
+    status = processing_status()
+    models: dict[UUID, ModelProgress] = {}
+    for model, batch, submitted_at, stage, count in db.execute(
+        select(
+            TranslationJob.model,
+            TranslationJob.submission_id,
+            batches.c.submitted_at,
+            status,
+            func.count(),
+        )
         .join(batches, batches.c.submission_id == TranslationJob.submission_id)
-        .where(batches.c.position == 1)
-        .group_by(TranslationJob.model, TranslationJob.submission_id, status)
-        .order_by(TranslationJob.model)
+        .group_by(
+            TranslationJob.model, TranslationJob.submission_id, batches.c.submitted_at, status
+        )
+        .order_by(batches.c.submitted_at.desc(), TranslationJob.model)
     ):
-        models.setdefault((model, batch), {})[stage] = count
-    current = {batch for _, batch in models}
+        if batch not in models:
+            models[batch] = ModelProgress(
+                model=model, submission_id=batch, submitted_at=submitted_at, counts={}
+            )
+        models[batch].counts[stage] = count
+    return list(models.values())
+
+
+@router.get("/processing", openapi_extra={"x-admin-only": True})
+def processing(
+    db: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    scope: Literal["all", "current", "history", "attention"] = "all",
+    submission_id: UUID | None = None,
+) -> ProcessingRead:
+    batches = submission_batches()
+    models = batch_progress(db, select(batches).where(batches.c.position == 1).subquery())
+    current = {batch.submission_id for batch in models}
     job_query = select(TranslationJob)
     if scope == "current":
         job_query = job_query.where(TranslationJob.submission_id.in_(current))
+    elif scope == "attention":
+        job_query = job_query.where(processing_attention(current))
     elif scope == "history":
         job_query = job_query.where(
             or_(
                 TranslationJob.submission_id.is_(None), TranslationJob.submission_id.not_in(current)
             )
         )
+    if submission_id is not None:
+        job_query = job_query.where(TranslationJob.submission_id == submission_id)
     total = db.scalar(select(func.count()).select_from(job_query.subquery())) or 0
     jobs = []
     for job in db.scalars(
@@ -419,14 +560,12 @@ def processing(
         field = FIELDS.get(job.field_type or "") or next(
             iter(FIELDS_BY_OWNER.get(job.entity_type, ())), None
         )
+        data.field_label = field.label if job.field_type and field is not None else None
         if field is not None and (owner := describe_owner(db, field, job.entity_id)) is not None:
             data.owner = TranslationOwnerRead.model_validate(owner)
         jobs.append(data)
     return ProcessingRead(
-        models=[
-            ModelProgress(model=model, submission_id=batch, counts=counts)
-            for (model, batch), counts in models.items()
-        ],
+        models=models,
         jobs=Page(items=jobs, limit=limit, offset=offset, total=total),
     )
 
@@ -438,6 +577,7 @@ def retry_job(job_id: UUID, payload: RetryRequest, db: DatabaseSession) -> Submi
         raise HTTPException(404, "Translation job not found")
     if retry_model(db, job) != payload.model:
         raise HTTPException(409, "This translation is no longer eligible for the confirmed model")
+    require_supported_model(payload.model, replacing=False)
     queued = enqueue(
         db,
         FIELDS[job.field_type or ""],

@@ -14,6 +14,13 @@ export type TranslationAction = FromSchema<TranslationSchema['FieldTranslationWr
 export const translationMessages = messages.managedTranslations
 export const translationChanged = 'admin-managed-translation-changed'
 
+export function translationSubmissionFeedback(result: FromSchema<TranslationSchema['Submission']>) {
+  const queued = translationMessages.requestsQueued.replace('{count}', String(result.queued))
+  return result.skipped
+    ? `${queued} · ${translationMessages.requestsSkipped.replace('{count}', String(result.skipped))}`
+    : queued
+}
+
 export function translationFieldPath(field: string) {
   return field
     .split('.')
@@ -34,16 +41,40 @@ export async function readTranslation(field: string, owner: string, signal?: Abo
   return data as unknown as TranslationUnit[]
 }
 
+type TranslationContext = Pick<
+  TranslationUnit,
+  | 'field_type'
+  | 'owner_id'
+  | 'locale'
+  | 'source_fingerprint'
+  | 'source_revision'
+  | 'target_revision'
+>
+
+function translationWrite(
+  item: TranslationContext,
+  action: TranslationAction,
+  value: string | null,
+) {
+  return {
+    action,
+    source_fingerprint: item.source_fingerprint ?? '',
+    source_revision: item.source_revision,
+    target_revision: item.target_revision,
+    text: value,
+  }
+}
+
+function announceTranslationWrite(item: TranslationContext) {
+  window.dispatchEvent(
+    new CustomEvent(translationChanged, {
+      detail: { owner: item.owner_id, field: item.field_type },
+    }),
+  )
+}
+
 export async function writeTranslation(
-  item: Pick<
-    TranslationUnit,
-    | 'field_type'
-    | 'owner_id'
-    | 'locale'
-    | 'source_fingerprint'
-    | 'source_revision'
-    | 'target_revision'
-  >,
+  item: TranslationContext,
   action: TranslationAction,
   value: string | null = null,
   owner: string | null = null,
@@ -54,19 +85,29 @@ export async function writeTranslation(
     `translations/fields/${translationFieldPath(item.field_type)}/${item.owner_id}/${item.locale}${query}`,
     'PATCH',
     {
-      action,
-      source_fingerprint: item.source_fingerprint ?? '',
-      source_revision: item.source_revision,
-      target_revision: item.target_revision,
-      text: value,
+      ...translationWrite(item, action, value),
       confirm_protected_removal: confirmProtectedRemoval,
     },
   )) as unknown as TranslationUnit
-  window.dispatchEvent(
-    new CustomEvent(translationChanged, {
-      detail: { owner: item.owner_id, field: item.field_type },
-    }),
-  )
+  announceTranslationWrite(item)
+  return result
+}
+
+export async function writeEditorialTranslations(
+  item: TranslationContext,
+  changes: { unit: TranslationContext; action: TranslationAction; value: string | null }[],
+) {
+  const result = (await api(
+    `translations/fields/${translationFieldPath(item.field_type)}/${item.owner_id}`,
+    'PATCH',
+    {
+      changes: changes.map(({ unit, action, value }) => ({
+        locale: unit.locale,
+        ...translationWrite(unit, action, value),
+      })),
+    },
+  )) as unknown as TranslationUnit[]
+  announceTranslationWrite(item)
   return result
 }
 
@@ -132,7 +173,11 @@ export function translationActions(item: TranslationUnit): TranslationAction[] {
     options.push('revoke_approval')
   }
   if (!item.protection_locked) {
-    options.push(item.protected ? 'remove_protection' : 'protect')
+    if (item.retranslation_requested) {
+      options.push('cancel_retranslation')
+    } else if (!item.protected && item.configuration_id) {
+      options.push('request_retranslation')
+    }
   }
   return options
 }

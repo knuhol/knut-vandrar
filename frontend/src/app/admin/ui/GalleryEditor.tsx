@@ -38,7 +38,6 @@ import { api, ApiError } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
 import { photoText, photoTextChanged, type GalleryText } from '@/admin/galleryText'
-import { adminHref } from '@/admin/routes'
 import { galleryTextFields, gallerySection, record } from '@/admin/resources'
 import type { getPhotos } from '@/api/hikes'
 
@@ -409,13 +408,6 @@ export function GalleryEditor({
               return (
                 <Box key={photo.id} hidden={photo.id !== selectedPhoto}>
                   <Stack spacing={2}>
-                    <Button
-                      variant="outlined"
-                      href={adminHref('hikes', hikeId, 'photos', photo.id)}
-                    >
-                      {messages.directories.childDetails}
-                    </Button>
-
                     <ManagedTranslationScope.Provider
                       value={{
                         id: photo.id,
@@ -439,15 +431,14 @@ export function GalleryEditor({
                           <Box key={textKey} hidden={textKey !== field}>
                             <ManagedTranslationField
                               field={'photo.' + textKey}
+                              long={false}
                               id={photo.id}
                               label={label}
-                              long={textKey === 'caption'}
                               sourceValue={draft[textKey]}
                               maxLength={galleryTextFields[textKey].maxLength}
                               editor={
                                 <EditingTextField
                                   fullWidth
-                                  multiline={textKey === 'caption'}
                                   value={draft[textKey]}
                                   data-field={photo.id + '.' + textKey}
                                   error={Boolean(validation.issues[photo.id + '.' + textKey])}
@@ -503,13 +494,14 @@ export function GalleryEditor({
                       onSave={(explicit) =>
                         run(photo.id, async () => {
                           const draft = drafts[photo.id]
+                          const original = editBases[photo.id] || photo
+                          let acknowledgedText: ReturnType<typeof photoText> | undefined
                           if (draft && changed(photo)) {
-                            const previous = editBases[photo.id] || photo
                             let acknowledged: Photo
                             try {
                               acknowledged = (await saveFields(
                                 draftPath(`photos/${photo.id}`, owner),
-                                { english: { alt: previous.alt, caption: previous.caption } },
+                                { english: { alt: original.alt, caption: original.caption } },
                                 { english: { alt: draft.alt, caption: draft.caption || null } },
                                 explicit,
                               )) as unknown as Photo
@@ -533,6 +525,7 @@ export function GalleryEditor({
                               }
                               throw error
                             }
+                            acknowledgedText = photoText(acknowledged, 'en')
                             validation.clear(photo.id)
                             setEditBases((current) => ({ ...current, [photo.id]: acknowledged }))
                             setDrafts((current) => {
@@ -556,7 +549,16 @@ export function GalleryEditor({
                             for (const [key, save] of [...targetSaves.current]) {
                               if (
                                 key.startsWith(photo.id + ':') &&
-                                !(await save(changed(photo) ? photo.id : undefined))
+                                !(await save(
+                                  acknowledgedText ? photo.id : undefined,
+                                  key.endsWith('.caption')
+                                    ? draft?.caption !== photoText(original, 'en').caption
+                                      ? acknowledgedText?.caption
+                                      : undefined
+                                    : draft?.alt !== original.alt
+                                      ? acknowledgedText?.alt
+                                      : undefined,
+                                ))
                               ) {
                                 break
                               }
