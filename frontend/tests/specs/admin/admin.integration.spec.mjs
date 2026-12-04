@@ -217,9 +217,6 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     expect(html).toContain('href="/admin/hikes/new"')
     for (const route of [
       '/admin/hikes/example',
-      '/admin/hikes/example/photos/record',
-      '/admin/hikes/example/achievements/record',
-      '/admin/achievements/new',
       '/admin/settings',
       '/admin/track-collections',
       '/admin/track-collections/example',
@@ -233,7 +230,14 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
       expect(await authenticated.text()).toContain('Admin sections')
     }
     expect((await call('/admin/unknown', 'GET', undefined, cookie)).status).toBe(404)
-    expect((await call('/admin/photos/new', 'GET', undefined, cookie)).status).toBe(404)
+    for (const route of [
+      '/admin/photos/new',
+      '/admin/achievements/new',
+      '/admin/hikes/example/photos/record',
+      '/admin/hikes/example/achievements/record',
+    ]) {
+      expect((await call(route, 'GET', undefined, cookie)).status).toBe(404)
+    }
     expect((await call('/api/admin/auth', 'DELETE', undefined, cookie)).status).toBe(200)
     expect((await call('/api/admin/backend/hikes', 'GET', undefined, cookie)).status).toBe(401)
     const second = await call('/api/admin/auth', 'POST', { password })

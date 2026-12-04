@@ -42,7 +42,7 @@ export function useFieldWorkspace() {
     },
     [read],
   )
-  const activeSignal = useAdminPolling(
+  const { signal: activeSignal } = useAdminPolling(
     refresh,
     retry,
     snapshot?.ongoing?.replay ? replayRefreshMs : undefined,

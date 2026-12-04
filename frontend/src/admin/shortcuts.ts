@@ -1,23 +1,40 @@
 import type { KeyboardEvent } from 'react'
+import messages from './messages/en.json'
+
+export const commandEnterShortcut = {
+  mac: { label: messages.keyboardShortcuts.commandEnter, key: 'Meta+Enter' },
+  other: { label: messages.keyboardShortcuts.controlEnter, key: 'Control+Enter' },
+} as const
+
+export function isCommandEnter(event: KeyboardEvent | globalThis.KeyboardEvent) {
+  return (
+    event.key === 'Enter' &&
+    event.metaKey !== event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !event.defaultPrevented &&
+    !event.repeat &&
+    !('nativeEvent' in event ? event.nativeEvent : event).isComposing
+  )
+}
+
+export function submitSaveForm(
+  form: HTMLFormElement,
+  event: KeyboardEvent | globalThis.KeyboardEvent,
+) {
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')
+  if (submit && !submit.disabled) {
+    event.preventDefault()
+    form.requestSubmit(submit)
+  }
+}
 
 export function saveFormShortcut(event: KeyboardEvent<HTMLFormElement>) {
   if (
-    event.key !== 'Enter' ||
-    event.metaKey === event.ctrlKey ||
-    event.altKey ||
-    event.shiftKey ||
-    event.defaultPrevented ||
-    event.repeat ||
-    event.nativeEvent.isComposing ||
-    !(event.target instanceof HTMLElement) ||
-    event.target.closest('form') !== event.currentTarget
+    isCommandEnter(event) &&
+    event.target instanceof HTMLElement &&
+    event.target.closest('form') === event.currentTarget
   ) {
-    return
-  }
-
-  const submit = event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]')
-  if (submit && !submit.disabled) {
-    event.preventDefault()
-    event.currentTarget.requestSubmit(submit)
+    submitSaveForm(event.currentTarget, event)
   }
 }

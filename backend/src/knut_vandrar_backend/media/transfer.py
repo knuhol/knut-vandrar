@@ -7,8 +7,8 @@ import sqlite3
 import warnings
 from collections import Counter
 from contextlib import closing
-from dataclasses import dataclass, field
-from datetime import UTC
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from pathlib import Path
 from typing import BinaryIO
 from uuid import UUID, uuid4
@@ -36,20 +36,23 @@ from knut_vandrar_backend.media.recovery import (
     sync_directory,
     transfer_lock,
 )
-from knut_vandrar_backend.media.schema import DEFAULT_MAX_BYTES, Asset, PhotoText
+from knut_vandrar_backend.media.schema import DEFAULT_MAX_BYTES, Asset, PhotoFieldState
 from knut_vandrar_backend.media.storage import photo_files_directory
 from knut_vandrar_backend.models.hike import Hike, HikeCoverImage
 from knut_vandrar_backend.models.location import HikingLocation, LocationLogo
 from knut_vandrar_backend.models.media import MediaImportReceipt
-from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
+from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import Language
-from knut_vandrar_backend.models.translation import TranslationJob
+from knut_vandrar_backend.models.translation import FieldSourceRevision
+from knut_vandrar_backend.translations.content import set_source
+from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, TARGETS, present
+from knut_vandrar_backend.translations.lifecycle import read_unit, write_target
 
 
 @dataclass
 class ImportReport:
-    counts: Counter[str] = field(default_factory=Counter)
-    conflicts: list[str] = field(default_factory=list)
+    counts: Counter[str] = dataclass_field(default_factory=Counter)
+    conflicts: list[str] = dataclass_field(default_factory=list)
 
     def conflict(self, message: str) -> None:
         self.counts["conflict"] += 1
@@ -162,17 +165,6 @@ def _lock_owners(db: Session, index: sqlite3.Connection) -> None:
                 )
 
 
-def _text_comparison(text: PhotoText, source_revision: int) -> dict[str, object]:
-    value = text.model_dump(mode="json")
-    value["source_revision"] = text.source_revision - source_revision
-    if text.generated_at is not None:
-        generated = text.generated_at
-        if generated.tzinfo is None:
-            generated = generated.replace(tzinfo=UTC)
-        value["generated_at"] = generated.astimezone(UTC).isoformat()
-    return value
-
-
 def _photo_matches(db: Session, photo: Photo, asset: Asset) -> bool:
     if (photo.digest, photo.original_type, photo.width, photo.height) != (
         asset.files["original"].sha256,
@@ -182,12 +174,7 @@ def _photo_matches(db: Session, photo: Photo, asset: Asset) -> bool:
     ):
         return False
     existing = {text.locale_code: text for text in photo_texts(db, photo.id)}
-    return all(
-        text.locale_code in existing
-        and _text_comparison(existing[text.locale_code], photo.source_revision)
-        == _text_comparison(text, asset.source_revision)
-        for text in asset.translations
-    )
+    return all(existing.get(text.locale_code) == text for text in asset.translations)
 
 
 def _safe_directory(media_root: Path, photo_id: UUID, digest: str) -> Path:
@@ -208,8 +195,40 @@ def _database_image(db: Session, kind: str, owner: UUID) -> LocationLogo | HikeC
     )
 
 
+def _photo_protection(
+    db: Session, photo: Photo, asset: Asset
+) -> tuple[dict[str, dict[str, UUID]], list[str]]:
+    incoming = {text.locale_code: text for text in asset.translations}
+    english = incoming["en"]
+    removals: dict[str, dict[str, UUID]] = {}
+    conflicts = []
+    for field in FIELDS_BY_OWNER["photo"]:
+        for locale in TARGETS:
+            unit = read_unit(db, field, photo.id, locale)
+            if not unit.protected or unit.revision is None:
+                continue
+            text = incoming.get(locale)
+            if not present(getattr(english, field.name)):
+                removals.setdefault(field.key, {})[locale] = unit.revision
+                conflicts.append(
+                    f"{field.label} ({locale}) would be removed with its English source"
+                )
+            elif text is not None:
+                state = PhotoFieldState.model_validate(unit.state)
+                if getattr(text, field.name) != unit.target or text.fields.get(field.name) != state:
+                    conflicts.append(
+                        f"{field.label} ({locale}) would replace a protected translation"
+                    )
+    return removals, conflicts
+
+
 def _plan(
-    db: Session, index: sqlite3.Connection, media_root: Path, replace: bool, progress: Progress
+    db: Session,
+    index: sqlite3.Connection,
+    media_root: Path,
+    replace: bool,
+    replace_protected: bool,
+    progress: Progress,
 ) -> ImportReport:
     report = ImportReport()
     locales = set(db.scalars(select(Language.code)))
@@ -306,6 +325,14 @@ def _plan(
                             "import it with a new photo ID instead"
                         )
                 action = "repair" if same and missing else "skip" if same else "replace"
+                if action == "replace" and not replace_protected:
+                    _, protected = _photo_protection(db, photo, asset)
+                    if protected:
+                        report.conflict(f"photo/{photo.id}: {', '.join(protected)}")
+                        index.execute(
+                            "UPDATE assets SET action='conflict' WHERE rowid=?", (row_id,)
+                        )
+                        continue
         else:
             image = _database_image(db, asset.kind, asset.owner_id)
             if image is not None:
@@ -366,31 +393,42 @@ def _apply_photo(
         photo = Photo(
             id=asset.id, hike_id=asset.owner_id, sort_order=0 if order is None else order + 1
         )
-        revision = asset.source_revision
         db.add(photo)
-    else:
-        revision = max(photo.source_revision, asset.source_revision) + 1
-        # Workers must observe a new revision, even if they started before the import.
-        for job in db.scalars(
-            select(TranslationJob).where(
-                TranslationJob.entity_type == "photo",
-                TranslationJob.entity_id == photo.id,
-                TranslationJob.status.in_(("queued", "running")),
-            )
-        ):
-            job.status = "superseded"
     photo.digest, photo.original_type = digest, asset.content_type
     photo.width, photo.height = asset.width, asset.height
-    photo.source_revision = revision
     db.flush()
-    for text in asset.translations:
-        target = db.get(PhotoTranslation, (photo.id, text.locale_code))
+    incoming = {item.locale_code: item for item in asset.translations}
+    english = incoming["en"]
+    confirmation, _ = _photo_protection(db, photo, asset)
+    set_source(db, "photo", photo, {"alt": english.alt, "caption": english.caption}, confirmation)
+    for field_name in ("alt", "caption"):
+        field_key = f"photo.{field_name}"
+        revision = db.get(FieldSourceRevision, (field_key, photo.id))
+        changed_at = english.source_changed_at.get(field_name)
+        if revision is not None:
+            revision.changed_at = changed_at
+        elif changed_at is not None:
+            db.add(
+                FieldSourceRevision(field_type=field_key, owner_id=photo.id, changed_at=changed_at)
+            )
+    db.flush()
+    for locale in TARGETS:
+        target = incoming.get(locale)
         if target is None:
-            target = PhotoTranslation(photo_id=photo.id, locale_code=text.locale_code)
-            db.add(target)
-        for key, value in text.model_dump().items():
-            setattr(target, key, value)
-        target.source_revision = revision + text.source_revision - asset.source_revision
+            continue
+        for field in FIELDS_BY_OWNER["photo"]:
+            unit = read_unit(db, field, photo.id, locale)
+            value = getattr(target, field.name)
+            state = target.fields.get(field.name) or PhotoFieldState()
+            if not (present(value) or present(unit.target) or state.text_changed_at is not None):
+                continue
+            if (
+                value == unit.target
+                and unit.state is not None
+                and state == PhotoFieldState.model_validate(unit.state)
+            ):
+                continue
+            write_target(db, unit, value, action="archive_restore", restored=state.model_dump())
     db.flush()
 
 
@@ -401,11 +439,14 @@ def import_archive(
     *,
     dry_run: bool = False,
     replace: bool = False,
+    replace_protected_translations: bool = False,
     max_bytes: int = DEFAULT_MAX_BYTES,
     hike_map: dict[UUID, UUID] | None = None,
     location_map: dict[UUID, UUID] | None = None,
     progress: Progress | None = None,
 ) -> ImportReport:
+    if replace_protected_translations and not replace:
+        raise MediaError("Replacing protected translations requires explicit media replacement")
     progress = progress or Progress()
     progress.report("Preparing media import...")
     with transfer_lock(media_root) as transfers:
@@ -440,7 +481,9 @@ def import_archive(
                         "Checking destination records (waiting for database locks if needed)..."
                     )
                     _lock_owners(db, index)
-                    report = _plan(db, index, media_root, replace, progress)
+                    report = _plan(
+                        db, index, media_root, replace, replace_protected_translations, progress
+                    )
                     progress.report(f"Destination check complete: {total} images.")
                     if (
                         report.counts["conflict"]

@@ -1,4 +1,5 @@
 import messages from './messages/en.json'
+import { hikeTranslationBlockerSection, savedTranslationBlockers } from './managedTranslations'
 import { record, text, type Json } from './resources'
 
 const labels = messages.hikeWorkflow
@@ -17,16 +18,7 @@ export function isHikePublicationField(path: string[], status: Json) {
   if (path.length === 1) {
     return path[0] === 'track_collection_id' || requiredHikeDates(status).includes(path[0])
   }
-  return (
-    path.length === 2 &&
-    ((path[0] === 'english' && path[1] === 'title') ||
-      (path[0] === 'translations' && (path[1] === 'sv' || path[1] === 'cs')))
-  )
-}
-
-export function hikeTranslationReady(value: Json | undefined) {
-  const translation = record(value)
-  return Boolean(text(translation.title).trim() && text(translation.slug).trim())
+  return path.length === 2 && path[0] === 'english' && path[1] === 'title'
 }
 
 export function hikeSectionState(section: string, hike: Record<string, Json>) {
@@ -102,26 +94,13 @@ export function initialHikeSection(hike: Json, saved: Json) {
     return undefined
   }
 
-  const next = unfinishedHikeSection(hike, hikeTranslationLocales(source.available_translations))
+  const missing = savedTranslationBlockers(source.translation_blockers).map((item) =>
+    hikeTranslationBlockerSection(item.field_type),
+  )
+  const next =
+    ['journey', 'route', 'englishContent'].find((section) =>
+      ['incomplete', 'missing'].includes(hikeSectionState(section, record(hike))?.progress ?? ''),
+    ) ?? missing.at(0)
   // English titles are edited in General.
   return next === 'englishContent' ? 'journey' : (next ?? 'publish')
-}
-
-export function unfinishedHikeSection(hike: Json, translationLocales: string[]) {
-  const current = record(hike)
-  return (
-    ['journey', 'route', 'englishContent'].find((section) =>
-      ['incomplete', 'missing'].includes(hikeSectionState(section, current)?.progress ?? ''),
-    ) ?? (translationLocales.length === 2 ? undefined : 'translations')
-  )
-}
-
-export function hikeTranslationLocales(value: Json | undefined) {
-  const translations = Array.isArray(value) ? value : []
-  return ['sv', 'cs'].filter((locale) =>
-    translations.some(
-      (translation) =>
-        record(translation).locale === locale && text(record(translation).slug).trim(),
-    ),
-  )
 }

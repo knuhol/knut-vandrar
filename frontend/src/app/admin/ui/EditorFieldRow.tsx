@@ -2,6 +2,7 @@ import { Box, Stack, Typography } from '@mui/material'
 import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 
 import {
+  editorFieldGap,
   fieldLayoutQueries,
   formColumnGap,
   formInputWidth,
@@ -17,7 +18,6 @@ const stackedColumns = 'minmax(0, 1fr)'
 const cappedColumns = `minmax(0, min(100%, ${sharedInputWidth})) minmax(0, 1fr)`
 const inputOffset = `calc(${formLabelWidth} + ${formColumnGap})`
 const horizontalColumns = `${formLabelWidth} ${formColumnGap} minmax(0, min(var(--admin-control-width), calc(100% - ${inputOffset}))) minmax(0, 1fr)`
-const fieldGap = 1
 const stackedLayout = {
   '--admin-field-columns': stackedColumns,
   '--admin-field-input-column': '1',
@@ -55,6 +55,12 @@ function rowLayout(minimum: number) {
 }
 
 const horizontalLayout = rowLayout(usableInputWidth.ordinary)
+const selectionLayout = rowLayout(usableInputWidth.selection)
+const dateTimeLayout = {
+  ...rowLayout(usableInputWidth.dateTime),
+  '--admin-control-width': `max(${sharedInputWidth}, ${pixels(usableInputWidth.dateTime)})`,
+}
+const ratingLayout = rowLayout(usableInputWidth.rating)
 
 export function EditorFormGroup({
   children,
@@ -66,7 +72,7 @@ export function EditorFormGroup({
   return (
     <Stack
       data-editor-form-group={width}
-      gap={fieldGap}
+      gap={editorFieldGap}
       sx={{ minWidth: 0, '--admin-form-input': formInputWidth(width) }}
     >
       {children}
@@ -80,7 +86,7 @@ export function EditorReadOnlyFields({ rows }: { rows: { label: string; value: R
       <Stack
         component="dl"
         data-editor-read-only
-        gap={fieldGap}
+        gap={editorFieldGap}
         sx={{
           m: 0,
           '--admin-read-only-row-height': 'var(--admin-field-height)',
@@ -128,7 +134,7 @@ export function EditorFieldStack({
   fill?: boolean
 }) {
   return (
-    <Stack gap={fieldGap} flex={fill ? 1 : undefined} minWidth={0}>
+    <Stack gap={editorFieldGap} flex={fill ? 1 : undefined} minWidth={0}>
       {children}
     </Stack>
   )
@@ -237,12 +243,9 @@ export function EditorFieldRow({
               }
             : {
                 ...horizontalLayout,
-                '&:has([role="combobox"])': rowLayout(usableInputWidth.selection),
-                '&:has(input[type="datetime-local"])': {
-                  ...rowLayout(usableInputWidth.dateTime),
-                  '--admin-control-width': `max(${sharedInputWidth}, ${pixels(usableInputWidth.dateTime)})`,
-                },
-                '&:has([data-editor-rating])': rowLayout(usableInputWidth.rating),
+                '&:has([role="combobox"])': selectionLayout,
+                '&:has(input[type="datetime-local"])': dateTimeLayout,
+                '&:has([data-editor-rating])': ratingLayout,
               }),
         }}
       >

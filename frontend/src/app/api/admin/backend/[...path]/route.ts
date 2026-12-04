@@ -62,7 +62,7 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
         cache: 'no-store',
         redirect: 'manual',
         body: body as BodyInit | undefined,
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]),
       },
     )
     return new Response(response.body, {

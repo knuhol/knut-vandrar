@@ -6,7 +6,6 @@ import {
   nonNull,
   record,
   resolve,
-  supportsTranslations,
   type Json,
   type Resource,
   type Schema,
@@ -151,9 +150,6 @@ export function editorStructure(resource: Resource, groups: SectionInfo[]): Sect
   }
   if (resource.achievements) {
     add('achievements', messages.achievements)
-  }
-  if (!hike && supportsTranslations(resource)) {
-    add('translations', messages.translations)
   }
   return sections
 }

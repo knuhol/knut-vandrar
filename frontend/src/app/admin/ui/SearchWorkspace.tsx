@@ -264,19 +264,30 @@ export function SearchWorkspace() {
                     : undefined
                 }
               >
-                <DirectoryLink
-                  primary
-                  href={entityHref(hit)}
-                  leading={
-                    hasLocale(routing.locales, hit.locale) ? (
-                      <LanguageIndicator locale={hit.locale} />
-                    ) : undefined
-                  }
-                >
-                  {hit.title || messages.entityList.untitled}
-                </DirectoryLink>
+                <Stack sx={{ minWidth: 0 }}>
+                  <DirectoryLink
+                    primary
+                    href={entityHref(hit)}
+                    leading={
+                      hasLocale(routing.locales, hit.locale) ? (
+                        <LanguageIndicator locale={hit.locale} />
+                      ) : undefined
+                    }
+                  >
+                    {hit.title || messages.entityList.untitled}
+                  </DirectoryLink>
+                  <MatchedTranslation text={hit.matched_text} locale={hit.matched_locale} />
+                </Stack>
                 {hit.related && (
-                  <RelationshipPanel links={[{ ...hit.related, name: hit.related.title }]} />
+                  <RelationshipPanel links={[{ ...hit.related, name: hit.related.title }]}>
+                    <DirectoryLink href={entityHref(hit.related)}>
+                      {hit.related.title}
+                    </DirectoryLink>
+                    <MatchedTranslation
+                      text={hit.related.matched_text}
+                      locale={hit.related.matched_locale}
+                    />
+                  </RelationshipPanel>
                 )}
               </DirectoryRow>
             ))}
@@ -307,6 +318,26 @@ export function SearchWorkspace() {
       >
         {labels.reference}
       </AdminDialog>
+    </Stack>
+  )
+}
+
+function MatchedTranslation({ text, locale }: { text?: string | null; locale?: string | null }) {
+  if (!text || !hasLocale(routing.locales, locale)) {
+    return null
+  }
+  return (
+    <Stack direction="row" sx={{ px: 0.75, minWidth: 0 }} alignItems="center">
+      <LanguageIndicator locale={locale} />
+      <Typography
+        variant="listingMetadata"
+        color="text.secondary"
+        lang={locale}
+        noWrap
+        title={text}
+      >
+        {text}
+      </Typography>
     </Stack>
   )
 }

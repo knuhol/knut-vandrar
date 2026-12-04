@@ -1,5 +1,6 @@
 import type { FromSchema, NormalizeOAS } from 'fets'
 
+import { adminLocales } from './locales'
 import messages from './messages/en.json'
 import type { openapi } from '@/generated/openapi'
 
@@ -33,7 +34,11 @@ export const listingFilters: Partial<
     all: labels.allKinds,
     options: { trail: messages.locationDirectory.trails, area: messages.locationDirectory.areas },
   },
-  'page-locales': { label: labels.language, all: labels.allLanguages, options: labels.languages },
+  'page-locales': {
+    label: labels.language,
+    all: labels.allLanguages,
+    options: Object.fromEntries(adminLocales.map((locale) => [locale, labels.languages[locale]])),
+  },
   'track-collections': {
     label: labels.attachment,
     all: labels.allAttachments,

@@ -13,8 +13,6 @@ export const hikeWorkspaceSections = [
   ['stage-completion', names.stages],
   ['gallery', names.photos],
   ['achievements', names.achievements],
-  ['translations', messages.hikeEditor.hikeTranslations],
-  ['geographic-label-translations', messages.hikeEditor.geoTranslations],
 ] as const
 
 export const hikeSectionAliases: Record<string, string> = {
@@ -28,6 +26,8 @@ export const hikeSectionAliases: Record<string, string> = {
   photos: 'gallery',
   image: 'gallery',
   details: 'journey',
+  translations: 'englishContent',
+  'geographic-label-translations': 'geography',
 }
 
 export const hikePanelFields = {
@@ -47,8 +47,8 @@ const scopes = {
     ...hikePanelFields.metrics,
     ...hikePanelFields.classification,
   ],
-  geoLabel: ['english.geographic_label'],
   geography: [
+    'english.geographic_label',
     'start_point',
     'end_point',
     'start_latitude',

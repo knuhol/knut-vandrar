@@ -1,4 +1,5 @@
-import { Box, Button, Stack, Typography } from '@mui/material'
+import { memo } from 'react'
+import { Box, Typography } from '@mui/material'
 import {
   BookOpen,
   CalendarClock,
@@ -16,22 +17,23 @@ import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
-import { Panel, Panels } from '../EditorPanels'
+import { Panel, Panels, PanelStack } from '../EditorPanels'
+import { minimumComparisonWidth, usableInputWidth } from '../adminFormLayout'
 import { HikeCards } from './HikeCards'
 import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import {
-  text,
-  fieldLabels as sharedFieldLabels,
+  adminFieldLabel,
   nonNull,
   record,
   valuesEqual,
-  type ReferenceOptions,
+  referencesFor,
+  type Resource,
   type Schema,
   type Json,
 } from '@/admin/resources'
-import { hikePanelFields, hikeFieldScopes, type HikeFieldScope } from '@/admin/hikeWorkspace'
+import { hikePanelFields, type HikeFieldScope } from '@/admin/hikeWorkspace'
 import messages from '@/admin/messages/en.json'
 
 const c = messages.hikeEditor
@@ -47,28 +49,74 @@ const fieldLabels: Partial<Record<string, string>> = {
   direction: c.direction,
 }
 
-export function HikeFields({
-  scope,
-  schema,
-  value,
-  baseline,
-  context,
-  issues,
-  references,
-  onChange,
-  onRelationshipChange,
-}: {
+type HikeFieldsProps = {
   scope: HikeFieldScope
+  paths: string[]
+  resource: Resource
+  recordId: string
   schema: Schema
   value: Json
   baseline: Json
-  context: FieldContext
+  editorContext: Omit<FieldContext, 'value' | 'schema'>
   issues: Record<string, string>
-  references: Record<string, ReferenceOptions>
-  onChange: (next: Json) => void
-  onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => void
-}) {
-  const paths = hikeFieldScopes(schema)[scope]
+  onChange: (next: Json, shown: Json) => void
+  onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => Promise<void>
+}
+
+function sameShownFields(first: Json, second: Json, paths: string[]) {
+  if (first === second) {
+    return true
+  }
+  const previous = record(first)
+  const next = record(second)
+  // Top-level fields can affect other sections' options or applicability.
+  // English fields are rendered in their owning section and have no cross-section conditions.
+  return (
+    [...new Set([...Object.keys(previous), ...Object.keys(next)])].every(
+      (key) => key === 'english' || valuesEqual(previous[key], next[key]),
+    ) &&
+    paths.every(
+      (name) =>
+        !name.startsWith('english.') ||
+        valuesEqual(fieldAt(first, name.split('.')), fieldAt(second, name.split('.'))),
+    )
+  )
+}
+
+function unchangedSection(previous: HikeFieldsProps, next: HikeFieldsProps) {
+  const { readinessFields: oldReadiness, ...oldContext } = previous.editorContext
+  const { readinessFields, ...context } = next.editorContext
+  return (
+    previous.scope === next.scope &&
+    previous.paths === next.paths &&
+    previous.resource === next.resource &&
+    previous.recordId === next.recordId &&
+    previous.schema === next.schema &&
+    previous.issues === next.issues &&
+    previous.onChange === next.onChange &&
+    previous.onRelationshipChange === next.onRelationshipChange &&
+    valuesEqual(oldContext, context) &&
+    valuesEqual(oldReadiness, readinessFields) &&
+    sameShownFields(previous.value, next.value, next.paths) &&
+    sameShownFields(previous.baseline, next.baseline, next.paths)
+  )
+}
+
+export const HikeFields = memo(function HikeFields({
+  scope,
+  paths,
+  resource,
+  recordId,
+  schema,
+  value,
+  baseline,
+  editorContext,
+  issues,
+  onChange,
+  onRelationshipChange,
+}: HikeFieldsProps) {
+  const context = { ...editorContext, schema: schema.title || '', value }
+  const references = referencesFor(resource, value, recordId)
   function modified(names: string[]) {
     return names.some((name) => {
       const path = name.split('.')
@@ -94,7 +142,13 @@ export function HikeFields({
     mandatory.add('stop_latitude')
     mandatory.add('stop_longitude')
   }
-  function field(name: string, caption?: string, comparison = false) {
+  function field(
+    name: string,
+    {
+      comparison = false,
+      showManagedLabel = true,
+    }: { comparison?: boolean; showManagedLabel?: boolean } = {},
+  ) {
     const path = name.split('.')
     const key = path[path.length - 1]
     const parent = path.length === 1 ? schema : nonNull(schema.properties?.english ?? {})
@@ -103,13 +157,10 @@ export function HikeFields({
       return null
     }
     const longText = key.includes('markdown')
-    const section = scope
-    const automationSection = section === 'geoLabel' ? undefined : section
-    const label = caption ?? fieldLabels[key] ?? sharedFieldLabels[key] ?? key
-    const labelAdornment =
-      automationSection && canPopulateHikeField(automationSection, name) ? (
-        <HikeAutomationIndicator section={automationSection} field={name} fieldLabel={label} />
-      ) : undefined
+    const label = fieldLabels[key] ?? adminFieldLabel(key)
+    const labelAdornment = canPopulateHikeField(scope, name) ? (
+      <HikeAutomationIndicator section={scope} field={name} fieldLabel={label} />
+    ) : undefined
     const control = (
       <Fields
         compact
@@ -122,18 +173,17 @@ export function HikeFields({
         references={references}
         issues={issues}
         label={key}
-        displayLabel={
-          scope === 'geoLabel' ? messages.galleryLanguages.en : (caption ?? fieldLabels[key])
-        }
+        displayLabel={fieldLabels[key]}
+        showManagedLabel={showManagedLabel}
         mandatory={mandatory.has(name) || parent.required?.includes(key)}
         required={
           parent.required?.includes(key) && !(context.draftStorage && name === 'english.title')
         }
         onChange={(next) => {
           if (key === 'location_id' || key === 'track_collection_id') {
-            onRelationshipChange(key, next)
+            void onRelationshipChange(key, next)
           } else {
-            onChange(withField(value, path, next))
+            onChange(withField(value, path, next), value)
           }
         }}
       />
@@ -160,7 +210,13 @@ export function HikeFields({
   switch (scope) {
     case 'journey':
       return (
-        <Panels minWidth="63rem" columns="minmax(0,.96fr) minmax(0,1.04fr)">
+        <Panels
+          formWidths={['wide', 'medium']}
+          minContentWidths={[
+            undefined,
+            minimumComparisonWidth(usableInputWidth.dateTime, true, true),
+          ]}
+        >
           <Panel
             dirty={modified([...paths.filter((name) => !hikePanelFields.timeline.includes(name))])}
             title={c.identity}
@@ -185,14 +241,16 @@ export function HikeFields({
               issues={issues}
               root={context}
               value={value}
-              onChange={onChange}
+              onChange={(next) => {
+                onChange(next, value)
+              }}
             />
           </Panel>
         </Panels>
       )
     case 'route':
       return (
-        <Stack gap={1.5}>
+        <PanelStack>
           <Panels formWidths={['wide', 'compact']}>
             <Panel
               dirty={modified(hikePanelFields.selectedRoute)}
@@ -219,21 +277,20 @@ export function HikeFields({
           >
             {hikePanelFields.classification.map((name) => field(name))}
           </Panel>
-        </Stack>
+        </PanelStack>
       )
     case 'geography': {
       const stoppingPointApplies = current.status === 'aborted'
       return (
-        <Stack gap={1.5}>
+        <PanelStack>
           <Panels>
-            <Panel title={c.placeNames} icon={Compass}>
-              <Typography>
-                {text(record(record(value).english).geographic_label) ||
-                  messages.editor.noneRecorded}
-              </Typography>
-              <Button href="#geographic-label-translations" size="small">
-                {c.geoTranslations}
-              </Button>
+            <Panel
+              title={c.placeNames}
+              icon={Compass}
+              formWidth="full"
+              dirty={modified(['english.geographic_label'])}
+            >
+              {field('english.geographic_label')}
             </Panel>
             <Panel
               dirty={modified(hikePanelFields.stoppingPoint)}
@@ -264,7 +321,7 @@ export function HikeFields({
               width="medium"
               rows={(['point', 'latitude', 'longitude'] as const).map((key) => ({
                 label: key === 'point' ? c.placeName : c[key],
-                required: mandatory.has('start_' + key) || mandatory.has('end_' + key),
+                required: [mandatory.has('start_' + key), mandatory.has('end_' + key)],
                 indicators: [
                   <HikeAutomationIndicator
                     key="start"
@@ -280,18 +337,18 @@ export function HikeFields({
                   />,
                 ],
                 values: [
-                  field('start_' + key, undefined, true),
-                  field('end_' + key, undefined, true),
+                  field('start_' + key, { comparison: true }),
+                  field('end_' + key, { comparison: true }),
                 ],
               }))}
             />
           </Panel>
-        </Stack>
+        </PanelStack>
       )
     }
     case 'englishContent':
       return (
-        <Panels minWidth="63rem" columns="minmax(0,.84fr) minmax(0,1.36fr)">
+        <PanelStack>
           <Panel
             dirty={modified(hikePanelFields.introduction)}
             title={c.editorial}
@@ -306,9 +363,9 @@ export function HikeFields({
             formWidth="full"
             icon={FileText}
           >
-            {field(hikePanelFields.manuscript)}
+            {field(hikePanelFields.manuscript, { showManagedLabel: false })}
           </Panel>
-        </Panels>
+        </PanelStack>
       )
     case 'cards':
       return (
@@ -319,11 +376,9 @@ export function HikeFields({
           context={context}
           issues={issues}
           onChange={(cards) => {
-            onChange({ ...record(value), cards })
+            onChange({ ...record(value), cards }, value)
           }}
         />
       )
-    case 'geoLabel':
-      return <Stack gap={1}>{paths.map((name) => field(name))}</Stack>
   }
-}
+}, unchangedSection)

@@ -23,7 +23,7 @@ import {
 import { EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
 import type { FormWidth } from './adminFormLayout'
 import { monthRowWidth } from './MonthField'
-import { Panel, Panels } from './EditorPanels'
+import { Panel, Panels, PanelStack } from './EditorPanels'
 import type { FieldLayout } from './Fields'
 import type { Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
@@ -41,12 +41,16 @@ type PanelDefinition = {
   minContentWidth?: number
   splitAfter?: number
 }
-type PanelRow = PanelDefinition[]
+type PanelRow = PanelDefinition[] | { panels: PanelDefinition[]; minWidth: string; columns: string }
+
+function rowPanels(row: PanelRow) {
+  return Array.isArray(row) ? row : row.panels
+}
 
 const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
   photos: {
     englishContent: [
-      [{ title: labels.photoContent, width: 'medium', icon: Camera, fields: ['alt', 'caption'] }],
+      [{ title: labels.photoContent, width: 'full', icon: Camera, fields: ['alt', 'caption'] }],
     ],
   },
   achievements: {
@@ -90,15 +94,19 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
       ],
     ],
     content: [
-      [
-        {
-          title: labels.introduction,
-          icon: BookOpen,
-          fields: ['eyebrow', 'title', 'introduction'],
-          width: 'wide',
-        },
-        { title: labels.pageBody, icon: FileText, fields: ['body_markdown'], width: 'full' },
-      ],
+      {
+        minWidth: '63rem',
+        columns: 'minmax(0,.84fr) minmax(0,1.36fr)',
+        panels: [
+          {
+            title: labels.introduction,
+            icon: BookOpen,
+            fields: ['eyebrow', 'title', 'introduction'],
+            width: 'wide',
+          },
+          { title: labels.pageBody, icon: FileText, fields: ['body_markdown'], width: 'full' },
+        ],
+      },
       [
         {
           title: labels.portrait,
@@ -125,8 +133,8 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
   },
   locations: {
     englishContent: [
+      [{ title: labels.locationName, width: 'medium', icon: Fingerprint, fields: ['name'] }],
       [
-        { title: labels.locationName, width: 'medium', icon: Fingerprint, fields: ['name'] },
         {
           title: labels.visitorNotes,
           width: 'full',
@@ -267,15 +275,20 @@ export function editorPanelLayout({
   if (!panelRows) {
     return
   }
-  const knownFields = new Set(panelRows.flatMap((row) => row.flatMap((panel) => panel.fields)))
+  const knownFields = new Set(
+    panelRows.flatMap((row) => rowPanels(row).flatMap(({ fields }) => fields)),
+  )
   const parent = nestedFields[sectionId]
   return function renderPanels(fields) {
     const renderFields = (names: string[]) =>
       names.map((name) => <Fragment key={name}>{fields[name]}</Fragment>)
+    const remainingFields = Object.keys(fields).filter((name) => !knownFields.has(name))
     return (
-      <EditorFieldStack>
-        {panelRows.map((row, rowIndex) => {
-          const panels = row.filter(({ fields: names }) =>
+      <PanelStack>
+        {panelRows.map((row) => {
+          const definitions = rowPanels(row)
+          const layout = Array.isArray(row) ? undefined : row
+          const panels = definitions.filter(({ fields: names }) =>
             names.some((name) => Object.hasOwn(fields, name)),
           )
           const panelContent = panels.map(
@@ -311,21 +324,18 @@ export function editorPanelLayout({
               </Panel>
             ),
           )
-          const primaryWriting = sectionId === 'content' && rowIndex === 0
           return panels.length > 1 ? (
             <Panels
-              key={row[0].title}
-              minWidth={primaryWriting ? '63rem' : undefined}
-              columns={primaryWriting ? 'minmax(0,.84fr) minmax(0,1.36fr)' : undefined}
+              key={definitions[0].title}
+              minWidth={layout?.minWidth}
+              columns={layout?.columns}
               minContentWidths={
                 panels.length === 2
                   ? [panels[0].minContentWidth, panels[1].minContentWidth]
                   : undefined
               }
               formWidths={
-                !primaryWriting && panels.length === 2
-                  ? [panels[0].width, panels[1].width]
-                  : undefined
+                !layout && panels.length === 2 ? [panels[0].width, panels[1].width] : undefined
               }
             >
               {panelContent}
@@ -334,12 +344,10 @@ export function editorPanelLayout({
             panelContent
           )
         })}
-        {Object.entries(fields)
-          .filter(([name]) => !knownFields.has(name))
-          .map(([name, control]) => (
-            <Fragment key={name}>{control}</Fragment>
-          ))}
-      </EditorFieldStack>
+        {remainingFields.length > 0 && (
+          <EditorFieldStack>{renderFields(remainingFields)}</EditorFieldStack>
+        )}
+      </PanelStack>
     )
   }
 }

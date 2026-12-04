@@ -21,12 +21,12 @@ from sqlalchemy.orm import Session
 from tzfpy import get_tzs
 
 from knut_vandrar_backend.api.hikes import DatabaseSession, publication_revision
+from knut_vandrar_backend.api.schemas.translation import TranslationBlocker
 from knut_vandrar_backend.maps.geometry import distance, segments, track_segments
 from knut_vandrar_backend.models.enums import (
     HikeStatus,
     LocationKind,
     RouteScope,
-    TranslationReviewStatus,
 )
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
@@ -59,7 +59,8 @@ from knut_vandrar_backend.tracks.import_zip import (
 )
 from knut_vandrar_backend.tracks.recorded_route import optimise_recording
 from knut_vandrar_backend.tracks.selection import lock_replacement, set_selected_collection
-from knut_vandrar_backend.translations.core import TARGET_LOCALES, unique_slug
+from knut_vandrar_backend.translations.core import unique_slug
+from knut_vandrar_backend.translations.public import publication_translation_blockers
 
 router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"])
 
@@ -294,7 +295,6 @@ def resolve_location(db: Session, hike: Hike, payload: HikeImport) -> TrackColle
                 location_id=location.id,
                 locale_code="en",
                 name=name,
-                review_status=TranslationReviewStatus.SOURCE,
             )
         )
         hike.location_id = location.id
@@ -901,7 +901,6 @@ def create_import(payload: HikeImport, db: DatabaseSession) -> HikeSourceImport:
             title=title,
             slug=unique_slug(db, "en", title or str(hike.id), hike.id),
             summary_markdown="",
-            review_status=TranslationReviewStatus.SOURCE,
         )
     )
     db.commit()
@@ -938,12 +937,15 @@ def publish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -> 
     if expected is not None and expected != publication_revision(hike):
         raise HTTPException(412, {"code": "context_changed"})
     if not hike.published:
-        translations = {row.locale_code: row for row in hike.translations}
+        translation_issues = publication_translation_blockers(db, hike)
         blockers = [
-            f"{locale}: {field}"
-            for locale in ("en", *TARGET_LOCALES)
-            for field in ("title", "slug")
-            if not getattr(translations.get(locale), field, "").strip()
+            f"{item['locale']}: {key}"
+            for item in translation_issues
+            for key in (
+                "slug"
+                if item["reason"] == "invalid_slug"
+                else item["field_type"].removeprefix("hike."),
+            )
         ]
         fields = {
             HikeStatus.PLANNED: ("planned_start_at", "planned_end_at"),
@@ -956,22 +958,24 @@ def publish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -> 
             blockers.append("route")
         if blockers:
             if expected is not None:
-
-                def issue(blocker: str) -> dict[str, Any]:
-                    if ": " in blocker:
-                        locale, key = blocker.split(": ")
-                        return {
-                            "loc": ["english", "title"]
-                            if locale == "en"
-                            else ["translations", locale],
-                            "msg": f"{locale}: {key} is required for publication",
-                        }
-                    return {
-                        "loc": ["track_collection_id" if blocker == "route" else blocker],
+                issues = [
+                    {
+                        "loc": ["translation_blockers", item["locale"], item["field_type"]],
+                        "msg": f"{label} is required for publication",
+                        "translation": TranslationBlocker.model_validate(item).model_dump(
+                            mode="json"
+                        ),
+                    }
+                    for item, label in zip(translation_issues, blockers, strict=False)
+                ]
+                issues.extend(
+                    {
+                        "loc": ["track_collection_id" if item == "route" else item],
                         "msg": "Required for publication",
                     }
-
-                raise HTTPException(422, [issue(blocker) for blocker in blockers])
+                    for item in blockers[len(translation_issues) :]
+                )
+                raise HTTPException(422, issues)
             raise HTTPException(422, blockers)
         hike.published = True
         db.commit()

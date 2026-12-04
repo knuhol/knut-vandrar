@@ -1,5 +1,6 @@
 import { Stack, Typography } from '@mui/material'
 
+import { PanelStack } from '../EditorPanels'
 import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
 import { RelationLink, RelationshipPanel } from './Relations'
 import type { AdminListItem, Relation } from '@/admin/listings'
@@ -9,38 +10,37 @@ import { adminHref } from '@/admin/routes'
 export function CollectionRelationships({
   links,
   padded = false,
+  columns = false,
 }: {
   links: Relation[]
   padded?: boolean
+  columns?: boolean
 }) {
   if (links.length === 0) {
     return null
   }
   const groups = Map.groupBy(links, (link) => link.entity)
   const roleLabels = messages.trackCollections.roles
-  return (
-    <Stack gap={0.75}>
-      {Array.from(groups, ([entity, group]) => {
-        const byId = Map.groupBy(group, (link) => link.id)
-        const entities = Array.from(byId.values(), ([link]) => link)
-        return (
-          <RelationshipPanel key={entity} padded={padded} links={entities}>
-            {entities.map((link) => (
-              <RelationLink
-                key={link.id}
-                link={link}
-                metadata={byId
-                  .get(link.id)
-                  ?.map(({ role }) => roleLabels[role as keyof typeof roleLabels])
-                  .filter(Boolean)
-                  .join(' · ')}
-              />
-            ))}
-          </RelationshipPanel>
-        )
-      })}
-    </Stack>
-  )
+  const panels = Array.from(groups, ([entity, group]) => {
+    const byId = Map.groupBy(group, (link) => link.id)
+    const entities = Array.from(byId.values(), ([link]) => link)
+    return (
+      <RelationshipPanel key={entity} padded={padded} links={entities}>
+        {entities.map((link) => (
+          <RelationLink
+            key={link.id}
+            link={link}
+            metadata={byId
+              .get(link.id)
+              ?.map(({ role }) => roleLabels[role as keyof typeof roleLabels])
+              .filter(Boolean)
+              .join(' · ')}
+          />
+        ))}
+      </RelationshipPanel>
+    )
+  })
+  return columns ? <>{panels}</> : <PanelStack>{panels}</PanelStack>
 }
 
 export function CollectionDirectory({ items }: { items: AdminListItem[] }) {
@@ -73,7 +73,7 @@ export function CollectionDirectory({ items }: { items: AdminListItem[] }) {
                     </Typography>
                   )}
                 </Stack>
-                <CollectionRelationships links={item.relations} />
+                <CollectionRelationships links={item.relations} columns />
               </DirectoryRow>
             ))}
           </DirectoryGroup>

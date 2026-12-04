@@ -45,7 +45,7 @@ export function FieldIconText({
       <FieldIcon icon={icon} entity={entity} color={color} />
       {children}
       {secondary && (
-        <Typography color="text.secondary" sx={{ gridColumn: 2 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ gridColumn: 2 }}>
           {secondary}
         </Typography>
       )}
@@ -100,7 +100,12 @@ export function FieldMetric({
   return (
     <Stack gap={0.25} minWidth={0}>
       <FieldIcon icon={icon} entity={entity} />
-      <Typography component="dt" color="text.secondary" sx={{ order: 2, overflowWrap: 'anywhere' }}>
+      <Typography
+        component="dt"
+        variant="body2"
+        color="text.secondary"
+        sx={{ order: 2, overflowWrap: 'anywhere' }}
+      >
         {label}
       </Typography>
       <Typography component="dd" fontWeight={600} sx={{ m: 0, order: 1, overflowWrap: 'anywhere' }}>

@@ -7,7 +7,7 @@ export function useEditableRecord(initial: () => Json) {
     const baseline = initial()
     return { baseline, value: baseline, conflicts: [] }
   })
-  function edit(value: Json) {
+  const edit = useCallback((value: Json) => {
     setState((current) => ({
       ...current,
       value,
@@ -15,7 +15,7 @@ export function useEditableRecord(initial: () => Json) {
         (path) => !valuesEqual(fieldAt(value, path), fieldAt(current.baseline, path)),
       ),
     }))
-  }
+  }, [])
   const accept = useCallback((saved: Json, sent?: Change[]) => {
     setState((current) => reconcile(current, saved, sent))
   }, [])

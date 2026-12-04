@@ -1,12 +1,13 @@
 """Typed contracts for destinations, regions and manually authored achievements."""
 
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, HttpUrl, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
-from knut_vandrar_backend.api.editing import FieldProblem
+from knut_vandrar_backend.api.editing import FieldProblem, SectionTranslations
+from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
     AchievementIcon,
@@ -15,24 +16,29 @@ from knut_vandrar_backend.models.enums import (
     LocationKind,
     RestrictionType,
     TrailType,
-    TranslationReviewStatus,
     WaterSourceType,
     Waymarking,
 )
+from knut_vandrar_backend.translations.fields import nonblank, source_schema
+
+IdentityText = Annotated[str, AfterValidator(nonblank)]
 
 
 class LocationEnglish(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
+    model_config = ConfigDict(json_schema_extra=source_schema("location"))
+    name: IdentityText = Field(min_length=1, max_length=200)
     season_note: str | None = None
     overnight_restrictions_note: str | None = None
 
 
 class RegionEnglish(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
+    model_config = ConfigDict(json_schema_extra=source_schema("region"))
+    name: IdentityText = Field(min_length=1, max_length=200)
 
 
 class AchievementEnglish(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    model_config = ConfigDict(json_schema_extra=source_schema("achievement"))
+    title: IdentityText = Field(min_length=1, max_length=200)
     description: str | None = None
 
 
@@ -57,15 +63,14 @@ class RatingWrite(BaseModel):
 
 class TranslationMetadata(BaseModel):
     locale: str
-    review_status: TranslationReviewStatus
-    is_outdated: bool
 
 
 class RegionWrite(BaseModel):
     english: RegionEnglish
 
 
-class RegionRead(RegionEnglish):
+class RegionRead(RegionEnglish, TranslatedSectionRead):
+    name: str
     id: UUID
     translation: TranslationMetadata
 
@@ -77,7 +82,8 @@ class AchievementWrite(BaseModel):
     english: AchievementEnglish
 
 
-class AchievementRead(AchievementEnglish):
+class AchievementRead(AchievementEnglish, TranslatedSectionRead):
+    title: str
     id: UUID
     hike_id: UUID
     icon: AchievementIcon
@@ -164,7 +170,8 @@ class LocationWrite(BaseModel):
         return self
 
 
-class LocationRead(LocationEnglish):
+class LocationRead(LocationEnglish, TranslatedSectionRead):
+    name: str
     discovery_bounds: DiscoveryBounds | None = None
     published: bool = True
     id: UUID
@@ -190,3 +197,15 @@ class LocationRead(LocationEnglish):
     overnight_restrictions: list[RestrictionType]
     ratings: RatingWrite | None
     translation: TranslationMetadata
+
+
+class RegionCreate(RegionWrite, SectionTranslations):
+    pass
+
+
+class AchievementCreate(AchievementWrite, SectionTranslations):
+    pass
+
+
+class LocationCreate(LocationWrite, SectionTranslations):
+    pass

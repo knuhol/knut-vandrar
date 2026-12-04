@@ -67,6 +67,7 @@ export function AccommodationControl({
                 onKindChange(event.target.value)
               }}
               inputProps={{ 'aria-label': messages.field.kind }}
+              SelectDisplayProps={{ 'aria-required': true }}
               renderValue={(value) => <AccommodationOption value={value} iconOnly />}
               sx={{
                 '& .MuiSelect-select': {

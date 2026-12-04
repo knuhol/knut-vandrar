@@ -8,7 +8,7 @@ import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControl
 
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
-import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack, EditorReadOnlyFields } from './EditorFieldRow'
 import { EditorCheckbox } from './EditorCheckbox'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorSection } from './EditorSection'
@@ -258,7 +258,7 @@ export function StageCompletionsEditor({
                 },
               ]}
             />
-            <Stack gap={1}>
+            <EditorFieldStack>
               <EditorFieldRow
                 labelAdornment={
                   <HikeAutomationIndicator
@@ -300,7 +300,7 @@ export function StageCompletionsEditor({
                   }}
                 />
               )}
-            </Stack>
+            </EditorFieldStack>
             {draft.status === 'completed' &&
               (draft.includeTime ? (
                 <div data-field="completion_at">

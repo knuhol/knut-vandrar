@@ -34,7 +34,7 @@ function Cover({ url }: { url?: string | null }) {
           alt=""
           fill
           unoptimized
-          src={imageUrl(url, true) + new URL(url, 'http://internal').search}
+          src={imageUrl(url, true)}
           style={{ objectFit: 'cover' }}
           onError={() => {
             setFailed(true)

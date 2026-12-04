@@ -97,7 +97,11 @@ export function LiveTracking({
         />
         {walkingSpeed && <FieldInformationRow label={labels.walkingSpeed} value={walkingSpeed} />}
       </FieldGroup>
-      {pollProblem && <Typography color="text.secondary">{pollProblem}</Typography>}
+      {pollProblem && (
+        <Typography variant="body2" color="text.secondary">
+          {pollProblem}
+        </Typography>
+      )}
       {!replay && health !== 'healthy' && (
         <EditorActionRow inline>
           <Button variant="outlined" href={garminHref}>
@@ -170,7 +174,7 @@ export function FieldHikeOverview({
         {stages && currentStage && (
           <FieldGroup spaced={primary}>
             <Stack gap={0.25}>
-              <Typography color="text.secondary">
+              <Typography variant="body2" color="text.secondary">
                 {fill(labels.stageOfTotal, { number: currentStage.ordinal, total: stages.total })}
               </Typography>
               <Typography fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>
@@ -203,7 +207,9 @@ export function FieldHikeOverview({
           </FieldGroup>
         )}
         {!primary && !currentStage && !averageProgress && !estimate && (
-          <Typography color="text.secondary">{labels.noHikingStatistics}</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {labels.noHikingStatistics}
+          </Typography>
         )}
       </Panel>
     </Box>

@@ -10,17 +10,19 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, mod
 from knut_vandrar_backend.api.editing import FieldProblem
 from knut_vandrar_backend.api.schemas.location import (
     AchievementRead,
+    IdentityText,
     LocationRead,
     TranslationMetadata,
 )
+from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead, TranslationBlocker
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
     Direction,
     HikeStatus,
     RouteScope,
-    TranslationReviewStatus,
 )
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
+from knut_vandrar_backend.translations.fields import FIELDS, source_schema
 
 
 class StrictCardModel(BaseModel):
@@ -81,13 +83,14 @@ InfoCard = Annotated[
 
 
 class HikeGeographicLabelContent(BaseModel):
+    model_config = ConfigDict(json_schema_extra=source_schema("hike_geographic_label"))
     geographic_label: str | None = Field(default=None, max_length=160)
 
     @field_validator("geographic_label", mode="before")
     @classmethod
     def normalize_geographic_label(cls, value: object) -> object:
         if isinstance(value, str):
-            return " ".join(value.split()) or None
+            return FIELDS["hike_geographic_label.geographic_label"].clean(value)
         return value
 
 
@@ -97,7 +100,8 @@ class HikeGeographicLabelRead(HikeGeographicLabelContent):
 
 
 class HikeEnglishContent(HikeGeographicLabelContent):
-    title: str = Field(min_length=1, max_length=240)
+    model_config = ConfigDict(json_schema_extra=source_schema("hike", "hike_geographic_label"))
+    title: IdentityText = Field(min_length=1, max_length=240)
     tagline: str | None = Field(default=None, max_length=500)
     summary_markdown: str = ""
     description_markdown: str | None = None
@@ -258,8 +262,6 @@ class HikeLocalizedRead(BaseModel):
     description_markdown: str | None
     geographic_label: str | None = None
     slug: str
-    review_status: TranslationReviewStatus
-    is_outdated: bool
 
 
 class HikeSlugRead(BaseModel):
@@ -295,8 +297,9 @@ class HikeCoverSources(BaseModel):
     card: str
 
 
-class HikeRead(HikeExtra):
+class HikeRead(HikeExtra, TranslatedSectionRead):
     final_mapshare_error: str | None = None
+    translation_blockers: list[TranslationBlocker] = Field(default_factory=list)
     publication_revision: str | None = None
     published: bool = True
     time_zone: str
@@ -347,8 +350,3 @@ class HikeSummaryRead(BaseModel):
     cover_image_url: str | None
     cover_sources: HikeCoverSources | None = None
     translation: HikeLocalizedRead
-
-
-class TranslationReviewWrite(BaseModel):
-    expected: str | None = None
-    review_status: Literal["unreviewed", "approved", "needs_retranslation", "manual"]

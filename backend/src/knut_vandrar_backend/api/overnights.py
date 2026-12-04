@@ -6,8 +6,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 
-from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
+from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.schemas.overnight import (
     OvernightPoiRead,
@@ -85,9 +86,9 @@ def _save(
 
 @router.get("", response_model=list[OvernightStayRead])
 def list_overnight_stays(
-    hike_id: UUID, db: DatabaseSession, response: Response
+    hike_id: UUID, db: DatabaseSession, response: Response, admin: AdminViewer, locale: str = "en"
 ) -> list[OvernightStay]:
-    _hike(db, hike_id)
+    require_visible_hike(db, hike_id, locale, admin)
     response.headers["Cache-Control"] = "no-store"
     return read_stays(db, hike_id, verified_only=True)
 

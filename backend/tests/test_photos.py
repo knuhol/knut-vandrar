@@ -8,9 +8,11 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select
 
+from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE
 from knut_vandrar_backend.main import app
+from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.translation import TranslationJob
-from tests.helpers import _planned_payload, _png_image
+from tests.helpers import _db_session, _planned_payload, _png_image, _save_translation
 
 
 def test_gallery_upload_delivery_order_and_private_original(client: TestClient) -> None:
@@ -25,7 +27,7 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
     for key, size in (("thumbnail_url", (640, 320)), ("image_url", (2560, 1280))):
         response = client.get(photo[key])
         assert response.headers["content-type"] == "image/webp"
-        assert "immutable" in response.headers["cache-control"]
+        assert response.headers["cache-control"] == "private, no-store"
         with Image.open(BytesIO(response.content)) as image:
             assert image.size == size
             assert not image.getexif()
@@ -33,7 +35,9 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
     assert client.get(original).content == content
     token = client.headers.pop("Authorization")
     assert client.get(original).status_code == 401
-    assert client.get(photo["thumbnail_url"]).status_code == 200
+    public = client.get(photo["thumbnail_url"])
+    assert public.status_code == 200
+    assert public.headers["cache-control"] == PUBLIC_MEDIA_CACHE
     assert client.post(f"/api/hikes/{hike['id']}/photos", content=content).status_code == 401
     client.headers["Authorization"] = token
     other = client.post(f"/api/hikes/{hike['id']}/photos", content=content).json()
@@ -217,13 +221,14 @@ def test_photo_manual_edit_preserves_other_text_and_never_queues(client: TestCli
     photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((20, 20))).json()
     path = f"/api/photos/{photo['id']}"
     client.put(path, json={"english": {"alt": "Forest", "caption": "First night"}})
-    translation_path = path + "/translations/sv"
-    client.put(translation_path, json={"alt": "Skog", "caption": "Första natten"})
-    saved = client.put(translation_path, json={"alt": "Skog", "caption": "Andra natten"})
-    assert saved.status_code == 200
-    assert saved.json()["alt"] == "Skog"
-    assert saved.json()["caption"] == "Andra natten"
-    assert saved.json()["translation"]["review_status"] == "manual"
+    assert _save_translation(client, "photo", "alt", photo["id"], "sv", "Skog").is_success
+    assert _save_translation(
+        client, "photo", "caption", photo["id"], "sv", "Första natten"
+    ).is_success
+    saved = _save_translation(client, "photo", "caption", photo["id"], "sv", "Andra natten")
+    assert saved.is_success and saved.json()["protected"] and saved.json()["approved"]
+    swedish = client.get(path + "?locale=sv").json()
+    assert swedish["alt"] == "Skog" and swedish["caption"] == "Andra natten"
     assert client.get(path).json()["caption"] == "First night"
     assert client.get(path + "?locale=cs").json()["translation"]["locale"] == "en"
     with app.state.testing_session_local() as db:
@@ -272,20 +277,22 @@ def test_conditional_images_and_draft_owner_preconditions(client: TestClient) ->
     assert client.get(path + "/photos").json()["total"] == 1
 
 
-def test_translation_patch_preserves_review_and_never_queues(client: TestClient) -> None:
+def test_translation_patch_rejects_stale_draft_owner_and_protects_manual_text(
+    client: TestClient,
+) -> None:
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((20, 20))).json()
-    path = f"/api/photos/{photo['id']}/translations/sv"
-    create = {"changes": [{"path": ["alt"], "before": None, "value": "Skog"}]}
-    assert client.patch(path + f"?draft_owner={hike['id']}", json=create).status_code == 412
-    saved = client.patch(path, json=create)
-    assert saved.status_code == 200, saved.text
-    assert saved.json()["translation"]["review_status"] == "unreviewed"
-    assert client.put(path + "/review", json={"review_status": "approved"}).status_code == 200
-    saved = client.patch(
-        path, json={"changes": [{"path": ["alt"], "before": "Skog", "value": "Stig"}]}
+    assert client.put(f"/api/photos/{photo['id']}", json={"english": {"alt": "Forest"}}).is_success
+    assert (
+        _save_translation(
+            client, "photo", "alt", photo["id"], "sv", "Skog", draft_owner=hike["id"]
+        ).status_code
+        == 412
     )
-    assert saved.json()["translation"]["review_status"] == "approved"
+    saved = _save_translation(client, "photo", "alt", photo["id"], "sv", "Skog")
+    assert saved.is_success and saved.json()["approved"] and saved.json()["protected"]
+    saved = _save_translation(client, "photo", "alt", photo["id"], "sv", "Stig")
+    assert saved.is_success and saved.json()["approved"] and saved.json()["protected"]
     with app.state.testing_session_local() as db:
         assert not db.scalars(select(TranslationJob)).all()
 
@@ -326,3 +333,44 @@ def test_upload_failure_only_cleans_up_its_own_files(
     assert (owned / "original").read_bytes() == content
     assert original.read_bytes() == b"already present"
     assert client.get(path).json()["total"] == 1
+
+
+def test_public_gallery_and_hike_reads_follow_publication_and_locale(client: TestClient) -> None:
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    root = f"/api/hikes/{hike['id']}"
+    gallery = f"{root}/photos"
+    photo = client.post(gallery, content=_png_image((32, 16))).json()
+    metadata = f"/api/photos/{photo['id']}"
+    cover = client.put(root + "/cover-image", content=_png_image((32, 16))).json()["cover_sources"][
+        "full"
+    ]
+    paths = [
+        root,
+        f"/api/hikes/en/{hike['translation']['slug']}",
+        gallery,
+        metadata,
+        cover,
+        photo["image_url"],
+        photo["thumbnail_url"],
+        root + "/overnight-stays",
+    ]
+    anon = {"Authorization": ""}
+    for path in paths:
+        assert client.get(path, headers=anon).status_code == 200, path
+    assert client.get("/api/hikes", headers=anon).json()["total"] == 1
+    assert client.get("/api/photos", headers=anon).json()["total"] == 1
+    for path in (root, gallery, metadata, cover, photo["image_url"], root + "/overnight-stays"):
+        assert client.get(path, params={"locale": "cs"}, headers=anon).status_code == 404, path
+    etag = client.get(cover, headers=anon).headers["etag"]
+    with _db_session(client) as db:
+        record = db.get(Hike, UUID(hike["id"]))
+        assert record is not None
+        record.published = False
+        db.commit()
+    for path in paths:
+        assert client.get(path, headers={**anon, "If-None-Match": etag}).status_code == 404, path
+        assert client.get(path).status_code == 200, path
+    assert client.get("/api/hikes", headers=anon).json()["total"] == 0
+    assert client.get("/api/photos", headers=anon).json()["total"] == 0
+    assert client.get(metadata + "/original", headers=anon).status_code == 401
+    assert client.get(metadata + "/original").status_code == 200

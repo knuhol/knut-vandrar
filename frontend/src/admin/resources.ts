@@ -11,6 +11,11 @@ export const fieldLabels: Partial<Record<string, string>> = {
   time_zone: messages.overnightTimeZone,
 }
 
+export function adminFieldLabel(key: string) {
+  const words = key.replaceAll('_', ' ')
+  return fieldLabels[key] ?? words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export const resources = [
   {
     name: 'hikes',
@@ -18,7 +23,6 @@ export const resources = [
     kind: 'hike',
     write: 'HikeWrite',
     english: 'HikeEnglishContent',
-    excludedTranslationFields: ['geographic_label'],
     image: 'cover-image',
     imageMaxBytes: uploadLimits.photo,
     imageLimitMessage: 'photoFileTooLarge' as const,
@@ -68,32 +72,6 @@ export const resources = [
   },
 ] satisfies { name: EntityListingResource; [key: string]: unknown }[]
 export type Resource = (typeof resources)[number]
-export const geographicLabelResource = {
-  name: 'hike-geographic-labels',
-  label: messages.geographicLabels,
-  kind: 'hike_geographic_label',
-  english: 'HikeGeographicLabelContent',
-} as const
-
-export const translationResources = [
-  ...resources.filter(supportsTranslations),
-  geographicLabelResource,
-]
-
-export interface TranslationResource {
-  name: string
-  label: string
-  kind: string
-  english: string
-  excludedTranslationFields?: string[]
-}
-
-export type TranslatableResource = Resource & TranslationResource
-
-export function supportsTranslations(resource: Resource): resource is TranslatableResource {
-  return typeof resource.english === 'string'
-}
-
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export interface Schema {
   $ref?: string
@@ -108,6 +86,7 @@ export interface Schema {
   properties?: Record<string, Schema>
   items?: Schema
   'x-unique-by'?: string
+  'x-managed-translation'?: { field_type: string; long: boolean; max_length: number | null }
   anyOf?: Schema[]
   oneOf?: Schema[]
   minLength?: number

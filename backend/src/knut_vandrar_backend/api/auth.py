@@ -31,11 +31,25 @@ def require_admin_auth(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "API write access is not configured",
         )
-    if credentials is None or not compare_digest(
-        credentials.credentials.encode("utf-8"), token.get_secret_value().encode("utf-8")
-    ):
+    if not authenticated_admin(credentials):
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
             "Valid Bearer authentication is required",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+def authenticated_admin(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> bool:
+    token = settings.api_write_token
+    return bool(
+        credentials
+        and token
+        and compare_digest(
+            credentials.credentials.encode("utf-8"), token.get_secret_value().encode("utf-8")
+        )
+    )
+
+
+AdminViewer = Annotated[bool, Depends(authenticated_admin)]

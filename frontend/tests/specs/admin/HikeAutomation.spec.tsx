@@ -29,6 +29,11 @@ test('the timeline marks individual actual dates only while their inputs apply',
   const start = screen.getByRole('img', marker)
   expect(start).toHaveAttribute('data-hike-automation', 'actual_start_at')
   expect(start).toHaveAttribute('tabindex', '0')
+  expect(
+    start
+      .closest('[data-comparison-cell]')
+      ?.querySelector('[data-comparison-value] [data-field="actual_start_at"] input'),
+  ).toBeInTheDocument()
   rerender(dates('completed'))
   expect(screen.getAllByRole('img', marker).map((icon) => icon.dataset.hikeAutomation)).toEqual([
     'actual_start_at',

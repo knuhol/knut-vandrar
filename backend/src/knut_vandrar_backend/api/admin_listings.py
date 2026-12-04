@@ -30,6 +30,7 @@ from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.tracks.selection import collection_deletable
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
+from knut_vandrar_backend.translations.fields import STORES
 
 ListingResource = Literal[
     "hikes", "locations", "regions", "achievements", "photos", "page-locales", "track-collections"
@@ -156,10 +157,7 @@ def _photos() -> ListingQuery:
         select(
             Photo.id,
             Photo.hike_id,
-            func.coalesce(
-                func.nullif(func.trim(PhotoTranslation.alt), ""),
-                func.substr(func.trim(PhotoTranslation.caption), 1, 160),
-            ).label("title"),
+            STORES["photo"].search_name().label("title"),
             PhotoTranslation.caption.label("search_text"),
             HikeTranslation.title.label("context"),
             Photo.digest.label("photo_hash"),
@@ -213,7 +211,9 @@ listings: dict[ListingResource, Callable[[], ListingQuery]] = {
 def _thumbnail(request: Request, row: dict[str, Any]) -> str | None:
     entity_id = str(row["id"])
     if cover_hash := row.get("cover_hash"):
-        url = request.url_for("get_hike_cover_image", hike_id=entity_id)
+        url = request.url_for("get_hike_cover_image", hike_id=entity_id).include_query_params(
+            locale="en"
+        )
         card_hash = row.get("card_hash")
         url = (
             url.include_query_params(variant="card", v=card_hash)
@@ -224,9 +224,10 @@ def _thumbnail(request: Request, row: dict[str, Any]) -> str | None:
     if row.get("logo_hash"):
         return request.url_for("get_location_logo", location_id=entity_id).path
     if digest := row.get("photo_hash"):
-        return request.url_for(
+        url = request.url_for(
             "get_image", photo_id=entity_id, variant="thumbnail", digest=digest
-        ).path
+        ).include_query_params(locale="en")
+        return f"{url.path}?{url.query}"
     return None
 
 

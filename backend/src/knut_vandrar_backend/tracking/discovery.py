@@ -12,7 +12,7 @@ from tzfpy import get_tzs
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.maps.geometry import distance
 from knut_vandrar_backend.maps.poi_tiles import read_poi_tile, tile_index, tile_position
-from knut_vandrar_backend.models.enums import HikeStatus, LocationKind, TranslationReviewStatus
+from knut_vandrar_backend.models.enums import HikeStatus, LocationKind
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.tracking import GarminSettings
@@ -24,6 +24,13 @@ from knut_vandrar_backend.tracking.connection import (
 )
 from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.translations.core import unique_slug
+from knut_vandrar_backend.translations.fields import FIELDS, TARGETS, fingerprint
+from knut_vandrar_backend.translations.lifecycle import (
+    read_unit,
+    track_source_changes,
+    update_slug,
+    write_target,
+)
 
 DISCOVERY_LOCK = 675_282_014
 
@@ -122,22 +129,50 @@ def discover(
         import_sources={"actual_start_at": "live", "discovery_place_pending": not bool(names)},
     )
     date = fix.recorded_at.astimezone(ZoneInfo(zone)).date().isoformat()
-    for locale, (label, summary) in SUMMARIES.items():
-        place = names.get(locale) or names.get("en")
-        title = f"{place} · {date}" if place else f"{label} {date}"
-        hike.translations.append(
-            HikeTranslation(
-                locale_code=locale,
-                title=title,
-                slug=unique_slug(db, locale, title, hike.id),
-                summary_markdown=summary,
-                review_status=TranslationReviewStatus.SOURCE
-                if locale == "en"
-                else TranslationReviewStatus.MANUAL,
-            )
-        )
+    titles = {
+        locale: f"{place} · {date}"
+        if (place := names.get(locale) or names.get("en"))
+        else f"{label} {date}"
+        for locale, (label, _) in SUMMARIES.items()
+    }
+    english = HikeTranslation(
+        locale_code="en",
+        title=titles["en"],
+        slug=unique_slug(db, "en", titles["en"], hike.id),
+        summary_markdown=SUMMARIES["en"][1],
+    )
+    hike.translations.append(english)
     db.add(hike)
     reset_discovery(config)
+    db.flush()
+    title_field = FIELDS["hike.title"]
+    summary_field = FIELDS["hike.summary_markdown"]
+    track_source_changes(
+        db,
+        "hike",
+        hike.id,
+        None,
+        {"title": english.title, "summary_markdown": english.summary_markdown},
+    )
+    for locale in TARGETS:
+        write_target(
+            db, read_unit(db, title_field, hike.id, locale), titles[locale], action="discovery"
+        )
+        write_target(
+            db,
+            read_unit(db, summary_field, hike.id, locale),
+            SUMMARIES[locale][1],
+            action="discovery",
+        )
+    if hike.import_sources["discovery_place_pending"]:
+        units = [read_unit(db, title_field, hike.id, locale) for locale in TARGETS]
+        hike.import_sources = {
+            **hike.import_sources,
+            "discovery_title_context": {
+                "source": str(units[0].source_revision),
+                **{unit.locale: str(unit.revision) for unit in units},
+            },
+        }
     db.flush()
     return hike
 
@@ -153,9 +188,11 @@ def enrich_discovery() -> None:
         )
         if hike is None:
             return
-        hike.import_sources = {**hike.import_sources, "discovery_place_pending": False}
+        sources = {**hike.import_sources, "discovery_place_pending": False}
+        context = sources.pop("discovery_title_context", None)
+        hike.import_sources = sources
         if (
-            hike.source_revision != 1
+            not context
             or not hike.actual_start_at
             or hike.start_longitude is None
             or hike.start_latitude is None
@@ -178,11 +215,25 @@ def enrich_discovery() -> None:
             return
         tags = closest[1]
         date = hike.actual_start_at.astimezone(ZoneInfo(hike.time_zone)).date().isoformat()
-        for row in hike.translations:
-            label, summary = SUMMARIES[row.locale_code]
-            if row.title != f"{label} {date}" or row.summary_markdown != summary:
-                continue
-            name = tags.get(f"name:{row.locale_code}") or tags["name"]
-            row.title = f"{name[:210]} · {date}"
-            if row.locale_code != "en" and not tags.get(f"name:{row.locale_code}"):
-                row.review_status = TranslationReviewStatus.UNREVIEWED
+        field = FIELDS["hike.title"]
+        units = [read_unit(db, field, hike.id, locale) for locale in TARGETS]
+        english = next((row for row in hike.translations if row.locale_code == "en"), None)
+        if english is None or str(units[0].source_revision) != context["source"]:
+            return
+        source_title = f"{tags['name'][:210]} · {date}"
+        changed_locales = [
+            unit.locale for unit in units if str(unit.revision) == context[unit.locale]
+        ]
+        if fingerprint(source_title) != units[0].source_fingerprint:
+            track_source_changes(db, "hike", hike.id, english, {"title": source_title})
+            update_slug(db, english, source_title)
+            english.title = source_title
+            db.flush()
+        for locale in changed_locales:
+            name = tags.get(f"name:{locale}") or tags["name"]
+            write_target(
+                db,
+                read_unit(db, field, hike.id, locale),
+                f"{name[:210]} · {date}",
+                action="discovery_enrichment",
+            )

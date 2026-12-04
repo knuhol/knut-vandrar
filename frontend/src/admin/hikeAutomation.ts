@@ -26,10 +26,6 @@ const automaticFields: Partial<Record<Section, ReadonlySet<string>>> = {
   ]),
   'overnight-stays': new Set(overnightStayEntryFields),
   'stage-completion': new Set(['status', 'completion_date', 'completion_at']),
-  gallery: new Set(['sv.alt', 'cs.alt', 'sv.caption', 'cs.caption']),
-  achievements: new Set(['sv.title', 'cs.title', 'sv.description', 'cs.description']),
-  translations: new Set(['title', 'tagline', 'summary_markdown', 'description_markdown']),
-  'geographic-label-translations': new Set(['sv.geographic_label', 'cs.geographic_label']),
 }
 
 export function canPopulateHikeField(section: Section, field: string) {

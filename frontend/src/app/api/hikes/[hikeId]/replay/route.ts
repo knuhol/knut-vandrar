@@ -13,9 +13,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ hik
     return new Response(null, { status: 404 })
   }
   const at = request.nextUrl.searchParams.get('at') ?? undefined
+  const locale = request.nextUrl.searchParams.get('locale') ?? undefined
   const response = await client['/api/hikes/{hike_id}/tracking-replay'].get({
     params: { hike_id: hikeId },
-    query: { at },
+    query: { at, locale },
     signal: request.signal,
   })
   return new Response(response.body, {

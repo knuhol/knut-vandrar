@@ -8,7 +8,7 @@ from pytest import MonkeyPatch, mark
 
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.settings import settings
-from tests.helpers import TEST_WRITE_TOKEN
+from tests.helpers import TEST_WRITE_TOKEN, _save_translation
 
 
 def test_review_planning_and_recorded_sources(client: TestClient) -> None:
@@ -80,10 +80,24 @@ def test_import_draft_visibility_publication_and_source_priority(
     assert duplicate.json()["observations"][0]["duplicates"] == 2
     assert client.get(path + "/planned-map").json()["stages"] == []
     blockers = client.post(f"/api/hike-imports/{hike_id}/publish").json()["detail"]
-    assert blockers == ["sv: title", "sv: slug", "cs: title", "cs: slug"]
+    assert blockers == [
+        "sv: title",
+        "sv: slug",
+        "sv: location.name",
+        "cs: title",
+        "cs: slug",
+        "cs: location.name",
+    ]
+    area_id = client.get(path).json()["location"]["id"]
     for locale in ("sv", "cs"):
+        assert _save_translation(
+            client, "location", "name", area_id, locale, "Walking area"
+        ).is_success
         assert (
-            client.put(path + "/translations/" + locale, json={"title": "Walk"}).status_code == 200
+            _save_translation(
+                client, "hike", "title", path.split("/")[-1], locale, "Walk"
+            ).status_code
+            == 200
         )
     assert client.post(f"/api/hike-imports/{hike_id}/publish").status_code == 200
     assert client.get(path, headers=anonymous).json()["published"] is True
@@ -507,8 +521,13 @@ def test_ordered_upload_creates_stageless_hike_and_private_area(
         == 404
     )
     for locale in ("sv", "cs"):
+        assert _save_translation(
+            client, "location", "name", hike["location"]["id"], locale, "Walking area"
+        ).is_success
         assert (
-            client.put(path + "/translations/" + locale, json={"title": "Weekend"}).status_code
+            _save_translation(
+                client, "hike", "title", path.split("/")[-1], locale, "Weekend"
+            ).status_code
             == 200
         )
     assert client.post(f"/api/hike-imports/{hike['id']}/publish").status_code == 200

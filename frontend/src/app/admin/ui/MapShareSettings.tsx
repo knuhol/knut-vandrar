@@ -15,7 +15,7 @@ import {
 import { Copy, Link2, SlidersHorizontal } from 'lucide-react'
 import { PersistenceControls } from './PersistenceControls'
 import type { useEditableRecord } from './useEditableRecord'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { Panel, Panels } from './EditorPanels'
 import { NumberField } from './NumberField'
 import { useExplicitFieldErrors } from './SectionSave'
@@ -114,7 +114,7 @@ export function MapShareSettings({
     >
       {children}
       {connection ? (
-        <Stack spacing={1}>
+        <EditorFieldStack>
           <EditorFieldRow>
             <TextField
               type="text"
@@ -155,7 +155,7 @@ export function MapShareSettings({
               {copyFeedback}
             </Typography>
           )}
-        </Stack>
+        </EditorFieldStack>
       ) : (
         <>
           <Box data-field="tracking_interval_minutes">

@@ -35,7 +35,7 @@ def test_write_auth_rejects_missing_or_invalid_credentials(
         ("POST", "/api/hike-imports"),
         ("PUT", "/api/locations/00000000-0000-0000-0000-000000000001"),
         ("DELETE", "/api/regions/00000000-0000-0000-0000-000000000001"),
-        ("POST", "/api/translations/requeue"),
+        ("POST", "/api/translations/models/submit"),
     ]:
         response = client.request(method, path, headers=headers, json={})
         assert response.status_code == 401, response.text
@@ -71,7 +71,7 @@ def test_writes_fail_closed_without_configuration(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(auth, "settings", replace(settings, api_write_token=None))
-    assert client.post("/api/translations/requeue").status_code == 503
+    assert client.post("/api/translations/models/submit").status_code == 503
     assert client.get("/api/hikes").status_code == 200
 
 

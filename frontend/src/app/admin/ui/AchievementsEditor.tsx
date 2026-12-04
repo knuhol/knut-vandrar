@@ -1,12 +1,10 @@
 'use client'
 
-import { useContext, useCallback, useEffect, useState, useRef } from 'react'
+import { useContext, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
 import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
-import { EditingTextField } from './HikeWorkspace/EditingTextField'
-import { HikeAutomationIndicator } from './HikeAutomationIndicator'
-import { LocalizedField, inlineTranslationLocales } from './HikeWorkspace/LocalizedField'
+import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import {
   Panel,
   MasterDetail,
@@ -15,26 +13,25 @@ import {
   RecordText,
   RecordIcon,
 } from './EditorPanels'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
+import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 import { api } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
-import { adminHref } from '@/admin/routes'
 import { achievementSection, achievementTextFields, schemaFor, text } from '@/admin/resources'
-import type { Locale } from '@/i18n/routing'
 import type { Hike } from '@/api/hikes'
 
 type Achievement = Hike['achievements'][number]
 type Content = { title: string; description: string }
-type Localized = Partial<Record<Locale, Achievement>>
+type Localized = { en?: Achievement }
 const achievementIcons = {
   backpack: Backpack,
   trophy: Trophy,
@@ -47,10 +44,8 @@ const achievementIcons = {
 const icons = schemaFor('AchievementIcon').enum || []
 const emptyText = (): Content => ({ title: '', description: '' })
 
-function content(item: Achievement | undefined, locale: Locale): Content {
-  return item?.translation.locale === locale
-    ? { title: item.title, description: item.description || '' }
-    : emptyText()
+function content(item?: Achievement): Content {
+  return item ? { title: item.title, description: item.description || '' } : emptyText()
 }
 
 function AchievementEditor({
@@ -81,25 +76,40 @@ function AchievementEditor({
   const form = useRef<HTMLFormElement>(null)
   const validation = useExplicitFieldErrors(undefined, form)
   const [saved, setSaved] = useState<Localized>(initial || {})
-  const [drafts, setDrafts] = useState(
-    () =>
-      Object.fromEntries(
-        inlineTranslationLocales.map((locale) => [locale, content(initial?.[locale], locale)]),
-      ) as Record<Locale, Content>,
+  const [draft, setDraft] = useState(() => content(initial?.en))
+  const [targetsDirty, setTargetsDirty] = useState<Record<string, number>>({})
+  const targetSaves = useRef(new Map<string, CaptureTargetEdits>())
+  const reportTargets = useCallback((key: string, dirty: boolean) => {
+    setTargetsDirty((current) =>
+      !dirty && !current[key]
+        ? current
+        : { ...current, [key]: dirty ? (current[key] ?? 0) + 1 : 0 },
+    )
+  }, [])
+  const register = useCallback((fieldType: string, save: CaptureTargetEdits | null) => {
+    if (save) {
+      targetSaves.current.set(fieldType, save)
+    } else {
+      targetSaves.current.delete(fieldType)
+    }
+  }, [])
+  const achievementId = saved.en?.id ?? ''
+  const translationScope = useMemo(
+    () => ({ id: achievementId, onDirty: reportTargets, onWrite: onWriteChange, register }),
+    [achievementId, reportTargets, onWriteChange, register],
   )
   const [icon, setIcon] = useState(initial?.en?.icon || 'backpack')
   const [order, setOrder] = useState(String(initial?.en?.sort_order ?? 0))
   const [mutation, setMutation] = useState<'' | 'save' | 'delete'>('')
   const busy = Boolean(mutation)
   const { feedback, show } = useAdminFeedback()
-  const changedLocales = inlineTranslationLocales.filter(
-    (locale) => JSON.stringify(drafts[locale]) !== JSON.stringify(content(saved[locale], locale)),
-  )
-  const awaitingInput = !saved.en && !drafts.en.title.trim()
-  const dirty =
-    changedLocales.length > 0 ||
+  const sourceChanged = JSON.stringify(draft) !== JSON.stringify(content(saved.en))
+  const awaitingInput = !saved.en && draft.title === ''
+  const sourceDirty =
+    sourceChanged ||
     icon !== (saved.en?.icon ?? 'backpack') ||
     order !== String(saved.en?.sort_order ?? 0)
+  const dirty = sourceDirty || Object.values(targetsDirty).some(Boolean)
 
   useEffect(() => {
     onDirtyChange(rowKey, dirty)
@@ -115,46 +125,20 @@ function AchievementEditor({
     onWriteChange?.(true)
     setMutation('save')
     show('')
-    let language: Locale = 'en'
     try {
-      if (
-        !drafts.en.title.trim() ||
-        changedLocales.some((locale) => !drafts[locale].title.trim())
-      ) {
-        if (explicit) {
-          setField('title')
-        }
-        validation.assign(
-          inlineTranslationLocales
-            .filter(
-              (locale) =>
-                (locale === 'en' || changedLocales.includes(locale)) &&
-                !drafts[locale].title.trim(),
-            )
-            .map((locale) => ({
-              path: [locale, 'title'],
-              message: messages.achievementTitleRequired,
-            })),
-          explicit,
-        )
-        return
-      }
       if (!order.trim() || !Number.isInteger(Number(order)) || Number(order) < 0) {
         throw new Error(messages.achievementOrderInvalid)
       }
+      const targets = captureSectionTranslations(targetSaves.current.values())
+      const targetChanges = await targets.prepare()
       const next = { ...saved }
       let entity = saved.en
-      if (
-        !entity ||
-        changedLocales.includes('en') ||
-        icon !== entity.icon ||
-        order !== String(entity.sort_order)
-      ) {
+      if (!entity || sourceDirty || targetChanges.length > 0) {
         const payload = {
           hike_id: hikeId,
           icon,
           sort_order: Number(order),
-          english: { title: drafts.en.title, description: drafts.en.description || null },
+          english: { title: draft.title, description: draft.description || null },
         }
         entity = (entity
           ? await saveFields(
@@ -168,48 +152,23 @@ function AchievementEditor({
               payload,
               explicit,
               entity,
+              targetChanges,
             )
           : await api(
               draftPath('achievements?request_id=' + encodeURIComponent(rowKey), owner),
               'POST',
-              payload,
+              {
+                ...payload,
+                ...(targetChanges.length > 0 ? { translation_changes: targetChanges } : {}),
+              },
             )) as unknown as Achievement
+        targets.accept(entity)
         const canonical = entity
-        setDrafts((current) => ({
-          ...current,
-          en: acknowledgedFields(drafts.en, current.en, content(canonical, 'en')),
-        }))
+        setDraft((current) => acknowledgedFields(draft, current, content(canonical)))
         setIcon((current) => (current === icon ? canonical.icon : current))
         setOrder((current) => (current === order ? String(canonical.sort_order) : current))
         next.en = entity
         setSaved({ ...next })
-      }
-      for (const locale of changedLocales.filter((locale) => locale !== 'en')) {
-        language = locale
-        const previous = saved[locale]
-        const before =
-          previous?.translation.locale === locale
-            ? { title: previous.title, description: previous.description ?? null }
-            : { title: null, description: null }
-        const savedTranslation = (await saveFields(
-          draftPath(`achievements/${entity.id}/translations/${locale}`, owner),
-          before,
-          {
-            title: drafts[locale].title,
-            description: drafts[locale].description || null,
-          },
-          explicit,
-        )) as unknown as Achievement
-        next[locale] = savedTranslation
-        setSaved({ ...next })
-        setDrafts((current) => ({
-          ...current,
-          [locale]: acknowledgedFields(
-            drafts[locale],
-            current[locale],
-            content(savedTranslation, locale),
-          ),
-        }))
       }
       onSaved(rowKey, next)
     } catch (error) {
@@ -220,7 +179,7 @@ function AchievementEditor({
             if (explicit) {
               setField(key)
             }
-            return [language, key]
+            return ['en', key]
           }
           return path
         })
@@ -279,12 +238,7 @@ function AchievementEditor({
           void save(true)
         }}
       >
-        {saved.en && (
-          <Button variant="outlined" href={adminHref('hikes', hikeId, 'achievements', saved.en.id)}>
-            {messages.directories.childDetails}
-          </Button>
-        )}
-        <Stack gap={1}>
+        <EditorFieldStack>
           <EditorFieldRow>
             <TextField
               select
@@ -316,74 +270,47 @@ function AchievementEditor({
               }}
             />
           </EditorFieldRow>
-        </Stack>
-
-        <LocalizedField
-          key={field}
-          label={messages[achievementTextFields[field].label]}
-          renderLabelAdornment={(locale) =>
-            locale !== 'en' && (
-              <HikeAutomationIndicator
-                section="achievements"
-                field={locale + '.' + field}
-                fieldLabel={messages.galleryLanguages[locale]}
-              />
-            )
-          }
-          render={(locale) => {
-            const modified = changedLocales.includes(locale)
-            const metadata = saved[locale]?.translation
-            const status =
-              modified && locale !== 'en'
-                ? messages.galleryManualOnSave
-                : metadata?.locale === locale
-                  ? messages.translationReviewLabels[metadata.review_status] ||
-                    messages.translationStatusUnknown
-                  : messages.galleryTranslationMissing
-            return (
-              <EditingTextField
-                key={locale}
-                label={messages.galleryLanguages[locale]}
-                value={drafts[locale][field]}
-                multiline
-                required={field === 'title' && (locale === 'en' || modified)}
-                data-field={locale + '.' + field}
-                error={Boolean(validation.issues[locale + '.' + field])}
-                helperText={
-                  validation.issues[locale + '.' + field] ??
-                  (validation.issues[locale + '.title']
-                    ? messages.achievementTitleRequired
-                    : locale === 'en'
-                      ? undefined
-                      : status)
-                }
-                slotProps={{
-                  htmlInput: {
-                    'aria-label':
-                      messages.galleryLanguages[locale] +
-                      ' · ' +
-                      messages[achievementTextFields[field].label],
-                    lang: locale,
-                    maxLength: achievementTextFields[field].maxLength,
-                  },
-                }}
-                onChange={(event) => {
-                  const entered = event.target.value
-                  setDrafts((current) => ({
-                    ...current,
-                    [locale]: { ...current[locale], [field]: entered },
-                  }))
-                }}
-              />
-            )
-          }}
-        />
+          <ManagedTranslationScope.Provider value={translationScope}>
+            {(['title', 'description'] as const).map((textKey) => {
+              const label = messages[achievementTextFields[textKey].label]
+              return (
+                <Box key={textKey} hidden={textKey !== field}>
+                  <ManagedTranslationField
+                    field={'achievement.' + textKey}
+                    long={false}
+                    requiredLabel={textKey === 'title'}
+                    id={achievementId}
+                    label={label}
+                    maxLength={achievementTextFields[textKey].maxLength}
+                    editor={{
+                      value: draft[textKey],
+                      required: textKey === 'title',
+                      'data-field': 'en.' + textKey,
+                      error: Boolean(validation.issues['en.' + textKey]),
+                      helperText: validation.issues['en.' + textKey],
+                      slotProps: {
+                        htmlInput: {
+                          'aria-label': `${label} · ${messages.galleryLanguages.en}`,
+                          lang: 'en',
+                          maxLength: achievementTextFields[textKey].maxLength,
+                        },
+                      },
+                      onChange: (event) => {
+                        setDraft((current) => ({ ...current, [textKey]: event.target.value }))
+                      },
+                    }}
+                  />
+                </Box>
+              )
+            })}
+          </ManagedTranslationScope.Provider>
+        </EditorFieldStack>
 
         <PersistenceControls
           action={messages.persistence.saveAchievement}
           persisted={Boolean(saved.en)}
           waiting={awaitingInput ? messages.persistence.waitTitle : undefined}
-          signature={dirty ? JSON.stringify([icon, order, drafts]) : ''}
+          signature={dirty ? JSON.stringify([icon, order, draft, targetsDirty]) : ''}
           pending={busy}
           operation={mutation === 'delete' ? messages.persistence.deleting : undefined}
           failure={feedback.message}
@@ -410,10 +337,12 @@ function AchievementEditor({
 
 export function AchievementsEditor({
   hikeId,
+  translationReadiness,
   onDirtyChange,
   onWriteChange,
 }: {
   hikeId: string
+  translationReadiness?: React.ReactNode
   onWriteChange?: (started: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
@@ -437,24 +366,14 @@ export function AchievementsEditor({
 
   const load = useCallback(
     async (offset: number, signal?: AbortSignal) => {
-      const pages = await Promise.all(
-        inlineTranslationLocales.map(async (locale) => ({
-          locale,
-          page: (await api(
-            `achievements?hike_id=${hikeId}&locale=${locale}&limit=24&offset=${String(offset)}`,
-            'GET',
-            undefined,
-            signal,
-          )) as unknown as { items: Achievement[]; total: number },
-        })),
-      )
-      const next: Record<string, Localized> = {}
-      for (const { locale, page } of pages) {
-        for (const item of page.items) {
-          ;(next[item.id] ??= {})[locale] = item
-        }
-      }
-      return { next, total: pages[0].page.total, count: pages[0].page.items.length }
+      const page = (await api(
+        `achievements?hike_id=${hikeId}&locale=en&limit=24&offset=${String(offset)}`,
+        'GET',
+        undefined,
+        signal,
+      )) as unknown as { items: Achievement[]; total: number }
+      const next = Object.fromEntries(page.items.map((item) => [item.id, { en: item }]))
+      return { next, total: page.total, count: page.items.length }
     },
     [hikeId],
   )
@@ -514,9 +433,11 @@ export function AchievementsEditor({
       sectionId={achievementSection.title}
       title={messages[achievementSection.title]}
       {...(countKnown ? hikeCountState('achievements', total) : { progress: 'unknown' })}
+      {...(translationReadiness && { progress: 'missing' as const })}
       nestedDirty={dirty}
     >
       <Stack spacing={2}>
+        {translationReadiness}
         <MasterDetail>
           <Panel title={messages.hikeEditor.milestones} icon={Award}>
             <Button

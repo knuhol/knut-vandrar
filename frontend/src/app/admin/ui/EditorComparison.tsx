@@ -2,11 +2,13 @@ import { Box, FormLabel, Stack, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
 
 import {
+  comparisonIndicatorSlot,
+  editorFieldGap,
   fieldLayoutQueries,
   formColumnGap,
   formDimensions,
   formLabelWidth,
-  minimumFormWidth,
+  minimumComparisonWidth,
   pixels,
   usableInputWidth,
   type FormWidth,
@@ -14,12 +16,10 @@ import {
 
 type ComparisonRow = {
   label?: string
-  required?: boolean
+  required?: readonly [boolean, boolean]
   values: [ReactNode, ReactNode]
   indicators?: [ReactNode, ReactNode]
 }
-const indicatorSlot = 18
-
 export function EditorComparison({
   columns,
   rows,
@@ -36,12 +36,13 @@ export function EditorComparison({
   children?: ReactNode
 }) {
   const labelled = rows.some(({ label }) => Boolean(label))
+  const hasIndicatorSlots = rows.some(({ indicators }) => indicators !== undefined)
+  const indicatorWidth = hasIndicatorSlots ? comparisonIndicatorSlot : 0
   const firstColumn = labelled ? 2 : 1
-  const minimum = labelled
-    ? minimumFormWidth(minimumInput, 2)
-    : 2 * minimumInput + formDimensions.gap
+  const minimum = minimumComparisonWidth(minimumInput, labelled, hasIndicatorSlots)
   const sideBySide = `@container comparison (min-width: ${pixels(minimum)})`
   const track = pixels(formDimensions.inputs[width])
+  const columnTrack = pixels(formDimensions.inputs[width] + indicatorWidth)
   const labelTrack = labelled ? `${formLabelWidth} ` : ''
   const remainingWidth = labelled
     ? `calc((100% - ${formLabelWidth} - 2 * ${formColumnGap}) / 2)`
@@ -68,29 +69,27 @@ export function EditorComparison({
           '& [data-comparison-read-only]': { maxWidth: track },
           '& > [data-comparison-label]': { display: 'none' },
           [sideBySide]: {
-            gridTemplateColumns: `${labelTrack}repeat(2, minmax(0, min(${track}, ${remainingWidth})))`,
+            gridTemplateColumns: `${labelTrack}repeat(2, minmax(0, min(${columnTrack}, ${remainingWidth})))`,
             columnGap: formColumnGap,
-            rowGap: 1,
+            rowGap: editorFieldGap,
             alignItems: 'start',
             '& > [data-comparison-group]': { display: 'contents' },
-            '& [data-comparison-cell]': { display: 'contents' },
             '& > [data-comparison-label]': { display: 'block' },
             '& [data-comparison-stacked-label]': { display: 'none' },
           },
         }}
       >
-        {rows.map(({ label, required, indicators }, row) =>
+        {rows.map(({ label, required }, row) =>
           label ? (
             <FormLabel
               key={label}
               data-comparison-label
               component="span"
-              required={required}
+              required={required?.some(Boolean)}
               sx={{
                 gridColumn: 1,
                 gridRow: 2 + row,
                 pt: 'max(0px, calc((var(--admin-field-height) - 1lh) / 2))',
-                paddingInlineEnd: pixels(indicatorSlot * (indicators?.filter(Boolean).length ?? 0)),
                 minWidth: 0,
                 overflowWrap: 'anywhere',
               }}
@@ -100,11 +99,15 @@ export function EditorComparison({
           ) : null,
         )}
         {columns.map((column, index) => (
-          <Stack key={column} data-comparison-group gap={1} minWidth={0}>
+          <Stack key={column} data-comparison-group gap={editorFieldGap} minWidth={0}>
             <Typography
               variant="body2"
               color="text.secondary"
-              sx={{ gridColumn: firstColumn + index, gridRow: 1 }}
+              sx={{
+                gridColumn: firstColumn + index,
+                gridRow: 1,
+                [sideBySide]: { paddingInlineStart: pixels(indicatorWidth) },
+              }}
             >
               {column}
             </Typography>
@@ -115,50 +118,41 @@ export function EditorComparison({
                 sx={{
                   display: 'grid',
                   rowGap: 0.5,
-                  columnGap: 0.75,
-                  gridTemplateColumns: 'max-content minmax(0, 1fr)',
+                  [sideBySide]: { gridColumn: firstColumn + index, gridRow: 2 + row },
                 }}
               >
                 {label && (
                   <FormLabel
                     data-comparison-stacked-label
                     component="span"
-                    required={required}
-                    sx={{ gridColumn: 1, gridRow: 1 }}
+                    required={required?.[index]}
                   >
                     {label}
                   </FormLabel>
                 )}
-                {indicators?.[index] && (
-                  <Box
-                    sx={{
-                      display: 'inline-flex',
-                      alignSelf: 'center',
-                      justifySelf: 'start',
-                      gridColumn: 2,
-                      gridRow: 1,
-                      [sideBySide]: {
-                        gridColumn: 1,
-                        gridRow: 2 + row,
-                        justifySelf: 'end',
-                        alignSelf: 'start',
-                        mt: 'calc((var(--admin-field-height) - 14px) / 2)',
-                        marginInlineEnd: index === 0 && indicators[1] ? pixels(indicatorSlot) : 0,
-                      },
-                    }}
-                  >
-                    {indicators[index]}
-                  </Box>
-                )}
                 <Box
-                  data-comparison-value
                   sx={{
-                    minWidth: 0,
-                    gridColumn: '1 / -1',
-                    [sideBySide]: { gridColumn: firstColumn + index, gridRow: 2 + row },
+                    display: 'grid',
+                    gridTemplateColumns: `${pixels(indicatorWidth)} minmax(0, 1fr)`,
+                    alignItems: 'start',
                   }}
                 >
-                  {values[index]}
+                  {indicators?.[index] && (
+                    <Box
+                      sx={{
+                        gridColumn: 1,
+                        gridRow: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        minHeight: 'var(--admin-field-height)',
+                      }}
+                    >
+                      {indicators[index]}
+                    </Box>
+                  )}
+                  <Box data-comparison-value sx={{ gridColumn: 2, gridRow: 1, minWidth: 0 }}>
+                    {values[index]}
+                  </Box>
                 </Box>
               </Box>
             ))}
@@ -176,7 +170,14 @@ export function EditorComparison({
             <Typography color="text.secondary" sx={{ gridColumn: 1 }}>
               {summary.label}
             </Typography>
-            <Box sx={{ gridColumn: summary.column + firstColumn }}>{summary.content}</Box>
+            <Box
+              sx={{
+                gridColumn: summary.column + firstColumn,
+                paddingInlineStart: pixels(indicatorWidth),
+              }}
+            >
+              {summary.content}
+            </Box>
           </Box>
         )}
       </Box>

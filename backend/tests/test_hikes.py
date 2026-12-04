@@ -19,7 +19,7 @@ from knut_vandrar_backend.media.covers import backfill_desktop_covers
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeCoverAsset, HikeCoverImage, HikeTranslation
 from knut_vandrar_backend.models.reference import InfoCardType
-from tests.helpers import _db_session, _get_jobs, _planned_payload, _png_image
+from tests.helpers import _db_session, _get_jobs, _planned_payload, _png_image, _save_translation
 
 
 @pytest.mark.parametrize("locale", ["en", "sv", "cs"])
@@ -189,10 +189,10 @@ def test_hike_endpoints_video_and_cover_image_round_trip(client: TestClient) -> 
         assert image.size == (3840, 1920)
         assert image.format == "WEBP"
     assert served.headers["content-type"] == "image/webp"
-    assert served.headers["cache-control"] == "public, max-age=0, must-revalidate"
+    assert served.headers["cache-control"] == "private, no-store"
     versioned = client.get(sources["full"])
     assert versioned.content == served.content
-    assert versioned.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert versioned.headers["cache-control"] == "private, no-store"
     stale = client.get(image_url, params={"v": "old"}, follow_redirects=False)
     assert stale.status_code == 307
     assert stale.headers["cache-control"] == "no-store"
@@ -203,12 +203,12 @@ def test_hike_endpoints_video_and_cover_image_round_trip(client: TestClient) -> 
         assert derivative.headers["etag"] != served.headers["etag"]
         cached = client.get(sources[variant])
         assert cached.content == derivative.content
-        assert cached.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert cached.headers["cache-control"] == "private, no-store"
         with Image.open(BytesIO(derivative.content)) as image:
             assert image.size == size
     wide = client.get(sources["wide"])
     assert wide.headers["content-type"] == "image/avif"
-    assert wide.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert wide.headers["cache-control"] == "private, no-store"
     with Image.open(BytesIO(wide.content)) as image:
         assert image.size == (3840, 1920)
     assert client.get(image_url, params={"variant": "original"}).status_code == 422
@@ -396,7 +396,14 @@ def test_location_details_regions_ratings_and_validation(client: TestClient) -> 
     assert location["ratings"]["resupplies"] is None
     assert location["season_note"] == "First note\nSecond note"
     assert location["translation"]["locale"] == "en"
-    assert client.get(f"/api/locations/{location['id']}?locale=sv").json()["name"] == "Sarek"
+    location_url = f"/api/locations/{location['id']}?locale=sv"
+    assert client.get(location_url).status_code == 404
+    assert _save_translation(client, "location", "name", location["id"], "sv", "Sarek").is_success
+    assert client.get(location_url).status_code == 404
+    assert _save_translation(
+        client, "region", "name", region.json()["id"], "sv", "Lappland"
+    ).is_success
+    assert client.get(location_url).json()["name"] == "Sarek"
     assert client.delete(f"/api/regions/{region.json()['id']}").status_code == 409
     changes_to_check: list[dict[str, object]] = [
         {"hiking_months": [0]},
@@ -620,20 +627,30 @@ def test_hike_geographic_label_is_optional_and_localized(client: TestClient) -> 
         "Sörmland · Southeastern Sweden"
     )
 
-    swedish = {
-        "title": "Vandring i Sörmland",
-        "summary_markdown": "En längre vandring.",
-        "geographic_label": "Sörmland · Sydöstra Sverige",
-    }
-    translated = client.put(f"{hike_url}/translations/sv", json=swedish)
-    assert translated.status_code == 200
-    public_url = f"/api/hikes/sv/{translated.json()['slug']}"
-    assert client.get(public_url).json()["translation"]["geographic_label"] == (
-        "Sörmland · Sydöstra Sverige"
+    owner = created.json()["id"]
+    assert _save_translation(client, "hike", "title", owner, "sv", "Vandring i Sörmland").is_success
+    assert _save_translation(
+        client,
+        "hike_geographic_label",
+        "geographic_label",
+        owner,
+        "sv",
+        "Sörmland · Sydöstra Sverige",
+    ).is_success
+    public_url = "/api/hikes/sv/vandring-i-sormland"
+    assert (
+        client.get(public_url).json()["translation"]["geographic_label"]
+        == "Sörmland · Sydöstra Sverige"
     )
-
-    cleared = client.put(f"{hike_url}/translations/sv", json={**swedish, "geographic_label": " "})
-    assert cleared.status_code == 200
+    assert (
+        _save_translation(
+            client, "hike_geographic_label", "geographic_label", owner, "sv", None
+        ).status_code
+        == 409
+    )
+    assert _save_translation(
+        client, "hike_geographic_label", "geographic_label", owner, "sv", None, confirm=True
+    ).is_success
     assert client.get(public_url).json()["translation"]["geographic_label"] is None
     assert _get_jobs(client) == []
 
@@ -1074,12 +1091,9 @@ def test_discovery_is_public_bounded_and_uses_only_existing_translations(
 ) -> None:
     first = client.post("/_test/published-hikes", json=_planned_payload()).json()
     second = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    content = _planned_payload()["english"]
-    assert isinstance(content, dict)
-    translated = {**content, "title": "Min första vandring"}
-    assert (
-        client.put(f"/api/hikes/{first['id']}/translations/sv", json=translated).status_code == 200
-    )
+    assert _save_translation(
+        client, "hike", "title", first["id"], "sv", "Min första vandring"
+    ).is_success
     client.headers.pop("Authorization")
 
     response = client.get("/api/discovery/hikes", params={"limit": 1})
