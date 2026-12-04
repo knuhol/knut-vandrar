@@ -2,14 +2,12 @@
 
 import hashlib
 import json
-from typing import Any, Literal, cast
+from typing import Any
 
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationFieldPolicy
-from knut_vandrar_backend.translations.fields import TargetLocale, TextField
-
-MissingPolicy = Literal["required", "fallback", "optional"]
+from knut_vandrar_backend.translations.fields import FIELDS, MissingPolicy, TargetLocale, TextField
 
 
 def policy_for(db: Session, field: TextField, *, lock: bool = False) -> TranslationFieldPolicy:
@@ -44,4 +42,4 @@ def configuration_fingerprint(snapshot: dict[str, Any]) -> str:
 
 
 def missing_policy(policy: TranslationFieldPolicy) -> MissingPolicy:
-    return cast(MissingPolicy, policy.missing)
+    return FIELDS[policy.field_type].missing(policy.missing)

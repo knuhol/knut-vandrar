@@ -208,3 +208,38 @@ def test_localized_search_includes_original_spelling_relationships_and_deduplica
         "cs",
         "Žlutá řeka",
     )
+
+
+def test_photo_search_uses_same_title_projection_in_all_languages(client: TestClient) -> None:
+    with _db_session(client) as db, db.begin():
+        hike = Hike()
+        db.add(hike)
+        db.flush()
+        photo = Photo(
+            hike_id=hike.id, original_type="image/jpeg", digest="a" * 64, width=1, height=1
+        )
+        db.add(photo)
+        db.flush()
+        db.add_all(
+            [
+                PhotoTranslation(
+                    photo_id=photo.id, locale_code="en", alt="Moss", caption="English-only caption"
+                ),
+                PhotoTranslation(
+                    photo_id=photo.id, locale_code="sv", alt="Mossa", caption="Svensk bildtext"
+                ),
+                PhotoTranslation(
+                    photo_id=photo.id,
+                    locale_code="cs",
+                    alt="",
+                    caption="Český les " + "p" * 160 + "distant tail",
+                ),
+            ]
+        )
+        owner = str(photo.id)
+    for query in ("English-only caption", "Svensk bildtext", "distant tail"):
+        assert client.get("/api/admin-search", params={"q": query}).json() == []
+    for query, locale in (("Moss", None), ("Mossa", "sv"), ("Cesky les", "cs")):
+        (hit,) = client.get("/api/admin-search", params={"q": query}).json()
+        assert hit["id"] == owner and hit["title"] == "Moss"
+        assert hit["matched_locale"] == locale

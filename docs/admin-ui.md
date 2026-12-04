@@ -101,7 +101,7 @@ Developer-only controls use the shared electric-lime identity and flask icon. Sh
 - [ ] Exercise incomplete drafts, explicit saves, inline errors, failed writes, retry, unsaved navigation and publication in the workflows affected by the change.
 - [ ] Preserve permissions, existing data, imports, publication rules, multilingual editing and separately confirmed translation requests. Production content can be managed directly. Local development and test fixtures must stay independent of production content.
 
-Keep managed translations with their English fields in the owning editor. Short text uses three compact flag and input rows. The target flag opens its contextual menu. Long text uses language flags, an overflow menu and a remembered English source toggle. The selected language marker is separate from the flag outline. Use the outline for failed work, active processing, missing or outdated text, and awaiting review in that priority order. Only missing Required translations add a publication blocker to editor navigation.
+Keep unsaved translation text independent of review and protection changes. Use saved publication readiness to identify missing required fields, the owning record and the affected language.
 
 ## Global search and keyboard shortcuts
 
@@ -119,7 +119,7 @@ Choose a compact (160 px), standard (240 px), medium (320 px), wide (480 px) or 
 
 Use the Achievements listing row as the shared presentation for collections inside editors. Place the outlined singular Add action above entries. Keep simple values in compact editable rows with accessible field labels and an adjacent Remove control. Their containing panel owns the unsaved treatment. Use the shared master-detail layout for records with several fields and preserve the original save scope.
 
-Use the separate Translations workspace for the three editorial queues and persisted Processing. Group paid requests by configured model. Keep the review and manual-action queues focused on one item and advance after a successful save or action. Page locales remain independently authored.
+Require explicit paid submission by model. Keep editorial navigation tied to each translation’s identity, refresh membership after changes and preserve unsaved input. Page locales remain independently authored.
 
 Use the same subtle entity tint for semantic panels and linked entity cards. Keep the entity accent on panel headings, icons and leading borders. Use the existing entity token for hike-owned panels, including creation and nested editors. Keep specialised upload actions and staged filenames outside ordinary input width constraints.
 

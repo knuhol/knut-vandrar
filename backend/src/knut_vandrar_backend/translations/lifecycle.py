@@ -29,6 +29,7 @@ from knut_vandrar_backend.translations.fields import (
 )
 
 ACTIVE = ("queued", "running")
+UNCERTAIN_OUTCOME = "provider_outcome_uncertain"
 Action = Literal["save", "approve", "revoke_approval", "protect", "remove_protection", "promote"]
 
 
@@ -118,6 +119,35 @@ def supersede(db: Session, field: TextField, owner_id: UUID, locale: str | None 
     db.execute(query.values(status="superseded", claim_token=None, claim_expires_at=None))
 
 
+def active_jobs(db: Session, *conditions: Any) -> bool:
+    return (
+        db.scalar(
+            select(TranslationJob.id).where(TranslationJob.status.in_(ACTIVE), *conditions).limit(1)
+        )
+        is not None
+    )
+
+
+def active_unit(db: Session, unit: Unit) -> bool:
+    return active_jobs(
+        db,
+        TranslationJob.field_type == unit.field.key,
+        TranslationJob.entity_id == unit.owner_id,
+        TranslationJob.target_locale == unit.locale,
+    )
+
+
+def require_protection_editable(db: Session, unit: Unit) -> None:
+    if active_unit(db, unit):
+        raise HTTPException(
+            409,
+            {
+                "code": "translation_work_active",
+                "message": "Wait for translation processing to finish before changing protection.",
+            },
+        )
+
+
 def track_source_changes(
     db: Session,
     kind: str,
@@ -177,6 +207,8 @@ def apply_action(db: Session, unit: Unit, action: Action, text: str | None = Non
             raise HTTPException(422, str(exc)) from exc
         if value == unit.target or not (present(value) or present(unit.target)):
             return
+        if present(value) and not unit.protected:
+            require_protection_editable(db, unit)
         write_target(db, unit, value, action="manual")
         return
     if not present(unit.target) or unit.state is None:
@@ -190,8 +222,12 @@ def apply_action(db: Session, unit: Unit, action: Action, text: str | None = Non
         case "revoke_approval":
             state.approved = False
         case "protect":
+            if not state.protected:
+                require_protection_editable(db, unit)
             state.protected = True
         case "remove_protection":
+            if state.protected:
+                require_protection_editable(db, unit)
             state.protected = False
         case "promote":
             state.source_fingerprint = unit.source_fingerprint

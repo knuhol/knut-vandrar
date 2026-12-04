@@ -59,6 +59,7 @@ async function fetchPage(hikeId: string, offset: number, limit: number, signal?:
 
 export function GalleryEditor({
   hikeId,
+  translationReadiness,
   onDirtyChange,
   onWriteChange,
   cover,
@@ -66,6 +67,7 @@ export function GalleryEditor({
   coverSummary,
 }: {
   hikeId: string
+  translationReadiness?: React.ReactNode
   cover?: React.ReactNode
   coverSummary?: string
   coverDirty?: boolean
@@ -286,12 +288,14 @@ export function GalleryEditor({
       sectionId={gallerySection.title}
       title={messages[gallerySection.title]}
       {...(countKnown ? hikeCountState('photos', total) : { progress: 'unknown' })}
+      {...(translationReadiness && { progress: 'missing' as const })}
       summary={[coverSummary, countKnown && hikeCountState('photos', total).summary]
         .filter(Boolean)
         .join(' · ')}
       nestedDirty={dirty || coverDirty}
     >
       <Stack gap={1.5}>
+        {translationReadiness}
         <Panel dirty={coverDirty} title={messages.hikeEditor.cover} icon={ImageIcon}>
           <EditorFieldRow>{cover}</EditorFieldRow>
         </Panel>
@@ -414,7 +418,6 @@ export function GalleryEditor({
 
                     <ManagedTranslationScope.Provider
                       value={{
-                        kind: 'photo',
                         id: photo.id,
                         onDirty: reportTargets,
                         onWrite: onWriteChange,
@@ -550,7 +553,7 @@ export function GalleryEditor({
                             )
                           }
                           if (explicit) {
-                            for (const [key, save] of targetSaves.current) {
+                            for (const [key, save] of [...targetSaves.current]) {
                               if (
                                 key.startsWith(photo.id + ':') &&
                                 !(await save(changed(photo) ? photo.id : undefined))

@@ -30,6 +30,7 @@ from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.tracks.selection import collection_deletable
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
+from knut_vandrar_backend.translations.fields import STORES
 
 ListingResource = Literal[
     "hikes", "locations", "regions", "achievements", "photos", "page-locales", "track-collections"
@@ -156,10 +157,7 @@ def _photos() -> ListingQuery:
         select(
             Photo.id,
             Photo.hike_id,
-            func.coalesce(
-                func.nullif(func.trim(PhotoTranslation.alt), ""),
-                func.substr(func.trim(PhotoTranslation.caption), 1, 160),
-            ).label("title"),
+            STORES["photo"].search_name().label("title"),
             PhotoTranslation.caption.label("search_text"),
             HikeTranslation.title.label("context"),
             Photo.digest.label("photo_hash"),

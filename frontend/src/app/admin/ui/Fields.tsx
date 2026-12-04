@@ -23,7 +23,6 @@ import { RatingField } from './RatingField'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
-import { translationFieldType } from '@/admin/managedTranslations'
 import { editorFieldSections } from '@/admin/editorStructure'
 import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
@@ -661,9 +660,8 @@ export function Fields({
       path === 'english.summary_markdown')
       ? ''
       : null
-  const managed = Boolean(
-    managedScope?.id && path === `english.${label}` && field.type === 'string',
-  )
+  const managedField = resolve(schema)['x-managed-translation']
+  const managed = Boolean(managedScope?.id && managedField)
   const control = (
     <Stack spacing={1} sx={managed ? { width: '100%', minWidth: 0 } : undefined}>
       <EditingTextField
@@ -730,10 +728,10 @@ export function Fields({
       )}
     </Stack>
   )
-  if (!managed || !managedScope) {
+  if (!managed || !managedScope || !managedField) {
     return control
   }
-  const key = translationFieldType(managedScope.kind, label)
+  const key = managedField.field_type
   return (
     <ManagedTranslationField
       key={`${managedScope.id}:${key}`}
@@ -742,8 +740,8 @@ export function Fields({
       label={labelText}
       editor={control}
       sourceValue={text(value)}
-      long={markdown || label.includes('note') || label === 'description' || label === 'caption'}
-      maxLength={field.maxLength}
+      long={managedField.long}
+      maxLength={managedField.max_length ?? undefined}
     />
   )
 }

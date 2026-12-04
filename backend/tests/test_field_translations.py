@@ -165,16 +165,16 @@ def test_legacy_migration_preserves_text_urls_and_job_history(
                 )
                 conn.execute(
                     text("""
-                    INSERT INTO hike_translations (id, hike_id, locale_code, title, tagline, summary_markdown, slug, review_status)
-                    VALUES (gen_random_uuid(), :id, 'en', 'Hike', NULL, 'Summer', 'hike', 'source'),
-                           (gen_random_uuid(), :id, 'sv', 'Vandring', 'Source removed', 'Sommar', 'vandring', 'approved')
+                    INSERT INTO hike_translations (id, hike_id, locale_code, title, tagline, summary_markdown, slug, review_status, profile_fingerprint)
+                    VALUES (gen_random_uuid(), :id, 'en', 'Hike', NULL, 'Summer', 'hike', 'source', NULL),
+                           (gen_random_uuid(), :id, 'sv', 'Vandring', 'Source removed', 'Sommar', 'vandring', 'approved', 'legacy-current')
                 """),
                     {"id": owner},
                 )
                 conn.execute(
                     text("""
                     INSERT INTO hike_translations (id, hike_id, locale_code, title, summary_markdown, slug, review_status, provider, model, profile_fingerprint, generated_at)
-                    VALUES (gen_random_uuid(), :id, 'cs', 'Výlet', '', 'vylet', 'unreviewed', 'openai', 'legacy-model', 'old-profile', now())
+                    VALUES (gen_random_uuid(), :id, 'cs', 'Výlet', '', '', 'unreviewed', 'openai', 'legacy-model', 'old-profile', now())
                 """),
                     {"id": owner},
                 )
@@ -209,9 +209,9 @@ def test_legacy_migration_preserves_text_urls_and_job_history(
             """)
             ).all()
             assert states == [
-                ("hike.summary_markdown", True, True, None),
+                ("hike.summary_markdown", True, True, hashlib.sha256(b"Summer").hexdigest()),
                 ("hike.title", True, False, hashlib.sha256(b"Hike").hexdigest()),
-                ("hike.title", True, True, None),
+                ("hike.title", True, True, hashlib.sha256(b"Hike").hexdigest()),
             ]
             assert conn.execute(
                 text("""
@@ -219,6 +219,26 @@ def test_legacy_migration_preserves_text_urls_and_job_history(
             """)
             ).one() == ("Vandring", None, "Sommar", "vandring")
             assert conn.scalar(text("SELECT slug FROM hike_slug_aliases")) == "gammal-vandring"
+            assert (
+                conn.scalar(text("SELECT slug FROM hike_translations WHERE locale_code = 'cs'"))
+                == "vylet"
+            )
+            from knut_vandrar_backend.translations.fields import FIELDS
+
+            assignments = conn.execute(
+                text(
+                    "SELECT p.field_type, p.missing, c.name FROM translation_field_policies p LEFT JOIN translation_configurations c ON c.id = p.configuration_id"
+                )
+            ).all()
+            assert set(assignments) == {
+                (
+                    field.key,
+                    field.default_missing,
+                    None if field.manual_default else "General content",
+                )
+                for field in FIELDS.values()
+            }
+            assert all(field.default_missing in field.allowed_missing for field in FIELDS.values())
             assert (
                 conn.scalar(
                     text(
@@ -274,7 +294,9 @@ def test_configuration_management_and_policy_independence(client: TestClient) ->
     duplicate = copy.json()
     assert duplicate["swedish"] == configuration["swedish"] and not duplicate["field_types"]
     payload = {
-        key: value for key, value in configuration.items() if key not in ("id", "field_types")
+        key: value
+        for key, value in configuration.items()
+        if key not in ("id", "field_types", "active")
     }
     payload["instructions"] = "New instructions"
     assert client.put(f"{root}/configurations/{configuration_id}", json=payload).is_success
@@ -292,6 +314,13 @@ def test_configuration_management_and_policy_independence(client: TestClient) ->
 def test_public_reads_apply_per_field_policy_and_keep_outdated_text(client: TestClient) -> None:
     owner, endpoint = location(client)
     public = {"Authorization": ""}
+    from tests.helpers import _save_translation
+
+    assert client.get(owner + "?locale=sv", headers=public).status_code == 404
+    for locale, name in (("sv", "Nationalparken"), ("cs", "Národní park")):
+        assert _save_translation(
+            client, "location", "name", owner.split("/")[-1], locale, name
+        ).is_success
     assert client.get(owner + "?locale=sv", headers=public).json()["season_note"] == "Summer"
     assert change(client, endpoint, read(client, endpoint), action="save", text="Sommar").is_success
     assert edit_source(client, owner, "season_note", "Summer", "Winter").is_success
@@ -328,39 +357,57 @@ def test_hike_public_availability_and_aliases_follow_title_policy(client: TestCl
             "available_translations"
         ]
     } == {"en", "sv"}
-    assert client.put(
-        "/api/translations/policies/hike/title",
-        json={"configuration_id": None, "missing": "fallback"},
-    ).is_success
-    czech = client.get(f"/api/hikes/{owner}?locale=cs", headers=public).json()
-    assert czech["translation"]["locale"] == "cs"
-    assert czech["translation"]["title"] == hike["translation"]["title"]
-    assert czech["translation"]["tagline"] is None
+    for missing in ("fallback", "optional"):
+        assert (
+            client.put(
+                "/api/translations/policies/hike/title",
+                json={"configuration_id": None, "missing": missing},
+            ).status_code
+            == 422
+        )
 
 
-def test_derived_hike_fallback_slug_does_not_shadow_localized_urls(client: TestClient) -> None:
-    from tests.helpers import _planned_payload, _save_translation
+def test_invalid_localized_slug_is_a_blocker_and_never_appears_in_discovery(
+    client: TestClient,
+) -> None:
+    from sqlalchemy import update
 
-    first = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    second = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    assert _save_translation(
-        client, "hike", "title", second["id"], "cs", first["translation"]["title"]
-    ).is_success
-    assert client.put(
-        "/api/translations/policies/hike/title",
-        json={"configuration_id": None, "missing": "fallback"},
-    ).is_success
+    from knut_vandrar_backend.models.hike import HikeTranslation
+    from tests.helpers import _db_session, _planned_payload, _save_translation
+
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    owner = hike["id"]
+    assert _save_translation(client, "hike", "title", owner, "cs", "Lesní výlet").is_success
+    with _db_session(client) as db, db.begin():
+        db.execute(
+            update(HikeTranslation).where(HikeTranslation.locale_code == "cs").values(slug="")
+        )
+    blockers = client.get(f"/api/hikes/{owner}/translation-readiness").json()
+    assert any(
+        item["locale"] == "cs" and item["reason"] == "invalid_slug" and item["owner"]["id"] == owner
+        for item in blockers
+    )
     public = {"Authorization": ""}
-    localized_url = "/api/hikes/cs/" + first["translation"]["slug"]
-    assert client.get(localized_url, headers=public).json()["id"] == second["id"]
-    variant = client.get(f"/api/hikes/{first['id']}?locale=cs", headers=public).json()
-    fallback_url = "/api/hikes/cs/" + variant["translation"]["slug"]
-    assert client.get(fallback_url, headers=public).json()["id"] == first["id"]
+    assert client.get(f"/api/hikes/{owner}?locale=cs", headers=public).status_code == 404
     discovery = client.get("/api/discovery/hikes", headers=public).json()["items"]
-    discovered = next(item for item in discovery if item["id"] == first["id"])
-    assert {item["locale"]: item["slug"] for item in discovered["translations"]}["cs"] == variant[
-        "translation"
-    ]["slug"]
-    assert _save_translation(client, "hike", "title", first["id"], "cs", "Lesní výlet").is_success
-    redirect = client.get(fallback_url, headers=public, follow_redirects=False)
-    assert redirect.status_code == 308 and redirect.headers["location"].endswith("/lesni-vylet")
+    assert {item["locale"] for item in discovery[0]["translations"]} == {"en"}
+
+
+def test_editorial_focus_uses_identity_when_other_items_move(client: TestClient) -> None:
+    _, endpoint = location(client)
+    assert client.put(
+        "/api/translations/policies/location/season_note",
+        json={"configuration_id": None, "missing": "fallback"},
+    ).is_success
+    url = "/api/translations/editorial/manual"
+    first = client.get(url).json()
+    assert first["total"] == 2 and first["position"] == 1 and first["previous"] is None
+    second = client.get(url, params={"focus": first["next"]}).json()
+    assert second["total"] == 2 and second["position"] == 2
+    assert change(client, endpoint, first["item"], action="save", text="Léto").is_success
+    focused = client.get(url, params={"focus": second["item"]["key"]}).json()
+    assert focused["item"]["key"] == second["item"]["key"]
+    assert focused["total"] == 1 and focused["position"] == 1
+    moved = client.get(url, params={"focus": first["item"]["key"]}).json()
+    assert moved["item"] is None and moved["next"] is not None and moved["total"] == 1
+    assert moved["next"].split(":")[-1] == focused["item"]["locale"]

@@ -40,7 +40,7 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.lifecycle import retire_units
-from knut_vandrar_backend.translations.public import localized_content, missing_for_owner
+from knut_vandrar_backend.translations.public import localized_content, missing_for_location
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -90,7 +90,6 @@ def read_location(
         read_region(db, region, locale)
         for region_id in values.pop("region_ids")
         if (region := db.get(Region, region_id)) is not None
-        and not db.scalar(select(missing_for_owner(db, "region", region_id, locale)))
     ]
     if not entity.hiking_months_known:
         values["hiking_months"] = None
@@ -182,7 +181,7 @@ def list_locations(
     published = location_is_public(HikingLocation.id).label("published")
     entities = db.execute(
         select(HikingLocation, published)
-        .where(~missing_for_owner(db, "location", HikingLocation.id, locale))
+        .where(~missing_for_location(db, HikingLocation.id, locale))
         .order_by(published, HikingLocation.id)
         .limit(limit)
         .offset(offset)
@@ -195,7 +194,7 @@ def list_locations(
         total=db.scalar(
             select(func.count())
             .select_from(HikingLocation)
-            .where(~missing_for_owner(db, "location", HikingLocation.id, locale))
+            .where(~missing_for_location(db, HikingLocation.id, locale))
         )
         or 0,
         limit=limit,
@@ -215,7 +214,7 @@ def create_location(payload: LocationWrite, request: Request, db: DatabaseSessio
 def get_location(
     location_id: UUID, request: Request, db: DatabaseSession, locale: str = "en"
 ) -> LocationRead:
-    if db.scalar(select(missing_for_owner(db, "location", location_id, locale))):
+    if db.scalar(select(missing_for_location(db, location_id, locale))):
         raise HTTPException(404, "Location translation not found")
     return read_location(db, require_location(db, location_id), request, locale)
 

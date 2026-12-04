@@ -1,5 +1,5 @@
 import messages from './messages/en.json'
-import { hikeTranslationBlockerSection } from './managedTranslations'
+import { hikeTranslationBlockerSection, savedTranslationBlockers } from './managedTranslations'
 import { record, text, type Json } from './resources'
 
 const labels = messages.hikeWorkflow
@@ -18,11 +18,7 @@ export function isHikePublicationField(path: string[], status: Json) {
   if (path.length === 1) {
     return path[0] === 'track_collection_id' || requiredHikeDates(status).includes(path[0])
   }
-  return (
-    path.length === 2 &&
-    ((path[0] === 'english' && path[1] === 'title') ||
-      (path[0] === 'translations' && (path[1] === 'sv' || path[1] === 'cs')))
-  )
+  return path.length === 2 && path[0] === 'english' && path[1] === 'title'
 }
 
 export function hikeSectionState(section: string, hike: Record<string, Json>) {
@@ -98,8 +94,8 @@ export function initialHikeSection(hike: Json, saved: Json) {
     return undefined
   }
 
-  const missing = Object.values(record(source.translation_blockers)).flatMap((fields) =>
-    Array.isArray(fields) ? fields.map((field) => hikeTranslationBlockerSection(text(field))) : [],
+  const missing = savedTranslationBlockers(source.translation_blockers).map((item) =>
+    hikeTranslationBlockerSection(item.field_type),
   )
   const next =
     ['journey', 'route', 'englishContent'].find((section) =>

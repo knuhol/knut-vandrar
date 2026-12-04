@@ -8,11 +8,13 @@ from sqlalchemy.pool import ConnectionPoolEntry
 
 from knut_vandrar_backend.database.search_text import search_text
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.translations.core import usable_slug
 from knut_vandrar_backend.translations.fields import fingerprint
 
 
 def _install_sqlite_functions(connection: Connection, _: ConnectionPoolEntry) -> None:
     connection.create_function("field_fingerprint", 1, fingerprint, deterministic=True)
+    connection.create_function("usable_slug", 1, usable_slug, deterministic=True)
     connection.create_function(
         "search_text",
         1,

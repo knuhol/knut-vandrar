@@ -123,18 +123,11 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         db.add(general)
         db.flush()
         for field in FIELDS.values():
-            missing = (
-                "required"
-                if field.key == "hike.title"
-                else "optional"
-                if field.owner.startswith("hike") and field.owner != "achievement"
-                else "fallback"
-            )
             db.add(
                 TranslationFieldPolicy(
                     field_type=field.key,
-                    configuration_id=None if field.owner == "hike" else general.id,
-                    missing=missing,
+                    configuration_id=None if field.manual_default else general.id,
+                    missing=field.default_missing,
                 )
             )
 

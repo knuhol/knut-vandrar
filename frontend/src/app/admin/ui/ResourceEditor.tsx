@@ -28,6 +28,7 @@ import { DraftOwner, draftPath, PersistenceControls, OperationStatus } from './P
 import { EditorCreation } from './EditorCreation'
 import { EditorRecord } from './EditorRecord'
 import { useEditorRead } from './useEditorRead'
+import { useTranslationPoll } from './useTranslationPoll'
 import { ReadError } from './ReadError'
 import { EditorRelationships } from './EditorRelationships'
 import { EntityHeader } from './EntityHeader'
@@ -50,6 +51,8 @@ import { LifecycleStatus } from './LifecycleStatus'
 import {
   hikeTranslationBlockerSection,
   patchWithTranslationConfirmation,
+  savedTranslationBlockers,
+  translationMessages,
 } from '@/admin/managedTranslations'
 import {
   hikeWorkspaceSections,
@@ -189,6 +192,16 @@ function Editor({
   const hikeName = savedName.trim() || messages.field.untitled
   const needsDiscovery = resource.kind === 'hike' && source.status !== 'ongoing'
   const discovery = useEditorRead(needsDiscovery ? readOngoingHike : undefined)
+  const loadReadiness = useCallback(
+    async (signal: AbortSignal) =>
+      savedTranslationBlockers(
+        await api(`hikes/${id}/translation-readiness`, 'GET', undefined, signal),
+      ),
+    [id],
+  )
+  const readiness = useTranslationPoll(
+    id && resource.kind === 'hike' && source.published === false ? loadReadiness : undefined,
+  )
   const ongoingUnavailable = needsDiscovery && (discovery.data ?? true)
   const isLocation = resource.name === 'locations'
   const [linkedLocation, setLinkedLocation] = useState<boolean>()
@@ -289,7 +302,6 @@ function Editor({
   }, [])
   const translationScope = useMemo(
     () => ({
-      kind: resource.kind,
       id,
       onDirty: reportTranslationDirty,
       onWrite: trackRelatedWrite,
@@ -298,7 +310,6 @@ function Editor({
       register: registerTranslation,
     }),
     [
-      resource.kind,
       id,
       reportTranslationDirty,
       trackRelatedWrite,
@@ -593,12 +604,16 @@ function Editor({
       ) {
         const found = error.issues.map((issue) => editorIssue(issue))
         if (hikeEditor) {
+          readiness.refresh()
           const actionable = found.filter((issue) => isHikePublicationField(issue.path, hikeStatus))
           if (actionable.length > 0) {
             report('publish', actionable)
             requestAnimationFrame(() => {
               revealIssues(actionable)
             })
+            return
+          }
+          if (found.some((issue) => issue.path[0] === 'translation_blockers')) {
             return
           }
         } else {
@@ -909,7 +924,7 @@ function Editor({
         save={async (explicit) => {
           const savedSource = await save(scope, scoped, explicit, snapshot)
           if (explicit && (scoped.length === 0 || savedSource)) {
-            for (const [field, write] of targetSaves.current) {
+            for (const [field, write] of [...targetSaves.current]) {
               if (
                 ownsField(fields, ['english', field.split('.').at(-1) ?? '']) &&
                 !(await write(scoped.length > 0 ? id : undefined))
@@ -1194,6 +1209,7 @@ function Editor({
             }
             coverDirty={Boolean(imageEdit)}
             hikeId={id}
+            translationReadiness={translationReadiness('gallery')}
             onDirtyChange={setGalleryDirty}
             onWriteChange={trackRelatedWrite}
           />
@@ -1202,6 +1218,7 @@ function Editor({
         return (
           <AchievementsEditor
             hikeId={id}
+            translationReadiness={translationReadiness('achievements')}
             onDirtyChange={setAchievementsDirty}
             onWriteChange={trackRelatedWrite}
           />
@@ -1329,12 +1346,33 @@ function Editor({
   function hikeForm(scope: HikeFieldScope, title: string) {
     return renderSave(scope, title, scopes[scope], hikeFields(scope))
   }
-  const relatedBlockers = Object.values(record(source.translation_blockers)).flatMap((fields) =>
-    Array.isArray(fields) ? fields.map((key) => text(key)) : [],
-  )
+  const translationBlockers = published
+    ? []
+    : (readiness.data ?? savedTranslationBlockers(source.translation_blockers))
   const blockerSections = new Set<string>(
-    [...relatedBlockers, ...missingTranslations].map((key) => hikeTranslationBlockerSection(key)),
+    translationBlockers.map((item) => hikeTranslationBlockerSection(item.field_type)),
   )
+  function translationReadiness(section: string) {
+    const matching = translationBlockers.filter(
+      (item) => hikeTranslationBlockerSection(item.field_type) === section,
+    )
+    if (matching.length === 0) {
+      return undefined
+    }
+    return matching.map((item) => (
+      <Typography
+        key={`${item.field_type}:${item.owner.id}:${item.locale}:${item.reason}`}
+        variant="body2"
+        color="warning.main"
+      >
+        {item.field_label} · {messages.galleryLanguages[item.locale]} ·{' '}
+        {item.reason === 'invalid_slug'
+          ? translationMessages.invalidSlug
+          : translationMessages.requiredMissing}
+        {item.owner.id !== id && <Button href={item.owner.path}>{item.owner.title}</Button>}
+      </Typography>
+    ))
+  }
   const workspace = hikeWorkspaceSections.map(([sectionId, title]) => {
     const owned = Object.hasOwn(scopes, sectionId) ? scopes[sectionId as HikeFieldScope] : []
     const incomplete = Object.keys(fieldIssues).some((path) => ownsField(owned, path.split('.')))
@@ -1446,6 +1484,7 @@ function Editor({
                     nestedDirty={scopeDirty(scope) || undefined}
                   >
                     {hikeForm(scope, title)}
+                    {translationReadiness(scope)}
                   </EditorSection>
                 )
               })}

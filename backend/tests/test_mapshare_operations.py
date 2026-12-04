@@ -265,7 +265,8 @@ def test_discovery_enriches_localized_titles_without_queuing_paid_work(
         assert unit["protected"] and unit["approved"] and unit["freshness"] == "current"
         assert unit["provider"] is None
     response = client.post(
-        "/api/translations/models/submit", json={"model": "test-model", "confirm_paid": True}
+        "/api/translations/models/submit",
+        json={"model": "test-model", "confirm_paid": True, "authorized_count": 1},
     )
     assert response.status_code == 200 and response.json()["queued"] == 0
 
@@ -369,3 +370,39 @@ def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(
     )
     with factory() as db:
         assert not db.scalars(select(TranslationJob)).all()
+
+
+def test_discovery_keeps_matching_area_and_enforces_required_languages(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.models.enums import LocationKind
+    from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
+    from tests.helpers import _save_translation
+
+    factory = app.state.testing_session_local
+    monkeypatch.setattr(discovery, "SessionLocal", factory)
+    now = datetime.now(UTC)
+    with factory.begin() as db:
+        area = HikingLocation(
+            kind=LocationKind.AREA,
+            discovery_bounds={"west": 14, "east": 16, "south": 58, "north": 60},
+        )
+        db.add(area)
+        db.flush()
+        db.add(LocationTranslation(location_id=area.id, locale_code="en", name="Forest"))
+        db.flush()
+        config = db.get(GarminSettings, 1)
+        assert config is not None
+        hike = discovery.discover(
+            db, config, Fix("first", now, now, {"valid": True, "coordinates": [15, 59]})
+        )
+        owner, area_id = str(hike.id), str(area.id)
+        assert hike.location_id == area.id and hike.published
+    public = {"Authorization": ""}
+    assert client.get(f"/api/hikes/{owner}?locale=en", headers=public).is_success
+    assert client.get(f"/api/hikes/{owner}?locale=sv", headers=public).status_code == 404
+    assert client.get(f"/api/hikes/{owner}?locale=cs", headers=public).status_code == 404
+    assert _save_translation(client, "location", "name", area_id, "sv", "Skogen").is_success
+    assert client.get(f"/api/hikes/{owner}?locale=sv", headers=public).is_success
+    assert client.get(f"/api/hikes/{owner}?locale=cs", headers=public).status_code == 404
+    assert client.get("/api/translations/processing").json()["jobs"]["total"] == 0

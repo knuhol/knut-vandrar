@@ -29,6 +29,8 @@ class TranslationJob(Base):
     __table_args__ = (
         Index("ix_translation_jobs_ready", "status", "available_at", "created_at"),
         Index("ix_translation_jobs_model_status", "model", "status"),
+        Index("ix_translation_jobs_configuration_status", "configuration_id", "status"),
+        Index("ix_translation_jobs_submission_id", "submission_id"),
         Index(
             "uq_translation_jobs_active_field",
             "field_type",
@@ -59,9 +61,12 @@ class TranslationJob(Base):
     source_fingerprint: Mapped[str | None] = mapped_column(String(64))
     target_token: Mapped[UUID | None] = mapped_column()
     configuration: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
+    configuration_id: Mapped[UUID | None] = mapped_column()
+    submission_id: Mapped[UUID | None] = mapped_column()
     model: Mapped[str | None] = mapped_column(String(120))
     claim_token: Mapped[UUID | None] = mapped_column()
     claim_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     failure_code: Mapped[str | None] = mapped_column(String(40))
     retry_of: Mapped[UUID | None] = mapped_column()
     profile_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)

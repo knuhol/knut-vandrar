@@ -2894,6 +2894,65 @@ export const openapi = {
         }
       }
     },
+    "/api/hikes/{hike_id}/translation-readiness": {
+      "get": {
+        "tags": [
+          "hikes"
+        ],
+        "summary": "Get Translation Readiness",
+        "operationId": "get_translation_readiness_api_hikes__hike_id__translation_readiness_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TranslationBlocker"
+                  },
+                  "title": "Response Get Translation Readiness Api Hikes  Hike Id  Translation Readiness Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
     "/api/hikes": {
       "get": {
         "tags": [
@@ -6312,8 +6371,8 @@ export const openapi = {
         "tags": [
           "translations"
         ],
-        "summary": "List Editorial Items",
-        "operationId": "list_editorial_items_api_translations_editorial__queue__get",
+        "summary": "Editorial Focus",
+        "operationId": "editorial_focus_api_translations_editorial__queue__get",
         "security": [
           {
             "AdminBearer": []
@@ -6334,26 +6393,19 @@ export const openapi = {
             }
           },
           {
-            "name": "limit",
+            "name": "focus",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "maximum": 50,
-              "minimum": 1,
-              "default": 10,
-              "title": "Limit"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 0,
-              "title": "Offset"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Focus"
             }
           }
         ],
@@ -6363,7 +6415,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_EditorialItem_"
+                  "$ref": "#/components/schemas/EditorialFocus"
                 }
               }
             }
@@ -6399,7 +6451,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ModelRequest"
+                "$ref": "#/components/schemas/BatchRequest"
               }
             }
           },
@@ -6475,6 +6527,21 @@ export const openapi = {
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "current",
+                "history"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Scope"
+            }
           }
         ],
         "responses": {
@@ -6537,7 +6604,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ModelRequest"
+                "$ref": "#/components/schemas/RetryRequest"
               }
             }
           }
@@ -8203,7 +8270,12 @@ export const openapi = {
             "type": "string",
             "maxLength": 200,
             "minLength": 1,
-            "title": "Title"
+            "title": "Title",
+            "x-managed-translation": {
+              "field_type": "achievement.title",
+              "long": false,
+              "max_length": 200
+            }
           },
           "description": {
             "anyOf": [
@@ -8214,7 +8286,11 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Description"
+            "title": "Description",
+            "x-managed-translation": {
+              "field_type": "achievement.description",
+              "long": true
+            }
           }
         },
         "type": "object",
@@ -8240,7 +8316,12 @@ export const openapi = {
         "properties": {
           "title": {
             "type": "string",
-            "title": "Title"
+            "title": "Title",
+            "x-managed-translation": {
+              "field_type": "achievement.title",
+              "long": false,
+              "max_length": 200
+            }
           },
           "description": {
             "anyOf": [
@@ -8251,7 +8332,11 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Description"
+            "title": "Description",
+            "x-managed-translation": {
+              "field_type": "achievement.description",
+              "long": true
+            }
           },
           "id": {
             "type": "string",
@@ -8665,6 +8750,36 @@ export const openapi = {
         ],
         "title": "ArcticCirclePosition"
       },
+      "BatchRequest": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "confirm_paid": {
+            "type": "boolean",
+            "title": "Confirm Paid",
+            "enum": [
+              true
+            ]
+          },
+          "authorized_count": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Authorized Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "confirm_paid",
+          "authorized_count"
+        ],
+        "title": "BatchRequest"
+      },
       "CollectionReview": {
         "properties": {
           "revision": {
@@ -8973,6 +9088,66 @@ export const openapi = {
         ],
         "title": "EditorialCounts"
       },
+      "EditorialFocus": {
+        "properties": {
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditorialItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item",
+          "previous",
+          "next",
+          "position",
+          "total"
+        ],
+        "title": "EditorialFocus"
+      },
       "EditorialItem": {
         "properties": {
           "field_type": {
@@ -9183,25 +9358,17 @@ export const openapi = {
             ],
             "title": "Failure"
           },
-          "owner_type": {
-            "type": "string",
-            "title": "Owner Type"
+          "protection_locked": {
+            "type": "boolean",
+            "title": "Protection Locked",
+            "default": false
           },
-          "owner_title": {
+          "key": {
             "type": "string",
-            "title": "Owner Title"
+            "title": "Key"
           },
-          "hike_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hike Id"
+          "owner": {
+            "$ref": "#/components/schemas/TranslationOwnerRead"
           }
         },
         "type": "object",
@@ -9224,9 +9391,8 @@ export const openapi = {
           "model",
           "configuration_fingerprint",
           "generated_at",
-          "owner_type",
-          "owner_title",
-          "hike_id"
+          "key",
+          "owner"
         ],
         "title": "EditorialItem"
       },
@@ -9601,6 +9767,40 @@ export const openapi = {
           "long": {
             "type": "boolean",
             "title": "Long"
+          },
+          "allowed_missing": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "required",
+                "fallback",
+                "optional"
+              ]
+            },
+            "type": "array",
+            "title": "Allowed Missing"
+          },
+          "default_missing": {
+            "type": "string",
+            "enum": [
+              "required",
+              "fallback",
+              "optional"
+            ],
+            "title": "Default Missing"
+          },
+          "searchable": {
+            "type": "boolean",
+            "title": "Searchable"
+          },
+          "owner_type": {
+            "type": "string",
+            "title": "Owner Type"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -9610,7 +9810,11 @@ export const openapi = {
           "missing",
           "field_type",
           "label",
-          "long"
+          "long",
+          "allowed_missing",
+          "default_missing",
+          "searchable",
+          "owner_type"
         ],
         "title": "FieldPolicyRead"
       },
@@ -10032,6 +10236,11 @@ export const openapi = {
               }
             ],
             "title": "Failure"
+          },
+          "protection_locked": {
+            "type": "boolean",
+            "title": "Protection Locked",
+            "default": false
           }
         },
         "type": "object",
@@ -10381,13 +10590,23 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Geographic Label"
+            "title": "Geographic Label",
+            "x-managed-translation": {
+              "field_type": "hike_geographic_label.geographic_label",
+              "long": false,
+              "max_length": 160
+            }
           },
           "title": {
             "type": "string",
             "maxLength": 240,
             "minLength": 1,
-            "title": "Title"
+            "title": "Title",
+            "x-managed-translation": {
+              "field_type": "hike.title",
+              "long": false,
+              "max_length": 240
+            }
           },
           "tagline": {
             "anyOf": [
@@ -10399,12 +10618,21 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Tagline"
+            "title": "Tagline",
+            "x-managed-translation": {
+              "field_type": "hike.tagline",
+              "long": false,
+              "max_length": 500
+            }
           },
           "summary_markdown": {
             "type": "string",
             "title": "Summary Markdown",
-            "default": ""
+            "default": "",
+            "x-managed-translation": {
+              "field_type": "hike.summary_markdown",
+              "long": true
+            }
           },
           "description_markdown": {
             "anyOf": [
@@ -10415,7 +10643,11 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Description Markdown"
+            "title": "Description Markdown",
+            "x-managed-translation": {
+              "field_type": "hike.description_markdown",
+              "long": true
+            }
           }
         },
         "type": "object",
@@ -10436,7 +10668,12 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Geographic Label"
+            "title": "Geographic Label",
+            "x-managed-translation": {
+              "field_type": "hike_geographic_label.geographic_label",
+              "long": false,
+              "max_length": 160
+            }
           },
           "id": {
             "type": "string",
@@ -10864,13 +11101,10 @@ export const openapi = {
             "title": "Final Mapshare Error"
           },
           "translation_blockers": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
+            "items": {
+              "$ref": "#/components/schemas/TranslationBlocker"
             },
-            "type": "object",
+            "type": "array",
             "title": "Translation Blockers"
           },
           "publication_revision": {
@@ -11878,6 +12112,37 @@ export const openapi = {
             "format": "uuid",
             "title": "Entity Id"
           },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranslationOwnerRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "submission_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Id"
+          },
+          "current_submission": {
+            "type": "boolean",
+            "title": "Current Submission",
+            "default": false
+          },
           "target_locale": {
             "type": "string",
             "title": "Target Locale"
@@ -11950,6 +12215,8 @@ export const openapi = {
           "id",
           "field_type",
           "entity_id",
+          "entity_type",
+          "submission_id",
           "target_locale",
           "model",
           "status",
@@ -12073,7 +12340,12 @@ export const openapi = {
             "type": "string",
             "maxLength": 200,
             "minLength": 1,
-            "title": "Name"
+            "title": "Name",
+            "x-managed-translation": {
+              "field_type": "location.name",
+              "long": false,
+              "max_length": 200
+            }
           },
           "season_note": {
             "anyOf": [
@@ -12084,7 +12356,11 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Season Note"
+            "title": "Season Note",
+            "x-managed-translation": {
+              "field_type": "location.season_note",
+              "long": true
+            }
           },
           "overnight_restrictions_note": {
             "anyOf": [
@@ -12095,7 +12371,11 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Overnight Restrictions Note"
+            "title": "Overnight Restrictions Note",
+            "x-managed-translation": {
+              "field_type": "location.overnight_restrictions_note",
+              "long": true
+            }
           }
         },
         "type": "object",
@@ -12116,7 +12396,12 @@ export const openapi = {
         "properties": {
           "name": {
             "type": "string",
-            "title": "Name"
+            "title": "Name",
+            "x-managed-translation": {
+              "field_type": "location.name",
+              "long": false,
+              "max_length": 200
+            }
           },
           "season_note": {
             "anyOf": [
@@ -12127,7 +12412,11 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Season Note"
+            "title": "Season Note",
+            "x-managed-translation": {
+              "field_type": "location.season_note",
+              "long": true
+            }
           },
           "overnight_restrictions_note": {
             "anyOf": [
@@ -12138,7 +12427,11 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Overnight Restrictions Note"
+            "title": "Overnight Restrictions Note",
+            "x-managed-translation": {
+              "field_type": "location.overnight_restrictions_note",
+              "long": true
+            }
           },
           "discovery_bounds": {
             "anyOf": [
@@ -12809,15 +13102,13 @@ export const openapi = {
       "ModelProgress": {
         "properties": {
           "model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Model"
+          },
+          "submission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Submission Id"
           },
           "counts": {
             "additionalProperties": {
@@ -12830,33 +13121,10 @@ export const openapi = {
         "type": "object",
         "required": [
           "model",
+          "submission_id",
           "counts"
         ],
         "title": "ModelProgress"
-      },
-      "ModelRequest": {
-        "properties": {
-          "model": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Model"
-          },
-          "confirm_paid": {
-            "type": "boolean",
-            "title": "Confirm Paid",
-            "enum": [
-              true
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "model",
-          "confirm_paid"
-        ],
-        "title": "ModelRequest"
       },
       "NamedLocationLink": {
         "properties": {
@@ -13627,37 +13895,6 @@ export const openapi = {
         ],
         "title": "Page[AdminLocationRow]"
       },
-      "Page_EditorialItem_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/EditorialItem"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "limit": {
-            "type": "integer",
-            "title": "Limit"
-          },
-          "offset": {
-            "type": "integer",
-            "title": "Offset"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[EditorialItem]"
-      },
       "Page_HikeDiscoveryRead_": {
         "properties": {
           "items": {
@@ -14005,7 +14242,12 @@ export const openapi = {
             "type": "string",
             "maxLength": 1000,
             "title": "Alt",
-            "default": ""
+            "default": "",
+            "x-managed-translation": {
+              "field_type": "photo.alt",
+              "long": false,
+              "max_length": 1000
+            }
           },
           "caption": {
             "anyOf": [
@@ -14017,7 +14259,12 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Caption"
+            "title": "Caption",
+            "x-managed-translation": {
+              "field_type": "photo.caption",
+              "long": true,
+              "max_length": 5000
+            }
           }
         },
         "additionalProperties": false,
@@ -14782,7 +15029,12 @@ export const openapi = {
             "type": "string",
             "maxLength": 200,
             "minLength": 1,
-            "title": "Name"
+            "title": "Name",
+            "x-managed-translation": {
+              "field_type": "region.name",
+              "long": false,
+              "max_length": 200
+            }
           }
         },
         "type": "object",
@@ -14795,7 +15047,12 @@ export const openapi = {
         "properties": {
           "name": {
             "type": "string",
-            "title": "Name"
+            "title": "Name",
+            "x-managed-translation": {
+              "field_type": "region.name",
+              "long": false,
+              "max_length": 200
+            }
           },
           "id": {
             "type": "string",
@@ -14943,6 +15200,38 @@ export const openapi = {
           "fees_apply"
         ],
         "title": "RestrictionType"
+      },
+      "RetryRequest": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "confirm_paid": {
+            "type": "boolean",
+            "title": "Confirm Paid",
+            "enum": [
+              true
+            ]
+          },
+          "confirm_additional_charge": {
+            "type": "boolean",
+            "title": "Confirm Additional Charge",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "confirm_paid",
+          "confirm_additional_charge"
+        ],
+        "title": "RetryRequest"
       },
       "ReviewSummary": {
         "properties": {
@@ -16120,6 +16409,47 @@ export const openapi = {
         ],
         "title": "TrailType"
       },
+      "TranslationBlocker": {
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/TranslationOwnerRead"
+          },
+          "field_type": {
+            "type": "string",
+            "title": "Field Type"
+          },
+          "field_label": {
+            "type": "string",
+            "title": "Field Label"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "sv",
+              "cs"
+            ],
+            "title": "Locale"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "missing_text",
+              "invalid_slug"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "owner",
+          "field_type",
+          "field_label",
+          "locale",
+          "reason"
+        ],
+        "title": "TranslationBlocker"
+      },
       "TranslationConfigurationRead": {
         "properties": {
           "name": {
@@ -16163,6 +16493,11 @@ export const openapi = {
             },
             "type": "array",
             "title": "Field Types"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -16235,6 +16570,48 @@ export const openapi = {
           "locale"
         ],
         "title": "TranslationMetadata"
+      },
+      "TranslationOwnerRead": {
+        "properties": {
+          "entity": {
+            "type": "string",
+            "title": "Entity"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "hike_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hike Id"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity",
+          "id",
+          "title",
+          "hike_id",
+          "path"
+        ],
+        "title": "TranslationOwnerRead"
       },
       "ValidationError": {
         "properties": {

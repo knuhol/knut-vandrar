@@ -46,7 +46,6 @@ import type { Locale } from '@/i18n/routing'
 export type SaveTargetFields = (acknowledgedOwner?: string) => Promise<boolean>
 
 export const ManagedTranslationScope = createContext<{
-  kind: string
   id: string
   onDirty: (field: string, dirty: boolean) => void
   onWrite?: (started: boolean) => void
@@ -257,7 +256,8 @@ export function ManagedTranslationField({
       window.removeEventListener(translationChanged, changed)
     }
   }, [id])
-  const units = loaded.data || []
+  const savedUnits = loaded.data
+  const units = savedUnits || []
   const requiredMissing = units.some(
     (unit) => unit.missing_policy === 'required' && unit.availability === 'missing',
   )
@@ -281,7 +281,12 @@ export function ManagedTranslationField({
         return false
       }
       const draft = drafts[locale]
-      if (action === 'save' && (!draft || conflict)) {
+      if (
+        action === 'save' &&
+        (!draft ||
+          conflict === locale ||
+          savedUnits?.some((unit) => unit.locale === locale && unit.protection_locked))
+      ) {
         return false
       }
       let unit = action === 'save' ? draft?.baseline : item
@@ -327,7 +332,14 @@ export function ManagedTranslationField({
             return false
           }
         }
-        const result = await writeTranslation(unit, action, draft?.text ?? null, owner, confirmed)
+        const submitted = unit
+        const result = await writeTranslation(
+          submitted,
+          action,
+          action === 'save' ? (draft?.text ?? null) : null,
+          owner,
+          confirmed,
+        )
         if (action === 'save') {
           setDrafts((old) => {
             const next = { ...old }
@@ -337,6 +349,22 @@ export function ManagedTranslationField({
               next[locale] = { ...next[locale], baseline: result }
             }
             return next
+          })
+        } else {
+          setDrafts((old) => {
+            const pendingDraft = old[locale]
+            const baseline = pendingDraft?.baseline
+            if (
+              !pendingDraft ||
+              !baseline ||
+              baseline.target_revision !== submitted.target_revision ||
+              baseline.source_revision !== result.source_revision ||
+              baseline.source_fingerprint !== result.source_fingerprint ||
+              baseline.target !== result.target
+            ) {
+              return old
+            }
+            return { ...old, [locale]: { ...pendingDraft, baseline: result } }
           })
         }
         setMenu(undefined)
@@ -351,6 +379,7 @@ export function ManagedTranslationField({
           }
           setError(m.conflict)
           refresh.current()
+          onSaved?.()
         } else {
           setError(error instanceof Error ? error.message : messages.saveFailed)
         }
@@ -361,7 +390,7 @@ export function ManagedTranslationField({
         setPending(false)
       }
     },
-    [drafts, conflict, sourceValue, owner, id, field, onWrite, onSaved],
+    [drafts, conflict, savedUnits, sourceValue, owner, id, field, onWrite, onSaved],
   )
 
   const register = scope?.register
@@ -388,13 +417,15 @@ export function ManagedTranslationField({
     return (
       draft &&
       latest &&
+      conflict !== locale &&
+      !latest.protection_locked &&
       (latest.source ?? '') === sourceValue &&
       latest.target_revision === (draft.baseline?.target_revision ?? null) &&
       draft.sourceAtEdit === sourceValue
     )
   })
   useEffect(() => {
-    if (!owner || !id || pending || conflict || error || !autosaveLocale) {
+    if (!owner || !id || pending || (error && !conflict) || !autosaveLocale) {
       return
     }
     const timer = window.setTimeout(() => {

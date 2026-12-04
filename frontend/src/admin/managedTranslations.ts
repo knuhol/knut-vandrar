@@ -9,13 +9,10 @@ export const targetLocales = ['sv', 'cs'] as const
 export type TargetLocale = (typeof targetLocales)[number]
 export type TranslationSchema = NormalizeOAS<typeof openapi>['components']['schemas']
 export type TranslationUnit = FromSchema<TranslationSchema['FieldTranslationRead']>
+export type TranslationBlocker = FromSchema<TranslationSchema['TranslationBlocker']>
 export type TranslationAction = FromSchema<TranslationSchema['FieldTranslationWrite']>['action']
 export const translationMessages = messages.managedTranslations
 export const translationChanged = 'admin-managed-translation-changed'
-
-export function translationFieldType(kind: string, field: string) {
-  return `${field === 'geographic_label' && kind === 'hike' ? 'hike_geographic_label' : kind}.${field}`
-}
 
 export function translationFieldPath(field: string) {
   return field
@@ -38,7 +35,15 @@ export async function readTranslation(field: string, owner: string, signal?: Abo
 }
 
 export async function writeTranslation(
-  item: TranslationUnit,
+  item: Pick<
+    TranslationUnit,
+    | 'field_type'
+    | 'owner_id'
+    | 'locale'
+    | 'source_fingerprint'
+    | 'source_revision'
+    | 'target_revision'
+  >,
   action: TranslationAction,
   value: string | null = null,
   owner: string | null = null,
@@ -126,8 +131,14 @@ export function translationActions(item: TranslationUnit): TranslationAction[] {
   if (item.approved) {
     options.push('revoke_approval')
   }
-  options.push(item.protected ? 'remove_protection' : 'protect')
+  if (!item.protection_locked) {
+    options.push(item.protected ? 'remove_protection' : 'protect')
+  }
   return options
+}
+
+export function savedTranslationBlockers(data: Json | undefined) {
+  return Array.isArray(data) ? (data as unknown as TranslationBlocker[]) : []
 }
 
 export function hikeTranslationBlockerSection(field: string) {

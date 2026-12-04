@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,7 +23,8 @@ from knut_vandrar_backend.models.translation import (
     TranslationJob,
 )
 from knut_vandrar_backend.translations.configuration import missing_policy
-from knut_vandrar_backend.translations.fields import FIELDS
+from knut_vandrar_backend.translations.fields import FIELDS, STORES
+from knut_vandrar_backend.translations.lifecycle import ACTIVE, active_jobs
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
 router = APIRouter(
@@ -43,12 +44,13 @@ def require_configuration(
 
 
 def configuration_read(
-    record: TranslationConfiguration, policies: list[TranslationFieldPolicy]
+    db: Session, record: TranslationConfiguration, policies: list[TranslationFieldPolicy]
 ) -> TranslationConfigurationRead:
     result = TranslationConfigurationRead.model_validate(record)
     result.field_types = sorted(
         policy.field_type for policy in policies if policy.configuration_id == record.id
     )
+    result.active = active_jobs(db, TranslationJob.configuration_id == record.id)
     return result
 
 
@@ -58,7 +60,7 @@ def save_configuration(
     db.add(record)
     try:
         db.flush()
-        result = configuration_read(record, list(db.scalars(select(TranslationFieldPolicy))))
+        result = configuration_read(db, record, list(db.scalars(select(TranslationFieldPolicy))))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -72,7 +74,7 @@ def save_configuration(
 def list_configurations(db: DatabaseSession) -> list[TranslationConfigurationRead]:
     policies = list(db.scalars(select(TranslationFieldPolicy)))
     return [
-        configuration_read(record, policies)
+        configuration_read(db, record, policies)
         for record in db.scalars(
             select(TranslationConfiguration).order_by(TranslationConfiguration.name)
         )
@@ -91,6 +93,7 @@ def edit_configuration(
     configuration_id: UUID, payload: TranslationConfigurationWrite, db: DatabaseSession
 ) -> TranslationConfigurationRead:
     record = require_configuration(db, configuration_id, lock=True)
+    require_configuration_idle(db, configuration_id)
     for key, value in payload.model_dump().items():
         setattr(record, key, value)
     return save_configuration(db, record)
@@ -110,6 +113,7 @@ def duplicate_configuration(
 @router.delete("/configurations/{configuration_id}", status_code=204)
 def delete_configuration(configuration_id: UUID, db: DatabaseSession) -> Response:
     record = require_configuration(db, configuration_id, lock=True)
+    require_configuration_idle(db, configuration_id)
     if (
         db.scalar(
             select(TranslationFieldPolicy.field_type)
@@ -128,7 +132,14 @@ def delete_configuration(configuration_id: UUID, db: DatabaseSession) -> Respons
     return Response(status_code=204)
 
 
-def read_policy(policy: TranslationFieldPolicy) -> FieldPolicyRead:
+def require_configuration_idle(db: Session, configuration_id: UUID) -> None:
+    if active_jobs(db, TranslationJob.configuration_id == configuration_id):
+        raise HTTPException(
+            409, "Wait for translation processing to finish before changing this configuration"
+        )
+
+
+def read_policy(policy: TranslationFieldPolicy, active: bool) -> FieldPolicyRead:
     field = FIELDS[policy.field_type]
     return FieldPolicyRead(
         field_type=field.key,
@@ -136,13 +147,23 @@ def read_policy(policy: TranslationFieldPolicy) -> FieldPolicyRead:
         long=field.long,
         configuration_id=policy.configuration_id,
         missing=missing_policy(policy),
+        allowed_missing=list(field.allowed_missing),
+        default_missing=field.default_missing,
+        searchable=field.searchable,
+        owner_type=STORES[field.owner].entity,
+        active=active,
     )
 
 
 @router.get("/policies", openapi_extra={"x-admin-only": True})
 def list_policies(db: DatabaseSession) -> list[FieldPolicyRead]:
     policies = {policy.field_type: policy for policy in db.scalars(select(TranslationFieldPolicy))}
-    return [read_policy(policies[key]) for key in FIELDS]
+    active = set(
+        db.scalars(
+            select(TranslationJob.field_type).where(TranslationJob.status.in_(ACTIVE)).distinct()
+        )
+    )
+    return [read_policy(policies[key], key in active) for key in FIELDS]
 
 
 @router.put("/policies/{kind}/{name}")
@@ -150,25 +171,24 @@ def edit_policy(
     kind: str, name: str, payload: FieldPolicyWrite, db: DatabaseSession
 ) -> FieldPolicyRead:
     field_type = f"{kind}.{name}"
-    if field_type not in FIELDS:
+    field = FIELDS.get(field_type)
+    if field is None:
         raise HTTPException(404, "Unknown translation field")
+    if payload.missing not in field.allowed_missing:
+        raise HTTPException(422, f"{field.label} is permanently required")
     policy = db.get(TranslationFieldPolicy, field_type, with_for_update=True)
     if policy is None:
         raise HTTPException(409, "Register the field assignment in a migration")
-    if payload.configuration_id is not None:
+    active = active_jobs(db, TranslationJob.field_type == field_type)
+    if active and payload.configuration_id != policy.configuration_id:
+        raise HTTPException(
+            409, "Wait for translation processing to finish before reassigning this field"
+        )
+    if payload.configuration_id is not None and payload.configuration_id != policy.configuration_id:
         require_configuration(db, payload.configuration_id)
     policy.configuration_id = payload.configuration_id
     policy.missing = payload.missing
-    result = read_policy(policy)
-    if policy.configuration_id is None:
-        db.execute(
-            update(TranslationJob)
-            .where(
-                TranslationJob.field_type == field_type,
-                TranslationJob.status.in_(("queued", "running")),
-            )
-            .values(status="superseded", claim_token=None, claim_expires_at=None)
-        )
+    result = read_policy(policy, active)
     try:
         db.commit()
     except IntegrityError as exc:

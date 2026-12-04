@@ -4,18 +4,22 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, false, or_, select
+from sqlalchemy import ColumnElement, and_, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import LocationRegion
 from knut_vandrar_backend.models.translation import TranslationFieldPolicy
-from knut_vandrar_backend.translations.editorial import has_text
+from knut_vandrar_backend.translations.core import INVALID_SLUG_CHARACTERS, usable_slug
 from knut_vandrar_backend.translations.fields import (
+    FIELDS,
     FIELDS_BY_OWNER,
     SOURCE,
     STORES,
+    TARGETS,
     TextField,
+    describe_owner,
+    has_text,
     present,
 )
 
@@ -23,28 +27,25 @@ from knut_vandrar_backend.translations.fields import (
 def policies(db: Session) -> dict[str, str]:
     cached = db.info.get("translation_missing_policies")
     if cached is None:
-        cached = {
-            key: missing
-            for key, missing in db.execute(
+        configured = {
+            key: value
+            for key, value in db.execute(
                 select(TranslationFieldPolicy.field_type, TranslationFieldPolicy.missing)
             )
         }
+        cached = {key: field.missing(configured.get(key)) for key, field in FIELDS.items()}
         db.info["translation_missing_policies"] = cached
     return cached
 
 
 def project_row(kind: str, source: Any, target: Any, locale: str, rules: dict[str, str]) -> Any:
-    if locale == SOURCE:
-        return (
-            source
-            if source is not None
-            else SimpleNamespace(**{field.name: field.empty for field in FIELDS_BY_OWNER[kind]})
-        )
     values = {}
     for field in FIELDS_BY_OWNER[kind]:
         english = getattr(source, field.name, None)
         translation = getattr(target, field.name, None)
-        if present(english) and present(translation):
+        if locale == SOURCE:
+            value = english if present(english) else field.empty
+        elif present(english) and present(translation):
             value = translation
         elif present(english) and rules[field.key] == "fallback":
             value = english
@@ -68,7 +69,7 @@ def localized_content(
     return text, metadata
 
 
-def missing_sql(db: Session, field: TextField, locale: str, owner: Any) -> ColumnElement[bool]:
+def missing_owners(db: Session, field: TextField, locale: str, owner: Any) -> Any:
     store = STORES[field.owner]
     source = store.row.__table__.alias()
     target = store.row.__table__.alias()
@@ -86,7 +87,7 @@ def missing_sql(db: Session, field: TextField, locale: str, owner: Any) -> Colum
         .exists()
     )
     return (
-        select(1)
+        select(shared_owner)
         .select_from(source)
         .where(
             owner(shared_owner),
@@ -95,7 +96,6 @@ def missing_sql(db: Session, field: TextField, locale: str, owner: Any) -> Colum
             ~target_exists,
         )
         .correlate_except(source)
-        .exists()
     )
 
 
@@ -106,24 +106,38 @@ def missing_for_owner(db: Session, kind: str, owner_id: Any, locale: str) -> Col
     return or_(
         false(),
         *(
-            missing_sql(db, field, locale, lambda key: key == owner_id)
+            missing_owners(db, field, locale, lambda key: key == owner_id).exists()
             for field in FIELDS_BY_OWNER[kind]
             if rules[field.key] == "required"
         ),
     )
 
 
-def hike_blockers(
+def missing_for_location(db: Session, location_id: Any, locale: str) -> ColumnElement[bool]:
+    associations = LocationRegion.__table__
+    return or_(
+        missing_for_owner(db, "location", location_id, locale),
+        select(1)
+        .where(
+            associations.c.location_id == location_id,
+            missing_for_owner(db, "region", associations.c.region_id, locale),
+        )
+        .correlate_except(associations)
+        .exists(),
+    )
+
+
+def hike_dependency_blockers(
     db: Session, locale: str, hike_id: Any, location_id: Any
-) -> dict[str, ColumnElement[bool]]:
+) -> dict[str, Any]:
     if locale == SOURCE:
         return {}
     rules = policies(db)
     checks = {}
 
     def belongs_to_hike(kind: str, key: Any) -> Any:
-        match kind:
-            case "hike" | "hike_geographic_label":
+        match STORES[kind].hike_scope:
+            case "self":
                 return key == hike_id
             case "location":
                 return key == location_id
@@ -134,66 +148,91 @@ def hike_blockers(
                     .where(link.c.location_id == location_id)
                     .correlate(Hike.__table__)
                 )
-            case _:
+            case "child":
                 child = STORES[kind].owner.__table__
                 return key.in_(
                     select(child.c.id).where(child.c.hike_id == hike_id).correlate(Hike.__table__)
                 )
+        raise ValueError(f"Unknown hike relationship for {kind}")
 
     for kind, fields in FIELDS_BY_OWNER.items():
         for field in fields:
-            if rules[field.key] == "required":
-                checks[field.key] = missing_sql(
+            if field.key != "hike.title" and rules[field.key] == "required":
+                checks[field.key] = missing_owners(
                     db, field, locale, lambda key, owner_kind=kind: belongs_to_hike(owner_kind, key)
                 )
     return checks
 
 
 def available_hike_locale(db: Session, locale: str, hike: Hike) -> bool:
-    checks = hike_blockers(db, locale, hike.id, hike.location_id)
-    return not checks or not db.scalar(select(or_(*checks.values())))
+    return bool(
+        db.scalar(select(Hike.id).where(Hike.id == hike.id, available_hike_locale_sql(db, locale)))
+    )
 
 
-def publication_translation_blockers(db: Session, hike: Hike) -> dict[str, list[str]]:
-    from knut_vandrar_backend.translations.fields import TARGETS
+def publication_translation_blockers(db: Session, hike: Hike) -> list[dict[str, Any]]:
+    blockers: list[dict[str, Any]] = []
 
-    blockers: dict[str, list[str]] = {}
-    for locale in TARGETS:
-        checks = hike_blockers(db, locale, hike.id, hike.location_id)
-        if checks:
-            row = (
-                db.execute(select(*(check.label(key) for key, check in checks.items())))
-                .mappings()
-                .one()
+    def add(key: str, owner_id: UUID, locale: str, reason: str) -> None:
+        field = FIELDS[key]
+        owner = describe_owner(db, field, owner_id)
+        if owner is not None:
+            blockers.append(
+                dict(
+                    owner=owner,
+                    field_type=key,
+                    field_label=field.label,
+                    locale=locale,
+                    reason=reason,
+                )
             )
-            missing = [key for key, value in row.items() if value]
-            if missing:
-                blockers[locale] = missing
+
+    titles = {row.locale_code: row for row in hike.translations}
+    for locale in (SOURCE, *TARGETS):
+        row = titles.get(locale)
+        if row is None or not present(row.title):
+            add("hike.title", hike.id, locale, "missing_text")
+        if row is None or not usable_slug(row.slug):
+            add("hike.title", hike.id, locale, "invalid_slug")
+        for key, query in hike_dependency_blockers(db, locale, hike.id, hike.location_id).items():
+            for owner_id in db.scalars(query.order_by(query.selected_columns[0])):
+                add(key, owner_id, locale, "missing_text")
     return blockers
 
 
+def available_hike_locale_sql(db: Session, locale: str) -> ColumnElement[bool]:
+    row = HikeTranslation.__table__.alias()
+    dialect = db.get_bind().dialect.name
+    slug_valid = (
+        func.usable_slug(row.c.slug)
+        if dialect == "sqlite"
+        else and_(
+            row.c.slug.not_in(("", ".", "..")),
+            func.translate(row.c.slug, INVALID_SLUG_CHARACTERS, "") == row.c.slug,
+        )
+    )
+    identity = (
+        select(1)
+        .where(
+            row.c.hike_id == Hike.id,
+            row.c.locale_code == locale,
+            has_text(row.c.title, dialect),
+            slug_valid,
+        )
+        .correlate(Hike)
+        .exists()
+    )
+    missing = hike_dependency_blockers(db, locale, Hike.id, Hike.location_id)
+    return and_(identity, ~(or_(false(), *(query.exists() for query in missing.values()))))
+
+
 def hike_locale_row_condition(db: Session, locale: str) -> ColumnElement[bool]:
-    if locale == SOURCE:
-        return HikeTranslation.locale_code == SOURCE
-    available = (
+    public = and_(HikeTranslation.locale_code == locale, available_hike_locale_sql(db, locale))
+    has_draft_locale = (
         select(HikeTranslation.hike_id).where(HikeTranslation.locale_code == locale).correlate(None)
     )
-    missing = hike_blockers(db, locale, Hike.id, Hike.location_id)
-    locale_matches = or_(
+    draft = or_(
         HikeTranslation.locale_code == locale,
-        and_(HikeTranslation.locale_code == SOURCE, Hike.id.not_in(available)),
+        and_(HikeTranslation.locale_code == SOURCE, Hike.id.not_in(has_draft_locale)),
     )
-    if not missing:
-        return locale_matches
-    return and_(locale_matches, or_(Hike.published.is_(False), ~or_(*missing.values())))
-
-
-def localized_hike_slug(row: HikeTranslation, locale: str, *, published: bool) -> str:
-    if published and locale != row.locale_code:
-        return fallback_hike_slug(row.hike_id, row.slug)
-    return row.slug
-
-
-def fallback_hike_slug(hike_id: UUID, english_slug: str) -> str:
-    # Stored localized slugs win. The owner suffix keeps derived fallback URLs unique.
-    return f"{english_slug}--{hike_id.hex}"
+    return or_(and_(Hike.published.is_(True), public), and_(Hike.published.is_(False), draft))

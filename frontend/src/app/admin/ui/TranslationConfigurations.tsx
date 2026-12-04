@@ -17,7 +17,7 @@ import { EditorFieldGrid, EditorFieldRow } from './EditorFieldRow'
 import { Panel, Panels } from './EditorPanels'
 import { LanguageIndicator } from './LanguageIndicator'
 import { ReadError } from './ReadError'
-import { useEditorRead } from './useEditorRead'
+import { useTranslationPoll } from './useTranslationPoll'
 import { api } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import { saveFormShortcut } from '@/admin/shortcuts'
@@ -29,7 +29,6 @@ import {
 } from '@/admin/managedTranslations'
 import messages from '@/admin/messages/en.json'
 
-const missingOptions = ['required', 'fallback', 'optional'] as const
 const languages = { swedish: 'sv', czech: 'cs' } as const
 const reasoning = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
@@ -70,7 +69,7 @@ export function TranslationConfigurations({
       policies: policies as unknown as Policy[],
     }
   }, [])
-  const read = useEditorRead(load)
+  const read = useTranslationPoll(load)
   const [picked, setPicked] = useState('')
   const [draft, setDraft] = useState<ConfigWrite>()
   const [baseline, setBaseline] = useState<ConfigWrite>()
@@ -130,7 +129,7 @@ export function TranslationConfigurations({
   }
 
   function save() {
-    if (!draft) {
+    if (!draft || assigned?.active) {
       return
     }
     const values = draft
@@ -159,7 +158,11 @@ export function TranslationConfigurations({
   }
 
   async function remove() {
-    if (!assigned || !(await confirmAdmin('delete', m.confirmDelete, assigned.name))) {
+    if (
+      !assigned ||
+      assigned.active ||
+      !(await confirmAdmin('delete', m.confirmDelete, assigned.name))
+    ) {
       return
     }
     void perform(async () => {
@@ -242,6 +245,7 @@ export function TranslationConfigurations({
               <EditorFieldGrid>
                 <TextField
                   label={m.configurationName}
+                  disabled={busy || assigned?.active}
                   required
                   value={draft.name}
                   onChange={(event) => {
@@ -252,6 +256,7 @@ export function TranslationConfigurations({
                   <>
                     <TextField
                       label={m.model}
+                      disabled={busy || assigned?.active}
                       required
                       value={draft.model}
                       onChange={(event) => {
@@ -261,6 +266,7 @@ export function TranslationConfigurations({
                     <TextField
                       select
                       label={m.reasoningEffort}
+                      disabled={busy || assigned?.active}
                       required
                       value={draft.reasoning_effort}
                       onChange={(event) => {
@@ -280,6 +286,7 @@ export function TranslationConfigurations({
                 <>
                   <TextField
                     label={m.instructions}
+                    disabled={busy || assigned?.active}
                     value={draft.instructions}
                     multiline
                     minRows={2}
@@ -293,7 +300,7 @@ export function TranslationConfigurations({
                         key={language}
                         language={languages[language]}
                         value={draft[language]}
-                        disabled={busy}
+                        disabled={busy || Boolean(assigned?.active)}
                         onChange={(value) => {
                           setDraft({ ...draft, [language]: value })
                         }}
@@ -320,7 +327,12 @@ export function TranslationConfigurations({
                 <Button
                   type="submit"
                   variant="contained"
-                  disabled={busy || !draft.name.trim() || (!copyOf && !draft.model.trim())}
+                  disabled={
+                    busy ||
+                    assigned?.active ||
+                    !draft.name.trim() ||
+                    (!copyOf && !draft.model.trim())
+                  }
                 >
                   {copyOf ? m.duplicate : messages.save}
                 </Button>
@@ -332,7 +344,7 @@ export function TranslationConfigurations({
                     <Button
                       variant="outlined"
                       color="error"
-                      disabled={busy || assignedFields.length > 0}
+                      disabled={busy || assigned.active || assignedFields.length > 0}
                       onClick={() => void remove()}
                     >
                       {messages.remove}
@@ -356,7 +368,7 @@ export function TranslationConfigurations({
                     select
                     label={m.configuration}
                     value={value.configuration_id ?? ''}
-                    disabled={busy}
+                    disabled={busy || policy.active}
                     onChange={(event) => {
                       changePolicy(policy, {
                         missing: value.missing,
@@ -375,7 +387,7 @@ export function TranslationConfigurations({
                     select
                     label={m.missingBehavior}
                     value={value.missing}
-                    disabled={busy}
+                    disabled={busy || policy.allowed_missing.length === 1}
                     onChange={(event) => {
                       changePolicy(policy, {
                         configuration_id: value.configuration_id,
@@ -383,7 +395,7 @@ export function TranslationConfigurations({
                       })
                     }}
                   >
-                    {missingOptions.map((option) => (
+                    {policy.allowed_missing.map((option) => (
                       <MenuItem key={option} value={option}>
                         {m[option]}
                       </MenuItem>
@@ -391,7 +403,11 @@ export function TranslationConfigurations({
                   </TextField>
                   <Button
                     variant="outlined"
-                    disabled={busy || !changes[policy.field_type]}
+                    disabled={
+                      busy ||
+                      !changes[policy.field_type] ||
+                      (policy.active && value.configuration_id !== policy.configuration_id)
+                    }
                     onClick={() => {
                       savePolicy(policy.field_type)
                     }}

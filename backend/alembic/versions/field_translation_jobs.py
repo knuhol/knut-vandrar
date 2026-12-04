@@ -17,15 +17,24 @@ def upgrade() -> None:
         ("source_fingerprint", sa.String(64)),
         ("target_token", sa.Uuid()),
         ("configuration", postgresql.JSONB()),
+        ("configuration_id", sa.Uuid()),
+        ("submission_id", sa.Uuid()),
         ("model", sa.String(120)),
         ("claim_token", sa.Uuid()),
         ("claim_expires_at", sa.DateTime(timezone=True)),
+        ("dispatched_at", sa.DateTime(timezone=True)),
         ("failure_code", sa.String(40)),
         ("retry_of", sa.Uuid()),
     ):
         op.add_column("translation_jobs", sa.Column(key, type_))
     op.alter_column("translation_jobs", "source_revision", nullable=True)
     op.create_index("ix_translation_jobs_model_status", "translation_jobs", ["model", "status"])
+    op.create_index(
+        "ix_translation_jobs_configuration_status",
+        "translation_jobs",
+        ["configuration_id", "status"],
+    )
+    op.create_index("ix_translation_jobs_submission_id", "translation_jobs", ["submission_id"])
     op.create_index(
         "uq_translation_jobs_active_field",
         "translation_jobs",

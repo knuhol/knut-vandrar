@@ -1,7 +1,8 @@
 """Explicit model submissions and per-field active-job deduplication."""
 
+from datetime import UTC, datetime
 from typing import cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,12 +14,24 @@ from knut_vandrar_backend.translations.configuration import (
     request_configuration,
 )
 from knut_vandrar_backend.translations.editorial import editorial_items
-from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale, TextField
-from knut_vandrar_backend.translations.lifecycle import ACTIVE, Unit, lock_owner, read_unit
+from knut_vandrar_backend.translations.fields import FIELDS, STORES, TargetLocale, TextField
+from knut_vandrar_backend.translations.lifecycle import (
+    UNCERTAIN_OUTCOME,
+    Unit,
+    active_unit,
+    lock_owner,
+    read_unit,
+)
 
 
 def eligible(unit: Unit) -> bool:
     return bool(unit.source_fingerprint and not unit.protected and not unit.current)
+
+
+class WorkloadExpanded(ValueError):
+    def __init__(self, count: int):
+        super().__init__(f"Confirm the revised workload of {count} translations before submitting.")
+        self.count = count
 
 
 def enqueue(
@@ -29,8 +42,10 @@ def enqueue(
     model: str,
     *,
     retry_of: UUID | None = None,
+    submission_id: UUID | None = None,
+    owner_locked: bool = False,
 ) -> bool:
-    if lock_owner(db, field, owner_id) is None:
+    if not owner_locked and lock_owner(db, field, owner_id) is None:
         return False
     unit = read_unit(db, field, owner_id, locale)
     if not eligible(unit):
@@ -39,18 +54,30 @@ def enqueue(
     if policy.configuration_id is None:
         return False
     configuration = db.get(
-        TranslationConfiguration, policy.configuration_id, populate_existing=True
+        TranslationConfiguration,
+        policy.configuration_id,
+        populate_existing=True,
+        with_for_update={"read": True},
     )
     if configuration is None or configuration.model != model:
         return False
-    if db.scalar(
-        select(TranslationJob.id).where(
-            TranslationJob.field_type == field.key,
-            TranslationJob.entity_id == owner_id,
-            TranslationJob.target_locale == locale,
-            TranslationJob.status.in_(ACTIVE),
+    if active_unit(db, unit):
+        return False
+    previous = select(TranslationJob.id).where(
+        TranslationJob.field_type == field.key,
+        TranslationJob.entity_id == owner_id,
+        TranslationJob.target_locale == locale,
+    )
+    if retry_of is not None:
+        previous = previous.where(TranslationJob.retry_of == retry_of)
+    else:
+        previous = previous.where(
+            TranslationJob.status == "failed",
+            TranslationJob.failure_code == UNCERTAIN_OUTCOME,
+            TranslationJob.source_fingerprint == unit.source_fingerprint,
+            TranslationJob.target_token.is_not_distinct_from(unit.revision),
         )
-    ):
+    if db.scalar(previous.limit(1)) is not None:
         return False
     snapshot = request_configuration(configuration, locale)
     db.add(
@@ -65,6 +92,9 @@ def enqueue(
             reason="explicit_retry" if retry_of else "explicit_request",
             profile_fingerprint=configuration_fingerprint(snapshot),
             configuration=snapshot,
+            configuration_id=configuration.id,
+            submission_id=submission_id or uuid4(),
+            created_at=datetime.now(UTC),
             model=model,
             retry_of=retry_of,
             status="queued",
@@ -74,21 +104,38 @@ def enqueue(
     return True
 
 
-def enqueue_model(db: Session, model: str) -> tuple[int, int]:
+def enqueue_model(db: Session, model: str, authorized_count: int) -> tuple[int, int]:
     items = editorial_items(db.get_bind().dialect.name)
-    query = (
-        select(items)
-        .where(items.c.queue == "ai", items.c.model == model)
-        .order_by(
-            items.c.field_type,
-            items.c.owner_id,
-            items.c.locale,
+    query = select(items).where(items.c.queue == "ai", items.c.model == model)
+    rows = db.execute(query).all()
+    if len(rows) > authorized_count:
+        raise WorkloadExpanded(len(rows))
+
+    def owner_order(field_key: str, owner_id: UUID) -> tuple[bool, str, UUID]:
+        store = STORES[FIELDS[field_key].owner]
+        return (
+            store.entity != "hike" or store.identity_store is not None,
+            store.owner.__tablename__,
+            owner_id,
         )
-    )
-    # SQL filters to the confirmed model. Revalidate under each owner lock.
+
+    # Acquire owner locks in the same table/identity order for every model, with parent hikes first.
+    owners = {owner_order(row.field_type, row.owner_id): row.field_type for row in rows}
+    available = {
+        key for key in sorted(owners) if lock_owner(db, FIELDS[owners[key]], key[2]) is not None
+    }
+    submission_id = uuid4()
     queued = skipped = 0
-    for row in db.execute(query.execution_options(yield_per=100)):
-        if enqueue(db, FIELDS[row.field_type], row.owner_id, cast(TargetLocale, row.locale), model):
+    for row in sorted(rows, key=lambda row: (row.field_type, row.owner_id, row.locale)):
+        if owner_order(row.field_type, row.owner_id) in available and enqueue(
+            db,
+            FIELDS[row.field_type],
+            row.owner_id,
+            cast(TargetLocale, row.locale),
+            model,
+            submission_id=submission_id,
+            owner_locked=True,
+        ):
             queued += 1
         else:
             skipped += 1

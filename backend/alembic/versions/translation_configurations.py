@@ -18,13 +18,13 @@ POLICIES = {
     "hike.summary_markdown": "optional",
     "hike.description_markdown": "optional",
     "hike_geographic_label.geographic_label": "optional",
-    "location.name": "fallback",
+    "location.name": "required",
     "location.season_note": "fallback",
     "location.overnight_restrictions_note": "fallback",
-    "region.name": "fallback",
+    "region.name": "required",
     "photo.alt": "fallback",
     "photo.caption": "fallback",
-    "achievement.title": "fallback",
+    "achievement.title": "required",
     "achievement.description": "fallback",
 }
 

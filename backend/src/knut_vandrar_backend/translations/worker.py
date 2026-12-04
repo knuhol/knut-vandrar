@@ -1,7 +1,6 @@
 """Execute durable, explicitly requested field translation jobs."""
 
 import logging
-import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from time import sleep
@@ -19,6 +18,7 @@ from knut_vandrar_backend.translations.field_provider import (
     FieldResult,
     ProviderFailure,
     translate_field,
+    uncertain_outcome,
 )
 from knut_vandrar_backend.translations.field_queue import eligible
 from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale, present
@@ -32,9 +32,6 @@ from knut_vandrar_backend.translations.lifecycle import (
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5
-MARKDOWN_STRUCTURE = re.compile(
-    r"(?m)^[ \t]*(?:#{1,6}[ \t]|[-*+][ \t]|[0-9]+[.)][ \t]|>|```|~~~)|`[^`\n]+`|https?://[^\s)<>]+"
-)
 
 
 def claim_key(token: UUID) -> int:
@@ -72,11 +69,14 @@ def recover_abandoned(db: Session) -> None:
         job.claim_token = job.claim_expires_at = None
         if job.field_type is None:
             job.status = "superseded"
-        else:
-            job.status = "failed" if job.attempts >= MAX_ATTEMPTS else "queued"
-            job.last_error = "The previous worker stopped before recording a result."
-            job.failure_code = "abandoned_claim"
+        elif job.dispatched_at is None:
+            job.status = "queued"
             job.available_at = now
+        else:
+            job.status = "failed"
+            failure = uncertain_outcome()
+            job.failure_code = failure.code
+            job.last_error = str(failure)
     db.commit()
 
 
@@ -103,7 +103,7 @@ def claim_job(db: Session) -> tuple[UUID, UUID] | None:
     job.claim_token = token
     job.claim_expires_at = now + timedelta(seconds=settings.openai_request_timeout_seconds + 60)
     job.status = "running"
-    job.attempts += 1
+    job.dispatched_at = None
     job_id = job.id
     db.commit()
     return job_id, token
@@ -129,6 +129,7 @@ def locked_work(db: Session, job_id: UUID, token: UUID) -> tuple[TranslationJob,
         and field is not None
         and policy is not None
         and policy.configuration_id is not None
+        and policy.configuration_id == job.configuration_id
     ):
         unit = read_unit(db, field, job.entity_id, cast(TargetLocale, job.target_locale))
         if eligible(unit) and (unit.source_revision, unit.source_fingerprint, unit.revision) == (
@@ -152,6 +153,9 @@ def process_job(
         job, unit = work
         args = {"locale": unit.locale, "source": unit.source, "configuration": job.configuration}
         profile = job.profile_fingerprint
+        if settings.openai_api_key and job.configuration is not None:
+            job.dispatched_at = now_utc()
+            job.attempts += 1
     try:
         if not settings.openai_api_key:
             raise ProviderFailure("authentication", "Configure the OpenAI API key before retrying")
@@ -162,10 +166,6 @@ def process_job(
             value = unit.field.clean(result.text)
             if not present(value):
                 raise ValueError("Empty translation")
-            if unit.field.name.endswith("_markdown") and MARKDOWN_STRUCTURE.findall(
-                value or ""
-            ) != MARKDOWN_STRUCTURE.findall(unit.source or ""):
-                raise ValueError("Markdown structure changed")
         except (ValueError, TypeError) as exc:
             raise ProviderFailure(
                 "invalid_response",
@@ -197,14 +197,7 @@ def process_job(
         record_failure(db, job_id, token, error)
     except Exception:
         logger.exception("Error processing translation job %s", job_id)
-        record_failure(
-            db,
-            job_id,
-            token,
-            ProviderFailure(
-                "processing", "The worker could not save the translation", retryable=True
-            ),
-        )
+        record_failure(db, job_id, token, uncertain_outcome())
 
 
 def record_failure(db: Session, job_id: UUID, token: UUID, error: ProviderFailure) -> None:
@@ -218,17 +211,16 @@ def record_failure(db: Session, job_id: UUID, token: UUID, error: ProviderFailur
         job.claim_token = job.claim_expires_at = None
         if error.retryable and job.attempts < MAX_ATTEMPTS:
             job.status = "queued"
+            job.dispatched_at = None
             job.available_at = now_utc() + timedelta(seconds=2**job.attempts * 15)
         else:
             job.status = "failed"
-        # Shared billing/key errors apply to all pending requests. Invalid configuration
-        # applies only to requests with the same captured configuration fingerprint.
         if error.code in {"billing_limit", "authentication", "configuration"}:
             query = update(TranslationJob).where(
                 TranslationJob.status == "queued", TranslationJob.field_type.is_not(None)
             )
             if error.code == "configuration":
-                query = query.where(TranslationJob.profile_fingerprint == job.profile_fingerprint)
+                query = query.where(TranslationJob.configuration_id == job.configuration_id)
             db.execute(
                 query.values(status="failed", last_error=str(error), failure_code=error.code)
             )

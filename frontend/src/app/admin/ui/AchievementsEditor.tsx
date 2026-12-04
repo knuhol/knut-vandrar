@@ -169,7 +169,7 @@ function AchievementEditor({
         next.en = entity
         setSaved({ ...next })
       }
-      for (const write of targetSaves.current.values()) {
+      for (const write of [...targetSaves.current.values()]) {
         if (!(await write(entity.id))) {
           break
         }
@@ -283,7 +283,6 @@ function AchievementEditor({
 
         <ManagedTranslationScope.Provider
           value={{
-            kind: 'achievement',
             id: saved.en?.id ?? '',
             onDirty: reportTargets,
             onWrite: onWriteChange,
@@ -359,10 +358,12 @@ function AchievementEditor({
 
 export function AchievementsEditor({
   hikeId,
+  translationReadiness,
   onDirtyChange,
   onWriteChange,
 }: {
   hikeId: string
+  translationReadiness?: React.ReactNode
   onWriteChange?: (started: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
@@ -453,9 +454,11 @@ export function AchievementsEditor({
       sectionId={achievementSection.title}
       title={messages[achievementSection.title]}
       {...(countKnown ? hikeCountState('achievements', total) : { progress: 'unknown' })}
+      {...(translationReadiness && { progress: 'missing' as const })}
       nestedDirty={dirty}
     >
       <Stack spacing={2}>
+        {translationReadiness}
         <MasterDetail>
           <Panel title={messages.hikeEditor.milestones} icon={Award}>
             <Button

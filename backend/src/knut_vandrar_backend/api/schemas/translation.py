@@ -6,8 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from knut_vandrar_backend.translations.configuration import MissingPolicy
-from knut_vandrar_backend.translations.fields import TargetLocale, present
+from knut_vandrar_backend.translations.fields import MissingPolicy, TargetLocale, present
 from knut_vandrar_backend.translations.lifecycle import Action, Unit
 
 
@@ -34,6 +33,7 @@ class FieldTranslationRead(BaseModel):
     configuration_id: UUID | None = None
     processing: Literal["queued", "running", "failed"] | None = None
     failure: str | None = None
+    protection_locked: bool = False
 
     @classmethod
     def from_unit(cls, unit: Unit) -> "FieldTranslationRead":
@@ -101,6 +101,7 @@ class TranslationConfigurationRead(TranslationConfigurationWrite):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     field_types: list[str] = Field(default_factory=list)
+    active: bool = False
 
 
 class DuplicateConfiguration(BaseModel):
@@ -119,3 +120,25 @@ class FieldPolicyRead(FieldPolicyWrite):
     field_type: str
     label: str
     long: bool
+    allowed_missing: list[MissingPolicy]
+    default_missing: MissingPolicy
+    searchable: bool
+    owner_type: str
+    active: bool = False
+
+
+class TranslationOwnerRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    entity: str
+    id: UUID
+    title: str
+    hike_id: UUID | None
+    path: str
+
+
+class TranslationBlocker(BaseModel):
+    owner: TranslationOwnerRead
+    field_type: str
+    field_label: str
+    locale: Literal["en", "sv", "cs"]
+    reason: Literal["missing_text", "invalid_slug"]

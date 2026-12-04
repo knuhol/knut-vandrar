@@ -2,12 +2,15 @@
 
 import json
 from dataclasses import dataclass
+from http.client import HTTPException
+from socket import gaierror
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations.fields import TargetLocale, present
+from knut_vandrar_backend.translations.lifecycle import UNCERTAIN_OUTCOME
 
 
 @dataclass(frozen=True)
@@ -70,10 +73,11 @@ def translate_field(
             data = json.load(response)
     except HTTPError as exc:
         raise http_failure(exc) from exc
-    except (TimeoutError, URLError, OSError) as exc:
-        raise ProviderFailure(
-            "network", "Connection to OpenAI failed or timed out", retryable=True
-        ) from exc
+    except (OSError, HTTPException) as exc:
+        reason = exc.reason if isinstance(exc, URLError) else exc
+        if isinstance(reason, (gaierror, ConnectionRefusedError)):
+            raise ProviderFailure("network", "Could not connect to OpenAI", retryable=True) from exc
+        raise uncertain_outcome() from exc
     except (ValueError, UnicodeError) as exc:
         raise ProviderFailure(
             "invalid_response", "OpenAI returned malformed JSON", retryable=True
@@ -125,15 +129,18 @@ def http_failure(error: HTTPError) -> ProviderFailure:
     if error.code == 429:
         return ProviderFailure("rate_limit", "OpenAI rate limit reached", retryable=True)
     if error.code in (408, 409) or error.code >= 500:
-        return ProviderFailure(
-            "provider_unavailable",
-            f"OpenAI temporarily unavailable (HTTP {error.code})",
-            retryable=True,
-        )
+        return uncertain_outcome()
     if error.code in (401, 403):
         return ProviderFailure(
             "authentication", "Check the configured OpenAI API key and permissions"
         )
     return ProviderFailure(
         "configuration", f"Check the translation model and reasoning settings (HTTP {error.code})"
+    )
+
+
+def uncertain_outcome() -> ProviderFailure:
+    return ProviderFailure(
+        UNCERTAIN_OUTCOME,
+        "The earlier request may have been accepted and charged. Retrying may incur an additional charge.",
     )

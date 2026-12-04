@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Alert, Box, Button, LinearProgress, Stack, Tab, Tabs, Typography } from '@mui/material'
 import { Eye, EyeOff } from 'lucide-react'
 import type { FromSchema } from 'fets'
@@ -9,15 +9,13 @@ import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { LanguageIndicator } from './LanguageIndicator'
 import { TranslationComparison, useTranslationSourceVisibility } from './ManagedTranslationField'
 import { ReadError } from './ReadError'
-import { useEditorRead } from './useEditorRead'
+import { useTranslationPoll } from './useTranslationPoll'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { adminHref } from '@/admin/routes'
 import { saveFormShortcut } from '@/admin/shortcuts'
 import messages from '@/admin/messages/en.json'
 import {
   readTranslation,
-  translationChanged,
   translationMessages as m,
   writeTranslation,
   type TranslationAction,
@@ -28,6 +26,7 @@ const tabs = ['ai', 'manual', 'review', 'processing'] as const
 type Workspace = (typeof tabs)[number]
 type HumanQueue = 'manual' | 'review'
 type Counts = FromSchema<TranslationSchema['EditorialCounts']>
+type EditorialFocus = FromSchema<TranslationSchema['EditorialFocus']>
 type EditorialItem = FromSchema<TranslationSchema['EditorialItem']>
 type Processing = FromSchema<TranslationSchema['ProcessingRead']>
 const processingStates = [
@@ -38,46 +37,6 @@ const processingStates = [
   'failed',
   'superseded',
 ] as const
-const ownerResources: Record<string, string> = {
-  hike: 'hikes',
-  hike_geographic_label: 'hikes',
-  location: 'locations',
-  region: 'regions',
-  achievement: 'achievements',
-  photo: 'photos',
-}
-
-function ownerHref(item: EditorialItem) {
-  const resource = ownerResources[item.owner_type]
-  if (item.hike_id) {
-    return adminHref('hikes', item.hike_id, resource, item.owner_id)
-  }
-  return (
-    adminHref(resource, item.owner_id) +
-    (item.owner_type === 'hike_geographic_label' ? '#geography' : '')
-  )
-}
-
-function useTranslationPoll<T>(load: (signal: AbortSignal) => Promise<T>) {
-  const result = useEditorRead(load)
-  const refresh = useRef(result.refresh)
-  useEffect(() => {
-    refresh.current = result.refresh
-  }, [result.refresh])
-  useEffect(() => {
-    const update = () => {
-      refresh.current()
-    }
-    const timer = window.setInterval(update, 3500)
-    window.addEventListener(translationChanged, update)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener(translationChanged, update)
-    }
-  }, [])
-  return result
-}
-
 export function TranslationRequest({
   onDirtyChange,
 }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
@@ -120,13 +79,15 @@ export function TranslationRequest({
       const result = (await api('translations/models/submit', 'POST', {
         model,
         confirm_paid: true,
-      })) as unknown as { queued: number }
+        authorized_count: count,
+      })) as unknown as { queued: number; skipped: number }
       setFeedback({
-        text: m.requestsQueued.replace('{count}', String(result.queued)),
+        text: submissionFeedback(result),
         error: false,
       })
       counts.refresh()
     } catch (error) {
+      counts.refresh()
       setFeedback({
         text: error instanceof Error ? error.message : messages.requestFailed,
         error: true,
@@ -221,7 +182,12 @@ export function TranslationRequest({
   )
 }
 
-type EditorialPage = { items: EditorialItem[]; total: number }
+function submissionFeedback(result: { queued: number; skipped: number }) {
+  const queued = m.requestsQueued.replace('{count}', String(result.queued))
+  return result.skipped
+    ? `${queued} · ${m.requestsSkipped.replace('{count}', String(result.skipped))}`
+    : queued
+}
 
 function HumanTranslationQueue({
   queue,
@@ -234,65 +200,82 @@ function HumanTranslationQueue({
   onBusy: (busy: boolean) => void
   refreshCounts: () => void
 }) {
-  const [index, setIndex] = useState(0)
-  const [revision, setRevision] = useState(0)
+  const [focus, setFocus] = useState<{
+    key?: string
+    retained?: EditorialItem
+    advancing?: boolean
+  }>({})
+  const { key, advancing } = focus
   const load = useCallback(
     async (signal: AbortSignal) => ({
-      index,
-      revision,
+      key,
+      advancing,
       page: (await api(
-        `translations/editorial/${queue}?limit=1&offset=${String(index)}`,
+        `translations/editorial/${queue}${key ? `?focus=${encodeURIComponent(key)}` : ''}`,
         'GET',
         undefined,
         signal,
-      )) as unknown as EditorialPage,
+      )) as unknown as EditorialFocus,
     }),
-    [queue, index, revision],
+    [queue, key, advancing],
   )
-  const result = useEditorRead(load)
+  const result = useTranslationPoll(load)
   const page =
-    result.data?.index === index && result.data.revision === revision ? result.data.page : undefined
-  const item = page?.items.at(0)
+    result.data?.key === key && result.data?.advancing === advancing ? result.data?.page : undefined
+  const latest = page?.item
+  if (page && focus.advancing) {
+    setFocus({ key: page.next ?? page.previous ?? undefined })
+  } else if (latest && latest !== focus.retained) {
+    setFocus({ key: latest.key, retained: latest })
+  } else if (page && !latest && !focus.retained && (page.next || page.previous)) {
+    setFocus({ key: page.next ?? page.previous ?? undefined })
+  }
+  const item = latest ?? focus.retained
 
-  function navigate(position: number) {
-    setIndex(position)
-    setRevision((n) => n + 1)
+  function navigate(key?: string) {
+    setFocus({ key })
     onDirty(false)
   }
 
-  if (result.error) {
-    return <ReadError message={result.error} retry={result.refresh} />
-  }
-  if (!item || !page) {
-    return page ? (
-      <Typography>{m.nothingWaiting}</Typography>
-    ) : (
-      <Typography role="status">{m.loading}</Typography>
-    )
-  }
   return (
-    <HumanTranslationItem
-      key={`${item.field_type}:${item.owner_id}:${item.locale}`}
-      item={item}
-      queue={queue}
-      index={index}
-      total={page.total}
-      onDirty={onDirty}
-      onBusy={onBusy}
-      navigate={navigate}
-      onSaved={() => {
-        refreshCounts()
-        navigate(Math.min(index, Math.max(0, page.total - 2)))
-      }}
-    />
+    <>
+      {result.error && <ReadError message={result.error} retry={result.refresh} />}
+      {item ? (
+        <HumanTranslationItem
+          key={item.key}
+          item={item}
+          queue={queue}
+          previous={page?.previous}
+          next={page?.next}
+          pendingMembership={!page}
+          resolved={Boolean(page && !latest)}
+          onDirty={onDirty}
+          onBusy={onBusy}
+          navigate={navigate}
+          refresh={result.refresh}
+          onSaved={() => {
+            refreshCounts()
+            setFocus({ key: item.key, retained: item, advancing: true })
+            onDirty(false)
+          }}
+        />
+      ) : page ? (
+        <Typography>{m.nothingWaiting}</Typography>
+      ) : (
+        <Typography role="status">{m.loading}</Typography>
+      )}
+    </>
   )
 }
 
 function HumanTranslationItem({
   item,
   queue,
-  index,
-  total,
+  previous,
+  next,
+  resolved,
+  pendingMembership,
+  refresh,
   onDirty,
   onBusy,
   navigate,
@@ -300,11 +283,14 @@ function HumanTranslationItem({
 }: {
   item: EditorialItem
   queue: HumanQueue
-  index: number
-  total: number
+  previous?: string | null
+  next?: string | null
+  resolved: boolean
+  pendingMembership: boolean
+  refresh: () => void
   onDirty: (dirty: boolean) => void
   onBusy: (busy: boolean) => void
-  navigate: (position: number) => void
+  navigate: (key?: string) => void
   onSaved: () => void
 }) {
   const [baseline, setBaseline] = useState(item)
@@ -313,8 +299,24 @@ function HumanTranslationItem({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [changed, setChanged] = useState(false)
-  const [resolved, setResolved] = useState(false)
+  const [seen, setSeen] = useState(item)
   const dirty = target !== (baseline.target ?? '')
+  if (item !== seen) {
+    setSeen(item)
+    if (!dirty) {
+      setBaseline(item)
+      setTarget(item.target ?? '')
+      setChanged(false)
+      setError('')
+    } else if (
+      item.source_revision !== baseline.source_revision ||
+      item.source_fingerprint !== baseline.source_fingerprint ||
+      item.target_revision !== baseline.target_revision
+    ) {
+      setChanged(true)
+      setError(m.conflict)
+    }
+  }
   const action: TranslationAction =
     dirty || !baseline.target
       ? 'save'
@@ -330,7 +332,7 @@ function HumanTranslationItem({
   }, [onDirty, dirty])
 
   async function act(next: TranslationAction) {
-    if (busy || changed || resolved) {
+    if (busy || changed || resolved || pendingMembership) {
       return
     }
     setBusy(true)
@@ -343,6 +345,7 @@ function HumanTranslationItem({
       if (error_ instanceof ApiError && error_.status === 412) {
         setError(m.conflict)
         setChanged(true)
+        refresh()
       } else {
         setError(error_ instanceof Error ? error_.message : messages.saveFailed)
       }
@@ -363,10 +366,14 @@ function HumanTranslationItem({
         (candidate) => candidate.locale === item.locale,
       )
       if (!latest || latest.availability === 'not_applicable') {
-        setResolved(true)
+        refresh()
         setError(m.sourceRemoved)
       } else {
         setBaseline({ ...baseline, ...latest })
+        if (!dirty) {
+          setTarget(latest.target ?? '')
+        }
+        refresh()
         setError('')
       }
       setChanged(false)
@@ -378,15 +385,15 @@ function HumanTranslationItem({
     }
   }
 
-  async function leave(position: number) {
+  async function leave(key?: string) {
     if (busy || (dirty && !(await confirmAdmin('discard', m.unsaved)))) {
       return
     }
-    navigate(position)
+    navigate(key)
   }
 
   return (
-    <Panel title={item.owner_title}>
+    <Panel title={item.owner.title}>
       <Stack
         component="form"
         gap={2}
@@ -400,7 +407,7 @@ function HumanTranslationItem({
         <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
           <Typography>{item.label}</Typography>
           <LanguageIndicator locale={item.locale} />
-          <Button href={ownerHref(item)}>{m.viewOwner}</Button>
+          <Button href={item.owner.path}>{m.viewOwner}</Button>
           {item.long && (
             <Button onClick={toggle} startIcon={visible ? <EyeOff size={17} /> : <Eye size={17} />}>
               {visible ? m.hideSource : m.showSource}
@@ -432,6 +439,7 @@ function HumanTranslationItem({
             />
           }
         />
+        {resolved && <Alert severity="info">{m.queueMoved}</Alert>}
         {error && (
           <Alert
             severity="error"
@@ -450,30 +458,37 @@ function HumanTranslationItem({
           <Button
             type="submit"
             variant="contained"
-            disabled={busy || changed || resolved || (action === 'save' && !target.trim())}
+            disabled={
+              busy ||
+              changed ||
+              resolved ||
+              pendingMembership ||
+              (action === 'save' && (!target.trim() || item.protection_locked))
+            }
           >
             {primary}
           </Button>
           {queue === 'manual' &&
             !dirty &&
             baseline.protected &&
+            !item.protection_locked &&
             baseline.configuration_id &&
             baseline.freshness === 'outdated' && (
               <Button
                 variant="outlined"
-                disabled={busy || changed || resolved}
+                disabled={busy || changed || resolved || pendingMembership}
                 onClick={() => void act('remove_protection')}
               >
                 {m.andNext.replace('{action}', m.remove_protection)}
               </Button>
             )}
-          <Button disabled={busy || index === 0} onClick={() => void leave(index - 1)}>
+          <Button disabled={busy || !previous} onClick={() => void leave(previous ?? undefined)}>
             {m.previous}
           </Button>
-          <Button disabled={busy || index + 1 >= total} onClick={() => void leave(index + 1)}>
+          <Button disabled={busy || !next} onClick={() => void leave(next ?? undefined)}>
             {m.next}
           </Button>
-          <Button disabled={busy} onClick={() => void leave((index + 1) % total)}>
+          <Button disabled={busy} onClick={() => void leave(next ?? undefined)}>
             {m.skip}
           </Button>
         </Stack>
@@ -492,6 +507,7 @@ function TranslationProcessing({
   const [offset, setOffset] = useState(0)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [feedback, setFeedback] = useState('')
   const load = useCallback(
     async (signal: AbortSignal) =>
       (await api(
@@ -512,7 +528,12 @@ function TranslationProcessing({
     onBusy(true)
     setError('')
     try {
-      await api(`translations/processing/${id}/retry`, 'POST', { model, confirm_paid: true })
+      const result = (await api(`translations/processing/${id}/retry`, 'POST', {
+        model,
+        confirm_paid: true,
+        confirm_additional_charge: true,
+      })) as unknown as { queued: number; skipped: number }
+      setFeedback(submissionFeedback(result))
       refreshCounts()
       processing.refresh()
     } catch (error_) {
@@ -527,6 +548,7 @@ function TranslationProcessing({
     <Stack gap={2}>
       {processing.error && <ReadError message={processing.error} retry={processing.refresh} />}
       {error && <Alert severity="error">{error}</Alert>}
+      {feedback && <Alert severity="info">{feedback}</Alert>}
       {data?.models.length === 0 && <Typography>{m.nothingWaiting}</Typography>}
       {data?.models.map(({ model, counts }) => {
         const stages = new Map(Object.entries(counts))
@@ -536,14 +558,14 @@ function TranslationProcessing({
           (stages.get('superseded') ?? 0) +
           (stages.get('failed') ?? 0)
         return (
-          <Panel key={model ?? 'legacy'} title={model || m.legacyModel}>
+          <Panel key={model} title={model}>
             <Stack gap={1.5}>
               <Typography>
                 {m.submitted} · {total}
               </Typography>
               <LinearProgress
                 variant="determinate"
-                aria-label={`${m.processing} · ${model ?? m.legacyModel}`}
+                aria-label={`${m.processing} · ${model}`}
                 value={total ? (finished / total) * 100 : 0}
               />
               <Stack direction="row" flexWrap="wrap" gap={2}>
@@ -573,7 +595,12 @@ function TranslationProcessing({
                     >
                       <Box>
                         <Typography>
-                          {job.field_type ?? m.legacyModel} ·{' '}
+                          {job.owner ? (
+                            <Button href={job.owner.path}>{job.owner.title}</Button>
+                          ) : (
+                            job.entity_id
+                          )}{' '}
+                          · {job.field_type ?? m.legacyModel} ·{' '}
                           {locale === 'sv' || locale === 'cs'
                             ? messages.galleryLanguages[locale]
                             : locale}
@@ -587,6 +614,7 @@ function TranslationProcessing({
                             : status
                               ? m[status]
                               : job.status}
+                          {job.current_submission === false && ` · ${m.earlierSubmission}`}
                           {job.last_error ? ` · ${job.last_error}` : ''}
                         </Typography>
                       </Box>

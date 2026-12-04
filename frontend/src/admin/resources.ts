@@ -81,6 +81,7 @@ export interface Schema {
   properties?: Record<string, Schema>
   items?: Schema
   'x-unique-by'?: string
+  'x-managed-translation'?: { field_type: string; long: boolean; max_length: number | null }
   anyOf?: Schema[]
   oneOf?: Schema[]
   minLength?: number

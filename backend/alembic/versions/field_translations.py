@@ -7,6 +7,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from alembic import op
+from knut_vandrar_backend.translations.core import INVALID_SLUG_CHARACTERS, make_slug
 
 revision = "048_field_translations"
 down_revision = "047_operational_replay"
@@ -115,14 +116,53 @@ def upgrade() -> None:
     )
     for kind, owner, table, key, fields in STORES:
         migrate_content(bind, targets, history, kind, owner, table, key, fields)
+    repair_hike_slugs(bind)
+
+
+def repair_hike_slugs(bind):
+    rows = (
+        bind.execute(
+            sa.text("""
+        SELECT id, hike_id, locale_code, title FROM hike_translations
+        WHERE slug IN ('', '.', '..') OR translate(slug, :invalid, '') <> slug
+        ORDER BY locale_code, hike_id
+    """),
+            {"invalid": INVALID_SLUG_CHARACTERS},
+        )
+        .mappings()
+        .all()
+    )
+    for row in rows:
+        if not row["title"].strip():
+            continue
+        base = make_slug(row["title"])
+        candidate = base
+        suffix = 2
+        while bind.scalar(
+            sa.text("""
+            SELECT EXISTS (
+                SELECT 1 FROM hike_translations WHERE locale_code = :locale AND slug = :slug
+                UNION ALL
+                SELECT 1 FROM hike_slug_aliases
+                WHERE locale_code = :locale AND slug = :slug AND hike_id <> :hike_id
+            )
+        """),
+            {"locale": row["locale_code"], "slug": candidate, "hike_id": row["hike_id"]},
+        ):
+            candidate = f"{base}-{suffix}"
+            suffix += 1
+        bind.execute(
+            sa.text("UPDATE hike_translations SET slug = :slug WHERE id = :id"),
+            {"slug": candidate, "id": row["id"]},
+        )
 
 
 def migrate_content(bind, targets, history, kind, owner_table, table, key, fields):
     # Use keyset pages so both the cursor and the write batches stay bounded.
-    generation_projection = "NULL AS generation_snapshot, FALSE AS discovery_hike"
+    generation_projection = "NULL AS generation_snapshot"
     generation_join = ""
     if kind == "hike":
-        generation_projection = "to_jsonb(generation) AS generation_snapshot, o.import_sources ? 'discovery_place_pending' AS discovery_hike"
+        generation_projection = "to_jsonb(generation) AS generation_snapshot"
         generation_join = """
             LEFT JOIN LATERAL (
                 SELECT v.* FROM hike_translation_versions v
@@ -132,13 +172,34 @@ def migrate_content(bind, targets, history, kind, owner_table, table, key, field
                 ORDER BY v.version DESC LIMIT 1
             ) AS generation ON TRUE
         """
+    history_match = (
+        "v.translation_id = t.id"
+        if kind == "hike"
+        else f"v.entity_type = '{kind}' AND v.entity_id = o.id AND v.target_locale = t.locale_code"
+    )
+    history_table = (
+        "hike_translation_versions" if kind == "hike" else "content_translation_versions"
+    )
+    matching_fields = []
+    for field in fields:
+        historical_value = f"v.{field}" if kind == "hike" else f"v.fields->>'{field}'"
+        independent = (
+            "AND v.profile_fingerprint IS NOT NULL" if kind == "hike_geographic_label" else ""
+        )
+        matching_fields.append(f"""
+            (SELECT array_agg(DISTINCT v.source_revision) FROM {history_table} v
+             WHERE {history_match} AND {historical_value} = t.{field} {independent})
+             AS history_{field}
+        """)
+    history_projection = ", ".join(matching_fields)
     cursor = None
     while True:
         page = (
             bind.execute(
                 sa.text(f"""
             SELECT t.*, o.source_revision AS owner_revision,
-                   to_jsonb(s) AS source_row, to_jsonb(t) AS legacy_row, {generation_projection}
+                   to_jsonb(s) AS source_row, to_jsonb(t) AS legacy_row, {generation_projection},
+                   {history_projection}
             FROM {table} AS t
             JOIN {owner_table} AS o ON o.id = t.{key}
             LEFT JOIN {table} AS s ON s.{key} = t.{key} AND s.locale_code = 'en'
@@ -180,21 +241,30 @@ def migrate_content(bind, targets, history, kind, owner_table, table, key, field
                     continue
                 status = row["review_status"]
                 matching_source = row["source_revision"] == row["owner_revision"]
-                current = kind == "region" and matching_source
+                matching_history = row[f"history_{field}"] or []
+                current_history = row["owner_revision"] in matching_history
                 generated = row["provider"] == "openai"
                 if kind == "hike":
                     # Ordinary legacy edits could retain AI metadata on partially edited rows.
                     version = row["generation_snapshot"] or {}
                     generated = generated and version.get(field) == value
-                    current = bool(
-                        generated
-                        and version.get("source_revision") == row["owner_revision"]
-                        and not row["discovery_hike"]
+                else:
+                    version = {}
+                if generated and version:
+                    current = version["source_revision"] == row["owner_revision"]
+                elif kind == "hike_geographic_label":
+                    # The split reset stamps to 1 and copied history without an independent profile.
+                    current = current_history
+                elif current_history:
+                    current = True
+                else:
+                    # A carried target only evidenced at an earlier revision takes precedence
+                    # over a new bundled stamp. Missing AI metadata alone is immaterial.
+                    current = (
+                        matching_source
+                        and not matching_history
+                        and (kind == "region" or bool(row["profile_fingerprint"]))
                     )
-                elif kind != "hike_geographic_label":
-                    # Reusable content writes reset provider on text edits. The geographic
-                    # label migration reset revisions, so its original context is ambiguous.
-                    current = current or (generated and matching_source)
                 states.append(
                     {
                         **identity,

@@ -396,7 +396,14 @@ def test_location_details_regions_ratings_and_validation(client: TestClient) -> 
     assert location["ratings"]["resupplies"] is None
     assert location["season_note"] == "First note\nSecond note"
     assert location["translation"]["locale"] == "en"
-    assert client.get(f"/api/locations/{location['id']}?locale=sv").json()["name"] == "Sarek"
+    location_url = f"/api/locations/{location['id']}?locale=sv"
+    assert client.get(location_url).status_code == 404
+    assert _save_translation(client, "location", "name", location["id"], "sv", "Sarek").is_success
+    assert client.get(location_url).status_code == 404
+    assert _save_translation(
+        client, "region", "name", region.json()["id"], "sv", "Lappland"
+    ).is_success
+    assert client.get(location_url).json()["name"] == "Sarek"
     assert client.delete(f"/api/regions/{region.json()['id']}").status_code == 409
     changes_to_check: list[dict[str, object]] = [
         {"hiking_months": [0]},

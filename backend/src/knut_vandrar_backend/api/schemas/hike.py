@@ -10,9 +10,11 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, mod
 from knut_vandrar_backend.api.editing import FieldProblem
 from knut_vandrar_backend.api.schemas.location import (
     AchievementRead,
+    IdentityText,
     LocationRead,
     TranslationMetadata,
 )
+from knut_vandrar_backend.api.schemas.translation import TranslationBlocker
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
     Direction,
@@ -20,6 +22,7 @@ from knut_vandrar_backend.models.enums import (
     RouteScope,
 )
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
+from knut_vandrar_backend.translations.fields import source_schema
 
 
 class StrictCardModel(BaseModel):
@@ -80,6 +83,7 @@ InfoCard = Annotated[
 
 
 class HikeGeographicLabelContent(BaseModel):
+    model_config = ConfigDict(json_schema_extra=source_schema("hike_geographic_label"))
     geographic_label: str | None = Field(default=None, max_length=160)
 
     @field_validator("geographic_label", mode="before")
@@ -96,7 +100,8 @@ class HikeGeographicLabelRead(HikeGeographicLabelContent):
 
 
 class HikeEnglishContent(HikeGeographicLabelContent):
-    title: str = Field(min_length=1, max_length=240)
+    model_config = ConfigDict(json_schema_extra=source_schema("hike", "hike_geographic_label"))
+    title: IdentityText = Field(min_length=1, max_length=240)
     tagline: str | None = Field(default=None, max_length=500)
     summary_markdown: str = ""
     description_markdown: str | None = None
@@ -294,7 +299,7 @@ class HikeCoverSources(BaseModel):
 
 class HikeRead(HikeExtra):
     final_mapshare_error: str | None = None
-    translation_blockers: dict[str, list[str]] = Field(default_factory=dict)
+    translation_blockers: list[TranslationBlocker] = Field(default_factory=list)
     publication_revision: str | None = None
     published: bool = True
     time_zone: str

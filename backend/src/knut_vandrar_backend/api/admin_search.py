@@ -15,7 +15,7 @@ from knut_vandrar_backend.models.location import HikeAchievement, LocationRegion
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
-from knut_vandrar_backend.translations.fields import FIELDS, STORES, TARGETS
+from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, SOURCE, STORES, TARGETS
 
 router = APIRouter(
     prefix="/api/admin-search", tags=["admin"], dependencies=[Depends(require_admin_auth)]
@@ -128,18 +128,22 @@ def _matching_names(nodes: Any, term: str, dialect: str) -> Any:
             literal(None, String).label("language"),
         )
     ]
-    for field in FIELDS.values():
-        store = STORES[field.owner]
-        if not field.searchable or store.directory is None:
-            continue
-        names.append(
-            select(
-                literal(store.directory),
-                getattr(store.row, store.owner_key),
-                getattr(store.row, field.name),
-                store.row.locale_code,
-            ).where(store.row.locale_code.in_(TARGETS))
+    for kind, store in STORES.items():
+        eligible = [field for field in FIELDS_BY_OWNER[kind] if field.searchable]
+        expressions = (
+            [store.search_name()]
+            if store.projected_search_name
+            else [getattr(store.row, field.name) for field in eligible]
         )
+        for expression in expressions:
+            names.append(
+                select(
+                    literal(store.directory),
+                    getattr(store.row, store.owner_key),
+                    expression,
+                    case((store.row.locale_code == SOURCE, None), else_=store.row.locale_code),
+                ).where(store.row.locale_code.in_((SOURCE, *TARGETS)))
+            )
     texts = union_all(*names).subquery("searchable_names")
     normalized = search_text_column(texts.c.name, dialect)
     exact = normalized == term

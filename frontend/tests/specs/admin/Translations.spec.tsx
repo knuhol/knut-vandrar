@@ -107,3 +107,65 @@ it('keeps the active long-text language and remembers whether English is shown',
   expect(screen.getByRole('button', { name: 'Show English source' })).toBeVisible()
   expect(screen.queryByRole('textbox', { name: 'English source' })).not.toBeInTheDocument()
 })
+
+it('keeps independent drafts and advances the baseline after a metadata-only save', async () => {
+  const initial = {
+    ...base,
+    locale: 'sv',
+    target: 'Vandring',
+    target_revision: 'before',
+    approved: true,
+    protected: true,
+    availability: 'available',
+    freshness: 'current',
+  }
+  let swedish = initial
+  request.mockImplementation((_path, method, body) => {
+    if (method === 'PATCH') {
+      const action = (body as { action?: string } | undefined)?.action
+      swedish =
+        action === 'revoke_approval'
+          ? { ...initial, target_revision: 'reviewed', approved: false }
+          : { ...initial, target: 'Ny vandring', target_revision: 'edited' }
+      return Promise.resolve(swedish)
+    }
+    return Promise.resolve([swedish, { ...base, locale: 'cs' }])
+  })
+  render(
+    <ManagedTranslationField
+      field={field}
+      id="hike-1"
+      label="Title"
+      long={false}
+      sourceValue="Hike"
+      editor={<input aria-label="Title · English" />}
+    />,
+  )
+  const sv = screen.getByRole('textbox', { name: /title · swedish/i })
+  const cs = screen.getByRole('textbox', { name: /title · czech/i })
+  await waitFor(() => {
+    expect(sv).toHaveValue('Vandring')
+  })
+  fireEvent.change(sv, { target: { value: 'Ny vandring' } })
+  fireEvent.change(cs, { target: { value: 'Česká túra' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Swedish' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Revoke approval' }))
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(
+      'translations/fields/hike/title/hike-1/sv',
+      'PATCH',
+      expect.objectContaining({ action: 'revoke_approval', text: null, target_revision: 'before' }),
+    )
+    expect(sv).toHaveValue('Ny vandring')
+  })
+  await screen.findByRole('button', { name: /swedish.*review/i })
+  fireEvent.keyDown(sv, { key: 'Enter', ctrlKey: true })
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(
+      'translations/fields/hike/title/hike-1/sv',
+      'PATCH',
+      expect.objectContaining({ action: 'save', text: 'Ny vandring', target_revision: 'reviewed' }),
+    )
+    expect(cs).toHaveValue('Česká túra')
+  })
+})

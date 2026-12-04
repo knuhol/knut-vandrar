@@ -47,7 +47,7 @@ Run these commands from the repository root:
 | `npm stop` | Stops and removes the Compose containers while preserving volumes. |
 | `npm run fresh` | Removes the Compose containers and **all project volumes**, then rebuilds and starts the stack. This deletes local database and other volume data. |
 | `npm run install:all` | Installs npm workspace dependencies and backend Python requirements for local development outside Docker. Activate `backend/.venv` first. |
-| `npm run translations:retranslate` | Submits eligible fields for a confirmed model. Takes `-- --model MODEL --confirm-paid`. |
+| `npm run translations:retranslate` | Submits eligible fields up to the confirmed count for one model. Takes `-- --model MODEL --authorized-count COUNT --confirm-paid`. |
 
 The Compose commands in this table use `scripts/compose.sh`, which supplies the Node and Python build versions from `.nvmrc` and `.python-version`.
 

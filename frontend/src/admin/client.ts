@@ -133,9 +133,11 @@ export async function api(
           ? detail
           : issues.length > 0
             ? issues.map((issue) => issue.message).join('\n')
-            : text(
+            : text(record(detail).message) ||
+              text(
                 value && typeof value === 'object' && !Array.isArray(value) ? value.error : null,
-              ) || response.statusText
+              ) ||
+              response.statusText
     if (
       response.status === 412 &&
       path.includes('draft_owner=') &&

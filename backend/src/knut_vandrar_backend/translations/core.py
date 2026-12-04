@@ -10,8 +10,21 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.models.hike import HikeSlugAlias, HikeTranslation
 from knut_vandrar_backend.translations.fields import SOURCE as SOURCE_LOCALE
 from knut_vandrar_backend.translations.fields import TARGETS as TARGET_LOCALES
+from knut_vandrar_backend.translations.fields import WHITESPACE
 
 __all__ = ["SOURCE_LOCALE", "TARGET_LOCALES", "make_slug", "unique_slug"]
+
+INVALID_SLUG_CHARACTERS = (
+    WHITESPACE + "/\\?#%" + "".join(chr(code) for code in range(1, 32)) + "\x7f"
+)
+
+
+def usable_slug(slug: str | None) -> bool:
+    return bool(
+        slug
+        and slug not in (".", "..")
+        and not any(char in INVALID_SLUG_CHARACTERS for char in slug)
+    )
 
 
 def make_slug(title: str) -> str:
