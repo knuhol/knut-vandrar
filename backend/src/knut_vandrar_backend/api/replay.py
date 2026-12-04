@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
+from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
@@ -171,8 +172,11 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
     "/api/hikes/{hike_id}/operational-replay",
     responses={404: {"description": "Operational replay is unavailable"}},
 )
-def status(hike_id: UUID, db: DatabaseSession, response: Response) -> replay.ReplayState:
+def status(
+    hike_id: UUID, db: DatabaseSession, response: Response, admin: AdminViewer, locale: str = "en"
+) -> replay.ReplayState:
     response.headers["Cache-Control"] = "no-store"
+    require_visible_hike(db, hike_id, locale, admin)
     hike, session = get_session(hike_id, db)
     state = replay.replay_state(session)
     if not hike.published or state is None:

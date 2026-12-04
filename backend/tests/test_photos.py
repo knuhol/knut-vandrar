@@ -8,9 +8,11 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select
 
+from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE
 from knut_vandrar_backend.main import app
+from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.translation import TranslationJob
-from tests.helpers import _planned_payload, _png_image, _save_translation
+from tests.helpers import _db_session, _planned_payload, _png_image, _save_translation
 
 
 def test_gallery_upload_delivery_order_and_private_original(client: TestClient) -> None:
@@ -25,7 +27,7 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
     for key, size in (("thumbnail_url", (640, 320)), ("image_url", (2560, 1280))):
         response = client.get(photo[key])
         assert response.headers["content-type"] == "image/webp"
-        assert "immutable" in response.headers["cache-control"]
+        assert response.headers["cache-control"] == "private, no-store"
         with Image.open(BytesIO(response.content)) as image:
             assert image.size == size
             assert not image.getexif()
@@ -33,7 +35,9 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
     assert client.get(original).content == content
     token = client.headers.pop("Authorization")
     assert client.get(original).status_code == 401
-    assert client.get(photo["thumbnail_url"]).status_code == 200
+    public = client.get(photo["thumbnail_url"])
+    assert public.status_code == 200
+    assert public.headers["cache-control"] == PUBLIC_MEDIA_CACHE
     assert client.post(f"/api/hikes/{hike['id']}/photos", content=content).status_code == 401
     client.headers["Authorization"] = token
     other = client.post(f"/api/hikes/{hike['id']}/photos", content=content).json()
@@ -329,3 +333,44 @@ def test_upload_failure_only_cleans_up_its_own_files(
     assert (owned / "original").read_bytes() == content
     assert original.read_bytes() == b"already present"
     assert client.get(path).json()["total"] == 1
+
+
+def test_public_gallery_and_hike_reads_follow_publication_and_locale(client: TestClient) -> None:
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    root = f"/api/hikes/{hike['id']}"
+    gallery = f"{root}/photos"
+    photo = client.post(gallery, content=_png_image((32, 16))).json()
+    metadata = f"/api/photos/{photo['id']}"
+    cover = client.put(root + "/cover-image", content=_png_image((32, 16))).json()["cover_sources"][
+        "full"
+    ]
+    paths = [
+        root,
+        f"/api/hikes/en/{hike['translation']['slug']}",
+        gallery,
+        metadata,
+        cover,
+        photo["image_url"],
+        photo["thumbnail_url"],
+        root + "/overnight-stays",
+    ]
+    anon = {"Authorization": ""}
+    for path in paths:
+        assert client.get(path, headers=anon).status_code == 200, path
+    assert client.get("/api/hikes", headers=anon).json()["total"] == 1
+    assert client.get("/api/photos", headers=anon).json()["total"] == 1
+    for path in (root, gallery, metadata, cover, photo["image_url"], root + "/overnight-stays"):
+        assert client.get(path, params={"locale": "cs"}, headers=anon).status_code == 404, path
+    etag = client.get(cover, headers=anon).headers["etag"]
+    with _db_session(client) as db:
+        record = db.get(Hike, UUID(hike["id"]))
+        assert record is not None
+        record.published = False
+        db.commit()
+    for path in paths:
+        assert client.get(path, headers={**anon, "If-None-Match": etag}).status_code == 404, path
+        assert client.get(path).status_code == 200, path
+    assert client.get("/api/hikes", headers=anon).json()["total"] == 0
+    assert client.get("/api/photos", headers=anon).json()["total"] == 0
+    assert client.get(metadata + "/original", headers=anon).status_code == 401
+    assert client.get(metadata + "/original").status_code == 200

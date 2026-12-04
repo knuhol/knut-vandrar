@@ -189,10 +189,10 @@ def test_hike_endpoints_video_and_cover_image_round_trip(client: TestClient) -> 
         assert image.size == (3840, 1920)
         assert image.format == "WEBP"
     assert served.headers["content-type"] == "image/webp"
-    assert served.headers["cache-control"] == "public, max-age=0, must-revalidate"
+    assert served.headers["cache-control"] == "private, no-store"
     versioned = client.get(sources["full"])
     assert versioned.content == served.content
-    assert versioned.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert versioned.headers["cache-control"] == "private, no-store"
     stale = client.get(image_url, params={"v": "old"}, follow_redirects=False)
     assert stale.status_code == 307
     assert stale.headers["cache-control"] == "no-store"
@@ -203,12 +203,12 @@ def test_hike_endpoints_video_and_cover_image_round_trip(client: TestClient) -> 
         assert derivative.headers["etag"] != served.headers["etag"]
         cached = client.get(sources[variant])
         assert cached.content == derivative.content
-        assert cached.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert cached.headers["cache-control"] == "private, no-store"
         with Image.open(BytesIO(derivative.content)) as image:
             assert image.size == size
     wide = client.get(sources["wide"])
     assert wide.headers["content-type"] == "image/avif"
-    assert wide.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert wide.headers["cache-control"] == "private, no-store"
     with Image.open(BytesIO(wide.content)) as image:
         assert image.size == (3840, 1920)
     assert client.get(image_url, params={"variant": "original"}).status_code == 422

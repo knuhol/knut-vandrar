@@ -40,7 +40,6 @@
     "sourceRemoved": "The English source was removed. Your input is still here.",
     "keepInput": "Keep my edit",
     "useSaved": "Use saved text",
-    "saveSourceFirst": "Save the English source before saving this translation.",
     "removeTargetPrompt": "Remove this protected translation? Its text will remain in translation history.",
     "removalCancelled": "The protected translations were kept.",
     "removeSourcePrompt": "Clearing the English field will remove its protected translations ({languages}). Their text will remain in translation history.",
@@ -121,6 +120,9 @@
     "saveAssignments": "Save changes",
     "itemPosition": "{position} of {total}",
     "saveAndNext": "Save and next",
+    "editorialTextRequired": "Enter translation text before saving.",
+    "editorialTransitionMissing": "The expected translation change was not confirmed. Refresh the saved version and try again.",
+    "unsupportedReasoningEffort": "This model does not support the selected reasoning effort. Select a supported effort to save.",
     "savingAndAdvancing": "Saving and opening the next item…",
     "savedTranslationState": "Saved",
     "anticipatedTranslationState": "After saving",
@@ -605,7 +607,6 @@
   "achievementTextField": "Text to edit for all achievements",
   "newAchievement": "New achievement",
   "addAchievement": "Add achievement",
-  "achievementTitleRequired": "Enter a title for English and each edited translation.",
   "achievementOrderInvalid": "Sort order must be a non-negative integer.",
   "achievementDeleteConfirmation": "“{name}” and its translations will be permanently deleted.",
   "loadMoreAchievements": "Load more achievements",
@@ -1181,7 +1182,6 @@
       "youtube_video": "YouTube video"
     },
     "editorTab": "Hike editor",
-    "saveGeoSource": "Save an English geographic label to edit its translations.",
     "imports": "Import recordings",
     "automaticPopulation": "Can be populated automatically."
   },

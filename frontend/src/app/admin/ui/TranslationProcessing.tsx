@@ -117,9 +117,7 @@ export function TranslationProcessing({
         job.target_locale === 'sv' || job.target_locale === 'cs'
           ? messages.galleryLanguages[job.target_locale]
           : job.target_locale
-      const detail = (
-        job.failure_code === 'provider_outcome_uncertain' ? m.confirmUncertain : m.confirmJobRetry
-      )
+      const detail = (job.provider_outcome === 'uncertain' ? m.confirmUncertain : m.confirmJobRetry)
         .replace('{language}', locale)
         .replace('{field}', job.field_label?.toLowerCase() ?? m.field.toLowerCase())
         .replace('{owner}', job.owner?.title ?? job.entity_id)
@@ -150,7 +148,10 @@ export function TranslationProcessing({
   }
 
   const current = processing.data
-  const failed = current?.jobs.items.filter((job) => job.status === 'failed') ?? []
+  const failed =
+    current?.jobs.items.filter(
+      (job) => job.status === 'failed' || job.provider_outcome === 'uncertain',
+    ) ?? []
   const scheduled = current?.jobs.items.filter((job) => backoff(job)) ?? []
   return (
     <Stack gap={3}>
@@ -331,8 +332,7 @@ function JobRow({
     job.target_locale === 'cs' || job.target_locale === 'sv' ? job.target_locale : undefined
   const label = locale ? messages.galleryLanguages[locale] : job.target_locale
   const stage = backoff(job) ? 'retry' : stages.find((key) => key === job.status)
-  const reason =
-    job.failure_code === 'provider_outcome_uncertain' ? m.unknownOutcome : job.last_error
+  const reason = job.provider_outcome === 'uncertain' ? m.unknownOutcome : job.last_error
   const description =
     stage === 'retry'
       ? m.retryAt.replace('{reason}', reason ?? m.retry).replace('{time}', dated(job.available_at))

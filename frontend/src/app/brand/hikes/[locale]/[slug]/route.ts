@@ -16,15 +16,19 @@ export async function GET(
     return new Response(null, { status: 404 })
   }
   const hike = await getHike(locale, slug)
-  if (!hike?.cover_image_url) {
+  if (!hike?.published || !hike.cover_image_url) {
     return new Response(null, { status: 404 })
   }
 
   // Media comes only from our configured backend, never a caller-supplied host.
   const path = new URL(hike.cover_image_url, 'http://internal').pathname
-  const response = await fetch(`${serverConfig.apiBaseUrl}${path}`, {
-    signal: AbortSignal.timeout(10_000),
-  })
+  const response = await fetch(
+    `${serverConfig.apiBaseUrl}${path}?locale=${encodeURIComponent(locale)}`,
+    {
+      signal: AbortSignal.timeout(10_000),
+      cache: 'no-store',
+    },
+  )
   if (!response.ok) {
     return new Response(null, { status: 502 })
   }
@@ -37,7 +41,7 @@ export async function GET(
     return new Response(new Uint8Array(output), {
       headers: {
         'Content-Type': 'image/jpeg',
-        'Cache-Control': 'public, max-age=300',
+        'Cache-Control': 'private, no-store',
       },
     })
   } catch {

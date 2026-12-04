@@ -1,19 +1,27 @@
 """Shared CRUD and manual translation endpoints for authored entities."""
 
 from typing import Annotated, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api.editing import SectionPatch, editable_fields, require_draft_owner
+from knut_vandrar_backend.api.auth import AdminViewer
+from knut_vandrar_backend.api.editing import (
+    TranslatedSectionPatch,
+    editable_fields,
+    require_draft_owner,
+)
+from knut_vandrar_backend.api.hike_visibility import public_hike, require_visible_hike
 from knut_vandrar_backend.api.schemas.hike import (
     HikeGeographicLabelRead,
 )
 from knut_vandrar_backend.api.schemas.location import (
+    AchievementCreate,
     AchievementRead,
     AchievementWrite,
+    RegionCreate,
     RegionRead,
     RegionWrite,
 )
@@ -42,7 +50,9 @@ def read_authored(db: Session, kind: str, entity: Any, locale: str) -> dict[str,
     return result
 
 
-def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -> APIRouter:
+def authored_router(
+    kind: str, path: str, write_schema: Any, read_schema: Any, create_schema: Any
+) -> APIRouter:
     spec = STORES[kind]
     router = APIRouter(prefix=path, tags=[kind])
 
@@ -58,7 +68,7 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
         payload: Any,
         confirmed: dict[str, dict[str, UUID]] | None = None,
     ) -> None:
-        for key, value in payload.model_dump(exclude={"english"}).items():
+        for key, value in payload.model_dump(exclude={"english", "translation_changes"}).items():
             setattr(entity, key, value)
         if kind == "achievement" and db.get(Hike, entity.hike_id) is None:
             raise HTTPException(422, "Hike not found")
@@ -76,20 +86,29 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
         require_draft_owner(db, draft_owner, owner)
         if owner is not None:
             db.get(Hike, owner, with_for_update=True)
-        if request_id is not None and (existing := db.get(spec.owner, request_id)) is not None:
-            detail = read_schema.model_validate(read_authored(db, kind, existing, "en")).model_dump(
-                mode="json"
-            )
-            if editable_fields(write_schema, detail) != payload.model_dump(mode="json"):
+        if (
+            request_id is not None
+            and (existing := db.get(spec.owner, request_id, with_for_update=True)) is not None
+        ):
+            result = read_schema.model_validate(read_authored(db, kind, existing, "en"))
+            if editable_fields(write_schema, result.model_dump(mode="json")) != payload.model_dump(
+                mode="json", exclude={"translation_changes"}
+            ):
                 raise HTTPException(
                     409,
                     "This creation request already saved different values. Reopen the saved record to edit it.",
                 )
-            return detail
-        entity = spec.owner(id=request_id)
+            result.section_translations = (
+                payload.acknowledge_creation(db, existing.id, kind) or None
+            )
+            return result
+        entity = spec.owner(id=request_id or uuid4())
+        finish_translations = payload.prepare_translations(db, entity.id, kind)
         save(db, entity, payload)
+        result = read_schema.model_validate(read_authored(db, kind, entity, "en"))
+        result.section_translations = finish_translations() or None
         db.commit()
-        return read_authored(db, kind, entity, "en")
+        return result
 
     def update(entity_id: UUID, payload: Any, db: DatabaseSession) -> Any:
         entity = require(db, entity_id)
@@ -99,7 +118,10 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
 
     @router.patch("/{entity_id}", response_model=read_schema, name=f"patch_{kind}")
     def patch_record(
-        entity_id: UUID, patch: SectionPatch, db: DatabaseSession, draft_owner: UUID | None = None
+        entity_id: UUID,
+        patch: TranslatedSectionPatch,
+        db: DatabaseSession,
+        draft_owner: UUID | None = None,
     ) -> Any:
         require_draft_owner(db, draft_owner, draft_owner)
         entity = db.get(spec.owner, entity_id, with_for_update=True)
@@ -112,20 +134,27 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
         payload = patch.validate_values(
             write_schema, patch.apply(editable_fields(write_schema, detail))
         )
+        finish_translations = patch.prepare_translations(db, entity_id, kind)
         save(db, entity, payload, patch.protected_translation_removals)
+        result = read_schema.model_validate(read_authored(db, kind, entity, "en"))
+        result.section_translations = finish_translations() or None
         db.commit()
-        return read_authored(db, kind, entity, "en")
+        return result
 
     def listing(
         db: DatabaseSession,
+        admin: AdminViewer,
         locale: str = "en",
         limit: Limit = 10,
         offset: Offset = 0,
         hike_id: UUID | None = None,
     ) -> Any:
         query = select(spec.owner).where(~missing_for_owner(db, kind, spec.owner.id, locale))
-        if kind == "achievement" and hike_id is not None:
-            query = query.where(spec.owner.hike_id == hike_id)
+        if kind == "achievement":
+            if not admin:
+                query = query.join(Hike).where(public_hike(db, locale))
+            if hike_id is not None:
+                query = query.where(spec.owner.hike_id == hike_id)
         total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
         ordering = (
             (spec.owner.sort_order, spec.owner.id) if kind == "achievement" else (spec.owner.id,)
@@ -140,10 +169,13 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
             "offset": offset,
         }
 
-    def get(entity_id: UUID, db: DatabaseSession, locale: str = "en") -> Any:
-        if db.scalar(select(missing_for_owner(db, kind, entity_id, locale))):
+    def get(entity_id: UUID, db: DatabaseSession, admin: AdminViewer, locale: str = "en") -> Any:
+        entity = require(db, entity_id)
+        if kind == "achievement":
+            require_visible_hike(db, entity.hike_id, locale, admin)
+        if not admin and db.scalar(select(missing_for_owner(db, kind, entity_id, locale))):
             raise HTTPException(404, "Content translation not found")
-        return read_authored(db, kind, require(db, entity_id), locale)
+        return read_authored(db, kind, entity, locale)
 
     def remove(entity_id: UUID, db: DatabaseSession) -> Response:
         entity = db.get(spec.owner, entity_id, with_for_update=True)
@@ -163,7 +195,7 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
         db.commit()
         return Response(status_code=204)
 
-    create.__annotations__["payload"] = write_schema
+    create.__annotations__["payload"] = create_schema
     update.__annotations__["payload"] = write_schema
     router.add_api_route(
         "",
@@ -188,16 +220,19 @@ def authored_router(kind: str, path: str, write_schema: Any, read_schema: Any) -
     return router
 
 
-regions_router = authored_router("region", "/api/regions", RegionWrite, RegionRead)
+regions_router = authored_router("region", "/api/regions", RegionWrite, RegionRead, RegionCreate)
 achievements_router = authored_router(
-    "achievement", "/api/achievements", AchievementWrite, AchievementRead
+    "achievement", "/api/achievements", AchievementWrite, AchievementRead, AchievementCreate
 )
 
 geographic_labels_router = APIRouter(prefix="/api/hike-geographic-labels")
 
 
 @geographic_labels_router.get("/{entity_id}", response_model=HikeGeographicLabelRead)
-def read_geographic_label(entity_id: UUID, db: DatabaseSession, locale: str = "en") -> Any:
+def read_geographic_label(
+    entity_id: UUID, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
+) -> Any:
+    require_visible_hike(db, entity_id, locale, admin)
     kind = "hike_geographic_label"
     entity = db.get(STORES[kind].owner, entity_id)
     language = db.get(Language, locale)

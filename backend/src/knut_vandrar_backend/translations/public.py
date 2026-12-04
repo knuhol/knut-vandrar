@@ -232,8 +232,12 @@ def available_hike_locale_sql(db: Session, locale: str) -> ColumnElement[bool]:
     return and_(identity, ~(or_(false(), *(query.exists() for query in missing.values()))))
 
 
-def hike_locale_row_condition(db: Session, locale: str) -> ColumnElement[bool]:
+def hike_locale_row_condition(
+    db: Session, locale: str, *, preview: bool = False
+) -> ColumnElement[bool]:
     public = and_(HikeTranslation.locale_code == locale, available_hike_locale_sql(db, locale))
+    if not preview:
+        return and_(Hike.published.is_(True), public)
     has_draft_locale = (
         select(HikeTranslation.hike_id).where(HikeTranslation.locale_code == locale).correlate(None)
     )

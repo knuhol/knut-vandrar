@@ -14,7 +14,7 @@ from knut_vandrar_backend.models.translation import (
     TranslationJob,
 )
 from knut_vandrar_backend.translations.fields import FIELDS, SOURCE, STORES, TARGETS, has_text
-from knut_vandrar_backend.translations.lifecycle import ACTIVE, UNCERTAIN_OUTCOME
+from knut_vandrar_backend.translations.lifecycle import ACTIVE, UNRESOLVED_OUTCOMES
 
 Queue = Literal["ai", "manual", "review"]
 
@@ -58,8 +58,7 @@ def editorial_items(dialect: str) -> Subquery:
                 TranslationJob.field_type == field.key,
                 TranslationJob.entity_id == owner_id,
                 TranslationJob.target_locale == Language.code,
-                TranslationJob.status == "failed",
-                TranslationJob.failure_code == UNCERTAIN_OUTCOME,
+                TranslationJob.provider_outcome.in_(UNRESOLVED_OUTCOMES),
                 TranslationJob.source_fingerprint == hash_column(value, dialect),
                 TranslationJob.target_content_token.is_not_distinct_from(
                     FieldTranslation.content_revision

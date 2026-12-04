@@ -1,6 +1,7 @@
 """Durable field requests, failures, recovery and protection."""
 
 import json
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -27,7 +28,12 @@ from knut_vandrar_backend.translations.core import make_slug
 from knut_vandrar_backend.translations.field_provider import FieldResult, ProviderFailure
 from knut_vandrar_backend.translations.field_queue import enqueue
 from knut_vandrar_backend.translations.fields import FIELDS
-from knut_vandrar_backend.translations.lifecycle import apply_action, lock_owner, read_unit
+from knut_vandrar_backend.translations.lifecycle import (
+    Generation,
+    apply_action,
+    lock_owner,
+    read_unit,
+)
 from tests.helpers import _db_session
 from tests.test_dependency_integrity import migrated_postgres as migrated_postgres
 from tests.test_field_translations import change, edit_source, location, read
@@ -495,6 +501,7 @@ def test_native_postgres_crash_after_dispatch_is_terminal(
 
 def test_native_postgres_crossed_model_submissions_lock_owners_consistently(
     migrated_postgres: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from threading import Barrier
 
@@ -503,8 +510,16 @@ def test_native_postgres_crossed_model_submissions_lock_owners_consistently(
         TranslationConfiguration,
         TranslationFieldPolicy,
     )
+    from knut_vandrar_backend.translations import model_catalog
     from knut_vandrar_backend.translations.field_queue import enqueue_model
 
+    inventory = {"model-a": None, "model-b": None}
+    monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
+    monkeypatch.setattr(
+        model_catalog,
+        "MODEL_EFFORTS",
+        model_catalog.MODEL_EFFORTS | dict.fromkeys(inventory, ("medium",)),
+    )
     first, second = sorted((uuid4(), uuid4()))
     with migrated_postgres.begin() as db:
         models = [
@@ -779,6 +794,7 @@ def test_job_metadata_migration_repairs_original_schema_and_preserves_known_disp
             )
         )
         db.flush()
+        db.execute(text("ALTER TABLE translation_jobs DROP COLUMN provider_outcome"))
         if original_schema:
             db.execute(
                 text(
@@ -810,3 +826,116 @@ def test_job_metadata_migration_repairs_original_schema_and_preserves_known_disp
             assert job.configuration_id == configuration_id
             assert job.dispatched_at == dispatch
             assert editorial_counts(db).processing_signal is None
+
+
+@pytest.mark.parametrize("outcome", ["ambiguous", "success", "worker_loss", "review_only"])
+def test_dispatched_provider_outcomes_survive_writeback_changes(
+    client: TestClient,
+    migrated_postgres: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+) -> None:
+    from knut_vandrar_backend.models.location import Region, RegionTranslation
+    from knut_vandrar_backend.models.translation import (
+        TranslationConfiguration,
+        TranslationFieldPolicy,
+    )
+    from knut_vandrar_backend.translations.content import set_source
+    from knut_vandrar_backend.translations.field_provider import uncertain_outcome
+
+    class WorkerLost(BaseException):
+        pass
+
+    monkeypatch.setattr(worker, "settings", replace(settings, openai_api_key="mock-key"))
+    field = FIELDS["region.name"]
+    owner_id = uuid4()
+    with migrated_postgres.begin() as db:
+        db.add(Region(id=owner_id))
+        db.flush()
+        for locale, name in [
+            ("en", "National park"),
+            ("sv", "Nationalpark"),
+            ("cs", "Národní park"),
+        ]:
+            db.add(RegionTranslation(region_id=owner_id, locale_code=locale, name=name))
+        db.flush()
+        unit = read_unit(db, field, owner_id, "sv")
+        from knut_vandrar_backend.translations.lifecycle import write_target
+
+        write_target(
+            db,
+            unit,
+            "Nationalpark",
+            action="generated",
+            generation=Generation("openai", "test-model", "fixture", datetime.now(UTC)),
+        )
+        write_target(db, read_unit(db, field, owner_id, "cs"), "Národní park", action="manual")
+        policy = db.get(TranslationFieldPolicy, field.key)
+        assert policy is not None
+        cfg = db.get(TranslationConfiguration, policy.configuration_id)
+        assert cfg is not None
+        cfg.model = "test-model"
+        cfg.reasoning_effort = "medium"
+        db.flush()
+        apply_action(db, read_unit(db, field, owner_id, "sv"), "request_retranslation")
+        assert enqueue(db, field, owner_id, "sv", "test-model")
+
+    def provider(**_: Any) -> FieldResult:
+        with migrated_postgres.begin() as editor:
+            owner = lock_owner(editor, field, owner_id)
+            unit = read_unit(editor, field, owner_id, "sv")
+            for action in ("approve", "revoke_approval", "promote"):
+                apply_action(editor, read_unit(editor, field, owner_id, "sv"), action)
+            if outcome != "review_only":
+                set_source(editor, "region", owner, {"name": "Different park"})
+                # Identical approved input with a new source revision cannot inherit writeback.
+                set_source(editor, "region", owner, {"name": unit.source})
+        with migrated_postgres() as observer:
+            job = observer.scalar(
+                select(TranslationJob).where(TranslationJob.entity_id == owner_id)
+            )
+            assert job is not None and job.dispatched_at is not None
+            assert job.provider_outcome == "pending"
+            assert job.status == ("running" if outcome == "review_only" else "superseded")
+        if outcome == "ambiguous":
+            raise uncertain_outcome()
+        if outcome == "worker_loss":
+            raise WorkerLost()
+        return FieldResult("Sen översättning", "test-model", {"input_tokens": 3})
+
+    if outcome == "worker_loss":
+        with pytest.raises(WorkerLost):
+            worker.run_once(provider, migrated_postgres)
+        assert not worker.run_once(
+            lambda **_: pytest.fail("Dispatched job resubmitted"), migrated_postgres
+        )
+    else:
+        assert worker.run_once(provider, migrated_postgres)
+
+    with migrated_postgres() as db:
+        job = db.scalar(select(TranslationJob).where(TranslationJob.entity_id == owner_id))
+        assert job is not None and job.dispatched_at is not None and job.attempts == 1
+        job_id = job.id
+        unit = read_unit(db, field, owner_id, "sv")
+        assert unit.target == ("Sen översättning" if outcome == "review_only" else "Nationalpark")
+        if outcome in {"ambiguous", "worker_loss"}:
+            assert job.status == "superseded" and job.provider_outcome == "uncertain"
+            assert not enqueue(db, field, owner_id, "sv", "test-model")
+        else:
+            assert job.provider_outcome == "succeeded" and job.usage == {"input_tokens": 3}
+
+    if outcome in {"ambiguous", "worker_loss"}:
+        from knut_vandrar_backend.database.dependencies import get_db
+        from knut_vandrar_backend.main import app
+
+        def isolated_session() -> Iterator[Session]:
+            with migrated_postgres() as db:
+                yield db
+
+        monkeypatch.setitem(app.dependency_overrides, get_db, isolated_session)
+        assert request_model(client) == 0
+        path = f"/api/translations/processing/{job_id}/retry"
+        request = {"model": "test-model", "confirm_paid": True}
+        assert client.post(path, json=request).status_code == 422
+        retry = client.post(path, json={**request, "confirm_additional_charge": True})
+        assert retry.is_success and retry.json() == {"queued": 1, "skipped": 0}

@@ -62,6 +62,7 @@ export function DynamicHikeMap({
   draft = false,
   hikeId,
   hikeSlug,
+  locale = 'en',
   route: initialRoute,
   ongoing,
   replay: availableReplay,
@@ -77,6 +78,7 @@ export function DynamicHikeMap({
   draft?: boolean
   hikeId: string
   hikeSlug?: string
+  locale?: string
   route?: PlannedMap
   ongoing?: boolean
   overnightStays: OvernightStay[]
@@ -145,7 +147,7 @@ export function DynamicHikeMap({
       let replayFinished = false
       try {
         if (clock !== undefined) {
-          const query = new URLSearchParams({ at: new Date(clock).toISOString() })
+          const query = new URLSearchParams({ at: new Date(clock).toISOString(), locale })
           const response = await fetch(
             `/api/hikes/${encodeURIComponent(hikeId)}/replay?${query.toString()}`,
             { signal: controller.signal, cache: 'no-store' },
@@ -164,8 +166,8 @@ export function DynamicHikeMap({
           return
         }
         const params = { hike_id: hikeId }
-        const options = { params, signal: controller.signal }
-        const staysRequest = getOvernights(hikeId, controller.signal).catch(() => undefined)
+        const options = { params, query: { locale }, signal: controller.signal }
+        const staysRequest = getOvernights(hikeId, controller.signal, locale).catch(() => undefined)
         const sessionRequest = hasOperationalReplay
           ? client['/api/hikes/{hike_id}/operational-replay'].get(options).catch(() => undefined)
           : undefined
@@ -243,6 +245,7 @@ export function DynamicHikeMap({
     client,
     getOvernights,
     hikeId,
+    locale,
     ongoing,
     replayStart,
     replayEnd,

@@ -6,7 +6,8 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
-from knut_vandrar_backend.api.editing import FieldProblem
+from knut_vandrar_backend.api.editing import FieldProblem, SectionTranslations
+from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
     AchievementIcon,
@@ -68,7 +69,7 @@ class RegionWrite(BaseModel):
     english: RegionEnglish
 
 
-class RegionRead(RegionEnglish):
+class RegionRead(RegionEnglish, TranslatedSectionRead):
     name: str
     id: UUID
     translation: TranslationMetadata
@@ -81,7 +82,7 @@ class AchievementWrite(BaseModel):
     english: AchievementEnglish
 
 
-class AchievementRead(AchievementEnglish):
+class AchievementRead(AchievementEnglish, TranslatedSectionRead):
     title: str
     id: UUID
     hike_id: UUID
@@ -169,7 +170,7 @@ class LocationWrite(BaseModel):
         return self
 
 
-class LocationRead(LocationEnglish):
+class LocationRead(LocationEnglish, TranslatedSectionRead):
     name: str
     discovery_bounds: DiscoveryBounds | None = None
     published: bool = True
@@ -196,3 +197,15 @@ class LocationRead(LocationEnglish):
     overnight_restrictions: list[RestrictionType]
     ratings: RatingWrite | None
     translation: TranslationMetadata
+
+
+class RegionCreate(RegionWrite, SectionTranslations):
+    pass
+
+
+class AchievementCreate(AchievementWrite, SectionTranslations):
+    pass
+
+
+class LocationCreate(LocationWrite, SectionTranslations):
+    pass

@@ -55,7 +55,6 @@ const endpoint = 'translations/configurations'
 const policiesPath = 'translations/policies'
 const reasoningLabels: Partial<Record<string, string>> = m.reasoning
 const assignmentLabels: Partial<Record<string, string>> = m.assignmentFields
-const reasoning = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 const settingsByLocale = { cs: 'czech', sv: 'swedish' } as const satisfies Record<
   AdminTargetLocale,
   keyof Config
@@ -237,7 +236,9 @@ function ConfigEditor({
   const availableModels = models.data?.models.filter(selectableModel) ?? []
   const selectedModel = models.data?.models.find(({ id }) => id === draft.model)
   const listedModel = selectedModel && selectableModel(selectedModel)
-  const validModel = Boolean(listedModel && !models.error)
+  const efforts = selectedModel?.reasoning_efforts ?? []
+  const validEffort = efforts.includes(draft.reasoning_effort)
+  const validModel = Boolean(listedModel && validEffort && !models.error)
   const warnings = modelWarnings(selectedModel)
   if (record !== lastRecord) {
     setLastRecord(record)
@@ -439,18 +440,26 @@ function ConfigEditor({
               select
               label={m.reasoningEffort}
               value={draft.reasoning_effort}
-              disabled={active || busy}
+              disabled={active || busy || efforts.length === 0}
               onChange={(event) => {
                 set('reasoning_effort', event.target.value)
               }}
             >
-              {[...new Set([...reasoning, draft.reasoning_effort])].map((effort) => (
+              {!validEffort && (
+                <MenuItem value={draft.reasoning_effort} disabled>
+                  {reasoningLabels[draft.reasoning_effort] ?? draft.reasoning_effort}
+                </MenuItem>
+              )}
+              {efforts.map((effort) => (
                 <MenuItem key={effort} value={effort}>
                   {reasoningLabels[effort] ?? effort}
                 </MenuItem>
               ))}
             </TextField>
           </EditorFieldRow>
+          {efforts.length > 0 && !validEffort && (
+            <Alert severity="warning">{m.unsupportedReasoningEffort}</Alert>
+          )}
           <TextField
             label={m.instructions}
             value={draft.instructions}

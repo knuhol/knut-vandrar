@@ -6,7 +6,7 @@ from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, select, update
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import HikeSlugAlias
@@ -31,6 +31,7 @@ from knut_vandrar_backend.translations.fields import (
 
 ACTIVE = ("queued", "running")
 UNCERTAIN_OUTCOME = "provider_outcome_uncertain"
+UNRESOLVED_OUTCOMES = ("pending", "uncertain")
 Action = Literal[
     "save",
     "approve",
@@ -93,7 +94,10 @@ class Unit:
         return bool(self.state and self.state.approved and present(self.target))
 
     def require_context(
-        self, source_revision: UUID | None, source_fingerprint: str, target_revision: UUID | None
+        self,
+        source_revision: UUID | None,
+        source_fingerprint: str | None,
+        target_revision: UUID | None,
     ) -> None:
         if (self.source_revision, self.source_fingerprint, self.revision) != (
             source_revision,
@@ -141,7 +145,18 @@ def supersede(db: Session, field: TextField, owner_id: UUID, locale: str | None 
     )
     if locale is not None:
         query = query.where(TranslationJob.target_locale == locale)
-    db.execute(query.values(status="superseded", claim_token=None, claim_expires_at=None))
+    retire_writeback(db, query)
+
+
+def retire_writeback(db: Session, query: Any) -> None:
+    dispatched = TranslationJob.provider_outcome == "pending"
+    db.execute(
+        query.values(
+            status="superseded",
+            claim_token=case((dispatched, TranslationJob.claim_token)),
+            claim_expires_at=case((dispatched, TranslationJob.claim_expires_at)),
+        )
+    )
 
 
 def active_jobs(db: Session, *conditions: Any) -> bool:
@@ -223,14 +238,30 @@ def remove_targets(
             write_target(db, unit, field.empty, action="source_removed")
 
 
+def normalize_text(field: TextField, value: str | None) -> str | None:
+    try:
+        return field.clean(value)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+def editorial_action(unit: Unit, value: str | None) -> Action | None:
+    if not present(unit.source) or not present(value):
+        return None
+    if value != unit.target:
+        return "save"
+    if not unit.current:
+        return "promote"
+    if not unit.approved and not unit.retranslation_requested:
+        return "approve"
+    return None
+
+
 def apply_action(db: Session, unit: Unit, action: Action, text: str | None = None) -> None:
     if not present(unit.source):
         raise HTTPException(422, "Add English source text first")
     if action == "save":
-        try:
-            value = unit.field.clean(text)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
+        value = normalize_text(unit.field, text)
         if value == unit.target or not (present(value) or present(unit.target)):
             return
         if present(value) and not unit.protected:
@@ -279,7 +310,8 @@ def apply_action(db: Session, unit: Unit, action: Action, text: str | None = Non
             state.source_fingerprint = unit.source_fingerprint
             state.approved = True
     state.revision = uuid4()
-    supersede(db, unit.field, unit.owner_id, unit.locale)
+    if action == "promote" and not unit.retranslation_requested:
+        supersede(db, unit.field, unit.owner_id, unit.locale)
     record_history(db, unit, state, action, unit.target)
     db.flush()
 
@@ -334,6 +366,8 @@ def write_target(
     state.model = generation.model if generation else None
     state.generated_at = generation.generated_at if generation else None
     state.configuration_fingerprint = generation.configuration_fingerprint if generation else None
+    if restored is not None:
+        state.text_changed_at = restored["text_changed_at"]
     if restored is not None and present(value):
         state.retranslation_requested = bool(restored.get("retranslation_requested")) or (
             unit.target == value and previous_request
@@ -398,14 +432,13 @@ def retire_units(db: Session, owner: str, owner_ids: list[UUID]) -> None:
     if not owner_ids:
         return
     fields = [field.key for field in FIELDS_BY_OWNER[owner]]
-    db.execute(
-        update(TranslationJob)
-        .where(
+    retire_writeback(
+        db,
+        update(TranslationJob).where(
             TranslationJob.field_type.in_(fields),
             TranslationJob.entity_id.in_(owner_ids),
             TranslationJob.status.in_(ACTIVE),
-        )
-        .values(status="superseded", claim_token=None, claim_expires_at=None)
+        ),
     )
     for model in (FieldTranslation, FieldSourceRevision):
         db.execute(delete(model).where(model.field_type.in_(fields), model.owner_id.in_(owner_ids)))

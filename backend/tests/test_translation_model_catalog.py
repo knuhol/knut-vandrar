@@ -11,7 +11,6 @@ from urllib.request import Request
 import pytest
 from fastapi.testclient import TestClient
 
-from knut_vandrar_backend.api import translation_configurations
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.model_catalog import model_status
@@ -20,9 +19,7 @@ from knut_vandrar_backend.translations.model_catalog import model_status
 def test_catalog_preserves_saved_model_when_inventory_fails(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        translation_configurations, "model_inventory", lambda: (None, "authentication")
-    )
+    monkeypatch.setattr(model_catalog, "model_inventory", lambda: (None, "authentication"))
     response = client.get("/api/translations/models")
     assert response.is_success
     assert response.json()["error"] == "authentication"
@@ -40,7 +37,7 @@ def test_catalog_filters_incompatible_and_deprecated_choices(
     root = "/api/translations"
     future = date(2099, 1, 1)
     inventory = {"test-model": future, "gpt-6-luna": None, "whisper-1": None}
-    monkeypatch.setattr(translation_configurations, "model_inventory", lambda: (inventory, None))
+    monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
     result = client.get(f"{root}/models").json()
     assert result["error"] is None
     assert [model["id"] for model in result["models"]] == ["gpt-6-luna", "test-model"]
@@ -62,7 +59,7 @@ def test_shutdown_models_cannot_be_submitted_even_if_listed(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     inventory = {"test-model": date(2000, 1, 1)}
-    monkeypatch.setattr(translation_configurations, "model_inventory", lambda: (inventory, None))
+    monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
     assert model_status("test-model", inventory).available is False
     response = client.post(
         "/api/translations/models/submit",
@@ -101,3 +98,55 @@ def test_read_only_model_inventory_can_retry_and_parse_shutdown_date(
         )
     finally:
         model_catalog.list_openai_models.cache_clear()
+
+
+def test_configuration_and_all_paid_entry_points_require_documented_effort(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import UUID
+
+    from knut_vandrar_backend.models.translation import TranslationConfiguration
+    from knut_vandrar_backend.translations import cli
+    from tests.helpers import _db_session
+    from tests.test_field_translations import location
+
+    inventory = {"test-model": None, "gpt-6.1-sol": None}
+    monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
+    base = "/api/translations"
+    (current,) = client.get(base + "/configurations").json()
+    payload = {key: current[key] for key in ("name", "instructions", "swedish", "czech")}
+    payload.update(model="gpt-6.1-sol", reasoning_effort="none")
+    assert (
+        client.post(base + "/configurations", json={**payload, "name": "Different"}).status_code
+        == 422
+    )
+    config = base + f"/configurations/{current['id']}"
+    assert client.put(config, json=payload).status_code == 422
+    location(client)
+    with _db_session(client) as db:
+        record = db.get(TranslationConfiguration, UUID(current["id"]))
+        assert record is not None
+        record.model, record.reasoning_effort = "gpt-6.1-sol", "none"
+        db.commit()
+    assert client.post(config + "/duplicate", json={"name": "Copy"}).status_code == 422
+    response = client.post(
+        base + "/models/submit",
+        json={
+            "model": "gpt-6.1-sol",
+            "confirm_paid": True,
+            "authorized_count": 100,
+        },
+    )
+    assert response.status_code == 422 and "reasoning effort" in response.text
+    from sqlalchemy.orm import sessionmaker
+
+    with _db_session(client) as db:
+        monkeypatch.setattr(cli, "SessionLocal", sessionmaker(bind=db.get_bind()))
+    monkeypatch.setattr(
+        "sys.argv",
+        ["translate", "--model", "gpt-6.1-sol", "--confirm-paid", "--authorized-count", "100"],
+    )
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
+    assert client.get(base + "/processing").json()["jobs"]["total"] == 0

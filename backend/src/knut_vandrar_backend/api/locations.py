@@ -2,13 +2,17 @@
 
 import hashlib
 from typing import Annotated, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api.editing import SectionPatch, check_image_revision, editable_fields
+from knut_vandrar_backend.api.editing import (
+    TranslatedSectionPatch,
+    check_image_revision,
+    editable_fields,
+)
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
     ImageBody,
@@ -17,6 +21,7 @@ from knut_vandrar_backend.api.image_uploads import (
 )
 from knut_vandrar_backend.api.schemas.location import (
     DiscoveryBounds,
+    LocationCreate,
     LocationRead,
     LocationWrite,
     RatingWrite,
@@ -146,7 +151,7 @@ def save_location(
                     }
                 ],
             )
-    fields = payload.model_dump(exclude={"english", "ratings", *COLLECTIONS})
+    fields = payload.model_dump(exclude={"english", "ratings", "translation_changes", *COLLECTIONS})
     if "discovery_bounds" not in payload.model_fields_set and payload.kind == "area":
         fields.pop("discovery_bounds", None)
     if payload.kind != "area":
@@ -203,11 +208,14 @@ def list_locations(
 
 
 @router.post("", response_model=LocationRead, status_code=201)
-def create_location(payload: LocationWrite, request: Request, db: DatabaseSession) -> LocationRead:
-    entity = HikingLocation()
+def create_location(payload: LocationCreate, request: Request, db: DatabaseSession) -> LocationRead:
+    entity = HikingLocation(id=uuid4())
+    finish_translations = payload.prepare_translations(db, entity.id, "location")
     save_location(db, entity, payload)
+    result = read_location(db, entity, request, "en")
+    result.section_translations = finish_translations() or None
     db.commit()
-    return read_location(db, entity, request, "en")
+    return result
 
 
 @router.get("/{location_id}", response_model=LocationRead)
@@ -221,7 +229,7 @@ def get_location(
 
 @router.patch("/{location_id}", response_model=LocationRead)
 def patch_location(
-    location_id: UUID, patch: SectionPatch, request: Request, db: DatabaseSession
+    location_id: UUID, patch: TranslatedSectionPatch, request: Request, db: DatabaseSession
 ) -> LocationRead:
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
@@ -229,14 +237,17 @@ def patch_location(
     current = editable_fields(
         LocationWrite, read_location(db, entity, request, "en").model_dump(mode="json")
     )
+    finish_translations = patch.prepare_translations(db, location_id, "location")
     save_location(
         db,
         entity,
         patch.validate_values(LocationWrite, patch.apply(current)),
         patch.protected_translation_removals,
     )
+    result = read_location(db, entity, request, "en")
+    result.section_translations = finish_translations() or None
     db.commit()
-    return read_location(db, entity, request, "en")
+    return result
 
 
 @router.put("/{location_id}", response_model=LocationRead)

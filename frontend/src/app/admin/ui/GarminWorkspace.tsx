@@ -202,7 +202,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
     },
     [read],
   )
-  const refreshSignal = useAdminPolling(refresh, retry)
+  const { signal: refreshSignal } = useAdminPolling(refresh, retry)
 
   async function run(kind: Operation, action: () => Promise<void>) {
     const signal = refreshSignal.current

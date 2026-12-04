@@ -25,7 +25,7 @@ export type AdminStage = FromSchema<Schemas['AdminStageRead']>
 export type StageOverride = FromSchema<Schemas['StageOverride']>
 
 function draftFetch(input: string, init?: RequestInit) {
-  return fetch(imageUrl(input, true) + new URL(input).search, init)
+  return fetch(imageUrl(input, true), init)
 }
 
 export function trackingClient(endpoint: string, draft = false) {
@@ -51,8 +51,16 @@ export function overnightsClient(
     ...(fetchFunction ? { fetchFn: fetchFunction } : draft ? { fetchFn: draftFetch } : {}),
     globalParams: { cache: 'no-store' },
   })
-  return async (hikeId: string, signal?: AbortSignal): Promise<OvernightStay[]> => {
-    const response = await client[overnightPath].get({ params: { hike_id: hikeId }, signal })
+  return async (
+    hikeId: string,
+    signal?: AbortSignal,
+    locale?: string,
+  ): Promise<OvernightStay[]> => {
+    const response = await client[overnightPath].get({
+      params: { hike_id: hikeId },
+      query: { locale },
+      signal,
+    })
     if (!response.ok) {
       throw new Error('Overnight request failed')
     }

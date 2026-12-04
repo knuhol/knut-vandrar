@@ -22,12 +22,10 @@ import { useAdminFeedback } from './useAdminFeedback'
 import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow } from './EditorFieldRow'
 import { PendingUploadRow } from './PendingUploadRow'
-import {
-  ManagedTranslationField,
-  ManagedTranslationScope,
-  type SaveTargetFields,
-} from './ManagedTranslationField'
+import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import { EditorSection } from './EditorSection'
+import { isCommandEnter } from '@/admin/shortcuts'
+import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -92,10 +90,14 @@ export function GalleryEditor({
 
   const { feedback, show: setMessage } = useAdminFeedback()
   const [picked, setPicked] = useState<string>()
-  const [targetsDirty, setTargetsDirty] = useState<Record<string, boolean>>({})
-  const targetSaves = useRef(new Map<string, SaveTargetFields>())
+  const [targetsDirty, setTargetsDirty] = useState<Record<string, number>>({})
+  const targetSaves = useRef(new Map<string, CaptureTargetEdits>())
   const reportTargets = useCallback((key: string, dirty: boolean) => {
-    setTargetsDirty((current) => (current[key] === dirty ? current : { ...current, [key]: dirty }))
+    setTargetsDirty((current) =>
+      !dirty && !current[key]
+        ? current
+        : { ...current, [key]: dirty ? (current[key] ?? 0) + 1 : 0 },
+    )
   }, [])
 
   const translationScope = useMemo(
@@ -103,7 +105,7 @@ export function GalleryEditor({
       id: '',
       onDirty: reportTargets,
       onWrite: onWriteChange,
-      register: (field: string, save: SaveTargetFields | null, photoId: string) => {
+      register: (field: string, save: CaptureTargetEdits | null, photoId: string) => {
         const key = `${photoId}:${field}`
         if (save) {
           targetSaves.current.set(key, save)
@@ -166,6 +168,70 @@ export function GalleryEditor({
       controller.abort()
     }
   }, [hikeId, setMessage])
+
+  function savePhoto(photo: Photo, explicit: boolean) {
+    return run(photo.id, async () => {
+      const draft = drafts[photo.id]
+      const original = editBases[photo.id] || photo
+      const targets = captureSectionTranslations(
+        [...targetSaves.current].flatMap(([key, capture]) =>
+          key.startsWith(photo.id + ':') ? [capture] : [],
+        ),
+      )
+      const targetChanges = await targets.prepare()
+      if ((draft && changed(photo)) || targetChanges.length > 0) {
+        const submitted = draft ?? photoText(photo, 'en')
+        let acknowledged: Photo
+        try {
+          acknowledged = (await saveFields(
+            draftPath(`photos/${photo.id}`, owner),
+            { english: { alt: original.alt, caption: original.caption } },
+            {
+              english: {
+                alt: submitted.alt,
+                caption: submitted.caption || null,
+              },
+            },
+            explicit,
+            photo,
+            targetChanges,
+          )) as unknown as Photo
+        } catch (error) {
+          if (
+            validation.report(
+              error,
+              explicit,
+              (path) => {
+                const key = path.at(-1) ?? 'alt'
+                if (explicit && (key === 'alt' || key === 'caption')) {
+                  setField(key)
+                  setPicked(photo.id)
+                }
+                return [photo.id, key]
+              },
+              photo.id,
+            )
+          ) {
+            throw new Error(messages.persistence.invalid, { cause: error })
+          }
+          throw error
+        }
+        targets.accept(acknowledged)
+        validation.clear(photo.id)
+        setEditBases((current) => ({ ...current, [photo.id]: acknowledged }))
+        setDrafts((current) => {
+          const canonical = photoText(acknowledged, 'en')
+          const local = acknowledgedFields(submitted, current[photo.id] ?? submitted, canonical)
+          const next = { ...current, [photo.id]: local }
+          if (!photoTextChanged(local, canonical)) {
+            delete next[photo.id]
+          }
+          return next
+        })
+        setItems((current) => current.map((item) => (item.id === photo.id ? acknowledged : item)))
+      }
+    })
+  }
 
   async function run(target: string, action: () => Promise<void>) {
     if (locks.current.has(target)) {
@@ -422,7 +488,23 @@ export function GalleryEditor({
                 return null
               }
               return (
-                <Box key={photo.id} hidden={photo.id !== selectedPhoto}>
+                <Box
+                  key={photo.id}
+                  hidden={photo.id !== selectedPhoto}
+                  onKeyDown={(event) => {
+                    if (
+                      isCommandEnter(event) &&
+                      event.target instanceof HTMLInputElement &&
+                      modified &&
+                      !pending.includes(photo.id) &&
+                      !pending.includes('collection')
+                    ) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      void savePhoto(photo, true)
+                    }
+                  }}
+                >
                   <Stack spacing={2}>
                     <ManagedTranslationScope.Provider value={translationScope}>
                       {(['alt', 'caption'] as const).map((textKey) => {
@@ -482,7 +564,16 @@ export function GalleryEditor({
 
                     <PersistenceControls
                       action={messages.persistence.savePhoto}
-                      signature={changed(photo) ? JSON.stringify(drafts[photo.id]) : ''}
+                      signature={
+                        changed(photo) || hasTargetEdits(photo.id)
+                          ? JSON.stringify([
+                              drafts[photo.id],
+                              Object.entries(targetsDirty).filter(([key]) =>
+                                key.startsWith(photo.id + ':'),
+                              ),
+                            ])
+                          : ''
+                      }
                       pending={pending.includes(photo.id)}
                       blocked={pending.includes('collection')}
                       invalid={failures[photo.id] === messages.persistence.invalid}
@@ -491,81 +582,7 @@ export function GalleryEditor({
                           ? undefined
                           : failures[photo.id]
                       }
-                      onSave={(explicit) =>
-                        run(photo.id, async () => {
-                          const draft = drafts[photo.id]
-                          const original = editBases[photo.id] || photo
-                          let acknowledgedText: ReturnType<typeof photoText> | undefined
-                          if (draft && changed(photo)) {
-                            let acknowledged: Photo
-                            try {
-                              acknowledged = (await saveFields(
-                                draftPath(`photos/${photo.id}`, owner),
-                                { english: { alt: original.alt, caption: original.caption } },
-                                { english: { alt: draft.alt, caption: draft.caption || null } },
-                                explicit,
-                              )) as unknown as Photo
-                            } catch (error) {
-                              if (
-                                validation.report(
-                                  error,
-                                  explicit,
-                                  (path) => {
-                                    const key = path.at(-1) ?? 'alt'
-                                    if (explicit && (key === 'alt' || key === 'caption')) {
-                                      setField(key)
-                                      setPicked(photo.id)
-                                    }
-                                    return [photo.id, key]
-                                  },
-                                  photo.id,
-                                )
-                              ) {
-                                throw new Error(messages.persistence.invalid, { cause: error })
-                              }
-                              throw error
-                            }
-                            acknowledgedText = photoText(acknowledged, 'en')
-                            validation.clear(photo.id)
-                            setEditBases((current) => ({ ...current, [photo.id]: acknowledged }))
-                            setDrafts((current) => {
-                              const canonical = photoText(acknowledged, 'en')
-                              const local = acknowledgedFields(
-                                draft,
-                                current[photo.id] ?? draft,
-                                canonical,
-                              )
-                              const next = { ...current, [photo.id]: local }
-                              if (!photoTextChanged(local, canonical)) {
-                                delete next[photo.id]
-                              }
-                              return next
-                            })
-                            setItems((current) =>
-                              current.map((item) => (item.id === photo.id ? acknowledged : item)),
-                            )
-                          }
-                          if (explicit) {
-                            for (const [key, save] of [...targetSaves.current]) {
-                              if (
-                                key.startsWith(photo.id + ':') &&
-                                !(await save(
-                                  acknowledgedText ? photo.id : undefined,
-                                  key.endsWith('.caption')
-                                    ? draft?.caption !== photoText(original, 'en').caption
-                                      ? acknowledgedText?.caption
-                                      : undefined
-                                    : draft?.alt !== original.alt
-                                      ? acknowledgedText?.alt
-                                      : undefined,
-                                ))
-                              ) {
-                                break
-                              }
-                            }
-                          }
-                        })
-                      }
+                      onSave={(explicit) => savePhoto(photo, explicit)}
                     />
                     {photo.id === selectedPhoto && (
                       <>

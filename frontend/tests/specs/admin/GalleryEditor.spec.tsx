@@ -20,26 +20,33 @@ test('switching gallery photos preserves the correct caption, translation and co
     translation: { locale: 'en', review_status: 'source' },
   }))
   const apiMock = jest.mocked(api)
-  apiMock.mockImplementation((path, method) => {
+  apiMock.mockImplementation((path, method, body) => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(
+        (body as { value: string }[]).map(({ value }) => ({ value, empty: false, changed: true })),
+      )
+    }
     if (path.startsWith('translations/fields/photo/')) {
       const parts = path.split('/')
       const field = parts[3]
       const id = parts[4]
-      const units = translationFixtures(
-        id,
-        'photo.' + field,
-        field === 'alt' ? (id === 'p1' ? 'Lake' : 'Ridge') : null,
-        method === 'PATCH' ? 'Sjön' : null,
+      return Promise.resolve(
+        translationFixtures(
+          id,
+          'photo.' + field,
+          field === 'alt' ? (id === 'p1' ? 'Lake' : 'Ridge') : null,
+          null,
+        ),
       )
-      return Promise.resolve(method === 'PATCH' ? units[0] : units)
     }
     if (!method || method === 'GET') {
       return Promise.resolve({ items: photos, total: photos.length })
     }
-    const saved = path.includes('/sv')
-      ? { ...photos[0], alt: 'Sjön', translation: { locale: 'sv', review_status: 'manual' } }
-      : { ...photos[0], caption: 'Below the ridge' }
-    return Promise.resolve(saved)
+    return Promise.resolve({
+      ...photos[0],
+      caption: 'Below the ridge',
+      section_translations: translationFixtures('p1', 'photo.alt', 'Lake', 'Sjön'),
+    })
   })
   render(
     <EditorSections initialSection="gallery">
@@ -72,12 +79,10 @@ test('switching gallery photos preserves the correct caption, translation and co
   await waitFor(() => {
     expect(apiMock).toHaveBeenCalledWith('photos/p1', 'PATCH', {
       changes: [{ path: ['english', 'caption'], before: null, value: 'Below the ridge' }],
+      translation_changes: [
+        expect.objectContaining({ field_type: 'photo.alt', locale: 'sv', text: 'Sjön' }),
+      ],
     })
-    expect(apiMock).toHaveBeenCalledWith(
-      'translations/fields/photo/alt/p1/sv',
-      'PATCH',
-      expect.objectContaining({ action: 'save', text: 'Sjön' }),
-    )
   })
 })
 

@@ -43,6 +43,7 @@ from knut_vandrar_backend.models.location import HikingLocation, LocationLogo
 from knut_vandrar_backend.models.media import MediaImportReceipt
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import Language
+from knut_vandrar_backend.models.translation import FieldSourceRevision
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, TARGETS, present
 from knut_vandrar_backend.translations.lifecycle import read_unit, write_target
@@ -400,6 +401,17 @@ def _apply_photo(
     english = incoming["en"]
     confirmation, _ = _photo_protection(db, photo, asset)
     set_source(db, "photo", photo, {"alt": english.alt, "caption": english.caption}, confirmation)
+    for field_name in ("alt", "caption"):
+        field_key = f"photo.{field_name}"
+        revision = db.get(FieldSourceRevision, (field_key, photo.id))
+        changed_at = english.source_changed_at.get(field_name)
+        if revision is not None:
+            revision.changed_at = changed_at
+        elif changed_at is not None:
+            db.add(
+                FieldSourceRevision(field_type=field_key, owner_id=photo.id, changed_at=changed_at)
+            )
+    db.flush()
     for locale in TARGETS:
         target = incoming.get(locale)
         if target is None:
@@ -408,7 +420,7 @@ def _apply_photo(
             unit = read_unit(db, field, photo.id, locale)
             value = getattr(target, field.name)
             state = target.fields.get(field.name) or PhotoFieldState()
-            if not (present(value) or present(unit.target)):
+            if not (present(value) or present(unit.target) or state.text_changed_at is not None):
                 continue
             if (
                 value == unit.target

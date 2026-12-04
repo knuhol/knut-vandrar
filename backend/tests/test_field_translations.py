@@ -1,6 +1,7 @@
 """Field context, restoration and protection through actual editor writes."""
 
 import hashlib
+from collections.abc import Iterator
 from typing import Any, cast
 from uuid import UUID
 
@@ -8,9 +9,13 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.models.translation import FieldTranslationHistory
+from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale
+from knut_vandrar_backend.translations.lifecycle import Action, Unit, apply_action, read_unit
 from tests.helpers import _db_session
+from tests.test_dependency_integrity import migrated_postgres as migrated_postgres
 
 
 def location(client: TestClient, name: str = "National Park") -> tuple[str, str]:
@@ -526,3 +531,128 @@ def test_nested_translation_blockers_keep_child_identity_and_link_to_parent(
         and item["locale"] == "sv"
         and item["owner"]["path"] == f"/admin/hikes/{owner}#achievements"
     } == names
+
+
+def test_section_save_rolls_back_source_and_both_targets_on_second_target_failure(
+    client: TestClient, migrated_postgres: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import HTTPException
+
+    from knut_vandrar_backend.api import editing
+    from knut_vandrar_backend.database.dependencies import get_db
+    from knut_vandrar_backend.main import app
+
+    def isolated_session() -> Iterator[Session]:
+        with migrated_postgres() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, isolated_session)
+    response = client.post("/api/regions", json={"english": {"name": "Original"}})
+    assert response.is_success, response.text
+    owner = UUID(response.json()["id"])
+    endpoint = f"/api/regions/{owner}"
+    field = FIELDS["region.name"]
+    with migrated_postgres() as db:
+        baseline = read_unit(db, field, owner, "cs")
+        source_revision = str(baseline.source_revision)
+        source_fingerprint = baseline.source_fingerprint
+    inputs = {
+        "changes": [{"path": ["english", "name"], "before": "Original", "value": "New source"}],
+        "translation_changes": [
+            {
+                "field_type": field.key,
+                "locale": locale,
+                "source_revision": source_revision,
+                "source_fingerprint": source_fingerprint,
+                "target_revision": None,
+                "text": value,
+            }
+            for locale, value in [("cs", "Český text"), ("sv", "Svensk text")]
+        ],
+    }
+
+    def fail_second(db: Session, unit: Unit, action: Action, value: str | None) -> None:
+        if unit.locale == "sv":
+            assert read_unit(db, field, owner, "cs").target == "Český text"
+            raise HTTPException(422, "Second target failed")
+        apply_action(db, unit, action, value)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(editing, "apply_action", fail_second)
+        assert client.patch(endpoint, json=inputs).status_code == 422
+    with migrated_postgres() as db:
+        for locale in ("cs", "sv"):
+            unit = read_unit(db, field, owner, locale)
+            assert unit.source == "Original" and unit.target is None
+    success = client.patch(endpoint, json=inputs)
+    assert success.is_success, success.text
+    target_values: list[tuple[TargetLocale, str]] = [("cs", "Český text"), ("sv", "Svensk text")]
+    with migrated_postgres() as db:
+        for locale, value in target_values:
+            unit = read_unit(db, field, owner, locale)
+            assert unit.source == "New source" and unit.target == value and unit.approved
+    assert client.patch(endpoint, json=inputs).status_code == 412
+
+
+def test_normalization_forecasts_noop_actions_and_matches_protected_deletion(
+    client: TestClient,
+) -> None:
+    from tests.helpers import _planned_payload
+
+    hike = client.post(
+        "/_test/published-hikes",
+        json=_planned_payload(
+            english={
+                "title": "A hike",
+                "summary_markdown": "",
+                "geographic_label": "National park",
+            }
+        ),
+    ).json()
+    field = "hike_geographic_label.geographic_label"
+    endpoint = f"/api/translations/fields/hike_geographic_label/geographic_label/{hike['id']}"
+    saved = change(
+        client, endpoint, read(client, endpoint), action="save", text="  Národní\u0085park "
+    ).json()
+    assert saved["target"] == "Národní park"
+    saved = change(client, endpoint, saved, action="revoke_approval").json()
+    root = "/api/translations/normalize"
+
+    def forecast(value: str) -> dict[str, Any]:
+        response = client.post(
+            root,
+            json=[
+                {
+                    "field_type": field,
+                    "owner_id": hike["id"],
+                    "locale": saved["locale"],
+                    "value": value,
+                }
+            ],
+        )
+        assert response.is_success, response.text
+        return cast(dict[str, Any], response.json()[0])
+
+    expected = {"value": "Národní park", "empty": False, "changed": False, "action": "approve"}
+    assert forecast(" Národní\u0085\u00a0park  ") == expected
+    from knut_vandrar_backend.models.location import HikeGeographicLabel
+    from knut_vandrar_backend.translations.content import set_source
+
+    with _db_session(client) as db:
+        owner = db.get(HikeGeographicLabel, UUID(hike["id"]))
+        assert owner is not None
+        set_source(db, "hike_geographic_label", owner, {"geographic_label": "Another park"})
+        db.commit()
+    saved = read(client, endpoint)
+    assert forecast(" Národní   park ") == {**expected, "action": "promote"}
+    assert forecast("\u0085")["empty"] is True
+    assert forecast("\ufeff") == {
+        "value": "\ufeff",
+        "empty": False,
+        "changed": True,
+        "action": "save",
+    }
+    assert change(client, endpoint, saved, action="save", text="\u0085").status_code == 409
+    assert change(
+        client, endpoint, saved, action="save", text="\u0085", confirm_protected_removal=True
+    ).is_success

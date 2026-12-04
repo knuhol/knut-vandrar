@@ -24,14 +24,16 @@ from knut_vandrar_backend.models.translation import (
     TranslationFieldPolicy,
     TranslationJob,
 )
+from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.configuration import missing_policy
 from knut_vandrar_backend.translations.fields import FIELDS, STORES
 from knut_vandrar_backend.translations.lifecycle import ACTIVE, active_jobs
 from knut_vandrar_backend.translations.model_catalog import (
     CatalogError,
+    ModelCapabilityError,
     TranslationModel,
-    model_inventory,
     model_status,
+    require_model,
 )
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -69,7 +71,7 @@ def translation_models(db: DatabaseSession) -> ModelCatalog:
         configurations.setdefault(model, []).append(
             ConfigurationLink(id=configuration_id, name=name)
         )
-    inventory, error = model_inventory()
+    inventory, error = model_catalog.model_inventory()
     models = (
         model_status(model, inventory)
         for model in sorted(configurations.keys() | (inventory or {}).keys())
@@ -87,17 +89,12 @@ def translation_models(db: DatabaseSession) -> ModelCatalog:
     )
 
 
-def require_supported_model(model: str, *, replacing: bool = True) -> None:
-    inventory, _ = model_inventory()
-    status = model_status(model, inventory)
-    if status.available is None:
-        raise HTTPException(503, "OpenAI model availability could not be verified. Try again.")
-    if not status.compatible or not status.available:
-        raise HTTPException(
-            409, "This model is unavailable for translation. Select a supported model."
-        )
-    if replacing and status.shutdown_date:
-        raise HTTPException(422, "This model is deprecated. Select a supported replacement.")
+def require_configuration_capability(model: str, effort: str) -> None:
+    inventory, _ = model_catalog.model_inventory()
+    try:
+        require_model(model, inventory, effort, configuring=True)
+    except ModelCapabilityError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
 
 
 def require_configuration(
@@ -151,7 +148,7 @@ def list_configurations(db: DatabaseSession) -> list[TranslationConfigurationRea
 def create_configuration(
     payload: TranslationConfigurationWrite, db: DatabaseSession
 ) -> TranslationConfigurationRead:
-    require_supported_model(payload.model)
+    require_configuration_capability(payload.model, payload.reasoning_effort)
     return save_configuration(db, TranslationConfiguration(**payload.model_dump()))
 
 
@@ -161,7 +158,7 @@ def edit_configuration(
 ) -> TranslationConfigurationRead:
     record = require_configuration(db, configuration_id, lock=True)
     require_configuration_idle(db, configuration_id)
-    require_supported_model(payload.model)
+    require_configuration_capability(payload.model, payload.reasoning_effort)
     for key, value in payload.model_dump().items():
         setattr(record, key, value)
     return save_configuration(db, record)
@@ -172,7 +169,7 @@ def duplicate_configuration(
     configuration_id: UUID, payload: DuplicateConfiguration, db: DatabaseSession
 ) -> TranslationConfigurationRead:
     original = require_configuration(db, configuration_id)
-    require_supported_model(original.model)
+    require_configuration_capability(original.model, original.reasoning_effort)
     values = TranslationConfigurationWrite.model_validate(
         original, from_attributes=True
     ).model_dump(exclude={"name"})

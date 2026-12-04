@@ -82,6 +82,10 @@ class FieldTranslationWrite(BaseModel):
     confirm_protected_removal: bool = False
 
 
+class TranslatedSectionRead(BaseModel):
+    section_translations: list[FieldTranslationRead] | None = None
+
+
 class LocaleTranslationWrite(FieldTranslationWrite):
     locale: TargetLocale
 

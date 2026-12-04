@@ -1,6 +1,7 @@
 """Public CRUD routes for hikes and localized reading."""
 
 import hashlib
+from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 from math import ceil
@@ -13,16 +14,17 @@ from pydantic import AwareDatetime, BaseModel, HttpUrl, TypeAdapter
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.authored import read_authored
 from knut_vandrar_backend.api.editing import (
     FieldProblem,
-    SectionPatch,
+    TranslatedSectionPatch,
     check_image_revision,
     editable_fields,
     require_draft_owner,
 )
 from knut_vandrar_backend.api.hike_categories import long_distance_condition
+from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE, require_visible_hike
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
     PhotoBody,
@@ -45,7 +47,7 @@ from knut_vandrar_backend.api.schemas.hike import (
 )
 from knut_vandrar_backend.api.schemas.location import AchievementRead
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.api.schemas.translation import TranslationBlocker
+from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead, TranslationBlocker
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.media.covers import (
     COVER_DERIVATIVE_TYPES,
@@ -94,7 +96,9 @@ from knut_vandrar_backend.translations.core import (
     SOURCE_LOCALE,
     TARGET_LOCALES,
 )
+from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, present
 from knut_vandrar_backend.translations.lifecycle import (
+    normalize_text,
     retire_units,
     track_source_changes,
     update_slug,
@@ -130,13 +134,18 @@ def get_translation_readiness(hike_id: UUID, db: DatabaseSession) -> list[Transl
 def list_hikes(
     request: Request,
     db: DatabaseSession,
+    admin: AdminViewer,
     locale: str = SOURCE_LOCALE,
     limit: Limit = 10,
     offset: Offset = 0,
     category: Literal["long_distance", "multi_day"] | None = None,
 ) -> Page[HikeSummaryRead]:
     _require_locale(db, locale)
-    query = select(HikeTranslation).join(Hike).where(hike_locale_row_condition(db, locale))
+    query = (
+        select(HikeTranslation)
+        .join(Hike)
+        .where(hike_locale_row_condition(db, locale, preview=admin))
+    )
     if category is not None:
         long_distance = long_distance_condition()
         query = query.where(long_distance if category == "long_distance" else ~long_distance)
@@ -160,12 +169,16 @@ def list_hikes(
 
 
 @router.get("/ongoing", response_model=OngoingHikeRead | None)
-def get_ongoing_hike(db: DatabaseSession, locale: str = SOURCE_LOCALE) -> OngoingHikeRead | None:
+def get_ongoing_hike(
+    db: DatabaseSession, admin: AdminViewer, locale: str = SOURCE_LOCALE
+) -> OngoingHikeRead | None:
     _require_locale(db, locale)
     active = ongoing_hikes(db)
     if len(active) != 1:
         return None
     hike = active[0]
+    if not admin and not hike.published:
+        return None
     if (not local_replay_available() or not hike.published) and hike.id == active_replay_id(db):
         return None
     translation = _display_translation(db, hike, locale)
@@ -190,15 +203,21 @@ def _hike_order(reverse: bool = False) -> tuple[Any, ...]:
 
 
 @router.get("/{hike_id}/neighbors/{locale}", response_model=HikeNeighborsRead)
-def get_hike_neighbors(hike_id: UUID, locale: str, db: DatabaseSession) -> HikeNeighborsRead:
+def get_hike_neighbors(
+    hike_id: UUID, locale: str, db: DatabaseSession, admin: AdminViewer
+) -> HikeNeighborsRead:
     """Adjacent translated hikes in the same stable order as the public hike listing."""
     _require_locale(db, locale)
-    hike = db.get(Hike, hike_id)
-    if hike is None or _display_translation(db, hike, locale) is None:
+    hike = require_visible_hike(db, hike_id, locale, admin)
+    if _display_translation(db, hike, locale, preview=admin) is None:
         raise HTTPException(status_code=404, detail="Hike translation not found")
     start = func.coalesce(Hike.actual_start_at, Hike.planned_start_at)
     current_start = hike.actual_start_at or hike.planned_start_at
-    query = select(HikeTranslation).join(Hike).where(hike_locale_row_condition(db, locale))
+    query = (
+        select(HikeTranslation)
+        .join(Hike)
+        .where(hike_locale_row_condition(db, locale, preview=admin))
+    )
 
     def neighbor(previous: bool) -> HikeNeighborRead | None:
         id_condition = Hike.id < hike_id if previous else Hike.id > hike_id
@@ -231,13 +250,15 @@ def get_hike_neighbors(hike_id: UUID, locale: str, db: DatabaseSession) -> HikeN
     responses={404: {"description": "Hike translation not found"}},
 )
 def get_hike(
-    hike_id: UUID, request: Request, db: DatabaseSession, locale: str = SOURCE_LOCALE
+    hike_id: UUID,
+    request: Request,
+    db: DatabaseSession,
+    admin: AdminViewer,
+    locale: str = SOURCE_LOCALE,
 ) -> HikeRead:
     _require_locale(db, locale)
-    hike = db.get(Hike, hike_id)
-    if hike is None:
-        raise HTTPException(status_code=404, detail="Hike not found")
-    translation = _display_translation(db, hike, locale)
+    hike = require_visible_hike(db, hike_id, locale, admin)
+    translation = _display_translation(db, hike, locale, preview=admin)
     if translation is None:
         raise HTTPException(status_code=404, detail="Hike translation not found")
     return _detail(db, hike, translation, request, locale)
@@ -253,9 +274,12 @@ def get_hike_cover_image(
     hike_id: UUID,
     request: Request,
     db: DatabaseSession,
+    admin: AdminViewer,
     variant: CoverVariant | None = None,
     v: str | None = None,
+    locale: str = SOURCE_LOCALE,
 ) -> Response:
+    require_visible_hike(db, hike_id, locale, admin)
     derivative = db.get(HikeCoverAsset, (hike_id, variant)) if variant is not None else None
     asset: HikeCoverAsset | HikeCoverImage
     if derivative is not None:
@@ -273,11 +297,8 @@ def get_hike_cover_image(
         return RedirectResponse(
             f"{current.path}?{current.query}", headers={"Cache-Control": "no-store"}
         )
-    response = image_response(
-        lambda: asset.content, content_type, asset.sha256, request, immutable=v is not None
-    )
-    if not db.scalar(select(Hike.published).where(Hike.id == hike_id)):
-        response.headers["Cache-Control"] = "private, no-store"
+    response = image_response(lambda: asset.content, content_type, asset.sha256, request)
+    response.headers["Cache-Control"] = "private, no-store" if admin else PUBLIC_MEDIA_CACHE
     return response
 
 
@@ -290,7 +311,7 @@ def get_hike_cover_image(
     },
 )
 def get_hike_by_slug(
-    locale: str, slug: str, request: Request, db: DatabaseSession
+    locale: str, slug: str, request: Request, db: DatabaseSession, admin: AdminViewer
 ) -> HikeRead | Response:
     _require_locale(db, locale)
     translation = db.scalar(
@@ -305,28 +326,30 @@ def get_hike_by_slug(
             )
         )
         if alias is not None:
-            owner = db.get(Hike, alias.hike_id)
-            if owner is None or (current := _display_translation(db, owner, locale)) is None:
+            owner = require_visible_hike(db, alias.hike_id, locale, admin)
+            if (current := _display_translation(db, owner, locale, preview=admin)) is None:
                 raise HTTPException(404, "Hike translation not found")
             canonical = current.slug
             if canonical != slug:
-                return RedirectResponse(url=f"/api/hikes/{locale}/{canonical}", status_code=308)
+                return RedirectResponse(
+                    url=f"/api/hikes/{locale}/{canonical}",
+                    status_code=308,
+                    headers={"Cache-Control": "no-store"},
+                )
             translation = current
-        elif locale != SOURCE_LOCALE:
+        elif admin and locale != SOURCE_LOCALE:
             translation = db.scalar(
                 select(HikeTranslation)
                 .join(Hike)
                 .where(
                     Hike.published.is_(False),
-                    hike_locale_row_condition(db, locale),
+                    hike_locale_row_condition(db, locale, preview=True),
                     HikeTranslation.slug == slug,
                 )
             )
     if translation is None:
         raise HTTPException(404, "Hike translation not found")
-    hike = db.get(Hike, translation.hike_id)
-    if hike is None or (hike.published and not available_hike_locale(db, locale, hike)):
-        raise HTTPException(status_code=404, detail="Hike translation not found")
+    hike = require_visible_hike(db, translation.hike_id, locale, admin)
     return _detail(db, hike, translation, request, locale)
 
 
@@ -350,7 +373,7 @@ def completion_preview(
 
 @router.patch("/{hike_id}", response_model=HikeRead)
 def patch_hike(
-    hike_id: UUID, patch: SectionPatch, request: Request, db: DatabaseSession
+    hike_id: UUID, patch: TranslatedSectionPatch, request: Request, db: DatabaseSession
 ) -> HikeRead:
     changed = {item.path[0] for item in patch.changes}
     if "status" in changed:
@@ -358,7 +381,7 @@ def patch_hike(
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(404, "Hike not found")
-    detail = get_hike(hike_id, request, db).model_dump(mode="json")
+    detail = get_hike(hike_id, request, db, True).model_dump(mode="json")
     model = HikeWrite if hike.published else DraftHikeWrite
     current = editable_fields(model, detail)
     values = patch.apply(
@@ -372,7 +395,16 @@ def patch_hike(
     ):
         values["actual_end_at"] = None
     payload = patch.validate_values(model, values)
-    return save_hike(hike, payload, request, db, changed, patch.protected_translation_removals)
+    finish_translations = patch.prepare_translations(db, hike_id, "hike", "hike_geographic_label")
+    return save_hike(
+        hike,
+        payload,
+        request,
+        db,
+        changed,
+        patch.protected_translation_removals,
+        finish_translations,
+    )
 
 
 @router.put("/{hike_id}", response_model=HikeRead)
@@ -393,6 +425,7 @@ def save_hike(
     db: Session,
     changed: set[str] | None = None,
     confirmed: dict[str, dict[str, UUID]] | None = None,
+    finish_translations: Callable[[], list[FieldTranslationRead]] | None = None,
 ) -> HikeRead:
     require_field_replay_lifecycle(db, hike, payload.status)
     if (
@@ -430,11 +463,12 @@ def save_hike(
     english = _translation(db, hike.id, SOURCE_LOCALE)
     if english is None:
         raise HTTPException(status_code=409, detail="English source translation is missing")
-    content_changed = (
-        english.title != payload.english.title
-        or english.tagline != payload.english.tagline
-        or english.summary_markdown != payload.english.summary_markdown
-        or english.description_markdown != payload.english.description_markdown
+    english_fields = {
+        field.name: normalize_text(field, getattr(payload.english, field.name))
+        for field in FIELDS_BY_OWNER["hike"]
+    }
+    content_changed = any(
+        getattr(english, field) != value for field, value in english_fields.items()
     )
     sources = dict(hike.import_sources or {})
     if (
@@ -480,11 +514,12 @@ def save_hike(
             "hike",
             hike.id,
             english,
-            payload.english.model_dump(exclude={"geographic_label"}),
+            english_fields,
             confirmed,
         )
-        _set_translation_text(english, payload)
-        if title_changed and payload.english.title.strip():
+        for field, value in english_fields.items():
+            setattr(english, field, value)
+        if title_changed and present(payload.english.title):
             update_slug(db, english, payload.english.title)
     try:
         validate_selection(db, hike.id, payload.location_id, payload.track_collection_id, lock=True)
@@ -503,10 +538,13 @@ def save_hike(
         if cancelling and payload.actual_end_at is None:
             hike.actual_end_at = None
     hike.status = payload.status
-    db.commit()
+    translations = finish_translations() if finish_translations else None
+    db.flush()
     db.refresh(hike)
     result = _detail(db, hike, english, request)
+    result.section_translations = translations or None
     result.final_mapshare_error = final_error
+    db.commit()
     return result
 
 
@@ -647,8 +685,10 @@ def _translation(db: Session, hike_id: UUID, locale: str) -> HikeTranslation | N
     )
 
 
-def _display_translation(db: Session, hike: Hike, locale: str) -> HikeTranslation | None:
-    if hike.published and not available_hike_locale(db, locale, hike):
+def _display_translation(
+    db: Session, hike: Hike, locale: str, *, preview: bool = False
+) -> HikeTranslation | None:
+    if not preview and hike.published and not available_hike_locale(db, locale, hike):
         return None
     translation = _translation(db, hike.id, locale)
     if translation is None and not hike.published and locale != SOURCE_LOCALE:
@@ -742,7 +782,7 @@ def _detail(
             if hike.cover_image is not None
             else None
         ),
-        cover_sources=_cover_sources(hike, request),
+        cover_sources=_cover_sources(hike, request, locale),
         translation=_localized(db, translation, locale),
         available_translations=[
             HikeSlugRead(locale=code, slug=item.slug)
@@ -795,16 +835,18 @@ def _summary(
             if hike.cover_image is not None
             else None
         ),
-        cover_sources=_cover_sources(hike, request),
+        cover_sources=_cover_sources(hike, request, locale),
         translation=_localized(db, translation, locale),
     )
 
 
-def _cover_sources(hike: Hike, request: Request) -> HikeCoverSources | None:
+def _cover_sources(hike: Hike, request: Request, locale: str) -> HikeCoverSources | None:
     cover = hike.cover_image
     if cover is None:
         return None
-    url = request.url_for("get_hike_cover_image", hike_id=str(hike.id))
+    url = request.url_for("get_hike_cover_image", hike_id=str(hike.id)).include_query_params(
+        locale=locale
+    )
     full = str(url.include_query_params(v=cover.sha256))
     variants = {
         key: str(url.include_query_params(variant=key, v=asset.sha256))
@@ -860,13 +902,6 @@ def _duration_days(hike: Hike) -> int | None:
         end = end.replace(tzinfo=UTC)
     seconds = (end - start).total_seconds()
     return ceil(seconds / 86400) if seconds > 0 else 0
-
-
-def _set_translation_text(translation: HikeTranslation, payload: HikeWrite) -> None:
-    translation.title = payload.english.title
-    translation.tagline = payload.english.tagline
-    translation.summary_markdown = payload.english.summary_markdown
-    translation.description_markdown = payload.english.description_markdown
 
 
 def _replace_cards(db: Session, hike: Hike, payload: HikeWrite) -> None:

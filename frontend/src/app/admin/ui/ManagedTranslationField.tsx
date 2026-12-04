@@ -34,7 +34,8 @@ import { EditorFieldRow } from './EditorFieldRow'
 import { editorFieldGap, formColumnGap, formDimensions, pixels } from './adminFormLayout'
 import { LanguageIndicator } from './LanguageIndicator'
 import { DraftOwner } from './PersistenceControls'
-import { useEditorRead } from './useEditorRead'
+import { useTranslationPoll } from './useTranslationPoll'
+import { useTranslationNormalization } from './useTranslationNormalization'
 import { useEditorEvent } from './useEditorEvent'
 import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
 import { ApiError } from '@/admin/client'
@@ -44,9 +45,8 @@ import {
   readTranslation,
   isMarkdownField,
   isTranslationRequired,
-  translationChanged,
   translationMessages as m,
-  translationWriteOrder,
+  type CaptureTargetEdits,
   writeTranslation,
   type TargetLocale,
   type TranslationAction,
@@ -55,18 +55,13 @@ import {
 import messages from '@/admin/messages/en.json'
 import type { Locale } from '@/i18n/routing'
 
-export type SaveTargetFields = (
-  acknowledgedOwner?: string,
-  acknowledgedSource?: string,
-) => Promise<boolean>
-
 export const ManagedTranslationScope = createContext<{
   id: string
   onDirty: (field: string, dirty: boolean) => void
   onWrite?: (started: boolean) => void
   onSaved?: () => void
   onRequired?: (field: string, missing: boolean) => void
-  register?: (field: string, save: SaveTargetFields | null, id: string) => void
+  register?: (field: string, save: CaptureTargetEdits | null, id: string) => void
 } | null>(null)
 
 const sourcePreference = 'admin-translations-show-source'
@@ -345,7 +340,7 @@ export function TranslationFlag({
 const englishFlag = <TranslationFlag locale="en" />
 const noUnits: TranslationUnit[] = []
 
-type TargetDraft = { text: string; sourceAtEdit: string; baseline?: TranslationUnit }
+type TargetDraft = { text: string; baseline?: TranslationUnit }
 
 type ManagedFieldProps = {
   field: string
@@ -388,33 +383,16 @@ function ManagedFieldContent({
   const [pending, setPending] = useState(false)
   const lock = useRef(false)
   const read = useCallback((signal: AbortSignal) => readTranslation(field, id, signal), [field, id])
-  const loaded = useEditorRead(id ? read : undefined)
+  const loaded = useTranslationPoll(id ? read : undefined, id)
   const { refresh, acknowledge } = loaded
   const draftsDirty = Object.keys(drafts).length > 0
   const onDirty = scope?.onDirty
   useEffect(() => {
     onDirty?.(id + ':' + field, draftsDirty || pending)
-    return () => onDirty?.(id + ':' + field, false)
-  }, [onDirty, id, field, draftsDirty, pending])
+  }, [onDirty, id, field, draftsDirty, drafts, pending])
   useEffect(() => {
-    if (!id) {
-      return
-    }
-    const timer = window.setInterval(() => {
-      refresh()
-    }, 5000)
-    function changed(event: Event) {
-      const updated = (event as CustomEvent<{ owner: string } | undefined>).detail?.owner
-      if (updated === id) {
-        refresh()
-      }
-    }
-    window.addEventListener(translationChanged, changed)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener(translationChanged, changed)
-    }
-  }, [id, refresh])
+    return () => onDirty?.(id + ':' + field, false)
+  }, [onDirty, id, field])
   const savedUnits = loaded.data
   const units = savedUnits ?? noUnits
   const requiredMissing = units.some(
@@ -429,197 +407,131 @@ function ManagedFieldContent({
   const target = (locale: TargetLocale) => units.find((item) => item.locale === locale)
   const selection = menu && target(menu.locale)
 
-  const save = useCallback(
-    async (
-      locale: TargetLocale,
-      action: TranslationAction,
-      item?: TranslationUnit,
-      acknowledgedOwner?: string,
-      acknowledgedSource?: string,
-    ) => {
-      if (lock.current) {
-        return false
-      }
-      const draft = drafts[locale]
-      if (
-        action === 'save' &&
-        (!draft ||
-          conflict === locale ||
-          savedUnits?.some((unit) => unit.locale === locale && unit.protection_locked))
-      ) {
-        return false
-      }
-      let unit = action === 'save' ? draft?.baseline : item
-      const ownerId = acknowledgedOwner || id
-      if (!ownerId) {
-        return false
+  const savedSource = units[0]?.source ?? null
+  const normalizedSource = useTranslationNormalization(field, sourceValue, savedSource)
+  const sourcePresent =
+    sourceValue === (savedSource ?? '')
+      ? Boolean(units[0]?.source_fingerprint)
+      : normalizedSource?.empty === false
+
+  const save = useEditorEvent(
+    async (locale: TargetLocale, action: TranslationAction, item?: TranslationUnit) => {
+      if (!item || action === 'save' || lock.current) {
+        return
       }
       lock.current = true
       onWrite?.(true)
       setPending(true)
       setError('')
       try {
-        if (draft && action === 'save' && (acknowledgedOwner || !unit)) {
-          const latest = (await readTranslation(field, ownerId)).find(
-            (candidate) => candidate.locale === locale,
-          )
-          if (!latest || latest.target_revision !== (unit?.target_revision ?? null)) {
-            setConflict(locale)
-            setError(m.conflict)
-            refresh()
-            return false
-          }
-          if ((latest.source ?? '') !== (acknowledgedSource ?? draft.sourceAtEdit)) {
-            setConflict(locale)
-            setError(m.saveSourceFirst)
-            refresh()
-            return false
-          }
-          unit = latest
-        }
-        if (
-          !unit ||
-          (action === 'save' && (unit.source ?? '') !== (acknowledgedSource ?? sourceValue))
-        ) {
-          setError(m.saveSourceFirst)
-          if (draft) {
-            setConflict(locale)
-          }
-          refresh()
-          return false
-        }
-        let confirmed = false
-        if (action === 'save' && unit.protected && !draft?.text.trim()) {
-          confirmed = await confirmAdmin('delete', m.removeTargetPrompt)
-          if (!confirmed) {
-            return false
-          }
-        }
-        const submitted = unit
-        const result = await writeTranslation(
-          submitted,
-          action,
-          action === 'save' ? (draft?.text ?? null) : null,
-          owner,
-          confirmed,
-        )
-        // Commit the acknowledged text before dropping its local draft.
+        const result = await writeTranslation(item, action, null, owner)
         acknowledge((previous) => [
           ...(previous ?? []).filter((entry) => entry.locale !== locale),
           result,
         ])
-        if (action === 'save') {
-          setDrafts((old) => {
-            const next = { ...old }
-            if (next[locale]?.text === draft?.text) {
-              delete next[locale]
-            } else if (next[locale]) {
-              next[locale] = { ...next[locale], baseline: result }
-            }
-            return next
-          })
-        } else {
-          setDrafts((old) => {
-            const pendingDraft = old[locale]
-            const baseline = pendingDraft?.baseline
-            if (
-              !pendingDraft ||
-              !baseline ||
-              baseline.target_revision !== submitted.target_revision ||
-              baseline.source_revision !== result.source_revision ||
-              baseline.source_fingerprint !== result.source_fingerprint ||
-              baseline.target !== result.target
-            ) {
-              return old
-            }
-            return { ...old, [locale]: { ...pendingDraft, baseline: result } }
-          })
-        }
-        if (action === 'save') {
-          onSaved?.()
-        }
-        return true
+        setDrafts((old) => {
+          const draft = old[locale]
+          if (draft && draft.baseline?.target_revision === item.target_revision) {
+            return { ...old, [locale]: { ...draft, baseline: result } }
+          }
+          return old
+        })
+        onSaved?.()
       } catch (error) {
         if (error instanceof ApiError && error.status === 412) {
-          if (draft) {
-            setConflict(locale)
-          }
+          setConflict(locale)
           setError(m.conflict)
           refresh()
-          onSaved?.()
         } else {
           setError(error instanceof Error ? error.message : messages.saveFailed)
         }
-        return false
       } finally {
         onWrite?.(false)
         lock.current = false
         setPending(false)
       }
     },
-    [
-      drafts,
-      conflict,
-      savedUnits,
-      sourceValue,
-      owner,
-      id,
-      field,
-      onWrite,
-      onSaved,
-      acknowledge,
-      refresh,
-    ],
   )
 
-  const saveDrafts = useEditorEvent<Parameters<SaveTargetFields>, Promise<boolean>>(
-    async (acknowledgedOwner, acknowledgedSource) => {
-      for (const locale of translationWriteOrder) {
-        if (
-          drafts[locale] &&
-          !(await save(locale, 'save', undefined, acknowledgedOwner, acknowledgedSource))
-        ) {
-          return false
+  const capture = useEditorEvent<[], ReturnType<CaptureTargetEdits>>(() => {
+    const entries = adminTargetLocales.flatMap((locale) => {
+      const draft = drafts[locale]
+      return draft ? [{ locale, draft }] : []
+    })
+    return {
+      inputs: entries.map(({ draft }) => ({ field_type: field, value: draft.text })),
+      async prepare(normalized) {
+        if (normalized.length !== entries.length) {
+          throw new Error(messages.saveFailed)
         }
-      }
-      return true
-    },
-  )
+        const changes = []
+        for (const [index, { locale, draft }] of entries.entries()) {
+          const baseline = draft.baseline
+          const current = target(locale)
+          if (
+            conflict === locale ||
+            baseline?.target_revision !== current?.target_revision ||
+            baseline?.source_revision !== current?.source_revision
+          ) {
+            setConflict(locale)
+            refresh()
+            throw new Error(m.conflict)
+          }
+          const value = normalized[index]
+          const confirmed = baseline?.protected && value.empty
+          if (confirmed && !(await confirmAdmin('delete', m.removeTargetPrompt))) {
+            throw new Error(m.removalCancelled)
+          }
+          changes.push({
+            field_type: field,
+            locale,
+            source_revision: baseline?.source_revision ?? null,
+            source_fingerprint: baseline?.source_fingerprint ?? null,
+            target_revision: baseline?.target_revision ?? null,
+            text: value.value,
+            confirm_protected_removal: Boolean(confirmed),
+          })
+        }
+        return changes
+      },
+      accept(saved) {
+        const updates = saved.filter((unit) => unit.field_type === field)
+        acknowledge((previous) => [
+          ...(previous ?? []).filter(
+            (unit) => !updates.some((next) => next.locale === unit.locale),
+          ),
+          ...updates,
+        ])
+        setDrafts((old) => {
+          const next = { ...old }
+          for (const { locale, draft } of entries) {
+            const baseline = updates.find((unit) => unit.locale === locale)
+            if (!baseline || !next[locale]) {
+              continue
+            }
+            if (next[locale].text === draft.text) {
+              delete next[locale]
+            } else {
+              next[locale] = { ...next[locale], baseline }
+            }
+          }
+          return next
+        })
+        setConflict(undefined)
+        setError('')
+      },
+    }
+  })
   const register = scope?.register
   useEffect(() => {
     if (!register || !draftsDirty) {
       return
     }
-    register(field, saveDrafts, id)
+    register(field, capture, id)
     return () => {
       register(field, null, id)
     }
-  }, [register, draftsDirty, field, saveDrafts, id])
-
-  const autosaveLocale = translationWriteOrder.find((locale) => {
-    const draft = drafts[locale]
-    const latest = target(locale)
-    return (
-      draft &&
-      latest &&
-      conflict !== locale &&
-      !latest.protection_locked &&
-      (latest.source ?? '') === sourceValue &&
-      latest.target_revision === (draft.baseline?.target_revision ?? null) &&
-      draft.sourceAtEdit === sourceValue
-    )
-  })
-  useEffect(() => {
-    if (!owner || !id || pending || (error && !conflict) || !autosaveLocale) {
-      return
-    }
-    const timer = window.setTimeout(() => {
-      void save(autosaveLocale, 'save', undefined, id)
-    }, 800)
-    return () => {
-      window.clearTimeout(timer)
-    }
-  }, [owner, id, pending, conflict, error, autosaveLocale, save])
+  }, [register, draftsDirty, field, capture, id])
 
   function input(locale: TargetLocale, languageFlag?: ReactNode) {
     const unit = target(locale)
@@ -633,7 +545,7 @@ function ManagedFieldContent({
         markdown={long && isMarkdownField(field)}
         {...textRows}
         value={draft?.text ?? unit?.target ?? ''}
-        disabled={!sourceValue.trim() || Boolean(id && !unit)}
+        disabled={!sourcePresent || Boolean(id && !unit)}
         slotProps={{
           htmlInput: {
             'aria-label': `${label} · ${messages.galleryLanguages[locale]}`,
@@ -651,17 +563,10 @@ function ManagedFieldContent({
             if (value === (context?.target ?? '')) {
               delete next[locale]
             } else {
-              next[locale] = { text: value, baseline: context, sourceAtEdit: sourceValue }
+              next[locale] = { text: value, baseline: context }
             }
             return next
           })
-        }}
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && draft) {
-            event.preventDefault()
-            event.stopPropagation()
-            void save(locale, 'save')
-          }
         }}
       />
     )
@@ -681,7 +586,7 @@ function ManagedFieldContent({
       if (useSaved || draft?.text === (latest.target ?? '')) {
         delete next[conflict]
       } else if (draft) {
-        next[conflict] = { ...draft, baseline: latest, sourceAtEdit: latest.source ?? '' }
+        next[conflict] = { ...draft, baseline: latest }
       }
       return next
     })
@@ -695,8 +600,8 @@ function ManagedFieldContent({
         !owner &&
         unit.target &&
         unit.freshness === 'current' &&
-        sourceValue.trim() &&
-        (unit.source ?? '') !== sourceValue,
+        sourcePresent &&
+        normalizedSource?.changed === true,
     )
     .map((unit) => unit.locale)
     .join(' ')

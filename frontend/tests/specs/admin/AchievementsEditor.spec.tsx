@@ -67,23 +67,29 @@ test('saves edited source and target fields within the achievement scope', async
   let acknowledged = source
   let savedTarget: string | null = null
   request.mockImplementation((path, method, value): Promise<Json> => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(
+        (value as { value: string }[]).map(({ value }) => ({ value, empty: false, changed: true })),
+      )
+    }
     if (path.startsWith('translations/fields/achievement/')) {
       const field = path.split('/')[3]
-      if (method === 'PATCH') {
-        savedTarget = 'Första vandringen'
-      }
-      const target = translationFixtures(
-        source.id,
-        'achievement.' + field,
-        field === 'title' ? acknowledged.title : acknowledged.description,
-        savedTarget,
+      return Promise.resolve(
+        translationFixtures(
+          source.id,
+          'achievement.' + field,
+          field === 'title' ? acknowledged.title : acknowledged.description,
+          savedTarget,
+        ),
       )
-      return Promise.resolve(method === 'PATCH' ? target[0] : target)
     }
     if (!method || method === 'GET') {
       return Promise.resolve({ items: [source], total: 1 })
     }
-    const body = value as { changes: { path: string[]; value: Json }[] }
+    const body = value as {
+      changes: { path: string[]; value: Json }[]
+      translation_changes: { text: string }[]
+    }
     const title = body.changes.find((edit) => edit.path.at(-1) === 'title')?.value
     const description = body.changes.find((edit) => edit.path.at(-1) === 'description')?.value
     acknowledged = {
@@ -91,7 +97,16 @@ test('saves edited source and target fields within the achievement scope', async
       title: typeof title === 'string' ? title : source.title,
       description: typeof description === 'string' ? description : source.description,
     }
-    return Promise.resolve(acknowledged)
+    savedTarget = body.translation_changes[0]?.text ?? null
+    return Promise.resolve({
+      ...acknowledged,
+      section_translations: translationFixtures(
+        source.id,
+        'achievement.title',
+        acknowledged.title,
+        savedTarget,
+      ),
+    })
   })
   const dirty = editor()
   await screen.findByRole('button', { name: source.title + ' tent' })
@@ -105,6 +120,9 @@ test('saves edited source and target fields within the achievement scope', async
   )
   expect(screen.getByRole('textbox', { name: 'Title · Czech' })).toBeVisible()
   expect(screen.getByRole('textbox', { name: 'Title · Swedish' })).toHaveValue('')
+  await waitFor(() => {
+    expect(screen.getByRole('textbox', { name: 'Title · Swedish' })).toBeEnabled()
+  })
   fireEvent.change(screen.getByRole('textbox', { name: 'Title · Swedish' }), {
     target: { value: 'Första vandringen' },
   })
@@ -128,16 +146,14 @@ test('saves edited source and target fields within the achievement scope', async
       { path: ['english', 'title'], before: 'First tent hike', value: 'First journey' },
       { path: ['english', 'description'], before: 'Three nights', value: 'Revised description' },
     ],
+    translation_changes: [
+      expect.objectContaining({
+        field_type: 'achievement.title',
+        text: 'Första vandringen',
+        source_fingerprint: 'hash:First tent hike',
+      }),
+    ],
   })
-  expect(request).toHaveBeenCalledWith(
-    'translations/fields/achievement/title/a1/sv',
-    'PATCH',
-    expect.objectContaining({
-      action: 'save',
-      text: 'Första vandringen',
-      source_fingerprint: 'hash:First journey',
-    }),
-  )
   expect(
     request.mock.calls.some(
       ([path]) => path.includes('requeue') || path.includes('/translations/cs'),
@@ -150,24 +166,36 @@ test('saves edited source and target fields within the achievement scope', async
 
 test('creation retry after a translation failure does not create duplicate achievements', async () => {
   let fail = true
-  request.mockImplementation((path, method): Promise<Json> => {
-    if (path.startsWith('translations/fields/achievement/')) {
-      if (method === 'PATCH' && fail) {
-        fail = false
-        return Promise.reject(new Error('Translation failed'))
-      }
-      const units = translationFixtures(
-        source.id,
-        'achievement.title',
-        'New title',
-        method === 'PATCH' ? 'Svenska' : null,
+  request.mockImplementation((path, method, body): Promise<Json> => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(
+        (body as { value: string }[]).map(({ value }) => ({ value, empty: false, changed: true })),
       )
-      return Promise.resolve(method === 'PATCH' ? units[0] : units)
+    }
+    if (path.startsWith('translations/fields/achievement/')) {
+      return Promise.resolve(
+        translationFixtures(source.id, 'achievement.title', 'New title', 'Svenska'),
+      )
     }
     if (!method || method === 'GET') {
       return Promise.resolve({ items: [], total: 0 })
     }
-    return Promise.resolve({ ...source, title: 'New title', description: null, icon: 'backpack' })
+    if (fail) {
+      fail = false
+      return Promise.reject(new Error('Translation failed'))
+    }
+    return Promise.resolve({
+      ...source,
+      title: 'New title',
+      description: null,
+      icon: 'backpack',
+      section_translations: translationFixtures(
+        source.id,
+        'achievement.title',
+        'New title',
+        'Svenska',
+      ),
+    })
   })
   editor()
   await waitFor(() => {
@@ -183,6 +211,9 @@ test('creation retry after a translation failure does not create duplicate achie
     },
   )
   expect(screen.getByRole('textbox', { name: 'Title · Czech' })).toBeVisible()
+  await waitFor(() => {
+    expect(screen.getByRole('textbox', { name: 'Title · Swedish' })).toBeEnabled()
+  })
   fireEvent.change(screen.getByRole('textbox', { name: 'Title · Swedish' }), {
     target: { value: 'Svenska' },
   })
@@ -195,10 +226,14 @@ test('creation retry after a translation failure does not create duplicate achie
   await waitFor(() => {
     expect(screen.getByRole('button', { name: messages.addAchievement })).toBeEnabled()
   })
-  expect(request.mock.calls.filter(([, method]) => method === 'POST')).toHaveLength(1)
-  expect(
-    request.mock.calls.filter(([path, method]) => path.endsWith('/sv') && method === 'PATCH'),
-  ).toHaveLength(2)
+  const creates = request.mock.calls.filter(
+    ([path, method]) => path.startsWith('achievements?') && method === 'POST',
+  )
+  expect(creates).toHaveLength(2)
+  expect(creates[0]).toEqual(creates[1])
+  expect(creates[1][2]).toMatchObject({
+    translation_changes: [expect.objectContaining({ locale: 'sv', text: 'Svenska' })],
+  })
 })
 
 test('deletion requires confirmation and removes the achievement inline', async () => {
@@ -294,7 +329,11 @@ test('a new draft achievement waits for an English title before its first write'
       },
     )
     await act(() => jest.advanceTimersByTimeAsync(800))
-    expect(request.mock.calls.filter(([, method]) => method === 'POST')).toHaveLength(1)
+    expect(
+      request.mock.calls.filter(
+        ([path, method]) => path.startsWith('achievements?') && method === 'POST',
+      ),
+    ).toHaveLength(1)
   } finally {
     jest.useRealTimers()
   }

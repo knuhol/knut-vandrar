@@ -36,6 +36,7 @@ import {
   translationWorkspaceSx,
 } from './TranslationWorkspaceParts'
 import { useTranslationPoll } from './useTranslationPoll'
+import { useTranslationNormalization } from './useTranslationNormalization'
 import { modelWarnings, useTranslationModels } from './useTranslationModels'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
@@ -48,6 +49,7 @@ import {
   readTranslation,
   isMarkdownField,
   isTranslationRequired,
+  normalizeTranslations,
   translationMessages as m,
   translationSubmissionFeedback,
   writeEditorialTranslations,
@@ -55,6 +57,7 @@ import {
   type TranslationAction,
   type TranslationSchema,
   type TranslationUnit,
+  type NormalizedText,
   type TargetLocale,
 } from '@/admin/managedTranslations'
 
@@ -425,7 +428,7 @@ function HumanTranslationQueue({
           next={view?.next ?? undefined}
           pendingMembership={!page && !view}
           advancing={Boolean(advancing && !result.error)}
-          resolved={Boolean(!advancing && page && !latest)}
+          resolved={Boolean((advancing && result.error) || (!advancing && page && !latest))}
           onDirty={onDirty}
           onBusy={onBusy}
           navigate={navigate}
@@ -444,7 +447,7 @@ function HumanTranslationQueue({
 }
 
 type EditorialDraft = { unit: TranslationUnit; value: string }
-type EditorialChange = Parameters<typeof writeEditorialTranslations>[1][number]
+type EditorialChange = { unit: TranslationUnit; action: TranslationAction; value: string | null }
 
 function sameContext(a: TranslationUnit, b: TranslationUnit) {
   return (
@@ -471,12 +474,21 @@ function translationDrafts(item: EditorialItem, other?: OtherTarget) {
   return drafts
 }
 
-function editorialAction({ unit, value }: EditorialDraft): EditorialChange | undefined {
+function editorialAction(
+  { unit, value }: EditorialDraft,
+  normalized?: NormalizedText,
+): EditorialChange | undefined {
   if (unit.protection_locked) {
     return undefined
   }
   if (value !== (unit.target ?? '')) {
-    return value.trim() ? { unit, action: 'save', value } : undefined
+    return normalized?.action
+      ? {
+          unit,
+          action: normalized.action,
+          value: normalized.action === 'save' ? normalized.value : null,
+        }
+      : undefined
   }
   if (unit.freshness === 'outdated') {
     return { unit, action: 'promote', value: null }
@@ -573,6 +585,24 @@ function HumanTranslationItem({
     const draft = drafts[locale]
     return draft ? [draft] : []
   })
+  const czech = drafts.cs
+  const swedish = drafts.sv
+  const normalized = {
+    cs: useTranslationNormalization(
+      item.field_type,
+      czech?.value ?? '',
+      czech?.unit.target ?? null,
+      item.owner_id,
+      'cs',
+    ),
+    sv: useTranslationNormalization(
+      item.field_type,
+      swedish?.value ?? '',
+      swedish?.unit.target ?? null,
+      item.owner_id,
+      'sv',
+    ),
+  }
   const dirty = candidates.some(({ unit, value }) => value !== (unit.target ?? ''))
   if (item !== seen.item || other !== seen.other) {
     setSeen({ item, other })
@@ -594,11 +624,12 @@ function HumanTranslationItem({
   }
 
   const changes = candidates.flatMap((draft) => {
-    const change = editorialAction(draft)
+    const change = editorialAction(draft, normalized[draft.unit.locale])
     return change ? [change] : []
   })
   const blocked = candidates.some(
-    ({ unit, value }) => value !== (unit.target ?? '') && (!value.trim() || unit.protection_locked),
+    ({ unit, value }) =>
+      value !== (unit.target ?? '') && (normalized[unit.locale]?.empty || unit.protection_locked),
   )
   const frozen = busy || advancing
   const locked = frozen || changed || resolved || pendingMembership
@@ -688,12 +719,55 @@ function HumanTranslationItem({
   }
 
   async function saveAndNext() {
-    if (locked || blocked || changes.length === 0) {
+    if (locked || blocked || (!dirty && changes.length === 0)) {
       return
     }
     closeMenu(false)
     await persist(async () => {
-      accept(await writeEditorialTranslations(item, changes), false)
+      const edited = candidates.filter(({ unit, value }) => value !== (unit.target ?? ''))
+      const verified =
+        edited.length > 0
+          ? await normalizeTranslations(
+              edited.map(({ unit, value }) => ({
+                field_type: unit.field_type,
+                owner_id: unit.owner_id,
+                locale: unit.locale,
+                value,
+              })),
+            )
+          : []
+      if (verified.some((result) => result.empty)) {
+        throw new Error(m.editorialTextRequired)
+      }
+      const actual = Object.fromEntries(
+        edited.map(({ unit }, index) => [unit.locale, verified[index]]),
+      )
+      const validated = candidates.flatMap((draft) => {
+        const change = editorialAction(draft, actual[draft.unit.locale])
+        return change ? [change] : []
+      })
+      if (validated.length === 0) {
+        throw new Error(m.editorialTransitionMissing)
+      }
+      const saved = await writeEditorialTranslations(item, validated)
+      if (
+        validated.some(({ unit, action, value }) => {
+          const persisted = saved.find((result) => result.locale === unit.locale)
+          const expected = anticipatedUnit(unit, action)
+          return (
+            !persisted ||
+            persisted.target !== (action === 'save' ? value : unit.target) ||
+            persisted.freshness !== expected.freshness ||
+            persisted.approved !== expected.approved ||
+            persisted.protected !== expected.protected ||
+            persisted.retranslation_requested !== expected.retranslation_requested
+          )
+        })
+      ) {
+        refresh()
+        throw new Error(m.editorialTransitionMissing)
+      }
+      accept(saved, false)
       onSaved()
     }, true)
   }
@@ -846,7 +920,7 @@ function HumanTranslationItem({
             shortcut={commandEnterShortcut}
             type="submit"
             variant="contained"
-            disabled={locked || blocked || changes.length === 0}
+            disabled={locked || blocked || (!dirty && changes.length === 0)}
           >
             {m.saveAndNext}
           </ShortcutButton>

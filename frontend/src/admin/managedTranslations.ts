@@ -8,15 +8,64 @@ import type { openapi } from '@/generated/openapi'
 
 export type TargetLocale = AdminTargetLocale
 
-// Drafts are persisted one at a time in the existing save order.
-export const translationWriteOrder = ['sv', 'cs'] as const satisfies readonly TargetLocale[]
-
 export type TranslationSchema = NormalizeOAS<typeof openapi>['components']['schemas']
 export type TranslationUnit = FromSchema<TranslationSchema['FieldTranslationRead']>
 export type TranslationBlocker = FromSchema<TranslationSchema['TranslationBlocker']>
 export type TranslationAction = FromSchema<TranslationSchema['FieldTranslationWrite']>['action']
 export const translationMessages = messages.managedTranslations
 export const translationChanged = 'admin-managed-translation-changed'
+
+export type NormalizationInput = FromSchema<TranslationSchema['NormalizeTranslation']>
+export type NormalizedText = FromSchema<TranslationSchema['NormalizedTranslation']>
+type SectionTarget = FromSchema<TranslationSchema['SectionTranslationChange']>
+
+export type CaptureTargetEdits = () => {
+  inputs: NormalizationInput[]
+  prepare: (normalized: NormalizedText[]) => Promise<SectionTarget[]>
+  accept: (saved: TranslationUnit[]) => void
+}
+
+export function captureSectionTranslations(fields: Iterable<CaptureTargetEdits>) {
+  const plans = Array.from(fields, (capture) => capture())
+  return {
+    count: plans.reduce((count, plan) => count + plan.inputs.length, 0),
+    async prepare() {
+      if (plans.length === 0) {
+        return []
+      }
+      const inputs = plans.flatMap((plan) => plan.inputs)
+      const normalized = inputs.length > 0 ? await normalizeTranslations(inputs) : []
+      const edits = []
+      let offset = 0
+      for (const plan of plans) {
+        edits.push(...(await plan.prepare(normalized.slice(offset, offset + plan.inputs.length))))
+        offset += plan.inputs.length
+      }
+      return edits
+    },
+    accept(response: unknown) {
+      if (plans.length > 0) {
+        const saved = (response as { section_translations?: TranslationUnit[] })
+          .section_translations
+        if (saved) {
+          plans.forEach((plan) => {
+            plan.accept(saved)
+          })
+        }
+      }
+    },
+  }
+}
+
+export async function normalizeTranslations(inputs: NormalizationInput[], signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(12_000)
+  return (await api(
+    'translations/normalize',
+    'POST',
+    inputs,
+    signal ? AbortSignal.any([signal, timeout]) : timeout,
+  )) as unknown as NormalizedText[]
+}
 
 export function isTranslationRequired(unit: TranslationUnit | undefined) {
   return unit?.missing_policy === 'required'

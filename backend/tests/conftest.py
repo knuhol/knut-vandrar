@@ -11,7 +11,7 @@ from pydantic import SecretStr
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend import main
-from knut_vandrar_backend.api import auth, translation_configurations
+from knut_vandrar_backend.api import auth
 from knut_vandrar_backend.api.hikes import DatabaseSession, replace_hike
 from knut_vandrar_backend.api.schemas.hike import (
     GpxCollectionCard,
@@ -71,10 +71,12 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     )
     test_models = {"test-model", "another-model"}
     monkeypatch.setattr(
-        model_catalog, "COMPATIBLE_MODELS", model_catalog.COMPATIBLE_MODELS | test_models
+        model_catalog,
+        "MODEL_EFFORTS",
+        model_catalog.MODEL_EFFORTS | dict.fromkeys(test_models, ("medium",)),
     )
     monkeypatch.setattr(
-        translation_configurations, "model_inventory", lambda: (dict.fromkeys(test_models), None)
+        model_catalog, "model_inventory", lambda: (dict.fromkeys(test_models), None)
     )
     monkeypatch.setattr(location, "_check", lambda latitude, longitude, window: "land")
     monkeypatch.setattr(poi, "match_accommodation", lambda latitude, longitude: poi.DEFAULT)

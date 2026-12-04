@@ -27,6 +27,10 @@ JsonType = JSON().with_variant(JSONB(), "postgresql")
 class TranslationJob(Base):
     __tablename__ = "translation_jobs"
     __table_args__ = (
+        CheckConstraint(
+            "provider_outcome IN ('pending', 'uncertain', 'succeeded', 'failed')",
+            name="translation_job_provider_outcome",
+        ),
         Index("ix_translation_jobs_ready", "status", "available_at", "created_at"),
         Index("ix_translation_jobs_model_status", "model", "status"),
         Index("ix_translation_jobs_configuration_status", "configuration_id", "status"),
@@ -68,6 +72,7 @@ class TranslationJob(Base):
     claim_token: Mapped[UUID | None] = mapped_column()
     claim_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    provider_outcome: Mapped[str | None] = mapped_column(String(12))
     failure_code: Mapped[str | None] = mapped_column(String(40))
     retry_of: Mapped[UUID | None] = mapped_column()
     profile_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)

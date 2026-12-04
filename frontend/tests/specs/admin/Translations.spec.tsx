@@ -1,7 +1,14 @@
+import { Stack } from '@mui/material'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { api } from '@/admin/client'
-import { ManagedTranslationField } from '@/app/admin/ui/ManagedTranslationField'
+import {
+  ManagedTranslationField,
+  ManagedTranslationScope,
+} from '@/app/admin/ui/ManagedTranslationField'
+import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
+import { saveFormShortcut } from '@/admin/shortcuts'
 import { TranslationRequest } from '@/app/admin/ui/Translations'
 
 jest.mock('@/admin/client')
@@ -33,6 +40,57 @@ const base = {
   configuration_id: null,
 }
 
+function SectionFixture({ children }: { children: ReactNode }) {
+  const fields = useRef(new Map<string, CaptureTargetEdits>())
+  const scope = useMemo(
+    () => ({
+      id: 'hike-1',
+      onDirty: jest.fn(),
+      register(field: string, capture: CaptureTargetEdits | null) {
+        if (capture) {
+          fields.current.set(field, capture)
+        } else {
+          fields.current.delete(field)
+        }
+      },
+    }),
+    [],
+  )
+  async function saveSection() {
+    const targets = captureSectionTranslations(fields.current.values())
+    targets.accept(
+      await api('hikes/hike-1', 'PATCH', {
+        changes: [],
+        translation_changes: await targets.prepare(),
+      }),
+    )
+  }
+  return (
+    <ManagedTranslationScope.Provider value={scope}>
+      <Stack
+        component="form"
+        onKeyDown={saveFormShortcut}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void saveSection()
+        }}
+      >
+        {children}
+        <button type="submit">Save section</button>
+      </Stack>
+    </ManagedTranslationScope.Provider>
+  )
+}
+
+function normalized(body: unknown, action?: 'save' | 'approve' | 'promote') {
+  return (body as { value: string }[]).map(({ value }) => ({
+    value,
+    empty: false,
+    changed: true,
+    action: action ?? null,
+  }))
+}
+
 beforeEach(() => {
   request.mockReset()
   window.localStorage.clear()
@@ -44,17 +102,19 @@ beforeEach(() => {
 
 it('edits independent short text rows and saves with the keyboard save shortcut', async () => {
   render(
-    <ManagedTranslationField
-      field={field}
-      id="hike-1"
-      label="Title"
-      long={false}
-      editor={{
-        value: 'Hike',
-        multiline: false,
-        slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
-      }}
-    />,
+    <SectionFixture>
+      <ManagedTranslationField
+        field={field}
+        id="hike-1"
+        label="Title"
+        long={false}
+        editor={{
+          value: 'Hike',
+          multiline: false,
+          slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+        }}
+      />
+    </SectionFixture>,
   )
   const target = screen.getByRole('textbox', { name: /title · swedish/i })
   await waitFor(() => {
@@ -71,16 +131,23 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
     protected: true,
     freshness: 'current',
   }
-  request.mockImplementation((_path, method) =>
-    Promise.resolve(method === 'PATCH' ? saved : [saved, { ...base, locale: 'cs' }]),
+  request.mockImplementation((path, method, body) =>
+    Promise.resolve(
+      path === 'translations/normalize'
+        ? normalized(body)
+        : method === 'PATCH'
+          ? { section_translations: [saved] }
+          : [saved, { ...base, locale: 'cs' }],
+    ),
   )
   fireEvent.keyDown(target, { key: 'Enter', ctrlKey: true })
   await waitFor(() => {
-    expect(request).toHaveBeenCalledWith(
-      `translations/fields/hike/title/hike-1/sv`,
-      'PATCH',
-      expect.objectContaining({ action: 'save', source_fingerprint: 'english', text: 'Vandring' }),
-    )
+    expect(request).toHaveBeenCalledWith('hikes/hike-1', 'PATCH', {
+      changes: [],
+      translation_changes: [
+        expect.objectContaining({ source_fingerprint: 'english', text: 'Vandring' }),
+      ],
+    })
   })
   expect(screen.getByRole('textbox', { name: /title · czech/i })).toHaveValue('')
 })
@@ -102,21 +169,26 @@ it('retains the focused text and selection while a saved translation refreshes',
       resolve([saved, { ...base, locale: 'cs' }])
     }
   })
-  request.mockImplementation((_path, method) => {
+  request.mockImplementation((path, method, body) => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(normalized(body))
+    }
     if (method === 'PATCH') {
       writing = true
-      return Promise.resolve(saved)
+      return Promise.resolve({ section_translations: [saved] })
     }
     return writing ? refreshed : Promise.resolve([initial, { ...base, locale: 'cs' }])
   })
   render(
-    <ManagedTranslationField
-      field={field}
-      id="hike-1"
-      label="Title"
-      long={false}
-      editor={{ value: 'Hike' }}
-    />,
+    <SectionFixture>
+      <ManagedTranslationField
+        field={field}
+        id="hike-1"
+        label="Title"
+        long={false}
+        editor={{ value: 'Hike' }}
+      />
+    </SectionFixture>,
   )
   const target = await screen.findByDisplayValue<HTMLInputElement>('Vandring')
   target.focus()
@@ -186,7 +258,16 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
     freshness: 'current',
   }
   let swedish = initial
-  request.mockImplementation((_path, method, body) => {
+  request.mockImplementation((path, method, body) => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(normalized(body))
+    }
+    if (path === 'hikes/hike-1') {
+      swedish = { ...initial, target: 'Ny vandring', target_revision: 'edited' }
+      return Promise.resolve({
+        section_translations: [swedish, { ...base, locale: 'cs', target: 'Česká túra' }],
+      })
+    }
     if (method === 'PATCH') {
       const action = (body as { action?: string } | undefined)?.action
       swedish =
@@ -198,17 +279,19 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
     return Promise.resolve([swedish, { ...base, locale: 'cs' }])
   })
   render(
-    <ManagedTranslationField
-      field={field}
-      id="hike-1"
-      label="Title"
-      long={false}
-      editor={{
-        value: 'Hike',
-        multiline: false,
-        slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
-      }}
-    />,
+    <SectionFixture>
+      <ManagedTranslationField
+        field={field}
+        id="hike-1"
+        label="Title"
+        long={false}
+        editor={{
+          value: 'Hike',
+          multiline: false,
+          slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+        }}
+      />
+    </SectionFixture>,
   )
   const sv = screen.getByRole('textbox', { name: /title · swedish/i })
   const cs = screen.getByRole('textbox', { name: /title · czech/i })
@@ -230,11 +313,13 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
   await screen.findByRole('button', { name: /swedish.*review/i })
   fireEvent.keyDown(sv, { key: 'Enter', ctrlKey: true })
   await waitFor(() => {
-    expect(request).toHaveBeenCalledWith(
-      'translations/fields/hike/title/hike-1/sv',
-      'PATCH',
-      expect.objectContaining({ action: 'save', text: 'Ny vandring', target_revision: 'reviewed' }),
-    )
+    expect(request).toHaveBeenCalledWith('hikes/hike-1', 'PATCH', {
+      changes: [],
+      translation_changes: [
+        expect.objectContaining({ locale: 'cs', text: 'Česká túra' }),
+        expect.objectContaining({ locale: 'sv', text: 'Ny vandring', target_revision: 'reviewed' }),
+      ],
+    })
     expect(cs).toHaveValue('Česká túra')
   })
 })
@@ -249,7 +334,11 @@ it('anticipates staleness from unsaved English and restores the persistent state
     approved: true,
     configuration_id: 'configured',
   }
-  request.mockResolvedValue([available, { ...base, locale: 'cs' }])
+  request.mockImplementation((path, _method, body) =>
+    Promise.resolve(
+      path === 'translations/normalize' ? normalized(body) : [available, { ...base, locale: 'cs' }],
+    ),
+  )
 
   const renderField = (sourceValue: string) => (
     <ManagedTranslationField
@@ -267,7 +356,7 @@ it('anticipates staleness from unsaved English and restores the persistent state
   await screen.findByDisplayValue('Vandring')
   expect(screen.getByRole('button', { name: 'Swedish' })).toBeVisible()
   view.rerender(renderField('Hike revised'))
-  const anticipated = screen.getByRole('button', { name: /Swedish.*will become outdated/i })
+  const anticipated = await screen.findByRole('button', { name: /Swedish.*will become outdated/i })
   expect(anticipated).toBeVisible()
   fireEvent.keyDown(anticipated, { key: 'ArrowDown' })
   expect(await screen.findByRole('button', { name: 'Request retranslation' })).toBeVisible()
@@ -275,7 +364,11 @@ it('anticipates staleness from unsaved English and restores the persistent state
   expect(anticipated).toHaveFocus()
   view.rerender(renderField('Hike'))
   expect(screen.getByRole('button', { name: 'Swedish' })).toBeVisible()
-  expect(request.mock.calls.every(([, method]) => method === 'GET')).toBe(true)
+  expect(
+    request.mock.calls.every(
+      ([path, method]) => method === 'GET' || path === 'translations/normalize',
+    ),
+  ).toBe(true)
 })
 
 it('shows both saved and future states and submits both selected transitions together', async () => {
@@ -301,12 +394,15 @@ it('shows both saved and future states and submits both selected transitions tog
   }
   const focus = { item, other_target: czech, total: 1, position: 1, next: null, previous: null }
   let saved = false
-  request.mockImplementation((path, method) => {
+  request.mockImplementation((path, method, body) => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(normalized(body, 'save'))
+    }
     if (method === 'PATCH') {
       saved = true
       return Promise.resolve([
-        { ...czech, target: 'Nová túra', freshness: 'current' },
-        { ...swedish, freshness: 'current' },
+        { ...czech, target: 'Nová túra', approved: true, protected: true, freshness: 'current' },
+        { ...swedish, approved: true, freshness: 'current' },
       ])
     }
     if (path === 'translations/editorial-counts') {
@@ -379,7 +475,11 @@ it('previews the active contextual translation with its unsaved text', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Hide preview' }))
   expect(screen.queryByRole('heading', { name: 'Osparad text' })).not.toBeInTheDocument()
   expect(target).toHaveValue('## Osparad text')
-  expect(request.mock.calls.every(([, method]) => method === 'GET')).toBe(true)
+  expect(
+    request.mock.calls.every(
+      ([path, method]) => method === 'GET' || path === 'translations/normalize',
+    ),
+  ).toBe(true)
 })
 
 it('previews each Markdown translation in the editorial queue and keeps plain Enter available', async () => {
@@ -412,5 +512,63 @@ it('previews each Markdown translation in the editorial queue and keeps plain En
   fireEvent.click(screen.getAllByRole('button', { name: 'Preview Markdown' })[0])
   expect(await screen.findByRole('heading', { name: 'Nový text' })).toBeVisible()
   expect(target).toHaveValue('## Nový text')
-  expect(request.mock.calls.every(([, method]) => method === 'GET')).toBe(true)
+  expect(
+    request.mock.calls.every(
+      ([path, method]) => method === 'GET' || path === 'translations/normalize',
+    ),
+  ).toBe(true)
+})
+
+it('ignores a stale normalization response and preserves new input through a failed request', async () => {
+  const available = {
+    ...base,
+    locale: 'sv',
+    target: 'Vandring',
+    availability: 'available',
+    freshness: 'current',
+  }
+  const first = Promise.withResolvers<Awaited<ReturnType<typeof api>>>()
+  const latest = Promise.withResolvers<Awaited<ReturnType<typeof api>>>()
+  let firstSignal: AbortSignal | undefined
+  request.mockImplementation((path, _method, body, signal) => {
+    if (path !== 'translations/normalize') {
+      return Promise.resolve([available, { ...base, locale: 'cs' }])
+    }
+    const [{ value }] = body as { value: string }[]
+    if (value === 'Older input') {
+      firstSignal = signal
+      return first.promise
+    }
+    return latest.promise
+  })
+  const fieldEditor = (value: string) => (
+    <ManagedTranslationField
+      field={field}
+      id="hike-1"
+      label="Title"
+      long={false}
+      editor={{
+        value,
+        slotProps: { htmlInput: { 'aria-label': 'Source value' } },
+      }}
+    />
+  )
+  const view = render(fieldEditor('Hike'))
+  await screen.findByDisplayValue('Vandring')
+  view.rerender(fieldEditor('Older input'))
+  await waitFor(() => {
+    expect(firstSignal).toBeDefined()
+  })
+  view.rerender(fieldEditor('Newest input'))
+  await waitFor(() => {
+    expect(request.mock.calls.filter(([path]) => path === 'translations/normalize')).toHaveLength(2)
+  })
+  expect(firstSignal?.aborted).toBe(true)
+  await act(async () => {
+    latest.reject(new Error('Normalization temporarily unavailable'))
+    first.resolve([{ value: 'Older input', empty: false, changed: true }])
+    await first.promise
+  })
+  expect(screen.getByRole('textbox', { name: 'Source value' })).toHaveValue('Newest input')
+  expect(screen.queryByRole('button', { name: /will become outdated/ })).not.toBeInTheDocument()
 })

@@ -29,7 +29,7 @@ from knut_vandrar_backend.media.storage import PHOTO_FILES, photo_files_director
 from knut_vandrar_backend.models.hike import COVER_ASSET_NAMES, Hike, HikeCoverAsset, HikeCoverImage
 from knut_vandrar_backend.models.location import HikingLocation, LocationLogo
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
-from knut_vandrar_backend.models.translation import FieldTranslation
+from knut_vandrar_backend.models.translation import FieldSourceRevision, FieldTranslation
 from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, present
 
 FILE_PATH = re.compile(
@@ -80,6 +80,15 @@ def _add_path(archive: tarfile.TarFile, name: str, path: Path, size: int) -> Non
 
 
 def photo_texts(db: Session, photo_id: UUID) -> list[PhotoText]:
+    timestamps = {
+        row.field_type: row.changed_at
+        for row in db.scalars(
+            select(FieldSourceRevision).where(
+                FieldSourceRevision.owner_id == photo_id,
+                FieldSourceRevision.field_type.in_(("photo.alt", "photo.caption")),
+            )
+        )
+    }
     states = {
         (state.target_locale, state.field_type): state
         for state in db.scalars(
@@ -97,13 +106,28 @@ def photo_texts(db: Session, photo_id: UUID) -> list[PhotoText]:
     ):
         fields = {}
         for field in FIELDS_BY_OWNER["photo"]:
-            if row.locale_code != "en" and present(getattr(row, field.name)):
-                state = states.get((row.locale_code, field.key))
+            if row.locale_code == "en":
+                continue
+            state = states.get((row.locale_code, field.key))
+            if present(getattr(row, field.name)):
                 fields[field.name] = (
                     PhotoFieldState.model_validate(state) if state else PhotoFieldState()
                 )
+            elif state is not None and state.text_changed_at is not None:
+                fields[field.name] = PhotoFieldState(text_changed_at=state.text_changed_at)
         result.append(
-            PhotoText(locale_code=row.locale_code, alt=row.alt, caption=row.caption, fields=fields)
+            PhotoText(
+                locale_code=row.locale_code,
+                alt=row.alt,
+                caption=row.caption,
+                fields=fields,
+                source_changed_at={
+                    "alt": timestamps.get("photo.alt"),
+                    "caption": timestamps.get("photo.caption"),
+                }
+                if row.locale_code == "en"
+                else {},
+            )
         )
     return result
 

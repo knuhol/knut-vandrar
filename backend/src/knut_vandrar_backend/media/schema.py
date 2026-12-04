@@ -13,8 +13,9 @@ from knut_vandrar_backend.tracks.sources import (
     COLLECTION_SOURCE_ID_PATTERN,
     TRACK_SOURCE_ID_PATTERN,
 )
+from knut_vandrar_backend.translations.fields import present
 
-FORMAT_VERSION: Literal[6] = 6
+FORMAT_VERSION: Literal[7] = 7
 MAX_RECORD_BYTES = 1024 * 1024
 MAX_FILE_BYTES = 25_000_000
 DEFAULT_MAX_BYTES = 100 * 1024**3
@@ -27,7 +28,7 @@ class Record(BaseModel):
 
 class Manifest(Record):
     format: Literal["knut-vandrar-media"] = "knut-vandrar-media"
-    version: Literal[1, 2, 3, 4, 5, 6] = FORMAT_VERSION
+    version: Literal[7] = FORMAT_VERSION
     schema_revision: str = Field(min_length=1, max_length=100)
 
 
@@ -46,10 +47,11 @@ class PhotoFieldState(Record):
     provider: str | None = Field(default=None, max_length=60)
     model: str | None = Field(default=None, max_length=120)
     generated_at: datetime | None = None
+    text_changed_at: datetime | None = None
 
-    @field_validator("generated_at")
+    @field_validator("generated_at", "text_changed_at")
     @classmethod
-    def normalize_generation_time(cls, value: datetime | None) -> datetime | None:
+    def normalize_timestamp(cls, value: datetime | None) -> datetime | None:
         return value.replace(tzinfo=value.tzinfo or UTC).astimezone(UTC) if value else None
 
 
@@ -58,6 +60,19 @@ class PhotoText(Record):
     alt: str = Field(max_length=1000)
     caption: str | None = Field(max_length=5000)
     fields: dict[str, PhotoFieldState] = Field(default_factory=dict)
+    source_changed_at: dict[Literal["alt", "caption"], datetime | None] = Field(
+        default_factory=dict
+    )
+
+    @field_validator("source_changed_at")
+    @classmethod
+    def normalize_source_timestamps(
+        cls, values: dict[Literal["alt", "caption"], datetime | None]
+    ) -> dict[Literal["alt", "caption"], datetime | None]:
+        return {
+            key: value.replace(tzinfo=value.tzinfo or UTC).astimezone(UTC) if value else None
+            for key, value in values.items()
+        }
 
 
 class Asset(Record):
@@ -139,15 +154,20 @@ class Asset(Record):
             for target in self.translations:
                 if target.locale_code == "en":
                     continue
-                if target.fields.keys() - {"alt", "caption"}:
+                if target.source_changed_at or target.fields.keys() - {"alt", "caption"}:
                     raise ValueError("Unrecognized photo translation field")
                 for field in ("alt", "caption"):
                     value = getattr(target, field)
-                    if value and value.strip() and not (getattr(source, field) or "").strip():
+                    if present(value) and not present(getattr(source, field)):
                         raise ValueError(
                             "Photo target text requires its corresponding English source"
                         )
-                    if field in target.fields and not (value or "").strip():
+                    state = target.fields.get(field)
+                    if (
+                        not present(value)
+                        and state is not None
+                        and state != PhotoFieldState(text_changed_at=state.text_changed_at)
+                    ):
                         raise ValueError("Photo translation metadata requires target text")
 
         else:

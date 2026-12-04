@@ -1,6 +1,7 @@
 """Explicit model submissions and per-field active-job deduplication."""
 
-from datetime import UTC, datetime
+from collections.abc import Mapping
+from datetime import UTC, date, datetime
 from typing import cast
 from uuid import UUID, uuid4
 
@@ -8,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationJob
+from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.configuration import (
     configuration_fingerprint,
     policy_for,
@@ -16,7 +18,7 @@ from knut_vandrar_backend.translations.configuration import (
 from knut_vandrar_backend.translations.editorial import editorial_items
 from knut_vandrar_backend.translations.fields import FIELDS, STORES, TargetLocale, TextField
 from knut_vandrar_backend.translations.lifecycle import (
-    UNCERTAIN_OUTCOME,
+    UNRESOLVED_OUTCOMES,
     Unit,
     active_unit,
     lock_owner,
@@ -48,6 +50,7 @@ def enqueue(
     retry_of: UUID | None = None,
     submission_id: UUID | None = None,
     owner_locked: bool = False,
+    inventory: Mapping[str, date | None] | None = None,
 ) -> bool:
     if not owner_locked and lock_owner(db, field, owner_id) is None:
         return False
@@ -65,6 +68,8 @@ def enqueue(
     )
     if configuration is None or configuration.model != model:
         return False
+    if inventory is not None:
+        model_catalog.require_model(model, inventory, configuration.reasoning_effort)
     if active_unit(db, unit):
         return False
     previous = select(TranslationJob.id).where(
@@ -72,15 +77,17 @@ def enqueue(
         TranslationJob.entity_id == owner_id,
         TranslationJob.target_locale == locale,
     )
+    unresolved = previous.where(
+        TranslationJob.source_fingerprint == unit.source_fingerprint,
+        TranslationJob.target_content_token.is_not_distinct_from(unit.content_revision),
+        TranslationJob.provider_outcome.in_(UNRESOLVED_OUTCOMES),
+    )
     if retry_of is not None:
         previous = previous.where(TranslationJob.retry_of == retry_of)
+        if db.scalar(unresolved.where(TranslationJob.provider_outcome == "pending").limit(1)):
+            return False
     else:
-        previous = previous.where(
-            TranslationJob.status == "failed",
-            TranslationJob.failure_code == UNCERTAIN_OUTCOME,
-            TranslationJob.source_fingerprint == unit.source_fingerprint,
-            TranslationJob.target_content_token.is_not_distinct_from(unit.content_revision),
-        )
+        previous = unresolved
     if db.scalar(previous.limit(1)) is not None:
         return False
     snapshot = request_configuration(configuration, locale)
@@ -110,6 +117,8 @@ def enqueue(
 
 
 def enqueue_model(db: Session, model: str, authorized_count: int) -> tuple[int, int]:
+    inventory, _ = model_catalog.model_inventory()
+    model_catalog.require_model(model, inventory)
     items = editorial_items(db.get_bind().dialect.name)
     query = select(items).where(items.c.queue == "ai", items.c.model == model)
     rows = db.execute(query).all()
@@ -140,6 +149,7 @@ def enqueue_model(db: Session, model: str, authorized_count: int) -> tuple[int, 
             model,
             submission_id=submission_id,
             owner_locked=True,
+            inventory=inventory,
         ):
             queued += 1
         else:

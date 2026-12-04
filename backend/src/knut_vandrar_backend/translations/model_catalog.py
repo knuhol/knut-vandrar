@@ -14,30 +14,29 @@ from pydantic import BaseModel
 
 from knut_vandrar_backend.settings import settings
 
-# Vetted text models supporting Responses, reasoning, and strict structured output.
-# https://developers.openai.com/api/docs/models/all
-COMPATIBLE_MODELS = frozenset(
-    {
-        "gpt-6.2-astra",
-        "gpt-6.2-sol",
-        "gpt-6.1-terra",
-        "gpt-6-luna",
-        "gpt-6-astra",
-        "gpt-6.1-sol",
-        "gpt-6-sol",
-        "gpt-5.6-sol",
-        "gpt-5.6-terra",
-        "gpt-5.6-luna",
-        "gpt-5.5",
-        "gpt-5.4",
-        "gpt-5.4-mini",
-        "gpt-5.2",
-        "gpt-5",
-        "gpt-5-mini",
-        "gpt-5-nano",
-        "o3",
-    }
-)
+# Vetted Responses models with strict structured output. Efforts come from the
+# model cards and reasoning guide. https://developers.openai.com/api/docs/models/all
+STANDARD = ("low", "medium", "high")
+EXTENDED = (*STANDARD, "xhigh", "max")
+MODEL_EFFORTS = {
+    **dict.fromkeys(("gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol"), EXTENDED),
+    **dict.fromkeys(
+        (
+            "gpt-6.1-terra",
+            "gpt-6-luna",
+            "gpt-6-sol",
+            "gpt-5.6-sol",
+            "gpt-5.6-terra",
+            "gpt-5.6-luna",
+        ),
+        ("none", *EXTENDED),
+    ),
+    **dict.fromkeys(
+        ("gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.2"), ("none", *STANDARD, "xhigh")
+    ),
+    **dict.fromkeys(("gpt-5", "gpt-5-mini", "gpt-5-nano"), ("minimal", *STANDARD)),
+    "o3": STANDARD,
+}
 
 # Published dates also cover saved models the provider no longer lists or omits metadata for.
 # https://developers.openai.com/api/docs/deprecations
@@ -90,6 +89,7 @@ class TranslationModel(BaseModel):
     compatible: bool
     available: bool | None
     shutdown_date: date | None
+    reasoning_efforts: tuple[str, ...]
 
     @property
     def selectable(self) -> bool:
@@ -140,13 +140,49 @@ def model_inventory() -> tuple[dict[str, date | None] | None, CatalogError | Non
 
 def model_status(model: str, inventory: Mapping[str, date | None] | None) -> TranslationModel:
     family = model_family(model)
-    shutdown = (inventory or {}).get(model) or PUBLISHED_SHUTDOWNS.get(model)
+    efforts = MODEL_EFFORTS.get(family, ())
+    shutdown = (
+        (inventory or {}).get(model)
+        or PUBLISHED_SHUTDOWNS.get(model)
+        or PUBLISHED_SHUTDOWNS.get(family)
+    )
     available = None if inventory is None else model in inventory
     if shutdown and shutdown <= datetime.now(UTC).date():
         available = False
     return TranslationModel(
         id=model,
-        compatible=family in COMPATIBLE_MODELS,
+        compatible=bool(efforts),
+        reasoning_efforts=efforts,
         available=available,
         shutdown_date=shutdown,
     )
+
+
+class ModelCapabilityError(ValueError):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+def require_model(
+    model: str,
+    inventory: Mapping[str, date | None] | None,
+    effort: str | None = None,
+    *,
+    configuring: bool = False,
+) -> None:
+    status = model_status(model, inventory)
+    if status.available is None:
+        raise ModelCapabilityError(
+            503, "OpenAI model availability could not be verified. Try again."
+        )
+    if not status.compatible or not status.available:
+        raise ModelCapabilityError(
+            409, "This model is unavailable for translation. Select a supported model."
+        )
+    if configuring and status.shutdown_date:
+        raise ModelCapabilityError(422, "This model is deprecated. Select a supported replacement.")
+    if effort is not None and effort not in status.reasoning_efforts:
+        raise ModelCapabilityError(
+            422, f"{model} does not support reasoning effort '{effort}'. Correct the configuration."
+        )

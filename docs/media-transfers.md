@@ -2,9 +2,12 @@
 
 Published GPX collections, route metadata, track files, and hike collection selections
 transfer in the same archive as pictures. Collections can belong to a trail or a hike;
-`--map-location` and `--map-hike` remap their respective owners. Older archives can contain generated map images. Import verifies their checksums and skips them.
-New archives use format 6 and store photo translation state by field. Draft reviews are
-excluded. See [track imports](track-imports.md).
+`--map-location` and `--map-hike` remap their respective owners. Import requires archive
+format 7. Photo records store translation state and English and target text-change timestamps
+by field. An add or authorized replacement restores the archived timestamps, including unknown
+values. Repair restores missing files while preserving the database metadata. Importing the
+same archive again preserves the editorial timestamps. Draft reviews are excluded. See
+[track imports](track-imports.md).
 
 Use `scripts/media-export.sh` and `scripts/media-import.sh` to transfer images between
 `local`, `dev`, and `prod` without replacing unrelated application content. Both

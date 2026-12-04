@@ -14,7 +14,7 @@ from knut_vandrar_backend.api.schemas.location import (
     LocationRead,
     TranslationMetadata,
 )
-from knut_vandrar_backend.api.schemas.translation import TranslationBlocker
+from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead, TranslationBlocker
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
     Direction,
@@ -22,7 +22,7 @@ from knut_vandrar_backend.models.enums import (
     RouteScope,
 )
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
-from knut_vandrar_backend.translations.fields import source_schema
+from knut_vandrar_backend.translations.fields import FIELDS, source_schema
 
 
 class StrictCardModel(BaseModel):
@@ -90,7 +90,7 @@ class HikeGeographicLabelContent(BaseModel):
     @classmethod
     def normalize_geographic_label(cls, value: object) -> object:
         if isinstance(value, str):
-            return " ".join(value.split()) or None
+            return FIELDS["hike_geographic_label.geographic_label"].clean(value)
         return value
 
 
@@ -297,7 +297,7 @@ class HikeCoverSources(BaseModel):
     card: str
 
 
-class HikeRead(HikeExtra):
+class HikeRead(HikeExtra, TranslatedSectionRead):
     final_mapshare_error: str | None = None
     translation_blockers: list[TranslationBlocker] = Field(default_factory=list)
     publication_revision: str | None = None

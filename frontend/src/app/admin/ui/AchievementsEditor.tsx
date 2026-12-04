@@ -4,11 +4,7 @@ import { useContext, useCallback, useEffect, useMemo, useState, useRef } from 'r
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
 import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
-import {
-  ManagedTranslationField,
-  ManagedTranslationScope,
-  type SaveTargetFields,
-} from './ManagedTranslationField'
+import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import {
   Panel,
   MasterDetail,
@@ -23,6 +19,7 @@ import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
+import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -80,12 +77,16 @@ function AchievementEditor({
   const validation = useExplicitFieldErrors(undefined, form)
   const [saved, setSaved] = useState<Localized>(initial || {})
   const [draft, setDraft] = useState(() => content(initial?.en))
-  const [targetsDirty, setTargetsDirty] = useState<Record<string, boolean>>({})
-  const targetSaves = useRef(new Map<string, SaveTargetFields>())
+  const [targetsDirty, setTargetsDirty] = useState<Record<string, number>>({})
+  const targetSaves = useRef(new Map<string, CaptureTargetEdits>())
   const reportTargets = useCallback((key: string, dirty: boolean) => {
-    setTargetsDirty((current) => (current[key] === dirty ? current : { ...current, [key]: dirty }))
+    setTargetsDirty((current) =>
+      !dirty && !current[key]
+        ? current
+        : { ...current, [key]: dirty ? (current[key] ?? 0) + 1 : 0 },
+    )
   }, [])
-  const register = useCallback((fieldType: string, save: SaveTargetFields | null) => {
+  const register = useCallback((fieldType: string, save: CaptureTargetEdits | null) => {
     if (save) {
       targetSaves.current.set(fieldType, save)
     } else {
@@ -103,7 +104,7 @@ function AchievementEditor({
   const busy = Boolean(mutation)
   const { feedback, show } = useAdminFeedback()
   const sourceChanged = JSON.stringify(draft) !== JSON.stringify(content(saved.en))
-  const awaitingInput = !saved.en && !draft.title.trim()
+  const awaitingInput = !saved.en && draft.title === ''
   const sourceDirty =
     sourceChanged ||
     icon !== (saved.en?.icon ?? 'backpack') ||
@@ -125,22 +126,14 @@ function AchievementEditor({
     setMutation('save')
     show('')
     try {
-      if (!draft.title.trim()) {
-        if (explicit) {
-          setField('title')
-        }
-        validation.assign(
-          [{ path: ['en', 'title'], message: messages.achievementTitleRequired }],
-          explicit,
-        )
-        return
-      }
       if (!order.trim() || !Number.isInteger(Number(order)) || Number(order) < 0) {
         throw new Error(messages.achievementOrderInvalid)
       }
+      const targets = captureSectionTranslations(targetSaves.current.values())
+      const targetChanges = await targets.prepare()
       const next = { ...saved }
       let entity = saved.en
-      if (!entity || sourceChanged || icon !== entity.icon || order !== String(entity.sort_order)) {
+      if (!entity || sourceDirty || targetChanges.length > 0) {
         const payload = {
           hike_id: hikeId,
           icon,
@@ -159,30 +152,23 @@ function AchievementEditor({
               payload,
               explicit,
               entity,
+              targetChanges,
             )
           : await api(
               draftPath('achievements?request_id=' + encodeURIComponent(rowKey), owner),
               'POST',
-              payload,
+              {
+                ...payload,
+                ...(targetChanges.length > 0 ? { translation_changes: targetChanges } : {}),
+              },
             )) as unknown as Achievement
+        targets.accept(entity)
         const canonical = entity
         setDraft((current) => acknowledgedFields(draft, current, content(canonical)))
         setIcon((current) => (current === icon ? canonical.icon : current))
         setOrder((current) => (current === order ? String(canonical.sort_order) : current))
         next.en = entity
         setSaved({ ...next })
-      }
-      for (const [fieldType, write] of [...targetSaves.current]) {
-        const field = fieldType.endsWith('.description') ? 'description' : 'title'
-        const previous = content(saved.en)[field]
-        if (
-          !(await write(
-            entity.id,
-            !saved.en || previous !== draft[field] ? content(entity)[field] : undefined,
-          ))
-        ) {
-          break
-        }
       }
       onSaved(rowKey, next)
     } catch (error) {
@@ -324,7 +310,7 @@ function AchievementEditor({
           action={messages.persistence.saveAchievement}
           persisted={Boolean(saved.en)}
           waiting={awaitingInput ? messages.persistence.waitTitle : undefined}
-          signature={sourceDirty ? JSON.stringify([icon, order, draft]) : ''}
+          signature={dirty ? JSON.stringify([icon, order, draft, targetsDirty]) : ''}
           pending={busy}
           operation={mutation === 'delete' ? messages.persistence.deleting : undefined}
           failure={feedback.message}

@@ -132,6 +132,10 @@ async def indexing_headers(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     response = await call_next(request)
+    if request.url.path.startswith(("/api/hikes", "/api/photos")):
+        response.headers.add_vary_header("Authorization")
+        if "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "private, no-store"
     if request.headers.get("authorization"):
         response.headers.add_vary_header("Authorization")
         if "cache-control" not in response.headers:

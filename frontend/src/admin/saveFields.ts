@@ -12,11 +12,15 @@ export async function saveFields<T = never>(
   value: Json,
   explicit = true,
   canonical?: T,
+  translationChanges: Json[] = [],
 ) {
   const edits = changes(baseline, value)
-  while (edits.length > 0) {
+  while (edits.length > 0 || translationChanges.length > 0) {
     try {
-      return await patchWithTranslationConfirmation(path, { changes: edits })
+      return await patchWithTranslationConfirmation(path, {
+        changes: edits,
+        ...(translationChanges.length > 0 ? { translation_changes: translationChanges } : {}),
+      })
     } catch (error) {
       if (
         !(error instanceof Error) ||

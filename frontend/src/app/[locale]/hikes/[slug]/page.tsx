@@ -111,18 +111,27 @@ export default async function HikePage({ params }: Props) {
   )
 }
 
-async function getTrackingMap(hike: Hike) {
+async function getTrackingMap(hike: Hike, locale: Locale) {
   const params = { hike_id: hike.id }
   const local = serverConfig.deploymentEnvironment === 'local'
   if (local && hike.status === 'ongoing') {
-    const status = await client['/api/hikes/{hike_id}/operational-replay'].get({ params })
+    const status = await client['/api/hikes/{hike_id}/operational-replay'].get({
+      params,
+      query: { locale },
+    })
     if (status.ok) {
-      const map = await client['/api/hikes/{hike_id}/planned-map'].get({ params })
+      const map = await client['/api/hikes/{hike_id}/planned-map'].get({
+        params,
+        query: { locale },
+      })
       return { route: map.ok ? await map.json() : undefined, operational: await status.json() }
     }
   }
   if (local) {
-    const response = await client['/api/hikes/{hike_id}/tracking-replay'].get({ params })
+    const response = await client['/api/hikes/{hike_id}/tracking-replay'].get({
+      params,
+      query: { locale },
+    })
     if (response.ok) {
       const replay = await response.json()
       if (replay.route) {
@@ -130,7 +139,10 @@ async function getTrackingMap(hike: Hike) {
       }
     }
   }
-  const response = await client['/api/hikes/{hike_id}/planned-map'].get({ params })
+  const response = await client['/api/hikes/{hike_id}/planned-map'].get({
+    params,
+    query: { locale },
+  })
   return response.ok ? { route: await response.json() } : undefined
 }
 
@@ -139,8 +151,10 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
     getTranslations('Site'),
     getPhotos(hike.id, locale),
     getHikeNeighbors(hike.id, locale),
-    getTrackingMap(hike).catch(() => undefined),
-    overnightsClient(serverConfig.apiBaseUrl, false, viewerFetch)(hike.id).catch(() => []),
+    getTrackingMap(hike, locale).catch(() => undefined),
+    overnightsClient(serverConfig.apiBaseUrl, false, viewerFetch)(hike.id, undefined, locale).catch(
+      () => [],
+    ),
   ])
   const plannedMap = trackingMap?.route
   const presentation = hikePresentation(hike)
@@ -192,6 +206,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
                 key={hike.id}
                 hikeId={hike.id}
                 hikeSlug={hike.translation.slug}
+                locale={locale}
                 route={plannedMap}
                 overnightStays={overnightStays}
                 timeZone={hike.time_zone}

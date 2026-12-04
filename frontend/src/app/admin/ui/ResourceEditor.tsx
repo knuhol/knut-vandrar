@@ -43,12 +43,14 @@ import { ImagePreview } from './ImagePreview'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
 import { Fields } from './Fields'
-import { ManagedTranslationScope, type SaveTargetFields } from './ManagedTranslationField'
+import { ManagedTranslationScope } from './ManagedTranslationField'
 import { FieldConflicts } from './FieldConflicts'
 import { SectionSave, invalidFields, revealIssues, type FieldIssue } from './SectionSave'
 import { useEditableRecord } from './useEditableRecord'
 import { LifecycleStatus } from './LifecycleStatus'
 import {
+  captureSectionTranslations,
+  type CaptureTargetEdits,
   hikeTranslationBlockerSection,
   patchWithTranslationConfirmation,
   savedTranslationBlockers,
@@ -227,17 +229,23 @@ function Editor({
   const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({ publish: [] })
   const [failures, setFailures] = useState<Record<string, string>>({})
   const [finishWarning, setFinishWarning] = useState('')
-  const [translationDirty, setTranslationDirty] = useState<string[]>([])
-  const targetSaves = useRef(new Map<string, SaveTargetFields>())
+  const [translationDirty, setTranslationDirty] = useState<Record<string, number>>({})
+  const targetSaves = useRef(new Map<string, CaptureTargetEdits>())
   const reportTranslationDirty = useCallback((field: string, dirty: boolean) => {
     setTranslationDirty((current) => {
-      if (current.includes(field) === dirty) {
+      if (!dirty && !current[field]) {
         return current
       }
-      return dirty ? [...current, field] : current.filter((key) => key !== field)
+      const next = { ...current }
+      if (dirty) {
+        next[field] = (current[field] ?? 0) + 1
+      } else {
+        delete next[field]
+      }
+      return next
     })
   }, [])
-  const registerTranslation = useCallback((field: string, action: SaveTargetFields | null) => {
+  const registerTranslation = useCallback((field: string, action: CaptureTargetEdits | null) => {
     if (action) {
       targetSaves.current.set(field, action)
     } else {
@@ -274,7 +282,7 @@ function Editor({
   const dirty =
     !valuesEqual(value, savedValue) ||
     Boolean(imageEdit) ||
-    translationDirty.length > 0 ||
+    Object.keys(translationDirty).length > 0 ||
     galleryDirty ||
     achievementsDirty ||
     overnightsDirty ||
@@ -384,11 +392,18 @@ function Editor({
     }
     return { ...issue, path: parts }
   }
-  async function save(scope: string, scoped: Change[], explicit: boolean, rawSnapshot = value) {
+  async function save(
+    scope: string,
+    scoped: Change[],
+    explicit: boolean,
+    rawSnapshot = value,
+    fields: Iterable<CaptureTargetEdits> = [],
+  ) {
     if (busy || lock.current) {
       return
     }
-    if (id && scoped.length === 0) {
+    const targetEdits = captureSectionTranslations(fields)
+    if (id && scoped.length === 0 && !targetEdits.count) {
       edits.accept(savedValue, changes(savedValue, rawSnapshot))
       report(scope, [])
       return savedValue
@@ -444,11 +459,13 @@ function Editor({
       if (resource.kind === 'hike') {
         context.status = hikeStatus
       }
+      const translationChanges = await targetEdits.prepare()
       const saved = record(
         id
           ? await patchWithTranslationConfirmation(`${resource.name}/${id}`, {
               changes: scoped,
               context,
+              ...(translationChanges.length > 0 ? { translation_changes: translationChanges } : {}),
             })
           : await api(
               resource.name + (resource.manualLocales ? '/drafts' : ''),
@@ -463,10 +480,16 @@ function Editor({
                       ),
                     ),
                   }
-                : submitted || {},
+                : {
+                    ...record(submitted),
+                    ...(translationChanges.length > 0
+                      ? { translation_changes: translationChanges }
+                      : {}),
+                  },
             ),
       )
 
+      targetEdits.accept(saved)
       if (!id) {
         onDirtyChange(false)
         window.location.replace(adminHref(resource.name, text(saved.id)))
@@ -891,6 +914,10 @@ function Editor({
   )
   function renderSave(scope: string, title: string, fields: string[], children: ReactNode) {
     const { snapshot, raw, scoped } = sectionSubmission(schema, fields, savedValue, value)
+    const fieldMatches = (field: string) =>
+      ownsField(fields, ['english', field.split('.').at(-1) ?? ''])
+    const targetSignature = Object.entries(translationDirty).filter(([key]) => fieldMatches(key))
+
     const cards = record(value).cards
     const savedCards = record(savedValue).cards
     // initialValue leaves the required URL null. Clearing a typed URL yields an empty string
@@ -916,7 +943,9 @@ function Editor({
         waiting={waitingForCard ? messages.persistence.waitCardUrl : undefined}
         isLocked={() => lock.current}
         title={title}
-        signature={raw.length > 0 ? JSON.stringify(raw) : ''}
+        signature={
+          raw.length > 0 || targetSignature.length > 0 ? JSON.stringify([raw, targetSignature]) : ''
+        }
         autosave={automatic}
         pending={savingScope === scope}
         busy={busy || Boolean(savingScope)}
@@ -924,33 +953,15 @@ function Editor({
         failure={
           routeBlocked
             ? messages.persistence.stageGuard
-            : raw.length > 0
+            : raw.length > 0 || targetSignature.length > 0
               ? failures[scope]
               : undefined
         }
         save={async (explicit) => {
-          const savedSource = await save(scope, scoped, explicit, snapshot)
-          if (explicit && (scoped.length === 0 || savedSource)) {
-            for (const [field, write] of [...targetSaves.current]) {
-              const sourcePath = ['english', field.split('.').at(-1) ?? '']
-              const sourceAcknowledged =
-                savedSource &&
-                scoped.some(
-                  ({ path }) =>
-                    path.length === sourcePath.length &&
-                    path.every((part, index) => sourcePath[index] === part),
-                )
-              if (
-                ownsField(fields, sourcePath) &&
-                !(await write(
-                  scoped.length > 0 ? id : undefined,
-                  sourceAcknowledged ? text(fieldAt(savedSource, sourcePath)) : undefined,
-                ))
-              ) {
-                break
-              }
-            }
-          }
+          const targets = [...targetSaves.current].flatMap(([field, capture]) =>
+            fieldMatches(field) ? [capture] : [],
+          )
+          await save(scope, scoped, explicit, snapshot, targets)
         }}
         report={(found) => {
           report(scope, found)
@@ -1032,7 +1043,7 @@ function Editor({
           if (found.length > 0) {
             return
           }
-          void save('create', [], true)
+          void save('create', [], true, value, targetSaves.current.values())
         }}
       >
         <EditorFieldset disabled={Boolean(savingScope)}>{formFields}</EditorFieldset>

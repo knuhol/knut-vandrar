@@ -24,7 +24,7 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.garmin import Fix, parse_kml, utc
 from knut_vandrar_backend.tracking.match import Projection, Route, match
 from knut_vandrar_backend.tracks.gpx import store
-from tests.helpers import TEST_WRITE_TOKEN
+from tests.helpers import TEST_WRITE_TOKEN, _db_session
 
 START = datetime(2026, 9, 17, 10, 30, tzinfo=UTC)
 FIRST_DAILY_UPDATE = 3 * 1440 + 11 * 60 + 30
@@ -194,6 +194,20 @@ def test_public_lifecycle_and_private_historical_replay(
     assert client.put(settings_path, json=updated).json() == updated
     assert client.put(settings_path, json=credentials).json() == updated
     assert client.get(settings_path).json() == updated
+    assert client.get(path, headers={"Authorization": ""}).status_code == 404
+    from knut_vandrar_backend.models.hike import HikeTranslation
+
+    with _db_session(client) as db:
+        db.add(
+            HikeTranslation(
+                hike_id=hike_id,
+                locale_code="en",
+                title="Replay hike",
+                slug="replay-hike",
+                summary_markdown="",
+            )
+        )
+        db.commit()
     assert client.get(path, headers={"Authorization": ""}).status_code == 200
     assert client.get(path).json()["progress"]["position"] is None
 

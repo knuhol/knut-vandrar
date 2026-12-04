@@ -2,6 +2,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead
 from knut_vandrar_backend.translations.fields import source_schema
 
 
@@ -16,7 +17,7 @@ class PhotoWrite(BaseModel):
     english: PhotoEnglish
 
 
-class PhotoRead(BaseModel):
+class PhotoRead(TranslatedSectionRead):
     id: UUID
     hike_id: UUID
     sort_order: int

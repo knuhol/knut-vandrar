@@ -28,6 +28,7 @@ test.each(['png', 'jpeg', 'webp'] as const)(
   'returns visible 1200 by 630 JPEG pixels from a %s photo using only the configured media host',
   async (format) => {
     jest.mocked(getHike).mockResolvedValue({
+      published: true,
       cover_image_url: 'https://another-host.example/api/media/cover.webp',
     } as Awaited<ReturnType<typeof getHike>>)
     const source = await sharp({
@@ -42,7 +43,7 @@ test.each(['png', 'jpeg', 'webp'] as const)(
       )
     const response = await GET(request, params())
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://backend:8000/api/media/cover.webp',
+      'http://backend:8000/api/media/cover.webp?locale=en',
       expect.any(Object),
     )
     expect(response.status).toBe(200)
@@ -59,7 +60,7 @@ test.each(['png', 'jpeg', 'webp'] as const)(
 test('does not render an unsuccessful media response', async () => {
   jest
     .mocked(getHike)
-    .mockResolvedValue({ cover_image_url: '/api/media/cover.webp' } as Awaited<
+    .mockResolvedValue({ published: true, cover_image_url: '/api/media/cover.webp' } as Awaited<
       ReturnType<typeof getHike>
     >)
   jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }))
@@ -69,7 +70,7 @@ test('does not render an unsuccessful media response', async () => {
 test('returns an error for corrupt media instead of a successful blank image', async () => {
   jest
     .mocked(getHike)
-    .mockResolvedValue({ cover_image_url: '/api/media/cover.webp' } as Awaited<
+    .mockResolvedValue({ published: true, cover_image_url: '/api/media/cover.webp' } as Awaited<
       ReturnType<typeof getHike>
     >)
   jest.spyOn(globalThis, 'fetch').mockResolvedValue(

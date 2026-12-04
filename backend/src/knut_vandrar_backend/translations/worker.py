@@ -7,7 +7,7 @@ from time import sleep
 from typing import cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, and_, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database.session import SessionLocal
@@ -23,6 +23,8 @@ from knut_vandrar_backend.translations.field_provider import (
 from knut_vandrar_backend.translations.field_queue import eligible
 from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale, present
 from knut_vandrar_backend.translations.lifecycle import (
+    UNCERTAIN_OUTCOME,
+    UNRESOLVED_OUTCOMES,
     Generation,
     Unit,
     lock_owner,
@@ -53,7 +55,15 @@ def recover_abandoned(db: Session) -> None:
     postgres = db.get_bind().dialect.name == "postgresql"
     jobs = db.scalars(
         select(TranslationJob)
-        .where(TranslationJob.status == "running")
+        .where(
+            or_(
+                TranslationJob.status == "running",
+                and_(
+                    TranslationJob.status == "superseded",
+                    TranslationJob.provider_outcome == "pending",
+                ),
+            )
+        )
         .order_by(TranslationJob.claim_expires_at)
         .with_for_update(skip_locked=True)
     )
@@ -66,15 +76,18 @@ def recover_abandoned(db: Session) -> None:
         )
         if not dead:
             continue
-        job.claim_token = job.claim_expires_at = None
         if job.field_type is None:
             job.status = "superseded"
-        elif job.dispatched_at is None:
+            job.claim_token = job.claim_expires_at = None
+        elif job.provider_outcome != "pending":
             job.status = "queued"
             job.available_at = now
+            job.claim_token = job.claim_expires_at = None
         else:
-            job.status = "failed"
+            if job.status == "running":
+                job.status = "failed"
             failure = uncertain_outcome()
+            job.provider_outcome = "uncertain"
             job.failure_code = failure.code
             job.last_error = str(failure)
     db.commit()
@@ -103,7 +116,6 @@ def claim_job(db: Session) -> tuple[UUID, UUID] | None:
     job.claim_token = token
     job.claim_expires_at = now + timedelta(seconds=settings.openai_request_timeout_seconds + 60)
     job.status = "running"
-    job.dispatched_at = None
     job_id = job.id
     db.commit()
     return job_id, token
@@ -132,14 +144,25 @@ def locked_work(db: Session, job_id: UUID, token: UUID) -> tuple[TranslationJob,
         and policy.configuration_id == job.configuration_id
     ):
         unit = read_unit(db, field, job.entity_id, cast(TargetLocale, job.target_locale))
-        if eligible(unit) and (unit.source_revision, unit.source_fingerprint, unit.revision) == (
-            job.source_token,
-            job.source_fingerprint,
-            job.target_token,
-        ):
+        if eligible(unit) and (
+            unit.source_revision,
+            unit.source_fingerprint,
+            unit.content_revision,
+        ) == (job.source_token, job.source_fingerprint, job.target_content_token):
             return job, unit
     job.status = "superseded"
-    job.claim_token = job.claim_expires_at = None
+    if job.provider_outcome != "pending":
+        job.claim_token = job.claim_expires_at = None
+    return None
+
+
+def dispatched_attempt(db: Session, job_id: UUID, token: UUID) -> TranslationJob | None:
+    job = db.get(TranslationJob, job_id, with_for_update=True, populate_existing=True)
+    if job is not None and job.claim_token == token and job.provider_outcome in UNRESOLVED_OUTCOMES:
+        if job.status == "running":
+            # An expired claim may settle its provider outcome but has lost writeback rights.
+            job.status = "superseded"
+        return job
     return None
 
 
@@ -155,7 +178,9 @@ def process_job(
         profile = job.profile_fingerprint
         if settings.openai_api_key and job.configuration is not None:
             job.dispatched_at = now_utc()
+            job.provider_outcome = "pending"
             job.attempts += 1
+    result: FieldResult | None = None
     try:
         if not settings.openai_api_key:
             raise ProviderFailure("authentication", "Configure the OpenAI API key before retrying")
@@ -173,45 +198,57 @@ def process_job(
                 retryable=True,
             ) from exc
         with db.begin():
+            attempt: TranslationJob | None
             work = locked_work(db, job_id, token)
-            if work is None:
-                return
-            job, unit = work
-            write_target(
-                db,
-                unit,
-                value,
-                action="generated",
-                generation=Generation(
-                    "openai",
-                    result.model,
-                    profile,
-                    now_utc(),
-                ),
-            )
-            job.status = "succeeded"
-            job.usage = result.usage
-            job.claim_token = job.claim_expires_at = None
-            job.failure_code = job.last_error = None
+            if work is not None:
+                job, unit = work
+                write_target(
+                    db,
+                    unit,
+                    value,
+                    action="generated",
+                    generation=Generation("openai", result.model, profile, now_utc()),
+                )
+                job.status = "succeeded"
+                attempt = job
+            else:
+                attempt = dispatched_attempt(db, job_id, token)
+            if attempt is not None:
+                attempt.provider_outcome = "succeeded"
+                attempt.usage = result.usage
+                attempt.claim_token = attempt.claim_expires_at = None
+                attempt.failure_code = attempt.last_error = None
     except ProviderFailure as error:
-        record_failure(db, job_id, token, error)
+        record_failure(db, job_id, token, error, result)
     except Exception:
         logger.exception("Error processing translation job %s", job_id)
-        record_failure(db, job_id, token, uncertain_outcome())
+        record_failure(db, job_id, token, uncertain_outcome(), result)
 
 
-def record_failure(db: Session, job_id: UUID, token: UUID, error: ProviderFailure) -> None:
+def record_failure(
+    db: Session,
+    job_id: UUID,
+    token: UUID,
+    error: ProviderFailure,
+    result: FieldResult | None = None,
+) -> None:
     with db.begin():
         work = locked_work(db, job_id, token)
-        if work is None:
+        job = work[0] if work else dispatched_attempt(db, job_id, token)
+        if job is None:
             return
-        job, _ = work
         job.last_error = str(error)
         job.failure_code = error.code
+        if result is not None:
+            job.provider_outcome = "succeeded"
+            job.usage = result.usage
+        elif job.provider_outcome in UNRESOLVED_OUTCOMES:
+            job.provider_outcome = "uncertain" if error.code == UNCERTAIN_OUTCOME else "failed"
         job.claim_token = job.claim_expires_at = None
+        if work is None:
+            return
         if error.retryable and job.attempts < MAX_ATTEMPTS:
             job.status = "queued"
-            job.dispatched_at = None
             job.available_at = now_utc() + timedelta(seconds=2**job.attempts * 15)
         else:
             job.status = "failed"

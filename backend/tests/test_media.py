@@ -7,11 +7,14 @@ import sqlite3
 import tarfile
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import Request
+from fastapi.responses import FileResponse
 from PIL import Image
 from sqlalchemy import create_engine, delete, event, func, select, text
 from sqlalchemy.engine import Engine
@@ -27,7 +30,11 @@ from knut_vandrar_backend.models.location import HikingLocation, LocationLogo
 from knut_vandrar_backend.models.media import MediaImportReceipt
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.reference import Language
-from knut_vandrar_backend.models.translation import FieldTranslation, TranslationJob
+from knut_vandrar_backend.models.translation import (
+    FieldSourceRevision,
+    FieldTranslation,
+    TranslationJob,
+)
 
 HIKE = UUID(int=2)
 LOCATION = UUID(int=1)
@@ -183,6 +190,15 @@ def test_round_trip_dry_run_ordering_and_idempotence(
     environments: tuple[Environment, Environment],
 ) -> None:
     source, destination = environments
+    english_changed = datetime(2021, 4, 3, 10, 11, 12, tzinfo=UTC)
+    swedish_changed = datetime(2020, 3, 2, 9, 10, 11, tzinfo=UTC)
+    with source.factory.begin() as db:
+        db.add(
+            FieldSourceRevision(field_type="photo.alt", owner_id=PHOTO, changed_at=english_changed)
+        )
+        state = db.get(FieldTranslation, ("photo.alt", PHOTO, "sv"))
+        assert state is not None
+        state.text_changed_at = swedish_changed
     _photo(destination, UUID(int=99), 10)
     archive = _export(source)
     assert _import(destination, archive, dry_run=True).counts == {"add": 4}
@@ -206,9 +222,19 @@ def test_round_trip_dry_run_ordering_and_idempotence(
         state = db.get(FieldTranslation, ("photo.caption", PHOTO, "sv"))
         assert state is not None and state.protected and state.approved
         assert state.source_fingerprint == "a" * 64
+        assert state.text_changed_at is None
         assert db.scalar(select(func.count()).select_from(TranslationJob)) == 0
         assert db.scalar(select(func.count()).select_from(MediaImportReceipt)) == 0
     assert _import(destination, archive).counts == {"skip": 4}
+    with destination.factory() as db:
+        source_revision = db.get(FieldSourceRevision, ("photo.alt", PHOTO))
+        target_revision = db.get(FieldTranslation, ("photo.alt", PHOTO, "sv"))
+        assert source_revision is not None and source_revision.changed_at is not None
+        assert target_revision is not None and target_revision.text_changed_at is not None
+        assert source_revision.changed_at.replace(tzinfo=UTC) == english_changed
+        assert target_revision.text_changed_at.replace(tzinfo=UTC) == swedish_changed
+        unknown = db.get(FieldSourceRevision, ("photo.caption", PHOTO))
+        assert unknown is not None and unknown.changed_at is None
     assert [path.name for path in (destination.media / ".transfers").iterdir()] == ["lock"]
 
 
@@ -428,13 +454,15 @@ def test_replacement_serves_previous_generation_until_commit(
         previous_image = (previous_path / "fullscreen").read_bytes()
     _photo(source, PHOTO, 5, "purple")
     inspected = False
+    request = Request({"type": "http", "headers": []})
 
     def before_commit(db: Session) -> None:
         nonlocal inspected
         if not any(isinstance(row, MediaImportReceipt) for row in db.new):
             return
         with destination.factory() as reader:
-            response = photos.get_image(PHOTO, "fullscreen", previous_digest, reader)
+            response = photos.get_image(PHOTO, "fullscreen", previous_digest, reader, True, request)
+            assert isinstance(response, FileResponse)
             assert Path(response.path).read_bytes() == previous_image
             assert Path(photos.get_original(PHOTO, reader).path).is_file()
         inspected = True
@@ -446,7 +474,8 @@ def test_replacement_serves_previous_generation_until_commit(
     with destination.factory() as db:
         photo = db.get(Photo, PHOTO)
         assert photo is not None and photo.digest != previous_digest
-        response = photos.get_image(PHOTO, "fullscreen", photo.digest, db)
+        response = photos.get_image(PHOTO, "fullscreen", photo.digest, db, True, request)
+        assert isinstance(response, FileResponse)
         assert Path(response.path).read_bytes() != previous_image
         assert Path(photos.get_original(PHOTO, db).path).read_bytes() == _image("purple")
     assert not previous_path.exists()

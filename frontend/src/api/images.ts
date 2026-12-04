@@ -1,7 +1,8 @@
 import { publicConfig } from '@/config/public'
 
 export function imageUrl(url: string, draft = false) {
-  const path = new URL(url, 'http://internal').pathname
+  const parsed = new URL(url, 'http://internal')
+  const path = parsed.pathname + parsed.search
   return draft
     ? path.replace(/^\/api\//, '/api/admin/backend/')
     : `${publicConfig.apiBaseUrl}${path}`
@@ -21,8 +22,7 @@ export function hikeCoverSources(hike: {
   cover_sources?: (Omit<CoverSources, 'desktop'> & { desktop?: string | null }) | null
 }): CoverSources | null {
   if (hike.cover_sources) {
-    const publicUrl = (url: string) =>
-      imageUrl(url, hike.published === false) + new URL(url, 'http://internal').search
+    const publicUrl = (url: string) => imageUrl(url, hike.published === false)
     return {
       full: publicUrl(hike.cover_sources.full),
       desktop: publicUrl(hike.cover_sources.desktop ?? hike.cover_sources.full),

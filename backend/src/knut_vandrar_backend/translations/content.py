@@ -6,8 +6,8 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.translations.fields import SOURCE, STORES
-from knut_vandrar_backend.translations.lifecycle import track_source_changes
+from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, SOURCE, STORES
+from knut_vandrar_backend.translations.lifecycle import normalize_text, track_source_changes
 
 
 def set_source(
@@ -18,6 +18,11 @@ def set_source(
     confirmed: dict[str, dict[str, UUID]] | None = None,
 ) -> None:
     store = STORES[kind]
+    fields = {
+        field.name: normalize_text(field, fields[field.name])
+        for field in FIELDS_BY_OWNER[kind]
+        if field.name in fields
+    }
     db.execute(select(store.owner.id).where(store.owner.id == entity.id).with_for_update()).all()
     source = store.read(db, entity.id, SOURCE)
     track_source_changes(db, kind, entity.id, source, fields, confirmed)

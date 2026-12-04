@@ -20,9 +20,9 @@ from knut_vandrar_backend.api.schemas.translation import (
     FieldTranslationWrite,
     TranslationOwnerRead,
 )
-from knut_vandrar_backend.api.translation_configurations import require_supported_model
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationJob
+from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.configuration import missing_policy, policy_for
 from knut_vandrar_backend.translations.editorial import editorial_instances, editorial_items
 from knut_vandrar_backend.translations.field_queue import (
@@ -42,11 +42,14 @@ from knut_vandrar_backend.translations.fields import (
     present,
 )
 from knut_vandrar_backend.translations.lifecycle import (
-    UNCERTAIN_OUTCOME,
+    UNRESOLVED_OUTCOMES,
+    Action,
     Unit,
     active_unit,
     apply_action,
+    editorial_action,
     lock_owner,
+    normalize_text,
     read_unit,
 )
 
@@ -54,6 +57,50 @@ DatabaseSession = Annotated[Session, Depends(get_db)]
 router = APIRouter(
     prefix="/api/translations", tags=["translations"], dependencies=[Depends(require_admin_auth)]
 )
+
+
+class NormalizeTranslation(BaseModel):
+    field_type: str
+    value: str | None
+    saved: str | None = None
+    owner_id: UUID | None = None
+    locale: TargetLocale | None = None
+
+
+class NormalizedTranslation(BaseModel):
+    value: str | None
+    empty: bool
+    changed: bool
+    action: Action | None = None
+
+
+@router.post("/normalize")
+def normalize_translations(
+    inputs: Annotated[list[NormalizeTranslation], Field(min_length=1, max_length=64)],
+    db: DatabaseSession,
+) -> list[NormalizedTranslation]:
+    result = []
+    for item in inputs:
+        field = require_field(item.field_type)
+        value = normalize_text(field, item.value)
+        empty = not present(value)
+        saved = item.saved
+        action = None
+        if item.owner_id is not None and item.locale is not None:
+            unit = read_unit(db, field, item.owner_id, item.locale)
+            unit_data = field_read(db, unit)
+            saved = unit.target
+            if not unit_data.protection_locked:
+                action = editorial_action(unit, value)
+        result.append(
+            NormalizedTranslation(
+                value=value,
+                empty=empty,
+                changed=value != saved and (not empty or present(saved)),
+                action=action,
+            )
+        )
+    return result
 
 
 @router.get(
@@ -121,7 +168,7 @@ def persist_target_changes(
         )
         if (
             payload.action == "save"
-            and not present(payload.text)
+            and not present(normalize_text(field, payload.text))
             and unit.protected
             and not payload.confirm_protected_removal
         ):
@@ -161,10 +208,12 @@ def field_read(db: Session, unit: Unit) -> FieldTranslationRead:
                 or_(
                     and_(
                         TranslationJob.source_token.is_not_distinct_from(unit.source_revision),
-                        TranslationJob.target_token.is_not_distinct_from(unit.revision),
+                        TranslationJob.target_content_token.is_not_distinct_from(
+                            unit.content_revision
+                        ),
                     ),
                     and_(
-                        TranslationJob.failure_code == UNCERTAIN_OUTCOME,
+                        TranslationJob.provider_outcome.in_(UNRESOLVED_OUTCOMES),
                         TranslationJob.target_content_token.is_not_distinct_from(
                             unit.content_revision
                         ),
@@ -174,7 +223,10 @@ def field_read(db: Session, unit: Unit) -> FieldTranslationRead:
             .order_by(TranslationJob.created_at.desc(), TranslationJob.id.desc())
             .limit(1)
         )
-        if job is not None and job.status in ("queued", "running", "failed"):
+        if job is not None and job.provider_outcome in UNRESOLVED_OUTCOMES:
+            data.processing = "running" if job.provider_outcome == "pending" else "failed"
+            data.failure = job.last_error
+        elif job is not None and job.status in ("queued", "running", "failed"):
             data.processing = job.status  # type: ignore[assignment]
             data.failure = job.last_error if job.status == "failed" else None
     return data
@@ -251,6 +303,8 @@ class JobRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     failure_code: str | None
+    dispatched_at: datetime | None
+    provider_outcome: str | None
     last_error: str | None
     retry_model: str | None = None
 
@@ -287,7 +341,7 @@ def editorial_counts(db: DatabaseSession) -> EditorialCounts:
         review=counts.get("review", 0),
         models=models,
         processing_signal="error"
-        if "failed" in states
+        if states & {"failed", "superseded"}
         else "warning"
         if "retry" in states
         else None,
@@ -383,7 +437,6 @@ def paid_conflict(db: Session, error: OperationalError) -> None:
 
 @router.post("/models/submit")
 def submit_model(payload: BatchRequest, db: DatabaseSession) -> Submission:
-    require_supported_model(payload.model, replacing=False)
     try:
         queued, skipped = enqueue_model(db, payload.model, payload.authorized_count)
         db.commit()
@@ -391,6 +444,8 @@ def submit_model(payload: BatchRequest, db: DatabaseSession) -> Submission:
         raise HTTPException(
             409, {"code": "workload_expanded", "eligible_count": exc.count, "message": str(exc)}
         ) from exc
+    except model_catalog.ModelCapabilityError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
     except OperationalError as error:
         paid_conflict(db, error)
         raise
@@ -399,7 +454,12 @@ def submit_model(payload: BatchRequest, db: DatabaseSession) -> Submission:
 
 def retry_model(db: Session, job: TranslationJob) -> str | None:
     field = FIELDS.get(job.field_type or "")
-    if job.status != "failed" or field is None or job.target_locale not in TARGETS:
+    if (
+        job.status != "failed"
+        and job.provider_outcome != "uncertain"
+        or field is None
+        or job.target_locale not in TARGETS
+    ):
         return None
     policy = policy_for(db, field)
     config = (
@@ -444,7 +504,7 @@ def processing_attention(current: Any) -> Any:
         .exists()
     )
     return (processing_status() == "retry") | (
-        (TranslationJob.status == "failed")
+        ((TranslationJob.status == "failed") | (TranslationJob.provider_outcome == "uncertain"))
         & TranslationJob.field_type.is_not(None)
         & (TranslationJob.submission_id.in_(current) | ~has_newer)
     )
@@ -577,14 +637,19 @@ def retry_job(job_id: UUID, payload: RetryRequest, db: DatabaseSession) -> Submi
         raise HTTPException(404, "Translation job not found")
     if retry_model(db, job) != payload.model:
         raise HTTPException(409, "This translation is no longer eligible for the confirmed model")
-    require_supported_model(payload.model, replacing=False)
-    queued = enqueue(
-        db,
-        FIELDS[job.field_type or ""],
-        job.entity_id,
-        cast(TargetLocale, job.target_locale),
-        payload.model,
-        retry_of=job_id,
-    )
+    inventory, _ = model_catalog.model_inventory()
+    try:
+        model_catalog.require_model(payload.model, inventory)
+        queued = enqueue(
+            db,
+            FIELDS[job.field_type or ""],
+            job.entity_id,
+            cast(TargetLocale, job.target_locale),
+            payload.model,
+            retry_of=job_id,
+            inventory=inventory,
+        )
+    except model_catalog.ModelCapabilityError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
     db.commit()
     return Submission(queued=int(queued), skipped=int(not queued))

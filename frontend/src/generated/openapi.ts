@@ -694,7 +694,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
+                "$ref": "#/components/schemas/TranslatedSectionPatch"
               }
             }
           }
@@ -949,6 +949,21 @@ export const openapi = {
               "type": "string",
               "title": "Digest"
             }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "en",
+                "sv",
+                "cs"
+              ],
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
           }
         ],
         "responses": {
@@ -1024,6 +1039,21 @@ export const openapi = {
         "summary": "All Photos",
         "operationId": "all_photos_api_photos_get",
         "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "en",
+                "sv",
+                "cs"
+              ],
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
+          },
           {
             "name": "limit",
             "in": "query",
@@ -1152,6 +1182,16 @@ export const openapi = {
               "type": "string",
               "format": "uuid",
               "title": "Hike Id"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
             }
           }
         ],
@@ -1421,6 +1461,16 @@ export const openapi = {
               "format": "uuid",
               "title": "Hike Id"
             }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
           }
         ],
         "responses": {
@@ -1459,6 +1509,16 @@ export const openapi = {
               "type": "string",
               "format": "uuid",
               "title": "Hike Id"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
             }
           }
         ],
@@ -1523,6 +1583,16 @@ export const openapi = {
               ],
               "title": "At"
             }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
           }
         ],
         "responses": {
@@ -1565,6 +1635,16 @@ export const openapi = {
               "type": "string",
               "format": "uuid",
               "title": "Hike Id"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
             }
           }
         ],
@@ -2801,6 +2881,16 @@ export const openapi = {
               "format": "uuid",
               "title": "Hike Id"
             }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
           }
         ],
         "responses": {
@@ -3230,7 +3320,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
+                "$ref": "#/components/schemas/TranslatedSectionPatch"
               }
             }
           }
@@ -3426,6 +3516,16 @@ export const openapi = {
                 }
               ],
               "title": "V"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
             }
           }
         ],
@@ -4731,7 +4831,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LocationWrite"
+                "$ref": "#/components/schemas/LocationCreate"
               }
             }
           }
@@ -4846,7 +4946,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
+                "$ref": "#/components/schemas/TranslatedSectionPatch"
               }
             }
           }
@@ -5316,7 +5416,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
+                "$ref": "#/components/schemas/TranslatedSectionPatch"
               }
             }
           }
@@ -5562,7 +5662,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RegionWrite"
+                "$ref": "#/components/schemas/RegionCreate"
               }
             }
           }
@@ -5778,7 +5878,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
+                "$ref": "#/components/schemas/TranslatedSectionPatch"
               }
             }
           }
@@ -6024,7 +6124,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AchievementWrite"
+                "$ref": "#/components/schemas/AchievementCreate"
               }
             }
           }
@@ -6142,6 +6242,68 @@ export const openapi = {
             }
           }
         }
+      }
+    },
+    "/api/translations/normalize": {
+      "post": {
+        "tags": [
+          "translations"
+        ],
+        "summary": "Normalize Translations",
+        "operationId": "normalize_translations_api_translations_normalize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/NormalizeTranslation"
+                },
+                "type": "array",
+                "maxItems": 64,
+                "minItems": 1,
+                "title": "Inputs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NormalizedTranslation"
+                  },
+                  "type": "array",
+                  "title": "Response Normalize Translations Api Translations Normalize Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ]
       }
     },
     "/api/translations/fields/{kind}/{name}/{owner_id}": {
@@ -8525,6 +8687,42 @@ export const openapi = {
         ],
         "title": "AccommodationType"
       },
+      "AchievementCreate": {
+        "properties": {
+          "translation_changes": {
+            "items": {
+              "$ref": "#/components/schemas/SectionTranslationChange"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Translation Changes"
+          },
+          "hike_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Hike Id"
+          },
+          "icon": {
+            "$ref": "#/components/schemas/AchievementIcon"
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Sort Order",
+            "default": 0
+          },
+          "english": {
+            "$ref": "#/components/schemas/AchievementEnglish"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hike_id",
+          "icon",
+          "english"
+        ],
+        "title": "AchievementCreate"
+      },
       "AchievementEnglish": {
         "properties": {
           "title": {
@@ -8575,6 +8773,20 @@ export const openapi = {
       },
       "AchievementRead": {
         "properties": {
+          "section_translations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldTranslationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Translations"
+          },
           "title": {
             "type": "string",
             "title": "Title",
@@ -9219,6 +9431,13 @@ export const openapi = {
             ],
             "title": "Shutdown Date"
           },
+          "reasoning_efforts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasoning Efforts"
+          },
           "configurations": {
             "items": {
               "$ref": "#/components/schemas/ConfigurationLink"
@@ -9233,6 +9452,7 @@ export const openapi = {
           "compatible",
           "available",
           "shutdown_date",
+          "reasoning_efforts",
           "configurations"
         ],
         "title": "ConfiguredModel"
@@ -11405,6 +11625,20 @@ export const openapi = {
       },
       "HikeRead": {
         "properties": {
+          "section_translations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldTranslationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Translations"
+          },
           "stop_latitude": {
             "anyOf": [
               {
@@ -12696,6 +12930,29 @@ export const openapi = {
             ],
             "title": "Failure Code"
           },
+          "dispatched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched At"
+          },
+          "provider_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Outcome"
+          },
           "last_error": {
             "anyOf": [
               {
@@ -12734,6 +12991,8 @@ export const openapi = {
           "created_at",
           "updated_at",
           "failure_code",
+          "dispatched_at",
+          "provider_outcome",
           "last_error"
         ],
         "title": "JobRead"
@@ -12924,6 +13183,201 @@ export const openapi = {
         ],
         "title": "LocaleTranslationWrite"
       },
+      "LocationCreate": {
+        "properties": {
+          "translation_changes": {
+            "items": {
+              "$ref": "#/components/schemas/SectionTranslationChange"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Translation Changes"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LocationKind",
+            "default": "trail"
+          },
+          "discovery_bounds": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscoveryBounds"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "english": {
+            "$ref": "#/components/schemas/LocationEnglish"
+          },
+          "official_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2083,
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Official Url"
+          },
+          "waymarking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Waymarking"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_loop": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Loop"
+          },
+          "is_national_park": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is National Park"
+          },
+          "boat_connection_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boat Connection Required",
+            "description": "Whether hiking requires a boat connection; null = unknown"
+          },
+          "arctic_circle_position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArcticCirclePosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "information_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Information Checked At"
+          },
+          "country_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Country Codes"
+          },
+          "terrains": {
+            "items": {
+              "$ref": "#/components/schemas/TrailType"
+            },
+            "type": "array",
+            "title": "Terrains"
+          },
+          "region_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Region Ids"
+          },
+          "hiking_months": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiking Months"
+          },
+          "water_sources_status": {
+            "$ref": "#/components/schemas/InformationStatus",
+            "default": "unknown"
+          },
+          "water_sources": {
+            "items": {
+              "$ref": "#/components/schemas/WaterSourceType"
+            },
+            "type": "array",
+            "title": "Water Sources"
+          },
+          "overnight_options_status": {
+            "$ref": "#/components/schemas/InformationStatus",
+            "default": "unknown"
+          },
+          "overnight_options": {
+            "items": {
+              "$ref": "#/components/schemas/AccommodationType"
+            },
+            "type": "array",
+            "title": "Overnight Options"
+          },
+          "overnight_restrictions_status": {
+            "$ref": "#/components/schemas/InformationStatus",
+            "default": "unknown"
+          },
+          "overnight_restrictions": {
+            "items": {
+              "$ref": "#/components/schemas/RestrictionType"
+            },
+            "type": "array",
+            "title": "Overnight Restrictions"
+          },
+          "ratings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RatingWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "english",
+          "country_codes"
+        ],
+        "title": "LocationCreate"
+      },
       "LocationEnglish": {
         "properties": {
           "name": {
@@ -12984,6 +13438,20 @@ export const openapi = {
       },
       "LocationRead": {
         "properties": {
+          "section_translations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldTranslationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Translations"
+          },
           "name": {
             "type": "string",
             "title": "Name",
@@ -13780,6 +14248,120 @@ export const openapi = {
           "name"
         ],
         "title": "NamedLocationLink"
+      },
+      "NormalizeTranslation": {
+        "properties": {
+          "field_type": {
+            "type": "string",
+            "title": "Field Type"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "saved": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sv",
+                  "cs"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field_type",
+          "value"
+        ],
+        "title": "NormalizeTranslation"
+      },
+      "NormalizedTranslation": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "empty": {
+            "type": "boolean",
+            "title": "Empty"
+          },
+          "changed": {
+            "type": "boolean",
+            "title": "Changed"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "save",
+                  "approve",
+                  "revoke_approval",
+                  "protect",
+                  "remove_protection",
+                  "promote",
+                  "request_retranslation",
+                  "cancel_retranslation"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "empty",
+          "changed"
+        ],
+        "title": "NormalizedTranslation"
       },
       "ObservationImport": {
         "properties": {
@@ -14968,6 +15550,20 @@ export const openapi = {
       },
       "PhotoRead": {
         "properties": {
+          "section_translations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldTranslationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Translations"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -15683,6 +16279,26 @@ export const openapi = {
         "type": "object",
         "title": "RatingWrite"
       },
+      "RegionCreate": {
+        "properties": {
+          "translation_changes": {
+            "items": {
+              "$ref": "#/components/schemas/SectionTranslationChange"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Translation Changes"
+          },
+          "english": {
+            "$ref": "#/components/schemas/RegionEnglish"
+          }
+        },
+        "type": "object",
+        "required": [
+          "english"
+        ],
+        "title": "RegionCreate"
+      },
       "RegionEnglish": {
         "properties": {
           "name": {
@@ -15705,6 +16321,20 @@ export const openapi = {
       },
       "RegionRead": {
         "properties": {
+          "section_translations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldTranslationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Translations"
+          },
           "name": {
             "type": "string",
             "title": "Name",
@@ -16248,6 +16878,84 @@ export const openapi = {
           "changes"
         ],
         "title": "SectionPatch"
+      },
+      "SectionTranslationChange": {
+        "properties": {
+          "field_type": {
+            "type": "string",
+            "title": "Field Type"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "sv",
+              "cs"
+            ],
+            "title": "Locale"
+          },
+          "source_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Revision"
+          },
+          "source_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Fingerprint"
+          },
+          "target_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Revision"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "confirm_protected_removal": {
+            "type": "boolean",
+            "title": "Confirm Protected Removal",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field_type",
+          "locale",
+          "source_revision",
+          "source_fingerprint",
+          "target_revision",
+          "text"
+        ],
+        "title": "SectionTranslationChange"
       },
       "SnapToPoi": {
         "properties": {
@@ -17068,6 +17776,50 @@ export const openapi = {
           "coastal"
         ],
         "title": "TrailType"
+      },
+      "TranslatedSectionPatch": {
+        "properties": {
+          "translation_changes": {
+            "items": {
+              "$ref": "#/components/schemas/SectionTranslationChange"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Translation Changes"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "type": "array",
+            "maxItems": 512,
+            "title": "Changes"
+          },
+          "context": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Context"
+          },
+          "protected_translation_removals": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Protected Translation Removals"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "title": "TranslatedSectionPatch"
       },
       "TranslationBlocker": {
         "properties": {
