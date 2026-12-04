@@ -8,9 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
+from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
-from knut_vandrar_backend.models.enums import HikeStatus, TranslationReviewStatus
+from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.models.tracking import HikeReplay
@@ -20,6 +21,8 @@ from knut_vandrar_backend.tracking.fixtures import load_recording
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracks.selection import validate_selection
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE, unique_slug
+from knut_vandrar_backend.translations.fields import FIELDS, TARGETS, present
+from knut_vandrar_backend.translations.lifecycle import read_unit, write_target
 
 router = APIRouter(dependencies=[Depends(replay.require_local)], tags=["replay"])
 admin = [Depends(require_admin_auth)]
@@ -131,25 +134,35 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         clone.track_collection_id = collection.id
-    result = None
-    for translation in source.translations:
-        title = f"Replay — {translation.title}"[:240]
-        clone.translations.append(
-            HikeTranslation(
-                locale_code=translation.locale_code,
-                title=title,
-                slug=unique_slug(db, translation.locale_code, title, clone.id),
-                tagline=translation.tagline,
-                summary_markdown=translation.summary_markdown,
-                review_status=TranslationReviewStatus.SOURCE
-                if translation.locale_code == SOURCE_LOCALE
-                else TranslationReviewStatus.MANUAL,
-            )
-        )
-        if translation.locale_code == SOURCE_LOCALE:
-            result = ReplaySource(id=clone.id, title=title)
-    if result is None:
+    english = next((row for row in source.translations if row.locale_code == SOURCE_LOCALE), None)
+    if english is None:
         raise HTTPException(409, "The source hike has no English record")
+    title = f"Replay — {english.title}"[:240]
+    clone.translations.append(
+        HikeTranslation(
+            locale_code=SOURCE_LOCALE,
+            title=title,
+            slug=unique_slug(db, SOURCE_LOCALE, title, clone.id),
+            tagline=english.tagline,
+            summary_markdown=english.summary_markdown,
+        )
+    )
+    db.flush()
+    for translation in source.translations:
+        if translation.locale_code not in TARGETS:
+            continue
+        for key in ("title", "tagline", "summary_markdown"):
+            field = FIELDS[f"hike.{key}"]
+            value = getattr(translation, key)
+            if present(value) and present(getattr(english, key)):
+                value = f"Replay — {value}"[:240] if key == "title" else value
+                write_target(
+                    db,
+                    read_unit(db, field, clone.id, translation.locale_code),
+                    value,
+                    action="replay",
+                )
+    result = ReplaySource(id=clone.id, title=title)
     db.add(HikeReplay(hike_id=clone.id, fixture_id=source_id))
     db.commit()
     return result
@@ -159,8 +172,11 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
     "/api/hikes/{hike_id}/operational-replay",
     responses={404: {"description": "Operational replay is unavailable"}},
 )
-def status(hike_id: UUID, db: DatabaseSession, response: Response) -> replay.ReplayState:
+def status(
+    hike_id: UUID, db: DatabaseSession, response: Response, admin: AdminViewer, locale: str = "en"
+) -> replay.ReplayState:
     response.headers["Cache-Control"] = "no-store"
+    require_visible_hike(db, hike_id, locale, admin)
     hike, session = get_session(hike_id, db)
     state = replay.replay_state(session)
     if not hike.published or state is None:

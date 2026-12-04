@@ -12,8 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import Select, func
 
-from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
+from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.schemas.overnight import OvernightStayRead
 from knut_vandrar_backend.models.enums import HikeStatus
@@ -341,8 +342,10 @@ def _stage_statuses(stages: list[AdminStageRead]) -> dict[str, StageStatus]:
     response_model=PlannedMap,
     responses={404: {"description": "The planned route is unavailable"}},
 )
-def get_planned_map(hike_id: UUID, db: DatabaseSession) -> PlannedMap:
-    hike = _hike(db, hike_id)
+def get_planned_map(
+    hike_id: UUID, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
+) -> PlannedMap:
+    hike = require_visible_hike(db, hike_id, locale, admin)
     if not hike.track_collection_id:
         fixes = _inreach_fixes(db, hike)
         points = [fix.data["coordinates"] for fix in fixes]
@@ -442,8 +445,10 @@ def put_stage_override(
     response_class=Response,
     responses={200: {"content": {"application/gpx+xml": {}}}},
 )
-def download_route(hike_id: UUID, db: DatabaseSession) -> Response:
-    route = _route(db, _hike(db, hike_id))
+def download_route(
+    hike_id: UUID, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
+) -> Response:
+    route = _route(db, require_visible_hike(db, hike_id, locale, admin))
     gpx = Element(
         "gpx", version="1.1", creator="Knut vandrar", xmlns="http://www.topografix.com/GPX/1/1"
     )
@@ -524,10 +529,12 @@ def get_tracking_progress(
     hike_id: UUID,
     db: DatabaseSession,
     response: Response,
+    admin: AdminViewer,
+    locale: str = "en",
 ) -> Progress:
     response.headers["Cache-Control"] = "no-store"
-    requested = db.get(Hike, hike_id)
-    if requested is None or requested.status not in (HikeStatus.PLANNED, HikeStatus.ONGOING):
+    requested = require_visible_hike(db, hike_id, locale, admin)
+    if requested.status not in (HikeStatus.PLANNED, HikeStatus.ONGOING):
         raise HTTPException(404, "Live tracking unavailable")
     session = (
         db.get(HikeReplay, hike_id)
@@ -652,14 +659,16 @@ def get_tracking_replay(
     hike_id: UUID,
     db: DatabaseSession,
     response: Response,
+    admin: AdminViewer,
     at: AwareDatetime | None = None,
+    locale: str = "en",
 ) -> Replay:
     response.headers["Cache-Control"] = "no-store"
     if settings.deployment_environment != "local" or db.get(HikeReplay, hike_id) is not None:
         raise HTTPException(404, "Historical replay is unavailable")
+    hike = require_visible_hike(db, hike_id, locale, admin)
     recording = load_recording(settings.replay_root, hike_id)
     fixes = list(recording.fixes)
-    hike = _hike(db, hike_id)
     route = _route(db, hike)
     start, end = recording.start, recording.end
     config = db.get(GarminSettings, 1)

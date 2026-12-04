@@ -1,5 +1,5 @@
 import { ChevronDown, List, Pencil } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { memo, useId, useRef, useState } from 'react'
 import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 
 import { sideIndexLayout } from './adminFormLayout'
@@ -7,7 +7,7 @@ import type { NumberedSection } from '@/admin/editorStructure'
 import messages from '@/admin/messages/en.json'
 import { adminColor } from '@/admin/palette'
 
-export function SectionIndex({
+export const SectionIndex = memo(function SectionIndex({
   disableUnavailableLinks,
   sections,
   expandedId,
@@ -75,7 +75,6 @@ export function SectionIndex({
           [sideIndexLayout]: { display: 'none' },
           width: '100%',
           justifyContent: 'flex-start',
-          typography: 'listingRelationship',
           '& .MuiButton-endIcon': {
             ml: 'auto',
             transition: (theme) => theme.transitions.create('transform'),
@@ -206,4 +205,4 @@ export function SectionIndex({
       </Stack>
     </Box>
   )
-}
+})

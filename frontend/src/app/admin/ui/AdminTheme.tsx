@@ -27,6 +27,22 @@ declare module '@mui/material/Typography' {
   }
 }
 
+const adminText = {
+  compact: { fontSize: '0.875rem', lineHeight: 1.4 },
+  secondary: { fontSize: '0.875rem', lineHeight: 1.4 },
+  body: { fontSize: '1rem', lineHeight: 1.5 },
+  relationship: { fontSize: '1rem', lineHeight: 1.4 },
+  panel: { fontSize: '1.125rem', lineHeight: 1.4, fontWeight: 500 },
+  section: { fontSize: '1.25rem', lineHeight: 1.4, fontWeight: 500 },
+  title: { fontSize: '1.5rem', lineHeight: 1.35, fontWeight: 500 },
+} as const
+
+const buttonSizes = {
+  sizeSmall: adminText.secondary,
+  sizeMedium: adminText.body,
+  sizeLarge: adminText.body,
+}
+
 const theme = createTheme({
   cssVariables: {
     nativeColor: true,
@@ -36,11 +52,19 @@ const theme = createTheme({
   admin: adminColors,
   palette: { mode: 'dark' },
   typography: {
-    button: { textTransform: 'none' },
-    listingName: { fontSize: '1.125rem', lineHeight: 1.4, fontWeight: 500 },
-    listingRelationship: { fontSize: '1rem', lineHeight: 1.4 },
-    listingMetadata: { fontSize: '0.9375rem', lineHeight: 1.4 },
     fontFamily: 'var(--font-admin-roboto), "Helvetica", "Arial", sans-serif',
+    h5: adminText.title,
+    h6: adminText.section,
+    subtitle1: adminText.panel,
+    subtitle2: { ...adminText.body, fontWeight: 500 },
+    body1: adminText.body,
+    body2: adminText.secondary,
+    caption: adminText.secondary,
+    overline: { ...adminText.compact, textTransform: 'none' },
+    button: { ...adminText.body, fontWeight: 500, textTransform: 'none' },
+    listingName: adminText.panel,
+    listingRelationship: adminText.relationship,
+    listingMetadata: adminText.secondary,
   },
   components: {
     MuiAccordion: { defaultProps: { disableGutters: true } },
@@ -61,7 +85,12 @@ const theme = createTheme({
       },
     },
     MuiDialogTitle: {
-      styleOverrides: { root: ({ theme }) => ({ paddingBlockStart: theme.spacing(1.5) }) },
+      styleOverrides: {
+        root: ({ theme }) => ({ ...theme.typography.h6, paddingBlockStart: theme.spacing(1.5) }),
+      },
+    },
+    MuiDialogContentText: {
+      styleOverrides: { root: ({ theme }) => ({ ...theme.typography.body1 }) },
     },
     MuiDialogActions: {
       defaultProps: { disableSpacing: true },
@@ -87,6 +116,7 @@ const theme = createTheme({
     MuiButton: {
       defaultProps: { variant: 'outlined' },
       styleOverrides: {
+        ...buttonSizes,
         root: ({ ownerState }) => ({
           alignSelf: 'flex-start',
           width: ownerState.fullWidth ? '100%' : 'fit-content',
@@ -95,7 +125,44 @@ const theme = createTheme({
         }),
       },
     },
-    MuiChip: { defaultProps: { size: 'small' } },
+    MuiToggleButton: { styleOverrides: buttonSizes },
+    MuiChip: {
+      defaultProps: { size: 'small' },
+      styleOverrides: {
+        root: ({ ownerState, theme }) =>
+          ownerState.size === 'small' ? adminText.compact : theme.typography.body2,
+      },
+    },
+    MuiTabs: {
+      defaultProps: { variant: 'scrollable', scrollButtons: 'auto' },
+      styleOverrides: {
+        root: { minWidth: 0 },
+        scroller: { overscrollBehaviorInline: 'contain' },
+        list: { flexWrap: 'nowrap' },
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          ...theme.typography.button,
+          flexShrink: 0,
+          minWidth: 0,
+          maxWidth: 'none',
+          whiteSpace: 'nowrap',
+        }),
+      },
+    },
+    MuiTableCell: {
+      styleOverrides: {
+        root: ({ theme, ownerState }) =>
+          ownerState.variant === 'head'
+            ? { ...theme.typography.body2, fontWeight: theme.typography.fontWeightMedium }
+            : theme.typography.body1,
+      },
+    },
+    MuiTooltip: {
+      styleOverrides: { tooltip: ({ theme }) => ({ ...theme.typography.body2 }) },
+    },
     MuiTextField: {
       defaultProps: { fullWidth: true, size: 'small', variant: 'outlined' },
       styleOverrides: {
@@ -111,6 +178,28 @@ const theme = createTheme({
       },
     },
     MuiAutocomplete: { defaultProps: { size: 'small' } },
+    MuiFormLabel: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          fontWeight: theme.typography.fontWeightRegular,
+          '&.Mui-required': { fontWeight: theme.typography.fontWeightMedium },
+          '&.Mui-required:not(.Mui-focused, .Mui-error, .Mui-disabled)': {
+            color: 'var(--mui-palette-text-primary)',
+          },
+        }),
+        asterisk: { display: 'none' },
+      },
+    },
+    MuiTypography: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          '&[data-required-label]': {
+            fontWeight: theme.typography.fontWeightMedium,
+            color: 'var(--mui-palette-text-primary)',
+          },
+        }),
+      },
+    },
     MuiInputLabel: {
       defaultProps: { shrink: true },
       styleOverrides: {
@@ -135,7 +224,12 @@ const theme = createTheme({
         notchedOutline: { '& legend': { width: 0 } },
       },
     },
-    MuiFormHelperText: { styleOverrides: { contained: { marginInline: 0, marginTop: 0 } } },
+    MuiFormHelperText: {
+      styleOverrides: {
+        root: ({ theme }) => ({ ...theme.typography.body2 }),
+        contained: { marginInline: 0, marginTop: 0 },
+      },
+    },
   },
 })
 

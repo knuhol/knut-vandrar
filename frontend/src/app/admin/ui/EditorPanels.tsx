@@ -11,6 +11,7 @@ import type { LucideIcon } from 'lucide-react'
 import { EditorFieldGrid, EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
 import {
   editorPanelChrome,
+  editorPanelGap,
   editorPanels,
   formDimensions,
   minimumFormWidth,
@@ -39,6 +40,14 @@ const panelPadding = { xs: pixels(mobileEditorInset), lg: pixels(editorPanels.de
 function formPanelWidth(width: Exclude<FormWidth, 'full'>, minContentWidth = 0) {
   return (
     Math.max(minimumFormWidth(formDimensions.inputs[width]), minContentWidth) + editorPanelChrome
+  )
+}
+
+export function PanelStack({ children }: { children: ReactNode }) {
+  return (
+    <Stack gap={editorPanelGap} sx={{ minWidth: 0 }}>
+      {children}
+    </Stack>
   )
 }
 
@@ -71,7 +80,7 @@ export function Panels({
           display: 'grid',
           gridTemplateColumns: 'minmax(0,1fr)',
           ['@container panelPair (min-width: ' + pairWidth + ')']: { gridTemplateColumns: tracks },
-          gap: pixels(editorPanels.gap),
+          gap: editorPanelGap,
           '& > *': { minWidth: 0 },
         }}
       >
@@ -146,6 +155,7 @@ export function Panel({
         }),
         display: 'flex',
         flexDirection: 'column',
+        '--admin-required-field-accent': accent,
         borderInlineStart: `3px solid ${accent}`,
       }}
     >

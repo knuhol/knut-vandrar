@@ -34,7 +34,6 @@ from knut_vandrar_backend.models.enums import (
     Direction,
     HikeStatus,
     RouteScope,
-    TranslationReviewStatus,
 )
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
@@ -152,7 +151,6 @@ class Hike(Base):
     named_route_url: Mapped[str | None] = mapped_column(String(2048))
     start_stage: Mapped[int | None] = mapped_column(Integer)
     end_stage: Mapped[int | None] = mapped_column(Integer)
-    source_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -232,21 +230,6 @@ class HikeTranslation(Base):
     summary_markdown: Mapped[str] = mapped_column(Text, nullable=False)
     description_markdown: Mapped[str | None] = mapped_column(Text)
     slug: Mapped[str] = mapped_column(String(260), nullable=False)
-    source_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    profile_fingerprint: Mapped[str | None] = mapped_column(String(64))
-    review_status: Mapped[TranslationReviewStatus] = mapped_column(
-        SqlEnum(
-            TranslationReviewStatus,
-            name="translation_review_status",
-            values_callable=lambda values: [value.value for value in values],
-            validate_strings=True,
-        ),
-        nullable=False,
-        default=TranslationReviewStatus.UNREVIEWED,
-    )
-    provider: Mapped[str | None] = mapped_column(String(60))
-    model: Mapped[str | None] = mapped_column(String(120))
-    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -255,36 +238,6 @@ class HikeTranslation(Base):
     )
 
     hike: Mapped[Hike] = relationship(back_populates="translations")
-    versions: Mapped[list["HikeTranslationVersion"]] = relationship(
-        back_populates="translation",
-        cascade="all, delete-orphan",
-        order_by="HikeTranslationVersion.version",
-    )
-
-
-class HikeTranslationVersion(Base):
-    __tablename__ = "hike_translation_versions"
-    __table_args__ = (UniqueConstraint("translation_id", "version"),)
-
-    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    translation_id: Mapped[UUID] = mapped_column(
-        ForeignKey("hike_translations.id", ondelete="CASCADE")
-    )
-    version: Mapped[int] = mapped_column(Integer, nullable=False)
-    title: Mapped[str] = mapped_column(String(240), nullable=False)
-    tagline: Mapped[str | None] = mapped_column(String(500))
-    summary_markdown: Mapped[str] = mapped_column(Text, nullable=False)
-    description_markdown: Mapped[str | None] = mapped_column(Text)
-    slug: Mapped[str] = mapped_column(String(260), nullable=False)
-    source_revision: Mapped[int] = mapped_column(Integer, nullable=False)
-    profile_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
-    provider: Mapped[str] = mapped_column(String(60), nullable=False)
-    model: Mapped[str] = mapped_column(String(120), nullable=False)
-    input_tokens: Mapped[int | None] = mapped_column(Integer)
-    output_tokens: Mapped[int | None] = mapped_column(Integer)
-    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-
-    translation: Mapped[HikeTranslation] = relationship(back_populates="versions")
 
 
 class HikeSlugAlias(Base):

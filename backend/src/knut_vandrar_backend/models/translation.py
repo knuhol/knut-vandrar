@@ -6,14 +6,15 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
     Integer,
     String,
     Text,
-    UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -23,45 +24,26 @@ from knut_vandrar_backend.database.base import Base
 JsonType = JSON().with_variant(JSONB(), "postgresql")
 
 
-class TranslationProfile(Base):
-    __tablename__ = "translation_profiles"
-    __table_args__ = (
-        UniqueConstraint("content_type", "target_locale", name="uq_translation_profile_target"),
-    )
-
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    content_type: Mapped[str] = mapped_column(String(60), nullable=False)
-    target_locale: Mapped[str] = mapped_column(
-        ForeignKey("languages.code", ondelete="RESTRICT"), nullable=False
-    )
-    instructions: Mapped[str] = mapped_column(Text, nullable=False)
-    model: Mapped[str] = mapped_column(String(120), nullable=False, default="gpt-6-luna")
-    reasoning_effort: Mapped[str] = mapped_column(
-        String(20), nullable=False, default="medium", server_default="medium"
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
-    )
-
-
-class TranslationGlossaryEntry(Base):
-    __tablename__ = "translation_glossary_entries"
-    __table_args__ = (Index("ix_glossary_profile_source", "profile_id", "source_term"),)
-
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    profile_id: Mapped[UUID] = mapped_column(
-        ForeignKey("translation_profiles.id", ondelete="CASCADE"), nullable=False
-    )
-    source_term: Mapped[str] = mapped_column(String(300), nullable=False)
-    target_term: Mapped[str | None] = mapped_column(String(300))
-    context: Mapped[str | None] = mapped_column(Text)
-    do_not_translate: Mapped[bool] = mapped_column(default=False, nullable=False)
-
-
 class TranslationJob(Base):
     __tablename__ = "translation_jobs"
     __table_args__ = (
+        CheckConstraint(
+            "provider_outcome IN ('pending', 'uncertain', 'succeeded', 'failed')",
+            name="translation_job_provider_outcome",
+        ),
         Index("ix_translation_jobs_ready", "status", "available_at", "created_at"),
+        Index("ix_translation_jobs_model_status", "model", "status"),
+        Index("ix_translation_jobs_configuration_status", "configuration_id", "status"),
+        Index("ix_translation_jobs_submission_id", "submission_id"),
+        Index(
+            "uq_translation_jobs_active_field",
+            "field_type",
+            "entity_id",
+            "target_locale",
+            unique=True,
+            postgresql_where=text("field_type IS NOT NULL AND status IN ('queued', 'running')"),
+            sqlite_where=text("field_type IS NOT NULL AND status IN ('queued', 'running')"),
+        ),
         Index(
             "ix_translation_jobs_target",
             "entity_type",
@@ -72,12 +54,27 @@ class TranslationJob(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    field_type: Mapped[str | None] = mapped_column(String(100))
     entity_type: Mapped[str] = mapped_column(String(60), nullable=False)
     entity_id: Mapped[UUID] = mapped_column(nullable=False)
     target_locale: Mapped[str] = mapped_column(
         ForeignKey("languages.code", ondelete="RESTRICT"), nullable=False
     )
-    source_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_revision: Mapped[int | None] = mapped_column(Integer)
+    source_token: Mapped[UUID | None] = mapped_column()
+    source_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    target_token: Mapped[UUID | None] = mapped_column()
+    target_content_token: Mapped[UUID | None] = mapped_column()
+    configuration: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
+    configuration_id: Mapped[UUID | None] = mapped_column()
+    submission_id: Mapped[UUID | None] = mapped_column()
+    model: Mapped[str | None] = mapped_column(String(120))
+    claim_token: Mapped[UUID | None] = mapped_column()
+    claim_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    provider_outcome: Mapped[str | None] = mapped_column(String(12))
+    failure_code: Mapped[str | None] = mapped_column(String(40))
+    retry_of: Mapped[UUID | None] = mapped_column()
     profile_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     reason: Mapped[str] = mapped_column(String(40), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
@@ -95,28 +92,82 @@ class TranslationJob(Base):
     )
 
 
-class ContentTranslationVersion(Base):
-    """Immutable translation snapshots; entity identifiers intentionally survive deletion."""
+class FieldSourceRevision(Base):
+    """Independent write context for one English field, retained across clears."""
 
-    __tablename__ = "content_translation_versions"
-    __table_args__ = (
-        UniqueConstraint(
-            "entity_type",
-            "entity_id",
-            "target_locale",
-            "version",
-            name="uq_content_translation_version",
-        ),
+    __tablename__ = "translation_source_revisions"
+
+    field_type: Mapped[str] = mapped_column(String(100), primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(primary_key=True)
+    revision: Mapped[UUID] = mapped_column(default=uuid4)
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FieldTranslation(Base):
+    """Lifecycle of one target field. Text lives in the owner's localized content row."""
+
+    __tablename__ = "field_translations"
+
+    field_type: Mapped[str] = mapped_column(String(100), primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(primary_key=True)
+    target_locale: Mapped[str] = mapped_column(
+        ForeignKey("languages.code", ondelete="RESTRICT"), primary_key=True
     )
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    entity_type: Mapped[str] = mapped_column(String(60))
-    entity_id: Mapped[UUID] = mapped_column()
-    target_locale: Mapped[str] = mapped_column(ForeignKey("languages.code", ondelete="RESTRICT"))
-    version: Mapped[int] = mapped_column(Integer)
-    fields: Mapped[dict[str, Any]] = mapped_column(JsonType)
-    source_revision: Mapped[int] = mapped_column(Integer)
-    review_status: Mapped[str] = mapped_column(String(30))
-    profile_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    revision: Mapped[UUID] = mapped_column(default=uuid4)
+    content_revision: Mapped[UUID] = mapped_column(default=uuid4)
+    text_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    protected: Mapped[bool] = mapped_column(default=False)
+    approved: Mapped[bool] = mapped_column(default=False)
+    retranslation_requested: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false")
+    )
     provider: Mapped[str | None] = mapped_column(String(60))
     model: Mapped[str | None] = mapped_column(String(120))
+    configuration_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FieldTranslationHistory(Base):
+    """Immutable snapshots with identities that survive owner deletion."""
+
+    __tablename__ = "field_translation_history"
+    __table_args__ = (
+        Index("ix_field_translation_history_owner", "field_type", "owner_id", "target_locale"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    field_type: Mapped[str] = mapped_column(String(100))
+    owner_id: Mapped[UUID] = mapped_column()
+    target_locale: Mapped[str] = mapped_column(String(10))
+    action: Mapped[str] = mapped_column(String(40))
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JsonType)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TranslationConfiguration(Base):
+    __tablename__ = "translation_configurations"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    model: Mapped[str] = mapped_column(String(120))
+    reasoning_effort: Mapped[str] = mapped_column(String(20))
+    instructions: Mapped[str] = mapped_column(Text)
+    swedish: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    czech: Mapped[dict[str, Any]] = mapped_column(JsonType)
+
+
+class TranslationFieldPolicy(Base):
+    __tablename__ = "translation_field_policies"
+    __table_args__ = (
+        CheckConstraint(
+            "missing IN ('required', 'fallback', 'optional')", name="ck_translation_missing_policy"
+        ),
+    )
+
+    field_type: Mapped[str] = mapped_column(String(100), primary_key=True)
+    configuration_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("translation_configurations.id", ondelete="RESTRICT"),
+        index=True,
+    )
+    missing: Mapped[str] = mapped_column(String(12))

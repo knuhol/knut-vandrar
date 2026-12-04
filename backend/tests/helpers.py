@@ -5,6 +5,7 @@ from io import BytesIO
 from typing import cast
 
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -52,15 +53,29 @@ def _get_jobs(client: TestClient) -> list[dict[str, object]]:
     return result
 
 
-def _request_translations(client: TestClient, kind: str, entity_id: str) -> None:
-    response = client.post(
-        "/api/translations/requeue",
+def _save_translation(
+    client: TestClient,
+    kind: str,
+    field: str,
+    owner: str,
+    locale: str,
+    text: str | None,
+    *,
+    confirm: bool = False,
+    draft_owner: str | None = None,
+) -> Response:
+    path = f"/api/translations/fields/{kind}/{field}/{owner}"
+    units = client.get(path).json()
+    unit = next(item for item in units if item["locale"] == locale)
+    query = f"?draft_owner={draft_owner}" if draft_owner else ""
+    return client.patch(
+        f"{path}/{locale}{query}",
         json={
-            "include_outdated": True,
-            "entity_type": kind,
-            "entity_id": entity_id,
-            "locale": "sv",
+            "action": "save",
+            "source_fingerprint": unit["source_fingerprint"] or "",
+            "source_revision": unit["source_revision"],
+            "target_revision": unit["target_revision"],
+            "text": text,
+            "confirm_protected_removal": confirm,
         },
     )
-    assert response.status_code == 200, response.text
-    assert response.json()["queued"] == 1

@@ -91,6 +91,11 @@ def main() -> int:
     importer.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
     importer.add_argument("--map-hike", type=_mapping, action="append", default=[])
     importer.add_argument("--map-location", type=_mapping, action="append", default=[])
+    importer.add_argument(
+        "--replace-protected-translations",
+        action="store_true",
+        help="Authorize replacing the protected photo translations identified in the import report",
+    )
     commands.add_parser("recover", help="Recover an interrupted import without reading an archive")
     commands.add_parser("backfill-desktop-covers", help="Generate missing desktop and wide covers")
     args = parser.parse_args()
@@ -135,6 +140,7 @@ def main() -> int:
                 sys.stdin.buffer,
                 dry_run=args.dry_run,
                 replace=args.replace,
+                replace_protected_translations=args.replace_protected_translations,
                 max_bytes=args.max_bytes,
                 hike_map=_unique_mapping(args.map_hike),
                 location_map=_unique_mapping(args.map_location),
@@ -152,7 +158,7 @@ def main() -> int:
                 print(conflict, file=sys.stderr)
             if report.counts["conflict"]:
                 print(
-                    "No changes applied. Use --replace to resolve reported conflicts.",
+                    "No changes applied. Use --replace for ordinary conflicts. Protected translations require --replace-protected-translations as well.",
                     file=sys.stderr,
                 )
                 return 1

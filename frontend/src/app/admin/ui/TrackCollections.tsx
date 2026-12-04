@@ -14,6 +14,7 @@ import {
   MasterDetail,
   Panel,
   Panels,
+  PanelStack,
   RecordEntry,
   RecordText,
   RecordIcon,
@@ -358,6 +359,10 @@ function TrackEditor({
         error={Boolean(fieldErrors[field])}
         helperText={fieldErrors[field]}
         label={label}
+        slotProps={{
+          inputLabel: { required: key === 'name' },
+          htmlInput: { 'aria-required': key === 'name' || undefined },
+        }}
         value={text(current?.[key])}
         onChange={(event) => {
           changeStage(key, event.target.value)
@@ -388,6 +393,7 @@ function TrackEditor({
           error={Boolean(fieldErrors.name)}
           helperText={fieldErrors.name}
           label={labels.templateName}
+          slotProps={{ inputLabel: { required: true }, htmlInput: { 'aria-required': true } }}
           value={text((isReview ? review : collection).name)}
           onChange={(event) => {
             const name = event.target.value
@@ -581,13 +587,13 @@ function TrackEditor({
       }}
     >
       {stageDirectory ? (
-        <>
+        <PanelStack>
           {identity}
           <MasterDetail detailWidth="medium">
             {stageDirectory}
             {route}
           </MasterDetail>
-        </>
+        </PanelStack>
       ) : (
         <Panels>
           {identity}

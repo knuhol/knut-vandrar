@@ -2,10 +2,12 @@
 
 Published GPX collections, route metadata, track files, and hike collection selections
 transfer in the same archive as pictures. Collections can belong to a trail or a hike;
-`--map-location` and `--map-hike` remap their respective owners. Older archives can contain generated map images. Import verifies their checksums and skips them.
-New archives use format 4;
-formats 1, 2 and 3 remain readable when database revisions match. Draft reviews are
-excluded. See [track imports](track-imports.md).
+`--map-location` and `--map-hike` remap their respective owners. Import requires archive
+format 7. Photo records store translation state and English and target text-change timestamps
+by field. An add or authorized replacement restores the archived timestamps, including unknown
+values. Repair restores missing files while preserving the database metadata. Importing the
+same archive again preserves the editorial timestamps. Draft reviews are excluded. See
+[track imports](track-imports.md).
 
 Use `scripts/media-export.sh` and `scripts/media-import.sh` to transfer images between
 `local`, `dev`, and `prod` without replacing unrelated application content. Both
@@ -128,17 +130,14 @@ translation profiles, or other reference data.
 | --- | --- |
 | Covers and location logos | Exact stored bytes, content type, and checksum. Covers also include the private original and responsive variants when available. |
 | Gallery photos | Exact private original, thumbnail, and fullscreen bytes; no re-encoding |
-| Photo metadata | Dimensions, English source, captions, alt text, translations, review state, and translation provenance |
+| Photo metadata | Dimensions, English source, captions, alt text, field-level protection, approval, freshness fingerprints and generation metadata |
 | Photo order | Existing destination order stays intact; additions are appended in source order |
-| Destination-only images and locales | Retained |
+| Destination-only images and locales | Retained where the corresponding English source still exists |
 | Identical entries | Skipped; repeating an import does not create duplicates |
 | Missing gallery files | Repaired from the archive when existing bytes agree |
-| Translation requests/history | Jobs and history are not copied or created; obsolete destination jobs for replaced photos are superseded |
+| Translation requests and history | Jobs and historical versions stay in the source database. The destination records replacements and supersedes affected jobs. |
 
-On replacement, photo revisions advance to invalidate in-flight translation work.
-Imported translations retain their relative source age and profile fingerprints, so
-freshness is evaluated against the destination's current profiles. Audit timestamps
-are maintained by the destination database rather than copied.
+Photo metadata replacement preserves the saved source fingerprint of each imported translation. The destination computes freshness from its English text. The import identifies protected fields and locales affected by replacement. `--replace-protected-translations` explicitly authorizes those changes when used with `--replace`.
 
 Gallery public URLs contain the original's digest. Different derivatives for the same
 photo ID and original digest are rejected, including with `--replace`, because changing

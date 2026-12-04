@@ -15,16 +15,17 @@ export function formatCountries(codes: string[]) {
   return codes.map((code) => (/^[a-z]{2}$/i.test(code) ? countryNames.of(code) : code)).join(', ')
 }
 
-type NamedRelation = {
+export type NamedRelation = {
   id: string
   entity: keyof typeof messages.directories.linked
   name: string | null
   hike_id?: string | null
+  href?: string
 }
 
 export function RelationLink({ link, metadata }: { link: NamedRelation; metadata?: string }) {
   return (
-    <DirectoryLink href={entityHref(link)} metadata={metadata}>
+    <DirectoryLink href={link.href ?? entityHref(link)} metadata={metadata}>
       {link.name || messages.entityList.untitled}
     </DirectoryLink>
   )
@@ -37,6 +38,8 @@ function panelSurface(entity: Identity) {
     borderRadius: 1,
     px: 0.5,
     py: 0.25,
+    width: { xs: '100%', sm: 'var(--admin-relationship-width)' },
+    maxWidth: '100%',
     minWidth: 0,
     boxSizing: 'border-box',
     minHeight: { xs: 72, md: 0 },

@@ -8,7 +8,7 @@ import { EditorCheckbox } from './EditorCheckbox'
 import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldset } from './EditorFieldset'
 import { EntityIcon } from './EntityList/DirectoryParts'
-import { Panel } from './EditorPanels'
+import { Panel, PanelStack } from './EditorPanels'
 import { OperationStatus } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
@@ -538,7 +538,7 @@ export function HikeImport({
   )
   const planningFiles = mode === 'stageless' ? sourceFields(['planning']) : null
   const recordedPanels = (
-    <>
+    <PanelStack>
       <Panel
         rows
         formWidth="wide"
@@ -558,7 +558,7 @@ export function HikeImport({
       >
         {sourceFields(['mapshare'])}
       </Panel>
-    </>
+    </PanelStack>
   )
   if (id) {
     if (ongoing) {
@@ -629,7 +629,7 @@ export function HikeImport({
           }
           summary={[routeSummary, displayedTimeZone].filter(Boolean).join(' · ')}
         >
-          <Stack gap={1.5}>
+          <PanelStack>
             <Panel
               rows
               formWidth="wide"
@@ -660,7 +660,7 @@ export function HikeImport({
                 }}
               />
             </Panel>
-          </Stack>
+          </PanelStack>
         </EditorSection>
         <EditorSection
           sectionId="recorded-sources"
@@ -668,7 +668,7 @@ export function HikeImport({
           progress={recordedSummary ? 'ready' : 'optional'}
           summary={recordedSummary || workflow.noRecordedSources}
         >
-          <Stack gap={1.5}>{recordedPanels}</Stack>
+          {recordedPanels}
         </EditorSection>
         {actions}
       </EditorSections>

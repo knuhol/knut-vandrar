@@ -37,7 +37,7 @@ test('location readiness follows required values and preserves ungrouped fields'
 })
 
 test.each(['locations', 'regions', 'page-locales'])(
-  '%s keeps field sections in order and managed translations last where supported',
+  '%s keeps contextual fields in their existing editor sections',
   (name) => {
     const resource = resources.find((item) => item.name === name)
     if (!resource) {
@@ -49,6 +49,6 @@ test.each(['locations', 'regions', 'page-locales'])(
       fields.map((field) => field.id),
     )
     expect(structure.some((section) => ['danger', 'publish'].includes(section.id))).toBe(false)
-    expect(structure.at(-1)?.id === 'translations').toBe(name !== 'page-locales')
+    expect(structure.some((section) => section.id === 'translations')).toBe(false)
   },
 )

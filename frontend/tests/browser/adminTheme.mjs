@@ -100,6 +100,16 @@ try {
   assert.match(ring, /2px solid/)
 
   const label = page.locator('label').filter({ hasText: 'Password' })
+  const outlineAppearance = () =>
+    inputRoot.locator('fieldset').evaluate((node) => {
+      const style = getComputedStyle(node)
+      return {
+        left: style.borderLeftColor,
+        top: style.borderTopColor,
+        width: style.borderLeftWidth,
+        radius: style.borderTopLeftRadius,
+      }
+    })
   async function checkField() {
     const control = await inputRoot.boundingBox()
     const caption = await label.boundingBox()
@@ -112,6 +122,19 @@ try {
   await password.press('Tab')
   await checkField()
   assert.match(await focusRing(), /1px solid/)
+  const restingOutline = await outlineAppearance()
+  assert.equal(restingOutline.width, '2px')
+  assert.notEqual(restingOutline.radius, '0px')
+  assert.notEqual(restingOutline.left, restingOutline.top)
+  assert.equal(await label.innerText(), 'Password')
+  assert.equal(await label.evaluate((node) => getComputedStyle(node).fontWeight), '500')
+  await inputRoot.hover()
+  const hoveredOutline = await outlineAppearance()
+  assert.equal(hoveredOutline.left, hoveredOutline.top)
+  assert.equal(hoveredOutline.width, restingOutline.width)
+  assert.equal(hoveredOutline.radius, restingOutline.radius)
+  await page.mouse.move(0, 0)
+  assert.deepEqual(await outlineAppearance(), restingOutline)
   assert.equal(
     await page
       .getByRole('button', { name: 'Show password' })

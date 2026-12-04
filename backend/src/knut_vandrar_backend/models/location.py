@@ -30,7 +30,6 @@ from knut_vandrar_backend.models.enums import (
     LocationKind,
     RestrictionType,
     TrailType,
-    TranslationReviewStatus,
     WaterSourceType,
     Waymarking,
 )
@@ -54,22 +53,12 @@ class Audit:
 
 class Authored(Audit):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    source_revision: Mapped[int] = mapped_column(Integer, default=1)
 
 
 class Localized(Audit):
     locale_code: Mapped[str] = mapped_column(
         ForeignKey("languages.code", ondelete="RESTRICT"), primary_key=True
     )
-    source_revision: Mapped[int] = mapped_column(Integer, default=1)
-    review_status: Mapped[TranslationReviewStatus] = mapped_column(
-        enum_type(TranslationReviewStatus, "translation_review_status"),
-        default=TranslationReviewStatus.UNREVIEWED,
-    )
-    profile_fingerprint: Mapped[str | None] = mapped_column(String(64))
-    provider: Mapped[str | None] = mapped_column(String(60))
-    model: Mapped[str | None] = mapped_column(String(120))
-    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class HikingLocation(Authored, Base):

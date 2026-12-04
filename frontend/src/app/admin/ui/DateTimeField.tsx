@@ -106,6 +106,7 @@ function LocalInput({
       slotProps={{
         inputLabel: { shrink: true, required: mandatory },
         htmlInput: {
+          'aria-required': mandatory || undefined,
           step: compact ? 'any' : '0.001',
         },
       }}
@@ -159,7 +160,10 @@ export function DateTimeField({
         disabled
         error={invalidZone}
         helperText={invalidZone ? messages.persistence.zone : undefined}
-        slotProps={{ inputLabel: { shrink: true, required: mandatory } }}
+        slotProps={{
+          inputLabel: { shrink: true, required: mandatory },
+          htmlInput: { 'aria-required': mandatory || undefined },
+        }}
       />
     )
   }

@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, DialogContentText, TextField } from '@mui/material'
-import { TriangleAlert } from 'lucide-react'
+import { Info, TriangleAlert } from 'lucide-react'
 
 import { AdminDialog } from './AdminDialog'
 import type { Confirmation, ConfirmationText, Decision } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
 
-export function AdminConfirmation({ presentation }: { presentation?: 'field' }) {
+export function AdminConfirmation() {
   const [request, setRequest] = useState<Confirmation>()
   const [enteredText, setEnteredText] = useState('')
   const active = useRef<Confirmation | undefined>(undefined)
@@ -43,7 +43,10 @@ export function AdminConfirmation({ presentation }: { presentation?: 'field' }) 
       open={Boolean(request)}
       title={action?.title.replace('{subject}', request?.subject ?? '')}
       detail={request?.detail}
-      label={action?.button.replace('{subject}', request?.subject ?? '')}
+      label={action?.button
+        .replace('{subject}', request?.subject ?? '')
+        .replace('{count}', String(request?.requestCount ?? ''))}
+      informational={action && 'informational' in action && action.informational}
       destructive={Boolean(request?.text) || action?.destructive}
       actionColor={
         request?.text || (action && 'destructivePrimary' in action && action.destructivePrimary)
@@ -52,7 +55,6 @@ export function AdminConfirmation({ presentation }: { presentation?: 'field' }) 
       }
       allowSaved={request?.allowSaved}
       compact={request?.action === 'armDiscovery' || request?.action === 'disarmDiscovery'}
-      presentation={presentation}
       text={request?.text}
       enteredText={enteredText}
       onTextChange={setEnteredText}
@@ -67,10 +69,10 @@ function ConfirmationDialog({
   detail,
   label,
   destructive,
+  informational,
   actionColor,
   allowSaved,
   compact,
-  presentation,
   text,
   enteredText,
   onTextChange,
@@ -81,10 +83,10 @@ function ConfirmationDialog({
   detail?: string
   label?: string
   destructive?: boolean
+  informational?: boolean
   actionColor?: 'error' | 'primary'
   allowSaved?: boolean
   compact: boolean
-  presentation?: 'field'
   text?: ConfirmationText
   enteredText: string
   onTextChange: (value: string) => void
@@ -96,7 +98,6 @@ function ConfirmationDialog({
   return (
     <AdminDialog
       compact={compact}
-      presentation={presentation}
       focusOnOpen={cancel}
       open={open}
       onClose={() => {
@@ -104,9 +105,11 @@ function ConfirmationDialog({
       }}
       title={title}
       leading={
-        destructive && (
+        destructive ? (
           <TriangleAlert aria-hidden size={22} color="var(--mui-palette-error-light)" />
-        )
+        ) : informational ? (
+          <Info aria-hidden size={22} color="var(--mui-palette-primary-main)" />
+        ) : undefined
       }
       describedBy={id}
       actions={
@@ -151,7 +154,7 @@ function ConfirmationDialog({
         id={id}
         sx={{
           whiteSpace: 'pre-line',
-          ...(text && { overflowWrap: 'anywhere', fontSize: '1rem' }),
+          ...(text && { overflowWrap: 'anywhere' }),
         }}
       >
         {detail}
@@ -164,6 +167,7 @@ function ConfirmationDialog({
             onTextChange(event.target.value)
           }}
           autoComplete="off"
+          slotProps={{ inputLabel: { required: true }, htmlInput: { 'aria-required': true } }}
           sx={{ mt: 2 }}
         />
       )}

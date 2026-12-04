@@ -1,43 +1,82 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+
+const readTimeout = 12_000
 
 export function useAdminPolling(
-  read: (signal: AbortSignal) => Promise<void>,
+  read: ((signal: AbortSignal) => Promise<void>) | undefined,
   retry: number,
-  interval = 10_000,
+  interval: number | null = 10_000,
 ) {
   const signal = useRef<AbortSignal>(undefined)
+  const pendingRefresh = useRef<() => void>(undefined)
+  const invalidate = useCallback(() => pendingRefresh.current?.(), [])
   useEffect(() => {
-    const controller = new AbortController()
-    signal.current = controller.signal
-    let timer: number
+    if (!read) {
+      return
+    }
+    const load = read
+    const lifetime = new AbortController()
+    signal.current = lifetime.signal
+    let timer: number | undefined
     let running = false
+    let rerun = false
+
+    function scheduleNext() {
+      if (lifetime.signal.aborted || (interval !== null && document.hidden)) {
+        return
+      }
+      if (rerun || interval !== null) {
+        timer = window.setTimeout(() => void refresh(), rerun ? 0 : (interval ?? 0))
+      }
+    }
+
     async function refresh() {
-      if (running) {
+      window.clearTimeout(timer)
+      if (running || lifetime.signal.aborted) {
         return
       }
       running = true
-      window.clearTimeout(timer)
+      rerun = false
+      const deadline = new AbortController()
+      const timeout = window.setTimeout(() => {
+        deadline.abort(new DOMException('Read timed out', 'TimeoutError'))
+      }, readTimeout)
       try {
-        await read(controller.signal)
+        await load(AbortSignal.any([lifetime.signal, deadline.signal]))
       } finally {
+        window.clearTimeout(timeout)
         running = false
-        if (!controller.signal.aborted) {
-          timer = window.setTimeout(() => void refresh(), interval)
-        }
+        scheduleNext()
       }
     }
-    function visible() {
-      if (document.visibilityState === 'visible') {
+
+    pendingRefresh.current = () => {
+      if (running) {
+        rerun = true
+      } else if (interval === null || !document.hidden) {
         void refresh()
       }
     }
-    void refresh()
-    document.addEventListener('visibilitychange', visible)
+
+    function visibilityChanged() {
+      if (document.hidden) {
+        window.clearTimeout(timer)
+      } else {
+        void refresh()
+      }
+    }
+    if (interval === null || !document.hidden) {
+      void refresh()
+    }
+    if (interval !== null) {
+      document.addEventListener('visibilitychange', visibilityChanged)
+    }
     return () => {
-      controller.abort()
+      lifetime.abort()
+      pendingRefresh.current = undefined
       window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', visible)
+      document.removeEventListener('visibilitychange', visibilityChanged)
     }
   }, [read, retry, interval])
-  return signal
+  return { signal, invalidate }
 }

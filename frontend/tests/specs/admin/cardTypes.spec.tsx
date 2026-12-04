@@ -58,7 +58,7 @@ test('adds only unused card types, prevents duplicate type changes, and restores
   fireEvent.click(add)
   fireEvent.click(add)
   expect(types()).toEqual(['route', 'gpx_collection'])
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'cards 2 type' }))
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Cards 2 type' }))
   expect(screen.queryByRole('option', { name: 'Route' })).not.toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'GPX route files' })).toBeInTheDocument()
   fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })

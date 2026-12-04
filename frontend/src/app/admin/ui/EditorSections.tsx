@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, styled } from '@mui/material'
 
 import { SectionIndex } from './SectionIndex'
@@ -13,6 +13,7 @@ import {
   stickySectionsScrollMargin,
 } from './adminFormLayout'
 import type { NumberedSection, SectionInfo } from '@/admin/editorStructure'
+import { valuesEqual } from '@/admin/resources'
 
 export const EditorSectionList = styled('div')(({ theme }) => ({
   display: 'flex',
@@ -31,6 +32,15 @@ interface SectionState {
 }
 
 const SectionsContext = createContext<SectionState | null>(null)
+
+function sameStructure(first?: SectionInfo[], second?: SectionInfo[]) {
+  return (
+    first !== undefined &&
+    second !== undefined &&
+    first.length === second.length &&
+    first.every((section, index) => valuesEqual({ ...section }, { ...second[index] }))
+  )
+}
 
 async function settleAccordions(body: HTMLElement | null) {
   await new Promise<void>((resolve) =>
@@ -95,12 +105,23 @@ export function EditorSections({
       return { ...current, [id]: next }
     })
   }, [])
-  const sections = (structure ?? []).map((section, index) => ({ ...section, number: index + 1 }))
-  const indexSections = sections.map((section) => ({
-    ...section,
-    ...reports[section.id],
-    dirty: indicateDirty && reports[section.id]?.dirty,
-  }))
+  const [presentedStructure, setPresentedStructure] = useState(structure)
+  if (structure !== presentedStructure && !sameStructure(structure, presentedStructure)) {
+    setPresentedStructure(structure)
+  }
+  const sections = useMemo(
+    () => (presentedStructure ?? []).map((section, index) => ({ ...section, number: index + 1 })),
+    [presentedStructure],
+  )
+  const indexSections = useMemo(
+    () =>
+      sections.map((section) => ({
+        ...section,
+        ...reports[section.id],
+        dirty: indicateDirty && reports[section.id]?.dirty,
+      })),
+    [sections, reports, indicateDirty],
+  )
   const content = typeof children === 'function' ? children(sections) : children
   const defaultSection = useRef(initialSection)
   const follow = useCallback(
@@ -230,25 +251,31 @@ export function EditorSections({
       root?.removeEventListener('admin-reveal-error', reveal)
     }
   }, [cancelNavigation])
+  const toggle = useCallback(
+    (id: string, expanded: boolean) => {
+      lastDestination.current = null
+      cancelNavigation()
+      setExpandedId(expanded ? id : null)
+      if (linked && document.getElementById(id)?.hasAttribute('data-admin-section')) {
+        const url = new URL(window.location.href)
+        url.hash = expanded ? id : ''
+        window.history.replaceState(window.history.state, '', url)
+      }
+    },
+    [cancelNavigation, linked],
+  )
+  const context = useMemo<SectionState>(
+    () => ({
+      isExpanded: (id) => expandedId === id,
+      structure: sections,
+      report,
+      numbered,
+      toggle,
+    }),
+    [expandedId, sections, report, numbered, toggle],
+  )
   return (
-    <SectionsContext.Provider
-      value={{
-        isExpanded: (id) => expandedId === id,
-        structure: sections,
-        report,
-        numbered,
-        toggle: (id, expanded) => {
-          lastDestination.current = null
-          cancelNavigation()
-          setExpandedId(expanded ? id : null)
-          if (linked && document.getElementById(id)?.hasAttribute('data-admin-section')) {
-            const url = new URL(window.location.href)
-            url.hash = expanded ? id : ''
-            window.history.replaceState(window.history.state, '', url)
-          }
-        },
-      }}
-    >
+    <SectionsContext.Provider value={context}>
       {structure ? (
         <Box sx={{ container: 'editorWorkspace / inline-size', minWidth: 0 }}>
           <Box

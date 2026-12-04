@@ -71,7 +71,11 @@ export function NightTimes({
         )}
         <FieldMetric icon={Clock} label={labels.duration} value={duration} />
       </FieldMetrics>
-      {night.ongoing && <Typography color="text.secondary">{labels.ongoingStay}</Typography>}
+      {night.ongoing && (
+        <Typography variant="body2" color="text.secondary">
+          {labels.ongoingStay}
+        </Typography>
+      )}
     </FieldGroup>
   )
 }
@@ -112,7 +116,7 @@ export function OvernightOverview({
       {last ? (
         <>
           <FieldGroup separated>
-            <Typography component="h3" fontWeight={600}>
+            <Typography component="h3" variant="subtitle1">
               {last.number === null
                 ? labels.unnumberedNight
                 : fill(labels.night, { number: last.number })}

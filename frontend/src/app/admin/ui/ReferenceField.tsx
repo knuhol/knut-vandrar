@@ -8,7 +8,7 @@ import { resourceIdentity, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 
 import { api } from '@/admin/client'
-import { record, text, title, type Json } from '@/admin/resources'
+import { adminFieldLabel, record, text, title, type Json } from '@/admin/resources'
 
 type ReferenceOption = { id: string; label: string; entity?: Identity }
 
@@ -204,6 +204,10 @@ export function ReferenceField({
             {...params}
             slotProps={{
               inputLabel: { ...params.InputLabelProps, required: mandatory },
+              htmlInput: {
+                ...params.inputProps,
+                'aria-required': mandatory || required || undefined,
+              },
               ...(compact &&
                 selected?.entity && {
                   input: {
@@ -217,7 +221,7 @@ export function ReferenceField({
                   },
                 }),
             }}
-            label={label.replaceAll('_', ' ')}
+            label={adminFieldLabel(label)}
             error={invalid}
             required={required}
             helperText={helperText}

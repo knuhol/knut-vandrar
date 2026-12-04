@@ -16,12 +16,12 @@ import { ResourceEditor } from './ResourceEditor'
 import { ResourceList } from './ResourceList'
 import { TrackCollections } from './TrackCollections'
 import { TranslationRequest } from './Translations'
-import { ChooseHike } from './ChooseHike'
+import { TranslationConfigurations } from './TranslationConfigurations'
 import { confirmAdmin } from '@/admin/confirm'
 import { dataProvider } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { resources } from '@/admin/resources'
-import { isHikeChild, type AdminRoute } from '@/admin/routes'
+import type { AdminRoute } from '@/admin/routes'
 
 export function AdminApp({
   route,
@@ -114,23 +114,15 @@ export function AdminApp({
   if (route.workspace === 'field') {
     return (
       <FieldShell>
-        <AdminConfirmation presentation="field" />
+        <AdminConfirmation />
         {sessionNotice}
         <FieldWorkspace onDirtyChange={onDirtyChange} />
       </FieldShell>
     )
   }
 
-  const active =
-    route.workspace === 'resource'
-      ? isHikeChild(route.resource.name)
-        ? 'hikes'
-        : route.resource.name
-      : route.workspace === 'choose-hike'
-        ? 'hikes'
-        : route.workspace === 'translations'
-          ? 'page-locales'
-          : route.workspace
+  const active = route.workspace === 'resource' ? route.resource.name : route.workspace
+
   return (
     <Refine
       dataProvider={dataProvider}
@@ -156,7 +148,6 @@ export function AdminApp({
               key={route.resource.name + '/' + route.recordId}
               resource={route.resource}
               recordId={route.recordId}
-              hikeId={route.hikeId}
               onDirtyChange={onDirtyChange}
             />
           ) : (
@@ -169,8 +160,15 @@ export function AdminApp({
             onDirtyChange={onDirtyChange}
           />
         )}
-        {route.workspace === 'choose-hike' && <ChooseHike resource={route.child} />}
         {route.workspace === 'translations' && <TranslationRequest onDirtyChange={onDirtyChange} />}
+        {route.workspace === 'translation-configurations' && (
+          <TranslationConfigurations
+            key={route.recordId ?? 'directory'}
+            recordId={route.recordId}
+            assignments={route.assignments}
+            onDirtyChange={onDirtyChange}
+          />
+        )}
         {route.workspace === 'dev-tools' && environment === 'local' && <DevelopmentTools />}
         {route.workspace === 'garmin-inreach' && <GarminWorkspace onDirtyChange={onDirtyChange} />}
       </AdminShell>

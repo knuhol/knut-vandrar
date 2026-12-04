@@ -1,282 +1,298 @@
-"""Database-backed translation queue worker."""
+"""Execute durable, explicitly requested field translation jobs."""
 
 import logging
-import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from time import sleep
+from typing import cast
+from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import Engine, and_, func, or_, select, update
+from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database.session import SessionLocal
-from knut_vandrar_backend.models.enums import TranslationReviewStatus
-from knut_vandrar_backend.models.hike import (
-    Hike,
-    HikeSlugAlias,
-    HikeTranslation,
-    HikeTranslationVersion,
-)
-from knut_vandrar_backend.models.translation import (
-    TranslationGlossaryEntry,
-    TranslationJob,
-    TranslationProfile,
-)
+from knut_vandrar_backend.models.translation import TranslationJob
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.translations.core import (
-    profile_fingerprint,
-    source_fields,
-    unique_slug,
+from knut_vandrar_backend.translations.configuration import policy_for
+from knut_vandrar_backend.translations.field_provider import (
+    FieldResult,
+    ProviderFailure,
+    translate_field,
+    uncertain_outcome,
 )
-from knut_vandrar_backend.translations.openai_provider import TranslationResult, translate_hike
-from knut_vandrar_backend.translations.policy import EXPLICIT_REASONS
+from knut_vandrar_backend.translations.field_queue import eligible
+from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale, present
+from knut_vandrar_backend.translations.lifecycle import (
+    UNCERTAIN_OUTCOME,
+    UNRESOLVED_OUTCOMES,
+    Generation,
+    Unit,
+    lock_owner,
+    read_unit,
+    write_target,
+)
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5
 
 
-def run_once(translate: Callable[..., TranslationResult] = translate_hike) -> bool:
-    job_id = _claim_job()
-    if job_id is None:
-        return False
+def claim_key(token: UUID) -> int:
+    return int.from_bytes(token.bytes[:8], byteorder="big", signed=True)
+
+
+def now_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+def expired(job: TranslationJob, now: datetime) -> bool:
+    expiry = job.claim_expires_at
+    return expiry is None or expiry.replace(tzinfo=expiry.tzinfo or UTC) <= now
+
+
+def recover_abandoned(db: Session) -> None:
+    """The claim session lock disappears on crash, even before the lease expires."""
+    now = now_utc()
+    postgres = db.get_bind().dialect.name == "postgresql"
+    jobs = db.scalars(
+        select(TranslationJob)
+        .where(
+            or_(
+                TranslationJob.status == "running",
+                and_(
+                    TranslationJob.status == "superseded",
+                    TranslationJob.provider_outcome == "pending",
+                ),
+            )
+        )
+        .order_by(TranslationJob.claim_expires_at)
+        .with_for_update(skip_locked=True)
+    )
+    for job in jobs:
+        token = job.claim_token
+        dead = (
+            expired(job, now)
+            or token is None
+            or (postgres and db.scalar(select(func.pg_try_advisory_xact_lock(claim_key(token)))))
+        )
+        if not dead:
+            continue
+        if job.field_type is None:
+            job.status = "superseded"
+            job.claim_token = job.claim_expires_at = None
+        elif job.provider_outcome != "pending":
+            job.status = "queued"
+            job.available_at = now
+            job.claim_token = job.claim_expires_at = None
+        else:
+            if job.status == "running":
+                job.status = "failed"
+            failure = uncertain_outcome()
+            job.provider_outcome = "uncertain"
+            job.failure_code = failure.code
+            job.last_error = str(failure)
+    db.commit()
+
+
+def claim_job(db: Session) -> tuple[UUID, UUID] | None:
+    now = now_utc()
+    job = db.scalar(
+        select(TranslationJob)
+        .where(
+            TranslationJob.status == "queued",
+            TranslationJob.field_type.is_not(None),
+            TranslationJob.available_at <= now,
+            TranslationJob.attempts < MAX_ATTEMPTS,
+        )
+        .order_by(TranslationJob.available_at, TranslationJob.created_at, TranslationJob.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if job is None:
+        db.commit()
+        return None
+    token = uuid4()
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(select(func.pg_advisory_lock(claim_key(token))))
+    job.claim_token = token
+    job.claim_expires_at = now + timedelta(seconds=settings.openai_request_timeout_seconds + 60)
+    job.status = "running"
+    job_id = job.id
+    db.commit()
+    return job_id, token
+
+
+def locked_work(db: Session, job_id: UUID, token: UUID) -> tuple[TranslationJob, Unit] | None:
+    intent = db.get(TranslationJob, job_id, populate_existing=True)
+    if intent is None or intent.status != "running" or intent.claim_token != token:
+        return None
+    field = FIELDS.get(intent.field_type or "")
+    owner = lock_owner(db, field, intent.entity_id) if field else None
+    policy = policy_for(db, field, lock=True) if owner is not None and field else None
+    job = db.get(TranslationJob, job_id, with_for_update=True, populate_existing=True)
+    if (
+        job is None
+        or job.status != "running"
+        or job.claim_token != token
+        or expired(job, now_utc())
+    ):
+        return None
+    if (
+        owner is not None
+        and field is not None
+        and policy is not None
+        and policy.configuration_id is not None
+        and policy.configuration_id == job.configuration_id
+    ):
+        unit = read_unit(db, field, job.entity_id, cast(TargetLocale, job.target_locale))
+        if eligible(unit) and (
+            unit.source_revision,
+            unit.source_fingerprint,
+            unit.content_revision,
+        ) == (job.source_token, job.source_fingerprint, job.target_content_token):
+            return job, unit
+    job.status = "superseded"
+    if job.provider_outcome != "pending":
+        job.claim_token = job.claim_expires_at = None
+    return None
+
+
+def dispatched_attempt(db: Session, job_id: UUID, token: UUID) -> TranslationJob | None:
+    job = db.get(TranslationJob, job_id, with_for_update=True, populate_existing=True)
+    if job is not None and job.claim_token == token and job.provider_outcome in UNRESOLVED_OUTCOMES:
+        if job.status == "running":
+            # An expired claim may settle its provider outcome but has lost writeback rights.
+            job.status = "superseded"
+        return job
+    return None
+
+
+def process_job(
+    db: Session, job_id: UUID, token: UUID, translate: Callable[..., FieldResult]
+) -> None:
+    with db.begin():
+        work = locked_work(db, job_id, token)
+        if work is None:
+            return
+        job, unit = work
+        args = {"locale": unit.locale, "source": unit.source, "configuration": job.configuration}
+        profile = job.profile_fingerprint
+        if settings.openai_api_key and job.configuration is not None:
+            job.dispatched_at = now_utc()
+            job.provider_outcome = "pending"
+            job.attempts += 1
+    result: FieldResult | None = None
     try:
-        _process(job_id, translate)
-    except Exception as exc:  # Worker records failures for later retry.
-        _record_failure(job_id, exc)
-        logger.exception("Translation job %s failed", job_id)
+        if not settings.openai_api_key:
+            raise ProviderFailure("authentication", "Configure the OpenAI API key before retrying")
+        if args["configuration"] is None:
+            raise ProviderFailure("configuration", "The effective request configuration is missing")
+        result = translate(api_key=settings.openai_api_key, **args)
+        try:
+            value = unit.field.clean(result.text)
+            if not present(value):
+                raise ValueError("Empty translation")
+        except (ValueError, TypeError) as exc:
+            raise ProviderFailure(
+                "invalid_response",
+                f"OpenAI returned invalid text for {unit.field.label}",
+                retryable=True,
+            ) from exc
+        with db.begin():
+            attempt: TranslationJob | None
+            work = locked_work(db, job_id, token)
+            if work is not None:
+                job, unit = work
+                write_target(
+                    db,
+                    unit,
+                    value,
+                    action="generated",
+                    generation=Generation("openai", result.model, profile, now_utc()),
+                )
+                job.status = "succeeded"
+                attempt = job
+            else:
+                attempt = dispatched_attempt(db, job_id, token)
+            if attempt is not None:
+                attempt.provider_outcome = "succeeded"
+                attempt.usage = result.usage
+                attempt.claim_token = attempt.claim_expires_at = None
+                attempt.failure_code = attempt.last_error = None
+    except ProviderFailure as error:
+        record_failure(db, job_id, token, error, result)
+    except Exception:
+        logger.exception("Error processing translation job %s", job_id)
+        record_failure(db, job_id, token, uncertain_outcome(), result)
+
+
+def record_failure(
+    db: Session,
+    job_id: UUID,
+    token: UUID,
+    error: ProviderFailure,
+    result: FieldResult | None = None,
+) -> None:
+    with db.begin():
+        work = locked_work(db, job_id, token)
+        job = work[0] if work else dispatched_attempt(db, job_id, token)
+        if job is None:
+            return
+        job.last_error = str(error)
+        job.failure_code = error.code
+        if result is not None:
+            job.provider_outcome = "succeeded"
+            job.usage = result.usage
+        elif job.provider_outcome in UNRESOLVED_OUTCOMES:
+            job.provider_outcome = "uncertain" if error.code == UNCERTAIN_OUTCOME else "failed"
+        job.claim_token = job.claim_expires_at = None
+        if work is None:
+            return
+        if error.retryable and job.attempts < MAX_ATTEMPTS:
+            job.status = "queued"
+            job.available_at = now_utc() + timedelta(seconds=2**job.attempts * 15)
+        else:
+            job.status = "failed"
+        if error.code in {"billing_limit", "authentication", "configuration"}:
+            query = update(TranslationJob).where(
+                TranslationJob.status == "queued", TranslationJob.field_type.is_not(None)
+            )
+            if error.code == "configuration":
+                query = query.where(TranslationJob.configuration_id == job.configuration_id)
+            db.execute(
+                query.values(status="failed", last_error=str(error), failure_code=error.code)
+            )
+
+
+def run_once(
+    translate: Callable[..., FieldResult] = translate_field,
+    factory: sessionmaker[Session] | None = None,
+) -> bool:
+    factory = factory or SessionLocal
+    engine = cast(Engine, factory.kw["bind"])
+    with engine.connect() as connection, factory(bind=connection) as db:
+        recover_abandoned(db)
+        claim = claim_job(db)
+        if claim is None:
+            return False
+        job_id, token = claim
+        try:
+            process_job(db, job_id, token, translate)
+        finally:
+            if engine.dialect.name == "postgresql":
+                with db.begin():
+                    db.execute(select(func.pg_advisory_unlock(claim_key(token))))
     return True
 
 
 def run_forever() -> None:
     logger.info("Translation worker started")
-    _recover_abandoned_jobs()
-    if settings.openai_api_key is None:
-        raise RuntimeError("OPENAI_API_KEY is required to process translation jobs")
     while True:
-        if not run_once():
-            time.sleep(3)
-
-
-def _claim_job() -> UUID | None:
-    now = datetime.now(UTC)
-    with SessionLocal.begin() as db:
-        job = db.scalar(
-            select(TranslationJob)
-            .where(
-                TranslationJob.status == "queued",
-                TranslationJob.attempts < MAX_ATTEMPTS,
-                TranslationJob.available_at <= now,
-            )
-            .order_by(TranslationJob.created_at)
-            .with_for_update(skip_locked=True)
-            .limit(1)
-        )
-        if job is None:
-            return None
-        job.status = "running"
-        job.attempts += 1
-        return job.id
-
-
-def _recover_abandoned_jobs() -> None:
-    with SessionLocal.begin() as db:
-        abandoned_before = datetime.now(UTC) - timedelta(
-            seconds=settings.openai_request_timeout_seconds + 300
-        )
-        jobs = db.scalars(
-            select(TranslationJob).where(
-                TranslationJob.status == "running",
-                TranslationJob.updated_at < abandoned_before,
-            )
-        ).all()
-        for job in jobs:
-            if job.reason not in EXPLICIT_REASONS:
-                job.status = "superseded"
-            elif job.attempts >= MAX_ATTEMPTS:
-                job.status = "failed"
-            else:
-                job.status = "queued"
-
-
-def _process(job_id: UUID, translate: Callable[..., TranslationResult]) -> None:
-    with SessionLocal() as db:
-        job = db.get(TranslationJob, job_id)
-        if job is None or job.status == "superseded":
-            return
-        if job.reason not in EXPLICIT_REASONS:
-            job.status = "superseded"
-            db.commit()
-            return
-        if job.entity_type != "hike":
-            from knut_vandrar_backend.translations.content_worker import process_content
-
-            process_content(job_id, translate)
-            return
-        hike = db.scalar(select(Hike).where(Hike.id == job.entity_id).with_for_update())
-        if hike is None:
-            job.status = "superseded"
-            db.commit()
-            return
-        english = db.scalar(
-            select(HikeTranslation).where(
-                HikeTranslation.hike_id == hike.id,
-                HikeTranslation.locale_code == "en",
-            )
-        )
-        if english is None:
-            raise RuntimeError("English source translation is missing")
-        profile = db.scalar(
-            select(TranslationProfile).where(
-                TranslationProfile.content_type == "hike",
-                TranslationProfile.target_locale == job.target_locale,
-            )
-        )
-        if profile is None:
-            raise RuntimeError("Translation profile is missing")
-        protected = db.scalar(
-            select(HikeTranslation).where(
-                HikeTranslation.hike_id == hike.id, HikeTranslation.locale_code == job.target_locale
-            )
-        )
-        if protected is not None and protected.review_status == TranslationReviewStatus.MANUAL:
-            job.status = "superseded"
-            db.commit()
-            return
-        _, current_fingerprint = profile_fingerprint(db, "hike", job.target_locale)
-        if (
-            job.source_revision != hike.source_revision
-            or job.profile_fingerprint != current_fingerprint
-        ):
-            job.status = "superseded"
-            db.commit()
-            return
-        source = source_fields(english)
-        entries = db.scalars(
-            select(TranslationGlossaryEntry)
-            .where(TranslationGlossaryEntry.profile_id == profile.id)
-            .order_by(TranslationGlossaryEntry.source_term)
-        ).all()
-        job_data = {
-            "api_key": settings.openai_api_key or "",
-            "model": profile.model,
-            "reasoning_effort": profile.reasoning_effort,
-            "target_locale": job.target_locale,
-            "instructions": profile.instructions,
-            "glossary_entries": entries,
-            "source_fields": source,
-        }
-    result: TranslationResult = translate(**job_data)
-    _publish_result(job_id, result)
-
-
-def _publish_result(job_id: UUID, result: TranslationResult) -> None:
-    with SessionLocal.begin() as db:
-        job = db.get(TranslationJob, job_id)
-        if job is None:
-            return
-        hike = db.scalar(select(Hike).where(Hike.id == job.entity_id).with_for_update())
-        db.refresh(job)
-        if job.status == "superseded":
-            return
-        if hike is None:
-            job.status = "superseded"
-            return
-        protected = db.scalar(
-            select(HikeTranslation).where(
-                HikeTranslation.hike_id == hike.id, HikeTranslation.locale_code == job.target_locale
-            )
-        )
-        if protected is not None and protected.review_status == TranslationReviewStatus.MANUAL:
-            job.status = "superseded"
-            db.commit()
-            return
-        _, current_fingerprint = profile_fingerprint(db, "hike", job.target_locale)
-        if (
-            job.source_revision != hike.source_revision
-            or job.profile_fingerprint != current_fingerprint
-        ):
-            job.status = "superseded"
-            return
-        translation = db.scalar(
-            select(HikeTranslation).where(
-                HikeTranslation.hike_id == hike.id,
-                HikeTranslation.locale_code == job.target_locale,
-            )
-        )
-        if translation is None:
-            translation = HikeTranslation(
-                hike_id=hike.id,
-                locale_code=job.target_locale,
-                title=result.fields["title"] or "",
-                summary_markdown=result.fields["summary_markdown"] or "",
-                slug=unique_slug(db, job.target_locale, result.fields["title"] or "", hike.id),
-            )
-            db.add(translation)
-            db.flush()
-        new_slug = unique_slug(db, job.target_locale, result.fields["title"] or "", hike.id)
-        if translation.slug != new_slug:
-            old_alias = db.scalar(
-                select(HikeSlugAlias).where(
-                    HikeSlugAlias.locale_code == translation.locale_code,
-                    HikeSlugAlias.slug == translation.slug,
-                )
-            )
-            if old_alias is None:
-                db.add(
-                    HikeSlugAlias(
-                        hike_id=hike.id,
-                        locale_code=translation.locale_code,
-                        slug=translation.slug,
-                    )
-                )
-        translation.title = result.fields["title"] or ""
-        translation.tagline = result.fields["tagline"]
-        translation.summary_markdown = result.fields["summary_markdown"] or ""
-        translation.description_markdown = result.fields["description_markdown"]
-        translation.slug = new_slug
-        translation.source_revision = hike.source_revision
-        translation.profile_fingerprint = job.profile_fingerprint
-        translation.review_status = TranslationReviewStatus.UNREVIEWED
-        translation.provider = "openai"
-        translation.model = result.model
-        translation.generated_at = datetime.now(UTC)
-        version = max((item.version for item in translation.versions), default=0) + 1
-        db.add(
-            HikeTranslationVersion(
-                translation=translation,
-                version=version,
-                title=translation.title,
-                tagline=translation.tagline,
-                summary_markdown=translation.summary_markdown,
-                description_markdown=translation.description_markdown,
-                slug=translation.slug,
-                source_revision=job.source_revision,
-                profile_fingerprint=job.profile_fingerprint,
-                provider="openai",
-                model=result.model,
-                input_tokens=result.input_tokens,
-                output_tokens=result.output_tokens,
-                generated_at=translation.generated_at,
-            )
-        )
-        job.status = "succeeded"
-        job.last_error = None
-        job.usage = {
-            "input_tokens": result.input_tokens,
-            "output_tokens": result.output_tokens,
-        }
-
-
-def _record_failure(job_id: UUID, error: Exception) -> None:
-    with SessionLocal.begin() as db:
-        job = db.get(TranslationJob, job_id, with_for_update=True)
-        if job is None or job.status == "superseded":
-            return
-        job.last_error = str(error)[:1000]
-        if job.attempts >= MAX_ATTEMPTS:
-            job.status = "failed"
-        else:
-            job.status = "queued"
-            job.available_at = datetime.now(UTC) + timedelta(seconds=2**job.attempts * 15)
+        try:
+            if not run_once():
+                sleep(3)
+        except Exception:
+            logger.exception("Translation worker error")
+            sleep(3)
 
 
 if __name__ == "__main__":

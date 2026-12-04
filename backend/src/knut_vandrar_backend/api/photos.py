@@ -9,15 +9,24 @@ from stat import S_ISDIR
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from PIL import Image
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api.auth import require_admin_auth
-from knut_vandrar_backend.api.editing import SectionPatch, editable_fields, require_draft_owner
+from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
+from knut_vandrar_backend.api.editing import (
+    TranslatedSectionPatch,
+    editable_fields,
+    require_draft_owner,
+)
+from knut_vandrar_backend.api.hike_visibility import (
+    PUBLIC_MEDIA_CACHE,
+    public_hike,
+    require_visible_hike,
+)
 from knut_vandrar_backend.api.image_uploads import PhotoBody, optimize_image
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.api.schemas.photo import PhotoOrder, PhotoRead, PhotoWrite
@@ -27,7 +36,8 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations.content import set_source
-from knut_vandrar_backend.translations.core import profile_fingerprint
+from knut_vandrar_backend.translations.lifecycle import retire_units
+from knut_vandrar_backend.translations.public import missing_for_owner, policies, project_row
 
 router = APIRouter(prefix="/api", tags=["photos"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -67,26 +77,18 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
         )
     ).all()
     texts = {(text.photo_id, text.locale_code): text for text in translations}
-    fingerprint = (
-        profile_fingerprint(db, "photo", locale)[1]
-        if locale != "en" and any(text.locale_code == locale for text in translations)
-        else None
-    )
+    rules = policies(db)
     result = []
     for photo in photos:
-        text = texts.get((photo.id, locale)) or texts.get((photo.id, "en"))
-        if text is None:
+        source = texts.get((photo.id, "en"))
+        target = texts.get((photo.id, locale))
+        selected = target or source
+        if selected is None:
             raise HTTPException(409, "English photo source is missing")
-        metadata = dict(
-            locale=text.locale_code,
-            review_status=text.review_status,
-            is_outdated=text.locale_code != "en"
-            and (
-                text.source_revision != photo.source_revision
-                or text.profile_fingerprint != fingerprint
-            ),
-        )
+        text = project_row("photo", source, target, locale, rules)
+        metadata = dict(locale=selected.locale_code)
         base = f"/api/photos/{photo.id}/images"
+        suffix = f"?locale={locale}"
         result.append(
             dict(
                 id=photo.id,
@@ -96,8 +98,8 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
                 height=photo.height,
                 alt=text.alt,
                 caption=text.caption,
-                thumbnail_url=f"{base}/thumbnail/{photo.digest}",
-                image_url=f"{base}/fullscreen/{photo.digest}",
+                thumbnail_url=f"{base}/thumbnail/{photo.digest}{suffix}",
+                image_url=f"{base}/fullscreen/{photo.digest}{suffix}",
                 translation=metadata,
             )
         )
@@ -124,13 +126,15 @@ def lock_hike(db: Session, hike_id: UUID) -> None:
 def list_photos(
     hike_id: UUID,
     db: DatabaseSession,
+    admin: AdminViewer,
     locale: Literal["en", "sv", "cs"] = "en",
     limit: Limit = 24,
     offset: Offset = 0,
 ) -> Any:
-    if db.get(Hike, hike_id) is None:
-        raise HTTPException(404, "Hike not found")
+    require_visible_hike(db, hike_id, locale, admin)
     query = select(Photo).where(Photo.hike_id == hike_id)
+    if not admin:
+        query = query.where(~missing_for_owner(db, "photo", Photo.id, locale))
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.scalars(query.order_by(Photo.sort_order, Photo.id).limit(limit).offset(offset))
     return dict(
@@ -222,21 +226,45 @@ def upload_photo(
     return read_photo(db, photo, "en")
 
 
+def visible_photo(db: Session, photo_id: UUID, locale: str, admin: bool) -> Photo:
+    photo = require_photo(db, photo_id)
+    require_visible_hike(db, photo.hike_id, locale, admin)
+    if not admin and db.scalar(select(missing_for_owner(db, "photo", photo_id, locale))):
+        raise HTTPException(404, "Photo translation not found")
+    return photo
+
+
 @router.get("/photos/{photo_id}", response_model=PhotoRead)
-def get_photo(photo_id: UUID, db: DatabaseSession, locale: Literal["en", "sv", "cs"] = "en") -> Any:
-    return read_photo(db, require_photo(db, photo_id), locale)
+def get_photo(
+    photo_id: UUID,
+    db: DatabaseSession,
+    admin: AdminViewer,
+    locale: Literal["en", "sv", "cs"] = "en",
+) -> Any:
+    return read_photo(db, visible_photo(db, photo_id, locale, admin), locale)
 
 
 @router.patch("/photos/{photo_id}", response_model=PhotoRead)
 def patch_photo(
-    photo_id: UUID, patch: SectionPatch, db: DatabaseSession, draft_owner: UUID | None = None
+    photo_id: UUID,
+    patch: TranslatedSectionPatch,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
 ) -> Any:
     photo = require_photo(db, photo_id)
     lock_hike(db, photo.hike_id)
     db.refresh(photo, with_for_update=True)
     require_draft_owner(db, draft_owner, photo.hike_id)
     current = editable_fields(PhotoWrite, read_photo(db, photo, "en"))
-    return update_photo(photo_id, patch.validate_values(PhotoWrite, patch.apply(current)), db)
+    payload = patch.validate_values(PhotoWrite, patch.apply(current))
+    finish_translations = patch.prepare_translations(db, photo_id, "photo")
+    set_source(
+        db, "photo", photo, payload.english.model_dump(), patch.protected_translation_removals
+    )
+    result = PhotoRead.model_validate(read_photo(db, photo, "en"))
+    result.section_translations = finish_translations() or None
+    db.commit()
+    return result
 
 
 @router.put("/photos/{photo_id}", response_model=PhotoRead)
@@ -277,6 +305,8 @@ def reorder_photos(
 def delete_photo(photo_id: UUID, db: DatabaseSession) -> Response:
     photo = require_photo(db, photo_id)
     lock_hike(db, photo.hike_id)
+    db.refresh(photo, with_for_update=True)
+    retire_units(db, "photo", [photo_id])
     db.delete(photo)
     db.commit()
     return Response(status_code=204)
@@ -284,22 +314,26 @@ def delete_photo(photo_id: UUID, db: DatabaseSession) -> Response:
 
 @router.get("/photos/{photo_id}/images/{variant}/{digest}", response_class=FileResponse)
 def get_image(
-    photo_id: UUID, variant: Literal["thumbnail", "fullscreen"], digest: str, db: DatabaseSession
-) -> FileResponse:
-    photo = require_photo(db, photo_id)
+    photo_id: UUID,
+    variant: Literal["thumbnail", "fullscreen"],
+    digest: str,
+    db: DatabaseSession,
+    admin: AdminViewer,
+    request: Request,
+    locale: Literal["en", "sv", "cs"] = "en",
+) -> Response:
+    photo = visible_photo(db, photo_id, locale, admin)
     path = photo_files_directory(settings.media_root, photo.id, photo.digest) / variant
     if digest != photo.digest or not path.is_file():
         raise HTTPException(404, "Image not found")
-    return FileResponse(
-        path,
-        media_type="image/webp",
-        headers={
-            "Cache-Control": "public, max-age=31536000, immutable"
-            if db.scalar(select(Hike.published).where(Hike.id == photo.hike_id))
-            else "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    headers = {
+        "Cache-Control": "private, no-store" if admin else PUBLIC_MEDIA_CACHE,
+        "ETag": f'"{digest}-{variant}"',
+        "X-Content-Type-Options": "nosniff",
+    }
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    return FileResponse(path, media_type="image/webp", headers=headers)
 
 
 @router.get(
@@ -350,13 +384,22 @@ def keep_rolled_back_files(db: Session) -> None:
 
 
 @router.get("/photos", response_model=Page[PhotoRead])
-def all_photos(db: DatabaseSession, limit: Limit = 24, offset: Offset = 0) -> Any:
-    total = db.scalar(select(func.count()).select_from(Photo)) or 0
-    rows = db.scalars(
-        select(Photo).order_by(Photo.created_at.desc(), Photo.id).limit(limit).offset(offset)
-    )
+def all_photos(
+    db: DatabaseSession,
+    admin: AdminViewer,
+    locale: Literal["en", "sv", "cs"] = "en",
+    limit: Limit = 24,
+    offset: Offset = 0,
+) -> Any:
+    query = select(Photo)
+    if not admin:
+        query = query.join(Hike).where(
+            public_hike(db, locale), ~missing_for_owner(db, "photo", Photo.id, locale)
+        )
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = db.scalars(query.order_by(Photo.created_at.desc(), Photo.id).limit(limit).offset(offset))
     return dict(
-        items=read_photos(db, list(rows), "en"),
+        items=read_photos(db, list(rows), locale),
         total=total,
         limit=limit,
         offset=offset,

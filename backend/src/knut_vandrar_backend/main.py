@@ -20,7 +20,6 @@ from knut_vandrar_backend.api.authored import (
     achievements_router,
     geographic_labels_router,
     regions_router,
-    translation_router,
 )
 from knut_vandrar_backend.api.discovery import router as discovery_router
 from knut_vandrar_backend.api.field import router as field_router
@@ -36,6 +35,9 @@ from knut_vandrar_backend.api.photos import router as photos_router
 from knut_vandrar_backend.api.replay import router as replay_router
 from knut_vandrar_backend.api.tracking import router as tracking_router
 from knut_vandrar_backend.api.tracks import router as tracks_router
+from knut_vandrar_backend.api.translation_configurations import (
+    router as translation_configurations_router,
+)
 from knut_vandrar_backend.api.translations import router as translations_router
 from knut_vandrar_backend.database.session import engine
 from knut_vandrar_backend.overnights.osm import enrich_next
@@ -130,6 +132,10 @@ async def indexing_headers(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     response = await call_next(request)
+    if request.url.path.startswith(("/api/hikes", "/api/photos")):
+        response.headers.add_vary_header("Authorization")
+        if "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "private, no-store"
     if request.headers.get("authorization"):
         response.headers.add_vary_header("Authorization")
         if "cache-control" not in response.headers:
@@ -159,16 +165,8 @@ app.include_router(health_router)
 app.include_router(regions_router)
 app.include_router(geographic_labels_router)
 app.include_router(achievements_router)
-for content_type, prefix in [
-    ("photo", "/api/photos"),
-    ("location", "/api/locations"),
-    ("region", "/api/regions"),
-    ("hike_geographic_label", "/api/hike-geographic-labels"),
-    ("achievement", "/api/achievements"),
-]:
-    app.include_router(translation_router(content_type, prefix))
-
 app.include_router(translations_router)
+app.include_router(translation_configurations_router)
 
 app.include_router(pages_router)
 app.include_router(page_admin_router)

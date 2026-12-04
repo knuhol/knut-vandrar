@@ -16,14 +16,6 @@ class TrailType(StrEnum):
     COASTAL = "coastal"
 
 
-class TranslationReviewStatus(StrEnum):
-    MANUAL = "manual"
-    SOURCE = "source"
-    UNREVIEWED = "unreviewed"
-    APPROVED = "approved"
-    NEEDS_RETRANSLATION = "needs_retranslation"
-
-
 class LocationKind(StrEnum):
     TRAIL = "trail"
     AREA = "area"

@@ -1,12 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { translationFixtures } from '../../support/managedTranslation'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
-import { HikeDraftEditing } from '@/app/admin/ui/HikeWorkspace/EditingTextField'
 import { GalleryEditor } from '@/app/admin/ui/GalleryEditor'
-import { api } from '@/admin/client'
+import { api, type ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 
-jest.mock('@/admin/client', () => ({ api: jest.fn() }))
+jest.mock('@/admin/client', () => ({
+  ApiError: jest.requireActual<{ ApiError: typeof ApiError }>('@/admin/client').ApiError,
+  api: jest.fn(),
+}))
 
 test('switching gallery photos preserves the correct caption, translation and conditional save', async () => {
   const photos = ['Lake', 'Ridge'].map((alt, index) => ({
@@ -17,14 +20,33 @@ test('switching gallery photos preserves the correct caption, translation and co
     translation: { locale: 'en', review_status: 'source' },
   }))
   const apiMock = jest.mocked(api)
-  apiMock.mockImplementation((path, method) => {
+  apiMock.mockImplementation((path, method, body) => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(
+        (body as { value: string }[]).map(({ value }) => ({ value, empty: false, changed: true })),
+      )
+    }
+    if (path.startsWith('translations/fields/photo/')) {
+      const parts = path.split('/')
+      const field = parts[3]
+      const id = parts[4]
+      return Promise.resolve(
+        translationFixtures(
+          id,
+          'photo.' + field,
+          field === 'alt' ? (id === 'p1' ? 'Lake' : 'Ridge') : null,
+          null,
+        ),
+      )
+    }
     if (!method || method === 'GET') {
       return Promise.resolve({ items: photos, total: photos.length })
     }
-    const saved = path.includes('/sv')
-      ? { ...photos[0], alt: 'Sjön', translation: { locale: 'sv', review_status: 'manual' } }
-      : { ...photos[0], caption: 'Below the ridge' }
-    return Promise.resolve(saved)
+    return Promise.resolve({
+      ...photos[0],
+      caption: 'Below the ridge',
+      section_translations: translationFixtures('p1', 'photo.alt', 'Lake', 'Sjön'),
+    })
   })
   render(
     <EditorSections initialSection="gallery">
@@ -35,7 +57,7 @@ test('switching gallery photos preserves the correct caption, translation and co
   const second = screen.getByRole('button', { name: '2. Ridge' })
   const caption = () =>
     screen.getByRole('textbox', {
-      name: messages.galleryLanguages.en + ' · ' + messages.galleryCaptionField,
+      name: messages.galleryCaptionField + ' · ' + messages.galleryLanguages.en,
     })
   function selectField(name: string) {
     fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.galleryTextField }))
@@ -44,8 +66,8 @@ test('switching gallery photos preserves the correct caption, translation and co
   selectField(messages.galleryCaptionField)
   fireEvent.change(caption(), { target: { value: 'Below the ridge' } })
   selectField(messages.galleryDescription)
-  expect(screen.getByRole('textbox', { name: 'Czech · Description' })).toBeVisible()
-  fireEvent.change(screen.getByRole('textbox', { name: 'Swedish · Description' }), {
+  expect(screen.getByRole('textbox', { name: 'Description · Czech' })).toBeVisible()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Description · Swedish' }), {
     target: { value: 'Sjön' },
   })
   selectField(messages.galleryCaptionField)
@@ -57,9 +79,9 @@ test('switching gallery photos preserves the correct caption, translation and co
   await waitFor(() => {
     expect(apiMock).toHaveBeenCalledWith('photos/p1', 'PATCH', {
       changes: [{ path: ['english', 'caption'], before: null, value: 'Below the ridge' }],
-    })
-    expect(apiMock).toHaveBeenCalledWith('photos/p1/translations/sv', 'PATCH', {
-      changes: [{ path: ['alt'], before: null, value: 'Sjön' }],
+      translation_changes: [
+        expect.objectContaining({ field_type: 'photo.alt', locale: 'sv', text: 'Sjön' }),
+      ],
     })
   })
 })
@@ -122,14 +144,12 @@ test('a normalized photo acknowledgement preserves the focused text and caret', 
   )
   render(
     <DraftOwner.Provider value="h">
-      <HikeDraftEditing.Provider value>
-        <EditorSections initialSection="gallery">
-          <GalleryEditor hikeId="h" onDirtyChange={jest.fn()} />
-        </EditorSections>
-      </HikeDraftEditing.Provider>
+      <EditorSections initialSection="gallery">
+        <GalleryEditor hikeId="h" onDirtyChange={jest.fn()} />
+      </EditorSections>
     </DraftOwner.Provider>,
   )
-  const input = await screen.findByRole('textbox', { name: 'English (source) · Description' })
+  const input = await screen.findByRole('textbox', { name: 'Description · English (source)' })
   act(() => {
     input.focus()
   })

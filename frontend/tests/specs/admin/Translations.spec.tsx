@@ -1,287 +1,574 @@
-import { useState } from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Stack } from '@mui/material'
+import { useMemo, useRef, type ReactNode } from 'react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-import { api, ApiError } from '@/admin/client'
-import messages from '@/admin/messages/en.json'
-import { geographicLabelResource, resources, supportsTranslations } from '@/admin/resources'
-import { AdminTheme } from '@/app/admin/ui/AdminTheme'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
-import { TranslationEditor } from '@/app/admin/ui/Translations'
+import { api } from '@/admin/client'
+import {
+  ManagedTranslationField,
+  ManagedTranslationScope,
+} from '@/app/admin/ui/ManagedTranslationField'
+import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
+import { saveFormShortcut } from '@/admin/shortcuts'
+import { TranslationRequest } from '@/app/admin/ui/Translations'
 
-jest.mock('@/admin/client', () => ({
-  ApiError: jest.requireActual<{ ApiError: typeof ApiError }>('@/admin/client').ApiError,
-  api: jest.fn(),
+jest.mock('@/admin/client')
+jest.mock('react-markdown', () => ({
+  __esModule: true,
+  default: ({ children }: { children: string }) => <h2>{children.replace(/^## /, '')}</h2>,
 }))
-jest.mock('@/app/admin/ui/Fields', () => ({
-  Fields: ({
-    value,
-    onChange,
-    label,
-  }: {
-    value: string | null | Record<string, string>
-    label: string
-    onChange: (next: string | Record<string, string>) => void
-  }) => {
-    const object = value !== null && typeof value === 'object'
-    const key = object && 'geographic_label' in value ? 'geographic_label' : 'title'
-    return (
-      <input
-        aria-label={
-          object
-            ? key === 'title'
-              ? 'Translated title'
-              : 'Geographic label'
-            : label === 'title'
-              ? 'Translated title'
-              : label
+jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }))
+const request = jest.mocked(api)
+const field = 'hike.title'
+const base = {
+  field_type: field,
+  owner_id: 'hike-1',
+  label: 'Title',
+  long: false,
+  source: 'Hike',
+  source_fingerprint: 'english',
+  source_revision: 'source-revision',
+  target_revision: null,
+  availability: 'missing',
+  freshness: null,
+  protected: false,
+  approved: false,
+  provider: null,
+  model: null,
+  configuration_fingerprint: null,
+  generated_at: null,
+  missing_policy: 'required',
+  configuration_id: null,
+}
+
+function SectionFixture({ children }: { children: ReactNode }) {
+  const fields = useRef(new Map<string, CaptureTargetEdits>())
+  const scope = useMemo(
+    () => ({
+      id: 'hike-1',
+      onDirty: jest.fn(),
+      register(field: string, capture: CaptureTargetEdits | null) {
+        if (capture) {
+          fields.current.set(field, capture)
+        } else {
+          fields.current.delete(field)
         }
-        value={(object ? value[key] : value) ?? ''}
-        onChange={(event) => {
-          onChange(object ? { ...value, [key]: event.target.value } : event.target.value)
-        }}
-      />
+      },
+    }),
+    [],
+  )
+  async function saveSection() {
+    const targets = captureSectionTranslations(fields.current.values())
+    targets.accept(
+      await api('hikes/hike-1', 'PATCH', {
+        changes: [],
+        translation_changes: await targets.prepare(),
+      }),
     )
-  },
-}))
-jest.mock('@/app/admin/ui/TranslationStatus', () => ({
-  TranslationStatus: () => null,
-  TranslationMetadata: () => null,
-}))
-jest.mock('@/app/admin/ui/TranslationCandidates', () => ({ TranslationCandidates: () => null }))
-
-function HikeTranslations({
-  blocked = false,
-  publicationIssues,
-}: {
-  blocked?: boolean
-  publicationIssues?: { path: string[]; message: string }[]
-}) {
-  const [locales, setLocales] = useState(['cs'])
-  const hike = resources[0]
-  if (!supportsTranslations(hike)) {
-    throw new Error('Hike translations are unavailable')
   }
   return (
-    <EditorSections numbered initialSection="translations">
-      <TranslationEditor
-        blocked={blocked}
-        publicationIssues={publicationIssues}
-        resource={hike}
-        id="hike-id"
-        sectionId="translations"
-        hikeLocales={locales}
-        onHikeLocaleSaved={(locale) => {
-          setLocales([...locales, locale])
+    <ManagedTranslationScope.Provider value={scope}>
+      <Stack
+        component="form"
+        onKeyDown={saveFormShortcut}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void saveSection()
         }}
-      />
-    </EditorSections>
+      >
+        {children}
+        <button type="submit">Save section</button>
+      </Stack>
+    </ManagedTranslationScope.Provider>
   )
 }
 
-test('Load translation and Save use the same section action size and casing', async () => {
-  const resource = resources[0]
-  if (!supportsTranslations(resource)) {
-    throw new Error('Missing hike translation schema')
-  }
-  jest.mocked(api).mockResolvedValueOnce({ translation: { locale: 'sv', title: 'Vandring' } })
+function normalized(body: unknown, action?: 'save' | 'approve' | 'promote') {
+  return (body as { value: string }[]).map(({ value }) => ({
+    value,
+    empty: false,
+    changed: true,
+    action: action ?? null,
+  }))
+}
+
+beforeEach(() => {
+  request.mockReset()
+  window.localStorage.clear()
+  request.mockResolvedValue([
+    { ...base, locale: 'sv' },
+    { ...base, locale: 'cs' },
+  ])
+})
+
+it('edits independent short text rows and saves with the keyboard save shortcut', async () => {
   render(
-    <AdminTheme>
-      <EditorSections numbered initialSection="translations">
-        <TranslationEditor sectionId="translations" resource={resource} id="hike-id" />
-      </EditorSections>
-    </AdminTheme>,
+    <SectionFixture>
+      <ManagedTranslationField
+        field={field}
+        id="hike-1"
+        label="Title"
+        long={false}
+        editor={{
+          value: 'Hike',
+          multiline: false,
+          slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+        }}
+      />
+    </SectionFixture>,
   )
-  const load = screen.getByRole('button', { name: messages.loadTranslation })
-  const loadStyle = getComputedStyle(load)
-  expect(loadStyle.textTransform).toBe('none')
-  expect(loadStyle.minHeight).toBe('var(--admin-touch-target)')
-  fireEvent.click(load)
-  const save = await screen.findByRole('button', { name: messages.saveManualTranslation })
-  expect(load).not.toBeInTheDocument()
-  expect(getComputedStyle(save).minHeight).toBe(loadStyle.minHeight)
-  expect(getComputedStyle(save).textTransform).toBe(loadStyle.textTransform)
-})
-
-test('a saved translation counts as ready using the generated slug from the API', async () => {
-  jest
-    .mocked(api)
-    .mockResolvedValueOnce({ translation: { locale: 'en', title: 'Forest walk' } })
-    .mockResolvedValueOnce({ locale: 'sv', title: 'Skogsvandring', slug: 'skogsvandring' })
-
-  render(<HikeTranslations />)
-  const section = screen.getByRole('button', { name: messages.translations })
-  expect(section).toHaveAccessibleDescription(messages.hikeWorkflow.incomplete)
-  fireEvent.click(screen.getByRole('button', { name: messages.loadTranslation }))
-  expect(await screen.findByText(messages.persistence.unpersisted)).toBeVisible()
-  const title = screen.getByRole('textbox', { name: 'Translated title' })
-  expect(title).toHaveValue('')
-  fireEvent.change(title, { target: { value: 'Skogsvandring' } })
-  fireEvent.click(await screen.findByRole('button', { name: messages.saveManualTranslation }))
-  expect(await screen.findByText(messages.persistence.saved)).toBeVisible()
+  const target = screen.getByRole('textbox', { name: /title · swedish/i })
   await waitFor(() => {
-    expect(section).toHaveAccessibleDescription(
-      messages.hikeImport.fieldBadge + ' ' + messages.hikeWorkflow.ready,
-    )
+    expect(target).toBeEnabled()
   })
-  expect(api).toHaveBeenLastCalledWith('hikes/hike-id/translations/sv', 'PATCH', {
-    changes: [
-      { path: ['title'], before: null, value: 'Skogsvandring' },
-      { path: ['summary_markdown'], before: null, value: '' },
-    ],
-  })
-})
-
-test('loading is scoped to the selected language and source changes preserve translation edits', async () => {
-  const response = Promise.withResolvers<{ translation: { locale: string; title: string } }>()
-  jest.mocked(api).mockReturnValueOnce(response.promise)
-  const { rerender } = render(<HikeTranslations />)
-  fireEvent.click(screen.getByRole('button', { name: messages.loadTranslation }))
-  expect(
-    screen.getByText(messages.persistence.loadingLocale.replace('{language}', messages.swedish)),
-  ).toBeVisible()
-  expect(
-    screen.queryByText(messages.persistence.loadingLocale.replace('{language}', messages.czech)),
-  ).not.toBeInTheDocument()
-  response.resolve({ translation: { locale: 'sv', title: 'Vandring' } })
-  const input = await screen.findByRole('textbox', { name: 'Translated title' })
-  fireEvent.change(input, { target: { value: 'Ny titel' } })
-  rerender(<HikeTranslations blocked />)
-  expect(input).toBeDisabled()
-  expect(input).toHaveValue('Ny titel')
-  expect(screen.getAllByText(messages.persistence.sourceFirst)[0]).toBeVisible()
-  rerender(<HikeTranslations />)
-  expect(input).toBeEnabled()
-  expect(input).toHaveValue('Ny titel')
-})
-
-test('an edit within a locale sends only the changed field for the selected language', async () => {
-  const resource = resources[0]
-  if (!supportsTranslations(resource)) {
-    throw new Error('Missing hike translation schema')
+  expect(screen.getAllByRole('textbox')).toHaveLength(3)
+  fireEvent.change(target, { target: { value: 'Vandring' } })
+  const saved = {
+    ...base,
+    locale: 'sv',
+    target: 'Vandring',
+    availability: 'available',
+    approved: true,
+    protected: true,
+    freshness: 'current',
   }
-  const original = {
-    locale: 'cs',
-    title: 'Výprava',
-    slug: 'vyprava',
-    summary_markdown: 'Shrnutí',
-    description_markdown: 'Článek',
-    review_status: 'manual',
-  }
-  jest
-    .mocked(api)
-    .mockResolvedValueOnce({ translation: original })
-    .mockResolvedValueOnce({ ...original, title: 'Letní výprava' })
-  render(<TranslationEditor id="hike-id" resource={resource} />)
-  fireEvent.click(screen.getByRole('radio', { name: messages.czech }))
-  fireEvent.click(screen.getByRole('button', { name: messages.loadTranslation }))
-  const title = await screen.findByRole('textbox', { name: 'Translated title' })
-  expect(title).toHaveValue(original.title)
-  fireEvent.change(title, { target: { value: 'Letní výprava' } })
-  fireEvent.click(screen.getByRole('button', { name: messages.saveManualTranslation }))
+  request.mockImplementation((path, method, body) =>
+    Promise.resolve(
+      path === 'translations/normalize'
+        ? normalized(body)
+        : method === 'PATCH'
+          ? { section_translations: [saved] }
+          : [saved, { ...base, locale: 'cs' }],
+    ),
+  )
+  fireEvent.keyDown(target, { key: 'Enter', ctrlKey: true })
   await waitFor(() => {
-    expect(api).toHaveBeenLastCalledWith('hikes/hike-id/translations/cs', 'PATCH', {
-      changes: [{ path: ['title'], before: original.title, value: 'Letní výprava' }],
+    expect(request).toHaveBeenCalledWith('hikes/hike-1', 'PATCH', {
+      changes: [],
+      translation_changes: [
+        expect.objectContaining({ source_fingerprint: 'english', text: 'Vandring' }),
+      ],
     })
   })
+  expect(screen.getByRole('textbox', { name: /title · czech/i })).toHaveValue('')
 })
 
-test('the geolocation locales retain independent working copies and conditional saves', async () => {
-  const apiMock = jest.mocked(api)
-  apiMock.mockImplementation((path, method) => {
-    const locale = path.endsWith('sv') ? 'sv' : 'cs'
-    return Promise.resolve({
-      geographic_label: method === 'PATCH' ? 'Norr' : locale === 'sv' ? 'Nord' : 'Sever',
-      translation: { locale, review_status: 'manual' },
-    })
+it('retains the focused text and selection while a saved translation refreshes', async () => {
+  const initial = { ...base, locale: 'sv', target: 'Vandring', availability: 'available' }
+  const saved = {
+    ...initial,
+    target: 'Ny vandring',
+    target_revision: 'acknowledged',
+    approved: true,
+    protected: true,
+    freshness: 'current',
+  }
+  let writing = false
+  let finishRefresh!: () => void
+  const refreshed = new Promise<Record<string, string | boolean | null>[]>((resolve) => {
+    finishRefresh = () => {
+      resolve([saved, { ...base, locale: 'cs' }])
+    }
+  })
+  request.mockImplementation((path, method, body) => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(normalized(body))
+    }
+    if (method === 'PATCH') {
+      writing = true
+      return Promise.resolve({ section_translations: [saved] })
+    }
+    return writing ? refreshed : Promise.resolve([initial, { ...base, locale: 'cs' }])
   })
   render(
-    <>
-      {['sv', 'cs'].map((locale) => (
-        <section aria-label={locale} key={locale}>
-          <TranslationEditor fixedLocale={locale} id="hike-id" resource={geographicLabelResource} />
-        </section>
-      ))}
-    </>,
+    <SectionFixture>
+      <ManagedTranslationField
+        field={field}
+        id="hike-1"
+        label="Title"
+        long={false}
+        editor={{ value: 'Hike' }}
+      />
+    </SectionFixture>,
   )
-  const sv = within(screen.getByRole('region', { name: 'sv' })),
-    cs = within(screen.getByRole('region', { name: 'cs' }))
-  const swedish = await sv.findByRole('textbox'),
-    czech = await cs.findByRole('textbox')
-  expect(swedish).toHaveValue('Nord')
-  expect(czech).toHaveValue('Sever')
-  fireEvent.change(czech, { target: { value: 'Severní' } })
-  fireEvent.change(swedish, { target: { value: 'Norr' } })
-  fireEvent.click(sv.getByRole('button', { name: messages.saveManualTranslation }))
+  const target = await screen.findByDisplayValue<HTMLInputElement>('Vandring')
+  target.focus()
+  fireEvent.change(target, { target: { value: 'Ny vandring ' } })
+  target.setSelectionRange(3, 5)
+  fireEvent.keyDown(target, { key: 'Enter', ctrlKey: true })
   await waitFor(() => {
-    expect(apiMock).toHaveBeenCalledWith(
-      'hike-geographic-labels/hike-id/translations/sv',
+    expect(request.mock.calls.filter(([, method]) => method === 'GET')).toHaveLength(2)
+  })
+  expect(target).toHaveValue('Ny vandring ')
+  expect(target).toHaveFocus()
+  expect([target.selectionStart, target.selectionEnd]).toEqual([3, 5])
+  fireEvent.blur(target)
+  expect(target).toHaveValue('Ny vandring')
+  await act(async () => {
+    finishRefresh()
+    await refreshed
+  })
+})
+
+it('keeps the active long-text language and remembers whether English is shown', async () => {
+  const view = render(
+    <ManagedTranslationField
+      field="hike.description_markdown"
+      id="hike-1"
+      label="Article"
+      long
+      editor={{
+        value: 'Hike',
+        multiline: true,
+        slotProps: { htmlInput: { 'aria-label': 'Article · English', readOnly: true } },
+      }}
+    />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: /swedish/i }))
+  expect(screen.getByText('Hike', { exact: true })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Hide English source' }))
+  expect(screen.queryByText('Hike', { exact: true })).not.toBeInTheDocument()
+  view.unmount()
+  render(
+    <ManagedTranslationField
+      field="hike.description_markdown"
+      id="hike-1"
+      label="Article"
+      long
+      editor={{
+        value: 'Hike',
+        multiline: true,
+        slotProps: { htmlInput: { 'aria-label': 'Article · English', readOnly: true } },
+      }}
+    />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: /czech/i }))
+  expect(screen.getByRole('button', { name: 'Show English source' })).toBeVisible()
+  expect(screen.queryByText('Hike', { exact: true })).not.toBeInTheDocument()
+})
+
+it('keeps independent drafts and advances the baseline after a metadata-only save', async () => {
+  const initial = {
+    ...base,
+    locale: 'sv',
+    target: 'Vandring',
+    target_revision: 'before',
+    approved: true,
+    protected: true,
+    availability: 'available',
+    freshness: 'current',
+  }
+  let swedish = initial
+  request.mockImplementation((path, method, body) => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(normalized(body))
+    }
+    if (path === 'hikes/hike-1') {
+      swedish = { ...initial, target: 'Ny vandring', target_revision: 'edited' }
+      return Promise.resolve({
+        section_translations: [swedish, { ...base, locale: 'cs', target: 'Česká túra' }],
+      })
+    }
+    if (method === 'PATCH') {
+      const action = (body as { action?: string } | undefined)?.action
+      swedish =
+        action === 'revoke_approval'
+          ? { ...initial, target_revision: 'reviewed', approved: false }
+          : { ...initial, target: 'Ny vandring', target_revision: 'edited' }
+      return Promise.resolve(swedish)
+    }
+    return Promise.resolve([swedish, { ...base, locale: 'cs' }])
+  })
+  render(
+    <SectionFixture>
+      <ManagedTranslationField
+        field={field}
+        id="hike-1"
+        label="Title"
+        long={false}
+        editor={{
+          value: 'Hike',
+          multiline: false,
+          slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+        }}
+      />
+    </SectionFixture>,
+  )
+  const sv = screen.getByRole('textbox', { name: /title · swedish/i })
+  const cs = screen.getByRole('textbox', { name: /title · czech/i })
+  await waitFor(() => {
+    expect(sv).toHaveValue('Vandring')
+  })
+  fireEvent.change(sv, { target: { value: 'Ny vandring' } })
+  fireEvent.change(cs, { target: { value: 'Česká túra' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Swedish' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Revoke approval' }))
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(
+      'translations/fields/hike/title/hike-1/sv',
       'PATCH',
-      { changes: [{ path: ['geographic_label'], before: 'Nord', value: 'Norr' }] },
+      expect.objectContaining({ action: 'revoke_approval', text: null, target_revision: 'before' }),
     )
+    expect(sv).toHaveValue('Ny vandring')
   })
-  expect(czech).toHaveValue('Severní')
-  expect(apiMock.mock.calls.filter(([, method]) => method === 'PATCH')).toHaveLength(1)
-})
-
-test('a missing geographic label leaves fallback source text out of the editable target', async () => {
-  jest.mocked(api).mockResolvedValue({
-    geographic_label: 'North',
-    translation: { locale: 'en', review_status: 'source' },
-  })
-  const dirty = jest.fn()
-  render(
-    <TranslationEditor
-      fixedLocale="sv"
-      id="hike"
-      resource={geographicLabelResource}
-      onDirtyChange={dirty}
-    />,
-  )
-  expect(await screen.findByRole('textbox')).toHaveValue('')
-  expect(dirty).not.toHaveBeenCalledWith(true)
-})
-
-test.each(['fallback', '404'])('a missing hike translation opens blank (%s)', async (mode) => {
-  const resource = resources[0]
-  if (!supportsTranslations(resource)) {
-    throw new Error('Missing hike translation schema')
-  }
-  jest.mocked(api).mockReset()
-  if (mode === 'fallback') {
-    jest.mocked(api).mockResolvedValueOnce({
-      translation: {
-        locale: 'en',
-        title: 'Forest walk',
-        tagline: 'An English tagline',
-        summary_markdown: 'An English summary',
-        description_markdown: 'An English article',
-      },
+  await screen.findByRole('button', { name: /swedish.*review/i })
+  fireEvent.keyDown(sv, { key: 'Enter', ctrlKey: true })
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith('hikes/hike-1', 'PATCH', {
+      changes: [],
+      translation_changes: [
+        expect.objectContaining({ locale: 'cs', text: 'Česká túra' }),
+        expect.objectContaining({ locale: 'sv', text: 'Ny vandring', target_revision: 'reviewed' }),
+      ],
     })
-  } else {
-    jest.mocked(api).mockRejectedValueOnce(new ApiError('Translation not found', 404))
-  }
-  const dirty = jest.fn()
-  render(<TranslationEditor id="hike-id" onDirtyChange={dirty} resource={resource} />)
-  fireEvent.click(screen.getByRole('button', { name: messages.loadTranslation }))
-  expect(await screen.findByRole('textbox', { name: 'Translated title' })).toHaveValue('')
-  for (const field of screen.getAllByRole('textbox')) {
-    expect(field).toHaveValue('')
-  }
-  expect(dirty).not.toHaveBeenCalledWith(true)
-  expect(api).toHaveBeenCalledTimes(1)
+    expect(cs).toHaveValue('Česká túra')
+  })
 })
 
-test('a publication issue marks its translation language field and section', () => {
+it('anticipates staleness from unsaved English and restores the persistent state after reverting', async () => {
+  const available = {
+    ...base,
+    locale: 'sv',
+    target: 'Vandring',
+    availability: 'available',
+    freshness: 'current',
+    approved: true,
+    configuration_id: 'configured',
+  }
+  request.mockImplementation((path, _method, body) =>
+    Promise.resolve(
+      path === 'translations/normalize' ? normalized(body) : [available, { ...base, locale: 'cs' }],
+    ),
+  )
+
+  const renderField = (sourceValue: string) => (
+    <ManagedTranslationField
+      field={field}
+      id="hike-1"
+      label="Title"
+      long={false}
+      editor={{
+        value: sourceValue,
+        slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+      }}
+    />
+  )
+  const view = render(renderField('Hike'))
+  await screen.findByDisplayValue('Vandring')
+  expect(screen.getByRole('button', { name: 'Swedish' })).toBeVisible()
+  view.rerender(renderField('Hike revised'))
+  const anticipated = await screen.findByRole('button', { name: /Swedish.*will become outdated/i })
+  expect(anticipated).toBeVisible()
+  fireEvent.keyDown(anticipated, { key: 'ArrowDown' })
+  expect(await screen.findByRole('button', { name: 'Request retranslation' })).toBeVisible()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(anticipated).toHaveFocus()
+  view.rerender(renderField('Hike'))
+  expect(screen.getByRole('button', { name: 'Swedish' })).toBeVisible()
+  expect(
+    request.mock.calls.every(
+      ([path, method]) => method === 'GET' || path === 'translations/normalize',
+    ),
+  ).toBe(true)
+})
+
+it('shows both saved and future states and submits both selected transitions together', async () => {
+  const timestamp = '2026-11-29T08:14:00Z'
+  const swedish = {
+    ...base,
+    locale: 'sv',
+    target: 'Vandring',
+    availability: 'available',
+    freshness: 'outdated',
+    protected: true,
+    approved: true,
+    source_changed_at: timestamp,
+    target_changed_at: timestamp,
+    target_revision: 'sv-revision',
+    retranslation_requested: false,
+  }
+  const czech = { ...swedish, locale: 'cs', target: 'Túra', target_revision: 'cs-revision' }
+  const item = {
+    ...swedish,
+    key: 'hike.title:hike-1',
+    owner: { entity: 'hike', id: 'hike-1', title: 'The trail', path: '/admin/hikes/hike-1' },
+  }
+  const focus = { item, other_target: czech, total: 1, position: 1, next: null, previous: null }
+  let saved = false
+  request.mockImplementation((path, method, body) => {
+    if (path === 'translations/normalize') {
+      return Promise.resolve(normalized(body, 'save'))
+    }
+    if (method === 'PATCH') {
+      saved = true
+      return Promise.resolve([
+        { ...czech, target: 'Nová túra', approved: true, protected: true, freshness: 'current' },
+        { ...swedish, approved: true, freshness: 'current' },
+      ])
+    }
+    if (path === 'translations/editorial-counts') {
+      return Promise.resolve({ ai: 0, manual: saved ? 0 : 1, review: 0 })
+    }
+    return Promise.resolve(saved ? { ...focus, total: 0, item: null, other_target: null } : focus)
+  })
+  render(<TranslationRequest />)
+  const target = await screen.findByRole('textbox', { name: 'Czech' })
+  expect(target).toHaveValue('Túra')
+  expect(screen.getAllByText('After saving')).toHaveLength(2)
+  expect(screen.getAllByText('Current and approved')).toHaveLength(2)
+  expect(screen.getByText(/^Last changed ·/)).toBeVisible()
+  expect(screen.getAllByText(/^Last saved text change ·/)).toHaveLength(2)
+  fireEvent.change(target, { target: { value: 'Nová túra' } })
+  const save = screen.getByRole('button', { name: 'Save and next' })
+  expect(save).toHaveAttribute('aria-keyshortcuts', 'Control+Enter')
+  expect(save).toHaveTextContent('Ctrl ↵')
+  fireEvent.keyDown(target, { key: 'Enter' })
+  expect(request.mock.calls.some(([, method]) => method === 'PATCH')).toBe(false)
+  fireEvent.keyDown(target, { key: 'Enter', ctrlKey: true, repeat: true })
+  expect(request.mock.calls.some(([, method]) => method === 'PATCH')).toBe(false)
+  fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true })
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith('translations/fields/hike/title/hike-1', 'PATCH', {
+      changes: [
+        expect.objectContaining({
+          locale: 'cs',
+          action: 'save',
+          text: 'Nová túra',
+          target_revision: 'cs-revision',
+        }),
+        expect.objectContaining({
+          locale: 'sv',
+          action: 'promote',
+          text: null,
+          target_revision: 'sv-revision',
+        }),
+      ],
+    })
+  })
+  await screen.findByText('No items are waiting.')
+})
+
+it('previews the active contextual translation with its unsaved text', async () => {
+  const article = {
+    ...base,
+    field_type: 'hike.description_markdown',
+    long: true,
+    target: 'Sparad text',
+    availability: 'available',
+    locale: 'sv',
+  }
+  request.mockResolvedValue([article, { ...article, locale: 'cs', target: 'Uložený text' }])
   render(
-    <HikeTranslations
-      publicationIssues={[{ path: ['translations', 'sv'], message: 'Swedish title is required' }]}
+    <ManagedTranslationField
+      field={article.field_type}
+      id="hike-1"
+      label="Article"
+      long
+      editor={{ value: 'Hike', multiline: true, markdown: true }}
     />,
   )
-  const swedish = screen.getByRole('radio', { name: messages.swedish })
-  expect(swedish).toHaveAttribute('aria-invalid', 'true')
-  expect(swedish).toHaveAccessibleDescription('Swedish title is required')
-  expect(screen.getByRole('radio', { name: messages.czech })).not.toHaveAttribute('aria-invalid')
-  expect(screen.getByRole('button', { name: messages.translations })).toHaveAccessibleDescription(
-    messages.editor.validationError,
+  fireEvent.click(await screen.findByRole('button', { name: 'Swedish' }))
+  const target = await screen.findByRole('textbox', { name: 'Article · Swedish' })
+  fireEvent.change(target, { target: { value: '## Osparad text' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Preview Markdown' }))
+  expect(await screen.findByRole('heading', { name: 'Osparad text', level: 2 })).toBeVisible()
+  expect(target).toHaveValue('## Osparad text')
+  fireEvent.click(screen.getByRole('button', { name: 'Hide preview' }))
+  expect(screen.queryByRole('heading', { name: 'Osparad text' })).not.toBeInTheDocument()
+  expect(target).toHaveValue('## Osparad text')
+  expect(
+    request.mock.calls.every(
+      ([path, method]) => method === 'GET' || path === 'translations/normalize',
+    ),
+  ).toBe(true)
+})
+
+it('previews each Markdown translation in the editorial queue and keeps plain Enter available', async () => {
+  const translated = {
+    ...base,
+    field_type: 'hike.summary_markdown',
+    label: 'Hike summary',
+    long: true,
+    availability: 'available',
+    freshness: 'outdated',
+    protected: true,
+  }
+  const swedish = { ...translated, locale: 'sv', target: 'Sparad text' }
+  const czech = { ...translated, locale: 'cs', target: 'Uložený text' }
+  const item = {
+    ...swedish,
+    key: 'hike.summary_markdown:hike-1',
+    owner: { entity: 'hike', id: 'hike-1', title: 'The trail', path: '/admin/hikes/hike-1' },
+  }
+  const focus = { item, other_target: czech, total: 1, position: 1, next: null, previous: null }
+  request.mockImplementation((path) =>
+    Promise.resolve(
+      path === 'translations/editorial-counts' ? { ai: 0, manual: 1, review: 1 } : focus,
+    ),
   )
+  render(<TranslationRequest />)
+  const target = await screen.findByRole('textbox', { name: 'Czech' })
+  fireEvent.change(target, { target: { value: '## Nový text' } })
+  expect(fireEvent.keyDown(target, { key: 'Enter' })).toBe(true)
+  fireEvent.click(screen.getAllByRole('button', { name: 'Preview Markdown' })[0])
+  expect(await screen.findByRole('heading', { name: 'Nový text' })).toBeVisible()
+  expect(target).toHaveValue('## Nový text')
+  expect(
+    request.mock.calls.every(
+      ([path, method]) => method === 'GET' || path === 'translations/normalize',
+    ),
+  ).toBe(true)
+})
+
+it('ignores a stale normalization response and preserves new input through a failed request', async () => {
+  const available = {
+    ...base,
+    locale: 'sv',
+    target: 'Vandring',
+    availability: 'available',
+    freshness: 'current',
+  }
+  const first = Promise.withResolvers<Awaited<ReturnType<typeof api>>>()
+  const latest = Promise.withResolvers<Awaited<ReturnType<typeof api>>>()
+  let firstSignal: AbortSignal | undefined
+  request.mockImplementation((path, _method, body, signal) => {
+    if (path !== 'translations/normalize') {
+      return Promise.resolve([available, { ...base, locale: 'cs' }])
+    }
+    const [{ value }] = body as { value: string }[]
+    if (value === 'Older input') {
+      firstSignal = signal
+      return first.promise
+    }
+    return latest.promise
+  })
+  const fieldEditor = (value: string) => (
+    <ManagedTranslationField
+      field={field}
+      id="hike-1"
+      label="Title"
+      long={false}
+      editor={{
+        value,
+        slotProps: { htmlInput: { 'aria-label': 'Source value' } },
+      }}
+    />
+  )
+  const view = render(fieldEditor('Hike'))
+  await screen.findByDisplayValue('Vandring')
+  view.rerender(fieldEditor('Older input'))
+  await waitFor(() => {
+    expect(firstSignal).toBeDefined()
+  })
+  view.rerender(fieldEditor('Newest input'))
+  await waitFor(() => {
+    expect(request.mock.calls.filter(([path]) => path === 'translations/normalize')).toHaveLength(2)
+  })
+  expect(firstSignal?.aborted).toBe(true)
+  await act(async () => {
+    latest.reject(new Error('Normalization temporarily unavailable'))
+    first.resolve([{ value: 'Older input', empty: false, changed: true }])
+    await first.promise
+  })
+  expect(screen.getByRole('textbox', { name: 'Source value' })).toHaveValue('Newest input')
+  expect(screen.queryByRole('button', { name: /will become outdated/ })).not.toBeInTheDocument()
 })

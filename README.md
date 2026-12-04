@@ -20,7 +20,7 @@ cp .env.example .env
 ./scripts/compose.sh up --build
 ```
 
-Compose starts PostgreSQL, waits for its health check, applies Alembic migrations, then starts the API, translation worker, and frontend. `.env` is the source for local configuration. `.env.example` has the same variables and structure with safe local placeholders. The PostgreSQL database name, user, and password are required. Set `OPENAI_API_KEY` to let the worker process explicitly requested translations; without it, the worker leaves queued translations untouched. The existing host-run `DATABASE_URL` is preserved; Compose creates its container URL from the PostgreSQL variables because containers use Docker service DNS rather than the host address.
+Compose starts PostgreSQL, waits for its health check, applies Alembic migrations, then starts the API, translation worker, and frontend. `.env` is the source for local configuration. `.env.example` has the same variables and structure with safe local placeholders. The PostgreSQL database name, user, and password are required. Set `OPENAI_API_KEY` for the admin API to list available models and for the worker to process explicitly requested translations. The key needs read access to OpenAI’s Models endpoint. The existing host-run `DATABASE_URL` is preserved; Compose creates its container URL from the PostgreSQL variables because containers use Docker service DNS rather than the host address.
 
 The root npm shortcut for the foreground startup command above is `npm run dev`. Other root shortcuts are listed below.
 
@@ -47,7 +47,7 @@ Run these commands from the repository root:
 | `npm stop` | Stops and removes the Compose containers while preserving volumes. |
 | `npm run fresh` | Removes the Compose containers and **all project volumes**, then rebuilds and starts the stack. This deletes local database and other volume data. |
 | `npm run install:all` | Installs npm workspace dependencies and backend Python requirements for local development outside Docker. Activate `backend/.venv` first. |
-| `npm run translations:retranslate` | Explicitly queues flagged translations. Add `-- --include-outdated` to include missing/outdated content. Requires the stack to be running. |
+| `npm run translations:retranslate` | Submits eligible fields up to the confirmed count for one model. Takes `-- --model MODEL --authorized-count COUNT --confirm-paid`. |
 
 The Compose commands in this table use `scripts/compose.sh`, which supplies the Node and Python build versions from `.nvmrc` and `.python-version`.
 
@@ -65,17 +65,7 @@ Use [`scripts/media-export.sh`](scripts/media-export.sh) and [`scripts/media-imp
 
 The frontend source and backend source are mounted into their development containers. Next.js and Uvicorn reload when files change. On frontend startup, the container compares the package manifests with a hash saved in its `node_modules` volume and runs `npm ci` if dependencies have changed; this keeps persistent volumes in sync after rebuilds. Database migrations run automatically each time the backend container starts. `CORS_ORIGINS` controls allowed browser origins. The frontend validates and uses `NEXT_PUBLIC_API_URL` for its API health request; it is browser-visible and must not contain credentials or other secrets.
 
-Authored text uses English source content and stored Swedish/Czech translations.
-Saving or editing English text never adds paid work to the queue; review-state changes
-only mark entries. Explicitly request translations through the authenticated
-`POST /api/translations/requeue` endpoint or `npm run translations:retranslate`.
-Both select `needs_retranslation` entries by default. To also request missing/outdated
-text, use the API's `include_outdated: true` option or the CLI's `--include-outdated`
-flag. Optional entity/language filters narrow the request. The running worker processes
-only explicitly requested jobs, preserves manual overrides, and stops obsolete jobs
-without requesting replacements. Profiles and glossary changes do not enqueue work.
-Existing published translations remain available while outdated. Failed requests use
-bounded retries; restarting the worker does not reset the attempt limit.
+Managed content uses English source text and independent Swedish and Czech translations for each field. Edit targets in the owning record and use **Translations** to review work or explicitly submit eligible translations for a configured model. **Translation configurations** manages shared model settings, language instructions, glossaries and field assignments. Pages and application strings continue to use their separate localization workflows.
 
 ## Homepage photo collage
 
@@ -214,9 +204,7 @@ Sessions expire after eight hours and use HttpOnly, SameSite=Strict cookies, mar
 
 Admin API routes require a session for reads as well as writes. Cookie-authenticated writes, including login/logout, check the exact Origin. The API adapter only forwards schema-declared operations and does not forward browser credentials or backend tokens to the browser. Existing public API reads remain public.
 
-Translation requests are explicit and may incur provider costs. The default queues only entries flagged `needs_retranslation`. Including missing/outdated translations requires opting in. Requests support entity type, record and target-language scopes and report queued/skipped counts, not completion. Manual translations remain protected. Saving content and changing review status never enqueue work.
-
-Configuration changes require recreating the affected services. Do not perform container operations without explicit authorization. The explicit-translation worker/migration deployment remains separate from the admin UI.
+Translation review, protection and freshness are independent. Only missing Required translations block publication. Existing outdated or unreviewed translations remain public. Explicit model submission authorizes paid work. The Processing workspace shows persisted progress and actionable failures.
 
 Run the isolated authentication/API integration checks with `npm run --workspace frontend test:admin`. They start temporary local Next.js and mock API servers, use throwaway credentials/session storage, and never call the real backend or translation provider.
 
