@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Box, Stack, Typography } from '@mui/material'
+import { Box, Typography } from '@mui/material'
 import {
   BookOpen,
   CalendarClock,
@@ -17,13 +17,14 @@ import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
-import { Panel, Panels } from '../EditorPanels'
+import { Panel, Panels, PanelStack } from '../EditorPanels'
+import { minimumComparisonWidth, usableInputWidth } from '../adminFormLayout'
 import { HikeCards } from './HikeCards'
 import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import {
-  fieldLabels as sharedFieldLabels,
+  adminFieldLabel,
   nonNull,
   record,
   valuesEqual,
@@ -156,7 +157,7 @@ export const HikeFields = memo(function HikeFields({
       return null
     }
     const longText = key.includes('markdown')
-    const label = fieldLabels[key] ?? sharedFieldLabels[key] ?? key
+    const label = fieldLabels[key] ?? adminFieldLabel(key)
     const labelAdornment = canPopulateHikeField(scope, name) ? (
       <HikeAutomationIndicator section={scope} field={name} fieldLabel={label} />
     ) : undefined
@@ -209,7 +210,13 @@ export const HikeFields = memo(function HikeFields({
   switch (scope) {
     case 'journey':
       return (
-        <Panels minWidth="63rem" columns="minmax(0,.96fr) minmax(0,1.04fr)">
+        <Panels
+          formWidths={['wide', 'medium']}
+          minContentWidths={[
+            undefined,
+            minimumComparisonWidth(usableInputWidth.dateTime, true, true),
+          ]}
+        >
           <Panel
             dirty={modified([...paths.filter((name) => !hikePanelFields.timeline.includes(name))])}
             title={c.identity}
@@ -243,7 +250,7 @@ export const HikeFields = memo(function HikeFields({
       )
     case 'route':
       return (
-        <Stack gap={1.5}>
+        <PanelStack>
           <Panels formWidths={['wide', 'compact']}>
             <Panel
               dirty={modified(hikePanelFields.selectedRoute)}
@@ -270,16 +277,17 @@ export const HikeFields = memo(function HikeFields({
           >
             {hikePanelFields.classification.map((name) => field(name))}
           </Panel>
-        </Stack>
+        </PanelStack>
       )
     case 'geography': {
       const stoppingPointApplies = current.status === 'aborted'
       return (
-        <Stack gap={1.5}>
+        <PanelStack>
           <Panels>
             <Panel
               title={c.placeNames}
               icon={Compass}
+              formWidth="full"
               dirty={modified(['english.geographic_label'])}
             >
               {field('english.geographic_label')}
@@ -313,7 +321,7 @@ export const HikeFields = memo(function HikeFields({
               width="medium"
               rows={(['point', 'latitude', 'longitude'] as const).map((key) => ({
                 label: key === 'point' ? c.placeName : c[key],
-                required: mandatory.has('start_' + key) || mandatory.has('end_' + key),
+                required: [mandatory.has('start_' + key), mandatory.has('end_' + key)],
                 indicators: [
                   <HikeAutomationIndicator
                     key="start"
@@ -335,16 +343,19 @@ export const HikeFields = memo(function HikeFields({
               }))}
             />
           </Panel>
-        </Stack>
+        </PanelStack>
       )
     }
     case 'englishContent':
       return (
-        <Stack gap={1.5}>
-          <Panel dirty={modified(hikePanelFields.introduction)} title={c.editorial} icon={BookOpen}>
-            <Panels formWidths={['wide', 'wide']}>
-              {hikePanelFields.introduction.map((name) => field(name))}
-            </Panels>
+        <PanelStack>
+          <Panel
+            dirty={modified(hikePanelFields.introduction)}
+            title={c.editorial}
+            icon={BookOpen}
+            formWidth="wide"
+          >
+            {hikePanelFields.introduction.map((name) => field(name))}
           </Panel>
           <Panel
             dirty={modified([hikePanelFields.manuscript])}
@@ -354,7 +365,7 @@ export const HikeFields = memo(function HikeFields({
           >
             {field(hikePanelFields.manuscript, { showManagedLabel: false })}
           </Panel>
-        </Stack>
+        </PanelStack>
       )
     case 'cards':
       return (

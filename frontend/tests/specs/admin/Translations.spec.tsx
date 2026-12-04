@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { api } from '@/admin/client'
 import { ManagedTranslationField } from '@/app/admin/ui/ManagedTranslationField'
@@ -49,8 +49,11 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
       id="hike-1"
       label="Title"
       long={false}
-      sourceValue="Hike"
-      editor={<input aria-label="Title · English" value="Hike" readOnly />}
+      editor={{
+        value: 'Hike',
+        multiline: false,
+        slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+      }}
     />,
   )
   const target = screen.getByRole('textbox', { name: /title · swedish/i })
@@ -82,6 +85,58 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
   expect(screen.getByRole('textbox', { name: /title · czech/i })).toHaveValue('')
 })
 
+it('retains the focused text and selection while a saved translation refreshes', async () => {
+  const initial = { ...base, locale: 'sv', target: 'Vandring', availability: 'available' }
+  const saved = {
+    ...initial,
+    target: 'Ny vandring',
+    target_revision: 'acknowledged',
+    approved: true,
+    protected: true,
+    freshness: 'current',
+  }
+  let writing = false
+  let finishRefresh!: () => void
+  const refreshed = new Promise<Record<string, string | boolean | null>[]>((resolve) => {
+    finishRefresh = () => {
+      resolve([saved, { ...base, locale: 'cs' }])
+    }
+  })
+  request.mockImplementation((_path, method) => {
+    if (method === 'PATCH') {
+      writing = true
+      return Promise.resolve(saved)
+    }
+    return writing ? refreshed : Promise.resolve([initial, { ...base, locale: 'cs' }])
+  })
+  render(
+    <ManagedTranslationField
+      field={field}
+      id="hike-1"
+      label="Title"
+      long={false}
+      editor={{ value: 'Hike' }}
+    />,
+  )
+  const target = await screen.findByDisplayValue<HTMLInputElement>('Vandring')
+  target.focus()
+  fireEvent.change(target, { target: { value: 'Ny vandring ' } })
+  target.setSelectionRange(3, 5)
+  fireEvent.keyDown(target, { key: 'Enter', ctrlKey: true })
+  await waitFor(() => {
+    expect(request.mock.calls.filter(([, method]) => method === 'GET')).toHaveLength(2)
+  })
+  expect(target).toHaveValue('Ny vandring ')
+  expect(target).toHaveFocus()
+  expect([target.selectionStart, target.selectionEnd]).toEqual([3, 5])
+  fireEvent.blur(target)
+  expect(target).toHaveValue('Ny vandring')
+  await act(async () => {
+    finishRefresh()
+    await refreshed
+  })
+})
+
 it('keeps the active long-text language and remembers whether English is shown', async () => {
   const view = render(
     <ManagedTranslationField
@@ -89,8 +144,11 @@ it('keeps the active long-text language and remembers whether English is shown',
       id="hike-1"
       label="Article"
       long
-      sourceValue="Hike"
-      editor={<textarea aria-label="Article · English" value="Hike" readOnly />}
+      editor={{
+        value: 'Hike',
+        multiline: true,
+        slotProps: { htmlInput: { 'aria-label': 'Article · English', readOnly: true } },
+      }}
     />,
   )
   fireEvent.click(await screen.findByRole('button', { name: /swedish/i }))
@@ -104,8 +162,11 @@ it('keeps the active long-text language and remembers whether English is shown',
       id="hike-1"
       label="Article"
       long
-      sourceValue="Hike"
-      editor={<textarea aria-label="Article · English" value="Hike" readOnly />}
+      editor={{
+        value: 'Hike',
+        multiline: true,
+        slotProps: { htmlInput: { 'aria-label': 'Article · English', readOnly: true } },
+      }}
     />,
   )
   fireEvent.click(await screen.findByRole('button', { name: /czech/i }))
@@ -142,8 +203,11 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
       id="hike-1"
       label="Title"
       long={false}
-      sourceValue="Hike"
-      editor={<input aria-label="Title · English" />}
+      editor={{
+        value: 'Hike',
+        multiline: false,
+        slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+      }}
     />,
   )
   const sv = screen.getByRole('textbox', { name: /title · swedish/i })
@@ -193,8 +257,10 @@ it('anticipates staleness from unsaved English and restores the persistent state
       id="hike-1"
       label="Title"
       long={false}
-      sourceValue={sourceValue}
-      editor={<input aria-label="Title · English" value={sourceValue} readOnly />}
+      editor={{
+        value: sourceValue,
+        slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+      }}
     />
   )
   const view = render(renderField('Hike'))
@@ -301,8 +367,7 @@ it('previews the active contextual translation with its unsaved text', async () 
       id="hike-1"
       label="Article"
       long
-      sourceValue="Hike"
-      editor={<textarea defaultValue="Hike" />}
+      editor={{ value: 'Hike', multiline: true, markdown: true }}
     />,
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Swedish' }))

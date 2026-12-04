@@ -13,8 +13,9 @@ import {
   Typography,
 } from '@mui/material'
 import { Tent, MapPin } from 'lucide-react'
-import { EditingTextField } from './HikeWorkspace/EditingTextField'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditingTextField } from './EditingTextField'
+import { editorPanelGap } from './adminFormLayout'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { Panel, MasterDetail, RecordEntry, RecordList } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -401,8 +402,7 @@ export function OvernightStaysEditor({
                 : undefined
             }
             noValidate
-
-            spacing={2}
+            gap={editorPanelGap}
             onSubmit={(event) => {
               event.preventDefault()
               void save(true)
@@ -457,6 +457,7 @@ export function OvernightStaysEditor({
                               size="small"
                               data-field="accommodation_type"
                               inputProps={{ 'aria-label': messages.overnightKind }}
+                              SelectDisplayProps={{ 'aria-required': true }}
                               value={draft.accommodation_type}
                               renderValue={(value) => (
                                 <AccommodationOption value={value} iconOnly />
@@ -600,7 +601,7 @@ export function OvernightStaysEditor({
                         : messages.overnightLocationUnverified}
                     </Alert>
                   )}
-                  <Stack gap={1}>
+                  <EditorFieldStack>
                     {(['latitude', 'longitude'] as const).map((field) => {
                       const label =
                         field === 'latitude'
@@ -631,8 +632,6 @@ export function OvernightStaysEditor({
                         </div>
                       )
                     })}
-                  </Stack>
-                  <Stack gap={1}>
                     <EditorFieldRow
                       labelAdornment={stayAutomation('firstDate', messages.overnightFirstDate)}
                     >
@@ -672,8 +671,6 @@ export function OvernightStaysEditor({
                         }}
                       />
                     </EditorFieldRow>
-                  </Stack>
-                  <Stack gap={1}>
                     <div data-field="arrival_at">
                       <EditorFieldRow
                         labelAdornment={stayAutomation('arrival_at', messages.overnightArrival)}
@@ -714,7 +711,7 @@ export function OvernightStaysEditor({
                         />
                       </EditorFieldRow>
                     </div>
-                  </Stack>
+                  </EditorFieldStack>
 
                   <PersistenceControls
                     persisted={Boolean(selection?.id)}

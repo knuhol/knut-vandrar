@@ -1,10 +1,9 @@
 'use client'
 
-import { useContext, useCallback, useEffect, useState, useRef } from 'react'
+import { useContext, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
 import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
-import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import {
   ManagedTranslationField,
   ManagedTranslationScope,
@@ -18,7 +17,7 @@ import {
   RecordText,
   RecordIcon,
 } from './EditorPanels'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { EditorSection } from './EditorSection'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -93,6 +92,11 @@ function AchievementEditor({
       targetSaves.current.delete(fieldType)
     }
   }, [])
+  const achievementId = saved.en?.id ?? ''
+  const translationScope = useMemo(
+    () => ({ id: achievementId, onDirty: reportTargets, onWrite: onWriteChange, register }),
+    [achievementId, reportTargets, onWriteChange, register],
+  )
   const [icon, setIcon] = useState(initial?.en?.icon || 'backpack')
   const [order, setOrder] = useState(String(initial?.en?.sort_order ?? 0))
   const [mutation, setMutation] = useState<'' | 'save' | 'delete'>('')
@@ -248,7 +252,7 @@ function AchievementEditor({
           void save(true)
         }}
       >
-        <Stack gap={1}>
+        <EditorFieldStack>
           <EditorFieldRow>
             <TextField
               select
@@ -280,52 +284,41 @@ function AchievementEditor({
               }}
             />
           </EditorFieldRow>
-        </Stack>
-
-        <ManagedTranslationScope.Provider
-          value={{
-            id: saved.en?.id ?? '',
-            onDirty: reportTargets,
-            onWrite: onWriteChange,
-            register,
-          }}
-        >
-          {(['title', 'description'] as const).map((textKey) => {
-            const label = messages[achievementTextFields[textKey].label]
-            return (
-              <Box key={textKey} hidden={textKey !== field}>
-                <ManagedTranslationField
-                  field={'achievement.' + textKey}
-                  long={false}
-                  id={saved.en?.id ?? ''}
-                  label={label}
-                  sourceValue={draft[textKey]}
-                  maxLength={achievementTextFields[textKey].maxLength}
-                  editor={
-                    <EditingTextField
-                      fullWidth
-                      value={draft[textKey]}
-                      required={textKey === 'title'}
-                      data-field={'en.' + textKey}
-                      error={Boolean(validation.issues['en.' + textKey])}
-                      helperText={validation.issues['en.' + textKey]}
-                      slotProps={{
+          <ManagedTranslationScope.Provider value={translationScope}>
+            {(['title', 'description'] as const).map((textKey) => {
+              const label = messages[achievementTextFields[textKey].label]
+              return (
+                <Box key={textKey} hidden={textKey !== field}>
+                  <ManagedTranslationField
+                    field={'achievement.' + textKey}
+                    long={false}
+                    requiredLabel={textKey === 'title'}
+                    id={achievementId}
+                    label={label}
+                    maxLength={achievementTextFields[textKey].maxLength}
+                    editor={{
+                      value: draft[textKey],
+                      required: textKey === 'title',
+                      'data-field': 'en.' + textKey,
+                      error: Boolean(validation.issues['en.' + textKey]),
+                      helperText: validation.issues['en.' + textKey],
+                      slotProps: {
                         htmlInput: {
                           'aria-label': `${label} · ${messages.galleryLanguages.en}`,
                           lang: 'en',
                           maxLength: achievementTextFields[textKey].maxLength,
                         },
-                      }}
-                      onChange={(event) => {
+                      },
+                      onChange: (event) => {
                         setDraft((current) => ({ ...current, [textKey]: event.target.value }))
-                      }}
-                    />
-                  }
-                />
-              </Box>
-            )
-          })}
-        </ManagedTranslationScope.Provider>
+                      },
+                    }}
+                  />
+                </Box>
+              )
+            })}
+          </ManagedTranslationScope.Provider>
+        </EditorFieldStack>
 
         <PersistenceControls
           action={messages.persistence.saveAchievement}

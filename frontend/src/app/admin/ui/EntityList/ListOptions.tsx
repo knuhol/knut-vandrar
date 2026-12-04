@@ -12,7 +12,7 @@ import {
 import { Ellipsis } from 'lucide-react'
 
 import { AdminDialog } from '../AdminDialog'
-import { pixels } from '../adminFormLayout'
+import { editorFieldGap, pixels } from '../adminFormLayout'
 import { listingFilters, listingSorts, type EntityListingResource } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 
@@ -24,7 +24,7 @@ function ListOptionFields({ children }: { children: ReactNode }) {
   return (
     <Box sx={{ container: 'directoryOptions / inline-size', maxWidth: label + gap + input }}>
       <Stack
-        gap={1}
+        gap={editorFieldGap}
         sx={{
           '& > .MuiTextField-root': {
             display: 'grid',

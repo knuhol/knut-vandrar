@@ -1,11 +1,12 @@
 import { Stack } from '@mui/material'
 import type { ReactNode } from 'react'
+import { editorPanelGap } from '../ui/adminFormLayout'
 
 export function FieldShell({ children }: { children: ReactNode }) {
   return (
     <Stack
       component="main"
-      spacing={1.5}
+      gap={editorPanelGap}
       sx={{
         width: '100%',
         maxWidth: '40rem',

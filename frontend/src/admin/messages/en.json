@@ -247,7 +247,7 @@
     "listOptions": "Location list options",
     "done": "Done",
     "trails": "Trails",
-    "areas": "Hiking Areas"
+    "areas": "Hiking areas"
   },
   "entityList": {
     "search": "Search {resource}",
@@ -861,6 +861,7 @@
       "planned_end_at": "Planned end",
       "actual_start_at": "Actual start",
       "actual_end_at": "Actual end",
+      "url": "URL",
       "distance_km": "Distance (km)",
       "ascent_m": "Ascent (m)",
       "region_ids": "Regions",

@@ -24,7 +24,8 @@ import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import type { FromSchema } from 'fets'
 
 import { EntityIcon, WorkspaceIcon } from './EntityList/DirectoryParts'
-import { EditorFieldRow } from './EditorFieldRow'
+import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
+import { editorFieldGap } from './adminFormLayout'
 import { LanguageIndicator } from './LanguageIndicator'
 import { PersistenceControls } from './PersistenceControls'
 import { ReadError } from './ReadError'
@@ -384,7 +385,7 @@ function ConfigEditor({
         ))}
       </Tabs>
       {tab === 'shared' ? (
-        <Stack gap={1}>
+        <EditorFieldStack>
           <EditorFieldRow>
             <TextField
               label={m.configurationName}
@@ -455,7 +456,7 @@ function ConfigEditor({
             multiline
             minRows={3}
           />
-        </Stack>
+        </EditorFieldStack>
       ) : (
         <LanguageConfigForm
           key={tab}
@@ -563,7 +564,8 @@ function LanguageConfigForm({
                 sx={{
                   display: 'grid',
                   gridTemplateColumns: columns,
-                  gap: 1,
+                  columnGap: 1,
+                  rowGap: editorFieldGap,
                   alignItems: 'start',
                   px: 2,
                   py: 0.5,
@@ -780,7 +782,8 @@ function FieldAssignments({
                     sx={{
                       display: 'grid',
                       gridTemplateColumns: assignmentColumns,
-                      gap: { xs: 0.75, sm: 2 },
+                      columnGap: { xs: 0.75, sm: 2 },
+                      rowGap: editorFieldGap,
                       px: 2,
                       py: 0.5,
                       alignItems: 'center',

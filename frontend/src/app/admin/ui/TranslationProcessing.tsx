@@ -13,6 +13,7 @@ import {
 import { ChevronDown, CircleAlert, History, TriangleAlert } from 'lucide-react'
 import type { FromSchema } from 'fets'
 
+import { PanelStack } from './EditorPanels'
 import { LanguageIndicator } from './LanguageIndicator'
 import { ReadError } from './ReadError'
 import {
@@ -214,9 +215,13 @@ export function TranslationProcessing({
             {current?.models.length === 0 && (
               <Typography color="text.secondary">{m.nothingWaiting}</Typography>
             )}
-            {current?.models.map((batch) => (
-              <BatchProgress key={batch.submission_id} batch={batch} />
-            ))}
+            {current && current.models.length > 0 && (
+              <PanelStack>
+                {current.models.map((batch) => (
+                  <BatchProgress key={batch.submission_id} batch={batch} />
+                ))}
+              </PanelStack>
+            )}
           </>
         )}
       </Stack>

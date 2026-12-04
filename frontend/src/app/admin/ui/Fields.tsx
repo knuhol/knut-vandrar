@@ -1,10 +1,10 @@
 'use client'
 
-import { useContext, type ComponentType, type ReactNode } from 'react'
+import { memo, useContext, type ComponentType, type ReactNode } from 'react'
 
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
-import { EditingTextField } from './HikeWorkspace/EditingTextField'
+import { EditingTextField, type EditingTextFieldProps } from './EditingTextField'
 
 import { AccommodationOption } from './AccommodationOption'
 import { HikeDates } from './HikeDates'
@@ -15,8 +15,8 @@ import { Panel } from './EditorPanels'
 import { EditorSectionList } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { LifecycleStatus } from './LifecycleStatus'
+import { useEditorEvent } from './useEditorEvent'
 import { MonthField } from './MonthField'
-import { AdminMarkdownPreview } from './AdminMarkdownPreview'
 import { RatingField } from './RatingField'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
@@ -31,7 +31,7 @@ import {
   orderedFields,
   arrayItemSchema,
   cardTypeLabel,
-  fieldLabels,
+  adminFieldLabel,
   fieldWidgets,
   valuesEqual,
   referenceResources,
@@ -97,6 +97,13 @@ const missingHelperSx = {
   '& .MuiFormHelperText-root': { color: adminColor('readiness', 'missing') },
 }
 
+function isMultilineText(label: string, multiline: boolean, schema: Schema) {
+  return (
+    resolve(schema)['x-managed-translation']?.long ??
+    (multiline || isMarkdownField(label) || label.includes('note') || label === 'description')
+  )
+}
+
 export function Fields({
   schema,
   path = '',
@@ -128,65 +135,48 @@ export function Fields({
   const field = nonNull(schema)
   const sharedCollection = field.type === 'array' && context?.schema !== 'HikeWrite'
   const root = context ?? { schema: field.title || '', value }
-  const managedScope = useContext(ManagedTranslationScope)
+  const changeScalar = useEditorEvent(onChange)
   const labelText =
     displayLabel ??
     captions?.[label] ??
     (root.schema === 'HikeWrite' && label === 'status'
       ? messages.entityList.lifecycle
-      : fieldLabels[label]) ??
-    label.replaceAll('_', ' ')
+      : adminFieldLabel(label))
   const scopedReference = references?.[label]
   const relation = reference || scopedReference?.resource || referenceResources[label]
-  if (fieldWidgets[label] === 'months') {
-    return (
-      <Stack>
-        <MonthField value={value} onChange={onChange} />
-        {hint && (
-          <Typography
-            color={readiness ? adminColor('readiness', 'missing') : 'error'}
-            variant="body2"
-          >
-            {hint}
-          </Typography>
-        )}
-      </Stack>
-    )
-  }
-  if (path === 'ratings.' + label && fieldWidgets[label] === 'rating') {
-    return (
-      <RatingField
-        label={labelText}
-        value={typeof value === 'number' ? value : null}
-        error={Boolean(issue)}
-        help={hint}
-        onChange={onChange}
-      />
-    )
-  }
-  if (relation && field.type !== 'array') {
-    return (
-      <ReferenceField
-        key={`${relation}:${JSON.stringify(scopedReference?.filters || {})}`}
-        compact={compact}
-        resource={relation}
-        filters={scopedReference?.filters}
-        disabled={scopedReference?.disabled}
-        error={Boolean(issue)}
-        helperText={hint || scopedReference?.helperText}
-        optionLabel={scopedReference?.optionLabel}
-        selectedName={relation === 'regions' ? root.regionNames?.[text(value)] : undefined}
-        resolveSelected={scopedReference?.resolveSelected || relation === 'regions'}
-        value={value}
-        onChange={onChange}
-        mandatory={
-          required ||
-          (root.schema === 'HikeWrite' && ['location_id', 'track_collection_id'].includes(label))
-        }
-        required={required}
-        label={displayLabel || scopedReference?.label || labelText}
-      />
-    )
+  const scalar = (
+    <ScalarField
+      schema={schema}
+      label={label}
+      path={path}
+      labelText={labelText}
+      hint={hint}
+      issue={issue}
+      readiness={readiness}
+      readinessHint={readinessHint}
+      rootSchema={root.schema}
+      ongoingUnavailable={root.ongoingUnavailable}
+      hikeZone={
+        typeof record(root.value).time_zone === 'string'
+          ? text(record(root.value).time_zone)
+          : undefined
+      }
+      referenceLabel={displayLabel || scopedReference?.label || labelText}
+      selectedRegion={relation === 'regions' ? root.regionNames?.[text(value)] : undefined}
+      scopedReference={scopedReference}
+      relation={relation}
+      value={value}
+      required={required}
+      mandatory={mandatory}
+      compact={compact}
+      bare={bare}
+      multilineText={multilineText}
+      showManagedLabel={showManagedLabel}
+      onChange={changeScalar}
+    />
+  )
+  if ((relation && field.type !== 'array') || fieldWidgets[label] === 'months') {
+    return scalar
   }
   if (field.oneOf) {
     const options = field.oneOf
@@ -203,14 +193,18 @@ export function Fields({
     const current = record(value)
     const selected =
       options.find((option) => option.properties.type.const === current.type) || options[0]
+    const typeRequired = options.length > 1 && (selected.required?.includes('type') ?? false)
     return (
-      <Stack spacing={2}>
+      <EditorFieldStack>
         {options.length > 1 && (
           <EditorFieldRow>
             <TextField
               select
               label={path.startsWith('cards.') ? messages.hikeEditor.cardType : `${labelText} type`}
-              slotProps={{ inputLabel: { required: path.startsWith('cards.') } }}
+              slotProps={{
+                inputLabel: { required: typeRequired },
+                select: { SelectDisplayProps: { 'aria-required': typeRequired || undefined } },
+              }}
               value={text(current.type || selected.properties.type.const || '')}
               onChange={(event) => {
                 const next = options.find(
@@ -248,7 +242,7 @@ export function Fields({
           bare={bare}
           required={required}
         />
-      </Stack>
+      </EditorFieldStack>
     )
   }
   if (field.properties) {
@@ -351,7 +345,7 @@ export function Fields({
           resolve(child).const === undefined && fieldApplies(field, key, value, root),
       )
       .map(([key, child]) => {
-        const longText = Boolean(layout) && ['introduction', 'aside_text', 'cta_text'].includes(key)
+        const longText = ['introduction', 'aside_text', 'cta_text'].includes(key)
         const nested = Boolean(nonNull(child).properties)
         const collection =
           nonNull(child).type === 'array' &&
@@ -408,14 +402,14 @@ export function Fields({
             {nested ? (
               <EditorFieldStack>
                 <Typography component="h3" color="text.secondary">
-                  {captions?.[key] ?? fieldLabels[key] ?? key.replaceAll('_', ' ')}
+                  {captions?.[key] ?? adminFieldLabel(key)}
                 </Typography>
                 {control}
               </EditorFieldStack>
             ) : collection || fieldWidgets[key] === 'months' ? (
               control
             ) : (
-              <EditorFieldRow editorial={key.includes('markdown') || longText}>
+              <EditorFieldRow editorial={isMultilineText(key, longText, child)}>
                 {control}
               </EditorFieldRow>
             )}
@@ -573,6 +567,110 @@ export function Fields({
       </Stack>
     )
   }
+  return scalar
+}
+
+function ScalarFieldControl({
+  schema,
+  label,
+  path,
+  labelText,
+  hint,
+  issue,
+  readiness,
+  readinessHint,
+  rootSchema,
+  ongoingUnavailable,
+  hikeZone,
+  referenceLabel,
+  selectedRegion,
+  scopedReference,
+  relation,
+  value,
+  required,
+  mandatory,
+  compact,
+  bare,
+  multilineText,
+  showManagedLabel,
+  onChange,
+}: {
+  schema: Schema
+  label: string
+  path: string
+  labelText: string
+  hint?: string
+  issue?: string
+  readiness?: boolean
+  readinessHint: string
+  rootSchema: string
+  ongoingUnavailable?: boolean
+  hikeZone?: string
+  referenceLabel: string
+  selectedRegion?: string
+  scopedReference?: ReferenceOptions
+  relation?: string
+  value: Json
+  required: boolean
+  mandatory: boolean
+  compact: boolean
+  bare: boolean
+  multilineText: boolean
+  showManagedLabel?: boolean
+  onChange: (value: Json) => void
+}) {
+  const field = nonNull(schema)
+  const managedScope = useContext(ManagedTranslationScope)
+  if (fieldWidgets[label] === 'months') {
+    return (
+      <Stack>
+        <MonthField value={value} onChange={onChange} />
+        {hint && (
+          <Typography
+            color={readiness ? adminColor('readiness', 'missing') : 'error'}
+            variant="body2"
+          >
+            {hint}
+          </Typography>
+        )}
+      </Stack>
+    )
+  }
+  if (path === 'ratings.' + label && fieldWidgets[label] === 'rating') {
+    return (
+      <RatingField
+        label={labelText}
+        value={typeof value === 'number' ? value : null}
+        error={Boolean(issue)}
+        help={hint}
+        onChange={onChange}
+      />
+    )
+  }
+  if (relation && field.type !== 'array') {
+    return (
+      <ReferenceField
+        key={`${relation}:${JSON.stringify(scopedReference?.filters || {})}`}
+        compact={compact}
+        resource={relation}
+        filters={scopedReference?.filters}
+        disabled={scopedReference?.disabled}
+        error={Boolean(issue)}
+        helperText={hint || scopedReference?.helperText}
+        optionLabel={scopedReference?.optionLabel}
+        selectedName={selectedRegion}
+        resolveSelected={scopedReference?.resolveSelected || relation === 'regions'}
+        value={value}
+        onChange={onChange}
+        mandatory={
+          required ||
+          (rootSchema === 'HikeWrite' && ['location_id', 'track_collection_id'].includes(label))
+        }
+        required={required}
+        label={referenceLabel}
+      />
+    )
+  }
   const enumValues = field.enum || (field.type === 'boolean' ? [true, false] : undefined)
   if (enumValues) {
     const Option = field.title ? enumOptionRenderers[field.title] : undefined
@@ -588,6 +686,7 @@ export function Fields({
           inputLabel: {
             required: mandatory,
           },
+          select: { SelectDisplayProps: { 'aria-required': mandatory || required || undefined } },
         }}
         required={required}
         value={value === null ? '' : text(value)}
@@ -602,10 +701,10 @@ export function Fields({
           <MenuItem
             key={text(option)}
             value={text(option)}
-            disabled={label === 'status' && option === 'ongoing' && root.ongoingUnavailable}
+            disabled={label === 'status' && option === 'ongoing' && ongoingUnavailable}
           >
-            {compact && bare && root.schema === 'HikeWrite' && label === 'status' ? (
-              <LifecycleStatus status={option} />
+            {compact && bare && rootSchema === 'HikeWrite' && label === 'status' ? (
+              <LifecycleStatus status={option} presentation="field" />
             ) : Option ? (
               <Option value={text(option)} />
             ) : (
@@ -623,11 +722,7 @@ export function Fields({
         mandatory={mandatory}
         hint={readiness ? readinessHint : undefined}
         onMalformed={onChange}
-        hikeZone={
-          typeof record(root.value).time_zone === 'string'
-            ? text(record(root.value).time_zone)
-            : undefined
-        }
+        hikeZone={hikeZone}
         value={typeof value === 'string' ? value : null}
         label={labelText}
         required={required}
@@ -636,7 +731,7 @@ export function Fields({
     )
   }
   const markdown = isMarkdownField(label)
-  const multiline = multilineText || markdown || label.includes('note') || label === 'description'
+  const multiline = isMultilineText(label, multilineText, schema)
   if (field.type === 'number' || field.type === 'integer') {
     return (
       <NumberField
@@ -663,56 +758,51 @@ export function Fields({
       : null
   const managedField = resolve(schema)['x-managed-translation']
   const managed = Boolean(managedScope?.id && managedField)
-  const control = (
-    <Stack spacing={1} sx={managed ? { width: '100%', minWidth: 0 } : undefined}>
-      <EditingTextField
-        label={managed ? undefined : labelText}
-        required={required}
-        value={value ?? ''}
-        error={Boolean(issue)}
-        sx={root.schema === 'HikeWrite' && readiness ? missingHelperSx : undefined}
-        helperText={hint || resolve(schema).description || field.description}
-        multiline={multiline}
-        minRows={
-          markdown
-            ? compact && ['description_markdown', 'body_markdown'].includes(label)
-              ? 8
-              : 4
-            : multilineText
-              ? 3
-              : undefined
-        }
-        maxRows={compact && markdown ? 15 : undefined}
-        type={
-          root.schema === 'HikeWrite' && field.format === 'uri'
-            ? 'url'
-            : field.format === 'date'
-              ? 'date'
-              : 'text'
-        }
-        slotProps={{
-          inputLabel: {
-            shrink: true,
-            required: mandatory,
-          },
-          htmlInput: {
-            'aria-label': managed ? `${labelText} · ${messages.galleryLanguages.en}` : undefined,
-            lang: managed ? 'en' : undefined,
-            min: field.minimum,
-            max: field.maximum,
-            minLength: field.minLength,
-            maxLength: field.maxLength,
-          },
-        }}
-        onChange={(event) => {
-          onChange(event.target.value === '' ? empty : event.target.value)
-        }}
-      />
-      {markdown && <AdminMarkdownPreview value={text(value)} />}
-    </Stack>
-  )
+  const editor: EditingTextFieldProps = {
+    fullWidth: markdown,
+    label: managed ? undefined : labelText,
+    required,
+    value: value ?? '',
+    error: Boolean(issue),
+    sx: rootSchema === 'HikeWrite' && readiness ? missingHelperSx : undefined,
+    helperText: hint || resolve(schema).description || field.description,
+    multiline,
+    markdown,
+    minRows: markdown
+      ? compact && ['description_markdown', 'body_markdown'].includes(label)
+        ? 8
+        : 4
+      : multilineText
+        ? 3
+        : undefined,
+    maxRows: compact && markdown ? 15 : undefined,
+    type:
+      rootSchema === 'HikeWrite' && field.format === 'uri'
+        ? 'url'
+        : field.format === 'date'
+          ? 'date'
+          : 'text',
+    slotProps: {
+      inputLabel: {
+        shrink: true,
+        required: mandatory,
+      },
+      htmlInput: {
+        'aria-label': managed ? `${labelText} · ${messages.galleryLanguages.en}` : undefined,
+        'aria-required': mandatory || required || undefined,
+        lang: managed ? 'en' : undefined,
+        min: field.minimum,
+        max: field.maximum,
+        minLength: field.minLength,
+        maxLength: field.maxLength,
+      },
+    },
+    onChange: (event) => {
+      onChange(event.target.value === '' ? empty : event.target.value)
+    },
+  }
   if (!managed || !managedScope || !managedField) {
-    return control
+    return <EditingTextField {...editor} />
   }
   const key = managedField.field_type
   return (
@@ -721,11 +811,34 @@ export function Fields({
       id={managedScope.id}
       field={key}
       label={labelText}
-      editor={control}
-      sourceValue={text(value)}
+      editor={{ ...editor, value: text(value) }}
       long={multiline}
+      requiredLabel={mandatory}
       maxLength={managedField.max_length ?? undefined}
       showLabel={showManagedLabel}
     />
   )
 }
+
+function sameScalarField(
+  previous: Parameters<typeof ScalarFieldControl>[0],
+  next: Parameters<typeof ScalarFieldControl>[0],
+) {
+  const { scopedReference: oldReference, ...oldField } = previous
+  const { scopedReference, ...field } = next
+  const sameReference =
+    oldReference === scopedReference ||
+    (oldReference !== undefined &&
+      scopedReference !== undefined &&
+      Object.entries(scopedReference).every(([key, value]) =>
+        key === 'filters'
+          ? valuesEqual(oldReference.filters, scopedReference.filters)
+          : oldReference[key as keyof ReferenceOptions] === value,
+      ))
+  return (
+    sameReference &&
+    (Object.keys(field) as (keyof typeof field)[]).every((key) => oldField[key] === field[key])
+  )
+}
+
+const ScalarField = memo(ScalarFieldControl, sameScalarField)

@@ -35,6 +35,7 @@ export function HikeDates({
     // A partially edited time zone cannot be used to convert a wall time.
   }
   const periods = ['planned', 'actual'] as const
+  const requiredDates = requiredHikeDates(current.status)
   const savedPeriod = (root.savedStatus ?? current.status) === 'planned' ? 'planned' : 'actual'
   return (
     <EditorComparison
@@ -59,20 +60,23 @@ export function HikeDates({
       }
       rows={(['start', 'end'] as const).map((bound) => ({
         label: messages.editor[bound],
-        required: periods.some((period) =>
-          requiredHikeDates(current.status).includes(period + '_' + bound + '_at'),
-        ),
-        indicators: periods.map((period) => {
-          const field = `${period}_${bound}_at` as const
-          return showAutomation && fieldApplies(schema, field, value, root) ? (
-            <HikeAutomationIndicator
-              key={field}
-              section="journey"
-              field={field}
-              fieldLabel={messages.editor.fieldNames[field]}
-            />
-          ) : null
-        }) as [React.ReactNode, React.ReactNode],
+        required: [
+          requiredDates.includes(`planned_${bound}_at`),
+          requiredDates.includes(`actual_${bound}_at`),
+        ],
+        indicators: showAutomation
+          ? (periods.map((period) => {
+              const field = `${period}_${bound}_at` as const
+              return fieldApplies(schema, field, value, root) ? (
+                <HikeAutomationIndicator
+                  key={field}
+                  section="journey"
+                  field={field}
+                  fieldLabel={messages.editor.fieldNames[field]}
+                />
+              ) : null
+            }) as [React.ReactNode, React.ReactNode])
+          : undefined,
         values: periods.map((period) => {
           const key = `${period}_${bound}_at` as const
           const timestamp = text(current[key])
@@ -88,7 +92,7 @@ export function HikeDates({
                 label={messages.editor.fieldNames[key]}
                 value={timestamp || null}
                 message={issues?.[key]}
-                mandatory={requiredHikeDates(current.status).includes(key)}
+                mandatory={requiredDates.includes(key)}
                 required={false}
                 disabled={!formatter}
                 hikeZone={formatter ? zone : undefined}
@@ -123,7 +127,7 @@ export function HikeDates({
               {future && (
                 <Clock size={15} aria-hidden style={{ marginInlineEnd: 6, flexShrink: 0 }} />
               )}
-              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+              <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
                 {timestamp && Number.isFinite(Date.parse(timestamp))
                   ? (formatter?.format(new Date(timestamp)) ?? timestamp)
                   : future

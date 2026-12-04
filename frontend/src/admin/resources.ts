@@ -11,6 +11,11 @@ export const fieldLabels: Partial<Record<string, string>> = {
   time_zone: messages.overnightTimeZone,
 }
 
+export function adminFieldLabel(key: string) {
+  const words = key.replaceAll('_', ' ')
+  return fieldLabels[key] ?? words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export const resources = [
   {
     name: 'hikes',

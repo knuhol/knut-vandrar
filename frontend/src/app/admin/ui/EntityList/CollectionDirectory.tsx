@@ -1,5 +1,6 @@
 import { Stack, Typography } from '@mui/material'
 
+import { PanelStack } from '../EditorPanels'
 import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
 import { RelationLink, RelationshipPanel } from './Relations'
 import type { AdminListItem, Relation } from '@/admin/listings'
@@ -39,7 +40,7 @@ export function CollectionRelationships({
       </RelationshipPanel>
     )
   })
-  return columns ? <>{panels}</> : <Stack gap={0.75}>{panels}</Stack>
+  return columns ? <>{panels}</> : <PanelStack>{panels}</PanelStack>
 }
 
 export function CollectionDirectory({ items }: { items: AdminListItem[] }) {

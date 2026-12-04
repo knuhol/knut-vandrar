@@ -1,5 +1,5 @@
 import { lazy, Suspense, useDeferredValue, useState } from 'react'
-import { Button } from '@mui/material'
+import { Box, Button } from '@mui/material'
 
 import { EditorActionRow } from './EditorActions'
 import messages from '@/admin/messages/en.json'
@@ -23,10 +23,11 @@ function LivePreview({ value }: { value: string }) {
 export function AdminMarkdownPreview({ value }: { value: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <>
+    <Box sx={{ pt: 1 }}>
       <EditorActionRow inline align="input">
         <Button
           variant="outlined"
+          size="medium"
           aria-expanded={open}
           onClick={() => {
             setOpen((current) => !current)
@@ -36,6 +37,6 @@ export function AdminMarkdownPreview({ value }: { value: string }) {
         </Button>
       </EditorActionRow>
       {open && <LivePreview value={value} />}
-    </>
+    </Box>
   )
 }

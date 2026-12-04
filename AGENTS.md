@@ -20,6 +20,8 @@ For every admin UI change, including shared admin code, new features and refacto
 
 ## Admin visual isolation
 
+Use sentence case and the shared admin required-field convention in all forms. At rest, required fields use medium (500) primary text and a rounded 2 px left border in the panel’s semantic colour. Optional fields use regular (400) secondary text at the same size and the standard outline. Highlight all sides on hover. Keep dimensions fixed, measure padding from the inner border and preserve validation and accessible required semantics.
+
 The admin owns its stylesheet entry, MUI dark theme, Roboto typography, dimensions, shape and interaction states. Keep public stylesheets, Tailwind utilities and public visual tokens out of admin, including portal content. The public design-token, Tailwind, typography, card, text-link and bright-orange focus conventions below apply to the public frontend. Behaviour-only accessibility helpers may be shared. Follow the scoped admin instructions for semantic colours and keyboard focus. Use the approved Locations listing as the reference for admin row density, readable type and relationship interactions.
 
 ## Frontend instructions

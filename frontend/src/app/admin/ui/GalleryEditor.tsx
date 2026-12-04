@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Box,
   Button,
@@ -14,8 +14,7 @@ import {
 import { Camera, Images, Image as ImageIcon, ArrowUp, ArrowDown } from 'lucide-react'
 import { UploadButton } from './UploadButton'
 import { EditorActionRow } from './EditorActions'
-import { EditingTextField } from './HikeWorkspace/EditingTextField'
-import { Panel, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
+import { Panel, PanelStack, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AdminMessage } from './AdminMessage'
@@ -98,6 +97,23 @@ export function GalleryEditor({
   const reportTargets = useCallback((key: string, dirty: boolean) => {
     setTargetsDirty((current) => (current[key] === dirty ? current : { ...current, [key]: dirty }))
   }, [])
+
+  const translationScope = useMemo(
+    () => ({
+      id: '',
+      onDirty: reportTargets,
+      onWrite: onWriteChange,
+      register: (field: string, save: SaveTargetFields | null, photoId: string) => {
+        const key = `${photoId}:${field}`
+        if (save) {
+          targetSaves.current.set(key, save)
+        } else {
+          targetSaves.current.delete(key)
+        }
+      },
+    }),
+    [reportTargets, onWriteChange],
+  )
 
   function hasTargetEdits(id: string) {
     return Object.entries(targetsDirty).some(([key, dirty]) => dirty && key.startsWith(id + ':'))
@@ -293,7 +309,7 @@ export function GalleryEditor({
         .join(' · ')}
       nestedDirty={dirty || coverDirty}
     >
-      <Stack gap={1.5}>
+      <PanelStack>
         {translationReadiness}
         <Panel dirty={coverDirty} title={messages.hikeEditor.cover} icon={ImageIcon}>
           <EditorFieldRow>{cover}</EditorFieldRow>
@@ -372,7 +388,7 @@ export function GalleryEditor({
             </Box>
           </Panel>
           <Panel
-            formWidth="wide"
+            formWidth="full"
             title={messages.hikeEditor.photoDetail}
             icon={Camera}
             dirty={Boolean(
@@ -408,21 +424,7 @@ export function GalleryEditor({
               return (
                 <Box key={photo.id} hidden={photo.id !== selectedPhoto}>
                   <Stack spacing={2}>
-                    <ManagedTranslationScope.Provider
-                      value={{
-                        id: photo.id,
-                        onDirty: reportTargets,
-                        onWrite: onWriteChange,
-                        register: (fieldType, save) => {
-                          const key = `${photo.id}:${fieldType}`
-                          if (save) {
-                            targetSaves.current.set(key, save)
-                          } else {
-                            targetSaves.current.delete(key)
-                          }
-                        },
-                      }}
-                    >
+                    <ManagedTranslationScope.Provider value={translationScope}>
                       {(['alt', 'caption'] as const).map((textKey) => {
                         const saved = photoText(photo, 'en')
                         const draft = drafts[photo.id] || saved
@@ -434,46 +436,44 @@ export function GalleryEditor({
                               long={false}
                               id={photo.id}
                               label={label}
-                              sourceValue={draft[textKey]}
                               maxLength={galleryTextFields[textKey].maxLength}
-                              editor={
-                                <EditingTextField
-                                  fullWidth
-                                  value={draft[textKey]}
-                                  data-field={photo.id + '.' + textKey}
-                                  error={Boolean(validation.issues[photo.id + '.' + textKey])}
-                                  helperText={validation.issues[photo.id + '.' + textKey]}
-                                  slotProps={{
-                                    htmlInput: {
-                                      'aria-label': `${label} · ${messages.galleryLanguages.en}`,
-                                      lang: 'en',
-                                      maxLength: galleryTextFields[textKey].maxLength,
-                                    },
-                                  }}
-                                  onChange={(event) => {
-                                    validation.clear(photo.id + '.' + textKey)
-                                    setFailures((current) => ({ ...current, [photo.id]: '' }))
-                                    const next = { ...draft, [textKey]: event.target.value }
-                                    setEditBases((current) => ({
-                                      ...current,
-                                      [photo.id]: current[photo.id] || photo,
-                                    }))
-                                    setDrafts((current) => {
-                                      const result = { ...current, [photo.id]: next }
-                                      if (
-                                        !photoTextChanged(
-                                          next,
-                                          photoText(editBases[photo.id] || photo, 'en'),
-                                        ) &&
-                                        !pending.includes(photo.id)
-                                      ) {
-                                        delete result[photo.id]
-                                      }
-                                      return result
-                                    })
-                                  }}
-                                />
-                              }
+                              editor={{
+                                value: draft[textKey],
+                                'data-field': photo.id + '.' + textKey,
+                                error: Boolean(validation.issues[photo.id + '.' + textKey]),
+                                helperText: validation.issues[photo.id + '.' + textKey],
+                                slotProps: {
+                                  htmlInput: {
+                                    'aria-label': `${label} · ${messages.galleryLanguages.en}`,
+                                    lang: 'en',
+                                    maxLength: galleryTextFields[textKey].maxLength,
+                                  },
+                                },
+                                onChange: (event) => {
+                                  validation.clear(photo.id + '.' + textKey)
+                                  setFailures((current) =>
+                                    current[photo.id] ? { ...current, [photo.id]: '' } : current,
+                                  )
+                                  const next = { ...draft, [textKey]: event.target.value }
+                                  setEditBases((current) => ({
+                                    ...current,
+                                    [photo.id]: current[photo.id] || photo,
+                                  }))
+                                  setDrafts((current) => {
+                                    const result = { ...current, [photo.id]: next }
+                                    if (
+                                      !photoTextChanged(
+                                        next,
+                                        photoText(editBases[photo.id] || photo, 'en'),
+                                      ) &&
+                                      !pending.includes(photo.id)
+                                    ) {
+                                      delete result[photo.id]
+                                    }
+                                    return result
+                                  })
+                                },
+                              }}
                             />
                           </Box>
                         )
@@ -695,7 +695,7 @@ export function GalleryEditor({
           onSave={saveCollection}
         />
         {feedbackAt('')}
-      </Stack>
+      </PanelStack>
     </EditorSection>
   )
 }

@@ -113,11 +113,15 @@ export function EditorSections({
     () => (presentedStructure ?? []).map((section, index) => ({ ...section, number: index + 1 })),
     [presentedStructure],
   )
-  const indexSections = sections.map((section) => ({
-    ...section,
-    ...reports[section.id],
-    dirty: indicateDirty && reports[section.id]?.dirty,
-  }))
+  const indexSections = useMemo(
+    () =>
+      sections.map((section) => ({
+        ...section,
+        ...reports[section.id],
+        dirty: indicateDirty && reports[section.id]?.dirty,
+      })),
+    [sections, reports, indicateDirty],
+  )
   const content = typeof children === 'function' ? children(sections) : children
   const defaultSection = useRef(initialSection)
   const follow = useCallback(

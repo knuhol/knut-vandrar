@@ -167,6 +167,7 @@ function ConfirmationDialog({
             onTextChange(event.target.value)
           }}
           autoComplete="off"
+          slotProps={{ inputLabel: { required: true }, htmlInput: { 'aria-required': true } }}
           sx={{ mt: 2 }}
         />
       )}

@@ -20,6 +20,8 @@ export function pixels(value: number) {
 }
 
 export const formColumnGap = pixels(formDimensions.gap)
+export const editorFieldGap = 1
+export const comparisonIndicatorSlot = 24
 export const [firstLabelTrack] = formDimensions.labels
 export const mobileEditorInset = 12
 
@@ -41,6 +43,11 @@ export function minimumFormWidth(input: number, columns = 1) {
   return Infinity
 }
 
+export function minimumComparisonWidth(input: number, labelled: boolean, indicators: boolean) {
+  const column = input + (indicators ? comparisonIndicatorSlot : 0)
+  return labelled ? minimumFormWidth(column, 2) : 2 * column + formDimensions.gap
+}
+
 export function fieldLayoutQueries(container: string) {
   return Object.fromEntries(
     formDimensions.labels.map(({ minimum, width }) => [
@@ -55,6 +62,7 @@ export function formInputWidth(width: FormWidth) {
 }
 
 export const editorPanels = { gap: 12, desktopPadding: 16, borders: 4 } as const
+export const editorPanelGap = pixels(editorPanels.gap)
 export const editorPanelChrome = 2 * editorPanels.desktopPadding + editorPanels.borders
 export const editorSectionInset = 16
 export const stickySectionsScrollMargin =

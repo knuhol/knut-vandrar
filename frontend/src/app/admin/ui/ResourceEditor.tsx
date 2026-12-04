@@ -18,7 +18,6 @@ import { editorPanelLayout } from './EntityEditorPanels'
 import { PageLocaleIdentity } from './PageLocaleIdentity'
 import { UploadButton } from './UploadButton'
 
-import { HikeDraftEditing } from './HikeWorkspace/EditingTextField'
 import { Panel } from './EditorPanels'
 import { EditorWorkspace } from './EditorWorkspace'
 import { PendingUploadRow } from './PendingUploadRow'
@@ -230,13 +229,12 @@ function Editor({
   const [translationDirty, setTranslationDirty] = useState<string[]>([])
   const targetSaves = useRef(new Map<string, SaveTargetFields>())
   const reportTranslationDirty = useCallback((field: string, dirty: boolean) => {
-    setTranslationDirty((current) =>
-      dirty
-        ? current.includes(field)
-          ? current
-          : [...current, field]
-        : current.filter((key) => key !== field),
-    )
+    setTranslationDirty((current) => {
+      if (current.includes(field) === dirty) {
+        return current
+      }
+      return dirty ? [...current, field] : current.filter((key) => key !== field)
+    })
   }, [])
   const registerTranslation = useCallback((field: string, action: SaveTargetFields | null) => {
     if (action) {
@@ -1571,9 +1569,7 @@ function Editor({
                 )}
               </Box>
             )}
-            <HikeDraftEditing.Provider value={Boolean(draftMode)}>
-              {editor}
-            </HikeDraftEditing.Provider>
+            {editor}
           </EditorWorkspace>
         ) : id ? (
           <EditorWorkspace entity={entity}>{editor}</EditorWorkspace>

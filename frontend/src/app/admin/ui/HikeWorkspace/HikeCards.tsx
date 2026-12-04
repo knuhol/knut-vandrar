@@ -10,6 +10,7 @@ import {
   Video,
 } from 'lucide-react'
 import { Fields } from '../Fields'
+import { EditorFieldStack } from '../EditorFieldRow'
 import { Panel, MasterDetail, RecordEntry, RecordList } from '../EditorPanels'
 import {
   arrayItemSchema,
@@ -137,7 +138,7 @@ export function HikeCards({
               data-card-index={index}
               data-field={'cards.' + String(index)}
             >
-              <Stack gap={1}>
+              <EditorFieldStack>
                 <Fields
                   bare
                   schema={arrayItemSchema(schema, cards, index)}
@@ -161,7 +162,7 @@ export function HikeCards({
                 >
                   {messages.hikeEditor.deleteCard}
                 </Button>
-              </Stack>
+              </EditorFieldStack>
             </div>
           ))}
         </Panel>

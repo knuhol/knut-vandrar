@@ -44,22 +44,25 @@ export function useTranslationPopover() {
     },
     [menu, cancelClose],
   )
-  function scheduleClose() {
+  const scheduleClose = useCallback(() => {
     cancelClose()
     if (!menu?.focus) {
       closingTimer.current = window.setTimeout(() => {
         setMenu(undefined)
       }, 180)
     }
-  }
-  function openMenu(anchor: HTMLButtonElement, locale: TranslationUnit['locale'], focus: boolean) {
-    cancelClose()
-    setMenu((previous) =>
-      previous?.anchor === anchor && previous.focus === focus
-        ? previous
-        : { anchor, locale, focus },
-    )
-  }
+  }, [cancelClose, menu?.focus])
+  const openMenu = useCallback(
+    (anchor: HTMLButtonElement, locale: TranslationUnit['locale'], focus: boolean) => {
+      cancelClose()
+      setMenu((previous) =>
+        previous?.anchor === anchor && previous.focus === focus
+          ? previous
+          : { anchor, locale, focus },
+      )
+    },
+    [cancelClose],
+  )
   return { menu, popupId, cancelClose, closeMenu, scheduleClose, openMenu }
 }
 
@@ -123,9 +126,9 @@ export function TranslationPopover({
   useEffect(() => {
     if (popup?.focus) {
       const frame = requestAnimationFrame(() => {
-        const first = paper.current?.querySelector<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled)',
-        )
+        const first =
+          paper.current?.querySelector<HTMLElement>('[data-translation-primary]:not(:disabled)') ??
+          paper.current?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)')
         const focusTarget = first ?? paper.current
         focusTarget?.focus()
       })
@@ -214,49 +217,46 @@ export function TranslationPopover({
       >
         <Stack spacing={1.5}>
           <Box>
-            <Typography fontWeight={500}>{language}</Typography>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
+              <Typography fontWeight={500}>{language}</Typography>
+              {unit.availability === 'available' && (
+                <FormControlLabel
+                  label={m.protected}
+                  labelPlacement="start"
+                  sx={{ m: 0, flexShrink: 0 }}
+                  control={
+                    <Switch
+                      checked={unit.protected}
+                      disabled={pending || unit.protection_locked}
+                      onChange={(event) => {
+                        onAction(event.target.checked ? 'protect' : 'remove_protection')
+                      }}
+                    />
+                  }
+                />
+              )}
+            </Stack>
             {status && (
               <Typography variant="body2" color={status.color ?? 'text.secondary'}>
                 {status.label}
               </Typography>
             )}
           </Box>
-          {unit.availability === 'available' && (
-            <Stack
-              direction="row"
-              flexWrap="wrap"
-              alignItems="center"
-              justifyContent="space-between"
-              gap={0.5}
+          {primary && (
+            <Button
+              fullWidth
+              data-translation-primary
+              variant="contained"
+              color="success"
+              disabled={pending}
+              startIcon={primary === 'approve' ? <Check size={16} /> : <RefreshCw size={16} />}
+              onClick={() => {
+                onAction(primary)
+              }}
+              sx={{ justifyContent: 'flex-start' }}
             >
-              {primary && (
-                <Button
-                  variant="contained"
-                  color="success"
-                  disabled={pending}
-                  startIcon={primary === 'approve' ? <Check size={16} /> : <RefreshCw size={16} />}
-                  onClick={() => {
-                    onAction(primary)
-                  }}
-                >
-                  {primary === 'approve' ? m.approveTranslation : m.promote}
-                </Button>
-              )}
-              <FormControlLabel
-                label={m.protected}
-                labelPlacement="start"
-                sx={{ m: 0, ml: 'auto' }}
-                control={
-                  <Switch
-                    checked={unit.protected}
-                    disabled={pending || unit.protection_locked}
-                    onChange={(event) => {
-                      onAction(event.target.checked ? 'protect' : 'remove_protection')
-                    }}
-                  />
-                }
-              />
-            </Stack>
+              {primary === 'approve' ? m.approveTranslation : m.promote}
+            </Button>
           )}
           {secondary.length > 0 && (
             <Stack gap={0.75}>

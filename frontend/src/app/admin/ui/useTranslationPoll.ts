@@ -1,26 +1,20 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useEditorRead } from './useEditorRead'
 import { translationChanged } from '@/admin/managedTranslations'
 
 export function useTranslationPoll<T>(load?: (signal: AbortSignal) => Promise<T>) {
   const result = useEditorRead(load)
-  const refresh = useRef(result.refresh)
-  useEffect(() => {
-    refresh.current = result.refresh
-  }, [result.refresh])
+  const { refresh } = result
   useEffect(() => {
     if (!load) {
       return
     }
-    const update = () => {
-      refresh.current()
-    }
-    const timer = window.setInterval(update, 3500)
-    window.addEventListener(translationChanged, update)
+    const timer = window.setInterval(refresh, 3500)
+    window.addEventListener(translationChanged, refresh)
     return () => {
       window.clearInterval(timer)
-      window.removeEventListener(translationChanged, update)
+      window.removeEventListener(translationChanged, refresh)
     }
-  }, [load])
+  }, [load, refresh])
   return result
 }

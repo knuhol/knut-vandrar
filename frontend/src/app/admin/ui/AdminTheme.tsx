@@ -29,13 +29,19 @@ declare module '@mui/material/Typography' {
 
 const adminText = {
   compact: { fontSize: '0.875rem', lineHeight: 1.4 },
-  secondary: { fontSize: '0.9375rem', lineHeight: 1.4 },
+  secondary: { fontSize: '0.875rem', lineHeight: 1.4 },
   body: { fontSize: '1rem', lineHeight: 1.5 },
   relationship: { fontSize: '1rem', lineHeight: 1.4 },
   panel: { fontSize: '1.125rem', lineHeight: 1.4, fontWeight: 500 },
   section: { fontSize: '1.25rem', lineHeight: 1.4, fontWeight: 500 },
   title: { fontSize: '1.5rem', lineHeight: 1.35, fontWeight: 500 },
 } as const
+
+const buttonSizes = {
+  sizeSmall: adminText.secondary,
+  sizeMedium: adminText.body,
+  sizeLarge: adminText.body,
+}
 
 const theme = createTheme({
   cssVariables: {
@@ -110,10 +116,8 @@ const theme = createTheme({
     MuiButton: {
       defaultProps: { variant: 'outlined' },
       styleOverrides: {
-        root: ({ ownerState, theme }) => ({
-          ...(ownerState.size === 'small'
-            ? { ...theme.typography.body2, fontWeight: theme.typography.fontWeightMedium }
-            : theme.typography.button),
+        ...buttonSizes,
+        root: ({ ownerState }) => ({
           alignSelf: 'flex-start',
           width: ownerState.fullWidth ? '100%' : 'fit-content',
           maxWidth: '100%',
@@ -121,6 +125,7 @@ const theme = createTheme({
         }),
       },
     },
+    MuiToggleButton: { styleOverrides: buttonSizes },
     MuiChip: {
       defaultProps: { size: 'small' },
       styleOverrides: {
@@ -173,6 +178,28 @@ const theme = createTheme({
       },
     },
     MuiAutocomplete: { defaultProps: { size: 'small' } },
+    MuiFormLabel: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          fontWeight: theme.typography.fontWeightRegular,
+          '&.Mui-required': { fontWeight: theme.typography.fontWeightMedium },
+          '&.Mui-required:not(.Mui-focused, .Mui-error, .Mui-disabled)': {
+            color: 'var(--mui-palette-text-primary)',
+          },
+        }),
+        asterisk: { display: 'none' },
+      },
+    },
+    MuiTypography: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          '&[data-required-label]': {
+            fontWeight: theme.typography.fontWeightMedium,
+            color: 'var(--mui-palette-text-primary)',
+          },
+        }),
+      },
+    },
     MuiInputLabel: {
       defaultProps: { shrink: true },
       styleOverrides: {

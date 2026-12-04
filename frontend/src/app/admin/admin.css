@@ -12,6 +12,9 @@ body.admin-theme {
   --admin-relationship-width: 18rem;
   --admin-entity-tint: 5%;
   --admin-neutral-accent: slategray;
+  --admin-required-field-accent: var(--admin-neutral-accent);
+  --admin-required-field-width: 2px;
+  --admin-required-field-padding: calc(var(--admin-required-field-width) - 1px);
   --admin-shell-surface: color-mix(
     in srgb,
     var(--mui-palette-background-paper),
@@ -88,6 +91,40 @@ body.admin-theme
   .MuiOutlinedInput-root.Mui-error:has(:is(input, textarea, [role='combobox']):focus-visible)
   .MuiOutlinedInput-notchedOutline {
   border-color: var(--mui-admin-validation-error);
+}
+
+body.admin-theme {
+  &
+    :is(
+      .MuiOutlinedInput-root:has(
+        > :is(input, textarea, [role='combobox']):is([required], [aria-required='true']),
+        > .MuiInputAdornment-root [role='combobox'][aria-required='true']
+      ),
+      .MuiTextField-root:has(> .MuiInputLabel-root.Mui-required) > .MuiOutlinedInput-root
+    ) {
+    /* Let the thicker border consume its own space without altering input padding. */
+    border-inline-start: var(--admin-required-field-padding) solid transparent;
+
+    & > .MuiOutlinedInput-notchedOutline {
+      inset-inline-start: calc(-1 * var(--admin-required-field-padding));
+      border-inline-start-width: var(--admin-required-field-width);
+      border-inline-start-color: var(--admin-required-field-accent);
+    }
+
+    @media (hover: hover) {
+      &:hover:not(.Mui-focused, .Mui-error, .Mui-disabled) > .MuiOutlinedInput-notchedOutline {
+        border-inline-start-color: var(--mui-palette-text-primary);
+      }
+    }
+
+    &.Mui-disabled > .MuiOutlinedInput-notchedOutline {
+      border-inline-start-color: color-mix(
+        in srgb,
+        var(--admin-required-field-accent) 50%,
+        var(--mui-palette-action-disabled)
+      );
+    }
+  }
 }
 
 :root[data-touch-input]

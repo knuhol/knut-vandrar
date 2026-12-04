@@ -50,6 +50,7 @@ export function DirectoryRow({
       variant={entityDirectory ? 'elevation' : 'outlined'}
       elevation={entityDirectory ? 1 : undefined}
       sx={{
+        '--admin-relationship-width': '100%',
         position: 'relative',
         isolation: 'isolate',
         display: 'grid',
@@ -60,7 +61,7 @@ export function DirectoryRow({
         minHeight: (theme) => theme.spacing(8),
         boxSizing: 'border-box',
         gap: 0.75,
-        ...(entityDirectory ? { px: 1.25, py: 0.75 } : recordEntrySx(false)),
+        ...(entityDirectory ? { p: 0.75 } : recordEntrySx(false)),
         ...(relationshipColumns && {
           '@container directory (min-width: 32rem)': {
             gridTemplateColumns: 'repeat(2,minmax(0,1fr))',

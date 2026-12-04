@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  memo,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -13,13 +14,13 @@ import { Alert, Box, Button, Stack, Tab, Tabs, Typography } from '@mui/material'
 import { ArrowRight, CircleAlert, Eye, EyeOff, TriangleAlert } from 'lucide-react'
 import type { FromSchema } from 'fets'
 
-import { AdminMarkdownPreview } from './AdminMarkdownPreview'
 import { ShortcutButton } from './ShortcutButton'
-import { EditingTextField } from './HikeWorkspace/EditingTextField'
+import { EditingTextField } from './EditingTextField'
 import {
   flagState,
   TranslationComparison,
   TranslationFlag,
+  TranslationSourceText,
   useTranslationSourceVisibility,
 } from './ManagedTranslationField'
 import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
@@ -44,6 +45,7 @@ import { record } from '@/admin/resources'
 import {
   readTranslation,
   isMarkdownField,
+  isTranslationRequired,
   translationMessages as m,
   translationSubmissionFeedback,
   writeEditorialTranslations,
@@ -551,6 +553,12 @@ function HumanTranslationItem({
   onSaved: () => void
 }) {
   const [drafts, setDrafts] = useState(() => translationDrafts(item, other))
+  const changeDraft = useCallback((locale: TargetLocale, value: string) => {
+    setDrafts((old) => {
+      const draft = old[locale]
+      return draft ? { ...old, [locale]: { ...draft, value } } : old
+    })
+  }, [])
   const [seen, setSeen] = useState({ item, other })
   const [visible, toggle] = useTranslationSourceVisibility()
   const [operation, setOperation] = useState<'save' | 'contextual'>()
@@ -789,17 +797,7 @@ function HumanTranslationItem({
                   {m.source}
                 </Typography>
               </Stack>
-              <Typography
-                tabIndex={item.long ? 0 : undefined}
-                aria-label={item.long ? m.source : undefined}
-                sx={{
-                  whiteSpace: 'pre-wrap',
-                  overflowWrap: 'anywhere',
-                  ...(item.long && { maxHeight: '20lh', overflowY: 'auto' }),
-                }}
-              >
-                {item.source}
-              </Typography>
+              <TranslationSourceText value={item.source ?? ''} long={item.long} />
               <LastTextChange date={item.source_changed_at} source />
             </Stack>
           }
@@ -816,26 +814,11 @@ function HumanTranslationItem({
                     key={locale}
                     draft={draft}
                     disabled={frozen}
-                    forecast={anticipatedUnit(draft.unit, blocked ? undefined : change?.action)}
-                    savedFlag={
-                      <TranslationFlag
-                        compact
-                        locale={locale}
-                        item={draft.unit}
-                        popupId={menu?.locale === locale ? popupId : undefined}
-                        onOpen={
-                          frozen
-                            ? undefined
-                            : (anchor, focus) => {
-                                openMenu(anchor, locale, focus)
-                              }
-                        }
-                        onLeave={scheduleClose}
-                      />
-                    }
-                    onChange={(value) => {
-                      setDrafts((old) => ({ ...old, [locale]: { ...draft, value } }))
-                    }}
+                    forecastAction={blocked ? undefined : change?.action}
+                    popupId={menu?.locale === locale ? popupId : undefined}
+                    openMenu={frozen ? undefined : openMenu}
+                    scheduleClose={scheduleClose}
+                    onChange={changeDraft}
                   />
                 )
               })}
@@ -905,21 +888,26 @@ function HumanTranslationItem({
   )
 }
 
-function ReviewTarget({
+const ReviewTarget = memo(function ReviewTarget({
   draft: { unit, value },
-  forecast,
-  savedFlag,
+  forecastAction,
+  popupId,
+  openMenu,
+  scheduleClose,
   disabled,
   onChange,
 }: {
   draft: EditorialDraft
-  forecast: TranslationUnit
-  savedFlag: React.ReactNode
+  forecastAction?: TranslationAction
+  popupId?: string
+  openMenu?: ReturnType<typeof useTranslationPopover>['openMenu']
+  scheduleClose: () => void
   disabled: boolean
-  onChange: (value: string) => void
+  onChange: (locale: TargetLocale, value: string) => void
 }) {
   const locale = messages.galleryLanguages[unit.locale]
   const saved = flagState(unit)
+  const forecast = anticipatedUnit(unit, forecastAction)
   const anticipated = flagState(forecast)
   return (
     <Stack gap={0.5}>
@@ -927,7 +915,22 @@ function ReviewTarget({
         <ReviewState
           name={m.savedTranslationState}
           status={saved?.label ?? m.currentAndApproved}
-          flag={savedFlag}
+          flag={
+            <TranslationFlag
+              compact
+              locale={unit.locale}
+              item={unit}
+              popupId={popupId}
+              onOpen={
+                openMenu
+                  ? (anchor, focus) => {
+                      openMenu(anchor, unit.locale, focus)
+                    }
+                  : undefined
+              }
+              onLeave={scheduleClose}
+            />
+          }
         />
         <Box
           component={ArrowRight}
@@ -945,19 +948,25 @@ function ReviewTarget({
         fullWidth
         disabled={disabled}
         multiline={unit.long}
+        markdown={unit.long && isMarkdownField(unit.field_type)}
         minRows={unit.long ? 4 : undefined}
         maxRows={unit.long ? 8 : undefined}
         value={value}
         onChange={(event) => {
-          onChange(event.target.value)
+          onChange(unit.locale, event.target.value)
         }}
-        slotProps={{ htmlInput: { 'aria-label': locale, lang: unit.locale } }}
+        slotProps={{
+          htmlInput: {
+            'aria-label': locale,
+            'aria-required': isTranslationRequired(unit) || undefined,
+            lang: unit.locale,
+          },
+        }}
       />
-      {unit.long && isMarkdownField(unit.field_type) && <AdminMarkdownPreview value={value} />}
       <LastTextChange date={unit.target_changed_at} />
     </Stack>
   )
-}
+})
 
 function ReviewState({
   name,

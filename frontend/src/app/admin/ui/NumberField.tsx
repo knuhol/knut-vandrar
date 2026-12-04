@@ -61,6 +61,7 @@ export function NumberField({
           ...(unit && { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> }),
         },
         htmlInput: {
+          'aria-required': mandatory || required || undefined,
           min,
           max,
           step: integer ? 1 : 'any',

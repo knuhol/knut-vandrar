@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { translationFixtures } from '../../support/managedTranslation'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
-import { HikeDraftEditing } from '@/app/admin/ui/HikeWorkspace/EditingTextField'
 import { GalleryEditor } from '@/app/admin/ui/GalleryEditor'
 import { api, type ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
@@ -140,11 +139,9 @@ test('a normalized photo acknowledgement preserves the focused text and caret', 
   )
   render(
     <DraftOwner.Provider value="h">
-      <HikeDraftEditing.Provider value>
-        <EditorSections initialSection="gallery">
-          <GalleryEditor hikeId="h" onDirtyChange={jest.fn()} />
-        </EditorSections>
-      </HikeDraftEditing.Provider>
+      <EditorSections initialSection="gallery">
+        <GalleryEditor hikeId="h" onDirtyChange={jest.fn()} />
+      </EditorSections>
     </DraftOwner.Provider>,
   )
   const input = await screen.findByRole('textbox', { name: 'Description · English (source)' })

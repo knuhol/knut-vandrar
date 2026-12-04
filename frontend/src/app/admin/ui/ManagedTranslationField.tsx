@@ -2,28 +2,47 @@
 
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type PointerEvent,
   type ReactNode,
 } from 'react'
-import { Alert, Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material'
+import {
+  Alert,
+  Box,
+  Button,
+  FormLabel,
+  IconButton,
+  Stack,
+  Tooltip,
+  Typography,
+} from '@mui/material'
+import { mergeSlotProps } from '@mui/material/utils'
 import { Eye, EyeOff } from 'lucide-react'
-import { AdminMarkdownPreview } from './AdminMarkdownPreview'
-import { EditingTextField } from './HikeWorkspace/EditingTextField'
+import {
+  EditingTextField,
+  sameEditingTextField,
+  type EditingTextFieldProps,
+} from './EditingTextField'
+import { EditorFieldRow } from './EditorFieldRow'
+import { editorFieldGap, formColumnGap, formDimensions, pixels } from './adminFormLayout'
 import { LanguageIndicator } from './LanguageIndicator'
 import { DraftOwner } from './PersistenceControls'
 import { useEditorRead } from './useEditorRead'
+import { useEditorEvent } from './useEditorEvent'
 import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
 import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import {
   readTranslation,
   isMarkdownField,
+  isTranslationRequired,
   targetLocales,
   translationChanged,
   translationMessages as m,
@@ -46,7 +65,7 @@ export const ManagedTranslationScope = createContext<{
   onWrite?: (started: boolean) => void
   onSaved?: () => void
   onRequired?: (field: string, missing: boolean) => void
-  register?: (field: string, save: SaveTargetFields | null) => void
+  register?: (field: string, save: SaveTargetFields | null, id: string) => void
 } | null>(null)
 
 const sourcePreference = 'admin-translations-show-source'
@@ -95,22 +114,52 @@ export function TranslationComparison({
   visible: boolean
 }) {
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gap: 2,
-        minWidth: 0,
-        gridTemplateColumns: {
-          xs: 'minmax(0, 1fr)',
-          lg: visible ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)',
-        },
-      }}
-    >
-      {visible && <Box sx={{ minWidth: 0 }}>{source}</Box>}
-      <Box sx={{ minWidth: 0 }}>{target}</Box>
+    <Box sx={{ container: 'translationComparison / inline-size', minWidth: 0 }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gap: formColumnGap,
+          gridTemplateColumns: 'minmax(0, 1fr)',
+          ...(visible && {
+            [`@container translationComparison (min-width: ${pixels(2 * formDimensions.inputs.medium + formDimensions.gap)})`]:
+              { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+          }),
+        }}
+      >
+        {visible && (
+          <Box key="source" sx={{ minWidth: 0 }}>
+            {source}
+          </Box>
+        )}
+        <Box key="target" sx={{ minWidth: 0 }}>
+          {target}
+        </Box>
+      </Box>
     </Box>
   )
 }
+
+export const TranslationSourceText = memo(function TranslationSourceText({
+  value,
+  long,
+}: {
+  value: string
+  long: boolean
+}) {
+  return (
+    <Typography
+      tabIndex={long ? 0 : undefined}
+      aria-label={long ? m.source : undefined}
+      sx={{
+        whiteSpace: 'pre-wrap',
+        overflowWrap: 'anywhere',
+        ...(long && { maxHeight: '20lh', overflowY: 'auto' }),
+      }}
+    >
+      {value}
+    </Typography>
+  )
+})
 
 export function flagState(item?: TranslationUnit, anticipated = false) {
   if (item?.processing === 'failed') {
@@ -196,7 +245,7 @@ export function TranslationFlag({
       <LanguageIndicator locale={locale} tooltip={!(onSelect || onOpen)} />
     </Box>
   )
-  const size = compact ? 28 : 40
+  const size = compact ? 28 : 'var(--admin-field-height)'
   const frame = {
     display: 'grid',
     placeItems: 'center',
@@ -228,7 +277,7 @@ export function TranslationFlag({
   }
   return (
     <Tooltip
-      title={label}
+      title={popupId ? '' : label}
       disableTouchListener
       disableHoverListener={Boolean(onOpen)}
       disableFocusListener={Boolean(popupId)}
@@ -292,27 +341,41 @@ export function TranslationFlag({
   )
 }
 
+const englishFlag = <TranslationFlag locale="en" />
+const noUnits: TranslationUnit[] = []
+
 type TargetDraft = { text: string; sourceAtEdit: string; baseline?: TranslationUnit }
 
-export function ManagedTranslationField({
+type ManagedFieldProps = {
+  field: string
+  id: string
+  label: string
+  editor: EditingTextFieldProps & { value: string }
+  long: boolean
+  requiredLabel?: boolean
+  maxLength?: number
+  showLabel?: boolean
+}
+
+export function ManagedTranslationField({ editor, ...props }: ManagedFieldProps) {
+  const onChange = useEditorEvent<Parameters<NonNullable<EditingTextFieldProps['onChange']>>, void>(
+    (event) => editor.onChange?.(event),
+  )
+  return <ManagedField {...props} editor={{ ...editor, onChange }} />
+}
+
+function ManagedFieldContent({
   field,
   id,
   label,
   editor,
-  sourceValue,
   long,
+  requiredLabel,
   maxLength,
   showLabel = true,
-}: {
-  field: string
-  id: string
-  label: string
-  editor: ReactNode
-  sourceValue: string
-  long: boolean
-  maxLength?: number
-  showLabel?: boolean
-}) {
+}: ManagedFieldProps) {
+  const sourceValue = editor.value
+  const textRows = long ? { minRows: editor.minRows ?? 4, maxRows: editor.maxRows ?? 15 } : {}
   const scope = useContext(ManagedTranslationScope)
   const owner = useContext(DraftOwner)
   const [language, setLanguage] = useState<Locale>('en')
@@ -325,10 +388,7 @@ export function ManagedTranslationField({
   const lock = useRef(false)
   const read = useCallback((signal: AbortSignal) => readTranslation(field, id, signal), [field, id])
   const loaded = useEditorRead(id ? read : undefined)
-  const refresh = useRef(loaded.refresh)
-  useEffect(() => {
-    refresh.current = loaded.refresh
-  }, [loaded.refresh])
+  const { refresh, acknowledge } = loaded
   const draftsDirty = Object.keys(drafts).length > 0
   const onDirty = scope?.onDirty
   useEffect(() => {
@@ -340,12 +400,12 @@ export function ManagedTranslationField({
       return
     }
     const timer = window.setInterval(() => {
-      refresh.current()
+      refresh()
     }, 5000)
     function changed(event: Event) {
       const updated = (event as CustomEvent<{ owner: string } | undefined>).detail?.owner
       if (updated === id) {
-        refresh.current()
+        refresh()
       }
     }
     window.addEventListener(translationChanged, changed)
@@ -353,11 +413,11 @@ export function ManagedTranslationField({
       window.clearInterval(timer)
       window.removeEventListener(translationChanged, changed)
     }
-  }, [id])
+  }, [id, refresh])
   const savedUnits = loaded.data
-  const units = savedUnits || []
+  const units = savedUnits ?? noUnits
   const requiredMissing = units.some(
-    (unit) => unit.missing_policy === 'required' && unit.availability === 'missing',
+    (unit) => isTranslationRequired(unit) && unit.availability === 'missing',
   )
   const onRequired = scope?.onRequired
   useEffect(() => {
@@ -405,13 +465,13 @@ export function ManagedTranslationField({
           if (!latest || latest.target_revision !== (unit?.target_revision ?? null)) {
             setConflict(locale)
             setError(m.conflict)
-            refresh.current()
+            refresh()
             return false
           }
           if ((latest.source ?? '') !== (acknowledgedSource ?? draft.sourceAtEdit)) {
             setConflict(locale)
             setError(m.saveSourceFirst)
-            refresh.current()
+            refresh()
             return false
           }
           unit = latest
@@ -424,7 +484,7 @@ export function ManagedTranslationField({
           if (draft) {
             setConflict(locale)
           }
-          refresh.current()
+          refresh()
           return false
         }
         let confirmed = false
@@ -442,6 +502,11 @@ export function ManagedTranslationField({
           owner,
           confirmed,
         )
+        // Commit the acknowledged text before dropping its local draft.
+        acknowledge((previous) => [
+          ...(previous ?? []).filter((entry) => entry.locale !== locale),
+          result,
+        ])
         if (action === 'save') {
           setDrafts((old) => {
             const next = { ...old }
@@ -479,7 +544,7 @@ export function ManagedTranslationField({
             setConflict(locale)
           }
           setError(m.conflict)
-          refresh.current()
+          refresh()
           onSaved?.()
         } else {
           setError(error instanceof Error ? error.message : messages.saveFailed)
@@ -491,15 +556,23 @@ export function ManagedTranslationField({
         setPending(false)
       }
     },
-    [drafts, conflict, savedUnits, sourceValue, owner, id, field, onWrite, onSaved],
+    [
+      drafts,
+      conflict,
+      savedUnits,
+      sourceValue,
+      owner,
+      id,
+      field,
+      onWrite,
+      onSaved,
+      acknowledge,
+      refresh,
+    ],
   )
 
-  const register = scope?.register
-  useEffect(() => {
-    if (!register || !draftsDirty) {
-      return
-    }
-    register(field, async (acknowledgedOwner, acknowledgedSource) => {
+  const saveDrafts = useEditorEvent<Parameters<SaveTargetFields>, Promise<boolean>>(
+    async (acknowledgedOwner, acknowledgedSource) => {
       for (const locale of targetLocales) {
         if (
           drafts[locale] &&
@@ -509,11 +582,18 @@ export function ManagedTranslationField({
         }
       }
       return true
-    })
-    return () => {
-      register(field, null)
+    },
+  )
+  const register = scope?.register
+  useEffect(() => {
+    if (!register || !draftsDirty) {
+      return
     }
-  }, [register, draftsDirty, field, drafts, save])
+    register(field, saveDrafts, id)
+    return () => {
+      register(field, null, id)
+    }
+  }, [register, draftsDirty, field, saveDrafts, id])
 
   const autosaveLocale = targetLocales.find((locale) => {
     const draft = drafts[locale]
@@ -540,19 +620,23 @@ export function ManagedTranslationField({
     }
   }, [owner, id, pending, conflict, error, autosaveLocale, save])
 
-  function input(locale: TargetLocale) {
+  function input(locale: TargetLocale, languageFlag?: ReactNode) {
     const unit = target(locale)
     const draft = drafts[locale]
     return (
       <EditingTextField
+        key={locale}
         fullWidth
+        languageFlag={languageFlag}
         multiline={long}
-        minRows={long ? 4 : undefined}
+        markdown={long && isMarkdownField(field)}
+        {...textRows}
         value={draft?.text ?? unit?.target ?? ''}
         disabled={!sourceValue.trim() || Boolean(id && !unit)}
         slotProps={{
           htmlInput: {
             'aria-label': `${label} · ${messages.galleryLanguages[locale]}`,
+            'aria-required': isTranslationRequired(unit) || undefined,
             lang: locale,
             maxLength,
           },
@@ -604,39 +688,65 @@ export function ManagedTranslationField({
     setError('')
   }
 
-  function anticipated(locale: TargetLocale) {
-    const unit = target(locale)
-    return Boolean(
-      !owner &&
-      unit?.target &&
-      unit.freshness === 'current' &&
-      sourceValue.trim() &&
-      (unit.source ?? '') !== sourceValue,
+  const anticipatedLocales = units
+    .filter(
+      (unit) =>
+        !owner &&
+        unit.target &&
+        unit.freshness === 'current' &&
+        sourceValue.trim() &&
+        (unit.source ?? '') !== sourceValue,
     )
-  }
+    .map((unit) => unit.locale)
+    .join(' ')
+  const popupLocale = menu?.locale
+  const targetFlags = useMemo(
+    () =>
+      targetLocales.map((locale) => {
+        const unit = units.find((item) => item.locale === locale)
+        return (
+          <TranslationFlag
+            key={locale}
+            locale={locale}
+            item={unit}
+            anticipated={anticipatedLocales.includes(locale)}
+            selected={long ? locale === language : undefined}
+            onSelect={
+              long
+                ? () => {
+                    setLanguage(locale)
+                  }
+                : undefined
+            }
+            popupId={popupLocale === locale ? popupId : undefined}
+            onOpen={
+              unit
+                ? (anchor, focus) => {
+                    openMenu(anchor, locale, focus)
+                  }
+                : undefined
+            }
+            onLeave={scheduleClose}
+          />
+        )
+      }),
+    [units, anticipatedLocales, long, language, popupLocale, popupId, openMenu, scheduleClose],
+  )
 
-  function flag(locale: TargetLocale, selected?: boolean, onSelect?: () => void) {
-    const unit = target(locale)
-    return (
-      <TranslationFlag
-        key={locale}
-        locale={locale}
-        item={unit}
-        anticipated={anticipated(locale)}
-        selected={selected}
-        onSelect={onSelect}
-        popupId={menu?.locale === locale ? popupId : undefined}
-        onOpen={
-          unit
-            ? (anchor, focus) => {
-                openMenu(anchor, locale, focus)
-              }
-            : undefined
-        }
-        onLeave={scheduleClose}
-      />
-    )
-  }
+  const sourceEditor = (
+    <EditingTextField
+      {...editor}
+      fullWidth
+      languageFlag={long ? undefined : englishFlag}
+      {...textRows}
+      slotProps={{
+        ...editor.slotProps,
+        htmlInput: mergeSlotProps(editor.slotProps?.htmlInput, {
+          'aria-required': requiredLabel || undefined,
+        }),
+      }}
+    />
+  )
 
   return (
     <Stack gap={0.75} sx={{ minWidth: 0, width: '100%' }}>
@@ -644,11 +754,21 @@ export function ManagedTranslationField({
         <>
           <Stack direction="row" justifyContent="space-between" gap={1} alignItems="center">
             {showLabel && (
-              <Typography component="span" variant="body2">
+              <FormLabel component="span" required={requiredLabel}>
                 {label}
-              </Typography>
+              </FormLabel>
             )}
             <Stack direction="row" gap={0.5} alignItems="center" sx={{ ml: 'auto' }}>
+              <Tooltip title={visible ? m.hideSource : m.showSource}>
+                <IconButton
+                  aria-label={visible ? m.hideSource : m.showSource}
+                  onClick={toggleSource}
+                  size="small"
+                  sx={{ visibility: language === 'en' ? 'hidden' : 'visible' }}
+                >
+                  {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+                </IconButton>
+              </Tooltip>
               <TranslationFlag
                 locale="en"
                 selected={language === 'en'}
@@ -657,26 +777,11 @@ export function ManagedTranslationField({
                   closeMenu(false)
                 }}
               />
-              {targetLocales.map((locale) =>
-                flag(locale, locale === language, () => {
-                  setLanguage(locale)
-                }),
-              )}
-              {language !== 'en' && (
-                <Tooltip title={visible ? m.hideSource : m.showSource}>
-                  <IconButton
-                    aria-label={visible ? m.hideSource : m.showSource}
-                    onClick={toggleSource}
-                    size="small"
-                  >
-                    {visible ? <EyeOff size={17} /> : <Eye size={17} />}
-                  </IconButton>
-                </Tooltip>
-              )}
+              {targetFlags}
             </Stack>
           </Stack>
           {language === 'en' ? (
-            editor
+            sourceEditor
           ) : (
             <TranslationComparison
               visible={visible}
@@ -685,56 +790,43 @@ export function ManagedTranslationField({
                   <Typography variant="body2" color="text.secondary">
                     {m.source}
                   </Typography>
-                  <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                    {sourceValue}
-                  </Typography>
+                  <TranslationSourceText value={sourceValue} long />
                 </Stack>
               }
               target={
                 <Stack gap={0.5}>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    data-required-label={isTranslationRequired(target(language)) || undefined}
+                  >
                     {m.languageTranslation.replace(
                       '{language}',
                       messages.galleryLanguages[language],
                     )}
                   </Typography>
                   {input(language)}
-                  {isMarkdownField(field) && (
-                    <AdminMarkdownPreview
-                      key={language}
-                      value={drafts[language]?.text ?? target(language)?.target ?? ''}
-                    />
-                  )}
                 </Stack>
               }
             />
           )}
         </>
       ) : (
-        <Box
-          sx={{
-            display: 'grid',
-            columnGap: 1.5,
-            rowGap: 0.5,
-            gridTemplateColumns: { xs: '1fr', sm: 'minmax(68px, 0.22fr) minmax(0, 1fr)' },
-          }}
-        >
-          <Typography component="span" variant="body2" sx={{ pt: { sm: 1 } }}>
-            {label}
-          </Typography>
-          <Stack gap={0.5}>
-            <Stack direction="row" gap={0.5} alignItems="flex-start">
-              <TranslationFlag locale="en" />
-              {editor}
+        <EditorFieldRow>
+          <Box data-editor-control>
+            <FormLabel
+              component="span"
+              data-editor-label
+              required={requiredLabel || units.some((unit) => isTranslationRequired(unit))}
+            >
+              {label}
+            </FormLabel>
+            <Stack data-editor-input gap={editorFieldGap}>
+              {sourceEditor}
+              {targetLocales.map((locale, index) => input(locale, targetFlags[index]))}
             </Stack>
-            {targetLocales.map((locale) => (
-              <Stack key={locale} direction="row" gap={0.5} alignItems="flex-start">
-                {flag(locale)}
-                {input(locale)}
-              </Stack>
-            ))}
-          </Stack>
-        </Box>
+          </Box>
+        </EditorFieldRow>
       )}
       {(error || loaded.error) && <Alert severity="error">{error || loaded.error}</Alert>}
       {conflict && (
@@ -762,7 +854,11 @@ export function ManagedTranslationField({
         id={popupId}
         unit={selection}
         pending={pending}
-        status={selection ? flagState(selection, anticipated(selection.locale)) : undefined}
+        status={
+          selection
+            ? flagState(selection, anticipatedLocales.includes(selection.locale))
+            : undefined
+        }
         close={closeMenu}
         hovered={cancelClose}
         left={scheduleClose}
@@ -775,3 +871,15 @@ export function ManagedTranslationField({
     </Stack>
   )
 }
+
+function sameManagedField(previous: ManagedFieldProps, next: ManagedFieldProps) {
+  const { editor: oldEditor, ...oldField } = previous
+  const { editor, ...field } = next
+  return (
+    Object.keys(field).every(
+      (key) => oldField[key as keyof typeof field] === field[key as keyof typeof field],
+    ) && sameEditingTextField(oldEditor, editor)
+  )
+}
+
+const ManagedField = memo(ManagedFieldContent, sameManagedField)

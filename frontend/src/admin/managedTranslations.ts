@@ -14,6 +14,10 @@ export type TranslationAction = FromSchema<TranslationSchema['FieldTranslationWr
 export const translationMessages = messages.managedTranslations
 export const translationChanged = 'admin-managed-translation-changed'
 
+export function isTranslationRequired(unit: TranslationUnit | undefined) {
+  return unit?.missing_policy === 'required'
+}
+
 export function translationSubmissionFeedback(result: FromSchema<TranslationSchema['Submission']>) {
   const queued = translationMessages.requestsQueued.replace('{count}', String(result.queued))
   return result.skipped

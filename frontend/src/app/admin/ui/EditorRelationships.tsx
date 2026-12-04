@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react'
 import { Stack } from '@mui/material'
 import { useEditorRead } from './useEditorRead'
 import { ReadError } from './ReadError'
+import { editorPanelGap } from './adminFormLayout'
 
 import { type Location } from './EntityList/DirectoryRead'
 import { RegionRelationships } from './EntityList/Regions'
@@ -104,7 +105,7 @@ export function EditorRelationships({
       <Stack
         direction="row"
         flexWrap="wrap"
-        gap={1}
+        gap={editorPanelGap}
         role="group"
         aria-label={messages.editor.linkedEntities}
       >

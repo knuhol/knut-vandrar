@@ -18,12 +18,18 @@ export function isLifecycleStatus(value: unknown): value is Lifecycle {
   return typeof value === 'string' && Object.hasOwn(statusIcons, value)
 }
 
-export function LifecycleStatus({ status: value }: { status: unknown }) {
+export function LifecycleStatus({
+  status: value,
+  presentation = 'metadata',
+}: {
+  status: unknown
+  presentation?: 'metadata' | 'field'
+}) {
   const status = isLifecycleStatus(value) ? value : undefined
   return (
     <Typography
       component="span"
-      variant="listingMetadata"
+      variant={presentation === 'field' ? 'body1' : 'listingMetadata'}
       sx={{
         display: 'inline-grid',
         gridTemplateColumns: '15px max-content',

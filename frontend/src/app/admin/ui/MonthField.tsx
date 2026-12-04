@@ -8,7 +8,7 @@ import { pixels } from './adminFormLayout'
 import messages from '@/admin/messages/en.json'
 import type { Json } from '@/admin/resources'
 
-const monthWidth = 40
+const monthWidth = 44
 const monthGap = 4
 export const monthRowWidth = messages.monthNames.length * (monthWidth + monthGap) - monthGap
 

@@ -66,7 +66,7 @@ test('a hike draft opens its first incomplete section and lets editors jump to a
   const route = screen.getByRole('button', { name: /Route and coordinates/ })
   expect(journey).toHaveAttribute('aria-expanded', 'true')
   expect(journey).toHaveAccessibleDescription('Incomplete')
-  expect(screen.queryByLabelText('planned start at')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Planned start')).not.toBeInTheDocument()
   fireEvent.click(route)
   expect(journey).toHaveAttribute('aria-expanded', 'false')
   expect(journey).toHaveAccessibleDescription('Incomplete Completed')
@@ -106,16 +106,16 @@ test('status changes update fields across sections and preserve hidden stopping 
   }
   render(<Editor schemaName="HikeWrite" initial={initial} />)
   fireEvent.click(screen.getByRole('button', { name: /Stopping point/ }))
-  expect(screen.getByRole('spinbutton', { name: 'stop latitude' })).toHaveValue(59)
-  expect(screen.getByRole('textbox', { name: 'stop stage' })).toHaveValue('11')
+  expect(screen.getByRole('spinbutton', { name: 'Stop latitude' })).toHaveValue(59)
+  expect(screen.getByRole('textbox', { name: 'Stop stage' })).toHaveValue('11')
   fireEvent.click(screen.getByRole('button', { name: /Hike details/ }))
   select('Hike status', 'completed')
   expect(screen.getByRole('button', { name: /Stopping point/ })).toBeDisabled()
-  expect(screen.queryByRole('spinbutton', { name: 'stop latitude' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('textbox', { name: 'stop stage' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('spinbutton', { name: 'Stop latitude' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Stop stage' })).not.toBeInTheDocument()
   select('Hike status', 'aborted')
   fireEvent.click(screen.getByRole('button', { name: /Stopping point/ }))
-  expect(screen.getByRole('textbox', { name: 'stop stage' })).toHaveValue('11')
+  expect(screen.getByRole('textbox', { name: 'Stop stage' })).toHaveValue('11')
 })
 
 test('named route fields follow scope and retain edits when toggled', () => {
@@ -130,11 +130,11 @@ test('named route fields follow scope and retain edits when toggled', () => {
     />,
   )
   fireEvent.click(screen.getByRole('button', { name: /Route and coordinates/ }))
-  expect(screen.getByRole('textbox', { name: 'named route name' })).toHaveValue('Treparksmötet')
-  select('route scope', 'custom route')
-  expect(screen.queryByRole('textbox', { name: 'named route name' })).not.toBeInTheDocument()
-  select('route scope', 'named hiking route')
-  expect(screen.getByRole('textbox', { name: 'named route name' })).toHaveValue('Treparksmötet')
+  expect(screen.getByRole('textbox', { name: 'Named route name' })).toHaveValue('Treparksmötet')
+  select('Route scope', 'custom route')
+  expect(screen.queryByRole('textbox', { name: 'Named route name' })).not.toBeInTheDocument()
+  select('Route scope', 'named hiking route')
+  expect(screen.getByRole('textbox', { name: 'Named route name' })).toHaveValue('Treparksmötet')
 })
 
 test('unknown practical information hides options and submission clears invalid dependencies without mutating drafts', () => {
@@ -153,7 +153,7 @@ test('unknown practical information hides options and submission clears invalid 
   render(<Editor schemaName="LocationWrite" initial={value} />)
   fireEvent.click(screen.getByRole('button', { name: /Water sources/ }))
   expect(screen.queryByRole('button', { name: /Add.*water sources/i })).not.toBeInTheDocument()
-  select('water sources status', 'known')
+  select('Water sources status', 'known')
   expect(screen.getByRole('combobox', { name: 'Water source' })).toHaveTextContent('Natural water')
   const submitted = record(prepareWrite(schema, value))
   expect(submitted).toMatchObject({
@@ -163,7 +163,7 @@ test('unknown practical information hides options and submission clears invalid 
     overnight_restrictions: [],
   })
   fireEvent.click(screen.getByRole('button', { name: /Overnight stays and rules/ }))
-  select('overnight options status', 'known')
+  select('Overnight options status', 'known')
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Overnight option' }))
   const shelter = screen.getByRole('option', { name: 'Shelter' })
   const wilderness = screen.getByRole('option', { name: 'Wilderness hut' })
@@ -224,8 +224,8 @@ test('page templates follow the selected page and hide irrelevant template field
   render(<Editor schemaName="PageWrite" initial={value} />)
   fireEvent.click(screen.getByRole('button', { name: 'Content' }))
   expect(screen.queryByRole('combobox', { name: /type/ })).not.toBeInTheDocument()
-  expect(screen.queryByRole('textbox', { name: /portrait alt/ })).not.toBeInTheDocument()
-  expect(screen.getByRole('textbox', { name: /^title/ })).toHaveValue('Shared title')
+  expect(screen.queryByRole('textbox', { name: /Portrait alt/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: /^Title/ })).toHaveValue('Shared title')
 })
 
 test('historic hike dates and stopping data survive a status change', () => {
