@@ -2,6 +2,7 @@ import { Box, Paper, Stack, Typography } from '@mui/material'
 import type { FromSchema } from 'fets'
 import type { ReactNode } from 'react'
 
+import { AdminBreadcrumbs } from './AdminBreadcrumbs'
 import { DirectoryLink, WorkspaceIcon } from './EntityList/DirectoryParts'
 import { RelationshipPanel, type NamedRelation } from './EntityList/Relations'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
@@ -24,38 +25,61 @@ export function TranslationWorkspaceHeading({
   resource,
   title,
   description,
+  supportingAction,
+  breadcrumbName,
   actions,
   showActions = true,
 }: {
   resource: 'translations' | 'translation-configurations'
   title: string
   description?: ReactNode
+  supportingAction?: ReactNode
+  breadcrumbName?: string
   actions?: ReactNode
   showActions?: boolean
 }) {
   return (
-    <Stack
-      direction={{ xs: 'column', sm: 'row' }}
-      gap={2}
-      alignItems={{ sm: 'start' }}
-      justifyContent="space-between"
-    >
-      <Stack gap={0.75} minWidth={0}>
-        <Stack direction="row" alignItems="center" gap={1.25}>
-          <Box sx={{ color: 'primary.main', display: 'flex' }}>
-            <WorkspaceIcon resource={resource} />
-          </Box>
-          <Typography component="h1" variant="h5">
-            {title}
-          </Typography>
+    <Stack gap={0.5} minWidth={0}>
+      <AdminBreadcrumbs savedName={breadcrumbName} />
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        gap={3}
+        alignItems={{ sm: 'start' }}
+        justifyContent="space-between"
+      >
+        <Stack gap={supportingAction ? 1 : 0.75} minWidth={0} alignItems="flex-start">
+          <Stack
+            direction="row"
+            alignItems="flex-start"
+            gap={resource === 'translations' ? 1.5 : 1}
+            minWidth={0}
+          >
+            <Box
+              sx={{
+                color: 'primary.main',
+                display: 'flex',
+                alignItems: 'center',
+                flexShrink: 0,
+                height: '1lh',
+                typography: 'h5',
+                '& > svg': { width: resource === 'translations' ? 26 : 22, height: 'auto' },
+              }}
+            >
+              <WorkspaceIcon resource={resource} />
+            </Box>
+            <Typography component="h1" variant="h5" sx={{ overflowWrap: 'anywhere' }}>
+              {title}
+            </Typography>
+          </Stack>
+          {description && <Typography color="text.secondary">{description}</Typography>}
+          {supportingAction}
         </Stack>
-        {description && <Typography color="text.secondary">{description}</Typography>}
+        {actions && (
+          <Box sx={{ visibility: showActions ? 'visible' : 'hidden' }} inert={!showActions}>
+            {actions}
+          </Box>
+        )}
       </Stack>
-      {actions && (
-        <Box sx={{ visibility: showActions ? 'visible' : 'hidden' }} inert={!showActions}>
-          {actions}
-        </Box>
-      )}
     </Stack>
   )
 }

@@ -5,6 +5,7 @@ import { Box, Drawer, IconButton, Stack, useMediaQuery, useTheme } from '@mui/ma
 import { Menu } from 'lucide-react'
 
 import { AdminBranding } from './AdminBranding'
+import { AdminBreadcrumbProvider } from './AdminBreadcrumbs'
 import { AdminNavigation } from './AdminNavigation'
 import { adminShellSurface } from './adminShellSurface'
 import {
@@ -12,19 +13,19 @@ import {
   resetEnvironmentPosition,
   type DeploymentEnvironment,
 } from './EnvironmentIndicator'
-import { searchInputId } from '@/admin/routes'
+import { searchInputId, type AdminRoute } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 
 const drawerId = 'admin-navigation-drawer'
 
 export function AdminShell({
-  active,
+  route,
   environment,
   canSignOut,
   onSignedOut,
   children,
 }: {
-  active: string
+  route: AdminRoute
   environment: DeploymentEnvironment
   onSignedOut: () => void
   canSignOut: () => boolean | Promise<boolean>
@@ -93,6 +94,7 @@ export function AdminShell({
     }
   }
 
+  const active = route.workspace === 'resource' ? route.resource.name : route.workspace
   const navigationProps = { active, environment, error, onSignOut: () => void logout() }
 
   return (
@@ -206,7 +208,7 @@ export function AdminShell({
           },
         })}
       >
-        {children}
+        <AdminBreadcrumbProvider route={route}>{children}</AdminBreadcrumbProvider>
       </Stack>
     </Box>
   )

@@ -36,7 +36,7 @@ test('search restores its query and results, supports keyboard browsing and clea
     render(
       <AdminShell
         environment="local"
-        active="search"
+        route={{ workspace: 'search' }}
         canSignOut={() => true}
         onSignedOut={jest.fn()}
       >

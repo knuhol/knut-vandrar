@@ -630,6 +630,7 @@ function TrackEditor({
             <EntityHeader
               entity="trackCollection"
               name={text(baseline.name) || labels.title}
+              breadcrumbName={text(baseline.name)}
               publication={isReview ? { published: false } : undefined}
               dirty={dirty}
               relationships={

@@ -18,6 +18,37 @@
 
 For every admin UI change, including shared admin code, new features and refactors, read and follow [the admin UI guidelines](docs/admin-ui.md) and [the scoped admin instructions](frontend/src/app/admin/AGENTS.md) before editing.
 
+## Design repository access
+
+The linked design repository is a strictly read-only reference for application implementation agents.
+
+Agents may:
+
+- Read design documents and component libraries.
+- Inspect Pencil mockups.
+- Read design variables, assets and documentation.
+- Compare application rendering against approved designs.
+
+Agents must never:
+
+- Modify or save Pencil documents.
+- Modify design components or variables.
+- Regenerate reference screens.
+- Synchronize designs with application changes.
+- Modify design repository documentation or AGENTS.md.
+- Create, delete, rename or move design files.
+- Commit or push changes to the design repository.
+
+Write access is permitted only when the owner explicitly authorizes modifications to the design repository as part of a dedicated design creation, revision or synchronization task.
+
+Authorization to implement an application feature does not imply authorization to modify its design references.
+
+If implementation reveals a discrepancy or a required design change, report it to the owner. Never silently update the design to match the implementation.
+
+This restriction applies even when the design repository is writable and Pencil editing tools are available.
+
+Do not interpret general instructions to complete, verify or synchronize an implementation as authorization to modify design files.
+
 ## Admin visual isolation
 
 Use sentence case and the shared admin required-field convention in all forms. At rest, required fields use medium (500) primary text and a rounded 2 px left border in the panel’s semantic colour. Optional fields use regular (400) secondary text at the same size and the standard outline. Highlight all sides on hover. Keep dimensions fixed, measure padding from the inner border and preserve validation and accessible required semantics.
