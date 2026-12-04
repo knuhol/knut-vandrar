@@ -325,6 +325,10 @@
   },
   "notSpecified": "Not specified",
   "hidePreview": "Hide preview",
+  "keyboardShortcuts": {
+    "commandEnter": "⌘ ↵",
+    "controlEnter": "Ctrl ↵"
+  },
   "previewMarkdown": "Preview Markdown",
   "unableToSignIn": "Unable to sign in",
   "knutVandrarAdmin": "Knut vandrar admin",

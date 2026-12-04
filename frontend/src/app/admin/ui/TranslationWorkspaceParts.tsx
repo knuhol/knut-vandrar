@@ -70,15 +70,9 @@ export function TranslationSurface({ children }: { children: ReactNode }) {
 
 export function TranslationOwnerLink({ owner }: { owner: TranslationOwner }) {
   const entity = ownerIcons[owner.entity]
-  return (
-    <Box sx={{ width: 'min(218px, 100%)' }}>
-      {entity ? (
-        <RelationshipPanel links={[{ id: owner.id, name: owner.title, entity }]}>
-          <DirectoryLink href={owner.path}>{owner.title}</DirectoryLink>
-        </RelationshipPanel>
-      ) : (
-        <DirectoryLink href={owner.path}>{owner.title || m.viewOwner}</DirectoryLink>
-      )}
-    </Box>
+  return entity ? (
+    <RelationshipPanel links={[{ id: owner.id, name: owner.title, entity, href: owner.path }]} />
+  ) : (
+    <DirectoryLink href={owner.path}>{owner.title || m.viewOwner}</DirectoryLink>
   )
 }

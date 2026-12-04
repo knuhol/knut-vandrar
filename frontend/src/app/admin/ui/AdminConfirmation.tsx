@@ -6,7 +6,7 @@ import { AdminDialog } from './AdminDialog'
 import type { Confirmation, ConfirmationText, Decision } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
 
-export function AdminConfirmation({ presentation }: { presentation?: 'field' }) {
+export function AdminConfirmation() {
   const [request, setRequest] = useState<Confirmation>()
   const [enteredText, setEnteredText] = useState('')
   const active = useRef<Confirmation | undefined>(undefined)
@@ -55,7 +55,6 @@ export function AdminConfirmation({ presentation }: { presentation?: 'field' }) 
       }
       allowSaved={request?.allowSaved}
       compact={request?.action === 'armDiscovery' || request?.action === 'disarmDiscovery'}
-      presentation={presentation}
       text={request?.text}
       enteredText={enteredText}
       onTextChange={setEnteredText}
@@ -74,7 +73,6 @@ function ConfirmationDialog({
   actionColor,
   allowSaved,
   compact,
-  presentation,
   text,
   enteredText,
   onTextChange,
@@ -89,7 +87,6 @@ function ConfirmationDialog({
   actionColor?: 'error' | 'primary'
   allowSaved?: boolean
   compact: boolean
-  presentation?: 'field'
   text?: ConfirmationText
   enteredText: string
   onTextChange: (value: string) => void
@@ -101,7 +98,6 @@ function ConfirmationDialog({
   return (
     <AdminDialog
       compact={compact}
-      presentation={presentation}
       focusOnOpen={cancel}
       open={open}
       onClose={() => {

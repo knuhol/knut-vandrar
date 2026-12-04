@@ -9,7 +9,6 @@ export function AdminDialog({
   describedBy,
   focusOnOpen,
   compact = false,
-  presentation,
   actions,
   children,
 }: {
@@ -20,7 +19,6 @@ export function AdminDialog({
   describedBy?: string
   focusOnOpen?: RefObject<HTMLElement | null>
   compact?: boolean
-  presentation?: 'field'
   actions: ReactNode
   children: ReactNode
 }) {
@@ -32,19 +30,7 @@ export function AdminDialog({
       aria-labelledby={titleId}
       aria-describedby={describedBy}
       slotProps={{
-        paper:
-          compact || presentation === 'field'
-            ? {
-                sx: {
-                  ...(compact && { minWidth: 0, m: 2 }),
-                  ...(presentation === 'field' && {
-                    '& .MuiDialogTitle-root': { typography: 'subtitle1' },
-                    '& :is(.MuiButton-root, .MuiDialogContentText-root, .MuiFormLabel-root, .MuiInputBase-input)':
-                      { typography: 'body1' },
-                  }),
-                },
-              }
-            : undefined,
+        paper: compact ? { sx: { minWidth: 0, m: 2 } } : undefined,
         transition: focusOnOpen && { onEntering: () => focusOnOpen.current?.focus() },
       }}
     >

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 import {
   BookOpen,
@@ -26,11 +27,12 @@ import {
   nonNull,
   record,
   valuesEqual,
-  type ReferenceOptions,
+  referencesFor,
+  type Resource,
   type Schema,
   type Json,
 } from '@/admin/resources'
-import { hikePanelFields, hikeFieldScopes, type HikeFieldScope } from '@/admin/hikeWorkspace'
+import { hikePanelFields, type HikeFieldScope } from '@/admin/hikeWorkspace'
 import messages from '@/admin/messages/en.json'
 
 const c = messages.hikeEditor
@@ -46,28 +48,74 @@ const fieldLabels: Partial<Record<string, string>> = {
   direction: c.direction,
 }
 
-export function HikeFields({
-  scope,
-  schema,
-  value,
-  baseline,
-  context,
-  issues,
-  references,
-  onChange,
-  onRelationshipChange,
-}: {
+type HikeFieldsProps = {
   scope: HikeFieldScope
+  paths: string[]
+  resource: Resource
+  recordId: string
   schema: Schema
   value: Json
   baseline: Json
-  context: FieldContext
+  editorContext: Omit<FieldContext, 'value' | 'schema'>
   issues: Record<string, string>
-  references: Record<string, ReferenceOptions>
-  onChange: (next: Json) => void
-  onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => void
-}) {
-  const paths = hikeFieldScopes(schema)[scope]
+  onChange: (next: Json, shown: Json) => void
+  onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => Promise<void>
+}
+
+function sameShownFields(first: Json, second: Json, paths: string[]) {
+  if (first === second) {
+    return true
+  }
+  const previous = record(first)
+  const next = record(second)
+  // Top-level fields can affect other sections' options or applicability.
+  // English fields are rendered in their owning section and have no cross-section conditions.
+  return (
+    [...new Set([...Object.keys(previous), ...Object.keys(next)])].every(
+      (key) => key === 'english' || valuesEqual(previous[key], next[key]),
+    ) &&
+    paths.every(
+      (name) =>
+        !name.startsWith('english.') ||
+        valuesEqual(fieldAt(first, name.split('.')), fieldAt(second, name.split('.'))),
+    )
+  )
+}
+
+function unchangedSection(previous: HikeFieldsProps, next: HikeFieldsProps) {
+  const { readinessFields: oldReadiness, ...oldContext } = previous.editorContext
+  const { readinessFields, ...context } = next.editorContext
+  return (
+    previous.scope === next.scope &&
+    previous.paths === next.paths &&
+    previous.resource === next.resource &&
+    previous.recordId === next.recordId &&
+    previous.schema === next.schema &&
+    previous.issues === next.issues &&
+    previous.onChange === next.onChange &&
+    previous.onRelationshipChange === next.onRelationshipChange &&
+    valuesEqual(oldContext, context) &&
+    valuesEqual(oldReadiness, readinessFields) &&
+    sameShownFields(previous.value, next.value, next.paths) &&
+    sameShownFields(previous.baseline, next.baseline, next.paths)
+  )
+}
+
+export const HikeFields = memo(function HikeFields({
+  scope,
+  paths,
+  resource,
+  recordId,
+  schema,
+  value,
+  baseline,
+  editorContext,
+  issues,
+  onChange,
+  onRelationshipChange,
+}: HikeFieldsProps) {
+  const context = { ...editorContext, schema: schema.title || '', value }
+  const references = referencesFor(resource, value, recordId)
   function modified(names: string[]) {
     return names.some((name) => {
       const path = name.split('.')
@@ -132,9 +180,9 @@ export function HikeFields({
         }
         onChange={(next) => {
           if (key === 'location_id' || key === 'track_collection_id') {
-            onRelationshipChange(key, next)
+            void onRelationshipChange(key, next)
           } else {
-            onChange(withField(value, path, next))
+            onChange(withField(value, path, next), value)
           }
         }}
       />
@@ -186,7 +234,9 @@ export function HikeFields({
               issues={issues}
               root={context}
               value={value}
-              onChange={onChange}
+              onChange={(next) => {
+                onChange(next, value)
+              }}
             />
           </Panel>
         </Panels>
@@ -315,9 +365,9 @@ export function HikeFields({
           context={context}
           issues={issues}
           onChange={(cards) => {
-            onChange({ ...record(value), cards })
+            onChange({ ...record(value), cards }, value)
           }}
         />
       )
   }
-}
+}, unchangedSection)

@@ -1,10 +1,8 @@
 'use client'
 
-import { useContext, useState, type ComponentType, type ReactNode } from 'react'
+import { useContext, type ComponentType, type ReactNode } from 'react'
 
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 
@@ -18,13 +16,14 @@ import { EditorSectionList } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { LifecycleStatus } from './LifecycleStatus'
 import { MonthField } from './MonthField'
-import { EditorActionRow } from './EditorActions'
+import { AdminMarkdownPreview } from './AdminMarkdownPreview'
 import { RatingField } from './RatingField'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
 import { editorFieldSections } from '@/admin/editorStructure'
 import { adminColor } from '@/admin/palette'
+import { isMarkdownField } from '@/admin/managedTranslations'
 import messages from '@/admin/messages/en.json'
 import { fieldApplies, variantApplies, type FieldContext } from '@/admin/fieldConditions'
 
@@ -129,7 +128,6 @@ export function Fields({
   const field = nonNull(schema)
   const sharedCollection = field.type === 'array' && context?.schema !== 'HikeWrite'
   const root = context ?? { schema: field.title || '', value }
-  const [preview, setPreview] = useState(false)
   const managedScope = useContext(ManagedTranslationScope)
   const labelText =
     displayLabel ??
@@ -637,7 +635,7 @@ export function Fields({
       />
     )
   }
-  const markdown = label.includes('markdown')
+  const markdown = isMarkdownField(label)
   const multiline = multilineText || markdown || label.includes('note') || label === 'description'
   if (field.type === 'number' || field.type === 'integer') {
     return (
@@ -710,25 +708,7 @@ export function Fields({
           onChange(event.target.value === '' ? empty : event.target.value)
         }}
       />
-      {markdown && (
-        <>
-          <EditorActionRow inline align="input">
-            <Button
-              variant="outlined"
-              onClick={() => {
-                setPreview(!preview)
-              }}
-            >
-              {preview ? messages.hidePreview : messages.previewMarkdown}
-            </Button>
-          </EditorActionRow>
-          {preview && (
-            <Box sx={{ overflowWrap: 'anywhere', '& p + p': { mt: 2 } }}>
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{text(value || '')}</ReactMarkdown>
-            </Box>
-          )}
-        </>
-      )}
+      {markdown && <AdminMarkdownPreview value={text(value)} />}
     </Stack>
   )
   if (!managed || !managedScope || !managedField) {

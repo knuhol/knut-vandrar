@@ -125,6 +125,7 @@ export function DirectoryLink({
         component="span"
         variant={entityDirectory ? (primary ? 'listingName' : 'listingRelationship') : 'body1'}
         fontWeight={entityDirectory ? (primary ? 500 : 400) : undefined}
+        title={!primary && typeof children === 'string' ? children : undefined}
         noWrap
         sx={{ flex: 1, minWidth: 0 }}
       >

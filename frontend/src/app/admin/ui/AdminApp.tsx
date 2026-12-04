@@ -114,7 +114,7 @@ export function AdminApp({
   if (route.workspace === 'field') {
     return (
       <FieldShell>
-        <AdminConfirmation presentation="field" />
+        <AdminConfirmation />
         {sessionNotice}
         <FieldWorkspace onDirtyChange={onDirtyChange} />
       </FieldShell>

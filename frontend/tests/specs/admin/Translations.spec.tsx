@@ -5,6 +5,11 @@ import { ManagedTranslationField } from '@/app/admin/ui/ManagedTranslationField'
 import { TranslationRequest } from '@/app/admin/ui/Translations'
 
 jest.mock('@/admin/client')
+jest.mock('react-markdown', () => ({
+  __esModule: true,
+  default: ({ children }: { children: string }) => <h2>{children.replace(/^## /, '')}</h2>,
+}))
+jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }))
 const request = jest.mocked(api)
 const field = 'hike.title'
 const base = {
@@ -251,7 +256,14 @@ it('shows both saved and future states and submits both selected transitions tog
   expect(screen.getByText(/^Last changed ·/)).toBeVisible()
   expect(screen.getAllByText(/^Last saved text change ·/)).toHaveLength(2)
   fireEvent.change(target, { target: { value: 'Nová túra' } })
+  const save = screen.getByRole('button', { name: 'Save and next' })
+  expect(save).toHaveAttribute('aria-keyshortcuts', 'Control+Enter')
+  expect(save).toHaveTextContent('Ctrl ↵')
   fireEvent.keyDown(target, { key: 'Enter' })
+  expect(request.mock.calls.some(([, method]) => method === 'PATCH')).toBe(false)
+  fireEvent.keyDown(target, { key: 'Enter', ctrlKey: true, repeat: true })
+  expect(request.mock.calls.some(([, method]) => method === 'PATCH')).toBe(false)
+  fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true })
   await waitFor(() => {
     expect(request).toHaveBeenCalledWith('translations/fields/hike/title/hike-1', 'PATCH', {
       changes: [
@@ -271,4 +283,69 @@ it('shows both saved and future states and submits both selected transitions tog
     })
   })
   await screen.findByText('No items are waiting.')
+})
+
+it('previews the active contextual translation with its unsaved text', async () => {
+  const article = {
+    ...base,
+    field_type: 'hike.description_markdown',
+    long: true,
+    target: 'Sparad text',
+    availability: 'available',
+    locale: 'sv',
+  }
+  request.mockResolvedValue([article, { ...article, locale: 'cs', target: 'Uložený text' }])
+  render(
+    <ManagedTranslationField
+      field={article.field_type}
+      id="hike-1"
+      label="Article"
+      long
+      sourceValue="Hike"
+      editor={<textarea defaultValue="Hike" />}
+    />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Swedish' }))
+  const target = await screen.findByRole('textbox', { name: 'Article · Swedish' })
+  fireEvent.change(target, { target: { value: '## Osparad text' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Preview Markdown' }))
+  expect(await screen.findByRole('heading', { name: 'Osparad text', level: 2 })).toBeVisible()
+  expect(target).toHaveValue('## Osparad text')
+  fireEvent.click(screen.getByRole('button', { name: 'Hide preview' }))
+  expect(screen.queryByRole('heading', { name: 'Osparad text' })).not.toBeInTheDocument()
+  expect(target).toHaveValue('## Osparad text')
+  expect(request.mock.calls.every(([, method]) => method === 'GET')).toBe(true)
+})
+
+it('previews each Markdown translation in the editorial queue and keeps plain Enter available', async () => {
+  const translated = {
+    ...base,
+    field_type: 'hike.summary_markdown',
+    label: 'Hike summary',
+    long: true,
+    availability: 'available',
+    freshness: 'outdated',
+    protected: true,
+  }
+  const swedish = { ...translated, locale: 'sv', target: 'Sparad text' }
+  const czech = { ...translated, locale: 'cs', target: 'Uložený text' }
+  const item = {
+    ...swedish,
+    key: 'hike.summary_markdown:hike-1',
+    owner: { entity: 'hike', id: 'hike-1', title: 'The trail', path: '/admin/hikes/hike-1' },
+  }
+  const focus = { item, other_target: czech, total: 1, position: 1, next: null, previous: null }
+  request.mockImplementation((path) =>
+    Promise.resolve(
+      path === 'translations/editorial-counts' ? { ai: 0, manual: 1, review: 1 } : focus,
+    ),
+  )
+  render(<TranslationRequest />)
+  const target = await screen.findByRole('textbox', { name: 'Czech' })
+  fireEvent.change(target, { target: { value: '## Nový text' } })
+  expect(fireEvent.keyDown(target, { key: 'Enter' })).toBe(true)
+  fireEvent.click(screen.getAllByRole('button', { name: 'Preview Markdown' })[0])
+  expect(await screen.findByRole('heading', { name: 'Nový text' })).toBeVisible()
+  expect(target).toHaveValue('## Nový text')
+  expect(request.mock.calls.every(([, method]) => method === 'GET')).toBe(true)
 })

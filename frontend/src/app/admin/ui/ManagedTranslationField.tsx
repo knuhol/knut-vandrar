@@ -13,6 +13,7 @@ import {
 } from 'react'
 import { Alert, Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material'
 import { Eye, EyeOff } from 'lucide-react'
+import { AdminMarkdownPreview } from './AdminMarkdownPreview'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import { LanguageIndicator } from './LanguageIndicator'
 import { DraftOwner } from './PersistenceControls'
@@ -22,6 +23,7 @@ import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import {
   readTranslation,
+  isMarkdownField,
   targetLocales,
   translationChanged,
   translationMessages as m,
@@ -697,6 +699,12 @@ export function ManagedTranslationField({
                     )}
                   </Typography>
                   {input(language)}
+                  {isMarkdownField(field) && (
+                    <AdminMarkdownPreview
+                      key={language}
+                      value={drafts[language]?.text ?? target(language)?.target ?? ''}
+                    />
+                  )}
                 </Stack>
               }
             />

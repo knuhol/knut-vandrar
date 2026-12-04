@@ -21,6 +21,10 @@ export function translationSubmissionFeedback(result: FromSchema<TranslationSche
     : queued
 }
 
+export function isMarkdownField(field: string) {
+  return field.split('.').at(-1)?.includes('markdown') === true
+}
+
 export function translationFieldPath(field: string) {
   return field
     .split('.')

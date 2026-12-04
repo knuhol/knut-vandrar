@@ -4,12 +4,10 @@ import { useEditorRead } from './useEditorRead'
 import { ReadError } from './ReadError'
 
 import { type Location } from './EntityList/DirectoryRead'
-import { DirectoryLink } from './EntityList/DirectoryParts'
 import { RegionRelationships } from './EntityList/Regions'
 import { CollectionRelationships } from './EntityList/CollectionDirectory'
 import { RelationshipPanel } from './EntityList/Relations'
 import { LocationDisclosures } from './Locations/LocationRow'
-import { entityHref } from '@/admin/routes'
 import { api } from '@/admin/client'
 import type { AdminListItem } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
@@ -93,13 +91,7 @@ export function EditorRelationships({
         link.name
           ?.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '')
           .replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') || messages.entityList.untitled
-      return (
-        <RelationshipPanel padded key={link.id} links={[link]}>
-          <DirectoryLink href={entityHref(link)}>
-            <span title={name}>{name}</span>
-          </DirectoryLink>
-        </RelationshipPanel>
-      )
+      return <RelationshipPanel padded key={link.id} links={[{ ...link, name }]} />
     })
   } else {
     if (row.relations.length === 0) {
@@ -113,10 +105,6 @@ export function EditorRelationships({
         direction="row"
         flexWrap="wrap"
         gap={1}
-        sx={{
-          maxWidth: '100%',
-          '& > *': { width: { xs: '100%', sm: '18rem' }, maxWidth: '100%', flexShrink: 0 },
-        }}
         role="group"
         aria-label={messages.editor.linkedEntities}
       >

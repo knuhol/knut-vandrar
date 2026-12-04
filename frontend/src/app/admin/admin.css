@@ -9,6 +9,7 @@ body.admin-theme {
   --admin-desktop-sidebar-width: 248px;
   --admin-touch-target: 44px;
   --admin-field-height: 40px;
+  --admin-relationship-width: 18rem;
   --admin-entity-tint: 5%;
   --admin-neutral-accent: slategray;
   --admin-shell-surface: color-mix(

@@ -205,7 +205,7 @@ export function OvernightReview({
       dirty={draft ? true : undefined}
     >
       <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-        <Typography variant="subtitle1" component="h3" fontWeight={600}>
+        <Typography variant="subtitle1" component="h3">
           {night.number === null
             ? labels.unnumberedNight
             : fill(labels.night, { number: night.number })}
@@ -312,7 +312,11 @@ export function OvernightReview({
                 </Stack>
               ))}
             </Stack>
-            {value.snap && <Typography color="text.secondary">{labels.snapOnSave}</Typography>}
+            {value.snap && (
+              <Typography variant="body2" color="text.secondary">
+                {labels.snapOnSave}
+              </Typography>
+            )}
           </Stack>
         )}
         <AccommodationControl

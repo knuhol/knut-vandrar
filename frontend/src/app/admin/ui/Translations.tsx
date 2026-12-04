@@ -1,10 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
 import { Alert, Box, Button, Stack, Tab, Tabs, Typography } from '@mui/material'
 import { ArrowRight, CircleAlert, Eye, EyeOff, TriangleAlert } from 'lucide-react'
 import type { FromSchema } from 'fets'
 
+import { AdminMarkdownPreview } from './AdminMarkdownPreview'
+import { ShortcutButton } from './ShortcutButton'
 import { EditingTextField } from './HikeWorkspace/EditingTextField'
 import {
   flagState,
@@ -28,10 +38,12 @@ import { modelWarnings, useTranslationModels } from './useTranslationModels'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import { adminHref } from '@/admin/routes'
+import { commandEnterShortcut, isCommandEnter, submitSaveForm } from '@/admin/shortcuts'
 import messages from '@/admin/messages/en.json'
 import { record } from '@/admin/resources'
 import {
   readTranslation,
+  isMarkdownField,
   translationMessages as m,
   translationSubmissionFeedback,
   writeEditorialTranslations,
@@ -55,6 +67,7 @@ const labels = { ai: m.awaitingAi, manual: m.manual, review: m.review, processin
 export function TranslationRequest({
   onDirtyChange,
 }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
+  const workspace = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState<Workspace>('manual')
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -77,7 +90,7 @@ export function TranslationRequest({
     setTab(next)
   }
   return (
-    <Stack gap={3} sx={translationWorkspaceSx}>
+    <Stack ref={workspace} gap={3} sx={translationWorkspaceSx}>
       <TranslationWorkspaceHeading
         resource="translations"
         title={m.title}
@@ -157,6 +170,7 @@ export function TranslationRequest({
         {(tab === 'manual' || tab === 'review') && (
           <HumanTranslationQueue
             key={tab}
+            workspace={workspace}
             queue={tab}
             onDirty={setDirty}
             onBusy={setBusy}
@@ -321,11 +335,13 @@ function AiTranslations({
 }
 
 function HumanTranslationQueue({
+  workspace,
   queue,
   onDirty,
   onBusy,
   refreshCounts,
 }: {
+  workspace: RefObject<HTMLDivElement | null>
   queue: HumanQueue
   onDirty: (dirty: boolean) => void
   onBusy: (busy: boolean) => void
@@ -396,6 +412,7 @@ function HumanTranslationQueue({
       {item ? (
         <HumanTranslationItem
           key={item.key}
+          workspace={workspace}
           item={item}
           other={view?.other_target ?? undefined}
           position={view?.position ?? undefined}
@@ -483,38 +500,25 @@ function anticipatedUnit(unit: TranslationUnit, action?: TranslationAction): Tra
   }
 }
 
-function editorialSaveShortcut(event: KeyboardEvent<HTMLFormElement>) {
+function preventImplicitEditorialSave(event: KeyboardEvent<HTMLFormElement>) {
   const target = event.target
   if (
-    event.key !== 'Enter' ||
-    event.altKey ||
-    event.shiftKey ||
-    event.defaultPrevented ||
-    event.nativeEvent.isComposing ||
-    !(target instanceof HTMLElement) ||
-    target.closest('form') !== event.currentTarget
+    event.key === 'Enter' &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !event.nativeEvent.isComposing &&
+    target instanceof HTMLInputElement &&
+    target.type === 'text' &&
+    target.form === event.currentTarget
   ) {
-    return
-  }
-  const modified = event.metaKey !== event.ctrlKey
-  if (
-    !(
-      target instanceof HTMLInputElement &&
-      target.type === 'text' &&
-      !(event.metaKey && event.ctrlKey)
-    ) &&
-    !(target instanceof HTMLTextAreaElement && modified)
-  ) {
-    return
-  }
-  event.preventDefault()
-  const submit = event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]')
-  if (!event.repeat && submit && !submit.disabled) {
-    event.currentTarget.requestSubmit(submit)
+    event.preventDefault()
   }
 }
 
 function HumanTranslationItem({
+  workspace,
   item,
   other,
   position,
@@ -530,6 +534,7 @@ function HumanTranslationItem({
   navigate,
   onSaved,
 }: {
+  workspace: RefObject<HTMLDivElement | null>
   item: EditorialItem
   other?: OtherTarget
   position?: number
@@ -589,6 +594,39 @@ function HumanTranslationItem({
   const frozen = busy || advancing
   const locked = frozen || changed || resolved || pendingMembership
   const selection = menu && drafts[menu.locale]
+  const form = useRef<HTMLFormElement>(null)
+  const handleSaveShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    const target = event.target
+    const scope = workspace.current
+    // Clicking an unfocusable part of the workspace leaves focus on the document body.
+    if (
+      !isCommandEnter(event) ||
+      !form.current ||
+      !scope ||
+      !(target instanceof HTMLElement) ||
+      (target !== document.body && !scope.contains(target)) ||
+      locked ||
+      menu ||
+      target.closest(
+        'select, [role="combobox"], [role="listbox"], [role="menu"], [role="dialog"]',
+      ) ||
+      scope.closest('[aria-hidden="true"], [inert]') ||
+      document.querySelector('dialog[open], [aria-modal="true"]:not([aria-hidden="true"])')
+    ) {
+      return
+    }
+
+    submitSaveForm(form.current, event)
+  })
+  useEffect(() => {
+    function handleKey(event: globalThis.KeyboardEvent) {
+      handleSaveShortcut(event)
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [])
   useEffect(() => {
     onDirty(dirty)
     return () => {
@@ -691,12 +729,13 @@ function HumanTranslationItem({
       )}
       <Stack
         component="form"
+        ref={form}
         gap={2}
         sx={{ p: 2.5 }}
         noValidate
         inert={frozen}
         aria-busy={frozen}
-        onKeyDown={editorialSaveShortcut}
+        onKeyDown={preventImplicitEditorialSave}
         onSubmit={(event) => {
           event.preventDefault()
           void saveAndNext()
@@ -706,7 +745,7 @@ function HumanTranslationItem({
           direction={{ xs: 'column', sm: 'row' }}
           gap={1}
           justifyContent="space-between"
-          alignItems="start"
+          alignItems={{ xs: 'stretch', sm: 'start' }}
         >
           <Stack gap={1.25} minWidth={0}>
             <Typography component="h2" variant="h6">
@@ -819,13 +858,14 @@ function HumanTranslationItem({
           </Alert>
         )}
         <Stack direction="row" justifyContent="space-between" gap={1.5} flexWrap="wrap">
-          <Button
+          <ShortcutButton
+            shortcut={commandEnterShortcut}
             type="submit"
             variant="contained"
             disabled={locked || blocked || changes.length === 0}
           >
             {m.saveAndNext}
-          </Button>
+          </ShortcutButton>
           <Stack direction="row" gap={1}>
             <Button
               variant="outlined"
@@ -913,6 +953,7 @@ function ReviewTarget({
         }}
         slotProps={{ htmlInput: { 'aria-label': locale, lang: unit.locale } }}
       />
+      {unit.long && isMarkdownField(unit.field_type) && <AdminMarkdownPreview value={value} />}
       <LastTextChange date={unit.target_changed_at} />
     </Stack>
   )
