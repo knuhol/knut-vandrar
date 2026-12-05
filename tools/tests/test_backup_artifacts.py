@@ -1,0 +1,160 @@
+"""Regression tests for the Git-based operational backup safeguard."""
+
+import gzip
+import io
+import json
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from typing import Literal
+
+CHECK = Path(__file__).resolve().parents[2] / "scripts" / "check-backup-artifacts.py"
+MEDIA = {
+    "version": 1,
+    "schema": "056_unified_photo_storage",
+    "application": "synthetic",
+    "created_at": "2026-01-01T00:00:00Z",
+    "files": [],
+}
+DUMP = b"PGDMP synthetic fixture"
+PLAIN_DUMP = b"--\n-- PostgreSQL database dump\n--\nSELECT 1;\n"
+
+
+def zipped(entries: dict[str, bytes]) -> bytes:
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        for path, content in entries.items():
+            archive.writestr(path, content)
+    return output.getvalue()
+
+
+def tarred(path: str, data: bytes, mode: Literal["w", "w:gz"] = "w") -> bytes:
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode=mode) as archive:
+        member = tarfile.TarInfo(path)
+        member.size = len(data)
+        archive.addfile(member, io.BytesIO(data))
+    return output.getvalue()
+
+
+class CheckBackupArtifacts(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.git("init", "--quiet")
+        self.git(
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "--allow-empty",
+            "--message=Baseline",
+            "--quiet",
+        )
+
+    def git(self, *args: str) -> bytes:
+        return subprocess.check_output(["git", *args], cwd=self.root)
+
+    def put(self, path: str, data: bytes) -> None:
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        self.git("add", "--", path)
+
+    def check(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, CHECK, *args],
+            cwd=self.root / "subdir" if (self.root / "subdir").exists() else self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_postgres_dump_formats_with_custom_names(self) -> None:
+        self.put("custom/export", DUMP)
+        self.put("custom/another.sql", PLAIN_DUMP)
+        self.put("compressed", gzip.compress(PLAIN_DUMP))
+        self.put("tarred", tarred("toc.dat", DUMP))
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        for path in ("custom/export", "custom/another.sql", "compressed", "tarred"):
+            self.assertIn(repr(path), result.stderr)
+
+    def test_database_zip_and_legacy_companion_with_custom_names(self) -> None:
+        self.put(
+            "custom/snapshot",
+            zipped(
+                {
+                    "database.dump": DUMP,
+                    "backup.json": b'{"format":"knut-vandrar-database"}',
+                    "manifest.json": json.dumps(MEDIA).encode(),
+                }
+            ),
+        )
+        self.put(
+            "history/matching-inventory",
+            json.dumps(
+                {
+                    "dump_sha256": "a" * 64,
+                    "media": MEDIA,
+                }
+            ).encode(),
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("database backup ZIP: 'custom/snapshot'", result.stderr)
+        self.assertIn("database companion manifest: 'history/matching-inventory'", result.stderr)
+
+    def test_current_and_retired_operational_media_formats(self) -> None:
+        self.put("custom/snapshot", zipped({"manifest.json": json.dumps(MEDIA).encode()}))
+        self.put(
+            "other", tarred("manifest.json", b'{"format":"knut-vandrar-media","version":7}', "w:gz")
+        )
+        self.put("detached-inventory", json.dumps(MEDIA).encode())
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("operational media ZIP: 'custom/snapshot'", result.stderr)
+        self.assertIn("operational media TAR: 'other'", result.stderr)
+        self.assertIn("operational media manifest: 'detached-inventory'", result.stderr)
+
+    def test_ordinary_fixtures_are_allowed(self) -> None:
+        self.put(
+            "fixtures/map.zip",
+            zipped({"manifest.json": b'{"version":1,"files":[]}', "route.gpx": b"<gpx/>"}),
+        )
+        self.put("fixtures/schema.sql", b"CREATE TABLE sample (id int);")
+        self.put("fixtures/sample.dump", b"test snapshot represented by plain text")
+        self.put("fixtures/example.tar", tarred("test.txt", b"fixture", "w:gz"))
+        self.put("subdir/example.txt", b"ordinary file")
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_scans_index_from_a_subdirectory(self) -> None:
+        self.put("custom/root-file", DUMP)
+        (self.root / "subdir").mkdir()
+        (self.root / "custom/root-file").write_bytes(b"only the unstaged file was changed")
+        self.assertIn("PostgreSQL dump: 'custom/root-file'", self.check().stderr)
+
+    def test_removed_backup_is_detected_in_introduced_history(self) -> None:
+        base = self.git("rev-parse", "HEAD").decode().strip()
+        self.put("custom/first", DUMP)
+        commit = ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit"]
+        self.git(*commit, "--message=Add simulated dump", "--quiet")
+        self.git("rm", "--quiet", "custom/first")
+        self.git(*commit, "--message=Remove simulated dump", "--quiet")
+        self.assertEqual(self.check().returncode, 0)
+        self.assertIn("PostgreSQL dump: 'custom/first'", self.check("--base", base).stderr)
+
+    def test_temporary_files_and_protections_are_caught_even_with_duplicate_bytes(self) -> None:
+        self.put("custom/.backup-temporary", b"incomplete")
+        self.put("custom/.media-pins/incoming.json", b"incomplete")
+        self.put("regular", b"incomplete")
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("'custom/.backup-temporary'", result.stderr)
+        self.assertIn("'custom/.media-pins/incoming.json'", result.stderr)

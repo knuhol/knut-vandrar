@@ -126,10 +126,10 @@ volumes:
 This configuration lives in `docker-compose.vps.yml`. The deployment script selects
 separate Compose project names, so the actual volumes are independent:
 
-| Environment | Docker volume | Path inside its backend container |
-| --- | --- | --- |
-| Dev | `knut-vandrar-dev_gallery_media` | `/media` |
-| Production | `knut-vandrar-prod_gallery_media` | `/media` |
+| Environment | Docker volume                     | Path inside its backend container |
+| ----------- | --------------------------------- | --------------------------------- |
+| Dev         | `knut-vandrar-dev_gallery_media`  | `/media`                          |
+| Production  | `knut-vandrar-prod_gallery_media` | `/media`                          |
 
 `/media` is the container's view of the mounted volume. Reading or writing
 `/media/photos/...` reads or writes that volume's files directly; there is no second
@@ -168,45 +168,21 @@ Choosing a specific host directory instead would require a bind-mount configurat
 change and migration of existing volume contents; changing `MEDIA_ROOT` alone does
 not perform that migration.
 
-### Where media export/import reads and writes
+### Where media export and import read and write
 
-The shell wrappers execute the Python CLI in the selected environment's **running
-backend container** with `docker compose exec -T`. For a remote environment, SSH runs
-that same command in its VPS checkout. The CLI uses the container's database settings
-and `MEDIA_ROOT=/media`.
+The operational scripts use the selected environment’s running backend and its
+private `/media` volume. For remote targets, the scripts require an explicit SSH
+host or alias. `MEDIA_REMOTE_CHECKOUTS_DIR` selects the parent of the remote
+`dev/` and `prod/` checkouts when it differs from `/srv/knut-vandrar`.
 
-The workstation setting `MEDIA_REMOTE_CHECKOUTS_DIR=/srv/knut-vandrar` selects the
-parent directory of the VPS `dev/` and `prod/` repository checkouts. Override it with
-`--remote-checkouts-dir /absolute/path` when the checkouts live elsewhere. This
-setting controls where SSH runs the command; `MEDIA_ROOT` controls gallery storage
-inside the backend container.
+The database ZIP contains the PostgreSQL dump and a matched media inventory.
+The separate media ZIP contains physical originals, image derivatives and GPX
+files. Import publishes verified physical files to the destination volume.
+Database restore switches the editorial snapshot.
 
-| Data | Export reads from | Import writes to |
-| --- | --- | --- |
-| Gallery originals, thumbnails, fullscreen images | `/media`, backed by the source environment's `gallery_media` volume | `/media`, backed by the destination environment's `gallery_media` volume |
-| Covers, location logos, and gallery metadata | Source PostgreSQL database | Destination PostgreSQL database |
-| Portable archive | Created from the above data | Read from the supplied archive file or stdin |
-
-The export archive itself is written to the output path on the machine where the
-wrapper was started, defaulting to that checkout's `backups/` directory. For example,
-running a dev export from a laptop with `--ssh` saves the archive on the laptop.
-Running the wrapper directly on the VPS saves it on the VPS. Exporting does not move
-live media out of its volume.
-
-Import reads the archive from the invoking machine and streams it to the destination
-container, over SSH when selected. It extracts temporary files and its recovery
-journal under `/media/.transfers/`, publishes gallery files under `/media/photos/`,
-and updates PostgreSQL. A dry run stages and validates the archive but does not
-publish image files or update application records. It does not leave a separate
-archive file in the destination volume.
-
-The local Compose setup uses the same `gallery_media:/media` mount; these wrappers
-therefore use the local Docker volume too. The root `.env` host-run setting such as
-`MEDIA_ROOT=./backend/.media` applies when Python runs outside Docker and does not
-make that host directory share files with the local Docker volume.
-
-See the [media transfer guide](media-transfers.md) for commands, selection filters,
-owner mappings, conflict handling, and interrupted-import recovery.
+Archive paths refer to the invoking machine. Store archives in private storage
+outside the checkout. The default `backups/` directory is ignored by Git.
+[Database and media backups](database-backups.md) · [Media synchronization and backups](media-transfers.md)
 
 ## GitHub setup
 

@@ -1,16 +1,16 @@
 # Database and media backups
 
-Keep the PostgreSQL backup ZIP and a media ZIP or another verified copy of the exact media inventory. Store backups outside the running application and retain the compatible application revision. Database backups cover editorial data, translated content, relationships, and database-only assets such as trail logos.
+Keep the PostgreSQL backup ZIP and a media ZIP or another verified copy of the exact media inventory. Store backups in private storage outside the checkout and retain the compatible application revision. Database backups cover editorial data, translated content, relationships, and database-only assets such as trail logos.
 
 ```bash
 ./scripts/db-dump.sh --from local
-./scripts/db-dump.sh --from local --to backup/local-new
-./scripts/db-dump.sh --from dev --to /backup/database.zip --ssh knut-1-vps
-./scripts/db-restore.sh --from /backup/database.zip --to dev --ssh knut-1-vps --dry-run
-./scripts/db-restore.sh --from /backup/database.zip --to dev --ssh knut-1-vps
+./scripts/db-dump.sh --from local --to /private-backups/knut-vandrar-local.zip
+./scripts/db-dump.sh --from dev --to /private-backups/database.zip --ssh knut-1-vps
+./scripts/db-restore.sh --from /private-backups/database.zip --to dev --ssh knut-1-vps --dry-run
+./scripts/db-restore.sh --from /private-backups/database.zip --to dev --ssh knut-1-vps
 ```
 
-The default path is `backups/knut-vandrar-ENV-YYYYMMDDTHHMMSSZ.zip`, using UTC. If the output name lacks `.zip`, the command appends it. Existing output paths are protected from overwrite. The ZIP is published after verification. Archive paths are on the invoking machine. For local operations, omit `--ssh`.
+The default path is `backups/knut-vandrar-ENV-YYYYMMDDTHHMMSSZ.zip`, using UTC. If the output name lacks `.zip`, the command appends it. Existing output paths are protected from overwrite. The ZIP is published after verification. Archive paths are on the invoking machine. For local operations, omit `--ssh`. Git ignores `backup/` and `backups/`. Repository verification also checks tracked files for operational backup formats at custom paths.
 
 The database archive contains three members.
 
@@ -20,7 +20,7 @@ The database archive contains three members.
 | `manifest.json` | Required media paths, file sizes and SHA-256 checksums, application revision, schema revision, and creation time |
 | `backup.json`   | Archive format version, dump size, and SHA-256 checksums of the dump and media manifest                          |
 
-The dump and manifest use the same exported PostgreSQL snapshot. Physical media goes into a separate media ZIP. Use `--snapshot /backup/database.zip` with sync or export to select the exact inventory in that database backup. The tool protects the source inventory for those later operations. [Media synchronization and backups](media-transfers.md)
+The dump and manifest use the same exported PostgreSQL snapshot. Physical media goes into a separate media ZIP. Use `--snapshot /private-backups/database.zip` with sync or export to select the exact inventory in that database backup. The tool protects the source inventory for those later operations. [Media synchronization and backups](media-transfers.md)
 
 ## Restore and cutover
 

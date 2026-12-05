@@ -11,10 +11,10 @@ Run commands from the application checkout. The invoking machine needs the Pytho
 ```bash
 ./scripts/media-sync.sh --from local --to dev --ssh knut-1-vps
 ./scripts/media-sync.sh --from dev --to local --ssh knut-1-vps
-./scripts/media-export.sh --from dev --to /backup/media.zip --ssh knut-1-vps
+./scripts/media-export.sh --from dev --to /private-backups/media.zip --ssh knut-1-vps
 ./scripts/media-export.sh --from local
-./scripts/media-import.sh --from /backup/media.zip --to dev --ssh knut-1-vps
-./scripts/media-import.sh --from /backup/media.zip --to local
+./scripts/media-import.sh --from /private-backups/media.zip --to dev --ssh knut-1-vps
+./scripts/media-import.sh --from /private-backups/media.zip --to local
 ./scripts/media-cleanup.sh --target dev --ssh knut-1-vps --dry-run
 ```
 
