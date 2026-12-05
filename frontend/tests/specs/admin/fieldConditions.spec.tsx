@@ -91,8 +91,18 @@ test('saved hike references display their names before opening either picker', a
   )
   expect(await screen.findByDisplayValue('Forest area')).toBeInTheDocument()
   expect(await screen.findByDisplayValue(/Forest route/)).toBeInTheDocument()
-  expect(api).toHaveBeenCalledWith('locations/forest?locale=en')
-  expect(api).toHaveBeenCalledWith('track-collections/route?locale=en')
+  expect(api).toHaveBeenCalledWith(
+    'locations/forest?locale=en',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+  expect(api).toHaveBeenCalledWith(
+    'track-collections/route?locale=en',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
   jest.mocked(api).mockReset()
 })
 

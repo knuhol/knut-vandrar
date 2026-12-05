@@ -16,6 +16,7 @@ import { EditorWorkspace } from './EditorWorkspace'
 import { RelationLink } from './EntityList/Relations'
 import { MapShareSettings, type MapShareSaveScope } from './MapShareSettings'
 import { OperationStatus } from './PersistenceControls'
+import { useInitialAdminRead } from './AdminPage'
 import { ReadError } from './ReadError'
 import { useAdminPolling } from './useAdminPolling'
 import { useEditableRecord } from './useEditableRecord'
@@ -237,14 +238,18 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
     }
   }
 
+  const retryRead = () => {
+    setReadError(false)
+    setRetry((previous) => previous + 1)
+  }
+  useInitialAdminRead({
+    pending: !current && !readError,
+    error: readError && labels.unavailable,
+    retry: retryRead,
+  })
   if (!current) {
     return readError ? (
-      <ReadError
-        message={labels.unavailable}
-        retry={() => {
-          setRetry((previous) => previous + 1)
-        }}
-      />
+      <ReadError message={labels.unavailable} retry={retryRead} />
     ) : (
       <Typography role="status">{labels.waitingForStatus}</Typography>
     )

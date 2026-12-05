@@ -35,6 +35,8 @@ import { EditorFieldRow } from './EditorFieldRow'
 import { editorFieldGap, formColumnGap, formDimensions, pixels } from './adminFormLayout'
 import { LanguageIndicator } from './LanguageIndicator'
 import { DraftOwner } from './PersistenceControls'
+import { useInitialAdminRead } from './AdminPage'
+import { EditorSectionOpen } from './EditorSection'
 import { useTranslationPoll } from './useTranslationPoll'
 import { useTranslationNormalization } from './useTranslationNormalization'
 import { useEditorEvent } from './useEditorEvent'
@@ -392,7 +394,13 @@ function ManagedFieldContent({
   const lock = useRef(false)
   const read = useCallback((signal: AbortSignal) => readTranslation(field, id, signal), [field, id])
   const loaded = useTranslationPoll(id ? read : undefined, id)
+  const openSection = useContext(EditorSectionOpen)
   const { refresh, acknowledge } = loaded
+  useInitialAdminRead({
+    pending: openSection && Boolean(id) && !loaded.data && !loaded.error,
+    error: openSection && loaded.error,
+    retry: refresh,
+  })
   const draftsDirty = Object.keys(drafts).length > 0
   const onDirty = scope?.onDirty
   useEffect(() => {

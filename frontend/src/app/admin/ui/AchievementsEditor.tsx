@@ -8,6 +8,8 @@ import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTrans
 import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { IconIdentifier, IconPicker } from './IconPicker'
+import { ReadError } from './ReadError'
+import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -323,6 +325,12 @@ export function AchievementsEditor({
 }) {
   const [field, setField] = useState<keyof Content>('title')
   const [countKnown, setCountKnown] = useState(false)
+  const {
+    error: initialError,
+    setError: setInitialError,
+    retry: retryRead,
+    revision: readRevision,
+  } = useAdminSectionRead(achievementSection.title, countKnown)
   const [items, setItems] = useState<Record<string, Localized>>({})
   const [total, setTotal] = useState(0)
   const [loaded, setLoaded] = useState(0)
@@ -367,7 +375,7 @@ export function AchievementsEditor({
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          show(error instanceof Error ? error.message : messages.loadFailed)
+          setInitialError(error instanceof Error ? error.message : messages.loadFailed)
         }
       })
       .finally(() => {
@@ -378,7 +386,7 @@ export function AchievementsEditor({
     return () => {
       controller.abort()
     }
-  }, [load, show])
+  }, [load, readRevision, setInitialError])
 
   function saved(key: string, value: Localized) {
     const id = value.en?.id
@@ -411,6 +419,7 @@ export function AchievementsEditor({
       {...(translationReadiness && { progress: 'missing' as const })}
       nestedDirty={dirty}
     >
+      {initialError && <ReadError message={initialError} retry={retryRead} />}
       <Stack spacing={2}>
         {translationReadiness}
         <MasterDetail>

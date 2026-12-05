@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId } from 'react'
+import { createContext, useEffect, useId } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
 
 import {
@@ -14,6 +14,8 @@ import { useEditorSections } from './EditorSections'
 import type { Readiness } from '@/admin/editorStructure'
 import { adminColor, readinessChipSx, unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
+
+export const EditorSectionOpen = createContext(true)
 
 export function EditorSection({
   title: fallbackTitle,
@@ -219,7 +221,7 @@ export function EditorSection({
       <AccordionDetails
         sx={{ paddingInline: { xs: pixels(mobileEditorInset), md: pixels(editorSectionInset) } }}
       >
-        {children}
+        <EditorSectionOpen.Provider value={expanded}>{children}</EditorSectionOpen.Provider>
       </AccordionDetails>
     </Accordion>
   )

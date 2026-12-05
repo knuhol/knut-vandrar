@@ -37,6 +37,7 @@ export function useDirectoryItems<T extends BaseRecord>(
     },
     total: query.data?.pages[0]?.total ?? 0,
     pending: query.isPending,
+    initialPending: query.isPending || (loadAll && Boolean(hasNextPage) && !isError),
     error: query.error,
     retry: () => {
       void (query.isFetchNextPageError ? fetchNextPage() : query.refetch())

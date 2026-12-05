@@ -1,6 +1,7 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Stack } from '@mui/material'
 import { useEditorRead } from './useEditorRead'
+import { useInitialAdminRead } from './AdminPage'
 import { ReadError } from './ReadError'
 import { editorPanelGap } from './adminFormLayout'
 
@@ -24,21 +25,35 @@ export function EditorRelationships({
 }) {
   const entityId = text(saved.id)
   const path = resource === 'locations' ? 'locations/directory' : resource
-  // A new saved snapshot may change relationships even when the entity ID stays the same.
   const read = useCallback(
     async (signal: AbortSignal) => {
       const result = await api(
-        'admin-listings/' + path + '?limit=1&entity_id=' + encodeURIComponent(text(saved.id)),
+        'admin-listings/' + path + '?limit=1&entity_id=' + encodeURIComponent(entityId),
         'GET',
         undefined,
         signal,
       )
       return (result as unknown as { items?: (AdminListItem | Location)[] }).items?.[0]
     },
-    [path, saved],
+    [path, entityId],
   )
   const supported = ['hikes', 'locations', 'track-collections'].includes(resource)
-  const { data: row, error, refresh } = useEditorRead(entityId && supported ? read : undefined)
+  const enabled = Boolean(entityId && supported)
+  const {
+    data: row,
+    error,
+    refresh,
+    refreshing,
+    invalidate,
+  } = useEditorRead(enabled ? read : undefined)
+  const lastSaved = useRef(saved)
+  useEffect(() => {
+    if (lastSaved.current !== saved) {
+      lastSaved.current = saved
+      invalidate()
+    }
+  }, [invalidate, saved])
+  useInitialAdminRead({ pending: enabled && refreshing, error, retry: refresh })
   useEffect(() => {
     onLocationDependencies?.(
       row?.id === entityId && 'kind' in row

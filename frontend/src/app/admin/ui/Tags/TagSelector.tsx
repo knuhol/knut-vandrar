@@ -1,8 +1,11 @@
-import { useId, useMemo, useState } from 'react'
+import { useContext, useId, useMemo, useState } from 'react'
 import { Alert, Box, Button, IconButton, Stack, Typography } from '@mui/material'
 import { Tag, X } from 'lucide-react'
 
+import { useInitialAdminRead } from '../AdminPage'
+import { EditorSectionOpen } from '../EditorSection'
 import { Panel } from '../EditorPanels'
+import { OperationStatus } from '../PersistenceControls'
 import { SearchInput } from '../SearchInput'
 import { useEditorRead } from '../useEditorRead'
 import { ReadError } from '../ReadError'
@@ -14,7 +17,6 @@ import {
   adminControlOutline,
   adminOverlaySurface,
   adminTranslucentRow,
-  adminValidationSurface,
 } from '@/admin/palette'
 import { pluralCount } from '@/admin/plural'
 import {
@@ -38,9 +40,17 @@ export type TagChoice = {
   pending?: boolean
 }
 
-export function matchTags<T extends { name: string }>(tags: T[], query: string) {
+export function matchTags<T extends { name: string; group_name?: string | null }>(
+  tags: T[],
+  query: string,
+) {
   const term = tagNameSearch(query)
-  return term.length >= 3 ? tags.filter(({ name }) => tagNameSearch(name).includes(term)) : []
+  return term.length >= 3
+    ? tags.filter(
+        ({ name, group_name }) =>
+          tagNameSearch(name).includes(term) || tagNameSearch(group_name ?? '').includes(term),
+      )
+    : []
 }
 
 export function TagSelector({
@@ -180,10 +190,6 @@ export function TagSelector({
                       justifySelf: 'end',
                       alignSelf: 'center',
                       whiteSpace: 'nowrap',
-                      minHeight: (theme) => theme.spacing(3.75),
-                      px: 1.25,
-                      minWidth: { add: 47, move: 57, unavailable: 97 }[action],
-                      '&.Mui-disabled': { borderColor: adminControlOutline },
                     }}
                     disabled={action === 'unavailable'}
                     aria-label={labels.actions[action] + ' ' + tag.name}
@@ -223,11 +229,7 @@ export function TagSelector({
         const links = [...Map.groupBy(byId.values(), ({ entity }) => entity).values()]
         return (
           <Stack key={reason} gap={1}>
-            <Alert
-              severity="error"
-              id={id + String(index)}
-              sx={{ bgcolor: adminValidationSurface }}
-            >
+            <Alert severity="error" id={id + String(index)}>
               {reason}
             </Alert>
             {links.map((group) => (
@@ -265,7 +267,18 @@ export function EntityTagsPanel({
   error?: string
 }) {
   const [open, setOpen] = useState(false)
-  const { data, error: readError, refresh } = useEditorRead(readTagRegistry)
+  const assignedNamesNeeded = value.length > 0
+  const {
+    data,
+    error: readError,
+    refresh,
+  } = useEditorRead(assignedNamesNeeded || open ? readTagRegistry : undefined)
+  const openSection = useContext(EditorSectionOpen)
+  useInitialAdminRead({
+    pending: openSection && assignedNamesNeeded && !data && !readError,
+    error: openSection && assignedNamesNeeded && readError,
+    retry: refresh,
+  })
   const tags = useMemo(() => data?.tags ?? [], [data])
   const assigned = tags.filter((tag) => value.includes(tag.id))
   const missing = data ? value.filter((id) => !tags.some((tag) => tag.id === id)) : []
@@ -331,14 +344,14 @@ export function EntityTagsPanel({
         variant="outlined"
         sx={{ alignSelf: 'flex-start' }}
         aria-expanded={open}
-        disabled={!data}
         onClick={() => {
           setOpen((current) => !current)
         }}
       >
         {labels.addTags}
       </Button>
-      {open && (
+      {open && !data && !readError && <OperationStatus label={messages.loading} />}
+      {open && data && (
         <TagSelector
           choices={choices}
           select={(tag) => {

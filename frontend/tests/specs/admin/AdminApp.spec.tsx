@@ -330,12 +330,12 @@ test('a stale publication revision refreshes the hike and a retry reveals field 
   expect(screen.queryByText(messages.hikeWorkflow.publicationChanged)).not.toBeInTheDocument()
 })
 
-test('Hikes exposes a stable link to each editor and every admin workspace', () => {
+test('Hikes exposes a stable link to each editor and every admin workspace', async () => {
   render(<AdminApp environment="local" route={{ workspace: 'resource', resource: resources[0] }} />)
   expect(
     screen.queryByRole('navigation', { name: messages.adminBreadcrumbs.label }),
   ).not.toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Muddus' })).toHaveAttribute(
+  expect(await screen.findByRole('link', { name: 'Muddus' })).toHaveAttribute(
     'href',
     '/admin/hikes/hike-id',
   )

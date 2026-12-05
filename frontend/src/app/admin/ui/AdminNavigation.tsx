@@ -8,7 +8,6 @@ import { AdminMessage } from './AdminMessage'
 import { WorkspaceIcon } from './EntityList/DirectoryParts'
 import { EnvironmentBadge, type DeploymentEnvironment } from './EnvironmentIndicator'
 import { adminHref, adminNavigation } from '@/admin/routes'
-import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.adminNavigation
@@ -26,7 +25,6 @@ const itemSx = {
     borderInlineStartColor: 'var(--admin-nav-accent)',
   },
 } as const
-const tagNavigationSx = { ...itemSx, '--admin-nav-accent': adminColor('entity', 'tag') }
 
 function NavigationIcon({ children }: { children: ReactNode }) {
   return <Box sx={{ display: 'grid', placeItems: 'center', flex: '0 0 32px' }}>{children}</Box>
@@ -130,15 +128,8 @@ export function AdminNavigation({
                       ? {
                           ...itemSx,
                           color: 'var(--developer-accent)',
-                          '&.Mui-selected': {
-                            ...itemSx['&.Mui-selected'],
-                            color: 'var(--developer-accent)',
-                            borderInlineStartColor: 'var(--developer-accent)',
-                          },
                         }
-                      : name === 'tags'
-                        ? tagNavigationSx
-                        : itemSx
+                      : itemSx
                   }
                   key={name}
                   href={adminHref(name)}

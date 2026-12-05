@@ -30,6 +30,7 @@ import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { editorFieldGap } from './adminFormLayout'
 import { LanguageIndicator } from './LanguageIndicator'
 import { PersistenceControls } from './PersistenceControls'
+import { useInitialAdminRead } from './AdminPage'
 import { ReadError } from './ReadError'
 import {
   TranslationSurface,
@@ -117,17 +118,25 @@ export function TranslationConfigurations({
   assignments,
   onDirtyChange,
 }: Dirty & { recordId?: string; assignments?: boolean }) {
-  const load = useCallback(async (signal: AbortSignal) => {
-    const [configurations, policies] = await Promise.all([
-      api(endpoint, 'GET', undefined, signal),
-      api(policiesPath, 'GET', undefined, signal),
-    ])
-    return {
-      configurations: configurations as unknown as Config[],
-      policies: policies as unknown as Policy[],
-    }
-  }, [])
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const [configurations, policies] = await Promise.all([
+        api(endpoint, 'GET', undefined, signal),
+        assignments ? api(policiesPath, 'GET', undefined, signal) : [],
+      ])
+      return {
+        configurations: configurations as unknown as Config[],
+        policies: policies as unknown as Policy[],
+      }
+    },
+    [assignments],
+  )
   const read = useTranslationPoll(load)
+  useInitialAdminRead({
+    pending: !read.data && !read.error,
+    error: read.error,
+    retry: read.refresh,
+  })
   const configurations = read.data?.configurations
   const selected = configurations?.find(({ id }) => id === recordId)
   if (recordId) {
@@ -235,6 +244,11 @@ function ConfigEditor({
   const active = editing && Boolean(record?.active)
   const assigned = editing ? (record?.field_types?.length ?? 0) : 0
   const models = useTranslationModels()
+  useInitialAdminRead({
+    pending: !models.data && !models.error,
+    error: models.data ? false : models.error,
+    retry: models.refresh,
+  })
   const availableModels = models.data?.models.filter(selectableModel) ?? []
   const selectedModel = models.data?.models.find(({ id }) => id === draft.model)
   const listedModel = selectedModel && selectableModel(selectedModel)

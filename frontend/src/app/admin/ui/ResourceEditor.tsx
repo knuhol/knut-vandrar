@@ -29,6 +29,7 @@ import { EditorCreation } from './EditorCreation'
 import { EditorRecord } from './EditorRecord'
 import { useEditorRead } from './useEditorRead'
 import { useTranslationPoll } from './useTranslationPoll'
+import { useInitialAdminRead } from './AdminPage'
 import { ReadError } from './ReadError'
 import { EditorRelationships } from './EditorRelationships'
 import { EntityHeader } from './EntityHeader'
@@ -204,6 +205,11 @@ function Editor({
   const readiness = useTranslationPoll(
     id && resource.kind === 'hike' && source.published === false ? loadReadiness : undefined,
   )
+  useInitialAdminRead({
+    pending: needsDiscovery && discovery.data === undefined && !discovery.error,
+    error: discovery.error,
+    retry: discovery.refresh,
+  })
   const ongoingUnavailable = needsDiscovery && (discovery.data ?? true)
   const isLocation = resource.name === 'locations'
   const [linkedLocation, setLinkedLocation] = useState<boolean>()
@@ -791,17 +797,7 @@ function Editor({
   )
   function feedbackAt(target: string) {
     return feedback.message && feedback.target === target ? (
-      <AdminMessage
-        message={feedback.message}
-        severity={feedback.severity}
-        persistence={
-          feedback.target === 'save'
-            ? feedback.severity === 'success'
-              ? 'saved'
-              : 'failed'
-            : undefined
-        }
-      />
+      <AdminMessage message={feedback.message} severity={feedback.severity} />
     ) : null
   }
   useEffect(() => {

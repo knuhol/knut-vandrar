@@ -26,6 +26,7 @@ import {
 import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
 import { TranslationStatusTransition } from './TranslationStatusTransition'
 import { OperationStatus } from './PersistenceControls'
+import { useInitialAdminRead } from './AdminPage'
 import { ReadError } from './ReadError'
 import { TranslationProcessing } from './TranslationProcessing'
 import {
@@ -84,6 +85,11 @@ export function TranslationRequest({
     [],
   )
   const counts = useTranslationPoll(load)
+  useInitialAdminRead({
+    pending: !counts.data && !counts.error,
+    error: counts.error,
+    retry: counts.refresh,
+  })
   useEffect(() => {
     onDirtyChange?.(dirty || busy)
     return () => onDirtyChange?.(false)
@@ -379,6 +385,11 @@ function HumanTranslationQueue({
   const page =
     result.data?.key === key && result.data?.advancing === advancing ? result.data?.page : undefined
   const latest = page?.item
+  useInitialAdminRead({
+    pending: (!page || (!latest && Boolean(page.next || page.previous))) && !result.error,
+    error: result.error,
+    retry: result.refresh,
+  })
   if (page && advancing === 'find') {
     const next = page.next ?? page.previous
     setFocus(

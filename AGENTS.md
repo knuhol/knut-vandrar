@@ -51,13 +51,17 @@ Do not interpret general instructions to complete, verify or synchronize an impl
 
 ## Admin visual isolation
 
+The admin design system is authoritative. Reuse shared components, theme tokens and approved variants. Keep dimensions, typography and visual variants in the shared component or theme. Obtain explicit owner approval before adding a variant. The only approved admin text-button sizes are standard (44 px) and small (30 px). Use the shared MUI alert styles for severity, layout and actions.
+
+Use the shared page loading boundary for every admin workspace, including Field admin. Keep navigation and the shell visible and use the shared admin loading bar until the initial presentation data is ready. Reveal the page together. Keep background and on-demand reads independent of the initial page, preserve mounted content and drafts during refresh, and give initial failures the shared error with Retry.
+
 Use sentence case and the shared admin required-field convention in all forms. At rest, required fields use medium (500) primary text and a rounded 2 px left border in the panel’s semantic colour. Optional fields use regular (400) secondary text at the same size and the standard outline. Highlight all sides on hover. Keep dimensions fixed, measure padding from the inner border and preserve validation and accessible required semantics.
 
 The admin owns its stylesheet entry, MUI dark theme, Roboto typography, dimensions, shape and interaction states. Keep public stylesheets, Tailwind utilities and public visual tokens out of admin, including portal content. The public design-token, Tailwind, typography, card, text-link and bright-orange focus conventions below apply to the public frontend. Behaviour-only accessibility helpers may be shared. Follow the scoped admin instructions for semantic colours and keyboard focus. Use the approved Locations listing as the reference for admin row density, readable type and relationship interactions.
 
 ## Frontend instructions
 
-- Maximize server rendering and keep page loading fast. Do not add page loading indicators, progress bars, spinners, or artificial delays. Requests for a page loading animation mean subtle entrance animations for content near the top of the screen, using CSS where possible without waiting for hydration and respecting reduced-motion preferences.
+- Maximize server rendering and keep page loading fast. On the public site, do not add page loading indicators, progress bars, spinners, or artificial delays. Requests for a page loading animation mean subtle entrance animations for content near the top of the screen, using CSS where possible without waiting for hydration and respecting reduced-motion preferences.
 - Add a subtle CSS entrance animation to the top content of every new public page. Reuse the shared `content-enter` utility or `PageHeader` entrance option and the `--duration-entrance` token so timing stays consistent across pages. Respect reduced-motion preferences and never wait for hydration or add artificial delays.
 - Prefer Tailwind utilities for component styling whenever practical.
 - Keep `frontend/src/app/globals.css` limited to essential global rules that cannot be handled through Tailwind configuration or component styling. Prefer removing it when no such rules remain.
@@ -79,7 +83,6 @@ The admin owns its stylesheet entry, MUI dark theme, Roboto typography, dimensio
 - Use the shared `FocusIndicator` to suppress focus decoration after touch input, including when a modal opens or a menu restores focus. Preserve actual focus management for dialogs and menus, and restore the visible indicator when keyboard input resumes. Limit hover-only decoration to devices that support hover so it clears after touch interactions.
 - When a tap or click closes a chapter, release focus from its header after the closing animation finishes. Release it immediately if reduced motion skips the animation. Keep focus on the header when closing with the keyboard.
 - When refactoring or cleaning up, check for files and other artifacts that are no longer used and remove them when safe.
-
 
 ## Image delivery and motion
 

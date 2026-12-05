@@ -20,7 +20,7 @@ import {
 import { ChevronDown, ChevronUp, GripVertical, MoveVertical } from 'lucide-react'
 
 import { DirectoryRow, EntityDirectoryPresentation } from '../EntityList/DirectoryParts'
-import { Panel, Panels } from '../EditorPanels'
+import { Panel, Panels, panelPairQuery } from '../EditorPanels'
 import { adminColor } from '@/admin/palette'
 import { pluralCount } from '@/admin/plural'
 import messages from '@/admin/messages/en.json'
@@ -38,6 +38,9 @@ type DragSession = {
   step: number
   rows: DOMRect[]
 }
+
+const orderHeadingHeight = 28
+const orderRowGap = 0.5
 
 export function TagOrderList<T extends { id: string }>({
   items,
@@ -209,7 +212,7 @@ export function TagOrderList<T extends { id: string }>({
         </Stack>
       )}
       <Panels align="start" columns={direct ? 'minmax(0, 1fr) 17.125rem' : 'minmax(0, 1fr)'}>
-        <Stack gap={0.5} minWidth={0}>
+        <Stack gap={orderRowGap} minWidth={0}>
           {positions && (
             <Box
               aria-hidden
@@ -219,7 +222,7 @@ export function TagOrderList<T extends { id: string }>({
                 columnGap: 1,
                 paddingInlineStart: 0.75,
                 paddingInlineEnd: 1.25,
-                minHeight: 28,
+                minHeight: orderHeadingHeight,
                 alignItems: 'center',
               }}
             >
@@ -482,55 +485,65 @@ export function TagOrderList<T extends { id: string }>({
           </Box>
         </Stack>
         {direct && (
-          <Panel title={labels.moveTo} elevated>
-            <Stack gap={1.25}>
-              {render(direct)}
-              <Typography variant="body2" color="text.secondary">
-                {labels.currentPosition
-                  .replace(
-                    '{position}',
-                    String(items.findIndex((item) => item.id === direct.id) + 1),
-                  )
-                  .replace('{total}', String(items.length))}
-              </Typography>
-              <FormLabel htmlFor={positionInputId} required>
-                {labels.newPosition}
-              </FormLabel>
-              <Stack direction="row" gap={1} alignItems="center">
-                <TextField
-                  id={positionInputId}
-                  type="number"
-                  required
-                  value={target}
-                  sx={{
-                    maxWidth: 100,
-                    '& .MuiOutlinedInput-root': { height: 'var(--admin-touch-target)' },
-                  }}
-                  onChange={(event) => {
-                    setTarget(event.target.value)
-                  }}
-                  slotProps={{ htmlInput: { min: 1, max: items.length, step: 1 } }}
-                />
-                <Button
-                  variant="outlined"
-                  sx={{ alignSelf: 'center' }}
-                  disabled={
-                    !(
-                      Number.isInteger(Number(target)) &&
-                      Number(target) >= 1 &&
-                      Number(target) <= items.length
+          <Box
+            sx={(theme) => ({
+              [panelPairQuery]: {
+                pt: positions
+                  ? `calc(${String(orderHeadingHeight)}px + ${theme.spacing(orderRowGap)})`
+                  : 0,
+              },
+            })}
+          >
+            <Panel title={labels.moveTo} elevated>
+              <Stack gap={1.25}>
+                {render(direct)}
+                <Typography variant="body2" color="text.secondary">
+                  {labels.currentPosition
+                    .replace(
+                      '{position}',
+                      String(items.findIndex((item) => item.id === direct.id) + 1),
                     )
-                  }
-                  onClick={() => {
-                    move(direct.id, Number(target) - 1)
-                    setDirect(undefined)
-                  }}
-                >
-                  {labels.move}
-                </Button>
+                    .replace('{total}', String(items.length))}
+                </Typography>
+                <FormLabel htmlFor={positionInputId} required>
+                  {labels.newPosition}
+                </FormLabel>
+                <Stack direction="row" gap={1} alignItems="center">
+                  <TextField
+                    id={positionInputId}
+                    type="number"
+                    required
+                    value={target}
+                    sx={{
+                      maxWidth: 100,
+                      '& .MuiOutlinedInput-root': { height: 'var(--admin-touch-target)' },
+                    }}
+                    onChange={(event) => {
+                      setTarget(event.target.value)
+                    }}
+                    slotProps={{ htmlInput: { min: 1, max: items.length, step: 1 } }}
+                  />
+                  <Button
+                    variant="outlined"
+                    sx={{ alignSelf: 'center' }}
+                    disabled={
+                      !(
+                        Number.isInteger(Number(target)) &&
+                        Number(target) >= 1 &&
+                        Number(target) <= items.length
+                      )
+                    }
+                    onClick={() => {
+                      move(direct.id, Number(target) - 1)
+                      setDirect(undefined)
+                    }}
+                  >
+                    {labels.move}
+                  </Button>
+                </Stack>
               </Stack>
-            </Stack>
-          </Panel>
+            </Panel>
+          </Box>
         )}
       </Panels>
     </Stack>

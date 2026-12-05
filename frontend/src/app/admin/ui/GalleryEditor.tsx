@@ -23,6 +23,8 @@ import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow } from './EditorFieldRow'
 import { PendingUploadRow } from './PendingUploadRow'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
+import { ReadError } from './ReadError'
+import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { isCommandEnter } from '@/admin/shortcuts'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
@@ -71,6 +73,12 @@ export function GalleryEditor({
   onDirtyChange: (dirty: boolean) => void
 }) {
   const [countKnown, setCountKnown] = useState(false)
+  const {
+    error: initialError,
+    setError: setInitialError,
+    retry: retryRead,
+    revision: readRevision,
+  } = useAdminSectionRead(gallerySection.title, countKnown)
   const [items, setItems] = useState<Photo[]>([])
   const [total, setTotal] = useState(0)
   const [drafts, setDrafts] = useState<Partial<Record<string, GalleryText>>>({})
@@ -159,7 +167,7 @@ export function GalleryEditor({
         }
       } catch (error) {
         if (!controller.signal.aborted) {
-          setMessage(error instanceof Error ? error.message : messages.loadFailed)
+          setInitialError(error instanceof Error ? error.message : messages.loadFailed)
         }
       }
     }
@@ -167,7 +175,7 @@ export function GalleryEditor({
     return () => {
       controller.abort()
     }
-  }, [hikeId, setMessage])
+  }, [hikeId, readRevision, setInitialError])
 
   function savePhoto(photo: Photo, explicit: boolean) {
     return run(photo.id, async () => {
@@ -375,6 +383,7 @@ export function GalleryEditor({
         .join(' · ')}
       nestedDirty={dirty || coverDirty}
     >
+      {initialError && <ReadError message={initialError} retry={retryRead} />}
       <PanelStack>
         {translationReadiness}
         <Panel dirty={coverDirty} title={messages.hikeEditor.cover} icon={ImageIcon}>

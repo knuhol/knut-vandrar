@@ -29,7 +29,7 @@ export function useEditorRead<T>(read?: (signal: AbortSignal) => Promise<T>, int
             data: previous.read === read ? previous.data : undefined,
             read,
             revision,
-            error: error instanceof Error ? error.message : messages.loadFailed,
+            error: (error instanceof Error && error.message) || messages.loadFailed,
           }))
         }
       }

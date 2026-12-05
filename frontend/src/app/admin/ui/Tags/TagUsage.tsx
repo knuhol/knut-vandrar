@@ -6,6 +6,7 @@ import {
   RelationshipCollection,
   type RelationshipPageRequest,
 } from '../EntityList/RelationshipCollection'
+import { useInitialAdminRead } from '../AdminPage'
 import { useEditorRead } from '../useEditorRead'
 import { ReadError } from '../ReadError'
 import { editorPanelGap } from '../adminFormLayout'
@@ -111,6 +112,7 @@ export function TagUsageLinks({
     [path],
   )
   const { data, error, refresh } = useEditorRead(count ? read : undefined)
+  useInitialAdminRead({ pending: Boolean(count) && !data && !error, error, retry: refresh })
   if (error) {
     return <ReadError message={error} retry={refresh} />
   }

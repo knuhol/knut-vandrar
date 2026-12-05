@@ -197,13 +197,17 @@ export function AdminShell({
       <Stack
         component="main"
         spacing={2}
+        useFlexGap
         sx={(theme) => ({
           minWidth: 0,
           p: { xs: 2, md: 3 },
           [theme.breakpoints.down('md')]: {
-            '&:has(> [data-editor-workspace])': {
+            '&:has(> [data-admin-page]:not([hidden]) > [data-editor-workspace])': {
               px: 0,
-              '& > :not([data-editor-workspace])': { mx: 2 },
+              '& > :not([data-admin-page]), & > [data-admin-page] > :not([data-editor-workspace])':
+                {
+                  mx: 2,
+                },
             },
           },
         })}

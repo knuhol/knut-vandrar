@@ -51,10 +51,13 @@ export function PanelStack({ children }: { children: ReactNode }) {
   )
 }
 
+const panelPairMinWidth = '48rem'
+export const panelPairQuery = `@container panelPair (min-width: ${panelPairMinWidth})`
+
 export function Panels({
   children,
-  columns = '1fr 1fr',
-  minWidth = '48rem',
+  columns = 'minmax(0, 1fr) minmax(0, 1fr)',
+  minWidth = panelPairMinWidth,
   formWidths,
   minContentWidths,
   align = 'stretch',

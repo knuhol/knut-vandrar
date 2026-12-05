@@ -94,6 +94,32 @@ test('a tag blocked by another member remains searchable with its reason', () =>
   expect(button).not.toBeInTheDocument()
 })
 
+test('group name matches return member tags in effective order with existing eligibility', () => {
+  const direction = { ...baseTag, group_id: 'direction', group_name: 'Direction' }
+  render(
+    <TagSelector
+      membership
+      choices={[
+        { tag: { ...direction, id: 'sobo', name: 'Southbound' }, action: 'move' },
+        { tag: { ...direction, id: 'nobo', name: 'Northbound' }, action: 'unavailable' },
+        { tag: { ...baseTag, id: 'waymarked', name: 'Waymarked' }, action: 'add' },
+      ]}
+      select={jest.fn()}
+    />,
+  )
+  const search = screen.getByRole('textbox', { name: 'Search tags' })
+  fireEvent.change(search, { target: { value: 'di' } })
+  expect(screen.queryByRole('button', { name: 'Move Southbound' })).not.toBeInTheDocument()
+  fireEvent.change(search, { target: { value: 'directi' } })
+  const southbound = screen.getByRole('button', { name: 'Move Southbound' })
+  const northbound = screen.getByRole('button', { name: 'Unavailable Northbound' })
+  expect(
+    southbound.compareDocumentPosition(northbound) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(northbound).toBeDisabled()
+  expect(screen.queryByRole('button', { name: /Direction|Waymarked/ })).not.toBeInTheDocument()
+})
+
 test('a registry match can move directly beyond the current window', () => {
   const items = Array.from({ length: 146 }, (_, index) => ({ id: 'item-' + String(index + 1) }))
   const move = jest.fn()

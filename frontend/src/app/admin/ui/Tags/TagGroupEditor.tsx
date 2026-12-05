@@ -581,11 +581,7 @@ export function TagGroupEditor({
                   </Stack>
                 }
               >
-                <Panels
-                  align="start"
-                  minWidth="52rem"
-                  columns="minmax(0, min(43%, 29rem)) minmax(0, 38.25rem)"
-                >
+                <Panels align="start">
                   <Stack gap={1}>
                     <TagOrderList
                       positions={false}

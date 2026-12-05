@@ -7,6 +7,7 @@ import { DevelopmentTools } from '../developmentTools/DevelopmentTools'
 import { FieldShell } from '../field/FieldShell'
 import { FieldWorkspace } from '../field/FieldWorkspace'
 import { AdminConfirmation } from './AdminConfirmation'
+import { AdminPage } from './AdminPage'
 
 import { SearchWorkspace } from './SearchWorkspace'
 import { AdminShell } from './AdminShell'
@@ -118,7 +119,9 @@ export function AdminApp({
       <FieldShell>
         <AdminConfirmation />
         {sessionNotice}
-        <FieldWorkspace onDirtyChange={onDirtyChange} />
+        <AdminPage>
+          <FieldWorkspace onDirtyChange={onDirtyChange} />
+        </AdminPage>
       </FieldShell>
     )
   }
@@ -141,43 +144,49 @@ export function AdminApp({
         }}
       >
         {sessionNotice}
-        {route.workspace === 'tags' && (
-          <TagsWorkspace
-            key={(route.group ? 'group/' : 'tag/') + (route.recordId ?? '')}
-            route={route}
-            onDirtyChange={onDirtyChange}
-          />
-        )}
-        {route.workspace === 'search' && <SearchWorkspace />}
-        {route.workspace === 'resource' &&
-          (route.recordId ? (
-            <ResourceEditor
-              key={route.resource.name + '/' + route.recordId}
-              resource={route.resource}
-              recordId={route.recordId}
+        <AdminPage key={JSON.stringify(route)}>
+          {route.workspace === 'tags' && (
+            <TagsWorkspace
+              key={(route.group ? 'group/' : 'tag/') + (route.recordId ?? '')}
+              route={route}
               onDirtyChange={onDirtyChange}
             />
-          ) : (
-            <ResourceList key={route.resource.name} resource={route.resource} />
-          ))}
-        {route.workspace === 'track-collections' && (
-          <TrackCollections
-            selection={route.selection}
-            creating={route.creating}
-            onDirtyChange={onDirtyChange}
-          />
-        )}
-        {route.workspace === 'translations' && <TranslationRequest onDirtyChange={onDirtyChange} />}
-        {route.workspace === 'translation-configurations' && (
-          <TranslationConfigurations
-            key={route.recordId ?? 'directory'}
-            recordId={route.recordId}
-            assignments={route.assignments}
-            onDirtyChange={onDirtyChange}
-          />
-        )}
-        {route.workspace === 'dev-tools' && environment === 'local' && <DevelopmentTools />}
-        {route.workspace === 'garmin-inreach' && <GarminWorkspace onDirtyChange={onDirtyChange} />}
+          )}
+          {route.workspace === 'search' && <SearchWorkspace />}
+          {route.workspace === 'resource' &&
+            (route.recordId ? (
+              <ResourceEditor
+                key={route.resource.name + '/' + route.recordId}
+                resource={route.resource}
+                recordId={route.recordId}
+                onDirtyChange={onDirtyChange}
+              />
+            ) : (
+              <ResourceList key={route.resource.name} resource={route.resource} />
+            ))}
+          {route.workspace === 'track-collections' && (
+            <TrackCollections
+              selection={route.selection}
+              creating={route.creating}
+              onDirtyChange={onDirtyChange}
+            />
+          )}
+          {route.workspace === 'translations' && (
+            <TranslationRequest onDirtyChange={onDirtyChange} />
+          )}
+          {route.workspace === 'translation-configurations' && (
+            <TranslationConfigurations
+              key={route.recordId ?? 'directory'}
+              recordId={route.recordId}
+              assignments={route.assignments}
+              onDirtyChange={onDirtyChange}
+            />
+          )}
+          {route.workspace === 'dev-tools' && environment === 'local' && <DevelopmentTools />}
+          {route.workspace === 'garmin-inreach' && (
+            <GarminWorkspace onDirtyChange={onDirtyChange} />
+          )}
+        </AdminPage>
       </AdminShell>
     </Refine>
   )

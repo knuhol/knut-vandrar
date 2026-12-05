@@ -24,6 +24,8 @@ import { AccommodationOption } from './AccommodationOption'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
+import { ReadError } from './ReadError'
+import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { canPopulateHikeSection, overnightStayEntryFields } from '@/admin/hikeAutomation'
 import { confirmAdmin } from '@/admin/confirm'
@@ -78,6 +80,12 @@ export function OvernightStaysEditor({
   const validation = useExplicitFieldErrors('overnight-stays')
   const path = overnightEditor.path(hikeId)
   const [countKnown, setCountKnown] = useState(false)
+  const {
+    error: initialError,
+    setError: setInitialError,
+    retry: retryRead,
+    revision: readRevision,
+  } = useAdminSectionRead('overnight-stays', countKnown)
   const [stays, setStays] = useState<OvernightStay[]>([])
   const [selection, setSelection] = useState<OvernightStay | null>()
   const [draft, setDraft] = useState<Draft>(draftFor)
@@ -149,11 +157,12 @@ export function OvernightStaysEditor({
           throw new TypeError(messages.loadFailed)
         }
         if (active && generation === writeGeneration.current) {
+          setInitialError('')
           acceptStays(result as OvernightStay[])
         }
       } catch {
         if (active && generation === writeGeneration.current) {
-          setError(messages.loadFailed)
+          setInitialError(messages.loadFailed)
         }
       }
     }
@@ -161,7 +170,7 @@ export function OvernightStaysEditor({
     return () => {
       active = false
     }
-  }, [path, importVersion])
+  }, [path, importVersion, readRevision, setInitialError])
 
   useEffect(() => {
     if (!poiRequest) {
@@ -361,6 +370,7 @@ export function OvernightStaysEditor({
             >
               {messages.overnightAdd}
             </Button>
+            {initialError && <ReadError message={initialError} retry={retryRead} />}
             {error && selection === undefined && <Alert severity="error">{error}</Alert>}
             {countKnown && stays.length === 0 && <Typography>{messages.overnightEmpty}</Typography>}
             <RecordList>

@@ -8,7 +8,7 @@ Read and follow [the admin UI guidelines](../../../../docs/admin-ui.md) before c
 - Import only the admin stylesheet entry and admin component styles. Start from MUI dark surfaces, Roboto, MUI spacing, shape and action states. Keep visual overrides in the admin theme or its scoped stylesheet. Use admin semantic tokens by meaning; entity, lifecycle, publication, provenance, readiness, validation, persistence and interaction have independent owners. Native and MUI controls, composite fields and body-mounted portals use the admin keyboard focus treatment. Preserve reduced motion, forced colours and input modality. Verify styles on direct visits, client router navigation in both directions and browser history. Keep API resource metadata and schema helpers centralized in `src/admin`.
 - Saving source content or review status must never request paid translations. Only a separately confirmed request may enqueue work.
 
-- Keep admin buttons content-sized through the scoped MUI theme. Group related actions in horizontal rows that can wrap on narrow screens; do not stretch buttons across the page.
+- Use the scoped MUI theme’s 44 px standard and 30 px small text buttons and shared semantic alerts. Keep buttons content-sized. Group related actions in horizontal rows that can wrap on narrow screens; do not stretch buttons across the page.
 
 - Define entity field sections centrally in `src/admin/resources.ts` and use `EditorSection` within a single entity-level `EditorSections` provider for collapsible groups. Use deterministic initial state. An explicit section link takes precedence over the editor default. Render the form and its numbered index from the same ordered sections. Index navigation, direct accordion toggles and validation use a single open panel. Apply the shared primary-blue destination highlight after layout settles. Keep collapsed content mounted to retain edits, reveal invalid required fields on Save, and include newly added schema fields through the fallback group.
 
@@ -16,7 +16,7 @@ Read and follow [the admin UI guidelines](../../../../docs/admin-ui.md) before c
 
 - Use the owner-approved Locations workspace as the reference for listing typography, density, native relationship links and on-demand list options. Compose each entity around its actual relationships as described in the admin UI guidelines.
 
-- Use the shared record-loading boundary and editor headings for entity editors. Keep the same entity mounted during refresh and retry. Key the boundary by record identity and preserve local drafts when applying a fresh read.
+- Use the shared admin page loading boundary and editor headings. Register the essential reads for the initial presentation, including data for the initially open section. Keep background and on-demand data outside the boundary. Key the page by identity and keep the last successful content and local drafts mounted through refresh and retry.
 
 - Use canonical server baselines for conditional section saves. Keep malformed input and in-flight writes guarded. Autosave and background validation preserve focus, scroll and the open accordion. Only explicit Save or Publish may reveal and focus an error.
 

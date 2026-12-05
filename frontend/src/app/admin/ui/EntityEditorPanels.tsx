@@ -39,13 +39,11 @@ type PanelDefinition = {
   minContentWidth?: number
   splitAfter?: number
 }
-type PanelRow =
-  | PanelDefinition[]
-  | { panels: PanelDefinition[]; minWidth: string; columns: string }
-  | { control: string }
+type PanelContent = PanelDefinition | { control: string }
+type PanelRow = PanelContent[] | { panels: PanelContent[]; minWidth: string; columns: string }
 
-function rowPanels(row: PanelRow) {
-  return Array.isArray(row) ? row : 'control' in row ? [] : row.panels
+function panelFields(panel: PanelContent) {
+  return 'control' in panel ? [panel.control] : panel.fields
 }
 
 const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
@@ -141,8 +139,8 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           icon: Fingerprint,
           fields: ['name'],
         },
+        { control: 'tag_ids' },
       ],
-      { control: 'tag_ids' },
       [
         {
           title: labels.visitorNotes,
@@ -269,7 +267,7 @@ export function editorPanelLayout({
   }
   const knownFields = new Set(
     panelRows.flatMap((row) =>
-      'control' in row ? [row.control] : rowPanels(row).flatMap(({ fields }) => fields),
+      (Array.isArray(row) ? row : row.panels).flatMap((panel) => panelFields(panel)),
     ),
   )
   const parent = nestedFields[sectionId]
@@ -281,16 +279,17 @@ export function editorPanelLayout({
     return (
       <PanelStack>
         {panelRows.map((row) => {
-          if ('control' in row) {
-            return <Fragment key={row.control}>{fields[row.control]}</Fragment>
-          }
-          const definitions = rowPanels(row)
           const layout = Array.isArray(row) ? undefined : row
-          const panels = definitions.filter(({ fields: names }) =>
-            names.some((name) => Object.hasOwn(fields, name)),
+          const definitions = Array.isArray(row) ? row : row.panels
+          const panels = definitions.filter((panel) =>
+            panelFields(panel).some((name) => Object.hasOwn(fields, name)),
           )
-          const panelContent = panels.map(
-            ({ title, icon, fields: names, caption, width, splitAfter }) => (
+          const panelContent = panels.map((panel) => {
+            if ('control' in panel) {
+              return <Fragment key={panel.control}>{fields[panel.control]}</Fragment>
+            }
+            const { title, icon, fields: names, caption, width, splitAfter } = panel
+            return (
               <Panel
                 key={title}
                 title={title}
@@ -320,21 +319,20 @@ export function editorPanelLayout({
                   renderFields(names)
                 )}
               </Panel>
-            ),
-          )
+            )
+          })
+          const [left, right] = panels
+          const definitionPair =
+            panels.length === 2 && !('control' in left) && !('control' in right)
           return panels.length > 1 ? (
             <Panels
-              key={definitions[0].title}
+              key={panelFields(definitions[0])[0]}
               minWidth={layout?.minWidth}
               columns={layout?.columns}
               minContentWidths={
-                panels.length === 2
-                  ? [panels[0].minContentWidth, panels[1].minContentWidth]
-                  : undefined
+                definitionPair ? [left.minContentWidth, right.minContentWidth] : undefined
               }
-              formWidths={
-                !layout && panels.length === 2 ? [panels[0].width, panels[1].width] : undefined
-              }
+              formWidths={!layout && definitionPair ? [left.width, right.width] : undefined}
             >
               {panelContent}
             </Panels>

@@ -8,6 +8,7 @@ body.admin-theme {
   --admin-sidebar-width: 224px;
   --admin-desktop-sidebar-width: 248px;
   --admin-touch-target: 44px;
+  --admin-small-button-height: 30px;
   --admin-field-height: 40px;
   --admin-relationship-width: 18rem;
   --admin-entity-tint: 5%;

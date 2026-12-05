@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Box, Button, Stack, Typography } from '@mui/material'
+import { useInitialAdminRead } from '../AdminPage'
 import { ReadError } from '../ReadError'
 import { ResourceListHeader } from '../ResourceListHeader'
 import { Hikes } from './Hikes'
@@ -24,7 +25,7 @@ export function EntityList({
   children?: ReactNode
 }) {
   const options = useListOptions(resource)
-  const { items, total, pending, error, retry, more, fetching, loadMore } =
+  const { items, total, pending, initialPending, error, retry, more, fetching, loadMore } =
     useDirectoryItems<AdminListItem>(
       `admin-listings/${resource}`,
       [
@@ -37,6 +38,7 @@ export function EntityList({
       ],
       { enabled: !options.open, loadAll: false },
     )
+  useInitialAdminRead({ pending: initialPending, error: error?.message, retry })
   return (
     <Stack spacing={2}>
       <ResourceListHeader resource={resource} label={label} createHref={adminHref(resource, 'new')}>

@@ -1,9 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Stack, Typography } from '@mui/material'
+import { Stack } from '@mui/material'
 
 import { AdminBreadcrumbs } from './AdminBreadcrumbs'
+import { useInitialAdminRead } from './AdminPage'
+import { OperationStatus } from './PersistenceControls'
 import { useEditorRead } from './useEditorRead'
 import { ReadError } from './ReadError'
 import messages from '@/admin/messages/en.json'
@@ -17,6 +19,7 @@ export function EditorRecord<T extends object>({
   children: (data: T, refresh: () => void, refreshing: boolean) => ReactNode
 }) {
   const { data, refresh, refreshing, error } = useEditorRead(read)
+  useInitialAdminRead({ pending: !data && !error, error: data ? false : error, retry: refresh })
   return (
     <>
       {data ? (
@@ -24,11 +27,7 @@ export function EditorRecord<T extends object>({
       ) : (
         <Stack gap={1}>
           <AdminBreadcrumbs />
-          {!error && (
-            <Typography component="p" variant="listingName" fontWeight="regular">
-              {messages.loading}
-            </Typography>
-          )}
+          {!error && <OperationStatus label={messages.loading} />}
           {error && <ReadError message={error} retry={refresh} />}
         </Stack>
       )}
