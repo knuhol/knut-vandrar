@@ -16,7 +16,7 @@ const ownerIcons: Partial<Record<string, NamedRelation['entity']>> = {
   location: 'hikingArea',
   hikingArea: 'hikingArea',
   trail: 'trail',
-  region: 'region',
+  tag: 'tag',
   achievement: 'achievement',
   photo: 'photo',
 } as const

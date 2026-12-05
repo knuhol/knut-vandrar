@@ -118,22 +118,17 @@ test('status changes update fields across sections and preserve hidden stopping 
   expect(screen.getByRole('textbox', { name: 'Stop stage' })).toHaveValue('11')
 })
 
-test('named route fields follow scope and retain edits when toggled', () => {
+test('named route fields remain available without a tag or route template', () => {
   render(
     <Editor
       schemaName="HikeWrite"
       initial={{
         ...record(initialValue(schemaFor('HikeWrite'))),
-        route_scope: 'named_hiking_route',
         named_route_name: 'Treparksmötet',
       }}
     />,
   )
   fireEvent.click(screen.getByRole('button', { name: /Route and coordinates/ }))
-  expect(screen.getByRole('textbox', { name: 'Named route name' })).toHaveValue('Treparksmötet')
-  select('Route scope', 'custom route')
-  expect(screen.queryByRole('textbox', { name: 'Named route name' })).not.toBeInTheDocument()
-  select('Route scope', 'named hiking route')
   expect(screen.getByRole('textbox', { name: 'Named route name' })).toHaveValue('Treparksmötet')
 })
 
@@ -142,7 +137,6 @@ test('unknown practical information hides options and submission clears invalid 
   const value = {
     ...record(initialValue(schema)),
     kind: 'area',
-    is_loop: true,
     water_sources_status: 'unknown',
     water_sources: ['natural'],
     overnight_options_status: 'unknown',
@@ -157,7 +151,6 @@ test('unknown practical information hides options and submission clears invalid 
   expect(screen.getByRole('combobox', { name: 'Water source' })).toHaveTextContent('Natural water')
   const submitted = record(prepareWrite(schema, value))
   expect(submitted).toMatchObject({
-    is_loop: null,
     water_sources: [],
     overnight_options: [],
     overnight_restrictions: [],
@@ -176,7 +169,6 @@ test('unknown practical information hides options and submission clears invalid 
     'Wilderness hut',
   )
   expect(value.water_sources).toEqual(['natural'])
-  expect(value.is_loop).toBe(true)
 })
 
 test.each([

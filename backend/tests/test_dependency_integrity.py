@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from alembic.config import Config
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -44,6 +45,21 @@ def migrated_postgres(monkeypatch: pytest.MonkeyPatch) -> Iterator[sessionmaker[
         with admin.begin() as conn:
             conn.execute(text(f"DROP SCHEMA {schema} CASCADE"))
         admin.dispose()
+
+
+@pytest.fixture
+def postgres_editor_client(
+    client: TestClient, migrated_postgres: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> TestClient:
+    from knut_vandrar_backend.database.dependencies import get_db
+    from knut_vandrar_backend.main import app
+
+    def isolated_session() -> Iterator[Session]:
+        with migrated_postgres() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, isolated_session)
+    return client
 
 
 @pytest.mark.parametrize("dependency", ["location", "selection", "history"])

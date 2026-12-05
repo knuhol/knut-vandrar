@@ -1,11 +1,9 @@
-import { Box, ButtonBase, Stack, Typography } from '@mui/material'
-import { ChevronRight, Globe } from 'lucide-react'
+import { Box, Stack, Typography } from '@mui/material'
 import { ReadError } from '../ReadError'
 
 import { DirectoryLink, DirectoryRow } from '../EntityList/DirectoryParts'
 import { useDirectoryItems, type Location, type NamedLink } from '../EntityList/DirectoryRead'
 import { formatCountries, RelationshipDisclosure } from '../EntityList/Relations'
-import { adminColor } from '@/admin/palette'
 import { adminHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 
@@ -35,39 +33,6 @@ function NamedLinks({ locationId, relation }: { locationId: string; relation: Re
         </li>
       )}
     </Stack>
-  )
-}
-
-export function LocationRegions({ location }: { location: Location }) {
-  return (
-    <>
-      {location.regions?.map((region) => (
-        <ButtonBase
-          key={region.id}
-          component="a"
-          href={adminHref('regions', region.id)}
-          sx={{
-            gap: 0.5,
-            minWidth: 0,
-            maxWidth: '100%',
-            textAlign: 'left',
-            borderRadius: 1,
-            '@media (hover: hover)': { '&:hover': { bgcolor: 'action.hover' } },
-          }}
-        >
-          <Box
-            component={Globe}
-            aria-hidden
-            size={14}
-            sx={{ color: adminColor('entity', 'region') }}
-          />
-          <Typography noWrap variant="listingRelationship">
-            {region.name || messages.entityList.untitled}
-          </Typography>
-          <Box component={ChevronRight} aria-hidden size={13} sx={{ flexShrink: 0 }} />
-        </ButtonBase>
-      ))}
-    </>
   )
 }
 
@@ -125,7 +90,6 @@ export function LocationRow({ location }: { location: Location }) {
           }}
         >
           {countries && <Typography variant="listingMetadata">{countries}</Typography>}
-          <LocationRegions location={location} />
         </Stack>
       </Box>
       <LocationDisclosures location={location} />

@@ -1,4 +1,4 @@
-"""Typed contracts for destinations, regions and manually authored achievements."""
+"""Typed contracts for destinations and manually authored achievements."""
 
 from datetime import date
 from typing import Annotated, Any
@@ -7,18 +7,16 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
 from knut_vandrar_backend.api.editing import FieldProblem, SectionTranslations
+from knut_vandrar_backend.api.schemas.tag import PublishedTag
 from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
-    AchievementIcon,
-    ArcticCirclePosition,
     InformationStatus,
     LocationKind,
     RestrictionType,
-    TrailType,
     WaterSourceType,
-    Waymarking,
 )
+from knut_vandrar_backend.tags.icons import IconReference
 from knut_vandrar_backend.translations.fields import nonblank, source_schema
 
 IdentityText = Annotated[str, AfterValidator(nonblank)]
@@ -29,11 +27,6 @@ class LocationEnglish(BaseModel):
     name: IdentityText = Field(min_length=1, max_length=200)
     season_note: str | None = None
     overnight_restrictions_note: str | None = None
-
-
-class RegionEnglish(BaseModel):
-    model_config = ConfigDict(json_schema_extra=source_schema("region"))
-    name: IdentityText = Field(min_length=1, max_length=200)
 
 
 class AchievementEnglish(BaseModel):
@@ -65,19 +58,9 @@ class TranslationMetadata(BaseModel):
     locale: str
 
 
-class RegionWrite(BaseModel):
-    english: RegionEnglish
-
-
-class RegionRead(RegionEnglish, TranslatedSectionRead):
-    name: str
-    id: UUID
-    translation: TranslationMetadata
-
-
 class AchievementWrite(BaseModel):
     hike_id: UUID
-    icon: AchievementIcon
+    icon: IconReference
     sort_order: int = Field(default=0, ge=0)
     english: AchievementEnglish
 
@@ -86,7 +69,7 @@ class AchievementRead(AchievementEnglish, TranslatedSectionRead):
     title: str
     id: UUID
     hike_id: UUID
-    icon: AchievementIcon
+    icon: str
     sort_order: int
     translation: TranslationMetadata
 
@@ -111,18 +94,10 @@ class LocationWrite(BaseModel):
     kind: LocationKind = LocationKind.TRAIL
     discovery_bounds: DiscoveryBounds | None = None
     english: LocationEnglish
+    tag_ids: list[UUID] = Field(default_factory=list)
     official_url: HttpUrl | None = None
-    waymarking: Waymarking | None = None
-    is_loop: bool | None = None
-    is_national_park: bool | None = None
-    boat_connection_required: bool | None = Field(
-        default=None, description="Whether hiking requires a boat connection; null = unknown"
-    )
-    arctic_circle_position: ArcticCirclePosition | None = None
     information_checked_at: date | None = None
     country_codes: list[str] = Field(min_length=1)
-    terrains: list[TrailType] = Field(default_factory=list)
-    region_ids: list[UUID] = Field(default_factory=list)
     hiking_months: list[int] | None = None
     water_sources_status: InformationStatus = InformationStatus.UNKNOWN
     water_sources: list[WaterSourceType] = Field(default_factory=list)
@@ -142,8 +117,6 @@ class LocationWrite(BaseModel):
             raise FieldProblem("country_codes", "Country codes must be two ASCII letters")
         collections: list[list[Any]] = [
             self.country_codes,
-            self.terrains,
-            self.region_ids,
             self.water_sources,
             self.overnight_options,
             self.overnight_restrictions,
@@ -165,13 +138,12 @@ class LocationWrite(BaseModel):
         ]:
             if status == InformationStatus.UNKNOWN and values:
                 raise ValueError("Unknown information cannot have recorded options")
-        if self.kind == LocationKind.AREA and self.is_loop is not None:
-            raise FieldProblem("is_loop", "Loop status applies only to trails")
         return self
 
 
 class LocationRead(LocationEnglish, TranslatedSectionRead):
     name: str
+    tags: list[PublishedTag] = Field(default_factory=list)
     discovery_bounds: DiscoveryBounds | None = None
     published: bool = True
     id: UUID
@@ -179,15 +151,8 @@ class LocationRead(LocationEnglish, TranslatedSectionRead):
     official_url: str | None
     image_revision: str | None = None
     logo_url: str | None
-    waymarking: Waymarking | None
-    is_loop: bool | None
-    is_national_park: bool | None
-    boat_connection_required: bool | None
-    arctic_circle_position: ArcticCirclePosition | None
     information_checked_at: date | None
     country_codes: list[str]
-    terrains: list[TrailType]
-    regions: list[RegionRead]
     hiking_months: list[int] | None
     water_sources_status: InformationStatus
     water_sources: list[WaterSourceType]
@@ -197,10 +162,6 @@ class LocationRead(LocationEnglish, TranslatedSectionRead):
     overnight_restrictions: list[RestrictionType]
     ratings: RatingWrite | None
     translation: TranslationMetadata
-
-
-class RegionCreate(RegionWrite, SectionTranslations):
-    pass
 
 
 class AchievementCreate(AchievementWrite, SectionTranslations):

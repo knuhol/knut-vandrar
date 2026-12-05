@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { createTheme, ThemeProvider, ScopedCssBaseline } from '@mui/material'
 
-import { adminColors } from '@/admin/palette'
+import { adminColors, adminOverlaySurface } from '@/admin/palette'
 
 declare module '@mui/material/styles' {
   interface TypographyVariants {
@@ -70,8 +70,21 @@ const theme = createTheme({
     MuiAccordion: { defaultProps: { disableGutters: true } },
     MuiAlert: {
       styleOverrides: {
-        root: ({ theme }) => ({ ...theme.typography.body1, minWidth: 0, overflowWrap: 'anywhere' }),
-        message: { minWidth: 0, width: '100%' },
+        root: ({ theme }) => ({
+          ...theme.typography.body1,
+          minWidth: 0,
+          overflowWrap: 'anywhere',
+          [theme.breakpoints.down('sm')]: { flexWrap: 'wrap' },
+        }),
+        message: { minWidth: 0, flex: '1 1 10rem' },
+        action: ({ theme }) => ({
+          flexShrink: 0,
+          alignItems: 'center',
+          paddingBlockStart: 0,
+          marginInlineEnd: 0,
+          '& .MuiButtonBase-root': { alignSelf: 'center', whiteSpace: 'nowrap', flexShrink: 0 },
+          [theme.breakpoints.down('sm')]: { paddingInlineStart: 0 },
+        }),
       },
     },
     MuiDialog: {
@@ -79,8 +92,7 @@ const theme = createTheme({
         paper: {
           minWidth: 'min(600px, calc(100% - 64px))',
           backgroundImage: 'none',
-          backgroundColor:
-            'color-mix(in srgb, var(--admin-neutral-accent) 16%, var(--mui-palette-background-paper))',
+          backgroundColor: adminOverlaySurface,
         },
       },
     },
@@ -214,6 +226,8 @@ const theme = createTheme({
       },
     },
     MuiOutlinedInput: {
+      // A placeholder keeps native textarea value state available to the shared outline style.
+      defaultProps: { placeholder: ' ' },
       styleOverrides: {
         root: {
           minWidth: 0,

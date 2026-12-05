@@ -9,10 +9,8 @@ import {
   Droplets,
   FileText,
   Fingerprint,
-  Globe,
   ImageIcon,
   MapPin,
-  Mountain,
   Search,
   Signpost,
   Star,
@@ -41,10 +39,13 @@ type PanelDefinition = {
   minContentWidth?: number
   splitAfter?: number
 }
-type PanelRow = PanelDefinition[] | { panels: PanelDefinition[]; minWidth: string; columns: string }
+type PanelRow =
+  | PanelDefinition[]
+  | { panels: PanelDefinition[]; minWidth: string; columns: string }
+  | { control: string }
 
 function rowPanels(row: PanelRow) {
-  return Array.isArray(row) ? row : row.panels
+  return Array.isArray(row) ? row : 'control' in row ? [] : row.panels
 }
 
 const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
@@ -133,7 +134,15 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
   },
   locations: {
     englishContent: [
-      [{ title: labels.locationName, width: 'medium', icon: Fingerprint, fields: ['name'] }],
+      [
+        {
+          title: labels.locationName,
+          width: 'wide',
+          icon: Fingerprint,
+          fields: ['name'],
+        },
+      ],
+      { control: 'tag_ids' },
       [
         {
           title: labels.visitorNotes,
@@ -149,29 +158,23 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           title: labels.placeIdentity,
           width: 'standard',
           icon: MapPin,
-          fields: ['kind', 'country_codes', 'region_ids'],
+          fields: ['kind', 'country_codes'],
         },
         {
           title: labels.mapCoverage,
           width: 'standard',
           icon: Compass,
-          fields: ['arctic_circle_position', 'discovery_bounds'],
+          fields: ['discovery_bounds'],
         },
       ],
     ],
     trail: [
       [
         {
-          title: labels.routeCharacter,
-          width: 'standard',
-          icon: Mountain,
-          fields: ['waymarking', 'is_loop', 'terrains'],
-        },
-        {
           title: labels.access,
           width: 'wide',
           icon: Signpost,
-          fields: ['official_url', 'is_national_park', 'boat_connection_required'],
+          fields: ['official_url'],
         },
       ],
     ],
@@ -237,19 +240,6 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
       ],
     ],
   },
-  regions: {
-    englishContent: [
-      [
-        {
-          title: labels.regionIdentity,
-          width: 'medium',
-          icon: Globe,
-          fields: ['name'],
-          caption: labels.membershipHint,
-        },
-      ],
-    ],
-  },
 }
 
 const nestedFields: Record<string, string> = {
@@ -264,28 +254,36 @@ export function editorPanelLayout({
   entity,
   value,
   baseline,
+  additionalFields,
 }: {
   resource: string
   sectionId: string
   entity?: Identity
   value: Json
   baseline?: Json
+  additionalFields?: Parameters<FieldLayout>[0]
 }): FieldLayout | undefined {
   const panelRows = layouts[resource]?.[sectionId]
   if (!panelRows) {
     return
   }
   const knownFields = new Set(
-    panelRows.flatMap((row) => rowPanels(row).flatMap(({ fields }) => fields)),
+    panelRows.flatMap((row) =>
+      'control' in row ? [row.control] : rowPanels(row).flatMap(({ fields }) => fields),
+    ),
   )
   const parent = nestedFields[sectionId]
-  return function renderPanels(fields) {
+  return function renderPanels(controls) {
+    const fields = { ...controls, ...additionalFields }
     const renderFields = (names: string[]) =>
       names.map((name) => <Fragment key={name}>{fields[name]}</Fragment>)
     const remainingFields = Object.keys(fields).filter((name) => !knownFields.has(name))
     return (
       <PanelStack>
         {panelRows.map((row) => {
+          if ('control' in row) {
+            return <Fragment key={row.control}>{fields[row.control]}</Fragment>
+          }
           const definitions = rowPanels(row)
           const layout = Array.isArray(row) ? undefined : row
           const panels = definitions.filter(({ fields: names }) =>
@@ -303,7 +301,7 @@ export function editorPanelLayout({
                   baseline === undefined
                     ? undefined
                     : names.some((name) => {
-                        const path = parent ? [parent, name] : [name]
+                        const path = parent && !additionalFields?.[name] ? [parent, name] : [name]
                         return !valuesEqual(fieldAt(value, path), fieldAt(baseline, path))
                       })
                 }

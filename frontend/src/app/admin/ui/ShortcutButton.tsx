@@ -10,12 +10,16 @@ const subscribe = () => () => undefined
 const isMac = () => /Mac/i.test(navigator.platform)
 const serverIsMac = () => false
 
+export function useShortcutHint() {
+  return useSyncExternalStore(subscribe, isMac, serverIsMac) ? 'mac' : 'other'
+}
+
 export function ShortcutButton({
   shortcut,
   children,
   ...props
 }: ButtonProps & { shortcut: Shortcut }) {
-  const hint = useSyncExternalStore(subscribe, isMac, serverIsMac) ? shortcut.mac : shortcut.other
+  const hint = shortcut[useShortcutHint()]
 
   return (
     <Button {...props} aria-keyshortcuts={hint.key}>

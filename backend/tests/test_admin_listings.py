@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
-from knut_vandrar_backend.models.location import LocationRegion, Region, RegionTranslation
+from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.page import PageLocale
 from knut_vandrar_backend.models.track import TrackCollection
 from tests.helpers import _db_session, _planned_payload, _png_image
@@ -20,7 +20,6 @@ LISTINGS = "/api/admin-listings"
     [
         "hikes",
         "locations",
-        "regions",
         "achievements",
         "photos",
         "page-locales",
@@ -40,9 +39,9 @@ def test_search_sort_and_ties_span_server_pages(client: TestClient) -> None:
         for index in range(1, 252):
             entity_id = UUID(int=index)
             name = f"Region {index:03d}" if index < 249 else "Northern 100% plateau"
-            db.add(Region(id=entity_id))
-            db.add(RegionTranslation(region_id=entity_id, locale_code="en", name=name))
-    path = f"{LISTINGS}/regions"
+            db.add(HikingLocation(id=entity_id))
+            db.add(LocationTranslation(location_id=entity_id, locale_code="en", name=name))
+    path = f"{LISTINGS}/locations"
     pages = [
         client.get(path, params={"offset": offset, "limit": 100}).json() for offset in (0, 100, 200)
     ]
@@ -166,20 +165,11 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
     trail = client.post(
         "/api/locations", json={"english": {"name": "Trail"}, "country_codes": ["SE"]}
     ).json()
-    area = client.post(
+    client.post(
         "/api/locations",
         json={"kind": "area", "english": {"name": "Area"}, "country_codes": ["FI"]},
     ).json()
     with _db_session(client) as db, db.begin():
-        region = Region()
-        db.add(region)
-        db.flush()
-        db.add_all(
-            [
-                RegionTranslation(region_id=region.id, locale_code="en", name="Region"),
-                LocationRegion(location_id=UUID(area["id"]), region_id=region.id),
-            ]
-        )
         hike = Hike(location_id=UUID(trail["id"]))
         db.add(hike)
         db.flush()
@@ -206,11 +196,10 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
     first = client.get(directory, params={"limit": 1}).json()
     assert first["total"] == 2
     assert first["items"][0]["kind"] == "area"
-    assert first["items"][0]["regions"][0]["name"] == "Region"
     assert first["items"][0]["hike_count"] == 0
     second = client.get(directory, params={"limit": 1, "offset": 1}).json()["items"][0]
     assert (second["hike_count"], second["track_collection_count"]) == (1, 1)
-    assert second["regions"] == [] and second["country_codes"] == ["SE"]
+    assert second["country_codes"] == ["SE"]
     path = f"{LISTINGS}/locations/{trail['id']}"
     assert client.get(f"{path}/hikes", headers={"Authorization": ""}).status_code == 401
     assert [row["name"] for row in client.get(f"{path}/hikes").json()["items"]] == ["Walk"]
@@ -228,10 +217,6 @@ def test_named_relationships_are_reciprocal_and_keep_stage_only_use(client: Test
         json={"kind": "area", "english": {"name": "Forest"}, "country_codes": ["SE"]},
     ).json()
     with _db_session(client) as db, db.begin():
-        region = Region()
-        db.add(region)
-        db.flush()
-        db.add(LocationRegion(region_id=region.id, location_id=UUID(area["id"])))
         hike = Hike(location_id=UUID(area["id"]))
         archived = TrackCollection(name="Old route", source_id="old")
         db.add_all([hike, archived])
@@ -267,9 +252,6 @@ def test_named_relationships_are_reciprocal_and_keep_stage_only_use(client: Test
     assert [link["role"] for link in tracks[0]["relations"]] == ["owner", "selected"]
     assert tracks[1]["status"] == "unattached"
     assert [(link["id"], link["role"]) for link in tracks[1]["relations"]] == [(hike_id, "stages")]
-    members = client.get(f"{LISTINGS}/regions").json()["items"][0]["relations"]
-    assert members[0]["entity"] == "hikingArea" and members[0]["countries"] == ["SE"]
-    assert [member["id"] for member in members] == [area["id"]]
 
 
 def test_grouped_hike_paging_keeps_active_and_planned_hikes_first(client: TestClient) -> None:

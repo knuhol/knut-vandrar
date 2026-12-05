@@ -153,9 +153,9 @@
     "assignmentGroups": {
       "hike": "Hikes",
       "location": "Locations",
-      "region": "Regions",
       "photo": "Photos",
-      "achievement": "Achievements"
+      "achievement": "Achievements",
+      "tag": "Tags"
     },
     "reasoning": {
       "none": "None",
@@ -177,11 +177,11 @@
       "location.name": "Name",
       "location.season_note": "Season note",
       "location.overnight_restrictions_note": "Overnight restrictions",
-      "region.name": "Name",
       "photo.alt": "Alt text",
       "photo.caption": "Caption",
       "achievement.title": "Title",
-      "achievement.description": "Description"
+      "achievement.description": "Description",
+      "tag.name": "Name"
     }
   },
   "confirmCompletion": "Finish the hike at {time}? Tracking points retained: {points}.",
@@ -233,7 +233,6 @@
   "contentResources": {
     "hikes": "Hikes",
     "locations": "Locations",
-    "regions": "Regions",
     "achievements": "Achievements",
     "photos": "Photos"
   },
@@ -292,8 +291,6 @@
   "collection": {
     "add": {
       "country_codes": "Add country code",
-      "region_ids": "Add region",
-      "terrains": "Add terrain",
       "water_sources": "Add water source",
       "overnight_options": "Add option",
       "overnight_restrictions": "Add restriction"
@@ -301,8 +298,6 @@
     "removeValue": "Remove {value}",
     "fields": {
       "country_codes": "Country code",
-      "region_ids": "Region",
-      "terrains": "Terrain",
       "water_sources": "Water source",
       "overnight_options": "Overnight option",
       "overnight_restrictions": "Restriction"
@@ -523,7 +518,6 @@
     "visitorNotes": "Visitor notes",
     "placeIdentity": "Type and membership",
     "mapCoverage": "Map coverage",
-    "routeCharacter": "Route character",
     "access": "Access and official information",
     "season": "Available hiking months",
     "sourceReview": "Information review",
@@ -534,16 +528,12 @@
     "photoContent": "Alt text and caption",
     "achievementContent": "Title and description",
     "achievementDetails": "Hike and display",
-    "regionIdentity": "Region identity",
-    "membershipHint": "Manage trail and hiking area membership in each location’s Geography section.",
     "name": "Name",
     "storageRequired": "Required to save.",
     "publishLocale": "Publish the {language} version of {page} at {pathname}?",
     "unpublishLocale": "Remove the {language} version of {page} from {pathname}? Its content remains available as a draft.",
     "deleteLocation": "Permanently delete “{name}”, including its logo and descriptions?",
     "locationDependencies": "Resolve the linked hikes and route templates before deleting this location.",
-    "deleteRegion": "Permanently delete the region “{name}” and its translations?",
-    "regionDeleteHint": "Remove this region from its linked trails and hiking areas before deleting.",
     "pageCaptions": {
       "page_key": "Page",
       "locale": "Language",
@@ -569,13 +559,7 @@
       "north": "North latitude (°)",
       "west": "West longitude (°)",
       "east": "East longitude (°)",
-      "arctic_circle_position": "Arctic Circle",
       "official_url": "Official website",
-      "waymarking": "Waymarking",
-      "is_loop": "Loop trail",
-      "terrains": "Terrain",
-      "is_national_park": "National park",
-      "boat_connection_required": "Boat required",
       "information_checked_at": "Last checked",
       "water_sources_status": "Availability",
       "water_sources": "Sources",
@@ -755,6 +739,12 @@
     "publish": "Publish hike"
   },
   "directories": {
+    "collection": {
+      "search": "Search linked entities",
+      "noMatches": "No matches",
+      "previous": "Previous",
+      "next": "Next"
+    },
     "options": "List options",
     "upcoming": "Upcoming",
     "undated": "Date unknown",
@@ -789,10 +779,6 @@
         "singular": "route template",
         "plural": "route templates"
       },
-      "region": {
-        "one": "Linked region",
-        "many": "Linked regions"
-      },
       "photo": {
         "one": "Linked photo",
         "many": "Linked photos"
@@ -804,6 +790,12 @@
       "page": {
         "one": "Linked page",
         "many": "Linked pages"
+      },
+      "tag": {
+        "one": "Linked tag",
+        "many": "Linked tags",
+        "singular": "tag",
+        "plural": "tags"
       }
     },
     "relationshipLabel": "{count} for {owner}"
@@ -822,11 +814,11 @@
       "hike": "Hikes",
       "trail": "Trails",
       "hikingArea": "Hiking areas",
-      "region": "Regions",
       "trackCollection": "Route templates",
       "page": "Pages",
       "photo": "Photos",
-      "achievement": "Achievements"
+      "achievement": "Achievements",
+      "tag": "Tags"
     },
     "close": "Close",
     "clear": "Clear search"
@@ -865,7 +857,6 @@
       "url": "URL",
       "distance_km": "Distance (km)",
       "ascent_m": "Ascent (m)",
-      "region_ids": "Regions",
       "country_codes": "Country codes",
       "kind": "Location type",
       "hike_id": "Owning hike"
@@ -877,7 +868,6 @@
     "prefilledTitle": "Prefilled from {source}. You can edit this title.",
     "selectedNameUnavailable": "Selected record (name unavailable)",
     "countryCode": "Country code",
-    "region": "Region",
     "choosePage": "Choose a page to edit its content.",
     "linkedEntities": "Linked entities"
   },
@@ -1073,6 +1063,16 @@
       "title": "Disarm automatic discovery?",
       "button": "Disarm discovery",
       "destructive": false
+    },
+    "deleteTag": {
+      "title": "Delete “{subject}”?",
+      "button": "Delete tag",
+      "destructive": true
+    },
+    "deleteTagGroup": {
+      "title": "Delete “{subject}”?",
+      "button": "Delete group",
+      "destructive": true
     }
   },
   "validation": {
@@ -1119,7 +1119,6 @@
     },
     "selectedRoute": "Selected route",
     "routeMetrics": "Distance and elevation",
-    "classification": "Route classification",
     "placeNames": "Geographic description",
     "endpoints": "Route endpoints",
     "stoppingPoint": "Stopping point",
@@ -1143,8 +1142,6 @@
     "summary": "Summary",
     "tagline": "Tagline",
     "geoLabel": "Geographic label",
-    "scope": "Route scope",
-    "direction": "Direction",
     "location": "Location",
     "general": "General",
     "identity": "Hike identity",
@@ -1197,6 +1194,7 @@
     "system": "System",
     "search": "Search",
     "shortcut": "⌘K",
+    "shortcutControl": "Ctrl K",
     "publicWebsite": "Public website"
   },
   "login": {
@@ -1379,5 +1377,124 @@
     "lastTested": "Last tested",
     "testFailed": "Could not test the saved connection",
     "notTested": "The saved connection has not been tested."
+  },
+  "tags": {
+    "title": "Tags",
+    "name": "Name",
+    "englishName": "Name · English",
+    "icon": "Icon",
+    "members": "Members",
+    "group": "Group",
+    "appliesTo": "Applies to",
+    "newTag": "New tag",
+    "newGroup": "New group",
+    "createTag": "Create tag",
+    "createGroup": "Create group",
+    "tagDetails": "Tag details",
+    "groupDetails": "Group details",
+    "standalone": "Standalone tag",
+    "allTypes": "All supported types",
+    "selectedTypes": "Selected types",
+    "types": {
+      "hike": "Hikes",
+      "trail": "Trails",
+      "hiking_area": "Hiking areas"
+    },
+    "customize": "Choose Selected types to customize.",
+    "selectAtLeastOne": "Select at least one supported type.",
+    "inherited": "This tag uses its group’s supported types.",
+    "editGroupNamed": "Edit {name}",
+    "groupHint": "Each entity can use one of these tags. Group names are used only in admin.",
+    "search": "Search tags",
+    "searchRegistry": "Search tags, groups and members",
+    "searchIcons": "Search icons",
+    "choose": "Choose",
+    "chooseIcon": "Choose an icon",
+    "chooseIconAction": "Choose icon",
+    "useIcon": "Use icon",
+    "noMatches": "No matches",
+    "more": "Show more",
+    "previous": "Previous",
+    "next": "Next",
+    "nextMatch": "Next match",
+    "addTag": "Add tag",
+    "addTags": "Add tags",
+    "alreadyAssigned": "Already assigned",
+    "addExistingTitle": "Add existing tag",
+    "editMemberTitle": "Edit tag",
+    "closeMemberPanel": "Close member panel",
+    "position": "Position",
+    "tagOrGroup": "Tag or group",
+    "previousMatch": "Previous match",
+    "movedNamed": "{name} moved to position {position} of {total}.",
+    "closeSearch": "Close tag search",
+    "removeAssignment": "Remove {name}",
+    "removeFirst": "Remove “{name}” first.",
+    "deleted": "Tag or group no longer exists.",
+    "actions": {
+      "add": "Add",
+      "move": "Move",
+      "assigned": "Assigned",
+      "unavailable": "Unavailable"
+    },
+    "enterName": "Enter an English name.",
+    "usage": "Usage",
+    "usageCount": { "one": "{count} entity", "other": "{count} entities" },
+    "unused": "This tag is currently unused.",
+    "matchesMember": "Matches member: {name}",
+    "memberCount": { "one": "{count} tag", "other": "{count} tags" },
+    "separateTag": "Create a separate tag",
+    "useExisting": "Use existing tag",
+    "reorder": "Reorder tags",
+    "reorderItem": "Drag, or press Space and use the arrow keys",
+    "reorderPosition": "Reorder item at position {position}",
+    "moveFrom": "Move item at position {position}",
+    "moveTo": "Move to position",
+    "newPosition": "New position",
+    "currentPosition": "Current position {position} of {total}",
+    "move": "Move",
+    "moved": "Moved to position {position} of {total}.",
+    "orderPicked": "Picked up position {position}. Use the arrow keys to move it.",
+    "orderDropped": "Position confirmed.",
+    "orderCanceled": "Reordering canceled.",
+    "positions": "Positions {start}–{end} of {total}",
+    "orderMatches": {
+      "one": "{number} of {count} match · Position {position}",
+      "other": "{number} of {count} matches · Position {position}"
+    },
+    "saveOrder": "Save order",
+    "membersTitle": "Member tags",
+    "addExisting": "Add existing tag",
+    "inlineEdit": "Edit in group",
+    "removeMember": "Remove from group",
+    "openTag": "Open tag editor",
+    "saveDetails": "Save details",
+    "saveGroup": "Save group",
+    "undo": "Undo",
+    "checkingMembership": "Checking linked assignments…",
+    "membershipScope": "Update this tag’s linked assignments or include their types before moving it.",
+    "membershipConflict": "Remove conflicting assignments of “{name}” before adding this tag.",
+    "removedMember": "{name} will become a standalone tag when you save. Its assignments are kept.",
+    "deleteTag": "Delete tag",
+    "deleteGroup": "Delete group",
+    "deleteUsed": {
+      "one": "This tag will be permanently deleted and removed from {count} entity.",
+      "other": "This tag will be permanently deleted and removed from {count} entities."
+    },
+    "deleteUnused": "This tag will be permanently deleted. It is currently unused.",
+    "deleteGroupDetail": {
+      "one": "The group will be permanently deleted. Its {count} tag will become a standalone tag with its current uses and supported entity types.",
+      "other": "The group will be permanently deleted. Its {count} tags will become standalone tags with their current uses and supported entity types."
+    },
+    "namedRoute": "Named route",
+    "namedRouteName": "Named route name",
+    "namedRouteUrl": "Named route URL",
+    "namedRouteTrail": "Named routes are not applicable to hikes linked to a trail.",
+    "searchMinimum": "Type at least 3 characters to search.",
+    "wholeCollection": "Leave both stages empty to use the whole route template.",
+    "stageRange": "Uses stages {start} to {end} in that order.",
+    "missingStart": "Enter a start stage or clear the end stage.",
+    "missingEnd": "Enter an end stage or clear the start stage.",
+    "noTemplate": "Select a route template to choose stages."
   }
 }

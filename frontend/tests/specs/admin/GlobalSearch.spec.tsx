@@ -130,3 +130,49 @@ test('scoped save uses the enabled submit action of the focused form', () => {
   fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true })
   expect(submitted).toHaveBeenCalledTimes(1)
 })
+
+test('tag hits use one direct link and a pageable disclosure for multiple links', async () => {
+  globalThis.fetch = jest.fn().mockImplementation((request: string) => {
+    const usage = request.includes('/usage?')
+    const body = usage
+      ? { total: 14, items: [{ id: 'second', name: 'Forest trail', entity: 'trail' }] }
+      : [
+          {
+            id: 'wetland',
+            title: 'Wetland',
+            entity: 'tag',
+            tag_usage: [
+              {
+                entity: 'hiking_area',
+                count: 1,
+                first: { entity: 'hiking_area', id: 'low', name: 'Lowlands' },
+              },
+              {
+                entity: 'trail',
+                count: 14,
+                first: { entity: 'trail', id: 'first', name: 'Other trail' },
+              },
+            ],
+          },
+        ]
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
+  })
+  render(<SearchWorkspace />)
+  fireEvent.change(screen.getByRole('textbox', { name: labels.field }), {
+    target: { value: 'Wetland' },
+  })
+  expect(await screen.findByRole('link', { name: 'Lowlands' })).toHaveAttribute(
+    'href',
+    '/admin/locations/low',
+  )
+  const summary = screen.getByText('Linked trails').closest('summary')
+  expect(summary).not.toBeNull()
+  if (summary) {
+    fireEvent.click(summary)
+  }
+  expect(await screen.findByRole('link', { name: 'Forest trail' })).toHaveAttribute(
+    'href',
+    '/admin/locations/second',
+  )
+  expect(screen.getByRole('textbox', { name: 'Search linked entities' })).toBeVisible()
+})

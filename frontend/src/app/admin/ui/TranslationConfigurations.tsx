@@ -65,7 +65,7 @@ type LanguageSettingsKey = (typeof settingsByLocale)[AdminTargetLocale]
 const ownerIcons = {
   hike: 'hike',
   location: 'hikingArea',
-  region: 'region',
+  tag: 'tag',
   photo: 'photo',
   achievement: 'achievement',
 } as const

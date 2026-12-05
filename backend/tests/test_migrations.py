@@ -707,3 +707,133 @@ def test_mapshare_operations_migration_preserves_existing_configuration() -> Non
             )
     finally:
         engine.dispose()
+
+
+def test_unified_tags_migrate_descriptive_metadata_and_region_history(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    from dataclasses import replace
+    from os import getenv
+    from uuid import uuid4
+
+    import pytest
+    from sqlalchemy import text
+
+    from alembic import command
+    from knut_vandrar_backend import settings
+
+    url = getenv("KV56_TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("Set KV56_TEST_POSTGRES_URL to a disposable PostgreSQL database")
+    admin = create_engine(url)
+    schema = f"kv49_{uuid4().hex}"
+    with admin.begin() as conn:
+        conn.execute(text(f"CREATE SCHEMA {schema}"))
+    engine = create_engine(admin.url.update_query_dict({"options": f"-csearch_path={schema}"}))
+    try:
+        monkeypatch.setattr(
+            settings, "settings", replace(settings.settings, database_url=engine.url)
+        )
+        config = Config("alembic.ini")
+        command.upgrade(config, "054_translation_provider_outcome")
+        ids = {key: uuid4() for key in ("region", "hike", "trail", "area", "state")}
+        with engine.begin() as conn:
+            for sql in (
+                "INSERT INTO regions (id) VALUES (:region)",
+                """INSERT INTO region_translations (region_id, locale_code, name)
+                    VALUES (:region, 'en', 'Lapland'), (:region, 'sv', 'Lappland'), (:region, 'cs', 'Laponsko')""",
+                """INSERT INTO hiking_locations (id, kind, is_loop, waymarking, arctic_circle_position,
+                     is_national_park, boat_connection_required)
+                    VALUES (:trail, 'trail', true, 'partly_waymarked', 'crosses', false, true),
+                           (:area, 'area', NULL, NULL, 'south', true, false)""",
+                "INSERT INTO location_terrains (location_id, terrain) VALUES (:trail, 'mountains'), (:area, 'coastal')",
+                "INSERT INTO location_regions (location_id, region_id) VALUES (:trail, :region), (:area, :region)",
+                """INSERT INTO hikes (id, status, location_id, direction, route_scope, is_loop, named_route_name)
+                    VALUES (:hike, 'planned', :trail, 'southbound', 'trail_section', true, 'Independent route')""",
+                """INSERT INTO hike_achievements (id, hike_id, icon, sort_order)
+                    VALUES (gen_random_uuid(), :hike, 'distance', 0), (gen_random_uuid(), :hike, 'arctic', 1)""",
+                """INSERT INTO field_translations (
+                    field_type, owner_id, target_locale, revision, content_revision, protected, approved
+                ) VALUES ('region.name', :region, 'sv', :state, :state, true, true)""",
+                """INSERT INTO field_translation_history (id, field_type, owner_id, target_locale, action, snapshot)
+                    VALUES (gen_random_uuid(), 'region.name', :region, 'sv', 'replaced', '{"text":"Lappmarken"}')""",
+            ):
+                conn.execute(text(sql), ids)
+
+        command.upgrade(config, "head")
+        with engine.connect() as conn:
+            assert not inspect(conn).has_table("regions")
+            assert "route_scope" not in {col["name"] for col in inspect(conn).get_columns("hikes")}
+            for table, owner, key, expected in (
+                ("hike_tags", "hike_id", "hike", ["Loop", "Trail section", "SOBO · Southbound"]),
+                (
+                    "location_tags",
+                    "location_id",
+                    "trail",
+                    [
+                        "Lapland",
+                        "Mountains",
+                        "Loop",
+                        "Crosses the Arctic Circle",
+                        "Partly waymarked",
+                        "Boat connection required",
+                    ],
+                ),
+                ("location_tags", "location_id", "area", ["Lapland", "Coastal", "National park"]),
+            ):
+                actual = conn.execute(
+                    text(f"""
+                    SELECT n.name FROM {table} AS a JOIN tags t ON t.id = a.tag_id
+                    JOIN tag_translations n ON n.tag_id = t.id AND n.locale_code = 'en'
+                    LEFT JOIN tag_groups g ON g.id = t.group_id
+                    WHERE a.{owner} = :id
+                    ORDER BY coalesce(g.position, t.position), t.position, t.id
+                """),
+                    {"id": ids[key]},
+                ).scalars()
+                assert list(actual) == expected
+            assert list(
+                conn.execute(
+                    text(
+                        "SELECT name FROM tag_translations WHERE tag_id = :region ORDER BY locale_code"
+                    ),
+                    ids,
+                ).scalars()
+            ) == ["Laponsko", "Lapland", "Lappland"]
+            assert (
+                conn.execute(
+                    text(
+                        "SELECT revision FROM field_translations WHERE field_type = 'tag.name' AND owner_id = :region AND protected AND approved"
+                    ),
+                    ids,
+                ).scalar_one()
+                == ids["state"]
+            )
+            assert (
+                conn.execute(
+                    text(
+                        "SELECT snapshot->>'text' FROM field_translation_history WHERE field_type = 'tag.name' AND owner_id = :region"
+                    ),
+                    ids,
+                ).scalar_one()
+                == "Lappmarken"
+            )
+            assert (
+                conn.execute(
+                    text("SELECT named_route_name FROM hikes WHERE id = :hike"), ids
+                ).scalar_one()
+                == "Independent route"
+            )
+            assert list(
+                conn.execute(
+                    text(
+                        "SELECT icon FROM hike_achievements WHERE hike_id = :hike ORDER BY sort_order"
+                    ),
+                    ids,
+                ).scalars()
+            ) == ["footsteps", "world-latitude"]
+    finally:
+        engine.dispose()
+        with admin.begin() as conn:
+            conn.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+        admin.dispose()

@@ -15,7 +15,7 @@ import { PublicFlag } from '@/components/PublicFlag'
 import type { Locale } from '@/i18n/routing'
 import { imageUrl } from '@/api/images'
 import type { Hike } from '@/api/hikes'
-import type { TrailTag, TrailRatings as Ratings } from '@/hiking/presentation'
+import type { TrailRatings as Ratings } from '@/hiking/presentation'
 import type { TrailDetails } from '@/hiking/details'
 
 // Shared geographic facts support either a named trail or a hiking area.
@@ -25,20 +25,18 @@ export function TrailFacts({
   draft = false,
   location,
   locale,
-  tags = [],
   ratings,
   details,
 }: {
   draft?: boolean
   location: HikingLocation
   locale: Locale
-  tags?: TrailTag[]
   ratings?: Ratings
   details?: TrailDetails
 }) {
   const t = useTranslations('Site')
   const countries = new Intl.DisplayNames([locale], { type: 'region' })
-  const locationTags = [...new Set(tags)]
+  const tags = location.tags ?? []
 
   return (
     <HikeSection
@@ -89,12 +87,9 @@ export function TrailFacts({
               </div>
             )}
           </dl>
-          {(locationTags.length > 0 || location.regions.length > 0) && (
+          {tags.length > 0 && (
             <div className="mt-4.5">
-              <TrailTags
-                tags={locationTags}
-                regions={location.regions.map((region) => region.name)}
-              />
+              <TrailTags tags={tags} />
             </div>
           )}
         </div>

@@ -17,7 +17,6 @@ test('shows every location across API pages and loads only the relationships ope
     name: `Location ${String(index)}`,
     kind: index < 100 ? 'trail' : 'area',
     country_codes: ['SE'],
-    regions: [],
     hike_count: index === 0 ? 1 : 0,
     track_collection_count: index === 0 ? 1 : 0,
   }))

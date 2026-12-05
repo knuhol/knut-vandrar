@@ -3,10 +3,12 @@ import { Compass, ExternalLink, LogOut, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { AdminBranding } from './AdminBranding'
+import { useShortcutHint } from './ShortcutButton'
 import { AdminMessage } from './AdminMessage'
 import { WorkspaceIcon } from './EntityList/DirectoryParts'
 import { EnvironmentBadge, type DeploymentEnvironment } from './EnvironmentIndicator'
 import { adminHref, adminNavigation } from '@/admin/routes'
+import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.adminNavigation
@@ -16,13 +18,15 @@ const itemSx = {
   p: 0.75,
   gap: 1,
   borderRadius: 1,
+  '--admin-nav-accent': 'var(--mui-palette-primary-main)',
   borderInlineStart: '2px solid transparent',
   '&.Mui-selected': {
-    bgcolor: 'color-mix(in srgb, var(--mui-palette-primary-main) 12%, transparent)',
-    color: 'primary.main',
-    borderInlineStartColor: 'var(--mui-palette-primary-main)',
+    bgcolor: 'color-mix(in srgb, var(--admin-nav-accent) 12%, transparent)',
+    color: 'var(--admin-nav-accent)',
+    borderInlineStartColor: 'var(--admin-nav-accent)',
   },
 } as const
+const tagNavigationSx = { ...itemSx, '--admin-nav-accent': adminColor('entity', 'tag') }
 
 function NavigationIcon({ children }: { children: ReactNode }) {
   return <Box sx={{ display: 'grid', placeItems: 'center', flex: '0 0 32px' }}>{children}</Box>
@@ -41,6 +45,7 @@ export function AdminNavigation({
   onSignOut: () => void
   error?: string
 }) {
+  const platform = useShortcutHint()
   return (
     <Box
       component="nav"
@@ -75,7 +80,13 @@ export function AdminNavigation({
           aria-keyshortcuts="Meta+K Control+K"
           selected={active === 'search'}
           aria-current={active === 'search' ? 'location' : undefined}
-          sx={{ ...itemSx, border: 1, borderColor: 'divider', borderInlineStartWidth: 2 }}
+          sx={{
+            ...itemSx,
+            paddingInlineEnd: 1.75,
+            border: 1,
+            borderColor: 'divider',
+            borderInlineStartWidth: 2,
+          }}
         >
           <NavigationIcon>
             <WorkspaceIcon resource="search" />
@@ -84,7 +95,7 @@ export function AdminNavigation({
             {labels.search}
           </Typography>
           <Typography component="kbd" color="text.secondary" variant="caption" aria-hidden>
-            {labels.shortcut}
+            {platform === 'mac' ? labels.shortcut : labels.shortcutControl}
           </Typography>
         </ListItemButton>
       </Stack>
@@ -125,7 +136,9 @@ export function AdminNavigation({
                             borderInlineStartColor: 'var(--developer-accent)',
                           },
                         }
-                      : itemSx
+                      : name === 'tags'
+                        ? tagNavigationSx
+                        : itemSx
                   }
                   key={name}
                   href={adminHref(name)}

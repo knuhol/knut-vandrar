@@ -11,7 +11,7 @@ export async function viewerFetch(input: string, init?: RequestInit) {
   const url = new URL(input)
   if (
     url.origin === new URL(serverConfig.apiBaseUrl).origin &&
-    /^\/api\/(hikes|locations|regions|achievements|photos)(?:\/|$)/.test(url.pathname) &&
+    /^\/api\/(hikes|locations|achievements|photos)(?:\/|$)/.test(url.pathname) &&
     (await hasSession())
   ) {
     const headers = new Headers(init?.headers)

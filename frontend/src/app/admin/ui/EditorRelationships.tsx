@@ -5,7 +5,6 @@ import { ReadError } from './ReadError'
 import { editorPanelGap } from './adminFormLayout'
 
 import { type Location } from './EntityList/DirectoryRead'
-import { RegionRelationships } from './EntityList/Regions'
 import { CollectionRelationships } from './EntityList/CollectionDirectory'
 import { RelationshipPanel } from './EntityList/Relations'
 import { LocationDisclosures } from './Locations/LocationRow'
@@ -38,7 +37,7 @@ export function EditorRelationships({
     },
     [path, saved],
   )
-  const supported = ['hikes', 'locations', 'regions', 'track-collections'].includes(resource)
+  const supported = ['hikes', 'locations', 'track-collections'].includes(resource)
   const { data: row, error, refresh } = useEditorRead(entityId && supported ? read : undefined)
   useEffect(() => {
     onLocationDependencies?.(
@@ -53,19 +52,12 @@ export function EditorRelationships({
   }
   let panels
   if ('kind' in row) {
-    if (!row.regions?.length && !row.hike_count && !row.track_collection_count) {
+    if (!row.hike_count && !row.track_collection_count) {
       return feedback
     }
     const location = row
     panels = (
       <>
-        <RelationshipPanel
-          padded
-          links={(location.regions ?? []).map((region) => ({
-            ...region,
-            entity: 'region' as const,
-          }))}
-        />
         <LocationDisclosures location={location} padded />
       </>
     )
@@ -94,11 +86,6 @@ export function EditorRelationships({
           .replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') || messages.entityList.untitled
       return <RelationshipPanel padded key={link.id} links={[{ ...link, name }]} />
     })
-  } else {
-    if (row.relations.length === 0) {
-      return feedback
-    }
-    panels = <RegionRelationships region={row} padded />
   }
   return (
     <Stack gap={1} minWidth={0}>

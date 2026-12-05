@@ -14,12 +14,11 @@ from knut_vandrar_backend.api.schemas.location import (
     LocationRead,
     TranslationMetadata,
 )
+from knut_vandrar_backend.api.schemas.tag import PublishedTag
 from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead, TranslationBlocker
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
-    Direction,
     HikeStatus,
-    RouteScope,
 )
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
 from knut_vandrar_backend.translations.fields import FIELDS, source_schema
@@ -138,9 +137,6 @@ class HikeExtra(BaseModel):
     start_longitude: float | None = Field(default=None, ge=-180, le=180)
     end_latitude: float | None = Field(default=None, ge=-90, le=90)
     end_longitude: float | None = Field(default=None, ge=-180, le=180)
-    direction: Direction | None = None
-    route_scope: RouteScope | None = None
-    is_loop: bool | None = None
     named_route_name: str | None = Field(default=None, min_length=1, max_length=200)
     named_route_url: HttpUrl | None = Field(default=None, max_length=2048)
     start_stage: int | None = Field(default=None, gt=0)
@@ -152,14 +148,17 @@ class HikeExtra(BaseModel):
             ("stop_latitude", "stop_longitude"),
             ("start_latitude", "start_longitude"),
             ("end_latitude", "end_longitude"),
-            ("start_stage", "end_stage"),
         ]:
             left_missing = getattr(self, left) is None
             if left_missing != (getattr(self, right) is None):
                 raise FieldProblem(
                     left if left_missing else right,
-                    "Coordinates and stage ranges must be supplied as pairs",
+                    "Coordinates must be supplied as pairs",
                 )
+        if (self.start_stage is None) != (self.end_stage is None):
+            if self.start_stage is None:
+                raise FieldProblem("start_stage", "Enter a start stage or clear the end stage.")
+            raise FieldProblem("end_stage", "Enter an end stage or clear the start stage.")
         if self.stop_stage is not None and self.stop_latitude is None:
             raise FieldProblem("stop_latitude", "A stopping stage requires stopping coordinates")
         return self
@@ -178,6 +177,7 @@ class HikeWrite(HikeExtra):
         return value
 
     track_collection_id: UUID | None = None
+    tag_ids: list[UUID] = Field(default_factory=list)
     location_id: UUID | None = None
     status: HikeStatus = HikeStatus.PLANNED
     planned_start_at: datetime | None = None
@@ -306,6 +306,7 @@ class HikeRead(HikeExtra, TranslatedSectionRead):
     overnights: list[OvernightTotal] = Field(default_factory=list)
     track_collection_id: UUID | None = None
     id: UUID
+    tags: list[PublishedTag] = Field(default_factory=list)
     english_title: str | None
     has_geographic_label: bool = False
     location: LocationRead | None

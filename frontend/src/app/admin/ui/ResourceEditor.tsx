@@ -61,6 +61,7 @@ import {
   hikeSectionAliases,
   hikeFieldScopes,
   ownsField,
+  hikePanelFields,
   type HikeFieldScope,
 } from '@/admin/hikeWorkspace'
 import { confirmAdmin, confirmAdminWithText } from '@/admin/confirm'
@@ -104,7 +105,6 @@ const noBlockers: ReturnType<typeof savedTranslationBlockers> = []
 const stageRouteFields = [
   'track_collection_id',
   'location_id',
-  'route_scope',
   'start_stage',
   'end_stage',
   'start_point',
@@ -207,7 +207,6 @@ function Editor({
   const ongoingUnavailable = needsDiscovery && (discovery.data ?? true)
   const isLocation = resource.name === 'locations'
   const [linkedLocation, setLinkedLocation] = useState<boolean>()
-  const isRegion = resource.name === 'regions'
   const pageIdentity = resource.manualLocales
     ? pageLocaleIdentity(source.page_key, source.locale)
     : undefined
@@ -216,6 +215,29 @@ function Editor({
   const scopes = useMemo(() => hikeFieldScopes(schema), [schema])
   const edits = useEditableRecord(() => (id ? writeValue(schema, saved) : initialValue(schema)))
   const { value, baseline: savedValue, edit: setValue } = edits
+  const savedLocation = record(source.location)
+  const locationId = id && resource.kind === 'hike' ? text(record(value).location_id) : ''
+  const readLocationKind = useCallback(
+    async (signal: AbortSignal) => {
+      const location = record(
+        await api('locations/' + encodeURIComponent(locationId), 'GET', undefined, signal),
+      )
+      return { id: locationId, kind: location.kind }
+    },
+    [locationId],
+  )
+  const locationDetails = useEditorRead(
+    locationId && locationId !== savedLocation.id ? readLocationKind : undefined,
+  )
+  const locationKind =
+    locationId === savedLocation.id
+      ? savedLocation.kind
+      : locationDetails.data?.id === locationId
+        ? locationDetails.data.kind
+        : undefined
+  const trailLocation = locationKind === 'trail'
+  const namedRouteDisabled = Boolean(locationId && (trailLocation || !locationKind))
+
   const entity = resourceIdentity(
     resource.name,
     isLocation && !id ? record(value).kind : source.kind,
@@ -410,7 +432,7 @@ function Editor({
     }
     const submitted = id
       ? scoped.reduce((base, edit) => withField(base, edit.path, edit.value), savedValue)
-      : prepareWrite(schema, value)
+      : prepareWrite(schema, rawSnapshot)
     lock.current = true
     setSavingScope(scope)
     setFailures((previous) => ({ ...previous, [scope]: '' }))
@@ -660,9 +682,7 @@ function Editor({
         ? messages.deleteHikeDetail
         : isLocation
           ? messages.entityEditor.deleteLocation
-          : isRegion
-            ? messages.entityEditor.deleteRegion + '\n\n' + messages.entityEditor.regionDeleteHint
-            : messages.permanentlyDeleteThisRecordRelatedContent
+          : messages.permanentlyDeleteThisRecordRelatedContent
     )
       .replace('{kind}', resource.kind)
       .replace('{name}', () => name)
@@ -860,20 +880,12 @@ function Editor({
         return updated
       })
       const draft = record(working)
-      if (
-        record(current).status === 'ongoing' &&
-        draft.status === 'completed' &&
-        !draft.actual_end_at
-      ) {
-        setValue(
-          prepareDraft(schema, {
-            ...draft,
-            actual_end_at: new Date().toISOString(),
-          }),
-        )
-      } else {
-        setValue(prepareDraft(schema, working))
-      }
+      const nextDraft =
+        record(current).status === 'ongoing' && draft.status === 'completed' && !draft.actual_end_at
+          ? { ...draft, actual_end_at: new Date().toISOString() }
+          : working
+      latestInput.current = prepareDraft(schema, nextDraft)
+      setValue(latestInput.current)
     },
     [hikeEditor, schema, scopes, setValue],
   )
@@ -913,7 +925,11 @@ function Editor({
     [changeValue, hikeTemplate],
   )
   function renderSave(scope: string, title: string, fields: string[], children: ReactNode) {
-    const { snapshot, raw, scoped } = sectionSubmission(schema, fields, savedValue, value)
+    const writable =
+      hikeEditor && namedRouteDisabled
+        ? fields.filter((field) => !hikePanelFields.namedRoute.includes(field))
+        : fields
+    const { raw } = sectionSubmission(schema, writable, savedValue, value)
     const fieldMatches = (field: string) =>
       ownsField(fields, ['english', field.split('.').at(-1) ?? ''])
     const targetSignature = Object.entries(translationDirty).filter(([key]) => fieldMatches(key))
@@ -961,6 +977,12 @@ function Editor({
           const targets = [...targetSaves.current].flatMap(([field, capture]) =>
             fieldMatches(field) ? [capture] : [],
           )
+          const { scoped, snapshot } = sectionSubmission(
+            schema,
+            writable,
+            savedValue,
+            latestInput.current,
+          )
           await save(scope, scoped, explicit, snapshot, targets)
         }}
         report={(found) => {
@@ -973,11 +995,25 @@ function Editor({
     )
   }
   function renderForm(fieldSections: ReturnType<typeof editorFieldSections>) {
+    const context = {
+      draftStorage: Boolean(draftMode || (!id && resource.manualLocales)),
+      durationDays: source.duration_days,
+      schema: schema.title || '',
+      value,
+      ongoingUnavailable,
+    }
+    const sections = isLocation
+      ? fieldSections.map((section) =>
+          section.id === 'englishContent'
+            ? { ...section, fields: section.fields.filter((key) => key !== 'tag_ids') }
+            : section,
+        )
+      : fieldSections
     const formFields = (
       <Fields
         schema={schema}
         issues={fieldIssues}
-        readinessHint={isLocation || isRegion ? messages.entityEditor.storageRequired : undefined}
+        readinessHint={isLocation ? messages.entityEditor.storageRequired : undefined}
         sectionLayout={(sectionId) =>
           editorPanelLayout({
             resource: resource.name,
@@ -985,6 +1021,27 @@ function Editor({
             entity,
             value,
             baseline: id ? savedValue : undefined,
+            additionalFields:
+              isLocation && sectionId === 'englishContent'
+                ? {
+                    tag_ids: (
+                      <Box data-field="tag_ids">
+                        <Fields
+                          schema={schema.properties?.tag_ids ?? {}}
+                          path="tag_ids"
+                          label="tag_ids"
+                          issues={fieldIssues}
+                          context={context}
+                          value={record(value).tag_ids}
+                          baseline={id ? record(savedValue).tag_ids : undefined}
+                          onChange={(next) => {
+                            changeValue(withField(value, ['tag_ids'], next))
+                          }}
+                        />
+                      </Box>
+                    ),
+                  }
+                : undefined,
           })
         }
         captions={
@@ -992,9 +1049,7 @@ function Editor({
             ? messages.entityEditor.pageCaptions
             : isLocation
               ? messages.entityEditor.locationCaptions
-              : isRegion
-                ? { name: messages.entityEditor.name }
-                : undefined
+              : undefined
         }
         sectionForm={
           id
@@ -1004,24 +1059,10 @@ function Editor({
               }
             : undefined
         }
-        sections={fieldSections}
+        sections={sections}
         references={referencesFor(resource, value, id)}
         value={value}
-        context={{
-          draftStorage: Boolean(draftMode || (!id && resource.manualLocales)),
-          regionNames: Array.isArray(source.regions)
-            ? Object.fromEntries(
-                source.regions.map((region) => [
-                  text(record(region).id),
-                  text(record(region).name),
-                ]),
-              )
-            : undefined,
-          durationDays: source.duration_days,
-          schema: schema.title || '',
-          value,
-          ongoingUnavailable,
-        }}
+        context={context}
         baseline={savedValue}
         label={resource.label}
         onChange={changeValue}
@@ -1043,7 +1084,7 @@ function Editor({
           if (found.length > 0) {
             return
           }
-          void save('create', [], true, value, targetSaves.current.values())
+          void save('create', [], true, latestInput.current, targetSaves.current.values())
         }}
       >
         <EditorFieldset disabled={Boolean(savingScope)}>{formFields}</EditorFieldset>
@@ -1384,6 +1425,8 @@ function Editor({
           readinessFields: missingFields,
         }}
         issues={fieldIssues}
+        namedRouteDisabled={namedRouteDisabled}
+        trailLocation={trailLocation}
         onChange={changeValue}
         onRelationshipChange={changeHikeRelationship}
       />

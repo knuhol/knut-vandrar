@@ -5,7 +5,6 @@ import { Box, Button, Stack, Typography } from '@mui/material'
 import { ReadError } from '../ReadError'
 import { ResourceListHeader } from '../ResourceListHeader'
 import { Hikes } from './Hikes'
-import { Regions } from './Regions'
 import { Pages } from './Pages'
 import { CollectionDirectory } from './CollectionDirectory'
 import { EntityDirectoryPresentation } from './DirectoryParts'
@@ -55,7 +54,6 @@ export function EntityList({
         <EntityDirectoryPresentation>
           <Stack spacing={3.5}>
             {resource === 'hikes' && <Hikes items={items} />}
-            {resource === 'regions' && <Regions items={items} />}
             {resource === 'page-locales' && (
               <Pages items={items} descending={options.sort === 'title-desc'} />
             )}

@@ -39,10 +39,17 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
           .join(' · '),
       }
     }
-    case 'route':
+    case 'route': {
+      const pairIncomplete = (hike.start_stage == null) !== (hike.end_stage == null)
       return {
-        missingFields: hike.track_collection_id ? [] : ['track_collection_id'],
-        progress: hike.track_collection_id ? ('ready' as const) : ('missing' as const),
+        missingFields: pairIncomplete
+          ? [hike.start_stage == null ? 'start_stage' : 'end_stage']
+          : [],
+        progress: pairIncomplete
+          ? ('incomplete' as const)
+          : hike.track_collection_id
+            ? ('ready' as const)
+            : ('optional' as const),
         summary: [
           [text(hike.start_point), text(hike.end_point)].filter(Boolean).join(' → ') ||
             (hike.track_collection_id ? labels.routeSelected : ''),
@@ -51,6 +58,7 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
           .filter(Boolean)
           .join(' · '),
       }
+    }
     case 'englishContent': {
       const title = text(record(hike.english).title).trim()
       return {

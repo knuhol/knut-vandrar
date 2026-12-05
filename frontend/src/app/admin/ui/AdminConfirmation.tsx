@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, DialogContentText, TextField } from '@mui/material'
 import { Info, TriangleAlert } from 'lucide-react'
 
@@ -56,6 +56,7 @@ export function AdminConfirmation() {
       allowSaved={request?.allowSaved}
       compact={request?.action === 'armDiscovery' || request?.action === 'disarmDiscovery'}
       text={request?.text}
+      content={request?.content}
       enteredText={enteredText}
       onTextChange={setEnteredText}
       finish={finish}
@@ -74,6 +75,7 @@ function ConfirmationDialog({
   allowSaved,
   compact,
   text,
+  content,
   enteredText,
   onTextChange,
   finish,
@@ -88,6 +90,7 @@ function ConfirmationDialog({
   allowSaved?: boolean
   compact: boolean
   text?: ConfirmationText
+  content?: ReactNode
   enteredText: string
   onTextChange: (value: string) => void
   finish: (decision: Decision) => void
@@ -159,6 +162,7 @@ function ConfirmationDialog({
       >
         {detail}
       </DialogContentText>
+      {content}
       {text && (
         <TextField
           label={text.label}

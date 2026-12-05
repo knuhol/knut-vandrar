@@ -13,7 +13,7 @@ test.each([
   'hikes',
   'track-collections',
   'locations',
-  'regions',
+  'tags',
   'page-locales',
   'translations',
   'translation-configurations',
@@ -29,7 +29,7 @@ test.each([
 test.each([
   ['hikes/example', 'hikes', 'Hikes', 'Muddus'],
   ['locations/example', 'locations', 'Locations', 'Skuleskogen'],
-  ['regions/example', 'regions', 'Regions', 'Höga Kusten'],
+  ['tags/example', 'tags', 'Tags', 'Höga Kusten'],
   ['page-locales/example', 'page-locales', 'Pages', 'About Knut'],
   [
     'translation-configurations/example',
@@ -45,6 +45,7 @@ test.each([
 })
 
 test.each([
+  ['tags/reorder', 'Reorder tags'],
   ['hikes/new', 'Create hike'],
   ['track-collections/new', 'Create route template'],
   ['track-collections/reviews/example', 'Review route'],
@@ -53,4 +54,12 @@ test.each([
 ])('%s has an explicit breadcrumb label without a saved name', (path, label) => {
   const trail = adminBreadcrumbRoute(route(path))
   expect(trail && adminBreadcrumbLabel(trail)).toBe(label)
+})
+
+test('tag grouping and ordering share the Tags directory breadcrumb', () => {
+  for (const path of ['tags/reorder', 'tags/groups/example', 'tags/groups/new', 'tags/new']) {
+    expect(adminBreadcrumbRoute(route(path))?.ancestors).toEqual([
+      { href: '/admin/tags', label: 'Tags' },
+    ])
+  }
 })

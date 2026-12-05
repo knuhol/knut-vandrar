@@ -14,6 +14,7 @@ import { GarminWorkspace } from './GarminWorkspace'
 import type { DeploymentEnvironment } from './EnvironmentIndicator'
 import { ResourceEditor } from './ResourceEditor'
 import { ResourceList } from './ResourceList'
+import { TagsWorkspace } from './Tags/TagsWorkspace'
 import { TrackCollections } from './TrackCollections'
 import { TranslationRequest } from './Translations'
 import { TranslationConfigurations } from './TranslationConfigurations'
@@ -140,6 +141,13 @@ export function AdminApp({
         }}
       >
         {sessionNotice}
+        {route.workspace === 'tags' && (
+          <TagsWorkspace
+            key={(route.group ? 'group/' : 'tag/') + (route.recordId ?? '')}
+            route={route}
+            onDirtyChange={onDirtyChange}
+          />
+        )}
         {route.workspace === 'search' && <SearchWorkspace />}
         {route.workspace === 'resource' &&
           (route.recordId ? (

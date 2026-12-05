@@ -50,14 +50,18 @@ function isAtHikes() {
 function NavigationLink({
   section,
   label,
+  menuLabel = false,
   ...props
 }: UIComponentProps<ComponentProps<typeof Link>> & {
   section: boolean
   label: string
+  menuLabel?: boolean
 }) {
   const Component = section ? SectionLink : Link
 
-  return <Component {...props}>{label}</Component>
+  return (
+    <Component {...props}>{menuLabel ? <span data-menu-label="">{label}</span> : label}</Component>
+  )
 }
 
 export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
@@ -146,6 +150,7 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
           {links.map(({ id, ...link }) => (
             <MenuItem key={id} asChild active={Boolean(link['aria-current'])}>
               <NavigationLink
+                menuLabel
                 {...link}
                 onClick={() => {
                   if ('onClick' in link) {

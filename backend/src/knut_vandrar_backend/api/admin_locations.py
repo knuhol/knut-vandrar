@@ -16,9 +16,7 @@ from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationCountry,
-    LocationRegion,
     LocationTranslation,
-    RegionTranslation,
 )
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
@@ -39,7 +37,6 @@ class NamedLocationLink(BaseModel):
 class AdminLocationRow(NamedLocationLink):
     kind: LocationKind
     country_codes: list[str] = Field(default_factory=list)
-    regions: list[NamedLocationLink] = Field(default_factory=list)
     hike_count: int = 0
     track_collection_count: int = 0
 
@@ -75,19 +72,6 @@ def location_directory(
             .order_by(LocationCountry.country_code)
         ):
             rows[location_id].country_codes.append(code)
-        for location_id, region_id, name in db.execute(
-            select(LocationRegion.location_id, LocationRegion.region_id, RegionTranslation.name)
-            .outerjoin(
-                RegionTranslation,
-                and_(
-                    RegionTranslation.region_id == LocationRegion.region_id,
-                    RegionTranslation.locale_code == SOURCE_LOCALE,
-                ),
-            )
-            .where(LocationRegion.location_id.in_(ids))
-            .order_by(func.lower(RegionTranslation.name).nulls_last(), LocationRegion.region_id)
-        ):
-            rows[location_id].regions.append(NamedLocationLink(id=region_id, name=name))
         for owner_id, count in db.execute(
             select(Hike.location_id, func.count())
             .where(Hike.location_id.in_(ids))

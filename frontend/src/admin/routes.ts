@@ -9,6 +9,7 @@ const tools = [
   { name: 'translations', label: messages.adminNavigation.translate },
   { name: 'translation-configurations', label: messages.adminNavigation.configure },
   { name: 'garmin-inreach', label: messages.garmin.title },
+  { name: 'tags', label: messages.tags.title },
   { name: 'search', label: messages.globalSearch.title },
   { name: 'field', label: messages.field.title },
   { name: 'dev-tools', label: messages.developer.title, localOnly: true },
@@ -25,7 +26,7 @@ const destinations = [...resources, ...tools]
 export const adminNavigation = [
   {
     label: messages.adminNavigation.content,
-    names: ['hikes', 'track-collections', 'locations', 'regions', 'page-locales'],
+    names: ['hikes', 'track-collections', 'locations', 'tags', 'page-locales'],
   },
   {
     label: messages.adminNavigation.translations,
@@ -48,13 +49,14 @@ export interface TrackSelection {
 }
 
 export type AdminRoute =
+  | { workspace: 'tags'; recordId?: string; group?: boolean; reorder?: boolean }
   | { workspace: 'resource'; resource: Resource; recordId?: string }
   | { workspace: 'track-collections'; selection?: TrackSelection; creating?: boolean }
   | { workspace: 'translation-configurations'; recordId?: string; assignments?: boolean }
   | {
       workspace: Exclude<
         (typeof tools)[number]['name'],
-        'track-collections' | 'translation-configurations'
+        'track-collections' | 'translation-configurations' | 'tags'
       >
     }
 
@@ -124,6 +126,24 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
       }
       break
     }
+    case 'tags':
+      if (route.reorder) {
+        return nestedBreadcrumb(workspace, messages.tags.title, messages.tags.reorder)
+      }
+      if (route.recordId) {
+        return nestedBreadcrumb(
+          workspace,
+          messages.tags.title,
+          route.group
+            ? route.recordId === 'new'
+              ? messages.tags.newGroup
+              : messages.tags.group
+            : route.recordId === 'new'
+              ? messages.tags.newTag
+              : messages.tags.title,
+        )
+      }
+      break
     case 'dev-tools':
     case 'field':
     case 'garmin-inreach':
@@ -171,6 +191,17 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
     }
     return { workspace: name, selection: { id: review ? segments[2] : recordId, review } }
   }
+  if (name === 'tags') {
+    if (recordId === 'reorder') {
+      return segments.length === 2 ? { workspace: name, reorder: true } : undefined
+    }
+    if (recordId === 'groups') {
+      return segments.length === 3
+        ? { workspace: name, group: true, recordId: segments[2] }
+        : undefined
+    }
+    return segments.length <= 2 ? { workspace: name, recordId } : undefined
+  }
   if (segments.length > 2) {
     return undefined
   }
@@ -184,7 +215,8 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
     return { workspace: 'resource', resource, recordId }
   }
   const tool = tools.find(
-    (item) => item.name === name && item.name !== 'translation-configurations',
+    (item) =>
+      item.name === name && item.name !== 'translation-configurations' && item.name !== 'tags',
   )
   if (name === 'settings' && !recordId) {
     return { workspace: 'garmin-inreach' }

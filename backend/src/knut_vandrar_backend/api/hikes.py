@@ -47,6 +47,7 @@ from knut_vandrar_backend.api.schemas.hike import (
 )
 from knut_vandrar_backend.api.schemas.location import AchievementRead
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
+from knut_vandrar_backend.api.schemas.tag import TagAssignments
 from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead, TranslationBlocker
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.media.covers import (
@@ -72,10 +73,12 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import InfoCardType
+from knut_vandrar_backend.models.tag import TagEntity
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.overnights.service import read_stays
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tags.service import tags_for, write_assignments
 from knut_vandrar_backend.tracking.completion import complete, retained_fixes
 from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start
 from knut_vandrar_backend.tracking.replay import (
@@ -394,6 +397,15 @@ def patch_hike(
         and (hike.import_sources or {}).get("actual_end_at") in ("recorded", "mapshare")
     ):
         values["actual_end_at"] = None
+    if changed == {"tag_ids"} and not patch.translation_changes:
+        assigned = patch.validate_values(TagAssignments, {"tag_ids": values["tag_ids"]})
+        write_assignments(db, hike, assigned.tag_ids, TagEntity.HIKE)
+        english = _translation(db, hike.id, SOURCE_LOCALE)
+        if english is None:
+            raise HTTPException(409, "English source translation is missing")
+        result = _detail(db, hike, english, request)
+        db.commit()
+        return result
     payload = patch.validate_values(model, values)
     finish_translations = patch.prepare_translations(db, hike_id, "hike", "hike_geographic_label")
     return save_hike(
@@ -459,7 +471,25 @@ def save_hike(
             ],
         )
     lock_replacement(db, hike.track_collection_id, payload.track_collection_id)
-    _validate_location(db, payload.location_id)
+    location = _validate_location(db, payload.location_id)
+    trail = location is not None and location.kind == "trail"
+    if trail:
+        for field in NAMED_ROUTE_FIELDS:
+            if field not in (changed if changed is not None else payload.model_fields_set):
+                continue
+            existing = getattr(hike, field)
+            if field == "named_route_url" and existing:
+                existing = HttpUrl(existing)
+            if getattr(payload, field) != existing:
+                raise HTTPException(
+                    422,
+                    [
+                        {
+                            "loc": [field],
+                            "msg": "Named routes are not applicable to hikes linked to a trail.",
+                        }
+                    ],
+                )
     english = _translation(db, hike.id, SOURCE_LOCALE)
     if english is None:
         raise HTTPException(status_code=409, detail="English source translation is missing")
@@ -526,7 +556,9 @@ def save_hike(
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     set_selected_collection(db, hike, payload.track_collection_id)
-    _replace_extra(hike, payload, changed)
+    _replace_extra(hike, payload, changed, retain_named_route=trail)
+    if changed is None or "tag_ids" in changed:
+        write_assignments(db, hike, payload.tag_ids, TagEntity.HIKE)
     if changed is None or "cards" in changed:
         _replace_cards(db, hike, payload)
     final_error = None
@@ -667,13 +699,13 @@ def _require_locale(db: Session, locale: str) -> None:
         raise HTTPException(status_code=404, detail="Language not found")
 
 
-def _validate_location(db: Session, location_id: UUID | None) -> None:
-    if (
-        location_id is not None
-        and db.get(HikingLocation, location_id, with_for_update={"read": True, "key_share": True})
-        is None
-    ):
-        raise HTTPException(status_code=422, detail="Trail not found")
+def _validate_location(db: Session, location_id: UUID | None) -> HikingLocation | None:
+    if location_id is None:
+        return None
+    location = db.get(HikingLocation, location_id, with_for_update={"read": True})
+    if location is None:
+        raise HTTPException(status_code=422, detail="Location not found")
+    return location
 
 
 def _translation(db: Session, hike_id: UUID, locale: str) -> HikeTranslation | None:
@@ -760,6 +792,7 @@ def _detail(
         published=hike.published,
         id=hike.id,
         track_collection_id=hike.track_collection_id,
+        tags=tags_for(db, hike, locale),
         has_geographic_label=db.get(HikeGeographicLabel, hike.id) is not None,
         english_title=next(
             (item.title for item in hike.translations if item.locale_code == SOURCE_LOCALE), None
@@ -954,6 +987,8 @@ def _replace_cards(db: Session, hike: Hike, payload: HikeWrite) -> None:
         )
 
 
+NAMED_ROUTE_FIELDS = ("named_route_name", "named_route_url")
+
 EXTRA_FIELDS = (
     "stop_latitude",
     "stop_longitude",
@@ -962,18 +997,18 @@ EXTRA_FIELDS = (
     "start_longitude",
     "end_latitude",
     "end_longitude",
-    "direction",
-    "route_scope",
-    "is_loop",
-    "named_route_name",
-    "named_route_url",
+    *NAMED_ROUTE_FIELDS,
     "start_stage",
     "end_stage",
 )
 
 
-def _replace_extra(hike: Hike, payload: HikeWrite, changed: set[str] | None) -> None:
+def _replace_extra(
+    hike: Hike, payload: HikeWrite, changed: set[str] | None, *, retain_named_route: bool
+) -> None:
     for key in EXTRA_FIELDS:
+        if retain_named_route and key in NAMED_ROUTE_FIELDS:
+            continue
         if changed is not None and key not in changed:
             continue
         value = getattr(payload, key)

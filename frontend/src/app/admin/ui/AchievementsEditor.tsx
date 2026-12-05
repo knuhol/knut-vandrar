@@ -3,22 +3,18 @@
 import { useContext, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
-import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
+import { Award, Trophy } from 'lucide-react'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
-import {
-  Panel,
-  MasterDetail,
-  RecordEntry,
-  RecordList,
-  RecordText,
-  RecordIcon,
-} from './EditorPanels'
+import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
+import { IconIdentifier, IconPicker } from './IconPicker'
 import { EditorSection } from './EditorSection'
 import { useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
+import { adminColor } from '@/admin/palette'
+import { SupportedIcon } from '@/icons/SupportedIcon'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
@@ -26,22 +22,12 @@ import { hikeCountState } from '@/admin/hikeWorkflow'
 import { api } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
-import { achievementSection, achievementTextFields, schemaFor, text } from '@/admin/resources'
+import { achievementSection, achievementTextFields } from '@/admin/resources'
 import type { Hike } from '@/api/hikes'
 
 type Achievement = Hike['achievements'][number]
 type Content = { title: string; description: string }
 type Localized = { en?: Achievement }
-const achievementIcons = {
-  backpack: Backpack,
-  trophy: Trophy,
-  distance: Footprints,
-  arctic: Globe,
-  mountain: Mountain,
-  compass: Compass,
-  tent: Tent,
-}
-const icons = schemaFor('AchievementIcon').enum || []
 const emptyText = (): Content => ({ title: '', description: '' })
 
 function content(item?: Achievement): Content {
@@ -239,23 +225,12 @@ function AchievementEditor({
         }}
       >
         <EditorFieldStack>
-          <EditorFieldRow>
-            <TextField
-              select
-              label={messages.achievementIcon}
-              slotProps={{ inputLabel: { required: true } }}
-              value={icon}
-              onChange={(event) => {
-                setIcon(event.target.value as Achievement['icon'])
-              }}
-            >
-              {icons.map((value) => (
-                <MenuItem key={text(value)} value={text(value)}>
-                  {text(value).replaceAll('_', ' ')}
-                </MenuItem>
-              ))}
-            </TextField>
-          </EditorFieldRow>
+          <IconPicker
+            value={icon}
+            onChange={setIcon}
+            label={messages.achievementIcon}
+            error={validation.field('icon').helperText}
+          />
           <EditorFieldRow>
             <TextField
               label={messages.achievementOrder}
@@ -461,10 +436,12 @@ export function AchievementsEditor({
                     setPicked(key)
                   }}
                 >
-                  <RecordIcon icon={achievementIcons[item.en?.icon ?? 'backpack']} entity="hike" />
+                  <Box sx={{ color: adminColor('entity', 'hike'), display: 'flex' }}>
+                    <SupportedIcon icon={item.en?.icon ?? 'backpack'} size={18} />
+                  </Box>
                   <RecordText
                     primary={item.en?.title || messages.newAchievement}
-                    secondary={item.en?.icon}
+                    secondary={item.en?.icon && <IconIdentifier>{item.en.icon}</IconIdentifier>}
                   />
                 </RecordEntry>
               ))}

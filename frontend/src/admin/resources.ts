@@ -42,13 +42,6 @@ export const resources = [
     imageLimitMessage: 'fileTooLarge' as const,
   },
   {
-    name: 'regions',
-    label: messages.contentResources.regions,
-    kind: 'region',
-    write: 'RegionWrite',
-    english: 'RegionEnglish',
-  },
-  {
     name: 'achievements',
     label: messages.contentResources.achievements,
     kind: 'achievement',
@@ -198,8 +191,8 @@ export function writeValue(schema: Schema, value: Json): Json {
       if (key === 'location_id') {
         current = record(source.location).id || null
       }
-      if (key === 'region_ids' && Array.isArray(source.regions)) {
-        current = source.regions.map((region) => record(region).id)
+      if (key === 'tag_ids' && Array.isArray(source.tags)) {
+        current = source.tags.map((tag) => text(record(tag).id)).sort((a, b) => a.localeCompare(b))
       }
       return [key, current == null ? initialValue(field) : writeValue(field, current)]
     }),
@@ -215,7 +208,6 @@ export function text(value: unknown): string {
 export const referenceResources: Record<string, string> = {
   location_id: 'locations',
   hike_id: 'hikes',
-  region_ids: 'regions',
 }
 
 export interface ReferenceOptions {
@@ -304,6 +296,7 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
       title: 'journey',
       fields: [
         'status',
+        'tag_ids',
         'location_id',
         'planned_start_at',
         'planned_end_at',
@@ -321,10 +314,7 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
         'start_longitude',
         'end_latitude',
         'end_longitude',
-        'direction',
         'track_collection_id',
-        'route_scope',
-        'is_loop',
         'named_route_name',
         'named_route_url',
         'start_stage',
@@ -337,21 +327,14 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     { title: 'cards', fields: ['cards'] },
   ],
   LocationWrite: [
-    { title: 'englishContent', fields: ['english'] },
+    { title: 'englishContent', fields: ['english', 'tag_ids'] },
     {
       title: 'geography',
-      fields: ['kind', 'country_codes', 'region_ids', 'arctic_circle_position', 'discovery_bounds'],
+      fields: ['kind', 'country_codes', 'discovery_bounds'],
     },
     {
       title: 'trail',
-      fields: [
-        'official_url',
-        'waymarking',
-        'is_loop',
-        'terrains',
-        'is_national_park',
-        'boat_connection_required',
-      ],
+      fields: ['official_url'],
     },
     { title: 'season', fields: ['hiking_months', 'information_checked_at'] },
     { title: 'water', fields: ['water_sources_status', 'water_sources'] },
@@ -367,7 +350,6 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     { title: 'ratings', fields: ['ratings'] },
   ],
   PhotoWrite: [{ title: 'englishContent', fields: ['english'] }],
-  RegionWrite: [{ title: 'englishContent', fields: ['english'] }],
   AchievementWrite: [
     { title: 'englishContent', fields: ['english'] },
     { title: 'details', fields: ['hike_id', 'icon', 'sort_order'] },

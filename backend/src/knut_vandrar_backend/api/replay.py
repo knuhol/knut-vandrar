@@ -75,9 +75,6 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
     for key in (
         "location_id",
         "time_zone",
-        "direction",
-        "route_scope",
-        "is_loop",
         "named_route_name",
         "named_route_url",
         "start_stage",

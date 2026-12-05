@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -376,7 +377,14 @@ function ManagedFieldContent({
   const owner = useContext(DraftOwner)
   const [language, setLanguage] = useState<Locale>('en')
   const [visible, toggleSource] = useTranslationSourceVisibility()
-  const [drafts, setDrafts] = useState<Partial<Record<TargetLocale, TargetDraft>>>({})
+  type Drafts = Partial<Record<TargetLocale, TargetDraft>>
+  const [drafts, setDrafts] = useState<Drafts>({})
+  const workingDrafts = useRef<Drafts>({})
+  const updateDrafts = useCallback((update: (drafts: Drafts) => Drafts) => {
+    const next = update(workingDrafts.current)
+    workingDrafts.current = next
+    setDrafts(next)
+  }, [])
   const { menu, popupId, cancelClose, closeMenu, scheduleClose, openMenu } = useTranslationPopover()
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState<TargetLocale>()
@@ -409,10 +417,12 @@ function ManagedFieldContent({
 
   const savedSource = units[0]?.source ?? null
   const normalizedSource = useTranslationNormalization(field, sourceValue, savedSource)
+  // The pending, server-normalized preview can refine whitespace handling without blocking edits.
+  const draftHasSource = normalizedSource
+    ? !normalizedSource.empty
+    : /\P{White_Space}/u.test(sourceValue)
   const sourcePresent =
-    sourceValue === (savedSource ?? '')
-      ? Boolean(units[0]?.source_fingerprint)
-      : normalizedSource?.empty === false
+    sourceValue === (savedSource ?? '') ? Boolean(units[0]?.source_fingerprint) : draftHasSource
 
   const save = useEditorEvent(
     async (locale: TargetLocale, action: TranslationAction, item?: TranslationUnit) => {
@@ -429,7 +439,7 @@ function ManagedFieldContent({
           ...(previous ?? []).filter((entry) => entry.locale !== locale),
           result,
         ])
-        setDrafts((old) => {
+        updateDrafts((old) => {
           const draft = old[locale]
           if (draft && draft.baseline?.target_revision === item.target_revision) {
             return { ...old, [locale]: { ...draft, baseline: result } }
@@ -455,7 +465,7 @@ function ManagedFieldContent({
 
   const capture = useEditorEvent<[], ReturnType<CaptureTargetEdits>>(() => {
     const entries = adminTargetLocales.flatMap((locale) => {
-      const draft = drafts[locale]
+      const draft = workingDrafts.current[locale]
       return draft ? [{ locale, draft }] : []
     })
     return {
@@ -502,7 +512,7 @@ function ManagedFieldContent({
           ),
           ...updates,
         ])
-        setDrafts((old) => {
+        updateDrafts((old) => {
           const next = { ...old }
           for (const { locale, draft } of entries) {
             const baseline = updates.find((unit) => unit.locale === locale)
@@ -523,15 +533,15 @@ function ManagedFieldContent({
     }
   })
   const register = scope?.register
-  useEffect(() => {
-    if (!register || !draftsDirty) {
+  useLayoutEffect(() => {
+    if (!register) {
       return
     }
     register(field, capture, id)
     return () => {
       register(field, null, id)
     }
-  }, [register, draftsDirty, field, capture, id])
+  }, [register, field, capture, id])
 
   function input(locale: TargetLocale, languageFlag?: ReactNode) {
     const unit = target(locale)
@@ -557,7 +567,7 @@ function ManagedFieldContent({
         onChange={(event) => {
           setError('')
           const value = event.target.value
-          setDrafts((before) => {
+          updateDrafts((before) => {
             const next = { ...before }
             const context = before[locale]?.baseline || unit
             if (value === (context?.target ?? '')) {
@@ -580,7 +590,7 @@ function ManagedFieldContent({
     if (!latest || loaded.refreshing) {
       return
     }
-    setDrafts((old) => {
+    updateDrafts((old) => {
       const next = { ...old }
       const draft = next[conflict]
       if (useSaved || draft?.text === (latest.target ?? '')) {

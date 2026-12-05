@@ -12,10 +12,8 @@ export const accommodationOrder = {
 
 export type AccommodationType = keyof typeof accommodationOrder
 export type HikeDetails = {
-  direction: NonNullable<Hike['direction']> | null
-  scope: Hike['route_scope']
-  isLoop: boolean | null
-  namedRoute: { name: string; url: string | null } | null
+  tags: NonNullable<Hike['tags']>
+  namedRoute: { name: string | null; url: string | null } | null
   stages: { start: number; end: number } | null
   achievements: Hike['achievements']
   overnights: { type: AccommodationType; count: number }[]

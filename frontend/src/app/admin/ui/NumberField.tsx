@@ -16,6 +16,7 @@ export function NumberField({
   max,
   integer,
   unit,
+  disabled,
 }: {
   value: Json
   onChange: (next: number | 'invalid' | null) => void
@@ -28,6 +29,7 @@ export function NumberField({
   max?: number
   integer: boolean
   unit?: string
+  disabled?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   const reported = useRef(value)
@@ -49,6 +51,7 @@ export function NumberField({
   return (
     <TextField
       type="number"
+      disabled={disabled}
       inputRef={input}
       label={label}
       required={required}

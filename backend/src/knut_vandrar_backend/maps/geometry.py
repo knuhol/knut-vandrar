@@ -11,7 +11,7 @@ from xml.etree.ElementTree import Element
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.models.enums import HikeStatus, RouteScope
+from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, parse_gpx, track_path
@@ -105,13 +105,9 @@ def route_data(
     ):
         raise ValueError("Route template requires unique, valid Plotaroute ordering")
     routes.sort(key=lambda r: r.details["source_order"])
-    if (
-        collection.hike_id is None
-        and hike.route_scope == RouteScope.TRAIL_SECTION
-        and hike.start_stage is None
-    ):
-        raise ValueError("Trail-section hikes require a stage range or a custom route template")
-    if collection.hike_id is None and hike.start_stage is not None and hike.end_stage is not None:
+    if (hike.start_stage is None) != (hike.end_stage is None):
+        raise ValueError("Choose both stage boundaries or leave both empty")
+    if hike.start_stage is not None and hike.end_stage is not None:
         lower, upper = sorted((hike.start_stage, hike.end_stage))
         stages = []
         for route in routes:
@@ -196,8 +192,7 @@ def route_data(
         r"\d+", str({**routes[0].details, **routes[0].overrides}.get("stage", ""))
     )
     if (
-        collection.hike_id is None
-        and hike.start_stage is not None
+        hike.start_stage is not None
         and hike.end_stage is not None
         and hike.start_stage != hike.end_stage
         and first_stage is not None

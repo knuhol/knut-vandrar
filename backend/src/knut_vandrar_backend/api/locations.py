@@ -25,7 +25,6 @@ from knut_vandrar_backend.api.schemas.location import (
     LocationRead,
     LocationWrite,
     RatingWrite,
-    RegionRead,
     TranslationMetadata,
 )
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
@@ -37,11 +36,14 @@ from knut_vandrar_backend.models.location import (
     LocationMonth,
     LocationOvernightOption,
     LocationRating,
-    LocationRegion,
     LocationRestriction,
-    LocationTerrain,
     LocationWaterSource,
-    Region,
+)
+from knut_vandrar_backend.tags.service import (
+    assignments,
+    location_type,
+    tags_for,
+    write_assignments,
 )
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.lifecycle import retire_units
@@ -51,8 +53,6 @@ router = APIRouter(prefix="/api/locations", tags=["locations"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
 COLLECTIONS: dict[str, tuple[Any, str]] = {
     "country_codes": (LocationCountry, "country_code"),
-    "terrains": (LocationTerrain, "terrain"),
-    "region_ids": (LocationRegion, "region_id"),
     "hiking_months": (LocationMonth, "month"),
     "water_sources": (LocationWaterSource, "source_type"),
     "overnight_options": (LocationOvernightOption, "accommodation_type"),
@@ -66,11 +66,6 @@ def require_location(db: Session, location_id: UUID) -> HikingLocation:
     if entity is None:
         raise HTTPException(404, "Location not found")
     return entity
-
-
-def read_region(db: Session, entity: Region, locale: str) -> RegionRead:
-    text, metadata = localized_content(db, "region", entity.id, locale)
-    return RegionRead(id=entity.id, name=text.name, translation=TranslationMetadata(**metadata))
 
 
 def read_location(
@@ -91,11 +86,6 @@ def read_location(
                 .order_by(getattr(model, column))
             ).all()
         )
-    values["regions"] = [
-        read_region(db, region, locale)
-        for region_id in values.pop("region_ids")
-        if (region := db.get(Region, region_id)) is not None
-    ]
     if not entity.hiking_months_known:
         values["hiking_months"] = None
     rating = db.get(LocationRating, entity.id)
@@ -116,16 +106,12 @@ def read_location(
         logo_url=str(request.url_for("get_location_logo", location_id=str(entity.id)))
         if logo_revision
         else None,
-        waymarking=entity.waymarking,
-        is_loop=entity.is_loop,
-        is_national_park=entity.is_national_park,
-        boat_connection_required=entity.boat_connection_required,
-        arctic_circle_position=entity.arctic_circle_position,
         information_checked_at=entity.information_checked_at,
         water_sources_status=entity.water_sources_status,
         overnight_options_status=entity.overnight_options_status,
         overnight_restrictions_status=entity.overnight_restrictions_status,
         name=text.name,
+        tags=tags_for(db, entity, locale),
         season_note=text.season_note,
         overnight_restrictions_note=text.overnight_restrictions_note,
         ratings=RatingWrite.model_validate(rating, from_attributes=True) if rating else None,
@@ -140,18 +126,12 @@ def save_location(
     payload: LocationWrite,
     confirmed: dict[str, dict[str, UUID]] | None = None,
 ) -> None:
-    for region_id in sorted(payload.region_ids):
-        if db.get(Region, region_id, with_for_update={"read": True, "key_share": True}) is None:
-            raise HTTPException(
-                422,
-                [
-                    {
-                        "loc": ["region_ids"],
-                        "msg": f"Region {region_id} no longer exists. Choose a saved region.",
-                    }
-                ],
-            )
-    fields = payload.model_dump(exclude={"english", "ratings", "translation_changes", *COLLECTIONS})
+    validate_tags = entity.kind != payload.kind or set(assignments(db, entity)) != set(
+        payload.tag_ids
+    )
+    fields = payload.model_dump(
+        exclude={"english", "ratings", "translation_changes", "tag_ids", *COLLECTIONS}
+    )
     if "discovery_bounds" not in payload.model_fields_set and payload.kind == "area":
         fields.pop("discovery_bounds", None)
     if payload.kind != "area":
@@ -162,6 +142,8 @@ def save_location(
     entity.hiking_months_known = payload.hiking_months is not None
     db.add(entity)
     db.flush()
+    if validate_tags or len(set(payload.tag_ids)) != len(payload.tag_ids):
+        write_assignments(db, entity, payload.tag_ids, location_type(entity.kind))
     for key, (model, column) in COLLECTIONS.items():
         db.execute(delete(model).where(model.location_id == entity.id))
         for value in getattr(payload, key) or []:
@@ -254,7 +236,9 @@ def patch_location(
 def update_location(
     location_id: UUID, payload: LocationWrite, request: Request, db: DatabaseSession
 ) -> LocationRead:
-    entity = require_location(db, location_id)
+    entity = db.get(HikingLocation, location_id, with_for_update=True)
+    if entity is None:
+        raise HTTPException(404, "Location not found")
     save_location(db, entity, payload)
     db.commit()
     return read_location(db, entity, request, "en")

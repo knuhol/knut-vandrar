@@ -17,10 +17,9 @@ from knut_vandrar_backend.models.location import (
     HikeGeographicLabelTranslation,
     HikingLocation,
     LocationTranslation,
-    Region,
-    RegionTranslation,
 )
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
+from knut_vandrar_backend.models.tag import Tag, TagTranslation
 
 SOURCE = "en"
 TargetLocale = Literal["sv", "cs"]
@@ -78,7 +77,7 @@ class ContentStore:
     entity: str
     directory: str
     identity_fields: tuple[str, ...]
-    hike_scope: Literal["self", "location", "region", "child"]
+    hike_scope: Literal["self", "location", "independent", "child"]
     identity_store: str | None = None
     projected_search_name: bool = False
     parent_section: str | None = None
@@ -147,9 +146,7 @@ STORES = {
         ("name",),
         "location",
     ),
-    "region": ContentStore(
-        Region, RegionTranslation, "region_id", "region", "regions", ("name",), "region"
-    ),
+    "tag": ContentStore(Tag, TagTranslation, "tag_id", "tag", "tags", ("name",), "independent"),
     "photo": ContentStore(
         Photo,
         PhotoTranslation,
@@ -230,14 +227,13 @@ FIELDS = {
             "location", "overnight_restrictions_note", "Location overnight restrictions", long=True
         ),
         TextField(
-            "region",
+            "tag",
             "name",
-            "Region name",
+            "Tag name",
             200,
             empty="",
             searchable=True,
-            default_missing="required",
-            fixed_required=True,
+            normalize_space=True,
         ),
         TextField("photo", "alt", "Photo alt text", 1000, empty="", searchable=True),
         TextField("photo", "caption", "Photo caption", 5000, searchable=True),

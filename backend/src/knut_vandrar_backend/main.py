@@ -19,7 +19,6 @@ from knut_vandrar_backend.api.auth import READ_METHODS, require_write_auth
 from knut_vandrar_backend.api.authored import (
     achievements_router,
     geographic_labels_router,
-    regions_router,
 )
 from knut_vandrar_backend.api.discovery import router as discovery_router
 from knut_vandrar_backend.api.field import router as field_router
@@ -33,6 +32,7 @@ from knut_vandrar_backend.api.pages import admin_router as page_admin_router
 from knut_vandrar_backend.api.pages import router as pages_router
 from knut_vandrar_backend.api.photos import router as photos_router
 from knut_vandrar_backend.api.replay import router as replay_router
+from knut_vandrar_backend.api.tags import router as tags_router
 from knut_vandrar_backend.api.tracking import router as tracking_router
 from knut_vandrar_backend.api.tracks import router as tracks_router
 from knut_vandrar_backend.api.translation_configurations import (
@@ -148,6 +148,7 @@ async def indexing_headers(
 
 app.include_router(admin_listings_router)
 app.include_router(admin_search_router)
+app.include_router(tags_router)
 app.include_router(admin_locations_router)
 app.include_router(photos_router)
 app.include_router(discovery_router)
@@ -162,7 +163,6 @@ app.include_router(locations_router)
 app.include_router(health_router)
 
 
-app.include_router(regions_router)
 app.include_router(geographic_labels_router)
 app.include_router(achievements_router)
 app.include_router(translations_router)

@@ -8,7 +8,6 @@ from sqlalchemy import ColumnElement, and_, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
-from knut_vandrar_backend.models.location import LocationRegion
 from knut_vandrar_backend.models.translation import TranslationFieldPolicy
 from knut_vandrar_backend.translations.core import INVALID_SLUG_CHARACTERS, usable_slug
 from knut_vandrar_backend.translations.fields import (
@@ -114,17 +113,7 @@ def missing_for_owner(db: Session, kind: str, owner_id: Any, locale: str) -> Col
 
 
 def missing_for_location(db: Session, location_id: Any, locale: str) -> ColumnElement[bool]:
-    associations = LocationRegion.__table__
-    return or_(
-        missing_for_owner(db, "location", location_id, locale),
-        select(1)
-        .where(
-            associations.c.location_id == location_id,
-            missing_for_owner(db, "region", associations.c.region_id, locale),
-        )
-        .correlate_except(associations)
-        .exists(),
-    )
+    return missing_for_owner(db, "location", location_id, locale)
 
 
 def hike_dependency_blockers(
@@ -141,13 +130,6 @@ def hike_dependency_blockers(
                 return key == hike_id
             case "location":
                 return key == location_id
-            case "region":
-                link = LocationRegion.__table__
-                return key.in_(
-                    select(link.c.region_id)
-                    .where(link.c.location_id == location_id)
-                    .correlate(Hike.__table__)
-                )
             case "child":
                 child = STORES[kind].owner.__table__
                 return key.in_(
@@ -156,6 +138,8 @@ def hike_dependency_blockers(
         raise ValueError(f"Unknown hike relationship for {kind}")
 
     for kind, fields in FIELDS_BY_OWNER.items():
+        if STORES[kind].hike_scope == "independent":
+            continue
         for field in fields:
             if field.key != "hike.title" and rules[field.key] == "required":
                 checks[field.key] = missing_owners(

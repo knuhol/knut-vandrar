@@ -2,18 +2,6 @@ import type { AccommodationType, HikeDetails, TrailDetails } from './details'
 import type { Hike } from '@/api/hikes'
 
 export type Location = NonNullable<Hike['location']>
-export type TrailTag =
-  | 'mountains'
-  | 'lowlands'
-  | 'coastal'
-  | 'loop'
-  | 'aboveArcticCircle'
-  | 'crossesArcticCircle'
-  | 'waymarked'
-  | 'partlyWaymarked'
-  | 'unmarked'
-  | 'nationalPark'
-  | 'boatConnectionRequired'
 export type TrailRatings = {
   facilities: number | null
   maintenance: number | null
@@ -76,12 +64,10 @@ export function hikePresentation(hike: Hike): { endpoints: HikeEndpoints; detail
           : null,
     },
     details: {
-      direction: hike.direction ?? null,
-      scope: hike.route_scope,
-      isLoop: hike.is_loop ?? null,
+      tags: hike.tags ?? [],
       namedRoute:
-        hike.route_scope === 'named_hiking_route' && hike.named_route_name
-          ? { name: hike.named_route_name, url: hike.named_route_url ?? null }
+        hike.named_route_name || hike.named_route_url
+          ? { name: hike.named_route_name ?? null, url: hike.named_route_url ?? null }
           : null,
       stages:
         hike.start_stage != null && hike.end_stage != null
@@ -94,42 +80,13 @@ export function hikePresentation(hike: Hike): { endpoints: HikeEndpoints; detail
 }
 
 export function locationPresentation(location: Location): {
-  tags: TrailTag[]
   ratings: TrailRatings | undefined
   details: TrailDetails
 } {
-  const tags: TrailTag[] = [...location.terrains]
-  if (location.is_national_park) {
-    tags.push('nationalPark')
-  }
-  if (location.is_loop) {
-    tags.push('loop')
-  }
-  if (location.arctic_circle_position === 'north') {
-    tags.push('aboveArcticCircle')
-  }
-  if (location.arctic_circle_position === 'crosses') {
-    tags.push('crossesArcticCircle')
-  }
-  if (location.waymarking) {
-    tags.push(
-      (
-        {
-          waymarked: 'waymarked',
-          partly_waymarked: 'partlyWaymarked',
-          unmarked: 'unmarked',
-        } as const
-      )[location.waymarking],
-    )
-  }
-  if (location.boat_connection_required) {
-    tags.push('boatConnectionRequired')
-  }
   const rating = location.ratings
   const half = (value: number | null | undefined) =>
     value == null ? null : value === -1 ? -1 : value / 2
   return {
-    tags,
     ratings:
       rating &&
       [

@@ -36,7 +36,7 @@ test('location readiness follows required values and preserves ungrouped fields'
   expect(ready.find((section) => section.id === 'englishContent')?.progress).toBe('ready')
 })
 
-test.each(['locations', 'regions', 'page-locales'])(
+test.each(['locations', 'page-locales'])(
   '%s keeps contextual fields in their existing editor sections',
   (name) => {
     const resource = resources.find((item) => item.name === name)

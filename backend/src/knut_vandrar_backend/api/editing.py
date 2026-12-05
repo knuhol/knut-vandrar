@@ -172,16 +172,22 @@ class SectionTranslations(BaseModel):
                     409,
                     {"code": "protected_target_removal", "field": field.key, "locale": unit.locale},
                 )
-            prepared[key] = field, value
+            prepared[key] = field, value, unit.source_fingerprint
 
         def finish() -> list[FieldTranslationRead]:
             from knut_vandrar_backend.api.translations import field_read
 
+            # Sessions disable autoflush. Persist pending source edits before re-reading
+            # the source revision and text for the target writes.
+            db.flush()
             results = []
-            for (_, locale), (field, value) in prepared.items():
+            for (_, locale), (field, value, previous_fingerprint) in prepared.items():
                 unit = read_unit(db, field, owner_id, locale)
                 if present(unit.source) or present(value):
-                    apply_action(db, unit, "save", value)
+                    if value == unit.target and unit.source_fingerprint != previous_fingerprint:
+                        apply_action(db, unit, "save", value, rebase_source=True)
+                    else:
+                        apply_action(db, unit, "save", value)
                 results.append(field_read(db, read_unit(db, field, owner_id, locale)))
             return results
 
@@ -234,6 +240,6 @@ def editable_fields(model: type[BaseModel], detail: dict[str, Any]) -> dict[str,
         source["english"] = {key: fields.get(key) for key in english.model_fields}
     if "location_id" in model.model_fields:
         source["location_id"] = (detail.get("location") or {}).get("id")
-    if "region_ids" in model.model_fields:
-        source["region_ids"] = [region["id"] for region in detail["regions"]]
+    if "tag_ids" in model.model_fields:
+        source["tag_ids"] = sorted(tag["id"] for tag in detail["tags"])
     return {key: source.get(key) for key in model.model_fields}

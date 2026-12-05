@@ -6,6 +6,7 @@ import { DirectoryLink, EntityIcon } from './DirectoryParts'
 import { entityTint, type Identity } from '@/admin/entities'
 import type { Relation } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
+import { pluralCount } from '@/admin/plural'
 import { adminColor } from '@/admin/palette'
 import { entityHref } from '@/admin/routes'
 
@@ -61,7 +62,10 @@ export function RelationshipDisclosure({
 }) {
   const [open, setOpen] = useState(false)
   const labels = messages.directories.linked[entity]
-  const text = `${String(count)} ${count === 1 ? labels.singular : labels.plural}`
+  const text = pluralCount(count, {
+    one: `{count} ${labels.singular}`,
+    other: `{count} ${labels.plural}`,
+  })
   if (!count) {
     return (
       <Typography variant="listingMetadata" color="text.secondary" sx={{ px: 1 }}>
