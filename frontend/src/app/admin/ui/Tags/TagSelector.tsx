@@ -21,6 +21,7 @@ import {
 import { pluralCount } from '@/admin/plural'
 import {
   readTagRegistry,
+  tagAppliesTo,
   tagNameSearch,
   type TagDefinition,
   type TagEntity,
@@ -299,7 +300,7 @@ export function EntityTagsPanel({
   const missing = data ? value.filter((id) => !tags.some((tag) => tag.id === id)) : []
   const byGroup = new Map(assigned.filter((tag) => tag.group_id).map((tag) => [tag.group_id, tag]))
   const choices = tags
-    .filter((tag) => tag.applies_to == null || tag.applies_to.includes(entity))
+    .filter((tag) => tagAppliesTo(tag.applies_to, entity))
     .map<TagChoice>((tag) => {
       const conflict = tag.group_id && byGroup.get(tag.group_id)
       if (value.includes(tag.id)) {

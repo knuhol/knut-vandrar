@@ -322,7 +322,7 @@ export function Fields({
                   }
                   value={single ? (current[single[0]] ?? null) : value}
                   baseline={single ? record(baseline)[single[0]] : baseline}
-                  label={messages.editorSections[group.title]}
+                  label={title}
                   onChange={(next) => {
                     onChange(single ? { ...current, [single[0]]: next } : next)
                   }}

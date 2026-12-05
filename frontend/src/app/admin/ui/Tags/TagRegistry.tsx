@@ -8,7 +8,10 @@ import {
   DirectoryRow,
   DirectoryRows,
   EntityDirectoryPresentation,
+  EntityIcon,
 } from '../EntityList/DirectoryParts'
+import { AppliedOptions, ListFilter } from '../EntityList/ListOptions'
+import { formInputWidth } from '../adminFormLayout'
 import { SearchInput } from '../SearchInput'
 import { PersistenceControls } from '../PersistenceControls'
 import { TagOrderList } from './TagOrderList'
@@ -17,8 +20,11 @@ import { SupportedIcon } from '@/icons/SupportedIcon'
 import {
   type TagRegistry as Registry,
   type RegistryItem,
+  type TagEntity,
   scopeLabel,
   tagApi,
+  tagAppliesTo,
+  tagTypes,
   tagNameSearch,
 } from '@/admin/tags'
 import { adminHref } from '@/admin/routes'
@@ -29,6 +35,17 @@ import messages from '@/admin/messages/en.json'
 const labels = messages.tags
 const pageSize = 50
 const columns = 'minmax(0, 3fr) minmax(6rem, 0.5fr) minmax(10rem, 1fr)'
+const searchWidth = '21.25rem'
+const filterWidth = formInputWidth('standard')
+
+const applicabilityOptions = [
+  { value: '' as const, label: labels.allEntityTypes },
+  ...tagTypes.map((value) => ({
+    value,
+    label: labels.types[value],
+    icon: <EntityIcon entity={value === 'hiking_area' ? 'hikingArea' : value} />,
+  })),
+]
 
 export function TagRegistry({
   initial,
@@ -42,6 +59,7 @@ export function TagRegistry({
   const [registry, setRegistry] = useState(initial)
   const [order, setOrder] = useState(initial.order)
   const [search, setSearch] = useState('')
+  const [applicability, setApplicability] = useState<TagEntity | ''>('')
   const [limit, setLimit] = useState(pageSize)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState('')
@@ -62,9 +80,13 @@ export function TagRegistry({
   const nameSearch = (name: string) => tagNameSearch(name).includes(term)
   const matched = order.filter((item) => {
     const group = groupById.get(item.id)
-    return group
-      ? nameSearch(group.name) || group.members.some((tag) => nameSearch(tag.name))
-      : nameSearch(tagById.get(item.id)?.name ?? '')
+    const tag = tagById.get(item.id)
+    const definition = group ?? tag
+    return (
+      definition &&
+      (reorder || !applicability || tagAppliesTo(definition.applies_to, applicability)) &&
+      (nameSearch(definition.name) || group?.members.some((member) => nameSearch(member.name)))
+    )
   })
 
   function row(item: RegistryItem, ordered = false) {
@@ -179,19 +201,43 @@ export function TagRegistry({
       {!reorder && (
         <Stack
           direction="row"
-          alignItems="center"
+          alignItems="flex-end"
           justifyContent="space-between"
           gap={1}
           flexWrap="wrap"
         >
-          <Box sx={{ width: 'min(100%, 21.25rem)' }}>{searchInput}</Box>
-          <Button
-            variant="outlined"
-            startIcon={<ListOrdered size={18} />}
-            href={adminHref('tags', 'reorder')}
+          <Stack
+            direction="row"
+            alignItems="flex-end"
+            flexWrap="wrap"
+            gap={1}
+            minWidth={0}
+            sx={(theme) => ({
+              flex: `1 1 calc(${searchWidth} + ${filterWidth} + ${theme.spacing(1)})`,
+            })}
           >
-            {labels.reorder}
-          </Button>
+            <Box sx={{ width: `min(100%, ${searchWidth})` }}>{searchInput}</Box>
+            <Box sx={{ width: `min(100%, ${filterWidth})` }}>
+              <ListFilter
+                label={labels.applicabilityFilter}
+                value={applicability}
+                options={applicabilityOptions}
+                onChange={(next) => {
+                  setApplicability(next)
+                  setLimit(pageSize)
+                }}
+              />
+            </Box>
+          </Stack>
+          <Box>
+            <Button
+              variant="outlined"
+              startIcon={<ListOrdered size={18} />}
+              href={adminHref('tags', 'reorder')}
+            >
+              {labels.reorder}
+            </Button>
+          </Box>
         </Stack>
       )}
       {reorder ? (
@@ -222,6 +268,21 @@ export function TagRegistry({
         </>
       ) : (
         <>
+          {applicability && (
+            <AppliedOptions
+              options={{
+                active: [labels.types[applicability], search.trim()]
+                  .filter(Boolean)
+                  .join(messages.separator),
+                reset: () => {
+                  setApplicability('')
+                  setSearch('')
+                  setLimit(pageSize)
+                },
+              }}
+              total={matched.length}
+            />
+          )}
           <Box
             sx={{
               display: { xs: 'none', sm: 'grid' },

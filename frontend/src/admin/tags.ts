@@ -39,6 +39,10 @@ export function tagNameSearch(value: string) {
   return value.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase().trim()
 }
 
+export function tagAppliesTo(scope: TagScope | undefined, entity: TagEntity) {
+  return scope == null || scope.includes(entity)
+}
+
 export function scopeLabel(value: TagScope) {
   return value ? value.map((kind) => labels.types[kind]).join(', ') : labels.allTypes
 }

@@ -83,13 +83,13 @@ const theme = createTheme({
           const severity = ownerState.color ?? ownerState.severity ?? 'success'
           return {
             ...theme.typography.body1,
-            '--admin-alert-severity': `var(--mui-palette-${severity}-main)`,
+            '--admin-alert-severity': `var(--mui-palette-Alert-${severity}IconColor)`,
             display: 'flex',
             alignItems: 'flex-start',
             gap: theme.spacing(1.25),
             padding: theme.spacing(1, 1.5),
             backgroundColor: 'var(--mui-palette-background-default)',
-            color: `var(--mui-palette-${severity}-light)`,
+            color: `var(--mui-palette-Alert-${severity}Color)`,
             borderRadius: theme.shape.borderRadius,
             minWidth: 0,
             overflowWrap: 'anywhere',

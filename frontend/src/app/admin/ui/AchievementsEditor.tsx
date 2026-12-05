@@ -6,6 +6,7 @@ import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/materi
 import { Award, Trophy } from 'lucide-react'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
+import { EditorActionRow } from './EditorActions'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { IconIdentifier, IconPicker } from './IconPicker'
 import { ReadError } from './ReadError'
@@ -305,7 +306,7 @@ function AchievementEditor({
           onSave={save}
           submit
         />
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+        <EditorActionRow>
           <Button
             color="error"
             variant="outlined"
@@ -316,7 +317,7 @@ function AchievementEditor({
           >
             {saved.en ? messages.hikeEditor.deleteAchievement : messages.cancel}
           </Button>
-        </Stack>
+        </EditorActionRow>
       </Stack>
     </Box>
   )

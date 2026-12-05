@@ -27,7 +27,11 @@ test('location readiness follows required values and preserves ungrouped fields'
     kind: 'trail',
     country_codes: [],
   })
-  expect(sections.find((section) => section.id === 'englishContent')?.progress).toBe('missing')
+  expect(sections.find((section) => section.id === 'englishContent')).toMatchObject({
+    title: 'General',
+    progress: 'missing',
+    fields: ['english', 'tag_ids'],
+  })
   expect(sections.find((section) => section.id === 'details')?.fields).toContain('survey_note')
   const ready = editorFieldSections(schema, {
     english: { name: 'Test trail' },

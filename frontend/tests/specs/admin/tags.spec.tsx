@@ -8,7 +8,7 @@ import { IconPicker } from '@/app/admin/ui/IconPicker'
 import { TagRegistry } from '@/app/admin/ui/Tags/TagRegistry'
 import { TagOrderList } from '@/app/admin/ui/Tags/TagOrderList'
 import { TagSelector } from '@/app/admin/ui/Tags/TagSelector'
-import type { TagDefinition, TagScope } from '@/admin/tags'
+import type { TagDefinition, TagRegistry as Registry, TagScope } from '@/admin/tags'
 
 const baseTag = {
   icon: 'tag',
@@ -221,6 +221,77 @@ test('inline relationship search preserves the total and finds links beyond the 
     'href',
     '/admin/hikes/5',
   )
+})
+
+test('registry combines effective applicability and member search in global order', () => {
+  const base = { ...baseTag, group_id: null, group_name: null, usage_count: 0 }
+  const registry: Registry = {
+    tags: [
+      { ...base, id: 'global', name: 'Anywhere' },
+      { ...base, id: 'trail', name: 'Trail only', applies_to: ['trail'] },
+      { ...base, id: 'area', name: 'Area only', applies_to: ['hiking_area'] },
+      { ...base, id: 'hike', name: 'Hike only', applies_to: ['hike'] },
+    ],
+    groups: [
+      {
+        id: 'marking',
+        name: 'Marking',
+        position: 0,
+        applies_to: ['trail', 'hiking_area'],
+        members: [{ ...baseTag, id: 'member', name: 'Painted blaze' }],
+      },
+      { id: 'open', name: 'Open group', position: 1, applies_to: null, members: [] },
+    ],
+    order: [
+      { id: 'hike', kind: 'tag' },
+      { id: 'marking', kind: 'group' },
+      { id: 'trail', kind: 'tag' },
+      { id: 'global', kind: 'tag' },
+      { id: 'area', kind: 'tag' },
+      { id: 'open', kind: 'group' },
+    ],
+  }
+  render(<TagRegistry initial={registry} reorder={false} onDirtyChange={jest.fn()} />)
+  const filter = screen.getByRole('combobox', { name: 'Entity type' })
+  const paths = () =>
+    screen
+      .getAllByRole('link')
+      .flatMap((link) => (link.dataset.primaryLink ? [link.getAttribute('href')] : []))
+  function choose(name: string) {
+    fireEvent.mouseDown(filter)
+    fireEvent.click(screen.getByRole('option', { name }))
+  }
+  expect(filter).toHaveTextContent('All entity types')
+  expect(paths()).toEqual([
+    '/admin/tags/hike',
+    '/admin/tags/groups/marking',
+    '/admin/tags/trail',
+    '/admin/tags/global',
+    '/admin/tags/area',
+    '/admin/tags/groups/open',
+  ])
+  choose('Trails')
+  expect(paths()).toEqual([
+    '/admin/tags/groups/marking',
+    '/admin/tags/trail',
+    '/admin/tags/global',
+    '/admin/tags/groups/open',
+  ])
+  const search = screen.getByRole('textbox', { name: 'Search tags, groups and members' })
+  fireEvent.change(search, { target: { value: 'painted blaze' } })
+  expect(paths()).toEqual(['/admin/tags/groups/marking'])
+  choose('Hikes')
+  expect(paths()).toEqual([])
+  expect(screen.getByText('No matches')).toBeVisible()
+  choose('Hiking areas')
+  expect(paths()).toEqual(['/admin/tags/groups/marking'])
+  fireEvent.change(search, { target: { value: '' } })
+  expect(paths()).toEqual([
+    '/admin/tags/groups/marking',
+    '/admin/tags/global',
+    '/admin/tags/area',
+    '/admin/tags/groups/open',
+  ])
 })
 
 test('global reorder displays the existing unsaved badge in the header before Save order', () => {

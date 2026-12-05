@@ -27,6 +27,7 @@ function panelSurface(entity: Identity) {
     width: { xs: '100%', sm: 'var(--admin-relationship-width)' },
     maxWidth: '100%',
     minWidth: 0,
+    alignSelf: 'start',
     boxSizing: 'border-box',
     minHeight: { xs: 72, md: 0 },
   }
@@ -146,7 +147,6 @@ export function RelationshipPanel({
       sx={{
         ...panelSurface(first.entity),
         ...(padded && { py: 0.75 }),
-        alignSelf: 'stretch',
         justifyContent: 'center',
       }}
     >

@@ -18,6 +18,7 @@ import { editorPanelGap } from './adminFormLayout'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { Panel, MasterDetail, RecordEntry, RecordList } from './EditorPanels'
+import { EditorActionRow } from './EditorActions'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
 import { AccommodationOption } from './AccommodationOption'
@@ -745,8 +746,8 @@ export function OvernightStaysEditor({
                     onSave={save}
                     submit
                   />
-                  <Stack direction="row" gap={1} flexWrap="wrap">
-                    {selection?.id && (
+                  {selection?.id && (
+                    <EditorActionRow>
                       <Button
                         color="error"
                         variant="outlined"
@@ -757,8 +758,8 @@ export function OvernightStaysEditor({
                       >
                         {messages.overnightDelete}
                       </Button>
-                    )}
-                  </Stack>
+                    </EditorActionRow>
+                  )}
                 </Stack>
               )}
             </Panel>

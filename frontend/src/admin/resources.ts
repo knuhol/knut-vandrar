@@ -283,6 +283,7 @@ export function referencesFor(
 
 interface EditorGroup {
   title: keyof typeof messages.editorSections
+  label?: keyof typeof messages.editorSections
   fields: string[]
 }
 
@@ -327,7 +328,7 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     { title: 'cards', fields: ['cards'] },
   ],
   LocationWrite: [
-    { title: 'englishContent', fields: ['english', 'tag_ids'] },
+    { title: 'englishContent', label: 'general', fields: ['english', 'tag_ids'] },
     {
       title: 'geography',
       fields: ['kind', 'country_codes', 'discovery_bounds'],

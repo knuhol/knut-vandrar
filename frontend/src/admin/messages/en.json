@@ -419,6 +419,7 @@
     "details": "Details",
     "publication": "Page identity",
     "englishContent": "English content",
+    "general": "General",
     "stoppingPoint": "Stopping point"
   },
   "unsavedChanges": "Unsaved changes",
@@ -1397,6 +1398,8 @@
     "groupDetails": "Group details",
     "standalone": "Standalone tag",
     "allTypes": "All supported types",
+    "applicabilityFilter": "Entity type",
+    "allEntityTypes": "All entity types",
     "selectedTypes": "Selected types",
     "types": {
       "hike": "Hikes",
