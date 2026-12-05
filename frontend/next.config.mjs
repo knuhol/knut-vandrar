@@ -45,6 +45,10 @@ const nextConfig = {
   async headers() {
     return [
       {
+        source: '/assets/tag-icons/:file',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
         source: '/preview',
         headers: [
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },

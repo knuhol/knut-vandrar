@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { Fingerprint, List, Route, Waypoints } from 'lucide-react'
+import { useAdminNavigate } from './useAdminNavigate'
 
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
 import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
@@ -28,7 +29,7 @@ import { EditorRelationships } from './EditorRelationships'
 import { EntityHeader } from './EntityHeader'
 import { EntityList } from './EntityList/EntityList'
 import { ReferenceField } from './ReferenceField'
-import { revealIssues } from './SectionSave'
+import { useExplicitFieldErrors } from './SectionSave'
 import { FieldConflicts } from './FieldConflicts'
 import { useEditableRecord } from './useEditableRecord'
 import { PersistenceControls, OperationStatus } from './PersistenceControls'
@@ -107,6 +108,7 @@ function TrackEditor({
   initial?: Record<string, Json>
   onDirtyChange: (dirty: boolean) => void
 }) {
+  const navigate = useAdminNavigate()
   const [baseline, setBaseline] = useState(initial ?? {})
   const isReview = Boolean(selection?.review)
   const state = useEditableRecord(() => editable(initial ?? {}, isReview))
@@ -136,7 +138,9 @@ function TrackEditor({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [commandBusy, setCommandBusy] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const form = useRef<HTMLFormElement>(null)
+  const validation = useExplicitFieldErrors(undefined, form)
+  const fieldErrors = validation.issues
   const [sourceChanged, setSourceChanged] = useState(false)
 
   const stages = rows(review.id ? review.stages : collection.stages)
@@ -163,7 +167,7 @@ function TrackEditor({
     setOperation(label)
     setBusy(true)
     setCommandBusy(!background)
-    setFieldErrors({})
+    validation.clear()
     setError('')
     try {
       await action()
@@ -175,18 +179,13 @@ function TrackEditor({
           }
           return path.length === 1 && path[0] in value
         })
-        setFieldErrors(
-          Object.fromEntries(mapped.map((issue) => [issue.path.join('.'), issue.message])),
-        )
         if (!background && mapped.length > 0) {
           const first = mapped[0].path
           if (first[0] === 'stages') {
             setSelected(first[1])
           }
-          requestAnimationFrame(() => {
-            revealIssues(mapped)
-          })
         }
+        validation.assign(mapped, !background)
         if (mapped.length > 0 && mapped.length === error_.issues.length) {
           return
         }
@@ -220,7 +219,7 @@ function TrackEditor({
         async () => {
           await api(target, 'DELETE')
           onDirtyChange(false)
-          window.location.replace(adminHref('track-collections'))
+          navigate(adminHref('track-collections'), { replace: true, persisted: true })
         },
         false,
         messages.persistence.deleting,
@@ -285,7 +284,9 @@ function TrackEditor({
               openReview(saved)
             } else {
               onDirtyChange(false)
-              window.location.assign(adminHref('track-collections', 'reviews', text(saved.id)))
+              navigate(adminHref('track-collections', 'reviews', text(saved.id)), {
+                persisted: true,
+              })
             }
           },
           false,
@@ -296,7 +297,7 @@ function TrackEditor({
   )
   if (!selection) {
     return (
-      <EditorCreation entity="trackCollection" title={labels.create}>
+      <EditorCreation entity="trackCollection" title={labels.create} dirty={dirty}>
         <EditorSections linked numbered initialSection="source">
           <EditorSection sectionId="source" title={labels.source}>
             <Panel title={labels.plotaroute} icon={Waypoints} entity="trackCollection">
@@ -576,8 +577,8 @@ function TrackEditor({
   const editorForm = (
     <Stack
       component="form"
+      ref={form}
       noValidate
-      gap={1}
       onKeyDown={saveFormShortcut}
       onSubmit={(event) => {
         event.preventDefault()
@@ -586,22 +587,24 @@ function TrackEditor({
         }
       }}
     >
-      {stageDirectory ? (
-        <PanelStack>
-          {identity}
-          <MasterDetail detailWidth="medium">
-            {stageDirectory}
+      <Stack gap={1}>
+        {stageDirectory ? (
+          <PanelStack>
+            {identity}
+            <MasterDetail detailWidth="medium">
+              {stageDirectory}
+              {route}
+            </MasterDetail>
+          </PanelStack>
+        ) : (
+          <Panels>
+            {identity}
             {route}
-          </MasterDetail>
-        </PanelStack>
-      ) : (
-        <Panels>
-          {identity}
-          {route}
-        </Panels>
-      )}
-      <FieldConflicts state={state} resolve={state.resolve} />
-      {sourceChanged && <Alert severity="warning">{labels.reviewSourceChanged}</Alert>}
+          </Panels>
+        )}
+        <FieldConflicts state={state} resolve={state.resolve} />
+        {sourceChanged && <Alert severity="warning">{labels.reviewSourceChanged}</Alert>}
+      </Stack>
       <PersistenceControls
         automatic={isReview && !sourceChanged}
         pending={busy && !commandBusy}
@@ -659,9 +662,9 @@ function TrackEditor({
                               ),
                             )
                             onDirtyChange(false)
-                            window.location.replace(
-                              adminHref('track-collections', text(finished.id)),
-                            )
+                            navigate(adminHref('track-collections', text(finished.id)), {
+                              persisted: true,
+                            })
                           })
                         }}
                       >

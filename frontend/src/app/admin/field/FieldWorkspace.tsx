@@ -9,6 +9,7 @@ import { EditorActionRow } from '../ui/EditorActions'
 import { EntityHeader } from '../ui/EntityHeader'
 import { LifecycleStatus } from '../ui/LifecycleStatus'
 import { OperationStatus } from '../ui/PersistenceControls'
+import { useInitialAdminRead } from '../ui/AdminPage'
 import { ReadError } from '../ui/ReadError'
 import { FieldHikeOverview, LiveTracking } from './FieldReadings'
 import { FieldStart } from './FieldStart'
@@ -163,6 +164,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     }
   }
 
+  useInitialAdminRead({ pending: !snapshot && !readError, error: readError, retry: refresh })
   if (!snapshot) {
     return readError ? (
       <ReadError message={readError} retry={refresh} />
@@ -209,6 +211,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
           <EntityHeader
             entity="hike"
             name={hike.name || labels.untitled}
+            dirty={Boolean(held)}
             compact
             metadata={<LifecycleStatus status="ongoing" />}
             actions={

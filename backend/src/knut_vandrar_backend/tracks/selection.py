@@ -57,9 +57,9 @@ def validate_selection(
     collection_id: UUID | None,
     *,
     lock: bool = False,
-) -> None:
+) -> TrackCollection | None:
     if collection_id is None:
-        return
+        return None
     collection = db.get(
         TrackCollection,
         collection_id,
@@ -72,13 +72,13 @@ def validate_selection(
         or collection.hike_id == hike_id
         or (collection.hike_id is None and collection.location_id is None)
     ):
-        return
+        return collection
     if (
         collection.hike_id is None
         and location_id is not None
         and collection.location_id == location_id
     ):
-        return
+        return collection
     raise ValueError(
         "Select this hike's custom route template or a template belonging to its trail"
     )

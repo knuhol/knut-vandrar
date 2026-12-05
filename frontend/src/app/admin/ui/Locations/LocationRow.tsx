@@ -1,74 +1,44 @@
-import { Box, ButtonBase, Stack, Typography } from '@mui/material'
-import { ChevronRight, Globe } from 'lucide-react'
-import { ReadError } from '../ReadError'
+import { useCallback } from 'react'
+import { Box, Stack, Typography } from '@mui/material'
 
 import { DirectoryLink, DirectoryRow } from '../EntityList/DirectoryParts'
-import { useDirectoryItems, type Location, type NamedLink } from '../EntityList/DirectoryRead'
+import type { Location, NamedLink } from '../EntityList/DirectoryRead'
+import {
+  RelationshipCollection,
+  type RelationshipPageRequest,
+} from '../EntityList/RelationshipCollection'
 import { formatCountries, RelationshipDisclosure } from '../EntityList/Relations'
-import { adminColor } from '@/admin/palette'
+import type { NamedRelation } from '../EntityList/RelationshipLink'
+import { api } from '@/admin/client'
 import { adminHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 
 type Relation = 'hikes' | 'track-collections'
 
-function NamedLinks({ locationId, relation }: { locationId: string; relation: Relation }) {
-  const { items, pending, error, retry } = useDirectoryItems<NamedLink>(
-    `admin-listings/locations/${locationId}/${relation}`,
+function NamedLinks({
+  locationId,
+  relation,
+  count,
+}: {
+  locationId: string
+  relation: Relation
+  count: number
+}) {
+  const load = useCallback(
+    async ({ query, offset, limit }: RelationshipPageRequest, signal: AbortSignal) => {
+      const params = new URLSearchParams({ query, offset: String(offset), limit: String(limit) })
+      const data = (await api(
+        `admin-listings/locations/${locationId}/${relation}?${params}`,
+        'GET',
+        undefined,
+        signal,
+      )) as { items: NamedLink[]; total: number }
+      const entity: NamedRelation['entity'] = relation === 'hikes' ? 'hike' : 'trackCollection'
+      return { ...data, items: data.items.map((item) => ({ ...item, entity })) }
+    },
+    [locationId, relation],
   )
-  return (
-    <Stack component="ul" aria-busy={pending} sx={{ listStyle: 'none', p: 0, m: 0, gap: 0.25 }}>
-      {items.map((item) => (
-        <Box component="li" key={item.id}>
-          <DirectoryLink href={adminHref(relation, item.id)}>
-            {item.name || messages.entityList.untitled}
-          </DirectoryLink>
-        </Box>
-      ))}
-      {error && (
-        <li>
-          <ReadError message={error.message} retry={retry} />
-        </li>
-      )}
-      {!pending && !error && items.length === 0 && (
-        <li>
-          <Typography variant="listingMetadata">{messages.noRecordsYet}</Typography>
-        </li>
-      )}
-    </Stack>
-  )
-}
-
-export function LocationRegions({ location }: { location: Location }) {
-  return (
-    <>
-      {location.regions?.map((region) => (
-        <ButtonBase
-          key={region.id}
-          component="a"
-          href={adminHref('regions', region.id)}
-          sx={{
-            gap: 0.5,
-            minWidth: 0,
-            maxWidth: '100%',
-            textAlign: 'left',
-            borderRadius: 1,
-            '@media (hover: hover)': { '&:hover': { bgcolor: 'action.hover' } },
-          }}
-        >
-          <Box
-            component={Globe}
-            aria-hidden
-            size={14}
-            sx={{ color: adminColor('entity', 'region') }}
-          />
-          <Typography noWrap variant="listingRelationship">
-            {region.name || messages.entityList.untitled}
-          </Typography>
-          <Box component={ChevronRight} aria-hidden size={13} sx={{ flexShrink: 0 }} />
-        </ButtonBase>
-      ))}
-    </>
-  )
+  return <RelationshipCollection count={count} load={load} inset={false} />
 }
 
 export function LocationDisclosures({
@@ -88,7 +58,7 @@ export function LocationDisclosures({
           owner={owner}
           padded={padded}
         >
-          <NamedLinks locationId={location.id} relation="hikes" />
+          <NamedLinks locationId={location.id} relation="hikes" count={location.hike_count ?? 0} />
         </RelationshipDisclosure>
       )}
       {(!padded || Boolean(location.track_collection_count)) && (
@@ -98,7 +68,11 @@ export function LocationDisclosures({
           owner={owner}
           padded={padded}
         >
-          <NamedLinks locationId={location.id} relation="track-collections" />
+          <NamedLinks
+            locationId={location.id}
+            relation="track-collections"
+            count={location.track_collection_count ?? 0}
+          />
         </RelationshipDisclosure>
       )}
     </>
@@ -125,7 +99,6 @@ export function LocationRow({ location }: { location: Location }) {
           }}
         >
           {countries && <Typography variant="listingMetadata">{countries}</Typography>}
-          <LocationRegions location={location} />
         </Stack>
       </Box>
       <LocationDisclosures location={location} />

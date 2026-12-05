@@ -6,9 +6,7 @@ import type { HikeDetails } from '@/hiking/details'
 import { messages } from '@/i18n/messages'
 
 const loop: HikeDetails = {
-  direction: null,
-  scope: null,
-  isLoop: true,
+  tags: [{ id: 'loop', name: 'Loop', icon: 'repeat' }],
   namedRoute: null,
   stages: null,
   achievements: [],
@@ -25,14 +23,10 @@ test('shows a loop in hike route details even without a location or other journe
   expect(screen.getByText('Loop')).toBeInTheDocument()
 })
 
-test.each([false, null])('does not infer a loop when hike loop status is %s', (isLoop) => {
-  expect(hasHikeJourney({ ...loop, isLoop })).toBe(false)
-})
-
 test('omits the route section when the hike has no journey details', () => {
   const { container } = render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
-      <HikeJourney details={{ ...loop, isLoop: null }} status="completed" />
+      <HikeJourney details={{ ...loop, tags: [] }} status="completed" />
     </NextIntlClientProvider>,
   )
   expect(container).toBeEmptyDOMElement()

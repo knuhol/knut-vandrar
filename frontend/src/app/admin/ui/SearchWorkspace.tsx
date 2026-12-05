@@ -14,6 +14,7 @@ import { hasLocale } from 'next-intl'
 import type { FromSchema, NormalizeOAS } from 'fets'
 
 import { EditorFieldRow, EditorFormGroup } from './EditorFieldRow'
+import { useAdminPageVisible } from './AdminPage'
 import { AdminDialog } from './AdminDialog'
 
 import { LanguageIndicator } from './LanguageIndicator'
@@ -24,6 +25,7 @@ import {
   EntityDirectoryPresentation,
 } from './EntityList/DirectoryParts'
 import { RelationshipPanel } from './EntityList/Relations'
+import { TagRelationships } from './Tags/TagUsage'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { entityHref, searchInputId } from '@/admin/routes'
@@ -43,6 +45,7 @@ export function SearchWorkspace() {
   const [attempt, setAttempt] = useState(0)
   const term = query.trim()
   const input = useRef<HTMLInputElement>(null)
+  const visible = useAdminPageVisible()
   const header = useRef<HTMLDivElement>(null)
   function move(event: KeyboardEvent<HTMLDivElement>) {
     if (
@@ -103,8 +106,12 @@ export function SearchWorkspace() {
     } catch {
       // Storage may be unavailable in private browsing.
     }
-    field.focus()
   }, [])
+  useEffect(() => {
+    if (visible) {
+      input.current?.focus()
+    }
+  }, [visible])
   useEffect(() => {
     if (!term) {
       return
@@ -259,8 +266,8 @@ export function SearchWorkspace() {
               <DirectoryRow
                 key={hit.id}
                 columns={
-                  hit.related
-                    ? { xs: 'minmax(0,1fr)', sm: 'minmax(0,2fr) minmax(0,1fr)' }
+                  hit.related || hit.tag_usage?.length
+                    ? { xs: 'minmax(0,1fr)', sm: 'minmax(0,1fr) minmax(0,2fr)' }
                     : undefined
                 }
               >
@@ -278,16 +285,29 @@ export function SearchWorkspace() {
                   </DirectoryLink>
                   <MatchedTranslation text={hit.matched_text} locale={hit.matched_locale} />
                 </Stack>
-                {hit.related && (
-                  <RelationshipPanel links={[{ ...hit.related, name: hit.related.title }]}>
-                    <DirectoryLink href={entityHref(hit.related)}>
-                      {hit.related.title}
-                    </DirectoryLink>
-                    <MatchedTranslation
-                      text={hit.related.matched_text}
-                      locale={hit.related.matched_locale}
-                    />
-                  </RelationshipPanel>
+                {hit.entity === 'tag' && Boolean(hit.tag_usage?.length) && (
+                  <TagRelationships
+                    path={'/' + hit.id}
+                    name={hit.title ?? ''}
+                    summaries={hit.tag_usage ?? []}
+                    totals
+                  />
+                )}
+                {hit.related && !hit.tag_usage?.length && (
+                  <RelationshipPanel
+                    links={[{ ...hit.related, name: hit.related.title }]}
+                    renderLink={(link) => (
+                      <>
+                        <DirectoryLink href={link.href ?? entityHref(link)}>
+                          {link.name}
+                        </DirectoryLink>
+                        <MatchedTranslation
+                          text={hit.related?.matched_text}
+                          locale={hit.related?.matched_locale}
+                        />
+                      </>
+                    )}
+                  />
                 )}
               </DirectoryRow>
             ))}

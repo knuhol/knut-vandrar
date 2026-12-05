@@ -24,7 +24,7 @@ import { recordEntrySx } from './listingPresentation'
 import { UnsavedBadge } from './UnsavedBadge'
 import { entityHeadingColor, entityTint, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
-import { adminColor, unsavedSurface } from '@/admin/palette'
+import { adminColor, adminRaisedSurface, unsavedSurface } from '@/admin/palette'
 
 export const listingScrollSx = {
   flex: 1,
@@ -51,17 +51,22 @@ export function PanelStack({ children }: { children: ReactNode }) {
   )
 }
 
+const panelPairMinWidth = '48rem'
+export const panelPairQuery = `@container panelPair (min-width: ${panelPairMinWidth})`
+
 export function Panels({
   children,
-  columns = '1fr 1fr',
-  minWidth = '48rem',
+  columns = 'minmax(0, 1fr) minmax(0, 1fr)',
+  minWidth = panelPairMinWidth,
   formWidths,
   minContentWidths,
+  align = 'stretch',
 }: {
   children: ReactNode
   minWidth?: string
   columns?: string
   formWidths?: readonly [FormWidth, FormWidth]
+  align?: 'start' | 'stretch'
   minContentWidths?: readonly [number | undefined, number | undefined]
 }) {
   const [left, right] = formWidths ?? []
@@ -79,8 +84,12 @@ export function Panels({
         sx={{
           display: 'grid',
           gridTemplateColumns: 'minmax(0,1fr)',
-          ['@container panelPair (min-width: ' + pairWidth + ')']: { gridTemplateColumns: tracks },
           gap: editorPanelGap,
+          alignItems: 'start',
+          ['@container panelPair (min-width: ' + pairWidth + ')']: {
+            gridTemplateColumns: tracks,
+            alignItems: align,
+          },
           '& > *': { minWidth: 0 },
         }}
       >
@@ -96,20 +105,34 @@ const DirtyPanel = createContext(false)
 export function Panel({
   title,
   headingBadge,
+  headingActions,
   icon: Icon,
   entity: panelEntity,
   rows = false,
   formWidth,
   inapplicable = false,
+  disabled = inapplicable,
+  inset = false,
+  elevated = false,
+  retainEntitySurface = false,
+  fieldPath,
+  unavailableReason,
   dirty,
   children,
 }: {
   title?: string
   headingBadge?: ReactNode
+  headingActions?: ReactNode
   dirty?: boolean
   rows?: boolean
   formWidth?: FormWidth
   inapplicable?: boolean
+  disabled?: boolean
+  inset?: boolean
+  elevated?: boolean
+  retainEntitySurface?: boolean
+  fieldPath?: string
+  unavailableReason?: ReactNode
   icon?: LucideIcon
   entity?: Identity | null
   children: ReactNode
@@ -129,25 +152,27 @@ export function Panel({
     <Paper
       component={title ? 'section' : 'div'}
       aria-label={title}
-      variant="outlined"
+      data-field={fieldPath}
+      data-admin-disabled-panel={disabled || undefined}
+      aria-disabled={disabled || undefined}
+      variant={elevated ? 'elevation' : 'outlined'}
+      elevation={elevated ? 0 : undefined}
       sx={{
-        p: panelPadding,
+        p: inset || elevated ? 2 : panelPadding,
         minWidth: 0,
-        bgcolor:
-          dirty && !parentDirty
-            ? unsavedSurface
-            : parentDirty
-              ? 'transparent'
-              : entity
-                ? entityTint(
-                    entity,
-                    inapplicable
-                      ? 'var(--mui-palette-background-default)'
-                      : 'var(--mui-palette-background-paper)',
-                  )
-                : inapplicable
-                  ? 'background.default'
-                  : 'background.paper',
+        bgcolor: elevated
+          ? adminRaisedSurface
+          : inset && !dirty
+            ? 'background.default'
+            : entity && retainEntitySurface
+              ? entityTint(entity)
+              : dirty && !parentDirty
+                ? unsavedSurface
+                : parentDirty
+                  ? 'transparent'
+                  : entity
+                    ? entityTint(entity)
+                    : 'background.paper',
         ...((dirty || parentDirty) && {
           '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {
             color: `color-mix(in srgb, ${adminColor('validation', 'error')} 70%, white)`,
@@ -155,29 +180,40 @@ export function Panel({
         }),
         display: 'flex',
         flexDirection: 'column',
-        '--admin-required-field-accent': accent,
-        borderInlineStart: `3px solid ${accent}`,
+        '--admin-required-field-accent': entity ? accent : 'var(--admin-default-field-accent)',
+        borderInlineStart: inset || elevated ? undefined : `3px solid ${accent}`,
       }}
     >
       {title && (
         <Stack
           direction="row"
           gap={1}
-          flexWrap={headingBadge ? 'wrap' : undefined}
+          flexWrap={headingBadge || headingActions ? 'wrap' : undefined}
           alignItems="center"
-          sx={{ mb: 1.75, color: entity ? entityHeadingColor(entity) : 'text.secondary' }}
+          sx={{
+            mb: elevated ? 1.25 : 1.5,
+            color: entity && !inset ? entityHeadingColor(entity) : 'text.primary',
+          }}
         >
           {Icon && <Icon size={19} aria-hidden />}
-          <Typography component="h2" variant="subtitle1" fontWeight={600}>
+          <Typography component="h2" variant="subtitle1" fontWeight={elevated ? 500 : 600}>
             {title}
           </Typography>
           {headingBadge}
           {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
+          {headingActions && <Box sx={{ ml: 'auto' }}>{headingActions}</Box>}
         </Stack>
       )}
-      <DirtyPanel.Provider value={parentDirty || Boolean(dirty)}>
-        <EditorFieldStack fill>{content}</EditorFieldStack>
-      </DirtyPanel.Provider>
+      <EditorEntity.Provider value={entity ?? undefined}>
+        <DirtyPanel.Provider value={parentDirty || Boolean(dirty)}>
+          <EditorFieldStack fill>
+            {content}
+            {disabled && unavailableReason && (
+              <Typography variant="body2">{unavailableReason}</Typography>
+            )}
+          </EditorFieldStack>
+        </DirtyPanel.Provider>
+      </EditorEntity.Provider>
     </Paper>
   )
 }

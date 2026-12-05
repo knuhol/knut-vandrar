@@ -10,7 +10,7 @@ export const adminColors = {
     hike: '#64B5F6',
     trail: '#4DB6AC',
     hikingArea: '#81C784',
-    region: '#B0BEC5',
+    tag: '#C9DA73',
     trackCollection: '#FFB74D',
     page: '#CE93D8',
     garmin: mapShareRed,
@@ -45,6 +45,11 @@ declare module '@mui/material/styles' {
   }
 }
 
+export const adminRaisedSurface = '#1e1e1e'
+export const adminOverlaySurface = '#212426'
+export const adminTranslucentRow = '#ffffff14'
+export const adminControlOutline = '#ffffff3b'
+
 export function adminColor<Family extends keyof typeof adminColors>(
   family: Family,
   role: keyof (typeof adminColors)[Family] & string,
@@ -60,12 +65,3 @@ export function readinessChipSx(role: keyof typeof adminColors.readiness, outlin
 }
 
 export const unsavedSurface = `color-mix(in srgb, ${adminColor('persistence', 'unsaved')} 14%, transparent)`
-
-export function persistenceFeedbackSx(state: 'saved' | 'failed') {
-  const color = adminColor('persistence', state)
-  return {
-    color: `color-mix(in srgb, ${color} 40%, white)`,
-    bgcolor: `color-mix(in srgb, ${color} 12%, var(--mui-palette-background-paper))`,
-    '& .MuiAlert-icon': { color },
-  }
-}

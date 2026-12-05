@@ -1,10 +1,15 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Box, ButtonBase, Paper, Stack, Typography } from '@mui/material'
 import { ChevronRight, Languages, Search, SlidersHorizontal } from 'lucide-react'
 
 import { recordEntrySx } from '../listingPresentation'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
-import { adminColor } from '@/admin/palette'
+import {
+  adminColor,
+  adminRaisedSurface,
+  adminTranslucentRow,
+  unsavedSurface,
+} from '@/admin/palette'
 
 import { replayIcons } from '@/hiking/replay'
 
@@ -12,6 +17,10 @@ const EntityDirectory = createContext(false)
 
 export function EntityDirectoryPresentation({ children }: { children: ReactNode }) {
   return <EntityDirectory.Provider value>{children}</EntityDirectory.Provider>
+}
+
+export function useRelationshipTypography() {
+  return useContext(EntityDirectory) ? 'listingRelationship' : 'body1'
 }
 
 export function EntityIcon({
@@ -37,20 +46,30 @@ export function DirectoryRow({
   children,
   columns,
   relationshipColumns = false,
+  reorderable,
+  currentMatch,
+  dirty,
+  ...rowEvents
 }: {
   children: ReactNode
   columns?: Record<string, string>
   relationshipColumns?: boolean
-}) {
+  reorderable?: 'listing' | 'editor'
+  currentMatch?: boolean
+  dirty?: boolean
+} & Pick<ComponentPropsWithoutRef<'li'>, 'onDragStart' | 'onDragEnd' | 'style'>) {
   const entityDirectory = useContext(EntityDirectory)
   return (
     <Paper
       component="li"
       data-directory-row
-      variant={entityDirectory ? 'elevation' : 'outlined'}
-      elevation={entityDirectory ? 1 : undefined}
+      data-unsaved={dirty || undefined}
+      {...rowEvents}
+      variant={reorderable || entityDirectory ? 'elevation' : 'outlined'}
+      elevation={reorderable ? 0 : entityDirectory ? 1 : undefined}
       sx={{
         '--admin-relationship-width': '100%',
+        '--admin-directory-row-inset': (theme) => theme.spacing(1.5),
         position: 'relative',
         isolation: 'isolate',
         display: 'grid',
@@ -58,7 +77,7 @@ export function DirectoryRow({
         '& > *': { minWidth: 0 },
         alignItems: 'center',
         alignContent: 'stretch',
-        minHeight: (theme) => theme.spacing(8),
+        minHeight: (theme) => theme.spacing(reorderable ? 6.5 : 8),
         boxSizing: 'border-box',
         gap: 0.75,
         ...(entityDirectory ? { p: 0.75 } : recordEntrySx(false)),
@@ -71,6 +90,32 @@ export function DirectoryRow({
             gridTemplateColumns: 'minmax(0,1.8fr) repeat(2,minmax(0,1fr))',
             '& > :first-child': { gridColumn: 'auto' },
             '& > :nth-child(2):last-child': { gridColumn: '2 / -1' },
+          },
+        }),
+        ...(reorderable && {
+          transform: 'var(--admin-order-offset, none)',
+          gap: 1,
+          paddingInlineStart: reorderable === 'editor' ? 1.5 : 0.75,
+          paddingInlineEnd: reorderable === 'editor' ? 1 : 1.25,
+          py: 0,
+          bgcolor: reorderable === 'editor' ? adminTranslucentRow : adminRaisedSurface,
+          ...(dirty && {
+            bgcolor: unsavedSurface,
+            boxShadow: `inset 2px 0 ${adminColor('persistence', 'unsaved')}`,
+          }),
+          ...(currentMatch && {
+            outline: '1px solid',
+            outlineColor: 'primary.main',
+            outlineOffset: '-1px',
+          }),
+          transition: (theme) =>
+            theme.transitions.create('transform', {
+              duration: theme.transitions.duration.shortest,
+            }),
+          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+          '&[data-drag-preview]': {
+            boxShadow: (theme) => theme.shadows[6],
+            bgcolor: dirty ? unsavedSurface : adminRaisedSurface,
           },
         }),
         // Independent controls sit above the primary anchor's stretched hit area.
@@ -88,14 +133,17 @@ export function DirectoryLink({
   primary = false,
   metadata,
   leading,
+  chevron = 'inline',
 }: {
   href: string
   children: ReactNode
   primary?: boolean
   metadata?: string
   leading?: ReactNode
+  chevron?: 'inline' | 'row-end'
 }) {
   const entityDirectory = useContext(EntityDirectory)
+  const relationshipTypography = useRelationshipTypography()
   return (
     <ButtonBase
       component="a"
@@ -124,9 +172,13 @@ export function DirectoryLink({
       {leading}
       <Typography
         component="span"
-        variant={entityDirectory ? (primary ? 'listingName' : 'listingRelationship') : 'body1'}
+        variant={primary && entityDirectory ? 'listingName' : relationshipTypography}
         fontWeight={entityDirectory ? (primary ? 500 : 400) : undefined}
-        title={!primary && typeof children === 'string' ? children : undefined}
+        title={
+          !primary && typeof children === 'string'
+            ? [children, metadata].filter(Boolean).join(' · ')
+            : undefined
+        }
         noWrap
         sx={{ flex: 1, minWidth: 0 }}
       >
@@ -147,7 +199,16 @@ export function DirectoryLink({
         component={ChevronRight}
         aria-hidden
         size={15}
-        sx={{ color: 'text.secondary', flexShrink: 0 }}
+        sx={{
+          color: 'text.secondary',
+          flexShrink: 0,
+          ...(chevron === 'row-end' && {
+            position: 'absolute',
+            insetInlineEnd: 'var(--admin-directory-row-inset)',
+            top: '50%',
+            transform: 'translateY(-50%)',
+          }),
+        }}
       />
     </ButtonBase>
   )

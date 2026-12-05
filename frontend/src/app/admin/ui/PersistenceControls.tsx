@@ -39,6 +39,14 @@ export function OperationStatus({ label }: { label: string }) {
   )
 }
 
+export function PersistenceValidation() {
+  return (
+    <Typography variant="body2" color="error.main" role="status">
+      {labels.invalid}
+    </Typography>
+  )
+}
+
 export function PersistenceControls({
   signature,
   persisted = true,
@@ -125,8 +133,12 @@ export function PersistenceControls({
     (!persisted && eligibilityHint) ||
     (blocked && !pending && labels.waitOperation)
   return (
-    <Box data-persistence={state}>
-      <EditorActionRow>
+    <Box
+      data-persistence={state}
+      data-editor-section-footer
+      sx={{ pt: 'var(--admin-section-footer-gap)' }}
+    >
+      <EditorActionRow inline distribute>
         <Stack
           direction="row"
           useFlexGap
@@ -157,24 +169,24 @@ export function PersistenceControls({
                 {auto ? labels.autosave : labels.explicit}
               </Typography>
             )}
-            <Typography
-              variant="body2"
-              role={!showMode ? (failure && !pending ? 'alert' : 'status') : undefined}
-              sx={{
-                color:
-                  invalid && !pending && !failure
-                    ? 'error.main'
-                    : persisted && eligibilityHint
+            {invalid && !pending && !failure ? (
+              <PersistenceValidation />
+            ) : (
+              <Typography
+                variant="body2"
+                role={!showMode ? (failure && !pending ? 'alert' : 'status') : undefined}
+                sx={{
+                  color:
+                    persisted && eligibilityHint
                       ? 'text.secondary'
                       : adminColor('persistence', state),
-              }}
-            >
-              {pending
-                ? (operation ?? labels.saving)
-                : invalid && !failure
-                  ? labels.invalid
+                }}
+              >
+                {pending
+                  ? (operation ?? labels.saving)
                   : (!showMode && failure) || (persisted && eligibilityHint) || labels[state]}
-            </Typography>
+              </Typography>
+            )}
           </Stack>
         </Stack>
         {secondaryActions}

@@ -4,24 +4,27 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import String, and_, case, cast, func, literal, or_, select, union_all
 
 from knut_vandrar_backend.api.admin_listings import DatabaseSession, ListingQuery, listings
 from knut_vandrar_backend.api.auth import require_admin_auth
+from knut_vandrar_backend.api.schemas.tag import TagUsageSummary
 from knut_vandrar_backend.database.search_text import search_text, search_text_column
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.location import HikeAchievement, LocationRegion
+from knut_vandrar_backend.models.location import HikeAchievement
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.stage import StageCompletion
+from knut_vandrar_backend.models.tag import HikeTag, LocationTag, TagTranslation
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+from knut_vandrar_backend.tags.service import usage_summaries
 from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, SOURCE, STORES, TARGETS
 
 router = APIRouter(
     prefix="/api/admin-search", tags=["admin"], dependencies=[Depends(require_admin_auth)]
 )
 Entity = Literal[
-    "hike", "trail", "hikingArea", "region", "trackCollection", "page", "photo", "achievement"
+    "hike", "trail", "hikingArea", "tag", "trackCollection", "page", "photo", "achievement"
 ]
 
 
@@ -38,12 +41,12 @@ class SearchHit(SearchLink):
     locale: str | None
     name_match: bool
     related: SearchLink | None
+    tag_usage: list[TagUsageSummary] = Field(default_factory=list)
 
 
 def _nodes() -> ListingQuery:
     identities = {
         "hikes": "hike",
-        "regions": "region",
         "track-collections": "trackCollection",
         "photos": "photo",
         "achievements": "achievement",
@@ -69,6 +72,16 @@ def _nodes() -> ListingQuery:
                 locale.label("locale"),
             )
         )
+    queries.append(
+        select(
+            TagTranslation.tag_id,
+            TagTranslation.name,
+            literal("tags"),
+            literal("tag"),
+            cast(None, Hike.id.type),
+            literal(None, String),
+        ).where(TagTranslation.locale_code == SOURCE)
+    )
     return select(union_all(*queries).subquery())
 
 
@@ -83,12 +96,6 @@ def _edges() -> ListingQuery:
             Hike.location_id.label("dst_id"),
         ),
         select(
-            literal("locations"),
-            LocationRegion.location_id,
-            literal("regions"),
-            LocationRegion.region_id,
-        ),
-        select(
             literal("track-collections"),
             TrackCollection.id,
             literal("locations"),
@@ -101,6 +108,8 @@ def _edges() -> ListingQuery:
             TrackCollection.hike_id,
         ),
         select(literal("hikes"), Hike.id, literal("track-collections"), Hike.track_collection_id),
+        select(literal("hikes"), HikeTag.hike_id, literal("tags"), HikeTag.tag_id),
+        select(literal("locations"), LocationTag.location_id, literal("tags"), LocationTag.tag_id),
         select(
             literal("hikes"),
             StageCompletion.hike_id,
@@ -256,11 +265,11 @@ def search(
         {
             name: index
             for index, name in enumerate(
-                ("hike", "trail", "hikingArea", "trackCollection", "region", "page", *children)
+                ("hike", "trail", "hikingArea", "trackCollection", "tag", "page", *children)
             )
         },
         value=ranked.c.entity,
-        else_=8,
+        else_=9,
     )
     hits = []
     for row in db.execute(
@@ -293,4 +302,8 @@ def search(
                 related=related,
             )
         )
+    summaries = usage_summaries(db, [hit.id for hit in hits if hit.entity == "tag"])
+    for hit in hits:
+        if hit.id in summaries and hit.entity == "tag":
+            hit.tag_usage = summaries[hit.id]
     return hits

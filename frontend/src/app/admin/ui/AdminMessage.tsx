@@ -3,8 +3,6 @@
 import { Alert, AlertTitle, Box, type AlertColor } from '@mui/material'
 import type { ReactNode } from 'react'
 
-import { persistenceFeedbackSx } from '@/admin/palette'
-
 function formattedJson(message: string): string | undefined {
   try {
     const value: unknown = JSON.parse(message)
@@ -19,23 +17,17 @@ export function AdminMessage({
   title,
   children,
   severity = 'info',
-  persistence,
+  action,
 }: {
   message?: string
   title?: string
   children?: ReactNode
   severity?: AlertColor
-  persistence?: 'saved' | 'failed'
+  action?: ReactNode
 }) {
   const json = formattedJson(message)
   return (
-    <Alert
-      severity={severity}
-      sx={{
-        ...(persistence && persistenceFeedbackSx(persistence)),
-        whiteSpace: 'pre-wrap',
-      }}
-    >
+    <Alert severity={severity} action={action} sx={{ whiteSpace: 'pre-wrap' }}>
       {title && <AlertTitle>{title}</AlertTitle>}
       {json ? (
         <Box

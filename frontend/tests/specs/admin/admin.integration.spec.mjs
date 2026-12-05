@@ -1,12 +1,12 @@
 /** @jest-environment node */
 
 import { randomBytes, scryptSync } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -35,54 +35,33 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
       response.end(JSON.stringify({ items: [], total: 0 }))
     })
   })
-  backend.listen(0, '127.0.0.1')
-  await once(backend, 'listening')
-  const portServer = createServer()
-  portServer.listen(0, '127.0.0.1')
-  await once(portServer, 'listening')
-  const port = portServer.address().port
-  await new Promise((resolve) => {
-    portServer.close(resolve)
-  })
-  const origin = `http://127.0.0.1:${port}`
+  const project = path.join(temporary, 'frontend')
+  mkdirSync(project)
+  for (const entry of [
+    'src',
+    'public',
+    'package.json',
+    'tsconfig.json',
+    'next.config.mjs',
+    'postcss.config.mjs',
+  ]) {
+    cpSync(path.join(process.cwd(), entry), path.join(project, entry), { recursive: true })
+  }
   const resolveModule = createRequire(path.join(process.cwd(), 'package.json'))
-  const child = spawn(
-    process.execPath,
-    [
-      resolveModule.resolve('next/dist/bin/next'),
-      'dev',
-      '--webpack',
-      '--hostname',
-      '127.0.0.1',
-      '--port',
-      String(port),
-    ],
-    {
-      cwd: process.cwd(),
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        ADMIN_PASSWORD_HASH: `scrypt:${salt}:${scryptSync(password, salt, 64).toString('hex')}`,
-        API_WRITE_TOKEN: token,
-        ADMIN_ORIGIN: origin,
-        ADMIN_SESSION_DATABASE: path.join(temporary, 'sessions.sqlite'),
-        INTERNAL_API_URL: `http://127.0.0.1:${backend.address().port}`,
-        NEXT_PUBLIC_API_URL: 'http://127.0.0.1:1',
-        NEXT_TELEMETRY_DISABLED: '1',
-        NODE_ENV: 'development',
-      },
-    },
-  )
-  let output = ''
-  child.stdout.on('data', (chunk) => {
-    output += chunk.toString()
-  })
-  child.stderr.on('data', (chunk) => {
-    output += chunk.toString()
-  })
+  const nextRoot = path.dirname(resolveModule.resolve('next/package.json'))
+  symlinkSync(path.dirname(nextRoot), path.join(temporary, 'node_modules'), 'dir')
+  const launcher = path.join(project, 'adminIntegrationServer.mjs')
+  cpSync(path.join(process.cwd(), 'tests/support/adminIntegrationServer.mjs'), launcher)
+  let child
+  let origin
+  let startupStage = 'starting backend'
+  // Next also compiles the admin page on its first request in a cold dev server.
+  const startup = AbortSignal.timeout(75_000)
+  let serverOutput = ''
   async function call(route, method = 'GET', body, cookie, requestOrigin = origin) {
     return fetch(`${origin}${route}`, {
       method,
+      signal: AbortSignal.timeout(30_000),
       headers: {
         Origin: requestOrigin,
         'Content-Type': 'application/json',
@@ -93,23 +72,54 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     })
   }
   try {
-    let ready = false
-    for (let attempt = 0; attempt < 90; attempt++) {
-      try {
-        const response = await call('/api/admin/auth')
-        if (response.ok) {
-          ready = true
-          break
-        }
-      } catch {
-        /* Server is still starting. */
-      }
-      await new Promise((resolve) => {
-        setTimeout(resolve, 500)
+    backend.listen(0, '127.0.0.1')
+    await once(backend, 'listening', { signal: startup })
+    startupStage = 'preparing frontend'
+    child = fork(launcher, {
+      cwd: project,
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+      env: {
+        PATH: process.env.PATH,
+        ADMIN_PASSWORD_HASH: `scrypt:${salt}:${scryptSync(password, salt, 64).toString('hex')}`,
+        API_WRITE_TOKEN: token,
+        ADMIN_SESSION_DATABASE: path.join(temporary, 'sessions.sqlite'),
+        INTERNAL_API_URL: `http://127.0.0.1:${backend.address().port}`,
+        NEXT_PUBLIC_API_URL: 'http://127.0.0.1:1',
+        NEXT_TELEMETRY_DISABLED: '1',
+        NODE_ENV: 'development',
+      },
+    })
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.on('data', (chunk) => {
+        serverOutput = (serverOutput + chunk).slice(-6000)
       })
     }
-    // Admin test server must start
-    expect(ready).toBe(true)
+    const [{ port }] = await Promise.race([
+      once(child, 'message', { signal: startup }),
+      once(child, 'exit', { signal: startup }).then(([code, signal]) => {
+        throw new Error(`Frontend exited with code ${code}, signal ${signal}.`)
+      }),
+    ])
+    origin = `http://127.0.0.1:${port}`
+    startupStage = 'warming the admin page, auth handler, and backend proxy'
+    const [pageReady, authReady, proxyReady] = await Promise.all([
+      fetch(origin + '/admin', { signal: startup }),
+      fetch(origin + '/api/admin/auth', { signal: startup }),
+      fetch(origin + '/api/admin/backend/hikes', { signal: startup }),
+    ])
+    if (!pageReady.ok || !(await pageReady.text()).includes('type="password"')) {
+      throw new Error(
+        `Admin page readiness returned HTTP ${pageReady.status} without the sign-in form.`,
+      )
+    }
+    if (!authReady.ok || (await authReady.json()).authenticated !== false) {
+      throw new Error(`Auth readiness returned unexpected HTTP ${authReady.status}.`)
+    }
+    if (proxyReady.status !== 401) {
+      throw new Error(`Unauthenticated proxy readiness returned HTTP ${proxyReady.status}.`)
+    }
+    await proxyReady.body?.cancel()
+    startupStage = 'running HTTP checks'
     const anonymous = await call('/api/admin/auth')
     expect(await anonymous.json()).toEqual({ authenticated: false })
     expect(anonymous.headers.get('cache-control')).toBe('no-store')
@@ -256,25 +266,30 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     expect(rateLimited.headers.get('retry-after')).toBe('900')
   } catch (error) {
     throw new Error(
-      `Admin integration failed: ${error.message}. Captured ${output.length} server-log characters (not printed).`,
+      `Admin integration failed while ${startupStage}: ${error.message}.\n${serverOutput
+        .replaceAll(password, '[redacted]')
+        .replaceAll(token, '[redacted]')
+        .replace(/scrypt:[a-f0-9]+:[a-f0-9]+/g, '[redacted]')}`,
       { cause: error },
     )
   } finally {
-    if (child.exitCode === null && child.signalCode === null) {
+    if (child && child.exitCode === null && child.signalCode === null) {
       const stopped = once(child, 'exit')
       child.kill('SIGTERM')
       await stopped
     }
-    await new Promise((resolve, reject) => {
-      backend.close((error) => {
-        if (error) {
-          reject(error)
-        } else {
-          resolve()
-        }
+    if (backend.listening) {
+      await new Promise((resolve, reject) => {
+        backend.close((error) => {
+          if (error) {
+            reject(error)
+          } else {
+            resolve()
+          }
+        })
+        backend.closeAllConnections()
       })
-      backend.closeAllConnections()
-    })
+    }
     rmSync(temporary, { recursive: true, force: true })
   }
 }, 180_000)

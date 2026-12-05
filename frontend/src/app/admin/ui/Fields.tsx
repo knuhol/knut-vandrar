@@ -3,6 +3,7 @@
 import { memo, useContext, type ComponentType, type ReactNode } from 'react'
 
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { EntityTagsPanel } from './Tags/TagSelector'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import { EditingTextField, type EditingTextFieldProps } from './EditingTextField'
 
@@ -50,6 +51,7 @@ const enumOptionRenderers: Partial<Record<string, ComponentType<{ value: string 
 }
 
 interface FieldProps {
+  disabled?: boolean
   path?: string
   issues?: Record<string, string>
   sectionForm?: (
@@ -128,6 +130,7 @@ export function Fields({
   compact = false,
   bare = false,
   context,
+  disabled,
 }: FieldProps) {
   const issue = issues?.[path]
   const readiness = !issue && context?.readinessFields?.includes(path)
@@ -147,6 +150,7 @@ export function Fields({
   const scalar = (
     <ScalarField
       schema={schema}
+      disabled={disabled}
       label={label}
       path={path}
       labelText={labelText}
@@ -162,7 +166,6 @@ export function Fields({
           : undefined
       }
       referenceLabel={displayLabel || scopedReference?.label || labelText}
-      selectedRegion={relation === 'regions' ? root.regionNames?.[text(value)] : undefined}
       scopedReference={scopedReference}
       relation={relation}
       value={value}
@@ -175,6 +178,23 @@ export function Fields({
       onChange={changeScalar}
     />
   )
+  if (label === 'tag_ids') {
+    const entity =
+      root.schema === 'HikeWrite'
+        ? 'hike'
+        : record(root.value).kind === 'area'
+          ? 'hiking_area'
+          : 'trail'
+    return (
+      <EntityTagsPanel
+        entity={entity}
+        value={Array.isArray(value) ? value.map((id) => text(id)) : []}
+        dirty={baseline === undefined ? undefined : !valuesEqual(value, baseline)}
+        onChange={changeScalar}
+        error={hint}
+      />
+    )
+  }
   if ((relation && field.type !== 'array') || fieldWidgets[label] === 'months') {
     return scalar
   }
@@ -302,7 +322,7 @@ export function Fields({
                   }
                   value={single ? (current[single[0]] ?? null) : value}
                   baseline={single ? record(baseline)[single[0]] : baseline}
-                  label={messages.editorSections[group.title]}
+                  label={title}
                   onChange={(next) => {
                     onChange(single ? { ...current, [single[0]]: next } : next)
                   }}
@@ -489,13 +509,11 @@ export function Fields({
         }
         const row = record(entry)
         const name =
-          (relation === 'regions'
-            ? root.regionNames?.[text(entry)]
-            : complex
-              ? text(row.name || row.title) || (row.type && cardTypeLabel(text(row.type)))
-              : label === 'country_codes' && text(entry)
-                ? formatCountries([text(entry)])
-                : optionLabel(entry, itemSchema)) || messages.notSpecified
+          (complex
+            ? text(row.name || row.title) || (row.type && cardTypeLabel(text(row.type)))
+            : label === 'country_codes' && text(entry)
+              ? formatCountries([text(entry)])
+              : optionLabel(entry, itemSchema)) || messages.notSpecified
         const entryPath = path + '.' + String(index)
         return [
           {
@@ -572,6 +590,7 @@ export function Fields({
 
 function ScalarFieldControl({
   schema,
+  disabled,
   label,
   path,
   labelText,
@@ -583,7 +602,6 @@ function ScalarFieldControl({
   ongoingUnavailable,
   hikeZone,
   referenceLabel,
-  selectedRegion,
   scopedReference,
   relation,
   value,
@@ -599,6 +617,7 @@ function ScalarFieldControl({
   label: string
   path: string
   labelText: string
+  disabled?: boolean
   hint?: string
   issue?: string
   readiness?: boolean
@@ -607,7 +626,6 @@ function ScalarFieldControl({
   ongoingUnavailable?: boolean
   hikeZone?: string
   referenceLabel: string
-  selectedRegion?: string
   scopedReference?: ReferenceOptions
   relation?: string
   value: Json
@@ -658,8 +676,7 @@ function ScalarFieldControl({
         error={Boolean(issue)}
         helperText={hint || scopedReference?.helperText}
         optionLabel={scopedReference?.optionLabel}
-        selectedName={selectedRegion}
-        resolveSelected={scopedReference?.resolveSelected || relation === 'regions'}
+        resolveSelected={scopedReference?.resolveSelected}
         value={value}
         onChange={onChange}
         mandatory={
@@ -735,6 +752,7 @@ function ScalarFieldControl({
   if (field.type === 'number' || field.type === 'integer') {
     return (
       <NumberField
+        disabled={disabled}
         mandatory={mandatory}
         value={value}
         onChange={onChange}
@@ -761,6 +779,7 @@ function ScalarFieldControl({
   const editor: EditingTextFieldProps = {
     fullWidth: markdown,
     label: managed ? undefined : labelText,
+    disabled,
     required,
     value: value ?? '',
     error: Boolean(issue),

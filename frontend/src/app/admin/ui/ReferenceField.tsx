@@ -1,13 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useContext, useCallback, useEffect, useRef, useState } from 'react'
 import { Autocomplete, Box, Button, Stack, TextField, createFilterOptions } from '@mui/material'
+import { useInitialAdminRead } from './AdminPage'
+import { EditorSectionOpen } from './EditorSection'
+import { ReadError } from './ReadError'
+import { useEditorRead } from './useEditorRead'
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { AdminMessage } from './AdminMessage'
 import { resourceIdentity, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 
-import { api } from '@/admin/client'
+import { api, ApiError } from '@/admin/client'
 import { adminFieldLabel, record, text, title, type Json } from '@/admin/resources'
 
 type ReferenceOption = { id: string; label: string; entity?: Identity }
@@ -53,7 +57,6 @@ export function ReferenceField({
   label: string
 }) {
   const [options, setOptions] = useState<ReferenceOption[]>([])
-  const [resolvedOption, setResolvedOption] = useState<ReferenceOption>()
   const [hasMore, setHasMore] = useState(true)
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
@@ -110,31 +113,44 @@ export function ReferenceField({
 
   const selectedFromPage = options.find((option) => option.id === value)
   const selectedId = typeof value === 'string' ? value : null
-  useEffect(() => {
-    if (!resolveSelected || selectedName || !selectedId || selectedFromPage) {
-      return
-    }
-    let active = true
-    async function loadSelected(id: string) {
-      try {
-        const item = await api(`${resource}/${encodeURIComponent(id)}?locale=en`)
-        const name = referenceName(item, optionLabel)
-        if (active && name) {
-          setResolvedOption({
-            id,
-            label: name,
-            entity: resourceIdentity(resource, record(item).kind),
-          })
-        }
-      } catch {
-        // A missing reference can still be replaced via the picker.
+  const resolveName = useCallback(
+    async (signal: AbortSignal) => {
+      if (!selectedId) {
+        return null
       }
-    }
-    void loadSelected(selectedId)
-    return () => {
-      active = false
-    }
-  }, [optionLabel, selectedName, resolveSelected, resource, selectedFromPage, selectedId])
+      try {
+        const item = await api(
+          `${resource}/${encodeURIComponent(selectedId)}?locale=en`,
+          'GET',
+          undefined,
+          signal,
+        )
+        const name = referenceName(item, optionLabel)
+        return name
+          ? { id: selectedId, label: name, entity: resourceIdentity(resource, record(item).kind) }
+          : null
+      } catch (error_) {
+        if (error_ instanceof ApiError && error_.status === 404) {
+          return null
+        }
+        throw error_
+      }
+    },
+    [optionLabel, resource, selectedId],
+  )
+  const needsName = Boolean(resolveSelected && !selectedName && selectedId && !selectedFromPage)
+  const {
+    data: resolvedOption,
+    refreshing,
+    error: nameError,
+    refresh,
+  } = useEditorRead(needsName ? resolveName : undefined)
+  const openSection = useContext(EditorSectionOpen)
+  useInitialAdminRead({
+    pending: openSection && needsName && refreshing,
+    error: openSection && nameError,
+    retry: refresh,
+  })
 
   const selected =
     selectedFromPage ||
@@ -144,6 +160,7 @@ export function ReferenceField({
       : null)
   return (
     <Stack spacing={1}>
+      {nameError && <ReadError message={nameError} retry={refresh} />}
       <Autocomplete
         disabled={disabled}
         disableClearable={mandatory && selected !== null}

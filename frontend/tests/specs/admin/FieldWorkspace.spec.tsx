@@ -184,48 +184,64 @@ test.each([
 })
 
 test('confirmation runs early detection and opens the standard overnight review', async () => {
-  let detected = false
-  const request = jest.mocked(api).mockImplementation((path) => {
-    if (path.endsWith('/detect')) {
-      detected = true
-      return Promise.resolve(null)
-    }
-    if (path.endsWith('/pois')) {
-      return Promise.resolve([])
-    }
-    return Promise.resolve({
-      ...snapshot,
-      ongoing: {
-        ...hike,
-        attention: detected ? [{ ...night, confirmed: false }] : [],
-        last_night: detected ? night : null,
-        has_active_night: detected,
-      },
+  jest.useFakeTimers()
+  try {
+    let detected = false
+    const detection = Promise.withResolvers<null>()
+    const request = jest.mocked(api).mockImplementation((path) => {
+      if (path.endsWith('/detect')) {
+        return detection.promise.then(() => {
+          detected = true
+          return null
+        })
+      }
+      if (path.endsWith('/pois')) {
+        return Promise.resolve([])
+      }
+      return Promise.resolve({
+        ...snapshot,
+        ongoing: {
+          ...hike,
+          attention: detected ? [{ ...night, confirmed: false }] : [],
+          last_night: detected ? night : null,
+          has_active_night: detected,
+        },
+      })
     })
-  })
-  render(
-    <>
-      <AdminConfirmation />
-      <FieldWorkspace onDirtyChange={jest.fn()} />
-    </>,
-  )
-  const action = messages.confirmActions.reportNight
-  const report = await screen.findByRole('button', { name: labels.reportNight })
-  fireEvent.click(report)
-  const dialog = within(await screen.findByRole('dialog', { name: action.title }))
-  expect(request.mock.calls.some(([, method]) => method === 'POST')).toBe(false)
-  fireEvent.click(dialog.getByRole('button', { name: messages.cancel }))
-  await waitFor(() => {
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-  expect(request.mock.calls.some(([, method]) => method === 'POST')).toBe(false)
+    render(
+      <>
+        <AdminConfirmation />
+        <FieldWorkspace onDirtyChange={jest.fn()} />
+      </>,
+    )
+    const action = messages.confirmActions.reportNight
+    const report = await screen.findByRole('button', { name: labels.reportNight })
+    fireEvent.click(report)
+    const dialog = within(await screen.findByRole('dialog', { name: action.title }))
+    expect(request.mock.calls.some(([, method]) => method === 'POST')).toBe(false)
+    fireEvent.click(dialog.getByRole('button', { name: messages.cancel }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(request.mock.calls.some(([, method]) => method === 'POST')).toBe(false)
 
-  fireEvent.click(report)
-  fireEvent.click(await screen.findByRole('button', { name: action.button }))
-  expect(await screen.findByRole('button', { name: labels.confirmNight })).toBeVisible()
-  expect(screen.queryByRole('button', { name: labels.reportNight })).not.toBeInTheDocument()
-  expect(request).toHaveBeenCalledWith('admin/field/hike/nights/detect', 'POST')
-  expect(request.mock.calls.some(([, method]) => method === 'PUT')).toBe(false)
+    fireEvent.click(report)
+    const finishDetection = await screen.findByRole('button', { name: action.button })
+    await act(async () => {
+      fireEvent.click(finishDetection)
+      detection.resolve(null)
+      await detection.promise
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: labels.confirmNight })).toBeVisible()
+    expect(screen.queryByRole('button', { name: labels.reportNight })).not.toBeInTheDocument()
+    expect(request).toHaveBeenCalledWith('admin/field/hike/nights/detect', 'POST')
+    expect(request.mock.calls.some(([, method]) => method === 'PUT')).toBe(false)
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 test('rejecting a night requires confirmation and only then makes reporting available', async () => {

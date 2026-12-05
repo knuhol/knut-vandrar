@@ -32,20 +32,20 @@ export const hikeSectionAliases: Record<string, string> = {
 
 export const hikePanelFields = {
   timeline: ['planned_start_at', 'planned_end_at', 'actual_start_at', 'actual_end_at'],
-  selectedRoute: ['location_id', 'track_collection_id', 'route_scope', 'start_stage', 'end_stage'],
+  selectedRoute: ['location_id', 'track_collection_id', 'start_stage', 'end_stage'],
   metrics: ['distance_km', 'ascent_m'],
-  classification: ['direction', 'is_loop', 'named_route_name', 'named_route_url'],
+  namedRoute: ['named_route_name', 'named_route_url'],
   stoppingPoint: ['stop_stage', 'stop_latitude', 'stop_longitude'],
   introduction: ['english.tagline', 'english.summary_markdown'],
   manuscript: 'english.description_markdown',
 }
 
 const scopes = {
-  journey: ['english.title', 'status', 'time_zone', ...hikePanelFields.timeline],
+  journey: ['english.title', 'tag_ids', 'status', 'time_zone', ...hikePanelFields.timeline],
   route: [
     ...hikePanelFields.selectedRoute,
     ...hikePanelFields.metrics,
-    ...hikePanelFields.classification,
+    ...hikePanelFields.namedRoute,
   ],
   geography: [
     'english.geographic_label',

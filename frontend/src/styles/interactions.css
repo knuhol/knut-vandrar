@@ -63,6 +63,11 @@ button.link-dotted:is(:hover, :focus-visible) {
   @apply link-interaction;
 }
 
+@utility nav-current {
+  @apply underline decoration-orange decoration-3;
+  text-underline-offset: var(--link-underline-offset);
+}
+
 @utility directional-link {
   @apply hover:text-ink focus-visible:text-ink;
 }

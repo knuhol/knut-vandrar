@@ -1,8 +1,18 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { Box, styled } from '@mui/material'
 
+import { useAdminPageVisible, useInitialAdminRead } from './AdminPage'
 import { SectionIndex } from './SectionIndex'
 import { focusEditorIssue } from './SectionSave'
 import {
@@ -60,6 +70,16 @@ async function settleAccordions(body: HTMLElement | null) {
   await Promise.allSettled(transitions.map((animation) => animation.finished))
 }
 
+function subscribeToFragment(onChange: () => void) {
+  window.addEventListener('hashchange', onChange)
+  return () => {
+    window.removeEventListener('hashchange', onChange)
+  }
+}
+
+const fragmentSnapshot = () => window.location.hash.slice(1)
+const emptyFragment = () => ''
+
 export function EditorSections({
   children,
   structure,
@@ -82,6 +102,15 @@ export function EditorSections({
   initialSection?: string | null
 }) {
   const [expandedId, setExpandedId] = useState(initialSection)
+  const [beforeFirstNavigation, setBeforeFirstNavigation] = useState(true)
+  const pageVisible = useAdminPageVisible()
+  const fragment = useSyncExternalStore(subscribeToFragment, fragmentSnapshot, emptyFragment)
+  const destination = aliases?.[fragment] ?? fragment
+  const initialDestination =
+    linked && beforeFirstNavigation && structure?.some(({ id }) => id === destination)
+      ? destination
+      : null
+  const activeSection = initialDestination ?? expandedId
   const navigationVersion = useRef(0)
   const body = useRef<HTMLDivElement>(null)
   const lastDestination = useRef<string | null>(null)
@@ -200,10 +229,11 @@ export function EditorSections({
     [sequentialNavigation],
   )
   useEffect(() => {
-    if (!linked) {
+    if (!linked || !pageVisible) {
       return
     }
     function followFragment() {
+      setBeforeFirstNavigation(false)
       const fragment = window.location.hash.slice(1)
       const section = aliases?.[fragment] ?? fragment
       if (section && document.getElementById(section)?.hasAttribute('data-admin-section')) {
@@ -221,7 +251,7 @@ export function EditorSections({
       cancelNavigation()
       window.removeEventListener('hashchange', followFragment)
     }
-  }, [linked, cancelNavigation, aliases, follow])
+  }, [linked, cancelNavigation, aliases, follow, pageVisible])
 
   useEffect(() => {
     const root = body.current
@@ -266,13 +296,13 @@ export function EditorSections({
   )
   const context = useMemo<SectionState>(
     () => ({
-      isExpanded: (id) => expandedId === id,
+      isExpanded: (id) => activeSection === id,
       structure: sections,
       report,
       numbered,
       toggle,
     }),
-    [expandedId, sections, report, numbered, toggle],
+    [activeSection, sections, report, numbered, toggle],
   )
   return (
     <SectionsContext.Provider value={context}>
@@ -296,7 +326,7 @@ export function EditorSections({
             <SectionIndex
               disableUnavailableLinks={disableUnavailableLinks}
               sections={indexSections}
-              expandedId={expandedId}
+              expandedId={activeSection}
               follow={follow}
             />
             <EditorSectionList
@@ -319,6 +349,18 @@ export function EditorSections({
       )}
     </SectionsContext.Provider>
   )
+}
+
+export function useAdminSectionRead(id: string, ready: boolean) {
+  const open = useContext(SectionsContext)?.isExpanded(id) ?? true
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+  const retry = () => {
+    setError('')
+    setRevision((current) => current + 1)
+  }
+  useInitialAdminRead({ pending: open && !ready && !error, error: open && error, retry })
+  return { error, setError, retry, revision }
 }
 
 export function useEditorSections() {

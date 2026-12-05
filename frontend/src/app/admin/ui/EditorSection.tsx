@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId } from 'react'
+import { createContext, useEffect, useId } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
 
 import {
@@ -14,6 +14,8 @@ import { useEditorSections } from './EditorSections'
 import type { Readiness } from '@/admin/editorStructure'
 import { adminColor, readinessChipSx, unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
+
+export const EditorSectionOpen = createContext(true)
 
 export function EditorSection({
   title: fallbackTitle,
@@ -79,6 +81,7 @@ export function EditorSection({
       id={sectionId}
       disabled={disabled}
       data-unavailable={disabled || undefined}
+      data-admin-disabled-panel={disabled || undefined}
       tabIndex={disabled ? -1 : undefined}
       aria-label={
         disabled
@@ -107,17 +110,9 @@ export function EditorSection({
           md: 'var(--admin-section-scroll-margin, 8px)',
         },
         minWidth: 0,
-        '&.Mui-disabled': {
-          backgroundImage: progress === 'inapplicable' ? 'none' : undefined,
-          bgcolor:
-            progress === 'inapplicable'
-              ? 'color-mix(in srgb, var(--mui-palette-background-paper) 50%, black)'
-              : 'background.paper',
-        },
-        '& .MuiAccordionSummary-root.Mui-disabled': { opacity: 1, color: 'text.secondary' },
+        backgroundColor: tinted ? unsavedSurface : 'background.paper',
         counterIncrement: sections.numbered ? 'hike-section' : undefined,
         '&::before': { display: 'none' },
-        bgcolor: tinted ? unsavedSurface : undefined,
         ...(tinted
           ? {
               '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {
@@ -219,7 +214,7 @@ export function EditorSection({
       <AccordionDetails
         sx={{ paddingInline: { xs: pixels(mobileEditorInset), md: pixels(editorSectionInset) } }}
       >
-        {children}
+        <EditorSectionOpen.Provider value={expanded}>{children}</EditorSectionOpen.Provider>
       </AccordionDetails>
     </Accordion>
   )

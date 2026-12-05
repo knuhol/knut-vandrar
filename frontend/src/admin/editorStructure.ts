@@ -79,7 +79,7 @@ export function editorFieldSections(schema: Schema, value: Json): FieldSection[]
     const fields = keys.filter((key) =>
       fieldApplies(schema, key, value, { schema: schema.title ?? '', value }),
     )
-    const title = messages.editorSections[group.title]
+    const title = messages.editorSections[group.label ?? group.title]
     if (fields.length === 0) {
       return [
         {

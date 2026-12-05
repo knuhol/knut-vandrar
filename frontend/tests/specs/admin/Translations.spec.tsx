@@ -1,5 +1,5 @@
 import { Stack } from '@mui/material'
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { api } from '@/admin/client'
@@ -40,7 +40,7 @@ const base = {
   configuration_id: null,
 }
 
-function SectionFixture({ children }: { children: ReactNode }) {
+function SectionFixture({ children, source }: { children: ReactNode; source?: string }) {
   const fields = useRef(new Map<string, CaptureTargetEdits>())
   const scope = useMemo(
     () => ({
@@ -60,7 +60,10 @@ function SectionFixture({ children }: { children: ReactNode }) {
     const targets = captureSectionTranslations(fields.current.values())
     targets.accept(
       await api('hikes/hike-1', 'PATCH', {
-        changes: [],
+        changes:
+          source === undefined
+            ? []
+            : [{ path: ['english', 'title'], before: 'Hike', value: source }],
         translation_changes: await targets.prepare(),
       }),
     )
@@ -571,4 +574,77 @@ it('ignores a stale normalization response and preserves new input through a fai
   })
   expect(screen.getByRole('textbox', { name: 'Source value' })).toHaveValue('Newest input')
   expect(screen.queryByRole('button', { name: /will become outdated/ })).not.toBeInTheDocument()
+})
+
+function RapidTranslationEditor() {
+  const [source, setSource] = useState('Hike')
+  return (
+    <SectionFixture source={source}>
+      <ManagedTranslationField
+        field={field}
+        id="hike-1"
+        label="Title"
+        long={false}
+        editor={{
+          value: source,
+          onChange: (event) => {
+            setSource(event.target.value)
+          },
+          slotProps: { htmlInput: { 'aria-label': 'Source value' } },
+        }}
+      />
+    </SectionFixture>
+  )
+}
+
+it('sends the latest source and both targets before the source preview responds', async () => {
+  const preview = Promise.withResolvers<Awaited<ReturnType<typeof api>>>()
+  request.mockImplementation((path, method, body) => {
+    if (path === 'translations/normalize') {
+      return (body as { value: string }[]).some(({ value }) => value === 'New hike')
+        ? preview.promise
+        : Promise.resolve(normalized(body))
+    }
+    return Promise.resolve(
+      method === 'PATCH'
+        ? {}
+        : [
+            { ...base, locale: 'sv' },
+            { ...base, locale: 'cs' },
+          ],
+    )
+  })
+
+  render(<RapidTranslationEditor />)
+  const swedish = screen.getByRole('textbox', { name: /title · swedish/i })
+  const czech = screen.getByRole('textbox', { name: /title · czech/i })
+  await waitFor(() => {
+    expect(swedish).toBeEnabled()
+  })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Source value' }), {
+    target: { value: 'New hike' },
+  })
+  expect(swedish).toBeEnabled()
+  expect(czech).toBeEnabled()
+  fireEvent.change(swedish, { target: { value: 'Ny vandring' } })
+  fireEvent.change(czech, { target: { value: 'Nová túra' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save section' }))
+
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith('hikes/hike-1', 'PATCH', {
+      changes: [{ path: ['english', 'title'], before: 'Hike', value: 'New hike' }],
+      translation_changes: [
+        expect.objectContaining({
+          locale: 'cs',
+          text: 'Nová túra',
+          source_revision: 'source-revision',
+        }),
+        expect.objectContaining({
+          locale: 'sv',
+          text: 'Ny vandring',
+          source_revision: 'source-revision',
+        }),
+      ],
+    })
+  })
 })

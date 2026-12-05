@@ -91,6 +91,46 @@ export function useListOptions(resource: EntityListingResource) {
 }
 type Options = ReturnType<typeof useListOptions>
 
+export function ListFilter<Value extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: Value
+  options: readonly { value: Value; label: string; icon?: ReactNode }[]
+  onChange: (value: Value) => void
+}) {
+  return (
+    <TextField
+      select
+      label={label}
+      value={value}
+      onChange={(event) => {
+        const selected = options.find((option) => option.value === event.target.value)
+        if (selected) {
+          onChange(selected.value)
+        }
+      }}
+      slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+    >
+      {options.map((option) => (
+        <MenuItem key={option.value} value={option.value}>
+          {option.icon ? (
+            <Stack component="span" direction="row" gap={1} alignItems="center">
+              {option.icon}
+              {option.label}
+            </Stack>
+          ) : (
+            option.label
+          )}
+        </MenuItem>
+      ))}
+    </TextField>
+  )
+}
+
 export function ListOptions({ options, label }: { options: Options; label: string }) {
   const search = useRef<HTMLInputElement>(null)
   const filter = listingFilters[options.resource]
@@ -153,22 +193,18 @@ export function ListOptions({ options, label }: { options: Options; label: strin
               slotProps={{ htmlInput: { maxLength: 120 } }}
             />
             {filter && (
-              <TextField
-                select
+              <ListFilter
                 label={filter.label}
                 value={options.status}
-                onChange={(event) => {
-                  options.setStatus(event.target.value)
-                }}
-                slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-              >
-                <MenuItem value="">{filter.all}</MenuItem>
-                {Object.entries(filter.options).map(([value, name]) => (
-                  <MenuItem key={value} value={value}>
-                    {name}
-                  </MenuItem>
-                ))}
-              </TextField>
+                onChange={options.setStatus}
+                options={[
+                  { value: '', label: filter.all },
+                  ...Object.entries(filter.options).map(([value, name]) => ({
+                    value,
+                    label: name,
+                  })),
+                ]}
+              />
             )}
             <TextField
               select
@@ -196,7 +232,13 @@ export function ListOptions({ options, label }: { options: Options; label: strin
   )
 }
 
-export function AppliedOptions({ options, total }: { options: Options; total: number }) {
+export function AppliedOptions({
+  options,
+  total,
+}: {
+  options: Pick<Options, 'active' | 'reset'>
+  total: number
+}) {
   return options.active ? (
     <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
       <Typography role="status" variant="body2">

@@ -21,8 +21,6 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import (
     HikeGeographicLabel,
     HikingLocation,
-    LocationRegion,
-    Region,
 )
 from knut_vandrar_backend.settings import settings
 
@@ -54,23 +52,9 @@ def visibility_options() -> tuple[LoaderCriteriaOption, ...]:
     public_location = location_is_public(HikingLocation.id)
     options.append(with_loader_criteria(HikingLocation, public_location, include_aliases=True))
     location_ids = select(HikingLocation.__table__.c.id).where(public_location).correlate(None)
-    associations = LocationRegion.__table__
-    associated_regions = select(associations.c.region_id).correlate(None)
-    options.extend(
-        (
-            with_loader_criteria(
-                Region,
-                or_(
-                    Region.id.not_in(associated_regions),
-                    Region.id.in_(
-                        associated_regions.where(associations.c.location_id.in_(location_ids))
-                    ),
-                ),
-                include_aliases=True,
-            ),
-            with_loader_criteria(
-                HikeGeographicLabel, HikeGeographicLabel.id.in_(public), include_aliases=True
-            ),
+    options.append(
+        with_loader_criteria(
+            HikeGeographicLabel, HikeGeographicLabel.id.in_(public), include_aliases=True
         )
     )
     for mapper in Base.registry.mappers:

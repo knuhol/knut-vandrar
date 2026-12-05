@@ -259,7 +259,7 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
 ) -> None:
     from threading import Barrier
 
-    from knut_vandrar_backend.models.location import Region, RegionTranslation
+    from knut_vandrar_backend.models.tag import Tag, TagTranslation
     from knut_vandrar_backend.models.translation import (
         TranslationConfiguration,
         TranslationFieldPolicy,
@@ -268,15 +268,15 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
     monkeypatch.setattr(worker, "settings", replace(settings, openai_api_key="mock-key"))
     with migrated_postgres.begin() as db:
         owner_id = uuid4()
-        db.add(Region(id=owner_id))
+        db.add(Tag(id=owner_id, name_key=str(owner_id), icon="tag", position=100))
         db.flush()
-        db.add(RegionTranslation(region_id=owner_id, locale_code="en", name="National park"))
-        policy = db.get(TranslationFieldPolicy, "region.name")
+        db.add(TagTranslation(tag_id=owner_id, locale_code="en", name="National park"))
+        policy = db.get(TranslationFieldPolicy, "tag.name")
         assert policy is not None
         config = db.get(TranslationConfiguration, policy.configuration_id)
         assert config is not None
         model = config.model
-    field = FIELDS["region.name"]
+    field = FIELDS["tag.name"]
     barrier = Barrier(2)
 
     def submit() -> bool:
@@ -308,11 +308,11 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
             assert job is not None and job.status == "running" and job.claim_token == second[1]
         with migrated_postgres.begin() as editor:
             lock_owner(editor, field, owner_id)
-            store = editor.get(Region, owner_id)
+            store = editor.get(Tag, owner_id)
             assert store is not None
             from knut_vandrar_backend.translations.content import set_source
 
-            set_source(editor, "region", store, {"name": "New source"})
+            set_source(editor, "tag", store, {"name": "New source"})
             apply_action(editor, read_unit(editor, field, owner_id, "sv"), "save", "Mänsklig")
         worker.process_job(
             db, job_id, second[1], lambda **_: pytest.fail("Superseded claim called provider")
@@ -334,15 +334,15 @@ def test_native_postgres_field_editor_rejects_context_changed_while_waiting_for_
     from fastapi import HTTPException
     from sqlalchemy import func
 
-    from knut_vandrar_backend.models.location import Region, RegionTranslation
+    from knut_vandrar_backend.models.tag import Tag, TagTranslation
     from knut_vandrar_backend.translations.content import set_source
 
     owner_id = uuid4()
-    field = FIELDS["region.name"]
+    field = FIELDS["tag.name"]
     with migrated_postgres.begin() as db:
-        db.add(Region(id=owner_id))
+        db.add(Tag(id=owner_id, name_key=str(owner_id), icon="tag", position=100))
         db.flush()
-        db.add(RegionTranslation(region_id=owner_id, locale_code="en", name="Original"))
+        db.add(TagTranslation(tag_id=owner_id, locale_code="en", name="Original"))
         db.flush()
         initial = read_unit(db, field, owner_id, "sv")
         original_source = initial.source_fingerprint
@@ -365,7 +365,7 @@ def test_native_postgres_field_editor_rejects_context_changed_while_waiting_for_
             assert owner is not None
             assert db.scalar(select(func.pg_backend_pid()))
             if change_source:
-                set_source(db, "region", owner, {"name": "New source"})
+                set_source(db, "tag", owner, {"name": "New source"})
             else:
                 apply_action(db, read_unit(db, field, owner_id, "sv"), "save", "New target")
             pending = pool.submit(stale_save)
@@ -453,7 +453,7 @@ def test_uncertain_transport_requires_specific_retry(
 def test_native_postgres_crash_after_dispatch_is_terminal(
     migrated_postgres: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from knut_vandrar_backend.models.location import Region, RegionTranslation
+    from knut_vandrar_backend.models.tag import Tag, TagTranslation
     from knut_vandrar_backend.models.translation import (
         TranslationConfiguration,
         TranslationFieldPolicy,
@@ -464,11 +464,11 @@ def test_native_postgres_crash_after_dispatch_is_terminal(
 
     monkeypatch.setattr(worker, "settings", replace(settings, openai_api_key="fake-test-key"))
     owner = uuid4()
-    field = FIELDS["region.name"]
+    field = FIELDS["tag.name"]
     with migrated_postgres.begin() as db:
-        db.add(Region(id=owner))
+        db.add(Tag(id=owner, name_key=str(owner), icon="tag", position=100))
         db.flush()
-        db.add(RegionTranslation(region_id=owner, locale_code="en", name="Park"))
+        db.add(TagTranslation(tag_id=owner, locale_code="en", name="Park"))
         db.flush()
         policy = db.get(TranslationFieldPolicy, field.key)
         assert policy is not None
@@ -587,29 +587,39 @@ def test_native_postgres_unicode_presence_matches_python(
 ) -> None:
     from sqlalchemy import literal
 
-    from knut_vandrar_backend.models.location import Region, RegionTranslation
+    from knut_vandrar_backend.models.tag import Tag, TagTranslation
+    from knut_vandrar_backend.models.translation import TranslationFieldPolicy
     from knut_vandrar_backend.translations.editorial import editorial_items
     from knut_vandrar_backend.translations.fields import WHITESPACE, has_text, present
     from knut_vandrar_backend.translations.public import missing_for_owner
 
     blank, named = uuid4(), uuid4()
     with migrated_postgres.begin() as db:
-        db.add_all([Region(id=blank), Region(id=named)])
-        db.flush()
         db.add_all(
             [
-                RegionTranslation(region_id=blank, locale_code="en", name="\xa0\u202f"),
-                RegionTranslation(region_id=named, locale_code="en", name="Příroda"),
-                RegionTranslation(region_id=named, locale_code="sv", name="\u3000"),
-                RegionTranslation(region_id=named, locale_code="cs", name="\u200b"),
+                Tag(id=blank, name_key=str(blank), icon="tag", position=100),
+                Tag(id=named, name_key=str(named), icon="tag", position=100),
             ]
         )
         db.flush()
+        db.add_all(
+            [
+                TagTranslation(tag_id=blank, locale_code="en", name="\xa0\u202f"),
+                TagTranslation(tag_id=named, locale_code="en", name="Příroda"),
+                TagTranslation(tag_id=named, locale_code="sv", name="\u3000"),
+                TagTranslation(tag_id=named, locale_code="cs", name="\u200b"),
+            ]
+        )
+        db.flush()
+        policy = db.get(TranslationFieldPolicy, "tag.name")
+        assert policy is not None
+        policy.missing = "required"
+        db.flush()
         for value in ("", WHITESPACE, "\u200b", "  Příroda  "):
             assert db.scalar(select(has_text(literal(value), "postgresql"))) is present(value)
-        assert not db.scalar(select(missing_for_owner(db, "region", blank, "sv")))
-        assert db.scalar(select(missing_for_owner(db, "region", named, "sv")))
-        assert not db.scalar(select(missing_for_owner(db, "region", named, "cs")))
+        assert not db.scalar(select(missing_for_owner(db, "tag", blank, "sv")))
+        assert db.scalar(select(missing_for_owner(db, "tag", named, "sv")))
+        assert not db.scalar(select(missing_for_owner(db, "tag", named, "cs")))
         items = editorial_items("postgresql")
         assert not db.execute(select(items).where(items.c.owner_id == blank)).all()
         queues = dict(
@@ -806,7 +816,7 @@ def test_job_metadata_migration_repairs_original_schema_and_preserves_known_disp
     monkeypatch.setattr(config, "settings", replace(settings, database_url=engine.url))
     alembic = Config("alembic.ini")
     command.stamp(alembic, "052_retranslation_requests")
-    command.upgrade(alembic, "head")
+    command.upgrade(alembic, "054_translation_provider_outcome")
 
     with migrated_postgres() as db:
         job = db.get(TranslationJob, job_id)
@@ -835,7 +845,7 @@ def test_dispatched_provider_outcomes_survive_writeback_changes(
     monkeypatch: pytest.MonkeyPatch,
     outcome: str,
 ) -> None:
-    from knut_vandrar_backend.models.location import Region, RegionTranslation
+    from knut_vandrar_backend.models.tag import Tag, TagTranslation
     from knut_vandrar_backend.models.translation import (
         TranslationConfiguration,
         TranslationFieldPolicy,
@@ -847,17 +857,17 @@ def test_dispatched_provider_outcomes_survive_writeback_changes(
         pass
 
     monkeypatch.setattr(worker, "settings", replace(settings, openai_api_key="mock-key"))
-    field = FIELDS["region.name"]
+    field = FIELDS["tag.name"]
     owner_id = uuid4()
     with migrated_postgres.begin() as db:
-        db.add(Region(id=owner_id))
+        db.add(Tag(id=owner_id, name_key=str(owner_id), icon="tag", position=100))
         db.flush()
         for locale, name in [
             ("en", "National park"),
             ("sv", "Nationalpark"),
             ("cs", "Národní park"),
         ]:
-            db.add(RegionTranslation(region_id=owner_id, locale_code=locale, name=name))
+            db.add(TagTranslation(tag_id=owner_id, locale_code=locale, name=name))
         db.flush()
         unit = read_unit(db, field, owner_id, "sv")
         from knut_vandrar_backend.translations.lifecycle import write_target
@@ -887,9 +897,9 @@ def test_dispatched_provider_outcomes_survive_writeback_changes(
             for action in ("approve", "revoke_approval", "promote"):
                 apply_action(editor, read_unit(editor, field, owner_id, "sv"), action)
             if outcome != "review_only":
-                set_source(editor, "region", owner, {"name": "Different park"})
+                set_source(editor, "tag", owner, {"name": "Different park"})
                 # Identical approved input with a new source revision cannot inherit writeback.
-                set_source(editor, "region", owner, {"name": unit.source})
+                set_source(editor, "tag", owner, {"name": unit.source})
         with migrated_postgres() as observer:
             job = observer.scalar(
                 select(TranslationJob).where(TranslationJob.entity_id == owner_id)

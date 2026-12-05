@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { createTheme, ThemeProvider, ScopedCssBaseline } from '@mui/material'
 
-import { adminColors } from '@/admin/palette'
+import { adminColors, adminControlOutline, adminOverlaySurface } from '@/admin/palette'
 
 declare module '@mui/material/styles' {
   interface TypographyVariants {
@@ -38,9 +38,18 @@ const adminText = {
 } as const
 
 const buttonSizes = {
-  sizeSmall: adminText.secondary,
-  sizeMedium: adminText.body,
-  sizeLarge: adminText.body,
+  sizeSmall: {
+    ...adminText.secondary,
+    minHeight: 'var(--admin-small-button-height)',
+    paddingBlock: 0,
+    paddingInline: 10,
+  },
+  sizeMedium: {
+    ...adminText.body,
+    minHeight: 'var(--admin-touch-target)',
+    paddingBlock: 0,
+    paddingInline: 16,
+  },
 }
 
 const theme = createTheme({
@@ -70,8 +79,40 @@ const theme = createTheme({
     MuiAccordion: { defaultProps: { disableGutters: true } },
     MuiAlert: {
       styleOverrides: {
-        root: ({ theme }) => ({ ...theme.typography.body1, minWidth: 0, overflowWrap: 'anywhere' }),
-        message: { minWidth: 0, width: '100%' },
+        root: ({ ownerState, theme }) => {
+          const severity = ownerState.color ?? ownerState.severity ?? 'success'
+          return {
+            ...theme.typography.body1,
+            '--admin-alert-severity': `var(--mui-palette-Alert-${severity}IconColor)`,
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: theme.spacing(1.25),
+            padding: theme.spacing(1, 1.5),
+            backgroundColor: 'var(--mui-palette-background-default)',
+            color: `var(--mui-palette-Alert-${severity}Color)`,
+            borderRadius: theme.shape.borderRadius,
+            minWidth: 0,
+            overflowWrap: 'anywhere',
+            [theme.breakpoints.down('sm')]: { flexWrap: 'wrap' },
+          }
+        },
+        outlined: { borderColor: adminControlOutline },
+        icon: {
+          color: 'var(--admin-alert-severity)',
+          opacity: 1,
+          fontSize: 20,
+          margin: 0,
+          padding: '2px 0',
+        },
+        message: { minWidth: 0, flex: '1 1 10rem', padding: 0 },
+        action: {
+          flexShrink: 0,
+          alignSelf: 'center',
+          alignItems: 'center',
+          margin: 0,
+          padding: 0,
+          '& .MuiButtonBase-root': { whiteSpace: 'nowrap' },
+        },
       },
     },
     MuiDialog: {
@@ -79,8 +120,7 @@ const theme = createTheme({
         paper: {
           minWidth: 'min(600px, calc(100% - 64px))',
           backgroundImage: 'none',
-          backgroundColor:
-            'color-mix(in srgb, var(--admin-neutral-accent) 16%, var(--mui-palette-background-paper))',
+          backgroundColor: adminOverlaySurface,
         },
       },
     },
@@ -117,15 +157,43 @@ const theme = createTheme({
       defaultProps: { variant: 'outlined' },
       styleOverrides: {
         ...buttonSizes,
+        sizeLarge: buttonSizes.sizeMedium,
+        startIcon: {
+          marginInline: '0 6px',
+          '& > *:nth-of-type(1)': { fontSize: 'var(--admin-button-icon-size)' },
+        },
+        endIcon: {
+          marginInline: '6px 0',
+          '& > *:nth-of-type(1)': { fontSize: 'var(--admin-button-icon-size)' },
+        },
         root: ({ ownerState }) => ({
           alignSelf: 'flex-start',
           width: ownerState.fullWidth ? '100%' : 'fit-content',
           maxWidth: '100%',
-          minHeight: ownerState.size === 'small' ? undefined : 'var(--admin-touch-target)',
+          boxSizing: 'border-box',
+          fontWeight: 500,
+          '--admin-button-icon-size': ownerState.size === 'small' ? '16px' : '18px',
+          '& :is(.MuiButton-startIcon, .MuiButton-endIcon) > svg': {
+            width: 'var(--admin-button-icon-size)',
+            height: 'var(--admin-button-icon-size)',
+          },
+          ...(ownerState.size === 'small' && {
+            '@media (pointer: coarse)': {
+              '&::after': {
+                content: '""',
+                position: 'absolute',
+                insetInline: 0,
+                insetBlock:
+                  'calc((var(--admin-small-button-height) - var(--admin-touch-target)) / 2)',
+              },
+            },
+          }),
         }),
       },
     },
-    MuiToggleButton: { styleOverrides: buttonSizes },
+    MuiToggleButton: {
+      styleOverrides: { ...buttonSizes, sizeLarge: buttonSizes.sizeMedium },
+    },
     MuiChip: {
       defaultProps: { size: 'small' },
       styleOverrides: {
@@ -214,6 +282,8 @@ const theme = createTheme({
       },
     },
     MuiOutlinedInput: {
+      // A placeholder keeps native textarea value state available to the shared outline style.
+      defaultProps: { placeholder: ' ' },
       styleOverrides: {
         root: {
           minWidth: 0,

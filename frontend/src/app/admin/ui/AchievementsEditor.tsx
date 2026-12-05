@@ -3,22 +3,21 @@
 import { useContext, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
-import { Award, Backpack, Compass, Footprints, Globe, Mountain, Tent, Trophy } from 'lucide-react'
+import { Award, Trophy } from 'lucide-react'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
-import {
-  Panel,
-  MasterDetail,
-  RecordEntry,
-  RecordList,
-  RecordText,
-  RecordIcon,
-} from './EditorPanels'
+import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
+import { EditorActionRow } from './EditorActions'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
+import { IconIdentifier, IconPicker } from './IconPicker'
+import { ReadError } from './ReadError'
+import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
-import { useExplicitFieldErrors } from './SectionSave'
+import { invalidFields, useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
+import { adminColor } from '@/admin/palette'
+import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
@@ -26,22 +25,12 @@ import { hikeCountState } from '@/admin/hikeWorkflow'
 import { api } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
-import { achievementSection, achievementTextFields, schemaFor, text } from '@/admin/resources'
+import { achievementSection, achievementTextFields } from '@/admin/resources'
 import type { Hike } from '@/api/hikes'
 
 type Achievement = Hike['achievements'][number]
 type Content = { title: string; description: string }
 type Localized = { en?: Achievement }
-const achievementIcons = {
-  backpack: Backpack,
-  trophy: Trophy,
-  distance: Footprints,
-  arctic: Globe,
-  mountain: Mountain,
-  compass: Compass,
-  tent: Tent,
-}
-const icons = schemaFor('AchievementIcon').enum || []
 const emptyText = (): Content => ({ title: '', description: '' })
 
 function content(item?: Achievement): Content {
@@ -119,16 +108,22 @@ function AchievementEditor({
   }, [rowKey, dirty, onDirtyChange])
 
   async function save(explicit: boolean) {
-    if (!validation.validate(form.current, explicit) || !dirty) {
+    const issues = invalidFields(form.current)
+    if (!draft.title.trim() && !issues.some(({ path }) => path.join('.') === 'en.title')) {
+      issues.push({ path: ['en', 'title'], message: messages.persistence.waitTitle })
+    }
+    const invalidText = issues.find(({ path }) => path[0] === 'en')?.path[1]
+    if (explicit && (invalidText === 'title' || invalidText === 'description')) {
+      setField(invalidText)
+    }
+    validation.assign(issues, explicit)
+    if (issues.length > 0 || !dirty) {
       return
     }
     onWriteChange?.(true)
     setMutation('save')
     show('')
     try {
-      if (!order.trim() || !Number.isInteger(Number(order)) || Number(order) < 0) {
-        throw new Error(messages.achievementOrderInvalid)
-      }
       const targets = captureSectionTranslations(targetSaves.current.values())
       const targetChanges = await targets.prepare()
       const next = { ...saved }
@@ -232,30 +227,21 @@ function AchievementEditor({
             : undefined
         }
         noValidate
-        spacing={2}
         onSubmit={(event) => {
           event.preventDefault()
           void save(true)
         }}
       >
         <EditorFieldStack>
-          <EditorFieldRow>
-            <TextField
-              select
-              label={messages.achievementIcon}
-              slotProps={{ inputLabel: { required: true } }}
-              value={icon}
-              onChange={(event) => {
-                setIcon(event.target.value as Achievement['icon'])
-              }}
-            >
-              {icons.map((value) => (
-                <MenuItem key={text(value)} value={text(value)}>
-                  {text(value).replaceAll('_', ' ')}
-                </MenuItem>
-              ))}
-            </TextField>
-          </EditorFieldRow>
+          <IconPicker
+            value={icon}
+            onChange={(value) => {
+              validation.clear('icon')
+              setIcon(value)
+            }}
+            label={messages.achievementIcon}
+            error={validation.field('icon').helperText}
+          />
           <EditorFieldRow>
             <TextField
               label={messages.achievementOrder}
@@ -266,6 +252,7 @@ function AchievementEditor({
               disabled={!allowReorder}
               slotProps={{ htmlInput: { min: 0, step: 1 } }}
               onChange={(event) => {
+                validation.clear('sort_order')
                 setOrder(event.target.value)
               }}
             />
@@ -296,6 +283,7 @@ function AchievementEditor({
                         },
                       },
                       onChange: (event) => {
+                        validation.clear('en.' + textKey)
                         setDraft((current) => ({ ...current, [textKey]: event.target.value }))
                       },
                     }}
@@ -318,7 +306,7 @@ function AchievementEditor({
           onSave={save}
           submit
         />
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+        <EditorActionRow>
           <Button
             color="error"
             variant="outlined"
@@ -329,7 +317,7 @@ function AchievementEditor({
           >
             {saved.en ? messages.hikeEditor.deleteAchievement : messages.cancel}
           </Button>
-        </Stack>
+        </EditorActionRow>
       </Stack>
     </Box>
   )
@@ -348,6 +336,12 @@ export function AchievementsEditor({
 }) {
   const [field, setField] = useState<keyof Content>('title')
   const [countKnown, setCountKnown] = useState(false)
+  const {
+    error: initialError,
+    setError: setInitialError,
+    retry: retryRead,
+    revision: readRevision,
+  } = useAdminSectionRead(achievementSection.title, countKnown)
   const [items, setItems] = useState<Record<string, Localized>>({})
   const [total, setTotal] = useState(0)
   const [loaded, setLoaded] = useState(0)
@@ -392,7 +386,7 @@ export function AchievementsEditor({
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          show(error instanceof Error ? error.message : messages.loadFailed)
+          setInitialError(error instanceof Error ? error.message : messages.loadFailed)
         }
       })
       .finally(() => {
@@ -403,7 +397,7 @@ export function AchievementsEditor({
     return () => {
       controller.abort()
     }
-  }, [load, show])
+  }, [load, readRevision, setInitialError])
 
   function saved(key: string, value: Localized) {
     const id = value.en?.id
@@ -436,6 +430,7 @@ export function AchievementsEditor({
       {...(translationReadiness && { progress: 'missing' as const })}
       nestedDirty={dirty}
     >
+      {initialError && <ReadError message={initialError} retry={retryRead} />}
       <Stack spacing={2}>
         {translationReadiness}
         <MasterDetail>
@@ -461,10 +456,12 @@ export function AchievementsEditor({
                     setPicked(key)
                   }}
                 >
-                  <RecordIcon icon={achievementIcons[item.en?.icon ?? 'backpack']} entity="hike" />
+                  <Box sx={{ color: adminColor('entity', 'hike'), display: 'flex' }}>
+                    <AdminSupportedIcon icon={item.en?.icon ?? 'backpack'} size={18} />
+                  </Box>
                   <RecordText
                     primary={item.en?.title || messages.newAchievement}
-                    secondary={item.en?.icon}
+                    secondary={item.en?.icon && <IconIdentifier>{item.en.icon}</IconIdentifier>}
                   />
                 </RecordEntry>
               ))}

@@ -5,7 +5,12 @@ import { Box, Link, Typography } from '@mui/material'
 import { ChevronRight } from 'lucide-react'
 
 import messages from '@/admin/messages/en.json'
-import { adminBreadcrumbLabel, adminBreadcrumbRoute, type AdminRoute } from '@/admin/routes'
+import {
+  adminBreadcrumbLabel,
+  adminBreadcrumbRoute,
+  type AdminBreadcrumbLink,
+  type AdminRoute,
+} from '@/admin/routes'
 
 const BreadcrumbRoute = createContext<ReturnType<typeof adminBreadcrumbRoute>>(undefined)
 
@@ -23,7 +28,13 @@ export function AdminBreadcrumbProvider({
   )
 }
 
-export function AdminBreadcrumbs({ savedName }: { savedName?: string }) {
+export function AdminBreadcrumbs({
+  savedName,
+  additionalAncestors = [],
+}: {
+  savedName?: string
+  additionalAncestors?: readonly AdminBreadcrumbLink[]
+}) {
   const route = useContext(BreadcrumbRoute)
   if (!route?.ancestors.length) {
     return null
@@ -54,7 +65,7 @@ export function AdminBreadcrumbs({ savedName }: { savedName?: string }) {
           p: 0,
         }}
       >
-        {route.ancestors.map(({ href, label }) => (
+        {[...route.ancestors, ...additionalAncestors].map(({ href, label }) => (
           <Box
             component="li"
             key={href}

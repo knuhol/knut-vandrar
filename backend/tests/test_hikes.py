@@ -9,6 +9,7 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from PIL import Image
 from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
@@ -20,6 +21,8 @@ from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeCoverAsset, HikeCoverImage, HikeTranslation
 from knut_vandrar_backend.models.reference import InfoCardType
 from tests.helpers import _db_session, _get_jobs, _planned_payload, _png_image, _save_translation
+from tests.test_dependency_integrity import migrated_postgres as migrated_postgres
+from tests.test_dependency_integrity import postgres_editor_client as postgres_editor_client
 
 
 @pytest.mark.parametrize("locale", ["en", "sv", "cs"])
@@ -90,20 +93,18 @@ def test_trail_supports_multiple_countries_and_enum_type(client: TestClient) -> 
         "/api/locations",
         json={
             "english": {"name": "The Border Trail"},
-            "terrains": ["lowlands"],
             "country_codes": ["se", "no"],
             "official_url": "https://example.com/trail",
         },
     )
     assert response.status_code == 201
-    assert response.json()["terrains"] == ["lowlands"]
     assert response.json()["country_codes"] == ["NO", "SE"]
 
 
 def test_trail_logo_is_stored_and_served_from_backend(client: TestClient) -> None:
     trail = client.post(
         "/api/locations",
-        json={"english": {"name": "Test Trail"}, "terrains": ["lowlands"], "country_codes": ["se"]},
+        json={"english": {"name": "Test Trail"}, "country_codes": ["se"]},
     ).json()
     assert trail["logo_url"] is None
 
@@ -136,7 +137,7 @@ def test_trail_logo_is_stored_and_served_from_backend(client: TestClient) -> Non
 def test_trail_logo_upload_rejects_unsupported_content(client: TestClient) -> None:
     trail = client.post(
         "/api/locations",
-        json={"english": {"name": "Test Trail"}, "terrains": ["lowlands"], "country_codes": ["se"]},
+        json={"english": {"name": "Test Trail"}, "country_codes": ["se"]},
     ).json()
     response = client.put(
         f"/api/locations/{trail['id']}/logo",
@@ -149,7 +150,7 @@ def test_trail_logo_upload_rejects_unsupported_content(client: TestClient) -> No
 def test_trail_logo_upload_rejects_oversized_body(client: TestClient) -> None:
     trail = client.post(
         "/api/locations",
-        json={"english": {"name": "Test Trail"}, "terrains": ["lowlands"], "country_codes": ["se"]},
+        json={"english": {"name": "Test Trail"}, "country_codes": ["se"]},
     ).json()
     response = client.put(
         f"/api/locations/{trail['id']}/logo",
@@ -367,15 +368,16 @@ def test_duration_uses_actual_timestamps_and_rounds_up() -> None:
     assert _duration_days(hike) == 15
 
 
-def test_location_details_regions_ratings_and_validation(client: TestClient) -> None:
-    region = client.post("/api/regions", json={"english": {"name": "Lapland"}})
+def test_location_details_tags_ratings_and_validation(client: TestClient) -> None:
+    region = client.post(
+        "/api/admin/tags", json={"english": {"name": "Lapland"}, "icon": "map-pin"}
+    )
     assert region.status_code == 201, region.text
     payload = {
         "kind": "area",
         "english": {"name": "Sarek", "season_note": "First note\nSecond note"},
         "country_codes": ["se"],
-        "terrains": ["mountains", "coastal"],
-        "region_ids": [region.json()["id"]],
+        "tag_ids": [region.json()["id"]],
         "hiking_months": [7, 8, 9],
         "water_sources_status": "known",
         "water_sources": ["natural"],
@@ -384,14 +386,12 @@ def test_location_details_regions_ratings_and_validation(client: TestClient) -> 
         "overnight_restrictions_status": "known",
         "overnight_restrictions": [],
         "ratings": {"facilities": 0, "maintenance": -1, "difficulty": 7},
-        "boat_connection_required": True,
     }
     response = client.post("/api/locations", json=payload)
     assert response.status_code == 201, response.text
     location = response.json()
-    assert location["regions"][0]["name"] == "Lapland"
+    assert location["tags"][0]["name"] == "Lapland"
     assert location["ratings"]["difficulty"] == 7
-    assert location["boat_connection_required"] is True
     assert location["ratings"]["maintenance"] == -1
     assert location["ratings"]["resupplies"] is None
     assert location["season_note"] == "First note\nSecond note"
@@ -399,16 +399,20 @@ def test_location_details_regions_ratings_and_validation(client: TestClient) -> 
     location_url = f"/api/locations/{location['id']}?locale=sv"
     assert client.get(location_url).status_code == 404
     assert _save_translation(client, "location", "name", location["id"], "sv", "Sarek").is_success
-    assert client.get(location_url).status_code == 404
+    assert client.get(location_url).json()["tags"][0]["name"] == "Lapland"
     assert _save_translation(
-        client, "region", "name", region.json()["id"], "sv", "Lappland"
+        client, "tag", "name", region.json()["id"], "sv", "Lappland"
     ).is_success
     assert client.get(location_url).json()["name"] == "Sarek"
-    assert client.delete(f"/api/regions/{region.json()['id']}").status_code == 409
+    assert client.get(location_url).json()["tags"][0]["name"] == "Lappland"
+    tag_path = f"/api/admin/tags/{region.json()['id']}"
+    signature = client.get(tag_path + "/deletion").json()["signature"]
+    assert client.request("DELETE", tag_path, json={"signature": signature}).status_code == 204
+    assert client.get(location_url).json()["tags"] == []
+    payload["tag_ids"] = []
     changes_to_check: list[dict[str, object]] = [
         {"hiking_months": [0]},
         {"hiking_months": []},
-        {"is_loop": False},
         {"water_sources_status": "unknown"},
         {"country_codes": ["SE", "se"]},
         {"ratings": {"difficulty": 11}},
@@ -423,21 +427,18 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(client: TestClie
         distance_km=105.25,
         start_latitude=68.358,
         start_longitude=18.783,
-        direction="southbound",
-        route_scope="trail_section",
-        start_stage=17,
-        end_stage=1,
     )
     response = client.post("/_test/published-hikes", json=payload)
     assert response.status_code == 201, response.text
     hike = response.json()
     assert hike["distance_km"] == 105.25
     assert hike["start_latitude"] == 68.358
-    assert hike["start_stage"] == 17
+    assert hike["start_stage"] is None
     assert hike["overnights"] == []
     changes_to_check: list[dict[str, object]] = [
         {"end_latitude": 1},
         {"start_stage": 0},
+        {"start_stage": 17, "end_stage": 1},
         {"end_longitude": 181},
     ]
     for changes in changes_to_check:
@@ -471,25 +472,6 @@ def test_backpack_achievement_round_trip(client: TestClient) -> None:
     assert response.json()["icon"] == "backpack"
     detail = client.get(f"/api/hikes/{hike['id']}").json()
     assert detail["achievements"][0]["icon"] == "backpack"
-    assert (
-        client.get("/openapi.json")
-        .json()["components"]["schemas"]["AchievementIcon"]["enum"]
-        .count("backpack")
-        == 1
-    )
-
-
-@pytest.mark.parametrize("direction", ["clockwise", "counterclockwise"])
-def test_circular_directions_round_trip(client: TestClient, direction: str) -> None:
-    response = client.post("/_test/published-hikes", json=_planned_payload(direction=direction))
-    assert response.status_code == 201, response.text
-    hike = response.json()
-    assert hike["direction"] == direction
-    assert client.get(f"/api/hikes/{hike['id']}").json()["direction"] == direction
-    alternate = "counterclockwise" if direction == "clockwise" else "clockwise"
-    updated = client.put(f"/api/hikes/{hike['id']}", json=_planned_payload(direction=alternate))
-    assert updated.status_code == 200, updated.text
-    assert updated.json()["direction"] == alternate
 
 
 def test_discovery_has_no_urls_when_content_is_empty(client: TestClient) -> None:
@@ -877,32 +859,8 @@ def test_stopping_point_round_trip_clear_and_validation(client: TestClient) -> N
     )
 
 
-@pytest.mark.parametrize("field", ["boat_connection_required", "is_national_park"])
-@pytest.mark.parametrize("kind", ["trail", "area"])
-@pytest.mark.parametrize("required", [True, False, None], ids=["enabled", "disabled", "unknown"])
-def test_location_optional_flags_round_trip(
-    client: TestClient, field: str, kind: str, required: bool | None
-) -> None:
-    payload = {
-        "kind": kind,
-        "english": {"name": "Optional location flags"},
-        "country_codes": ["SE"],
-        field: required,
-    }
-    response = client.post("/api/locations", json=payload)
-    assert response.status_code == 201, response.text
-    location = response.json()
-    assert location[field] is required
-    assert client.get(f"/api/locations/{location['id']}").json()[field] is required
-    payload[field] = not required
-    updated = client.put(f"/api/locations/{location['id']}", json=payload)
-    assert updated.status_code == 200, updated.text
-    assert updated.json()[field] is (not required)
-
-
 def test_named_route_details_round_trip(client: TestClient) -> None:
     payload = _planned_payload(
-        route_scope="named_hiking_route",
         named_route_name="Treparksmötet",
         named_route_url="https://example.com/treparksmotet",
     )
@@ -910,7 +868,6 @@ def test_named_route_details_round_trip(client: TestClient) -> None:
     assert response.status_code == 201, response.text
     hike_id = response.json()["id"]
     saved = client.get(f"/api/hikes/{hike_id}").json()
-    assert saved["route_scope"] == "named_hiking_route"
     assert saved["named_route_name"] == "Treparksmötet"
     assert saved["named_route_url"] == "https://example.com/treparksmotet"
     for invalid in ["javascript:alert(1)", "not-a-url", "ftp://example.com/route"]:
@@ -923,6 +880,59 @@ def test_named_route_details_round_trip(client: TestClient) -> None:
     assert updated.status_code == 200, updated.text
     assert updated.json()["named_route_name"] == "Another route"
     assert updated.json()["named_route_url"] is None
+
+
+def test_trail_disables_named_route_writes_and_retains_existing_values(
+    postgres_editor_client: TestClient,
+) -> None:
+    client = postgres_editor_client
+
+    def location(kind: str) -> str:
+        response = client.post(
+            "/api/locations",
+            json={"kind": kind, "english": {"name": kind}, "country_codes": ["SE"]},
+        )
+        assert response.is_success, response.text
+        return str(response.json()["id"])
+
+    trail, area = location("trail"), location("area")
+    hike = client.post(
+        "/_test/published-hikes",
+        json=_planned_payload(
+            named_route_name="Loop",
+            named_route_url="https://example.com/loop",
+            location_id=area,
+        ),
+    )
+    assert hike.is_success, hike.text
+    endpoint = f"/api/hikes/{hike.json()['id']}"
+
+    def patch(*edits: tuple[str, str | None, str | None]) -> Response:
+        return client.patch(
+            endpoint,
+            json={
+                "context": {"published": True, "status": "planned"},
+                "changes": [
+                    {"path": [key], "before": old, "value": new} for key, old, new in edits
+                ],
+            },
+        )
+
+    assert (
+        patch(("location_id", area, trail), ("named_route_name", "Loop", "New")).status_code == 422
+    )
+    assert client.get(endpoint).json()["location"]["id"] == area
+    linked = patch(("location_id", area, trail))
+    assert linked.is_success, linked.text
+    assert linked.json()["named_route_name"] == "Loop"
+    assert linked.json()["named_route_url"] == "https://example.com/loop"
+    assert patch(("named_route_url", "https://example.com/loop", None)).status_code == 422
+    retained = client.put(endpoint, json=_planned_payload(location_id=trail))
+    assert retained.is_success, retained.text
+    assert retained.json()["named_route_name"] == "Loop"
+    restored = patch(("location_id", trail, None), ("named_route_name", "Loop", "New"))
+    assert restored.is_success, restored.text
+    assert restored.json()["named_route_name"] == "New"
 
 
 def test_shelter_location_options_and_hike_overnights(client: TestClient) -> None:
@@ -966,27 +976,6 @@ def test_shelter_location_options_and_hike_overnights(client: TestClient) -> Non
     saved = client.get(path).json()
     assert sorted(saved["overnights"], key=lambda item: item["night_count"]) == overnights
     assert sorted(saved["location"]["overnight_options"]) == sorted(kinds)
-
-
-@pytest.mark.parametrize("is_loop", [True, False, None], ids=["loop", "point-to-point", "unknown"])
-def test_hike_loop_independent_of_location(client: TestClient, is_loop: bool | None) -> None:
-    location = client.post(
-        "/api/locations",
-        json={"kind": "area", "country_codes": ["SE"], "english": {"name": "Muddus"}},
-    ).json()
-    response = client.post(
-        "/_test/published-hikes", json=_planned_payload(location_id=location["id"], is_loop=is_loop)
-    )
-    assert response.status_code == 201, response.text
-    hike = client.get(f"/api/hikes/{response.json()['id']}").json()
-    assert hike["is_loop"] is is_loop
-    assert hike["location"]["is_loop"] is None
-    updated = client.put(
-        f"/api/hikes/{hike['id']}",
-        json=_planned_payload(location_id=location["id"], is_loop=not is_loop),
-    )
-    assert updated.status_code == 200, updated.text
-    assert updated.json()["is_loop"] is (not is_loop)
 
 
 @pytest.mark.usefixtures("mapshare_ready")

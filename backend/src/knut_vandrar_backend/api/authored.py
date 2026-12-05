@@ -21,9 +21,6 @@ from knut_vandrar_backend.api.schemas.location import (
     AchievementCreate,
     AchievementRead,
     AchievementWrite,
-    RegionCreate,
-    RegionRead,
-    RegionWrite,
 )
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db
@@ -181,15 +178,6 @@ def authored_router(
         entity = db.get(spec.owner, entity_id, with_for_update=True)
         if entity is None:
             raise HTTPException(404, "Content not found")
-        if kind == "region":
-            from knut_vandrar_backend.models.location import LocationRegion
-
-            if db.scalar(
-                select(LocationRegion.region_id)
-                .where(LocationRegion.region_id == entity_id)
-                .limit(1)
-            ):
-                raise HTTPException(409, "Region is still associated with locations")
         retire_units(db, kind, [entity.id])
         db.delete(entity)
         db.commit()
@@ -220,7 +208,6 @@ def authored_router(
     return router
 
 
-regions_router = authored_router("region", "/api/regions", RegionWrite, RegionRead, RegionCreate)
 achievements_router = authored_router(
     "achievement", "/api/achievements", AchievementWrite, AchievementRead, AchievementCreate
 )
