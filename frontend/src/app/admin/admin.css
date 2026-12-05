@@ -6,13 +6,30 @@ body.admin-theme {
   background: var(--mui-palette-background-default);
   font: var(--mui-font-body1);
   --admin-sidebar-width: 224px;
+  --admin-disabled-panel-opacity: 0.6;
+  --admin-page-spinner-diameter: 112px;
+  --admin-page-spinner-ring: 18px;
+  --admin-page-spinner-period: 2.4s;
+  --admin-page-spinner-trail: conic-gradient(
+    from 0deg,
+    #181818 0deg,
+    #1b1b1b 65deg,
+    #202020 155deg,
+    #292929 255deg,
+    #181818 255deg,
+    #181818 360deg
+  );
   --admin-desktop-sidebar-width: 248px;
   --admin-touch-target: 44px;
+  --admin-small-button-height: 30px;
   --admin-field-height: 40px;
+  --admin-section-footer-gap: 16px;
   --admin-relationship-width: 18rem;
   --admin-entity-tint: 5%;
   --admin-neutral-accent: slategray;
-  --admin-required-field-accent: var(--admin-neutral-accent);
+  --admin-default-field-accent: var(--mui-palette-primary-main);
+  --admin-required-field-accent: var(--admin-default-field-accent);
+  --admin-filled-field-accent-strength: 55%;
   --admin-required-field-width: 2px;
   --admin-required-field-padding: calc(var(--admin-required-field-width) - 1px);
   --admin-shell-surface: color-mix(
@@ -44,7 +61,7 @@ body.admin-theme :where(a, button, summary) {
 body.admin-theme :where(:focus-visible),
 body.admin-theme
   .MuiInputBase-root:not(.MuiOutlinedInput-root):has(
-    :is(input, textarea, [role='combobox']):focus-visible
+    :is(input, select, textarea, [role='combobox']):focus-visible
   ),
 body.admin-theme .MuiButtonBase-root:has(> input:focus-visible) {
   outline: var(--admin-focus-width) solid var(--admin-focus-color);
@@ -63,7 +80,7 @@ body.admin-theme a[data-primary-link]:focus-visible {
 }
 
 /* Draw the ring on the visible control, including a checkbox's button wrapper. */
-body.admin-theme .MuiInputBase-root :is(input, textarea, [role='combobox']):focus-visible,
+body.admin-theme .MuiInputBase-root :is(input, select, textarea, [role='combobox']):focus-visible,
 body.admin-theme .MuiButtonBase-root > input:focus-visible {
   outline: none;
 }
@@ -76,7 +93,7 @@ body.admin-theme .MuiAccordionSummary-root:focus-visible {
 
 /* Draw focus on the field's outline, including multiline and select. */
 body.admin-theme
-  .MuiOutlinedInput-root:has(:is(input, textarea, [role='combobox']):focus-visible)
+  .MuiOutlinedInput-root:has(:is(input, select, textarea, [role='combobox']):focus-visible)
   .MuiOutlinedInput-notchedOutline {
   border-width: var(--admin-focus-width);
   border-color: var(--admin-focus-color);
@@ -88,7 +105,9 @@ body.admin-theme :is(.MuiFormLabel-root, .MuiFormHelperText-root).Mui-error {
 
 body.admin-theme .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline,
 body.admin-theme
-  .MuiOutlinedInput-root.Mui-error:has(:is(input, textarea, [role='combobox']):focus-visible)
+  .MuiOutlinedInput-root.Mui-error:has(
+    :is(input, select, textarea, [role='combobox']):focus-visible
+  )
   .MuiOutlinedInput-notchedOutline {
   border-color: var(--mui-admin-validation-error);
 }
@@ -97,30 +116,70 @@ body.admin-theme {
   &
     :is(
       .MuiOutlinedInput-root:has(
-        > :is(input, textarea, [role='combobox']):is([required], [aria-required='true']),
+        > :is(input, select, textarea, [role='combobox']):is([required], [aria-required='true']),
         > .MuiInputAdornment-root [role='combobox'][aria-required='true']
       ),
       .MuiTextField-root:has(> .MuiInputLabel-root.Mui-required) > .MuiOutlinedInput-root
     ) {
-    /* Let the thicker border consume its own space without altering input padding. */
+    /* The leading border takes up its own space. Value and interaction changes keep the same inset. */
     border-inline-start: var(--admin-required-field-padding) solid transparent;
+    --admin-resting-field-accent: var(--admin-required-field-accent);
+
+    &:is(
+      :has(
+        > input[value]:not([value='']),
+        > input:autofill,
+        > input[placeholder]:is(
+            :not([type]),
+            [type='text'],
+            [type='search'],
+            [type='password'],
+            [type='email'],
+            [type='tel'],
+            [type='url'],
+            [type='number']
+          ):not(:placeholder-shown),
+        > select > option:checked:not([value='']),
+        > textarea:not([aria-hidden='true']):not(:placeholder-shown)
+      ),
+      .MuiTextField-root:has(> .MuiFormLabel-filled) > .MuiOutlinedInput-root
+    ) {
+      --admin-resting-field-accent: color-mix(
+        in srgb,
+        var(--admin-required-field-accent) var(--admin-filled-field-accent-strength),
+        var(--mui-palette-background-default)
+      );
+    }
 
     & > .MuiOutlinedInput-notchedOutline {
       inset-inline-start: calc(-1 * var(--admin-required-field-padding));
       border-inline-start-width: var(--admin-required-field-width);
-      border-inline-start-color: var(--admin-required-field-accent);
+      border-inline-start-color: var(--admin-resting-field-accent);
     }
 
     @media (hover: hover) {
       &:hover:not(.Mui-focused, .Mui-error, .Mui-disabled) > .MuiOutlinedInput-notchedOutline {
-        border-inline-start-color: var(--mui-palette-text-primary);
+        border-color: var(--mui-palette-text-primary);
       }
     }
 
-    &.Mui-disabled > .MuiOutlinedInput-notchedOutline {
+    &.Mui-focused:not(.Mui-error, .Mui-disabled) > .MuiOutlinedInput-notchedOutline,
+    &:has(:is(input, select, textarea, [role='combobox']):focus-visible):not(
+        .Mui-error,
+        .Mui-disabled
+      )
+      > .MuiOutlinedInput-notchedOutline {
+      border-color: var(--admin-focus-color);
+    }
+
+    &.Mui-error.MuiOutlinedInput-root > .MuiOutlinedInput-notchedOutline {
+      border-color: var(--mui-admin-validation-error);
+    }
+
+    &.Mui-disabled:not(.Mui-error) > .MuiOutlinedInput-notchedOutline {
       border-inline-start-color: color-mix(
         in srgb,
-        var(--admin-required-field-accent) 50%,
+        var(--admin-resting-field-accent) 50%,
         var(--mui-palette-action-disabled)
       );
     }
@@ -157,4 +216,73 @@ body.admin-theme {
   body.admin-theme a[data-section-link]:hover {
     background-color: var(--admin-row-hover);
   }
+}
+
+body.admin-theme [data-admin-page-loading] {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-block-size: var(--admin-page-spinner-diameter);
+}
+
+body.admin-theme [data-admin-page-spinner] {
+  inline-size: var(--admin-page-spinner-diameter);
+  block-size: var(--admin-page-spinner-diameter);
+  border-radius: 50%;
+  background: var(--admin-page-spinner-trail);
+  mask-image: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--admin-page-spinner-ring)),
+    black calc(100% - var(--admin-page-spinner-ring))
+  );
+  animation: admin-page-spin var(--admin-page-spinner-period) linear infinite;
+}
+
+@keyframes admin-page-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.admin-theme [data-admin-page-spinner] {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  body.admin-theme [data-admin-page-spinner] {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
+body.admin-theme [data-admin-disabled-panel] {
+  opacity: var(--admin-disabled-panel-opacity);
+}
+
+body.admin-theme [data-admin-disabled-panel] :is([data-admin-disabled-panel], .Mui-disabled) {
+  opacity: 1;
+}
+
+body.admin-theme [data-admin-page-announcement] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+body.admin-theme .MuiAccordion-root[data-admin-disabled-panel] {
+  background-color: var(--mui-palette-background-paper);
+}
+
+body.admin-theme [data-admin-compound-control][aria-invalid='true'] {
+  outline: 1px solid var(--mui-admin-validation-error);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+body.admin-theme [data-admin-validation-action][aria-invalid='true'] {
+  border-color: var(--mui-admin-validation-error);
 }

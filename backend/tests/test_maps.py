@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.maps.geometry import route_data, segments
-from knut_vandrar_backend.models.enums import RouteScope
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.tracks.gpx import store
@@ -100,7 +99,6 @@ def test_trail_range_includes_lettered_stages_preserving_source_order(
         hike = db.get(Hike, hike_id)
         hike.location_id = location.id
         hike.start_stage, hike.end_stage = 3, 2
-        hike.route_scope = RouteScope.TRAIL_SECTION
         collection = db.get(TrackCollection, hike.track_collection_id)
         collection.hike_id = None
         collection.location_id = location.id

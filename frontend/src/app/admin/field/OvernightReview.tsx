@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Button, Chip, Stack, Typography } from '@mui/material'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Box, Button, Chip, Stack, Typography } from '@mui/material'
 import { Tent } from 'lucide-react'
 
 import { AccommodationControl } from '../ui/AccommodationControl'
@@ -7,6 +7,7 @@ import { AccommodationOption } from '../ui/AccommodationOption'
 import { AdminMessage } from '../ui/AdminMessage'
 import { EditorActionRow } from '../ui/EditorActions'
 import { Panel } from '../ui/EditorPanels'
+import { useExplicitFieldErrors } from '../ui/SectionSave'
 import { PersistenceControls } from '../ui/PersistenceControls'
 import { ReadError } from '../ui/ReadError'
 import { FieldGroup } from './FieldInformation'
@@ -56,7 +57,8 @@ export function OvernightReview({
   const [retry, setRetry] = useState(0)
   const [draft, setDraft] = useState<Draft>()
   const [failure, setFailure] = useState('')
-  const [nameError, setNameError] = useState('')
+  const review = useRef<HTMLDivElement>(null)
+  const validation = useExplicitFieldErrors(undefined, review)
   const path = `${fieldPath}/${hikeId}/nights/${night.id}`
   const hasOrigin = night.has_detection_location
 
@@ -109,19 +111,19 @@ export function OvernightReview({
     setDraft({ ...value, ...patch })
     onHold(true)
     setFailure('')
-    setNameError('')
+    validation.clear()
   }
 
   function discard() {
     setDraft(undefined)
     setFailure('')
-    setNameError('')
+    validation.clear()
     onHold(false)
   }
 
   async function save() {
     setFailure('')
-    setNameError('')
+    validation.clear()
     setDraft(value)
     onHold(true)
     try {
@@ -139,7 +141,9 @@ export function OvernightReview({
       }
     } catch (error) {
       if (error instanceof ApiError) {
-        setNameError(error.issues.find((issue) => issue.path[0] === 'name')?.message ?? '')
+        if (error.issues.some((issue) => issue.path[0] === 'name') && validation.report(error)) {
+          return
+        }
         if (error.status === 422 && value.snap && error.issues.length === 0) {
           setDraft({ ...value, snap: undefined })
           setResults(undefined)
@@ -319,21 +323,23 @@ export function OvernightReview({
             )}
           </Stack>
         )}
-        <AccommodationControl
-          presentation="field"
-          kind={value.accommodation_type}
-          name={value.name}
-          error={nameError}
-          disabled={pending || unavailable}
-          onKindChange={(kind) => {
-            update({ accommodation_type: kind })
-          }}
-          onNameChange={(name) => {
-            update({ name })
-          }}
-        />
+        <Box ref={review}>
+          <AccommodationControl
+            presentation="field"
+            kind={value.accommodation_type}
+            name={value.name}
+            error={validation.issues.name}
+            disabled={pending || unavailable}
+            onKindChange={(kind) => {
+              update({ accommodation_type: kind })
+            }}
+            onNameChange={(name) => {
+              update({ name })
+            }}
+          />
+        </Box>
       </FieldGroup>
-      <FieldGroup spaced>
+      <FieldGroup>
         <PersistenceControls
           automatic={false}
           showMode={false}
@@ -342,6 +348,7 @@ export function OvernightReview({
           pending={pending}
           blocked={changed || unavailable || loading}
           failure={failure || undefined}
+          invalid={validation.invalid}
           action={action}
           mobileAction={action}
           onSave={save}

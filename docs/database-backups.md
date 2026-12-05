@@ -64,3 +64,24 @@ Restore forcibly disconnects clients, drops and recreates only the selected data
 ```
 
 Take a fresh backup before restoring over important data. Do not use `docker compose down -v` as a substitute; it removes the persistent database volume.
+
+## Rollback for migrations that consolidate or remove old data
+
+Use the release workflow's migration and smoke checks with an isolated restore of
+the supported deployment baseline. Check the expected schema revision, preserved
+identities and authored data, and the behavior of the migrated application.
+Before deploying a migration that requires snapshot restoration to roll back,
+pause writes and workers and record the currently running application revision
+and the database revision. Capture the database and media volume from that same
+state. Verify that both restore together with the recorded application revision.
+A database-only rehearsal verifies the database portion of recovery.
+
+Build the candidate before cutover. Apply migrations against the target database
+before starting the candidate frontend and workers. Resume writes after the
+backend reports healthy and the admin, public pages, and media checks pass. If
+migration or smoke checks fail, keep writes paused and identify the committed
+schema revision before restarting services. When a migration has changed
+persistent data and the previous application requires the old schema, restore
+the matching database and media snapshots and start the recorded previous
+application revision. Verify its revision, health, authentication and media
+before resuming writes. Use the same backup set for both restores.

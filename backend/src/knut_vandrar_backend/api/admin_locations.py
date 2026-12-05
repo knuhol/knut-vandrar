@@ -16,9 +16,7 @@ from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationCountry,
-    LocationRegion,
     LocationTranslation,
-    RegionTranslation,
 )
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
@@ -39,7 +37,6 @@ class NamedLocationLink(BaseModel):
 class AdminLocationRow(NamedLocationLink):
     kind: LocationKind
     country_codes: list[str] = Field(default_factory=list)
-    regions: list[NamedLocationLink] = Field(default_factory=list)
     hike_count: int = 0
     track_collection_count: int = 0
 
@@ -75,19 +72,6 @@ def location_directory(
             .order_by(LocationCountry.country_code)
         ):
             rows[location_id].country_codes.append(code)
-        for location_id, region_id, name in db.execute(
-            select(LocationRegion.location_id, LocationRegion.region_id, RegionTranslation.name)
-            .outerjoin(
-                RegionTranslation,
-                and_(
-                    RegionTranslation.region_id == LocationRegion.region_id,
-                    RegionTranslation.locale_code == SOURCE_LOCALE,
-                ),
-            )
-            .where(LocationRegion.location_id.in_(ids))
-            .order_by(func.lower(RegionTranslation.name).nulls_last(), LocationRegion.region_id)
-        ):
-            rows[location_id].regions.append(NamedLocationLink(id=region_id, name=name))
         for owner_id, count in db.execute(
             select(Hike.location_id, func.count())
             .where(Hike.location_id.in_(ids))
@@ -112,9 +96,10 @@ def location_links(
     relation: Literal["hikes", "track-collections"],
     limit: Limit = 100,
     offset: Offset = 0,
+    query: str = "",
 ) -> Page[NamedLocationLink]:
     if relation == "hikes":
-        query = (
+        rows = (
             select(Hike.id, HikeTranslation.title.label("name"))
             .outerjoin(
                 HikeTranslation,
@@ -125,10 +110,12 @@ def location_links(
             .where(Hike.location_id == location_id)
         )
     else:
-        query = select(TrackCollection.id, TrackCollection.name.label("name")).where(
+        rows = select(TrackCollection.id, TrackCollection.name.label("name")).where(
             TrackCollection.location_id == location_id
         )
-    links = query.subquery()
+    links = rows.subquery()
+    if term := query.strip():
+        links = select(links).where(links.c.name.icontains(term, autoescape=True)).subquery()
     total = db.scalar(select(func.count()).select_from(links)) or 0
     page = (
         select(links)

@@ -9,11 +9,18 @@ import messages from '@/admin/messages/en.json'
 jest.mock('react-markdown', () => ({ __esModule: true, default: () => null }))
 jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }))
 
-test('the Missing route badge identifies its absent reference without blocking draft storage', () => {
+test('a hike without a route template can remain route-less', () => {
   const schema = schemaFor('HikeWrite')
   const value = { status: 'planned', time_zone: 'Europe/Stockholm', track_collection_id: null }
+  const route = editorFieldSections(schema, value).find((section) => section.id === 'route')
+  expect(route).toMatchObject({ progress: 'optional', missingFields: [] })
+})
+
+test('an unfinished stage range identifies the missing boundary', () => {
+  const schema = schemaFor('HikeWrite')
+  const value = { status: 'planned', track_collection_id: 'trail', start_stage: 5 }
   const sections = editorFieldSections(schema, value).filter((section) => section.id === 'route')
-  expect(sections[0]).toMatchObject({ progress: 'missing', missingFields: ['track_collection_id'] })
+  expect(sections[0]).toMatchObject({ progress: 'incomplete', missingFields: ['end_stage'] })
   const { container } = render(
     <EditorSections structure={sections} initialSection="route">
       <Fields
@@ -21,18 +28,14 @@ test('the Missing route badge identifies its absent reference without blocking d
         schema={schema}
         sections={sections}
         context={{ schema: 'HikeWrite', value, draftStorage: true }}
-        references={{ track_collection_id: { resource: 'track-collections' } }}
         value={value}
         onChange={() => undefined}
       />
     </EditorSections>,
   )
-  const input = container.querySelector<HTMLInputElement>(
-    '[data-field="track_collection_id"] input',
-  )
+  const input = container.querySelector<HTMLInputElement>('[data-field="end_stage"] input')
   expect(input).toHaveAttribute('aria-invalid', 'false')
   expect(input).toHaveAccessibleDescription(messages.persistence.missing)
-  expect(input?.validity.valid).toBe(true)
 })
 
 test('non-null enum selectors omit the empty option even when the schema supplies a default', () => {

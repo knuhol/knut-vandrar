@@ -7,12 +7,14 @@ import { EditorActionRow } from './EditorActions'
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { UnsavedBadge } from './UnsavedBadge'
 import type { Identity } from '@/admin/entities'
+import type { AdminBreadcrumbLink } from '@/admin/routes'
 
 export function EntityHeader({
   entity,
   accent,
   name,
   breadcrumbName,
+  breadcrumbAncestors,
   dirty,
   publication,
   metadata,
@@ -25,6 +27,7 @@ export function EntityHeader({
   accent?: Identity
   name: string
   breadcrumbName?: string
+  breadcrumbAncestors?: readonly AdminBreadcrumbLink[]
   dirty?: boolean
   publication?: { published: boolean }
   metadata?: ReactNode
@@ -35,7 +38,7 @@ export function EntityHeader({
 }) {
   return (
     <>
-      <AdminBreadcrumbs savedName={breadcrumbName} />
+      <AdminBreadcrumbs savedName={breadcrumbName} additionalAncestors={breadcrumbAncestors} />
       <Stack
         component="section"
         aria-label={actionsLabel}
@@ -44,7 +47,7 @@ export function EntityHeader({
       >
         <Stack
           direction="row"
-          alignItems="flex-start"
+          alignItems={relationships ? 'flex-end' : 'flex-start'}
           justifyContent="space-between"
           gap={1}
           flexWrap={compact ? 'nowrap' : 'wrap'}
@@ -84,7 +87,11 @@ export function EntityHeader({
             </Typography>
             {metadata}
           </Stack>
-          {actions && <EditorActionRow inline>{actions}</EditorActionRow>}
+          {actions && (
+            <Box sx={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+              <EditorActionRow inline>{actions}</EditorActionRow>
+            </Box>
+          )}
         </Stack>
         {relationships}
       </Stack>

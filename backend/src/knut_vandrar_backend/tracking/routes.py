@@ -83,7 +83,6 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
         str(collection.location_id),
         hike.start_stage,
         hike.end_stage,
-        hike.route_scope,
         hike.status == HikeStatus.ABORTED,
         str(hike.stop_latitude),
         str(hike.stop_longitude),

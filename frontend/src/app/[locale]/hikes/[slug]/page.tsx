@@ -315,7 +315,6 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
               draft={!hike.published}
               location={hike.location}
               locale={locale}
-              tags={locationData.tags}
               ratings={locationData.ratings}
               details={locationData.details}
             />

@@ -22,8 +22,6 @@ from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationLogo,
     LocationTranslation,
-    Region,
-    RegionTranslation,
 )
 from knut_vandrar_backend.models.page import PageLocale
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
@@ -33,7 +31,7 @@ from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 from knut_vandrar_backend.translations.fields import STORES
 
 ListingResource = Literal[
-    "hikes", "locations", "regions", "achievements", "photos", "page-locales", "track-collections"
+    "hikes", "locations", "achievements", "photos", "page-locales", "track-collections"
 ]
 ListingQuery = Select[*tuple[Any, ...]]
 ListingSort = Literal["title-asc", "title-desc", "recent"]
@@ -118,20 +116,6 @@ def _locations() -> ListingQuery:
     )
 
 
-def _regions() -> ListingQuery:
-    return (
-        select(Region.id, RegionTranslation.name.label("title"))
-        .select_from(Region)
-        .outerjoin(
-            RegionTranslation,
-            and_(
-                RegionTranslation.region_id == Region.id,
-                RegionTranslation.locale_code == SOURCE_LOCALE,
-            ),
-        )
-    )
-
-
 def _achievements() -> ListingQuery:
     return (
         select(
@@ -200,7 +184,6 @@ def _tracks() -> ListingQuery:
 listings: dict[ListingResource, Callable[[], ListingQuery]] = {
     "hikes": _hikes,
     "locations": _locations,
-    "regions": _regions,
     "achievements": _achievements,
     "photos": _photos,
     "page-locales": _pages,

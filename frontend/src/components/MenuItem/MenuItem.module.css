@@ -19,8 +19,7 @@
 
   &:not(:has(> [data-menu-label])),
   & > [data-menu-label] {
-    @apply underline decoration-orange decoration-3;
-    text-underline-offset: inherit;
+    @apply nav-current;
   }
 }
 

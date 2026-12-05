@@ -2,7 +2,8 @@ import { Stack, Typography } from '@mui/material'
 
 import { PanelStack } from '../EditorPanels'
 import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
-import { RelationLink, RelationshipPanel } from './Relations'
+import { RelationshipPanel } from './Relations'
+import { RelationLink } from './RelationshipLink'
 import type { AdminListItem, Relation } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
@@ -25,10 +26,12 @@ export function CollectionRelationships({
     const byId = Map.groupBy(group, (link) => link.id)
     const entities = Array.from(byId.values(), ([link]) => link)
     return (
-      <RelationshipPanel key={entity} padded={padded} links={entities}>
-        {entities.map((link) => (
+      <RelationshipPanel
+        key={entity}
+        padded={padded}
+        links={entities}
+        renderLink={(link) => (
           <RelationLink
-            key={link.id}
             link={link}
             metadata={byId
               .get(link.id)
@@ -36,8 +39,8 @@ export function CollectionRelationships({
               .filter(Boolean)
               .join(' · ')}
           />
-        ))}
-      </RelationshipPanel>
+        )}
+      />
     )
   })
   return columns ? <>{panels}</> : <PanelStack>{panels}</PanelStack>

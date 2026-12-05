@@ -25,7 +25,9 @@ import {
 } from './ManagedTranslationField'
 import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
 import { TranslationStatusTransition } from './TranslationStatusTransition'
-import { OperationStatus } from './PersistenceControls'
+import { OperationStatus, PersistenceValidation } from './PersistenceControls'
+import { useInitialAdminRead } from './AdminPage'
+import { useExplicitFieldErrors } from './SectionSave'
 import { ReadError } from './ReadError'
 import { TranslationProcessing } from './TranslationProcessing'
 import {
@@ -84,6 +86,11 @@ export function TranslationRequest({
     [],
   )
   const counts = useTranslationPoll(load)
+  useInitialAdminRead({
+    pending: !counts.data && !counts.error,
+    error: counts.error,
+    retry: counts.refresh,
+  })
   useEffect(() => {
     onDirtyChange?.(dirty || busy)
     return () => onDirtyChange?.(false)
@@ -101,6 +108,7 @@ export function TranslationRequest({
       <TranslationWorkspaceHeading
         resource="translations"
         title={m.title}
+        dirty={dirty}
         description={m.workspaceDescription}
       />
       <Tabs
@@ -379,6 +387,11 @@ function HumanTranslationQueue({
   const page =
     result.data?.key === key && result.data?.advancing === advancing ? result.data?.page : undefined
   const latest = page?.item
+  useInitialAdminRead({
+    pending: (!page || (!latest && Boolean(page.next || page.previous))) && !result.error,
+    error: result.error,
+    retry: result.refresh,
+  })
   if (page && advancing === 'find') {
     const next = page.next ?? page.previous
     setFocus(
@@ -565,6 +578,8 @@ function HumanTranslationItem({
   navigate: (key?: string) => void
   onSaved: () => void
 }) {
+  const form = useRef<HTMLFormElement>(null)
+  const validation = useExplicitFieldErrors(undefined, form)
   const [drafts, setDrafts] = useState(() => translationDrafts(item, other))
   const changeDraft = useCallback((locale: TargetLocale, value: string) => {
     setDrafts((old) => {
@@ -628,13 +643,11 @@ function HumanTranslationItem({
     return change ? [change] : []
   })
   const blocked = candidates.some(
-    ({ unit, value }) =>
-      value !== (unit.target ?? '') && (normalized[unit.locale]?.empty || unit.protection_locked),
+    ({ unit, value }) => value !== (unit.target ?? '') && unit.protection_locked,
   )
   const frozen = busy || advancing
   const locked = frozen || changed || resolved || pendingMembership
   const selection = menu && drafts[menu.locale]
-  const form = useRef<HTMLFormElement>(null)
   const handleSaveShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
     const target = event.target
     const scope = workspace.current
@@ -689,7 +702,7 @@ function HumanTranslationItem({
     })
   }
 
-  async function persist(operation: () => Promise<void>, advance = false) {
+  async function persist(operation: () => Promise<void | false>, advance = false) {
     if (writing.current) {
       return
     }
@@ -699,8 +712,7 @@ function HumanTranslationItem({
     setError('')
     let completed = false
     try {
-      await operation()
-      completed = true
+      completed = (await operation()) !== false
     } catch (error_) {
       if (error_ instanceof ApiError && error_.status === 412) {
         setError(m.conflict)
@@ -736,8 +748,12 @@ function HumanTranslationItem({
               })),
             )
           : []
-      if (verified.some((result) => result.empty)) {
-        throw new Error(m.editorialTextRequired)
+      const issues = edited.flatMap(({ unit }, index) =>
+        verified[index]?.empty ? [{ path: [unit.locale], message: m.editorialTextRequired }] : [],
+      )
+      validation.assign(issues, true)
+      if (issues.length > 0) {
+        return false
       }
       const actual = Object.fromEntries(
         edited.map(({ unit }, index) => [unit.locale, verified[index]]),
@@ -893,7 +909,11 @@ function HumanTranslationItem({
                     popupId={menu?.locale === locale ? popupId : undefined}
                     openMenu={frozen ? undefined : openMenu}
                     scheduleClose={scheduleClose}
-                    onChange={changeDraft}
+                    error={validation.issues[locale]}
+                    onChange={(language, value) => {
+                      validation.clear(language)
+                      changeDraft(language, value)
+                    }}
                   />
                 )
               })}
@@ -916,14 +936,17 @@ function HumanTranslationItem({
           </Alert>
         )}
         <Stack direction="row" justifyContent="space-between" gap={1.5} flexWrap="wrap">
-          <ShortcutButton
-            shortcut={commandEnterShortcut}
-            type="submit"
-            variant="contained"
-            disabled={locked || blocked || (!dirty && changes.length === 0)}
-          >
-            {m.saveAndNext}
-          </ShortcutButton>
+          <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
+            <ShortcutButton
+              shortcut={commandEnterShortcut}
+              type="submit"
+              variant="contained"
+              disabled={locked || blocked || (!dirty && changes.length === 0)}
+            >
+              {m.saveAndNext}
+            </ShortcutButton>
+            {validation.invalid && <PersistenceValidation />}
+          </Stack>
           <Stack direction="row" gap={1}>
             <Button
               variant="outlined"
@@ -970,6 +993,7 @@ const ReviewTarget = memo(function ReviewTarget({
   openMenu,
   scheduleClose,
   disabled,
+  error,
   onChange,
 }: {
   draft: EditorialDraft
@@ -978,6 +1002,7 @@ const ReviewTarget = memo(function ReviewTarget({
   openMenu?: ReturnType<typeof useTranslationPopover>['openMenu']
   scheduleClose: () => void
   disabled: boolean
+  error?: string
   onChange: (locale: TargetLocale, value: string) => void
 }) {
   const locale = messages.galleryLanguages[unit.locale]
@@ -1012,6 +1037,9 @@ const ReviewTarget = memo(function ReviewTarget({
         }}
       />
       <EditingTextField
+        data-field={unit.locale}
+        error={Boolean(error)}
+        helperText={error}
         fullWidth
         disabled={disabled}
         multiline={unit.long}

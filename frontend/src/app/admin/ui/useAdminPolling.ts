@@ -18,6 +18,7 @@ export function useAdminPolling(
     const lifetime = new AbortController()
     signal.current = lifetime.signal
     let timer: number | undefined
+    let deadlineTimer: number | undefined
     let running = false
     let rerun = false
 
@@ -38,13 +39,13 @@ export function useAdminPolling(
       running = true
       rerun = false
       const deadline = new AbortController()
-      const timeout = window.setTimeout(() => {
+      deadlineTimer = window.setTimeout(() => {
         deadline.abort(new DOMException('Read timed out', 'TimeoutError'))
       }, readTimeout)
       try {
         await load(AbortSignal.any([lifetime.signal, deadline.signal]))
       } finally {
-        window.clearTimeout(timeout)
+        window.clearTimeout(deadlineTimer)
         running = false
         scheduleNext()
       }
@@ -75,6 +76,7 @@ export function useAdminPolling(
       lifetime.abort()
       pendingRefresh.current = undefined
       window.clearTimeout(timer)
+      window.clearTimeout(deadlineTimer)
       document.removeEventListener('visibilitychange', visibilityChanged)
     }
   }, [read, retry, interval])

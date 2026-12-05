@@ -1,4 +1,5 @@
 import { Stack, Typography } from '@mui/material'
+import { useInitialAdminRead } from '../AdminPage'
 import { ReadError } from '../ReadError'
 
 import { ResourceListHeader } from '../ResourceListHeader'
@@ -17,9 +18,10 @@ const groups = [
 
 export function Locations({ resource }: { resource: Resource }) {
   const options = useListOptions('locations')
-  const { items, pending, error, retry } = useDirectoryItems<Location>(
+  const { items, pending, initialPending, error, retry } = useDirectoryItems<Location>(
     'admin-listings/locations/directory',
   )
+  useInitialAdminRead({ pending: initialPending, error: error?.message, retry })
   const terms = options.search.toLocaleLowerCase('en').trim().split(/\s+/)
   const visible = items.filter(
     (item) =>

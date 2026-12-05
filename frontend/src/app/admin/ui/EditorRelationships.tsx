@@ -1,11 +1,11 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Stack } from '@mui/material'
 import { useEditorRead } from './useEditorRead'
+import { useInitialAdminRead } from './AdminPage'
 import { ReadError } from './ReadError'
 import { editorPanelGap } from './adminFormLayout'
 
 import { type Location } from './EntityList/DirectoryRead'
-import { RegionRelationships } from './EntityList/Regions'
 import { CollectionRelationships } from './EntityList/CollectionDirectory'
 import { RelationshipPanel } from './EntityList/Relations'
 import { LocationDisclosures } from './Locations/LocationRow'
@@ -25,21 +25,35 @@ export function EditorRelationships({
 }) {
   const entityId = text(saved.id)
   const path = resource === 'locations' ? 'locations/directory' : resource
-  // A new saved snapshot may change relationships even when the entity ID stays the same.
   const read = useCallback(
     async (signal: AbortSignal) => {
       const result = await api(
-        'admin-listings/' + path + '?limit=1&entity_id=' + encodeURIComponent(text(saved.id)),
+        'admin-listings/' + path + '?limit=1&entity_id=' + encodeURIComponent(entityId),
         'GET',
         undefined,
         signal,
       )
       return (result as unknown as { items?: (AdminListItem | Location)[] }).items?.[0]
     },
-    [path, saved],
+    [path, entityId],
   )
-  const supported = ['hikes', 'locations', 'regions', 'track-collections'].includes(resource)
-  const { data: row, error, refresh } = useEditorRead(entityId && supported ? read : undefined)
+  const supported = ['hikes', 'locations', 'track-collections'].includes(resource)
+  const enabled = Boolean(entityId && supported)
+  const {
+    data: row,
+    error,
+    refresh,
+    refreshing,
+    invalidate,
+  } = useEditorRead(enabled ? read : undefined)
+  const lastSaved = useRef(saved)
+  useEffect(() => {
+    if (lastSaved.current !== saved) {
+      lastSaved.current = saved
+      invalidate()
+    }
+  }, [invalidate, saved])
+  useInitialAdminRead({ pending: enabled && refreshing, error, retry: refresh })
   useEffect(() => {
     onLocationDependencies?.(
       row?.id === entityId && 'kind' in row
@@ -53,19 +67,12 @@ export function EditorRelationships({
   }
   let panels
   if ('kind' in row) {
-    if (!row.regions?.length && !row.hike_count && !row.track_collection_count) {
+    if (!row.hike_count && !row.track_collection_count) {
       return feedback
     }
     const location = row
     panels = (
       <>
-        <RelationshipPanel
-          padded
-          links={(location.regions ?? []).map((region) => ({
-            ...region,
-            entity: 'region' as const,
-          }))}
-        />
         <LocationDisclosures location={location} padded />
       </>
     )
@@ -87,18 +94,17 @@ export function EditorRelationships({
     if (linked.length === 0) {
       return feedback
     }
-    panels = linked.map((link) => {
+    const links = linked.map((link) => {
       const name =
         link.name
           ?.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '')
           .replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') || messages.entityList.untitled
-      return <RelationshipPanel padded key={link.id} links={[{ ...link, name }]} />
+      return { ...link, name }
     })
-  } else {
-    if (row.relations.length === 0) {
-      return feedback
-    }
-    panels = <RegionRelationships region={row} padded />
+    panels = Array.from(
+      Map.groupBy(links, (link) => link.entity),
+      ([entity, group]) => <RelationshipPanel padded key={entity} links={group} />,
+    )
   }
   return (
     <Stack gap={1} minWidth={0}>

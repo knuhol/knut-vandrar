@@ -6,7 +6,6 @@ from fastapi.testclient import TestClient
 
 from knut_vandrar_backend.models.enums import PageKey, PageTemplate
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
-from knut_vandrar_backend.models.location import LocationRegion, Region, RegionTranslation
 from knut_vandrar_backend.models.page import PageDefinition, PageLocale
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.track import TrackCollection
@@ -55,9 +54,8 @@ def test_search_preserves_location_kinds_child_owners_and_page_variants(client: 
         "/api/locations", json={"english": {"name": "Northern trail"}, "country_codes": ["SE"]}
     ).json()
     with _db_session(client) as db, db.begin():
-        region = Region()
         hike = Hike(location_id=UUID(trail["id"]))
-        db.add_all([region, hike, PageDefinition(key=PageKey.ABOUT, template=PageTemplate.ABOUT)])
+        db.add_all([hike, PageDefinition(key=PageKey.ABOUT, template=PageTemplate.ABOUT)])
         db.flush()
         photo = Photo(
             hike_id=hike.id, original_type="image/jpeg", digest="a" * 64, width=1, height=1
@@ -73,8 +71,6 @@ def test_search_preserves_location_kinds_child_owners_and_page_variants(client: 
                     slug="northern-walk",
                     summary_markdown="",
                 ),
-                RegionTranslation(region_id=region.id, locale_code="en", name="Lapland"),
-                LocationRegion(location_id=UUID(trail["id"]), region_id=region.id),
                 PhotoTranslation(photo_id=photo.id, locale_code="en", alt="Cloudberries"),
                 PageLocale(page_key="about", locale="sv", content={"title": "Northern journeys"}),
             ]
@@ -85,17 +81,13 @@ def test_search_preserves_location_kinds_child_owners_and_page_variants(client: 
         hit["entity"]: hit
         for hit in client.get("/api/admin-search", params={"q": "northern"}).json()
     }
-    assert hits["region"]["related"]["id"] == trail["id"]
+    assert hits["hike"]["name_match"]
     assert "photo" not in hits
     (child,) = client.get("/api/admin-search", params={"q": "cloudberries"}).json()
     assert child["hike_id"] == hike_id
     assert child["related"]["id"] == hike_id
     assert hits["page"]["locale"] == "sv"
     assert hits["trail"]["name_match"]
-    assert (
-        client.get("/api/admin-search", params={"q": "lapland"}).json()[-1]["related"]["title"]
-        == "Lapland"
-    )
 
 
 def test_exact_trail_precedes_partial_hike_and_related_template(client: TestClient) -> None:

@@ -3,6 +3,7 @@ import { Compass, ExternalLink, LogOut, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { AdminBranding } from './AdminBranding'
+import { useShortcutHint, type ShortcutPlatform } from './ShortcutButton'
 import { AdminMessage } from './AdminMessage'
 import { WorkspaceIcon } from './EntityList/DirectoryParts'
 import { EnvironmentBadge, type DeploymentEnvironment } from './EnvironmentIndicator'
@@ -16,11 +17,12 @@ const itemSx = {
   p: 0.75,
   gap: 1,
   borderRadius: 1,
+  '--admin-nav-accent': 'var(--mui-palette-primary-main)',
   borderInlineStart: '2px solid transparent',
   '&.Mui-selected': {
-    bgcolor: 'color-mix(in srgb, var(--mui-palette-primary-main) 12%, transparent)',
-    color: 'primary.main',
-    borderInlineStartColor: 'var(--mui-palette-primary-main)',
+    bgcolor: 'color-mix(in srgb, var(--admin-nav-accent) 12%, transparent)',
+    color: 'var(--admin-nav-accent)',
+    borderInlineStartColor: 'var(--admin-nav-accent)',
   },
 } as const
 
@@ -31,16 +33,19 @@ function NavigationIcon({ children }: { children: ReactNode }) {
 export function AdminNavigation({
   active,
   environment,
+  shortcutPlatform,
   onClose,
   onSignOut,
   error,
 }: {
   active: string
   environment: DeploymentEnvironment
+  shortcutPlatform?: ShortcutPlatform
   onClose?: () => void
   onSignOut: () => void
   error?: string
 }) {
+  const platform = useShortcutHint(shortcutPlatform)
   return (
     <Box
       component="nav"
@@ -75,7 +80,13 @@ export function AdminNavigation({
           aria-keyshortcuts="Meta+K Control+K"
           selected={active === 'search'}
           aria-current={active === 'search' ? 'location' : undefined}
-          sx={{ ...itemSx, border: 1, borderColor: 'divider', borderInlineStartWidth: 2 }}
+          sx={{
+            ...itemSx,
+            paddingInlineEnd: 1.75,
+            border: 1,
+            borderColor: 'divider',
+            borderInlineStartWidth: 2,
+          }}
         >
           <NavigationIcon>
             <WorkspaceIcon resource="search" />
@@ -83,8 +94,14 @@ export function AdminNavigation({
           <Typography component="span" variant="listingRelationship" sx={{ flex: 1 }}>
             {labels.search}
           </Typography>
-          <Typography component="kbd" color="text.secondary" variant="caption" aria-hidden>
-            {labels.shortcut}
+          <Typography
+            component="kbd"
+            color="text.secondary"
+            variant="caption"
+            aria-hidden
+            sx={{ minWidth: '7ch', textAlign: 'end', whiteSpace: 'nowrap' }}
+          >
+            {platform === 'mac' ? labels.shortcut : labels.shortcutControl}
           </Typography>
         </ListItemButton>
       </Stack>
@@ -119,11 +136,6 @@ export function AdminNavigation({
                       ? {
                           ...itemSx,
                           color: 'var(--developer-accent)',
-                          '&.Mui-selected': {
-                            ...itemSx['&.Mui-selected'],
-                            color: 'var(--developer-accent)',
-                            borderInlineStartColor: 'var(--developer-accent)',
-                          },
                         }
                       : itemSx
                   }

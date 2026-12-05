@@ -34,7 +34,7 @@ def test_write_auth_rejects_missing_or_invalid_credentials(
     for method, path in [
         ("POST", "/api/hike-imports"),
         ("PUT", "/api/locations/00000000-0000-0000-0000-000000000001"),
-        ("DELETE", "/api/regions/00000000-0000-0000-0000-000000000001"),
+        ("DELETE", "/api/admin/tags/00000000-0000-0000-0000-000000000001"),
         ("POST", "/api/translations/models/submit"),
     ]:
         response = client.request(method, path, headers=headers, json={})
@@ -49,11 +49,11 @@ def test_reads_and_cors_preflight_are_public(client: TestClient) -> None:
         "/health",
         "/api/hikes",
         "/api/locations",
-        "/api/regions",
         "/api/achievements",
         "/openapi.json",
     ]:
         assert client.get(path).status_code == 200
+    assert client.get("/api/admin/tags").status_code == 401
     response = client.options(
         "/api/hikes",
         headers={

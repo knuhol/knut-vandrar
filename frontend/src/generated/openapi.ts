@@ -27,7 +27,6 @@ export const openapi = {
               "enum": [
                 "hikes",
                 "locations",
-                "regions",
                 "achievements",
                 "photos",
                 "page-locales",
@@ -226,6 +225,1347 @@ export const openapi = {
         }
       }
     },
+    "/api/admin/tags": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Registry",
+        "operationId": "registry_api_admin_tags_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagRegistryRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      },
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Create Tag",
+        "operationId": "create_tag_api_admin_tags_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinition"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/group-options": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Group Options",
+        "operationId": "group_options_api_admin_tags_group_options_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TagGroupSummary"
+                  },
+                  "type": "array",
+                  "title": "Response Group Options Api Admin Tags Group Options Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/lookup": {
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Lookup Tags",
+        "operationId": "lookup_tags_api_admin_tags_lookup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagLookup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TagSummary"
+                  },
+                  "type": "array",
+                  "title": "Response Lookup Tags Api Admin Tags Lookup Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/options": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Search Options",
+        "operationId": "search_options_api_admin_tags_options_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Query"
+            }
+          },
+          {
+            "name": "entity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity"
+            }
+          },
+          {
+            "name": "membership",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Membership"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of entries to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of entries to skip"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Maximum entries to return",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Maximum entries to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TagOption_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/listing": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Registry Listing",
+        "operationId": "registry_listing_api_admin_tags_listing_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Query"
+            }
+          },
+          {
+            "name": "entity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of entries to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of entries to skip"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Maximum entries to return",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Maximum entries to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RegistryListingRow_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/order": {
+      "put": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Save Order",
+        "operationId": "save_order_api_admin_tags_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagRegistryRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/membership-options": {
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Group Membership Options",
+        "operationId": "group_membership_options_api_admin_tags_membership_options_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembershipPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MembershipAvailability"
+                  },
+                  "type": "array",
+                  "title": "Response Group Membership Options Api Admin Tags Membership Options Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/groups/{group_id}": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Get Group",
+        "operationId": "get_group_api_admin_tags_groups__group_id__get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagGroupDefinition"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      },
+      "put": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Update Group",
+        "operationId": "update_group_api_admin_tags_groups__group_id__put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagGroupEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagGroupDefinition"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      },
+      "delete": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Delete Group",
+        "operationId": "delete_group_api_admin_tags_groups__group_id__delete",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagDeletionConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/groups": {
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Create Group",
+        "operationId": "create_group_api_admin_tags_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagGroupEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagGroupDefinition"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/groups/{group_id}/deletion": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Group Deletion Preview",
+        "operationId": "group_deletion_preview_api_admin_tags_groups__group_id__deletion_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDeletionPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/{tag_id}": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Get Tag",
+        "operationId": "get_tag_api_admin_tags__tag_id__get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tag Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinition"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      },
+      "patch": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Patch Tag",
+        "operationId": "patch_tag_api_admin_tags__tag_id__patch",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tag Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslatedSectionPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinition"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      },
+      "delete": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Delete Tag",
+        "operationId": "delete_tag_api_admin_tags__tag_id__delete",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tag Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagDeletionConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/{tag_id}/deletion": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Tag Deletion Preview",
+        "operationId": "tag_deletion_preview_api_admin_tags__tag_id__deletion_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tag Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDeletionPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/{tag_id}/usage-summary": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Tag Usage Summary",
+        "operationId": "tag_usage_summary_api_admin_tags__tag_id__usage_summary_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tag Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagUsageSummary"
+                  },
+                  "title": "Response Tag Usage Summary Api Admin Tags  Tag Id  Usage Summary Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/groups/{group_id}/usage-summary": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Group Usage Summary",
+        "operationId": "group_usage_summary_api_admin_tags_groups__group_id__usage_summary_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagUsageSummary"
+                  },
+                  "title": "Response Group Usage Summary Api Admin Tags Groups  Group Id  Usage Summary Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/groups/{group_id}/usage": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Group Usage",
+        "operationId": "group_usage_api_admin_tags_groups__group_id__usage_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "entity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Query"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of entries to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of entries to skip"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Maximum entries to return",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Maximum entries to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TagUsage_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/admin/tags/{tag_id}/usage": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Tag Usage",
+        "operationId": "tag_usage_api_admin_tags__tag_id__usage_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tag Id"
+            }
+          },
+          {
+            "name": "entity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Query"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of entries to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of entries to skip"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Maximum entries to return",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Maximum entries to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TagUsage_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
     "/api/admin-listings/locations/directory": {
       "get": {
         "tags": [
@@ -377,6 +1717,16 @@ export const openapi = {
               "title": "Offset"
             },
             "description": "Number of entries to skip"
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Query"
+            }
           }
         ],
         "responses": {
@@ -5370,418 +6720,6 @@ export const openapi = {
         }
       }
     },
-    "/api/regions/{entity_id}": {
-      "patch": {
-        "tags": [
-          "region"
-        ],
-        "summary": "Patch Region",
-        "operationId": "patch_region_api_regions__entity_id__patch",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "draft_owner",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Draft Owner"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TranslatedSectionPatch"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RegionRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "region"
-        ],
-        "summary": "Get Region",
-        "operationId": "get_region_api_regions__entity_id__get",
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "default": "en",
-              "title": "Locale"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RegionRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "region"
-        ],
-        "summary": "Update Region",
-        "operationId": "update_region_api_regions__entity_id__put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegionWrite"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RegionRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "region"
-        ],
-        "summary": "Delete Region",
-        "operationId": "delete_region_api_regions__entity_id__delete",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "entity_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entity Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
-    "/api/regions": {
-      "post": {
-        "tags": [
-          "region"
-        ],
-        "summary": "Create Region",
-        "operationId": "create_region_api_regions_post",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "draft_owner",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Draft Owner"
-            }
-          },
-          {
-            "name": "request_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Request Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegionCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RegionRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "region"
-        ],
-        "summary": "List Region",
-        "operationId": "list_region_api_regions_get",
-        "parameters": [
-          {
-            "name": "locale",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "default": "en",
-              "title": "Locale"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "description": "Maximum entries to return",
-              "default": 10,
-              "title": "Limit"
-            },
-            "description": "Maximum entries to return"
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Number of entries to skip",
-              "default": 0,
-              "title": "Offset"
-            },
-            "description": "Number of entries to skip"
-          },
-          {
-            "name": "hike_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Hike Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_RegionRead_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/hike-geographic-labels/{entity_id}": {
       "get": {
         "summary": "Read Geographic Label",
@@ -8703,7 +9641,10 @@ export const openapi = {
             "title": "Hike Id"
           },
           "icon": {
-            "$ref": "#/components/schemas/AchievementIcon"
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Icon"
           },
           "sort_order": {
             "type": "integer",
@@ -8758,19 +9699,6 @@ export const openapi = {
         ],
         "title": "AchievementEnglish"
       },
-      "AchievementIcon": {
-        "type": "string",
-        "enum": [
-          "backpack",
-          "trophy",
-          "distance",
-          "mountain",
-          "compass",
-          "tent",
-          "arctic"
-        ],
-        "title": "AchievementIcon"
-      },
       "AchievementRead": {
         "properties": {
           "section_translations": {
@@ -8822,7 +9750,8 @@ export const openapi = {
             "title": "Hike Id"
           },
           "icon": {
-            "$ref": "#/components/schemas/AchievementIcon"
+            "type": "string",
+            "title": "Icon"
           },
           "sort_order": {
             "type": "integer",
@@ -8851,7 +9780,10 @@ export const openapi = {
             "title": "Hike Id"
           },
           "icon": {
-            "$ref": "#/components/schemas/AchievementIcon"
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Icon"
           },
           "sort_order": {
             "type": "integer",
@@ -9045,13 +9977,6 @@ export const openapi = {
             "type": "array",
             "title": "Country Codes"
           },
-          "regions": {
-            "items": {
-              "$ref": "#/components/schemas/NamedLocationLink"
-            },
-            "type": "array",
-            "title": "Regions"
-          },
           "hike_count": {
             "type": "integer",
             "title": "Hike Count",
@@ -9213,15 +10138,6 @@ export const openapi = {
           "override"
         ],
         "title": "AdminStageRead"
-      },
-      "ArcticCirclePosition": {
-        "type": "string",
-        "enum": [
-          "south",
-          "crosses",
-          "north"
-        ],
-        "title": "ArcticCirclePosition"
       },
       "BatchRequest": {
         "properties": {
@@ -9469,18 +10385,6 @@ export const openapi = {
           "configuration_revision"
         ],
         "title": "ConnectionTestRequest"
-      },
-      "Direction": {
-        "type": "string",
-        "enum": [
-          "northbound",
-          "southbound",
-          "eastbound",
-          "westbound",
-          "clockwise",
-          "counterclockwise"
-        ],
-        "title": "Direction"
       },
       "DiscoveryBounds": {
         "properties": {
@@ -11734,37 +12638,6 @@ export const openapi = {
             ],
             "title": "End Longitude"
           },
-          "direction": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Direction"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "route_scope": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RouteScope"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "is_loop": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Loop"
-          },
           "named_route_name": {
             "anyOf": [
               {
@@ -11877,6 +12750,13 @@ export const openapi = {
             "type": "string",
             "format": "uuid",
             "title": "Id"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedTag"
+            },
+            "type": "array",
+            "title": "Tags"
           },
           "english_title": {
             "anyOf": [
@@ -12496,37 +13376,6 @@ export const openapi = {
             ],
             "title": "End Longitude"
           },
-          "direction": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Direction"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "route_scope": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RouteScope"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "is_loop": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Loop"
-          },
           "named_route_name": {
             "anyOf": [
               {
@@ -12596,6 +13445,14 @@ export const openapi = {
               }
             ],
             "title": "Track Collection Id"
+          },
+          "tag_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Tag Ids"
           },
           "location_id": {
             "anyOf": [
@@ -13054,7 +13911,6 @@ export const openapi = {
               "owner",
               "selected",
               "stages",
-              "member",
               "owned"
             ],
             "title": "Role"
@@ -13210,6 +14066,14 @@ export const openapi = {
           "english": {
             "$ref": "#/components/schemas/LocationEnglish"
           },
+          "tag_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Tag Ids"
+          },
           "official_url": {
             "anyOf": [
               {
@@ -13223,60 +14087,6 @@ export const openapi = {
               }
             ],
             "title": "Official Url"
-          },
-          "waymarking": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Waymarking"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "is_loop": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Loop"
-          },
-          "is_national_park": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is National Park"
-          },
-          "boat_connection_required": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Boat Connection Required",
-            "description": "Whether hiking requires a boat connection; null = unknown"
-          },
-          "arctic_circle_position": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ArcticCirclePosition"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "information_checked_at": {
             "anyOf": [
@@ -13297,21 +14107,6 @@ export const openapi = {
             "type": "array",
             "minItems": 1,
             "title": "Country Codes"
-          },
-          "terrains": {
-            "items": {
-              "$ref": "#/components/schemas/TrailType"
-            },
-            "type": "array",
-            "title": "Terrains"
-          },
-          "region_ids": {
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "type": "array",
-            "title": "Region Ids"
           },
           "hiking_months": {
             "anyOf": [
@@ -13491,6 +14286,13 @@ export const openapi = {
               "long": true
             }
           },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedTag"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
           "discovery_bounds": {
             "anyOf": [
               {
@@ -13547,59 +14349,6 @@ export const openapi = {
             ],
             "title": "Logo Url"
           },
-          "waymarking": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Waymarking"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "is_loop": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Loop"
-          },
-          "is_national_park": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is National Park"
-          },
-          "boat_connection_required": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Boat Connection Required"
-          },
-          "arctic_circle_position": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ArcticCirclePosition"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "information_checked_at": {
             "anyOf": [
               {
@@ -13618,20 +14367,6 @@ export const openapi = {
             },
             "type": "array",
             "title": "Country Codes"
-          },
-          "terrains": {
-            "items": {
-              "$ref": "#/components/schemas/TrailType"
-            },
-            "type": "array",
-            "title": "Terrains"
-          },
-          "regions": {
-            "items": {
-              "$ref": "#/components/schemas/RegionRead"
-            },
-            "type": "array",
-            "title": "Regions"
           },
           "hiking_months": {
             "anyOf": [
@@ -13698,15 +14433,8 @@ export const openapi = {
           "kind",
           "official_url",
           "logo_url",
-          "waymarking",
-          "is_loop",
-          "is_national_park",
-          "boat_connection_required",
-          "arctic_circle_position",
           "information_checked_at",
           "country_codes",
-          "terrains",
-          "regions",
           "hiking_months",
           "water_sources_status",
           "water_sources",
@@ -13746,6 +14474,14 @@ export const openapi = {
           "english": {
             "$ref": "#/components/schemas/LocationEnglish"
           },
+          "tag_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Tag Ids"
+          },
           "official_url": {
             "anyOf": [
               {
@@ -13759,60 +14495,6 @@ export const openapi = {
               }
             ],
             "title": "Official Url"
-          },
-          "waymarking": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Waymarking"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "is_loop": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Loop"
-          },
-          "is_national_park": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is National Park"
-          },
-          "boat_connection_required": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Boat Connection Required",
-            "description": "Whether hiking requires a boat connection; null = unknown"
-          },
-          "arctic_circle_position": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ArcticCirclePosition"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "information_checked_at": {
             "anyOf": [
@@ -13833,21 +14515,6 @@ export const openapi = {
             "type": "array",
             "minItems": 1,
             "title": "Country Codes"
-          },
-          "terrains": {
-            "items": {
-              "$ref": "#/components/schemas/TrailType"
-            },
-            "type": "array",
-            "title": "Terrains"
-          },
-          "region_ids": {
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "type": "array",
-            "title": "Region Ids"
           },
           "hiking_months": {
             "anyOf": [
@@ -14138,6 +14805,95 @@ export const openapi = {
           "active"
         ],
         "title": "MapShareSettings"
+      },
+      "MembershipAvailability": {
+        "properties": {
+          "tag_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tag Id"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "scope",
+              "conflict"
+            ],
+            "title": "Reason"
+          },
+          "conflicting_tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conflicting Tag"
+          },
+          "affected": {
+            "items": {
+              "$ref": "#/components/schemas/TagUsage"
+            },
+            "type": "array",
+            "title": "Affected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag_id",
+          "reason"
+        ],
+        "title": "MembershipAvailability"
+      },
+      "MembershipPreview": {
+        "properties": {
+          "members": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          },
+          "candidates": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members"
+        ],
+        "title": "MembershipPreview"
       },
       "ModelCatalog": {
         "properties": {
@@ -15354,11 +16110,11 @@ export const openapi = {
         ],
         "title": "Page[PhotoRead]"
       },
-      "Page_RegionRead_": {
+      "Page_RegistryListingRow_": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/RegionRead"
+              "$ref": "#/components/schemas/RegistryListingRow"
             },
             "type": "array",
             "title": "Items"
@@ -15383,7 +16139,7 @@ export const openapi = {
           "limit",
           "offset"
         ],
-        "title": "Page[RegionRead]"
+        "title": "Page[RegistryListingRow]"
       },
       "Page_ReviewSummary_": {
         "properties": {
@@ -15415,6 +16171,68 @@ export const openapi = {
           "offset"
         ],
         "title": "Page[ReviewSummary]"
+      },
+      "Page_TagOption_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TagOption"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[TagOption]"
+      },
+      "Page_TagUsage_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TagUsage"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[TagUsage]"
       },
       "Page_TrackCollectionRead_": {
         "properties": {
@@ -16191,6 +17009,30 @@ export const openapi = {
         ],
         "title": "PublicPage"
       },
+      "PublishedTag": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "icon"
+        ],
+        "title": "PublishedTag"
+      },
       "RatingWrite": {
         "properties": {
           "facilities": {
@@ -16279,99 +17121,122 @@ export const openapi = {
         "type": "object",
         "title": "RatingWrite"
       },
-      "RegionCreate": {
+      "RegistryItem": {
         "properties": {
-          "translation_changes": {
-            "items": {
-              "$ref": "#/components/schemas/SectionTranslationChange"
-            },
-            "type": "array",
-            "maxItems": 64,
-            "title": "Translation Changes"
-          },
-          "english": {
-            "$ref": "#/components/schemas/RegionEnglish"
-          }
-        },
-        "type": "object",
-        "required": [
-          "english"
-        ],
-        "title": "RegionCreate"
-      },
-      "RegionEnglish": {
-        "properties": {
-          "name": {
+          "kind": {
             "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "x-managed-translation": {
-              "field_type": "region.name",
-              "long": false,
-              "max_length": 200
-            }
-          }
-        },
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "title": "RegionEnglish"
-      },
-      "RegionRead": {
-        "properties": {
-          "section_translations": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FieldTranslationRead"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "tag",
+              "group"
             ],
-            "title": "Section Translations"
+            "title": "Kind"
           },
-          "name": {
+          "id": {
             "type": "string",
-            "title": "Name",
-            "x-managed-translation": {
-              "field_type": "region.name",
-              "long": false,
-              "max_length": 200
-            }
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "RegistryItem"
+      },
+      "RegistryListingRow": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "tag",
+              "group"
+            ],
+            "title": "Kind"
           },
           "id": {
             "type": "string",
             "format": "uuid",
             "title": "Id"
           },
-          "translation": {
-            "$ref": "#/components/schemas/TranslationMetadata"
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          },
+          "member_count": {
+            "type": "integer",
+            "title": "Member Count"
+          },
+          "matching_member": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matching Member"
           }
         },
         "type": "object",
         "required": [
-          "name",
+          "kind",
           "id",
-          "translation"
+          "name",
+          "icon",
+          "applies_to",
+          "member_count",
+          "matching_member"
         ],
-        "title": "RegionRead"
+        "title": "RegistryListingRow"
       },
-      "RegionWrite": {
+      "RegistryMembership": {
         "properties": {
-          "english": {
-            "$ref": "#/components/schemas/RegionEnglish"
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
           }
         },
         "type": "object",
         "required": [
-          "english"
+          "group_id"
         ],
-        "title": "RegionWrite"
+        "title": "RegistryMembership"
       },
       "Replay": {
         "properties": {
@@ -16652,16 +17517,6 @@ export const openapi = {
         ],
         "title": "RoutePoint"
       },
-      "RouteScope": {
-        "type": "string",
-        "enum": [
-          "full_trail",
-          "trail_section",
-          "named_hiking_route",
-          "custom_route"
-        ],
-        "title": "RouteScope"
-      },
       "SearchHit": {
         "properties": {
           "entity": {
@@ -16670,7 +17525,7 @@ export const openapi = {
               "hike",
               "trail",
               "hikingArea",
-              "region",
+              "tag",
               "trackCollection",
               "page",
               "photo",
@@ -16752,6 +17607,13 @@ export const openapi = {
                 "type": "null"
               }
             ]
+          },
+          "tag_usage": {
+            "items": {
+              "$ref": "#/components/schemas/TagUsageSummary"
+            },
+            "type": "array",
+            "title": "Tag Usage"
           }
         },
         "type": "object",
@@ -16774,7 +17636,7 @@ export const openapi = {
               "hike",
               "trail",
               "hikingArea",
-              "region",
+              "tag",
               "trackCollection",
               "page",
               "photo",
@@ -17521,6 +18383,829 @@ export const openapi = {
         ],
         "title": "Submission"
       },
+      "TagDefinition": {
+        "properties": {
+          "section_translations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldTranslationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Translations"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "usage_count": {
+            "type": "integer",
+            "title": "Usage Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "icon",
+          "group_id",
+          "group_name",
+          "applies_to",
+          "position",
+          "usage_count"
+        ],
+        "title": "TagDefinition"
+      },
+      "TagDeletionAssignment": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/TagEntity"
+          },
+          "tag_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tag Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "entity",
+          "tag_id"
+        ],
+        "title": "TagDeletionAssignment"
+      },
+      "TagDeletionConfirmation": {
+        "properties": {
+          "signature": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Signature"
+          }
+        },
+        "type": "object",
+        "required": [
+          "signature"
+        ],
+        "title": "TagDeletionConfirmation"
+      },
+      "TagDeletionPreview": {
+        "properties": {
+          "signature": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Signature"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagGroupWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedTag"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/TagDeletionAssignment"
+            },
+            "type": "array",
+            "title": "Assignments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "signature",
+          "name",
+          "assignments"
+        ],
+        "title": "TagDeletionPreview"
+      },
+      "TagEnglish": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "x-managed-translation": {
+              "field_type": "tag.name",
+              "long": false,
+              "max_length": 200
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TagEnglish"
+      },
+      "TagEntity": {
+        "type": "string",
+        "enum": [
+          "hike",
+          "trail",
+          "hiking_area"
+        ],
+        "title": "TagEntity"
+      },
+      "TagGroupDefinition": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TagDefinition"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "id",
+          "position",
+          "members"
+        ],
+        "title": "TagGroupDefinition"
+      },
+      "TagGroupEdit": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          },
+          "members": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagMemberWrite"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Members"
+          },
+          "expected_members": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Members"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagGroupWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TagGroupEdit"
+      },
+      "TagGroupSummary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "id",
+          "position"
+        ],
+        "title": "TagGroupSummary"
+      },
+      "TagGroupWrite": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TagGroupWrite"
+      },
+      "TagLookup": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "TagLookup"
+      },
+      "TagMemberWrite": {
+        "properties": {
+          "translation_changes": {
+            "items": {
+              "$ref": "#/components/schemas/SectionTranslationChange"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Translation Changes"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "english": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagEnglish"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "similarity_acknowledgment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity Acknowledgment"
+          },
+          "before_group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegistryMembership"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Name"
+          },
+          "before_icon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Icon"
+          }
+        },
+        "type": "object",
+        "title": "TagMemberWrite"
+      },
+      "TagOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "usage_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "icon",
+          "group_id",
+          "group_name",
+          "applies_to",
+          "position"
+        ],
+        "title": "TagOption"
+      },
+      "TagOrder": {
+        "properties": {
+          "before": {
+            "items": {
+              "$ref": "#/components/schemas/RegistryItem"
+            },
+            "type": "array",
+            "title": "Before"
+          },
+          "order": {
+            "items": {
+              "$ref": "#/components/schemas/RegistryItem"
+            },
+            "type": "array",
+            "title": "Order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "before",
+          "order"
+        ],
+        "title": "TagOrder"
+      },
+      "TagRegistryRead": {
+        "properties": {
+          "order": {
+            "items": {
+              "$ref": "#/components/schemas/RegistryItem"
+            },
+            "type": "array",
+            "title": "Order"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagSummary"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/TagGroupSummary"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order",
+          "tags",
+          "groups"
+        ],
+        "title": "TagRegistryRead"
+      },
+      "TagSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "icon",
+          "group_id",
+          "group_name",
+          "applies_to",
+          "position"
+        ],
+        "title": "TagSummary"
+      },
+      "TagUsage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/TagEntity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "entity"
+        ],
+        "title": "TagUsage"
+      },
+      "TagUsageSummary": {
+        "properties": {
+          "entity": {
+            "$ref": "#/components/schemas/TagEntity"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "first": {
+            "$ref": "#/components/schemas/TagUsage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity",
+          "count",
+          "first"
+        ],
+        "title": "TagUsageSummary"
+      },
+      "TagWrite": {
+        "properties": {
+          "translation_changes": {
+            "items": {
+              "$ref": "#/components/schemas/SectionTranslationChange"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Translation Changes"
+          },
+          "english": {
+            "$ref": "#/components/schemas/TagEnglish"
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Icon"
+          },
+          "applies_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TagEntity"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "similarity_acknowledgment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity Acknowledgment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "english",
+          "icon"
+        ],
+        "title": "TagWrite"
+      },
       "TrackCollectionDetail": {
         "properties": {
           "id": {
@@ -17767,15 +19452,6 @@ export const openapi = {
           "collection_id"
         ],
         "title": "TrailTimeZoneRequest"
-      },
-      "TrailType": {
-        "type": "string",
-        "enum": [
-          "mountains",
-          "lowlands",
-          "coastal"
-        ],
-        "title": "TrailType"
       },
       "TranslatedSectionPatch": {
         "properties": {
@@ -18096,15 +19772,6 @@ export const openapi = {
           "natural"
         ],
         "title": "WaterSourceType"
-      },
-      "Waymarking": {
-        "type": "string",
-        "enum": [
-          "waymarked",
-          "partly_waymarked",
-          "unmarked"
-        ],
-        "title": "Waymarking"
       },
       "YouTubeVideoCard": {
         "properties": {

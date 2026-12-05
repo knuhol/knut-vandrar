@@ -16,6 +16,7 @@ from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale
 from knut_vandrar_backend.translations.lifecycle import Action, Unit, apply_action, read_unit
 from tests.helpers import _db_session
 from tests.test_dependency_integrity import migrated_postgres as migrated_postgres
+from tests.test_dependency_integrity import postgres_editor_client as postgres_editor_client
 
 
 def location(client: TestClient, name: str = "National Park") -> tuple[str, str]:
@@ -210,8 +211,9 @@ def test_legacy_migration_preserves_text_urls_and_job_history(
             states = conn.execute(
                 text("""
                 SELECT field_type, protected, approved, source_fingerprint
-                FROM field_translations ORDER BY field_type, target_locale
-            """)
+                FROM field_translations WHERE owner_id = :hike ORDER BY field_type, target_locale
+            """),
+                {"hike": owner},
             ).all()
             assert states == [
                 ("hike.summary_markdown", True, True, hashlib.sha256(b"Summer").hexdigest()),
@@ -533,6 +535,68 @@ def test_nested_translation_blockers_keep_child_identity_and_link_to_parent(
     } == names
 
 
+def test_hike_section_saves_both_targets_against_the_new_source(
+    postgres_editor_client: TestClient,
+) -> None:
+    client = postgres_editor_client
+    from tests.helpers import _planned_payload
+
+    created = client.post(
+        "/_test/published-hikes",
+        json=_planned_payload(english={"title": "Original hike", "summary_markdown": ""}),
+    )
+    assert created.is_success, created.text
+    owner = created.json()["id"]
+    endpoint = f"/api/hikes/{owner}"
+    fields = f"/api/translations/fields/hike/title/{owner}"
+
+    def targets() -> dict[str, Any]:
+        return {unit["locale"]: unit for unit in client.get(fields).json()}
+
+    for locale, value in (("sv", "Vandring"), ("cs", "Původní túra")):
+        result = change(client, fields, targets()[locale], action="save", text=value)
+        assert result.is_success, result.text
+    before = targets()
+
+    def edit(locale: str, value: str) -> dict[str, Any]:
+        unit = before[locale]
+        return {
+            "field_type": "hike.title",
+            "locale": locale,
+            "source_revision": unit["source_revision"],
+            "source_fingerprint": unit["source_fingerprint"],
+            "target_revision": unit["target_revision"],
+            "text": value,
+        }
+
+    result = edit_source(
+        client,
+        endpoint,
+        "title",
+        "Original hike",
+        "New hike",
+        context={"published": True, "status": "planned"},
+        translation_changes=[edit("sv", "Vandring"), edit("cs", "Nová túra")],
+    )
+    assert result.is_success, result.text
+    saved = targets()
+    assert [saved[locale]["target"] for locale in ("sv", "cs")] == ["Vandring", "Nová túra"]
+    for locale, unit in saved.items():
+        assert unit["source"] == "New hike"
+        assert unit["source_revision"] != before[locale]["source_revision"]
+        assert unit["freshness"] == "current" and unit["approved"] and unit["protected"]
+
+    assert edit_source(
+        client,
+        endpoint,
+        "title",
+        "New hike",
+        "Another hike",
+        context={"published": True, "status": "planned"},
+    ).is_success
+    assert {unit["freshness"] for unit in targets().values()} == {"outdated"}
+
+
 def test_section_save_rolls_back_source_and_both_targets_on_second_target_failure(
     client: TestClient, migrated_postgres: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -547,11 +611,11 @@ def test_section_save_rolls_back_source_and_both_targets_on_second_target_failur
             yield db
 
     monkeypatch.setitem(app.dependency_overrides, get_db, isolated_session)
-    response = client.post("/api/regions", json={"english": {"name": "Original"}})
+    response = client.post("/api/admin/tags", json={"english": {"name": "Original"}, "icon": "tag"})
     assert response.is_success, response.text
     owner = UUID(response.json()["id"])
-    endpoint = f"/api/regions/{owner}"
-    field = FIELDS["region.name"]
+    endpoint = f"/api/admin/tags/{owner}"
+    field = FIELDS["tag.name"]
     with migrated_postgres() as db:
         baseline = read_unit(db, field, owner, "cs")
         source_revision = str(baseline.source_revision)

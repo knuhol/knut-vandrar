@@ -1,4 +1,9 @@
-import { adminBreadcrumbLabel, adminBreadcrumbRoute, adminRoute } from '@/admin/routes'
+import {
+  adminBreadcrumbLabel,
+  adminBreadcrumbRoute,
+  adminRoute,
+  tagGroupBreadcrumb,
+} from '@/admin/routes'
 
 function route(path: string) {
   const parsed = adminRoute(path.split('/').filter(Boolean))
@@ -13,7 +18,7 @@ test.each([
   'hikes',
   'track-collections',
   'locations',
-  'regions',
+  'tags',
   'page-locales',
   'translations',
   'translation-configurations',
@@ -29,7 +34,6 @@ test.each([
 test.each([
   ['hikes/example', 'hikes', 'Hikes', 'Muddus'],
   ['locations/example', 'locations', 'Locations', 'Skuleskogen'],
-  ['regions/example', 'regions', 'Regions', 'Höga Kusten'],
   ['page-locales/example', 'page-locales', 'Pages', 'About Knut'],
   [
     'translation-configurations/example',
@@ -45,6 +49,7 @@ test.each([
 })
 
 test.each([
+  ['tags/reorder', 'Reorder tags'],
   ['hikes/new', 'Create hike'],
   ['track-collections/new', 'Create route template'],
   ['track-collections/reviews/example', 'Review route'],
@@ -53,4 +58,23 @@ test.each([
 ])('%s has an explicit breadcrumb label without a saved name', (path, label) => {
   const trail = adminBreadcrumbRoute(route(path))
   expect(trail && adminBreadcrumbLabel(trail)).toBe(label)
+})
+
+test('tag grouping and ordering share the Tags directory breadcrumb', () => {
+  for (const path of ['tags/reorder', 'tags/groups/example', 'tags/groups/new', 'tags/new']) {
+    expect(adminBreadcrumbRoute(route(path))?.ancestors).toEqual([
+      { href: '/admin/tags', label: 'Tags' },
+    ])
+  }
+})
+
+test('saved tags and groups identify their kind and use a canonical parent link', () => {
+  const tag = adminBreadcrumbRoute(route('tags/example'))
+  const group = adminBreadcrumbRoute(route('tags/groups/waymarking'))
+  expect(tag && adminBreadcrumbLabel(tag, 'Partly waymarked')).toBe('Tag: Partly waymarked')
+  expect(group && adminBreadcrumbLabel(group, 'Waymarking')).toBe('Group: Waymarking')
+  expect(tagGroupBreadcrumb({ id: 'waymarking', name: 'Waymarking' })).toEqual({
+    href: '/admin/tags/groups/waymarking',
+    label: 'Group: Waymarking',
+  })
 })

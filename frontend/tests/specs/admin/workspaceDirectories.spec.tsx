@@ -1,10 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 
 import type { AdminListItem, Relation } from '@/admin/listings'
 import { CollectionDirectory } from '@/app/admin/ui/EntityList/CollectionDirectory'
 import { Hikes } from '@/app/admin/ui/EntityList/Hikes'
 import { Pages } from '@/app/admin/ui/EntityList/Pages'
-import { Regions } from '@/app/admin/ui/EntityList/Regions'
 
 const item = (id: string, title: string, fields: Partial<AdminListItem> = {}): AdminListItem => ({
   id,
@@ -93,53 +92,6 @@ test('a hike distinguishes its own collection, its route choice and progress on 
     'href',
     '/admin/track-collections/old',
   )
-})
-
-test('regions show member locations and their countries', () => {
-  render(
-    <Regions
-      items={[
-        item('r', 'Border region', {
-          relations: [
-            { id: 'a', name: 'Western trail', role: 'member', entity: 'trail', countries: ['SE'] },
-            {
-              id: 'b',
-              name: 'Eastern hills',
-              role: 'member',
-              entity: 'hikingArea',
-              countries: ['FI'],
-            },
-            { ...hike, role: 'member' },
-          ],
-        }),
-      ]}
-    />,
-  )
-  expect(screen.getByRole('link', { name: 'Border region' })).toHaveAttribute(
-    'href',
-    '/admin/regions/r',
-  )
-  const area = screen.getByLabelText('1 hiking area for Border region')
-  const trail = screen.getByLabelText('1 trail for Border region')
-  expect(screen.queryByText('Eastern hills')).toBeNull()
-  expect(screen.queryByText('Western trail')).toBeNull()
-  for (const summary of [area, trail]) {
-    const details = summary.closest('details')
-    if (!details) {
-      throw new Error('Missing relationship disclosure')
-    }
-    details.open = true
-    fireEvent(details, new Event('toggle'))
-  }
-  expect(screen.getByRole('link', { name: 'Eastern hills Finland' })).toHaveAttribute(
-    'href',
-    '/admin/locations/b',
-  )
-  expect(screen.getByRole('link', { name: 'Western trail Sweden' })).toHaveAttribute(
-    'href',
-    '/admin/locations/a',
-  )
-  expect(screen.queryByRole('link', { name: 'Forest crossing' })).toBeNull()
 })
 
 test('each logical page exposes only its stored language variants with the public route and edit destination', () => {

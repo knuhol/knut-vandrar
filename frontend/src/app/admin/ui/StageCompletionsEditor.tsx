@@ -11,6 +11,8 @@ import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow, EditorFieldStack, EditorReadOnlyFields } from './EditorFieldRow'
 import { EditorCheckbox } from './EditorCheckbox'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
+import { ReadError } from './ReadError'
+import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { canPopulateHikeSection } from '@/admin/hikeAutomation'
 import { confirmAdmin } from '@/admin/confirm'
@@ -50,6 +52,12 @@ export function StageCompletionsEditor({
   const form = useRef<HTMLFormElement>(null)
   const validation = useExplicitFieldErrors('stage-completion')
   const [loaded, setLoaded] = useState(false)
+  const {
+    error: initialError,
+    setError: setInitialError,
+    retry: retryRead,
+    revision: readRevision,
+  } = useAdminSectionRead('stage-completion', loaded)
   const [stages, setStages] = useState<AdminStage[]>([])
   const [trackId, setTrackId] = useState('')
   const [draft, setDraft] = useState<ReturnType<typeof draftFor>>(draftFor)
@@ -106,11 +114,12 @@ export function StageCompletionsEditor({
         }
         const result = response as AdminStage[]
         if (active && generation === writeGeneration.current) {
+          setInitialError('')
           acceptStages(result)
         }
       } catch {
         if (active && generation === writeGeneration.current) {
-          setFeedback({ error: true, text: labels.loadFailed })
+          setInitialError(labels.loadFailed)
         }
       }
     }
@@ -118,7 +127,7 @@ export function StageCompletionsEditor({
     return () => {
       active = false
     }
-  }, [path, snapshot])
+  }, [path, snapshot, readRevision, setInitialError])
 
   async function save(explicit: boolean) {
     if (!validation.validate(form.current, explicit) || !dirty || !selected) {
@@ -159,13 +168,16 @@ export function StageCompletionsEditor({
 
   if (!selected) {
     return (
-      <EditorSection
-        sectionId="stage-completion"
-        title={labels.title}
-        disabled
-        progress={loaded ? 'inapplicable' : 'unknown'}
-        summary={feedback?.text ?? (loaded ? messages.editor.noStages : messages.loading)}
-      />
+      <>
+        <EditorSection
+          sectionId="stage-completion"
+          title={labels.title}
+          disabled
+          progress={loaded ? 'inapplicable' : 'unknown'}
+          summary={initialError || (loaded ? messages.editor.noStages : messages.loading)}
+        />
+        {initialError && <ReadError message={initialError} retry={retryRead} />}
+      </>
     )
   }
 

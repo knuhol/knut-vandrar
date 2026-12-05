@@ -24,14 +24,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
-    AchievementIcon,
-    ArcticCirclePosition,
     InformationStatus,
     LocationKind,
     RestrictionType,
-    TrailType,
     WaterSourceType,
-    Waymarking,
 )
 
 
@@ -68,13 +64,6 @@ class HikingLocation(Authored, Base):
     )
     discovery_bounds: Mapped[dict[str, float] | None] = mapped_column(JSON(none_as_null=True))
     official_url: Mapped[str | None] = mapped_column(String(2048))
-    waymarking: Mapped[Waymarking | None] = mapped_column(enum_type(Waymarking, "waymarking"))
-    is_loop: Mapped[bool | None] = mapped_column(Boolean)
-    is_national_park: Mapped[bool | None] = mapped_column(Boolean)
-    boat_connection_required: Mapped[bool | None] = mapped_column(Boolean)
-    arctic_circle_position: Mapped[ArcticCirclePosition | None] = mapped_column(
-        enum_type(ArcticCirclePosition, "arctic_circle_position")
-    )
     hiking_months_known: Mapped[bool] = mapped_column(Boolean, default=False)
     information_checked_at: Mapped[date | None] = mapped_column(Date)
     water_sources_status: Mapped[InformationStatus] = mapped_column(
@@ -86,9 +75,6 @@ class HikingLocation(Authored, Base):
     overnight_restrictions_status: Mapped[InformationStatus] = mapped_column(
         enum_type(InformationStatus, "information_status"), default=InformationStatus.UNKNOWN
     )
-    __table_args__ = (
-        CheckConstraint("kind = 'trail' OR is_loop IS NULL", name="ck_location_area_loop"),
-    )
 
 
 class LocationTranslation(Localized, Base):
@@ -99,18 +85,6 @@ class LocationTranslation(Localized, Base):
     name: Mapped[str] = mapped_column(String(200))
     season_note: Mapped[str | None] = mapped_column(Text)
     overnight_restrictions_note: Mapped[str | None] = mapped_column(Text)
-
-
-class Region(Authored, Base):
-    __tablename__ = "regions"
-
-
-class RegionTranslation(Localized, Base):
-    __tablename__ = "region_translations"
-    region_id: Mapped[UUID] = mapped_column(
-        ForeignKey("regions.id", ondelete="CASCADE"), primary_key=True
-    )
-    name: Mapped[str] = mapped_column(String(200))
 
 
 class HikeGeographicLabel(Authored, Base):
@@ -129,7 +103,7 @@ class HikeGeographicLabelTranslation(Localized, Base):
 class HikeAchievement(Authored, Base):
     __tablename__ = "hike_achievements"
     hike_id: Mapped[UUID] = mapped_column(ForeignKey("hikes.id", ondelete="CASCADE"), index=True)
-    icon: Mapped[AchievementIcon] = mapped_column(enum_type(AchievementIcon, "achievement_icon"))
+    icon: Mapped[str] = mapped_column(String(80))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     __table_args__ = (CheckConstraint("sort_order >= 0", name="ck_achievement_order"),)
 
@@ -182,14 +156,6 @@ class LocationCountry(Base):
     __table_args__ = (CheckConstraint("length(country_code) = 2", name="ck_location_countries"),)
 
 
-class LocationTerrain(Base):
-    __tablename__ = "location_terrains"
-    location_id: Mapped[UUID] = mapped_column(
-        ForeignKey("hiking_locations.id", ondelete="CASCADE"), primary_key=True
-    )
-    terrain: Mapped[TrailType] = mapped_column(enum_type(TrailType, "trail_type"), primary_key=True)
-
-
 class LocationWaterSource(Base):
     __tablename__ = "location_water_sources"
     location_id: Mapped[UUID] = mapped_column(
@@ -227,13 +193,3 @@ class LocationMonth(Base):
     )
     month: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     __table_args__ = (CheckConstraint("month BETWEEN 1 AND 12", name="ck_location_hiking_months"),)
-
-
-class LocationRegion(Base):
-    __tablename__ = "location_regions"
-    location_id: Mapped[UUID] = mapped_column(
-        ForeignKey("hiking_locations.id", ondelete="CASCADE"), primary_key=True
-    )
-    region_id: Mapped[UUID] = mapped_column(
-        ForeignKey("regions.id", ondelete="RESTRICT"), primary_key=True
-    )

@@ -1,0 +1,45 @@
+'use client'
+
+import { useCallback, type ReactNode } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+
+import { AdminApp } from './AdminApp'
+import type { DeploymentEnvironment } from './EnvironmentIndicator'
+import type { ShortcutPlatform } from './ShortcutButton'
+import { adminRoute } from '@/admin/routes'
+
+export function AdminRouter({
+  children,
+  environment,
+  shortcutPlatform,
+}: {
+  children: ReactNode
+  environment: DeploymentEnvironment
+  shortcutPlatform: ShortcutPlatform
+}) {
+  const pathname = usePathname()
+  const router = useRouter()
+  const navigate = useCallback(
+    (href: string, options?: { replace?: boolean }) => {
+      if (options?.replace) {
+        router.replace(href)
+      } else {
+        router.push(href)
+      }
+    },
+    [router],
+  )
+  const route = adminRoute(pathname.split('/').slice(2))
+  if (!route || (route.workspace === 'dev-tools' && environment !== 'local')) {
+    return children
+  }
+
+  return (
+    <AdminApp
+      route={route}
+      environment={environment}
+      navigateTo={navigate}
+      shortcutPlatform={shortcutPlatform}
+    />
+  )
+}

@@ -276,66 +276,80 @@ test('publishing uses the refreshed hike revision after a translation save', asy
 })
 
 test('a stale publication revision refreshes the hike and a retry reveals field blockers', async () => {
-  let revision = 'old'
-  const request = jest.mocked(api)
-  request.mockImplementation((path) => {
-    if (path === 'hike-imports/hike-id/publish?expected=old') {
-      revision = 'fresh'
-      return Promise.reject(new ApiError(messages.persistence.changed, 412))
-    }
-    if (path === 'hike-imports/hike-id/publish?expected=fresh') {
-      return Promise.reject(
-        new ApiError('Required for publication', 422, [
-          { path: ['actual_end_at'], message: 'Enter the actual end date.' },
-        ]),
+  jest.useFakeTimers()
+  try {
+    let revision = 'old'
+    const request = jest.mocked(api)
+    request.mockImplementation((path) => {
+      if (path === 'hike-imports/hike-id/publish?expected=old') {
+        revision = 'fresh'
+        return Promise.reject(new ApiError(messages.persistence.changed, 412))
+      }
+      if (path === 'hike-imports/hike-id/publish?expected=fresh') {
+        return Promise.reject(
+          new ApiError('Required for publication', 422, [
+            { path: ['actual_end_at'], message: 'Enter the actual end date.' },
+          ]),
+        )
+      }
+      return Promise.resolve(
+        path === 'hikes/hike-id?locale=en'
+          ? {
+              id: 'hike-id',
+              status: 'completed',
+              published: false,
+              publication_revision: revision,
+              time_zone: 'Europe/Stockholm',
+            }
+          : [],
       )
-    }
-    return Promise.resolve(
-      path === 'hikes/hike-id?locale=en'
-        ? {
-            id: 'hike-id',
-            status: 'completed',
-            published: false,
-            publication_revision: revision,
-            time_zone: 'Europe/Stockholm',
-          }
-        : [],
+    })
+    render(
+      <AdminApp
+        environment="local"
+        route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
+      />,
     )
-  })
-  render(
-    <AdminApp
-      environment="local"
-      route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
-    />,
-  )
-  const publish = await screen.findByRole('button', { name: messages.hikeImport.publish })
-  function confirmPublish() {
-    fireEvent.click(publish)
-    fireEvent.click(screen.getByRole('button', { name: messages.confirmActions.publish.button }))
+    const publish = await screen.findByRole('button', { name: messages.hikeImport.publish })
+    async function confirmPublish() {
+      fireEvent.click(publish)
+      const dialog = screen.getByRole('dialog')
+      await act(async () => {
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: messages.confirmActions.publish.button }),
+        )
+        await jest.advanceTimersByTimeAsync(duration.leavingScreen)
+      })
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+    }
+
+    await confirmPublish()
+    const notice = await screen.findByText(messages.hikeWorkflow.publicationChanged)
+    expect(notice.closest('#publish')).toBeNull()
+    expect(notice.closest('[role="alert"]')).toHaveClass('MuiAlert-colorInfo')
+    expect(screen.queryByText(messages.hikeWorkflow.notPublishable)).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(publish).toBeEnabled()
+    })
+
+    await confirmPublish()
+    expect(await screen.findByText(messages.hikeWorkflow.notPublishable)).toBeVisible()
+    expect(await screen.findByText('Enter the actual end date.')).toBeVisible()
+    expect(document.querySelector('#journey')).toHaveTextContent(messages.editor.validationError)
+    expect(screen.queryByText(messages.hikeWorkflow.publicationChanged)).not.toBeInTheDocument()
+  } finally {
+    jest.useRealTimers()
   }
-
-  confirmPublish()
-  const notice = await screen.findByText(messages.hikeWorkflow.publicationChanged)
-  expect(notice.closest('#publish')).toBeNull()
-  expect(notice.closest('[role="alert"]')).toHaveClass('MuiAlert-colorInfo')
-  expect(screen.queryByText(messages.hikeWorkflow.notPublishable)).not.toBeInTheDocument()
-  await waitFor(() => {
-    expect(publish).toBeEnabled()
-  })
-
-  confirmPublish()
-  expect(await screen.findByText(messages.hikeWorkflow.notPublishable)).toBeVisible()
-  expect(await screen.findByText('Enter the actual end date.')).toBeVisible()
-  expect(document.querySelector('#journey')).toHaveTextContent(messages.editor.validationError)
-  expect(screen.queryByText(messages.hikeWorkflow.publicationChanged)).not.toBeInTheDocument()
 })
 
-test('Hikes exposes a stable link to each editor and every admin workspace', () => {
+test('Hikes exposes a stable link to each editor and every admin workspace', async () => {
   render(<AdminApp environment="local" route={{ workspace: 'resource', resource: resources[0] }} />)
   expect(
     screen.queryByRole('navigation', { name: messages.adminBreadcrumbs.label }),
   ).not.toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Muddus' })).toHaveAttribute(
+  expect(await screen.findByRole('link', { name: 'Muddus' })).toHaveAttribute(
     'href',
     '/admin/hikes/hike-id',
   )

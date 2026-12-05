@@ -31,9 +31,7 @@ from sqlalchemy.orm import Mapped, attribute_keyed_dict, mapped_column, relation
 
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.models.enums import (
-    Direction,
     HikeStatus,
-    RouteScope,
 )
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
@@ -136,17 +134,6 @@ class Hike(Base):
     stop_latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     stop_longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     stop_stage: Mapped[str | None] = mapped_column(String(40))
-    direction: Mapped[Direction | None] = mapped_column(
-        SqlEnum(
-            Direction, name="direction", values_callable=lambda values: [v.value for v in values]
-        )
-    )
-    route_scope: Mapped[RouteScope | None] = mapped_column(
-        SqlEnum(
-            RouteScope, name="route_scope", values_callable=lambda values: [v.value for v in values]
-        )
-    )
-    is_loop: Mapped[bool | None] = mapped_column(Boolean)
     named_route_name: Mapped[str | None] = mapped_column(String(200))
     named_route_url: Mapped[str | None] = mapped_column(String(2048))
     start_stage: Mapped[int | None] = mapped_column(Integer)

@@ -29,7 +29,7 @@ export function useFieldWorkspace() {
       }
     } catch (error) {
       if (!signal.aborted && request === latest.current) {
-        setReadError(error instanceof Error ? error.message : messages.field.error)
+        setReadError((error instanceof Error && error.message) || messages.field.error)
       }
     }
   }, [])
@@ -75,6 +75,7 @@ export function useFieldWorkspace() {
     pending,
     run,
     refresh: () => {
+      setReadError('')
       setRetry((value) => value + 1)
     },
   }

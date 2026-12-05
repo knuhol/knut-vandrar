@@ -26,7 +26,6 @@ from knut_vandrar_backend.maps.geometry import distance, segments, track_segment
 from knut_vandrar_backend.models.enums import (
     HikeStatus,
     LocationKind,
-    RouteScope,
 )
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
@@ -785,8 +784,6 @@ def apply_import(
         )
     replacing_template = replacing_template and hike.track_collection_id != previous_template
     if replacing_template:
-        if hike.route_scope == RouteScope.TRAIL_SECTION:
-            hike.route_scope = None
         hike.start_stage = None
         hike.end_stage = None
         hike.stop_stage = None

@@ -27,6 +27,7 @@ import {
   adminFieldLabel,
   nonNull,
   record,
+  text,
   valuesEqual,
   referencesFor,
   type Resource,
@@ -45,8 +46,8 @@ const fieldLabels: Partial<Record<string, string>> = {
   geographic_label: c.geoLabel,
   time_zone: c.timeZone,
   location_id: c.location,
-  route_scope: c.scope,
-  direction: c.direction,
+  named_route_name: messages.tags.namedRouteName,
+  named_route_url: messages.tags.namedRouteUrl,
 }
 
 type HikeFieldsProps = {
@@ -54,6 +55,8 @@ type HikeFieldsProps = {
   paths: string[]
   resource: Resource
   recordId: string
+  namedRouteDisabled: boolean
+  trailLocation: boolean
   schema: Schema
   value: Json
   baseline: Json
@@ -91,6 +94,8 @@ function unchangedSection(previous: HikeFieldsProps, next: HikeFieldsProps) {
     previous.paths === next.paths &&
     previous.resource === next.resource &&
     previous.recordId === next.recordId &&
+    previous.namedRouteDisabled === next.namedRouteDisabled &&
+    previous.trailLocation === next.trailLocation &&
     previous.schema === next.schema &&
     previous.issues === next.issues &&
     previous.onChange === next.onChange &&
@@ -107,6 +112,8 @@ export const HikeFields = memo(function HikeFields({
   paths,
   resource,
   recordId,
+  namedRouteDisabled,
+  trailLocation,
   schema,
   value,
   baseline,
@@ -124,6 +131,12 @@ export const HikeFields = memo(function HikeFields({
     })
   }
   const current = record(value)
+  const stageRangeIssue: Record<string, string> =
+    current.track_collection_id && (current.start_stage == null) !== (current.end_stage == null)
+      ? current.start_stage == null
+        ? { start_stage: messages.tags.missingStart }
+        : { end_stage: messages.tags.missingEnd }
+      : {}
   const mandatory = new Set(['english.title', 'status', 'time_zone'])
   for (const [left, right] of [
     ['start_latitude', 'start_longitude'],
@@ -164,6 +177,10 @@ export const HikeFields = memo(function HikeFields({
     const control = (
       <Fields
         compact
+        disabled={
+          (namedRouteDisabled && hikePanelFields.namedRoute.includes(key)) ||
+          (!current.track_collection_id && (key === 'start_stage' || key === 'end_stage'))
+        }
         bare
         context={context}
         schema={shape}
@@ -171,7 +188,9 @@ export const HikeFields = memo(function HikeFields({
         baseline={fieldAt(baseline, path)}
         path={name}
         references={references}
-        issues={issues}
+        issues={
+          key === 'start_stage' || key === 'end_stage' ? { ...stageRangeIssue, ...issues } : issues
+        }
         label={key}
         displayLabel={fieldLabels[key]}
         showManagedLabel={showManagedLabel}
@@ -197,7 +216,7 @@ export const HikeFields = memo(function HikeFields({
           position: 'relative',
         }}
       >
-        {comparison ? (
+        {comparison || key === 'tag_ids' ? (
           control
         ) : (
           <EditorFieldRow editorial={longText} labelAdornment={labelAdornment}>
@@ -210,43 +229,55 @@ export const HikeFields = memo(function HikeFields({
   switch (scope) {
     case 'journey':
       return (
-        <Panels
-          formWidths={['wide', 'medium']}
-          minContentWidths={[
-            undefined,
-            minimumComparisonWidth(usableInputWidth.dateTime, true, true),
-          ]}
-        >
-          <Panel
-            dirty={modified([...paths.filter((name) => !hikePanelFields.timeline.includes(name))])}
-            title={c.identity}
-            formWidth="wide"
-            icon={Fingerprint}
+        <PanelStack>
+          <Panels
+            formWidths={['wide', 'medium']}
+            minContentWidths={[
+              undefined,
+              minimumComparisonWidth(usableInputWidth.dateTime, true, true),
+            ]}
           >
-            {field('english.title')}
-            {field('status')}
-            {paths
-              .filter(
-                (path) =>
-                  path !== 'english.title' &&
-                  path !== 'status' &&
-                  !hikePanelFields.timeline.includes(path),
-              )
-              .map((name) => field(name))}
-          </Panel>
-          <Panel dirty={modified(hikePanelFields.timeline)} title={c.timeline} icon={CalendarClock}>
-            <HikeDates
-              showAutomation
-              schema={schema}
-              issues={issues}
-              root={context}
-              value={value}
-              onChange={(next) => {
-                onChange(next, value)
-              }}
-            />
-          </Panel>
-        </Panels>
+            <Panel
+              dirty={modified(
+                paths.filter(
+                  (name) => name !== 'tag_ids' && !hikePanelFields.timeline.includes(name),
+                ),
+              )}
+              title={c.identity}
+              formWidth="wide"
+              icon={Fingerprint}
+            >
+              {field('english.title')}
+              {field('status')}
+              {paths
+                .filter(
+                  (path) =>
+                    path !== 'english.title' &&
+                    path !== 'tag_ids' &&
+                    path !== 'status' &&
+                    !hikePanelFields.timeline.includes(path),
+                )
+                .map((name) => field(name))}
+            </Panel>
+            <Panel
+              dirty={modified(hikePanelFields.timeline)}
+              title={c.timeline}
+              icon={CalendarClock}
+            >
+              <HikeDates
+                showAutomation
+                schema={schema}
+                issues={issues}
+                root={context}
+                value={value}
+                onChange={(next) => {
+                  onChange(next, value)
+                }}
+              />
+            </Panel>
+          </Panels>
+          {field('tag_ids')}
+        </PanelStack>
       )
     case 'route':
       return (
@@ -259,6 +290,17 @@ export const HikeFields = memo(function HikeFields({
               icon={Waypoints}
             >
               {hikePanelFields.selectedRoute.map((name) => field(name))}
+              {Object.keys(stageRangeIssue).length === 0 && (
+                <Typography variant="body2" color="text.secondary">
+                  {!current.track_collection_id
+                    ? messages.tags.noTemplate
+                    : current.start_stage != null && current.end_stage != null
+                      ? messages.tags.stageRange
+                          .replace('{start}', text(current.start_stage))
+                          .replace('{end}', text(current.end_stage))
+                      : messages.tags.wholeCollection}
+                </Typography>
+              )}
             </Panel>
             <Panel
               dirty={modified(hikePanelFields.metrics)}
@@ -270,12 +312,14 @@ export const HikeFields = memo(function HikeFields({
             </Panel>
           </Panels>
           <Panel
-            dirty={modified(hikePanelFields.classification)}
-            title={c.classification}
+            dirty={modified(hikePanelFields.namedRoute)}
+            title={messages.tags.namedRoute}
+            disabled={namedRouteDisabled}
+            unavailableReason={trailLocation ? messages.tags.namedRouteTrail : undefined}
             formWidth="standard"
             icon={Signpost}
           >
-            {hikePanelFields.classification.map((name) => field(name))}
+            {hikePanelFields.namedRoute.map((name) => field(name))}
           </Panel>
         </PanelStack>
       )
@@ -295,6 +339,7 @@ export const HikeFields = memo(function HikeFields({
             <Panel
               dirty={modified(hikePanelFields.stoppingPoint)}
               inapplicable={!stoppingPointApplies}
+              unavailableReason={c.stopReason}
               title={c.stoppingPoint}
               formWidth="medium"
               icon={FlagTriangleRight}
@@ -302,12 +347,7 @@ export const HikeFields = memo(function HikeFields({
               {stoppingPointApplies ? (
                 hikePanelFields.stoppingPoint.map((name) => field(name))
               ) : (
-                <>
-                  <Typography>{messages.editor.readiness.inapplicable}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {c.stopReason}
-                  </Typography>
-                </>
+                <Typography>{messages.editor.readiness.inapplicable}</Typography>
               )}
             </Panel>
           </Panels>

@@ -13,7 +13,6 @@ import { staticPages, type PageKey } from '@/content/staticPages'
 export interface FieldContext {
   readinessFields?: string[]
   schema: string
-  regionNames?: Record<string, string>
   savedStatus?: Json
   durationDays?: Json
   draftStorage?: boolean
@@ -35,10 +34,6 @@ const known = (field: string): Condition => ({
   applies: (value) => value[field] === 'known',
   clearWhenHidden: true,
 })
-const namedRoute: Condition = { applies: (value) => value.route_scope === 'named_hiking_route' }
-const trailStages: Condition = {
-  applies: (value) => value.route_scope === 'full_trail' || value.route_scope === 'trail_section',
-}
 const actualStart: Condition = { applies: (value) => value.status !== 'planned' }
 const actualEnd: Condition = {
   applies: (value) => value.status === 'completed' || value.status === 'aborted',
@@ -59,14 +54,9 @@ const conditions: Partial<Record<string, Partial<Record<string, Condition>>>> = 
       // Keep historic stopping data; clear the stage only if its coordinates were removed.
       clearWhenInvalid: (value) => !hasStoppingCoordinates(value),
     },
-    named_route_name: namedRoute,
-    named_route_url: namedRoute,
-    start_stage: trailStages,
-    end_stage: trailStages,
   },
   LocationWrite: {
     discovery_bounds: { applies: (value) => value.kind === 'area', clearWhenHidden: true },
-    is_loop: { applies: (value) => value.kind === 'trail', clearWhenHidden: true },
     water_sources: known('water_sources_status'),
     overnight_options: known('overnight_options_status'),
     overnight_restrictions: known('overnight_restrictions_status'),

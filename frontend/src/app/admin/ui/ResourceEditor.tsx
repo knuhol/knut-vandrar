@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react'
 import { Alert, Box, Button, Stack, Typography } from '@mui/material'
+import { useAdminNavigate } from './useAdminNavigate'
 import { EditorFieldset } from './EditorFieldset'
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
 import { editorPanelLayout } from './EntityEditorPanels'
@@ -29,6 +30,7 @@ import { EditorCreation } from './EditorCreation'
 import { EditorRecord } from './EditorRecord'
 import { useEditorRead } from './useEditorRead'
 import { useTranslationPoll } from './useTranslationPoll'
+import { useInitialAdminRead } from './AdminPage'
 import { ReadError } from './ReadError'
 import { EditorRelationships } from './EditorRelationships'
 import { EntityHeader } from './EntityHeader'
@@ -61,6 +63,7 @@ import {
   hikeSectionAliases,
   hikeFieldScopes,
   ownsField,
+  hikePanelFields,
   type HikeFieldScope,
 } from '@/admin/hikeWorkspace'
 import { confirmAdmin, confirmAdminWithText } from '@/admin/confirm'
@@ -104,7 +107,6 @@ const noBlockers: ReturnType<typeof savedTranslationBlockers> = []
 const stageRouteFields = [
   'track_collection_id',
   'location_id',
-  'route_scope',
   'start_stage',
   'end_stage',
   'start_point',
@@ -127,6 +129,15 @@ async function readOngoingHike(signal: AbortSignal) {
 }
 
 export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProps) {
+  const navigate = useAdminNavigate()
+  const [importDirty, setImportDirty] = useState(false)
+  const reportImportDirty = useCallback(
+    (dirty: boolean) => {
+      setImportDirty(dirty)
+      onDirtyChange(dirty)
+    },
+    [onDirtyChange],
+  )
   const id = recordId === 'new' ? '' : recordId
   const { name } = resource
   const lastWrite = useRef<Record<string, Json> | null>(null)
@@ -144,12 +155,16 @@ export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProp
   )
   if (!id && resource.kind === 'hike') {
     return (
-      <EditorCreation entity="hike" title={messages.create + ' ' + resource.kind}>
+      <EditorCreation
+        entity="hike"
+        title={messages.create + ' ' + resource.kind}
+        dirty={importDirty}
+      >
         <HikeImport
-          onDirtyChange={onDirtyChange}
+          onDirtyChange={reportImportDirty}
           onSaved={(nextId) => {
             onDirtyChange(false)
-            window.location.replace(adminHref(resource.name, nextId))
+            navigate(adminHref(resource.name, nextId), { replace: true, persisted: true })
           }}
         />
       </EditorCreation>
@@ -182,6 +197,7 @@ function Editor({
   refresh?: () => void
   refreshing?: boolean
 }) {
+  const navigate = useAdminNavigate()
   const [source, setSource] = useState(() => record(saved))
   const savedName = text(
     source.english_title ||
@@ -204,10 +220,14 @@ function Editor({
   const readiness = useTranslationPoll(
     id && resource.kind === 'hike' && source.published === false ? loadReadiness : undefined,
   )
+  useInitialAdminRead({
+    pending: needsDiscovery && discovery.data === undefined && !discovery.error,
+    error: discovery.error,
+    retry: discovery.refresh,
+  })
   const ongoingUnavailable = needsDiscovery && (discovery.data ?? true)
   const isLocation = resource.name === 'locations'
   const [linkedLocation, setLinkedLocation] = useState<boolean>()
-  const isRegion = resource.name === 'regions'
   const pageIdentity = resource.manualLocales
     ? pageLocaleIdentity(source.page_key, source.locale)
     : undefined
@@ -216,6 +236,29 @@ function Editor({
   const scopes = useMemo(() => hikeFieldScopes(schema), [schema])
   const edits = useEditableRecord(() => (id ? writeValue(schema, saved) : initialValue(schema)))
   const { value, baseline: savedValue, edit: setValue } = edits
+  const savedLocation = record(source.location)
+  const locationId = id && resource.kind === 'hike' ? text(record(value).location_id) : ''
+  const readLocationKind = useCallback(
+    async (signal: AbortSignal) => {
+      const location = record(
+        await api('locations/' + encodeURIComponent(locationId), 'GET', undefined, signal),
+      )
+      return { id: locationId, kind: location.kind }
+    },
+    [locationId],
+  )
+  const locationDetails = useEditorRead(
+    locationId && locationId !== savedLocation.id ? readLocationKind : undefined,
+  )
+  const locationKind =
+    locationId === savedLocation.id
+      ? savedLocation.kind
+      : locationDetails.data?.id === locationId
+        ? locationDetails.data.kind
+        : undefined
+  const trailLocation = locationKind === 'trail'
+  const namedRouteDisabled = Boolean(locationId && (trailLocation || !locationKind))
+
   const entity = resourceIdentity(
     resource.name,
     isLocation && !id ? record(value).kind : source.kind,
@@ -226,7 +269,7 @@ function Editor({
   }, [value])
   const lock = useRef(false)
   const [savingScope, setSavingScope] = useState('')
-  const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({ publish: [] })
+  const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({ publish: [], create: [] })
   const [failures, setFailures] = useState<Record<string, string>>({})
   const [finishWarning, setFinishWarning] = useState('')
   const [translationDirty, setTranslationDirty] = useState<Record<string, number>>({})
@@ -410,7 +453,7 @@ function Editor({
     }
     const submitted = id
       ? scoped.reduce((base, edit) => withField(base, edit.path, edit.value), savedValue)
-      : prepareWrite(schema, value)
+      : prepareWrite(schema, rawSnapshot)
     lock.current = true
     setSavingScope(scope)
     setFailures((previous) => ({ ...previous, [scope]: '' }))
@@ -492,7 +535,7 @@ function Editor({
       targetEdits.accept(saved)
       if (!id) {
         onDirtyChange(false)
-        window.location.replace(adminHref(resource.name, text(saved.id)))
+        navigate(adminHref(resource.name, text(saved.id)), { replace: true, persisted: true })
         return
       }
       acknowledge(saved)
@@ -660,9 +703,7 @@ function Editor({
         ? messages.deleteHikeDetail
         : isLocation
           ? messages.entityEditor.deleteLocation
-          : isRegion
-            ? messages.entityEditor.deleteRegion + '\n\n' + messages.entityEditor.regionDeleteHint
-            : messages.permanentlyDeleteThisRecordRelatedContent
+          : messages.permanentlyDeleteThisRecordRelatedContent
     )
       .replace('{kind}', resource.kind)
       .replace('{name}', () => name)
@@ -687,7 +728,7 @@ function Editor({
         await api(path, 'DELETE')
       }
       onDirtyChange(false)
-      window.location.replace(adminHref(resource.name))
+      navigate(adminHref(resource.name), { replace: true, persisted: true })
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         refresh?.()
@@ -771,17 +812,7 @@ function Editor({
   )
   function feedbackAt(target: string) {
     return feedback.message && feedback.target === target ? (
-      <AdminMessage
-        message={feedback.message}
-        severity={feedback.severity}
-        persistence={
-          feedback.target === 'save'
-            ? feedback.severity === 'success'
-              ? 'saved'
-              : 'failed'
-            : undefined
-        }
-      />
+      <AdminMessage message={feedback.message} severity={feedback.severity} />
     ) : null
   }
   useEffect(() => {
@@ -860,20 +891,12 @@ function Editor({
         return updated
       })
       const draft = record(working)
-      if (
-        record(current).status === 'ongoing' &&
-        draft.status === 'completed' &&
-        !draft.actual_end_at
-      ) {
-        setValue(
-          prepareDraft(schema, {
-            ...draft,
-            actual_end_at: new Date().toISOString(),
-          }),
-        )
-      } else {
-        setValue(prepareDraft(schema, working))
-      }
+      const nextDraft =
+        record(current).status === 'ongoing' && draft.status === 'completed' && !draft.actual_end_at
+          ? { ...draft, actual_end_at: new Date().toISOString() }
+          : working
+      latestInput.current = prepareDraft(schema, nextDraft)
+      setValue(latestInput.current)
     },
     [hikeEditor, schema, scopes, setValue],
   )
@@ -913,7 +936,11 @@ function Editor({
     [changeValue, hikeTemplate],
   )
   function renderSave(scope: string, title: string, fields: string[], children: ReactNode) {
-    const { snapshot, raw, scoped } = sectionSubmission(schema, fields, savedValue, value)
+    const writable =
+      hikeEditor && namedRouteDisabled
+        ? fields.filter((field) => !hikePanelFields.namedRoute.includes(field))
+        : fields
+    const { raw } = sectionSubmission(schema, writable, savedValue, value)
     const fieldMatches = (field: string) =>
       ownsField(fields, ['english', field.split('.').at(-1) ?? ''])
     const targetSignature = Object.entries(translationDirty).filter(([key]) => fieldMatches(key))
@@ -961,6 +988,12 @@ function Editor({
           const targets = [...targetSaves.current].flatMap(([field, capture]) =>
             fieldMatches(field) ? [capture] : [],
           )
+          const { scoped, snapshot } = sectionSubmission(
+            schema,
+            writable,
+            savedValue,
+            latestInput.current,
+          )
           await save(scope, scoped, explicit, snapshot, targets)
         }}
         report={(found) => {
@@ -973,11 +1006,25 @@ function Editor({
     )
   }
   function renderForm(fieldSections: ReturnType<typeof editorFieldSections>) {
+    const context = {
+      draftStorage: Boolean(draftMode || (!id && resource.manualLocales)),
+      durationDays: source.duration_days,
+      schema: schema.title || '',
+      value,
+      ongoingUnavailable,
+    }
+    const sections = isLocation
+      ? fieldSections.map((section) =>
+          section.id === 'englishContent'
+            ? { ...section, fields: section.fields.filter((key) => key !== 'tag_ids') }
+            : section,
+        )
+      : fieldSections
     const formFields = (
       <Fields
         schema={schema}
         issues={fieldIssues}
-        readinessHint={isLocation || isRegion ? messages.entityEditor.storageRequired : undefined}
+        readinessHint={isLocation ? messages.entityEditor.storageRequired : undefined}
         sectionLayout={(sectionId) =>
           editorPanelLayout({
             resource: resource.name,
@@ -985,6 +1032,25 @@ function Editor({
             entity,
             value,
             baseline: id ? savedValue : undefined,
+            additionalFields:
+              isLocation && sectionId === 'englishContent'
+                ? {
+                    tag_ids: (
+                      <Fields
+                        schema={schema.properties?.tag_ids ?? {}}
+                        path="tag_ids"
+                        label="tag_ids"
+                        issues={fieldIssues}
+                        context={context}
+                        value={record(value).tag_ids}
+                        baseline={id ? record(savedValue).tag_ids : undefined}
+                        onChange={(next) => {
+                          changeValue(withField(value, ['tag_ids'], next))
+                        }}
+                      />
+                    ),
+                  }
+                : undefined,
           })
         }
         captions={
@@ -992,9 +1058,7 @@ function Editor({
             ? messages.entityEditor.pageCaptions
             : isLocation
               ? messages.entityEditor.locationCaptions
-              : isRegion
-                ? { name: messages.entityEditor.name }
-                : undefined
+              : undefined
         }
         sectionForm={
           id
@@ -1004,24 +1068,10 @@ function Editor({
               }
             : undefined
         }
-        sections={fieldSections}
+        sections={sections}
         references={referencesFor(resource, value, id)}
         value={value}
-        context={{
-          draftStorage: Boolean(draftMode || (!id && resource.manualLocales)),
-          regionNames: Array.isArray(source.regions)
-            ? Object.fromEntries(
-                source.regions.map((region) => [
-                  text(record(region).id),
-                  text(record(region).name),
-                ]),
-              )
-            : undefined,
-          durationDays: source.duration_days,
-          schema: schema.title || '',
-          value,
-          ongoingUnavailable,
-        }}
+        context={context}
         baseline={savedValue}
         label={resource.label}
         onChange={changeValue}
@@ -1034,7 +1084,6 @@ function Editor({
       <Stack
         component="form"
         noValidate
-        spacing={2}
         onKeyDown={saveFormShortcut}
         onSubmit={(event) => {
           event.preventDefault()
@@ -1043,17 +1092,22 @@ function Editor({
           if (found.length > 0) {
             return
           }
-          void save('create', [], true, value, targetSaves.current.values())
+          void save('create', [], true, latestInput.current, targetSaves.current.values())
         }}
       >
         <EditorFieldset disabled={Boolean(savingScope)}>{formFields}</EditorFieldset>
-        <EditorActionRow inline>
-          <Button variant="contained" type="submit" disabled={Boolean(savingScope)}>
-            {resource.manualLocales ? messages.persistence.createDraft : messages.create}
-          </Button>
-        </EditorActionRow>
-        {savingScope && <OperationStatus label={messages.persistence.saving} />}
-        {failures.create && <Alert severity="error">{failures.create}</Alert>}
+        <PersistenceControls
+          automatic={false}
+          persisted={false}
+          signature={dirty ? JSON.stringify(value) : ''}
+          pending={Boolean(savingScope)}
+          invalid={issues.create.length > 0}
+          action={resource.manualLocales ? messages.persistence.createDraft : messages.create}
+          mobileAction={resource.manualLocales ? messages.persistence.createDraft : messages.create}
+          failure={failures.create}
+          onSave={() => undefined}
+          submit
+        />
       </Stack>
     )
   }
@@ -1384,6 +1438,8 @@ function Editor({
           readinessFields: missingFields,
         }}
         issues={fieldIssues}
+        namedRouteDisabled={namedRouteDisabled}
+        trailLocation={trailLocation}
         onChange={changeValue}
         onRelationshipChange={changeHikeRelationship}
       />
@@ -1588,7 +1644,11 @@ function Editor({
         ) : id ? (
           <EditorWorkspace entity={entity}>{editor}</EditorWorkspace>
         ) : (
-          <EditorCreation entity={entity} title={messages.create + ' ' + resource.kind}>
+          <EditorCreation
+            entity={entity}
+            title={messages.create + ' ' + resource.kind}
+            dirty={dirty}
+          >
             <EditorSections linked numbered initialSection={groups[0]?.id}>
               {renderForm(groups)}
             </EditorSections>

@@ -35,7 +35,13 @@ export function AccommodationControl({
 }) {
   const id = useId()
   return (
-    <FormControl variant="outlined" error={Boolean(error)} disabled={disabled} fullWidth>
+    <FormControl
+      variant="outlined"
+      error={Boolean(error)}
+      disabled={disabled}
+      fullWidth
+      data-field="name"
+    >
       <FormLabel htmlFor={id} sx={{ mb: 0.5 }}>
         {messages.field.name}
       </FormLabel>

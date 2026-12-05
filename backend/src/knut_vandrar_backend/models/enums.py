@@ -10,27 +10,9 @@ class HikeStatus(StrEnum):
     ABORTED = "aborted"
 
 
-class TrailType(StrEnum):
-    MOUNTAINS = "mountains"
-    LOWLANDS = "lowlands"
-    COASTAL = "coastal"
-
-
 class LocationKind(StrEnum):
     TRAIL = "trail"
     AREA = "area"
-
-
-class Waymarking(StrEnum):
-    WAYMARKED = "waymarked"
-    PARTLY_WAYMARKED = "partly_waymarked"
-    UNMARKED = "unmarked"
-
-
-class ArcticCirclePosition(StrEnum):
-    SOUTH = "south"
-    CROSSES = "crosses"
-    NORTH = "north"
 
 
 class InformationStatus(StrEnum):
@@ -57,32 +39,6 @@ class RestrictionType(StrEnum):
     CAMPING_RESTRICTED = "camping_restricted"
     ADVANCE_BOOKING_REQUIRED = "advance_booking_required"
     FEES_APPLY = "fees_apply"
-
-
-class Direction(StrEnum):
-    NORTHBOUND = "northbound"
-    SOUTHBOUND = "southbound"
-    EASTBOUND = "eastbound"
-    WESTBOUND = "westbound"
-    CLOCKWISE = "clockwise"
-    COUNTERCLOCKWISE = "counterclockwise"
-
-
-class RouteScope(StrEnum):
-    FULL_TRAIL = "full_trail"
-    TRAIL_SECTION = "trail_section"
-    NAMED_HIKING_ROUTE = "named_hiking_route"
-    CUSTOM_ROUTE = "custom_route"
-
-
-class AchievementIcon(StrEnum):
-    BACKPACK = "backpack"
-    TROPHY = "trophy"
-    DISTANCE = "distance"
-    MOUNTAIN = "mountain"
-    COMPASS = "compass"
-    TENT = "tent"
-    ARCTIC = "arctic"
 
 
 class PageKey(StrEnum):

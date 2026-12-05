@@ -188,7 +188,7 @@ forest artwork and individually extracted hiking icons. Source files are preserv
 
 ### Admin UI
 
-The responsive, English-only admin lives at `/admin` and uses scoped MUI components with Refine data access. It supports hikes, locations, regions, achievements, image uploads/removal, Markdown previews, manual translation overrides and review changes. Editors follow the generated OpenAPI write schemas; backend cross-field validation remains authoritative. Related-record selectors load paginated options and search loaded records.
+The responsive, English-only admin lives at `/admin` and uses scoped MUI components with Refine data access. It supports hikes, locations, tags and tag groups, achievements, image uploads/removal, Markdown previews, manual translation overrides and review changes. Editors follow the generated OpenAPI write schemas; backend cross-field validation remains authoritative. Related-record selectors load paginated options and search loaded records.
 
 Set `API_WRITE_TOKEN` (the existing backend write credential), `ADMIN_PASSWORD_HASH`, and `ADMIN_ORIGIN` in the ignored root `.env`. `ADMIN_ORIGIN` must match the browser origin exactly, including its port. Production requires HTTPS. These variables are server-only; never prefix them with `NEXT_PUBLIC_`.
 

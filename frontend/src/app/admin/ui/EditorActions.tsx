@@ -5,10 +5,12 @@ export function EditorActionRow({
   children,
   inline = false,
   align = 'panel',
+  distribute = false,
 }: {
   children: ReactNode
   inline?: boolean
   align?: 'panel' | 'input'
+  distribute?: boolean
 }) {
   return (
     <Stack
@@ -17,6 +19,7 @@ export function EditorActionRow({
       useFlexGap
       flexWrap="wrap"
       alignItems="center"
+      justifyContent={distribute ? 'space-between' : undefined}
       gap={1.5}
       sx={{ pt: inline ? 0 : 2 }}
     >

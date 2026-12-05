@@ -7,15 +7,21 @@ type Shortcut = Readonly<{
 }>
 
 const subscribe = () => () => undefined
-const isMac = () => /Mac/i.test(navigator.platform)
-const serverIsMac = () => false
+export type ShortcutPlatform = 'mac' | 'other'
+
+let browserPlatform: ShortcutPlatform | undefined
+const getPlatform = () => (browserPlatform ??= /Mac/i.test(navigator.platform) ? 'mac' : 'other')
+
+export function useShortcutHint(serverPlatform: ShortcutPlatform = 'other') {
+  return useSyncExternalStore(subscribe, getPlatform, () => serverPlatform)
+}
 
 export function ShortcutButton({
   shortcut,
   children,
   ...props
 }: ButtonProps & { shortcut: Shortcut }) {
-  const hint = useSyncExternalStore(subscribe, isMac, serverIsMac) ? shortcut.mac : shortcut.other
+  const hint = shortcut[useShortcutHint()]
 
   return (
     <Button {...props} aria-keyshortcuts={hint.key}>

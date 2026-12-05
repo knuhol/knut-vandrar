@@ -2,10 +2,10 @@
 
 import type { ReactNode } from 'react'
 import { Box, Button, Stack, Typography } from '@mui/material'
+import { useInitialAdminRead } from '../AdminPage'
 import { ReadError } from '../ReadError'
 import { ResourceListHeader } from '../ResourceListHeader'
 import { Hikes } from './Hikes'
-import { Regions } from './Regions'
 import { Pages } from './Pages'
 import { CollectionDirectory } from './CollectionDirectory'
 import { EntityDirectoryPresentation } from './DirectoryParts'
@@ -25,7 +25,7 @@ export function EntityList({
   children?: ReactNode
 }) {
   const options = useListOptions(resource)
-  const { items, total, pending, error, retry, more, fetching, loadMore } =
+  const { items, total, pending, initialPending, error, retry, more, fetching, loadMore } =
     useDirectoryItems<AdminListItem>(
       `admin-listings/${resource}`,
       [
@@ -38,6 +38,7 @@ export function EntityList({
       ],
       { enabled: !options.open, loadAll: false },
     )
+  useInitialAdminRead({ pending: initialPending, error: error?.message, retry })
   return (
     <Stack spacing={2}>
       <ResourceListHeader resource={resource} label={label} createHref={adminHref(resource, 'new')}>
@@ -55,7 +56,6 @@ export function EntityList({
         <EntityDirectoryPresentation>
           <Stack spacing={3.5}>
             {resource === 'hikes' && <Hikes items={items} />}
-            {resource === 'regions' && <Regions items={items} />}
             {resource === 'page-locales' && (
               <Pages items={items} descending={options.sort === 'title-desc'} />
             )}

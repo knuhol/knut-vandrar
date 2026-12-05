@@ -11,8 +11,6 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import (
     HikingLocation,
-    LocationCountry,
-    LocationRegion,
     LocationTranslation,
 )
 from knut_vandrar_backend.models.stage import StageCompletion
@@ -24,7 +22,7 @@ class ListingRelation(BaseModel):
     id: UUID
     name: str | None
     entity: Literal["hike", "trail", "hikingArea", "trackCollection"]
-    role: Literal["location", "owner", "selected", "stages", "member", "owned"]
+    role: Literal["location", "owner", "selected", "stages", "owned"]
     countries: list[str] = []
 
 
@@ -33,41 +31,6 @@ _location_name = and_(
     LocationTranslation.locale_code == SOURCE_LOCALE,
 )
 _hike_title = and_(HikeTranslation.hike_id == Hike.id, HikeTranslation.locale_code == SOURCE_LOCALE)
-
-
-def _region_members(db: Session, ids: list[UUID], links: dict[UUID, list[ListingRelation]]) -> None:
-    membership = (
-        select(
-            LocationRegion.region_id,
-            HikingLocation.id,
-            HikingLocation.kind,
-            LocationTranslation.name,
-        )
-        .join_from(LocationRegion, HikingLocation, LocationRegion.location_id == HikingLocation.id)
-        .outerjoin(LocationTranslation, _location_name)
-        .where(LocationRegion.region_id.in_(ids))
-    )
-    countries: dict[UUID, list[str]] = defaultdict(list)
-    for location, code in db.execute(
-        select(LocationCountry.location_id, LocationCountry.country_code)
-        .where(
-            LocationCountry.location_id.in_(
-                select(LocationRegion.location_id).where(LocationRegion.region_id.in_(ids))
-            )
-        )
-        .order_by(LocationCountry.country_code)
-    ):
-        countries[location].append(code)
-    for region, location, kind, name in db.execute(membership):
-        links[region].append(
-            ListingRelation(
-                id=location,
-                name=name,
-                entity="trail" if kind == "trail" else "hikingArea",
-                role="member",
-                countries=countries[location],
-            )
-        )
 
 
 def _track_relationships(
@@ -137,12 +100,9 @@ def listing_relations(
     db: Session, resource: str, ids: list[UUID]
 ) -> dict[UUID, list[ListingRelation]]:
     links: dict[UUID, list[ListingRelation]] = defaultdict(list)
-    if not ids or resource not in {"hikes", "regions", "track-collections"}:
+    if not ids or resource not in {"hikes", "track-collections"}:
         return links
-    if resource == "regions":
-        _region_members(db, ids, links)
-    else:
-        _track_relationships(db, ids, links, by_hike=resource == "hikes")
+    _track_relationships(db, ids, links, by_hike=resource == "hikes")
     for group in links.values():
         group.sort(key=lambda link: ((link.name or "").casefold(), link.id, link.role))
     return links

@@ -257,12 +257,16 @@ def editorial_action(unit: Unit, value: str | None) -> Action | None:
     return None
 
 
-def apply_action(db: Session, unit: Unit, action: Action, text: str | None = None) -> None:
+def apply_action(
+    db: Session, unit: Unit, action: Action, text: str | None = None, *, rebase_source: bool = False
+) -> None:
     if not present(unit.source):
         raise HTTPException(422, "Add English source text first")
     if action == "save":
         value = normalize_text(unit.field, text)
-        if value == unit.target or not (present(value) or present(unit.target)):
+        if (value == unit.target and not rebase_source) or not (
+            present(value) or present(unit.target)
+        ):
             return
         if present(value) and not unit.protected:
             require_protection_editable(db, unit)
