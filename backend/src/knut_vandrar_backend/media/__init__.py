@@ -1,1 +1,1 @@
-"""Portable image archives and recoverable media transfers."""
+"""Private media files, snapshots, integrity and operator tooling."""

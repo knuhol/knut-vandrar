@@ -58,7 +58,13 @@ def test_search_preserves_location_kinds_child_owners_and_page_variants(client: 
         db.add_all([hike, PageDefinition(key=PageKey.ABOUT, template=PageTemplate.ABOUT)])
         db.flush()
         photo = Photo(
-            hike_id=hike.id, original_type="image/jpeg", digest="a" * 64, width=1, height=1
+            hike_id=hike.id,
+            original_type="image/jpeg",
+            digest="a" * 64,
+            thumbnail_sha256="b" * 64,
+            fullscreen_sha256="c" * 64,
+            width=1,
+            height=1,
         )
         db.add(photo)
         db.flush()
@@ -208,7 +214,13 @@ def test_photo_search_uses_same_title_projection_in_all_languages(client: TestCl
         db.add(hike)
         db.flush()
         photo = Photo(
-            hike_id=hike.id, original_type="image/jpeg", digest="a" * 64, width=1, height=1
+            hike_id=hike.id,
+            original_type="image/jpeg",
+            digest="a" * 64,
+            thumbnail_sha256="b" * 64,
+            fullscreen_sha256="c" * 64,
+            width=1,
+            height=1,
         )
         db.add(photo)
         db.flush()

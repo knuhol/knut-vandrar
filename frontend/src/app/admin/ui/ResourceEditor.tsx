@@ -73,7 +73,6 @@ import { initialHikeSection, isHikePublicationField } from '@/admin/hikeWorkflow
 import { resourceIdentity } from '@/admin/entities'
 import { adminLocaleRank } from '@/admin/locales'
 import { adminHref } from '@/admin/routes'
-import { photoAccept } from '@/admin/uploads'
 import messages from '@/admin/messages/en.json'
 import { pageLocaleIdentity } from '@/admin/pageLocale'
 import { api, ApiError } from '@/admin/client'
@@ -364,10 +363,8 @@ function Editor({
   )
   const guardChanges = dirty || importDirty || relatedWrites > 0 || Boolean(savingScope)
   const [imageVersion, setImageVersion] = useState(Date.now)
-  const [hasImage, setHasImage] = useState(
-    resource.kind === 'hike' ? Boolean(source.cover_image_url) : Boolean(source.logo_url),
-  )
-  const [failedCoverPreview, setFailedCoverPreview] = useState<number>()
+  const [hasImage, setHasImage] = useState(Boolean(source.logo_url))
+  const [failedImagePreview, setFailedImagePreview] = useState<number>()
   const [command, setCommand] = useState<'' | 'publish' | 'delete'>('')
   const writing = Boolean(command)
   const busy = imagePending || writing || refreshing || relatedWrites > 0
@@ -392,7 +389,7 @@ function Editor({
     setStageEditorVersion((version) => version + 1)
     edits.accept(baseline)
     setPublished(next.published !== false)
-    setHasImage(resource.kind === 'hike' ? Boolean(next.cover_image_url) : Boolean(next.logo_url))
+    setHasImage(Boolean(next.logo_url))
   }
   useEffect(() => {
     onDirtyChange(guardChanges || writing)
@@ -1122,7 +1119,7 @@ function Editor({
     if (!resource.image) {
       return null
     }
-    const preview = hasImage && failedCoverPreview !== imageVersion && (
+    const preview = hasImage && failedImagePreview !== imageVersion && (
       <ImagePreview
         src={`/api/admin/backend/${resource.name}/${id}/${resource.image}?preview=${String(imageVersion)}`}
         alt={messages.imagePreview}
@@ -1130,7 +1127,7 @@ function Editor({
         width={1920}
         height={1080}
         onError={() => {
-          setFailedCoverPreview(imageVersion)
+          setFailedImagePreview(imageVersion)
         }}
       />
     )
@@ -1141,13 +1138,13 @@ function Editor({
             label={hasImage ? messages.hikeEditor.replaceImage : messages.hikeEditor.uploadImage}
             inputLabel={messages.image}
             disabled={busy || Boolean(savingScope)}
-            accept={hikeEditor ? photoAccept : 'image/jpeg,image/png,image/webp'}
+            accept="image/jpeg,image/png,image/webp"
             onFiles={([file]) => void stageImage(file)}
           />
           {hasImage && (
             <Button
               variant="outlined"
-              color={hikeEditor ? 'error' : 'primary'}
+              color="primary"
               disabled={busy || Boolean(savingScope)}
               onClick={() => void stageImage(null)}
             >
@@ -1160,7 +1157,7 @@ function Editor({
             name={imageEdit.file.name}
             error={invalidImage ? messages[resource.imageLimitMessage] : undefined}
             pending={imagePending}
-            removeLabel={hikeEditor ? messages.remove : messages.cancel}
+            removeLabel={messages.cancel}
             onRemove={clearImageEdit}
           />
         )}
@@ -1186,21 +1183,7 @@ function Editor({
         onSave={saveImage}
       />
     )
-    return hikeEditor ? (
-      <Stack>
-        <Stack
-          direction="row"
-          flexWrap="wrap"
-          alignItems="flex-start"
-          gap={1.5}
-          sx={{ '& > :has(> img)': { width: 'fit-content', maxWidth: 'min(320px,100%)' } }}
-        >
-          {preview}
-          {controls}
-        </Stack>
-        {persistence}
-      </Stack>
-    ) : (
+    return (
       <Stack>
         <Panel
           title={messages.editor.logo}
@@ -1219,12 +1202,11 @@ function Editor({
   }, [
     resource,
     hasImage,
-    failedCoverPreview,
+    failedImagePreview,
     imageVersion,
     id,
     busy,
     savingScope,
-    hikeEditor,
     stageImage,
     imageEdit,
     invalidImage,
@@ -1305,11 +1287,8 @@ function Editor({
       case 'gallery':
         return (
           <StableGallery
-            cover={hikeEditor ? imageControls : undefined}
-            coverSummary={
-              hasImage ? messages.hikeWorkflow.coverAvailable : messages.hikeWorkflow.coverMissing
-            }
-            coverDirty={Boolean(imageEdit)}
+            savedCover={text(source.cover_photo_id) || null}
+            onCoverSaved={refresh}
             hikeId={id}
             translationReadiness={readinessMessages.get('gallery')}
             onDirtyChange={setGalleryDirty}
@@ -1335,13 +1314,6 @@ function Editor({
             nestedDirty={Boolean(imageEdit)}
             title={messages.image}
             progress={hasImage ? 'ready' : 'optional'}
-            summary={
-              resource.kind !== 'hike'
-                ? undefined
-                : hasImage
-                  ? messages.hikeWorkflow.coverAvailable
-                  : messages.hikeWorkflow.coverMissing
-            }
           >
             {imageControls}
           </EditorSection>

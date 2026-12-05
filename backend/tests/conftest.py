@@ -81,9 +81,10 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     monkeypatch.setattr(location, "_check", lambda latitude, longitude, window: "land")
     monkeypatch.setattr(poi, "match_accommodation", lambda latitude, longitude: poi.DEFAULT)
     poi.resolve_accommodation.cache_clear()
-    from knut_vandrar_backend.api import photos
+    from knut_vandrar_backend.api import hikes, photos
 
-    monkeypatch.setattr(photos, "settings", replace(settings, media_root=tmp_path / "media"))
+    for module in (hikes, photos):
+        monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path / "media"))
     engine = create_database_engine(f"sqlite:///{tmp_path / 'test.db'}")
     Base.metadata.create_all(bind=engine)
     testing_session_local = sessionmaker[Session](bind=engine, autoflush=False)

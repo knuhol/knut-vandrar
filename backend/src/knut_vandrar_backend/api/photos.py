@@ -1,18 +1,12 @@
 """Hike gallery uploads, localized metadata and bounded paginated delivery."""
 
 import hashlib
-import logging
-import shutil
-from io import BytesIO
-from pathlib import Path
-from stat import S_ISDIR
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import FileResponse
-from PIL import Image
-from sqlalchemy import event, func, select
+from fastapi.responses import FileResponse, RedirectResponse
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -27,12 +21,25 @@ from knut_vandrar_backend.api.hike_visibility import (
     public_hike,
     require_visible_hike,
 )
-from knut_vandrar_backend.api.image_uploads import PhotoBody, optimize_image
+from knut_vandrar_backend.api.image_uploads import PhotoBody
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.api.schemas.photo import PhotoOrder, PhotoRead, PhotoWrite
+from knut_vandrar_backend.api.schemas.photo import (
+    PhotoCoverRead,
+    PhotoCoverWrite,
+    PhotoOrder,
+    PhotoRead,
+    PhotoWrite,
+)
 from knut_vandrar_backend.database.dependencies import get_db
-from knut_vandrar_backend.media.storage import photo_files_directory
-from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.media.covers import optimize_cover_images
+from knut_vandrar_backend.media.photos import ORIGINAL_EXTENSIONS, process_photo
+from knut_vandrar_backend.media.storage import (
+    file_key,
+    media_path,
+    publish_bytes,
+)
+from knut_vandrar_backend.media.transactions import protect_transaction
+from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeCoverDerivative
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations.content import set_source
@@ -41,30 +48,6 @@ from knut_vandrar_backend.translations.public import missing_for_owner, policies
 
 router = APIRouter(prefix="/api", tags=["photos"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
-VARIANTS = {"thumbnail": 640, "fullscreen": 2560}
-logger = logging.getLogger(__name__)
-
-
-def photo_directory(photo_id: UUID) -> Path:
-    return settings.media_root / "photos" / str(photo_id)
-
-
-def directory_identity(path: Path) -> tuple[int, int] | None:
-    try:
-        info = path.lstat()
-    except OSError:
-        return None
-    return (info.st_dev, info.st_ino) if S_ISDIR(info.st_mode) else None
-
-
-def remove_owned_directory(path: Path, identity: tuple[int, int] | None) -> None:
-    if identity is not None and directory_identity(path) == identity:
-        try:
-            shutil.rmtree(path)
-        except FileNotFoundError:
-            pass
-        except OSError:
-            logger.exception("Could not remove photo directory %s", path)
 
 
 def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str, Any]]:
@@ -98,8 +81,8 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
                 height=photo.height,
                 alt=text.alt,
                 caption=text.caption,
-                thumbnail_url=f"{base}/thumbnail/{photo.digest}{suffix}",
-                image_url=f"{base}/fullscreen/{photo.digest}{suffix}",
+                thumbnail_url=f"{base}/thumbnail/{photo.thumbnail_sha256}{suffix}",
+                image_url=f"{base}/fullscreen/{photo.fullscreen_sha256}{suffix}",
                 translation=metadata,
             )
         )
@@ -165,26 +148,23 @@ def upload_photo(
     draft_owner: UUID | None = None,
     request_id: UUID | None = None,
 ) -> Any:
-    # Decode/validate and generate all derivatives before publishing any metadata.
-    variants = {
-        name: optimize_image(content, max_dimension=size, allow_heif=True)[0]
-        for name, size in VARIANTS.items()
-    }
-    with Image.open(BytesIO(content)) as source:
-        original_type = (
-            "image/jpeg"
-            if source.format == "MPO"
-            else Image.MIME.get(source.format or "", "image/heic")
-        )
-    with Image.open(BytesIO(variants["fullscreen"])) as image:
-        width, height = image.size
+    digest = hashlib.sha256(content).hexdigest()
+    protect_transaction(db, settings.media_root)
     lock_hike(db, hike_id)
     require_draft_owner(db, draft_owner, hike_id)
-    digest = hashlib.sha256(content).hexdigest()
     if request_id is not None and (saved := db.get(Photo, request_id)) is not None:
         if saved.hike_id != hike_id or saved.digest != digest:
             raise HTTPException(409, "This upload identifier already belongs to another photo.")
         return read_photo(db, saved, "en")
+    variants, original_type, (width, height) = process_photo(content)
+    try:
+        publish_bytes(settings.media_root, content)
+        thumbnail = publish_bytes(settings.media_root, variants["thumbnail"])
+        fullscreen = publish_bytes(settings.media_root, variants["fullscreen"])
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            503, "Could not store photo files. Check media storage and retry."
+        ) from error
     order = db.scalar(select(func.max(Photo.sort_order)).where(Photo.hike_id == hike_id))
     photo = Photo(
         id=request_id or uuid4(),
@@ -194,35 +174,13 @@ def upload_photo(
         height=height,
         original_type=original_type,
         digest=digest,
+        thumbnail_sha256=thumbnail,
+        fullscreen_sha256=fullscreen,
     )
-    photo_id = photo.id
-    directory = photo_directory(photo_id)
-    try:
-        directory.mkdir(parents=True, mode=0o700)
-    except FileExistsError as error:
-        raise HTTPException(
-            409,
-            "This upload directory already exists. Select the file again to retry with a new upload identifier.",
-        ) from error
-    identity = directory_identity(directory)
-    committing = False
-    try:
-        (directory / "original").write_bytes(content)
-        for name, value in variants.items():
-            (directory / name).write_bytes(value)
-        db.add(photo)
-        db.flush()
-        set_source(db, "photo", photo, {"alt": "", "caption": None})
-        committing = True
-        db.commit()
-    except Exception:
-        db.rollback()
-        try:
-            if not committing or db.get(Photo, photo_id) is None:
-                remove_owned_directory(directory, identity)
-        except SQLAlchemyError:
-            logger.warning("Could not verify the failed photo upload %s", photo_id, exc_info=True)
-        raise
+    db.add(photo)
+    db.flush()
+    set_source(db, "photo", photo, {"alt": "", "caption": None})
+    db.commit()
     return read_photo(db, photo, "en")
 
 
@@ -301,11 +259,100 @@ def reorder_photos(
     return Response(status_code=204)
 
 
+def cover_conflict(current: UUID | None) -> HTTPException:
+    return HTTPException(
+        412,
+        [
+            {
+                "loc": ["cover"],
+                "msg": "The saved cover changed.",
+                "current": str(current) if current else None,
+            }
+        ],
+    )
+
+
+@router.put("/hikes/{hike_id}/photos/cover", response_model=PhotoCoverRead)
+def set_cover(
+    hike_id: UUID,
+    payload: PhotoCoverWrite,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
+) -> PhotoCoverRead:
+    protect_transaction(db, settings.media_root)
+    lock_hike(db, hike_id)
+    require_draft_owner(db, draft_owner, hike_id)
+    cover = db.get(HikeCover, hike_id)
+    current = cover.photo_id if cover else None
+    if current == payload.photo_id:
+        return PhotoCoverRead(photo_id=current)
+    if current != payload.expected:
+        raise cover_conflict(current)
+    if payload.photo_id is None:
+        if cover is not None:
+            db.delete(cover)
+    else:
+        photo = require_photo(db, payload.photo_id)
+        if photo.hike_id != hike_id:
+            raise HTTPException(422, "Select a photo belonging to this hike.")
+        try:
+            original = media_path(settings.media_root, file_key(photo.digest)).read_bytes()
+            if hashlib.sha256(original).hexdigest() != photo.digest:
+                raise ValueError("Original checksum mismatch")
+            derivatives = optimize_cover_images(original)
+            files = {
+                kind: publish_bytes(settings.media_root, content)
+                for kind, content in derivatives.items()
+            }
+        except HTTPException as error:
+            raise HTTPException(
+                422, "The original could not be decoded. Restore the original and retry."
+            ) from error
+        except (OSError, ValueError) as error:
+            raise HTTPException(
+                503,
+                "Could not generate the cover. Check the original and media storage, then retry.",
+            ) from error
+        if cover is None:
+            cover = HikeCover(hike_id=hike_id)
+            db.add(cover)
+        cover.photo_id = photo.id
+        cover.content_type = "image/webp"
+        cover.sha256 = files.pop("image")
+        for kind, digest in files.items():
+            if kind in cover.assets:
+                cover.assets[kind].sha256 = digest
+            else:
+                cover.assets[kind] = HikeCoverDerivative(kind=kind, sha256=digest)
+    try:
+        db.commit()
+    except SQLAlchemyError as error:
+        db.rollback()
+        raise HTTPException(503, "The cover could not be saved. Retry the cover change.") from error
+    return PhotoCoverRead(photo_id=payload.photo_id)
+
+
 @router.delete("/photos/{photo_id}", status_code=204)
-def delete_photo(photo_id: UUID, db: DatabaseSession) -> Response:
-    photo = require_photo(db, photo_id)
-    lock_hike(db, photo.hike_id)
-    db.refresh(photo, with_for_update=True)
+def delete_photo(
+    photo_id: UUID,
+    db: DatabaseSession,
+    was_cover: bool = False,
+    draft_owner: UUID | None = None,
+) -> Response:
+    protect_transaction(db, settings.media_root)
+    hike_id = require_photo(db, photo_id).hike_id
+    lock_hike(db, hike_id)
+    photo = db.get(Photo, photo_id, populate_existing=True)
+    if photo is None:
+        raise HTTPException(404, "Photo not found")
+    require_draft_owner(db, draft_owner, hike_id)
+    cover = db.get(HikeCover, hike_id)
+    removes_cover = cover is not None and cover.photo_id == photo.id
+    if removes_cover != was_cover:
+        raise cover_conflict(cover.photo_id if cover else None)
+    if removes_cover and cover is not None:
+        db.delete(cover)
+        db.flush()
     retire_units(db, "photo", [photo_id])
     db.delete(photo)
     db.commit()
@@ -323,8 +370,15 @@ def get_image(
     locale: Literal["en", "sv", "cs"] = "en",
 ) -> Response:
     photo = visible_photo(db, photo_id, locale, admin)
-    path = photo_files_directory(settings.media_root, photo.id, photo.digest) / variant
-    if digest != photo.digest or not path.is_file():
+    checksum = photo.thumbnail_sha256 if variant == "thumbnail" else photo.fullscreen_sha256
+    if digest == photo.digest and checksum != digest:
+        url = request.url
+        current = url.replace(path=f"{url.path.rsplit('/', 1)[0]}/{checksum}")
+        return RedirectResponse(
+            f"{current.path}?{current.query}", headers={"Cache-Control": "no-store"}
+        )
+    path = media_path(settings.media_root, file_key(checksum))
+    if digest != checksum or not path.is_file():
         raise HTTPException(404, "Image not found")
     headers = {
         "Cache-Control": "private, no-store" if admin else PUBLIC_MEDIA_CACHE,
@@ -344,43 +398,16 @@ def get_image(
 )
 def get_original(photo_id: UUID, db: DatabaseSession) -> FileResponse:
     photo = require_photo(db, photo_id)
-    path = photo_files_directory(settings.media_root, photo.id, photo.digest) / "original"
+    path = media_path(settings.media_root, file_key(photo.digest))
     if not path.is_file():
         raise HTTPException(404, "Original not found")
-    extension = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/webp": ".webp",
-        "image/heif": ".heif",
-        "image/heic": ".heic",
-        "image/gif": ".gif",
-    }.get(photo.original_type, "")
+    extension = ORIGINAL_EXTENSIONS.get(photo.original_type, "")
     return FileResponse(
         path,
         media_type=photo.original_type,
         filename=f"{photo.id}{extension}",
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
-
-
-@event.listens_for(Session, "after_flush")
-def collect_deleted_files(db: Session, _: Any) -> None:
-    paths = db.info.setdefault("deleted_photo_paths", {})
-    for entity in db.deleted:
-        if isinstance(entity, Photo):
-            path = photo_directory(entity.id)
-            paths[path] = directory_identity(path)
-
-
-@event.listens_for(Session, "after_commit")
-def delete_committed_files(db: Session) -> None:
-    for path, identity in db.info.pop("deleted_photo_paths", {}).items():
-        remove_owned_directory(path, identity)
-
-
-@event.listens_for(Session, "after_rollback")
-def keep_rolled_back_files(db: Session) -> None:
-    db.info.pop("deleted_photo_paths", None)
 
 
 @router.get("/photos", response_model=Page[PhotoRead])

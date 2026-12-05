@@ -2,7 +2,7 @@
 
 FastAPI API with SQLAlchemy 2 and Alembic. The application package is `knut_vandrar_backend` under `src/`; API routes, schemas, database setup, models, translation adapters, and settings each have separate modules. Hikes and reusable trails are exposed through public CRUD routes. Hike localized content has English source text plus stored Swedish and Czech translations; optional information cards use a typed API union backed by PostgreSQL JSONB. From the repository root, start the full development stack with `./scripts/compose.sh up --build`. `src/knut_vandrar_backend/settings.py` validates and loads backend configuration. Compose builds its connection using `DATABASE_SERVICE_HOST`, `POSTGRES_INTERNAL_PORT`, and the PostgreSQL credentials; a host-run backend uses the existing `DATABASE_URL` and `POSTGRES_PORT` from the root `.env`. `API_HOST` and `API_PORT` control the API listener, while `BACKEND_PORT` selects its host-published port.
 
-Trail logos and hike cover images are stored as image bytes in PostgreSQL. `PUT /api/locations/{location_id}/logo` and `PUT /api/hikes/{hike_id}/cover-image` accept a raw image body (`application/octet-stream`); supported formats are PNG, JPEG, GIF, WebP, and SVG. Logos accept up to 5 MiB; hike cover images accept up to 25 MB (25,000,000 bytes). Trail responses include an absolute `logo_url`, and hike list/detail responses include an absolute `cover_image_url`; those URLs are served by the matching `GET` endpoints. Replace an image by uploading another image to the same endpoint, or remove it with the matching `DELETE` endpoint. For example, after creating a trail and saving its ID:
+Trail logos are stored in PostgreSQL. `PUT /api/locations/{location_id}/logo` accepts a raw PNG, JPEG, GIF, WebP, or SVG body (`application/octet-stream`) up to 5 MiB. Trail responses include an absolute `logo_url`. Replace a logo with another upload or remove it through the matching `DELETE` endpoint. For example, after creating a trail and saving its ID:
 
 ```sh
 curl --fail-with-body --request PUT "$API_URL/api/locations/$LOCATION_ID/logo" \
@@ -80,7 +80,6 @@ information-card and translation configuration and assignments remains in the mi
 The checked-in FastAPI OpenAPI export is the frontend contract; regenerate it with
 `python scripts/export_openapi.py` and verify with `--check` after API changes.
 
-
 ## Backend write authentication
 
 Content GET/HEAD reads are public. Translation editing, configuration, editorial queues and processing require admin authentication for reads. Every POST, PUT, PATCH and DELETE API operation inherits
@@ -112,22 +111,19 @@ Migration retains legacy translation and configuration snapshots, existing slugs
 
 ## Hike covers
 
-New raster cover uploads keep the exact original privately in PostgreSQL and produce
-WebP files for the full-width masthead (up to 3840 px on the longest side, quality 86),
-smaller screens (1600 px, quality 82), and hike cards (960 px, quality 82). The upload
-never enlarges the input. SVG covers retain their existing scalable delivery.
-Public cover URLs serve the full cover by default and accept `variant=mobile` or
-`variant=card`. Existing covers use their stored image for all sizes until re-uploaded
-from an original. Database backups and media exports include the private originals
-for new uploads, which may contain EXIF or GPS metadata.
+Hikes select a gallery photo as their cover through `PUT /api/hikes/{hike_id}/photos/cover`.
+The original is stored privately in the media volume and may contain EXIF or GPS metadata.
+Hike responses include `cover_image_url` and responsive URLs for the available cover variants.
+Public cover URLs serve the full cover by default and also accept the `card`, `mobile`,
+`desktop`, and `wide` variants. The database backup ZIP records the selected photo and
+the checksums of the referenced media. The media ZIP contains the original and derivatives.
 
 ## Hike photo galleries
 
 Media can be transferred between environments with the backend CLI and Docker/SSH
 wrappers described in the [media transfer guide](../docs/media-transfers.md).
-Migration `009_media_imports` adds commit receipts for interrupted-import recovery.
-Imported galleries use private digest-versioned subdirectories; legacy uploads remain
-readable through the same public and authenticated image endpoints.
+The tools verify file contents by checksum, reuse valid destination files, and
+protect partially transferred inventories for retry.
 
 `POST /api/hikes/{hike_id}/photos` accepts a single raw image body (admin Bearer token required). The admin UI uploads a selected batch sequentially, reports individual failures and retains successful uploads. Each photo accepts up to **25,000,000 bytes (25 MB)** and **40 megapixels**. HEIC/HEIF is decoded with pinned `pillow-heif`; JPEG, PNG, static GIF and WebP use the existing Pillow pipeline. SVG and animated images are rejected for galleries.
 
@@ -135,11 +131,14 @@ Upload processing applies orientation, strips metadata from public derivatives, 
 
 `GET /api/hikes/{hike_id}/photos?locale=sv&limit=24&offset=0` returns ordered localized metadata and content-versioned public image URLs. Responses are paginated (maximum 100 entries); the frontend loads more metadata on demand, including during fullscreen navigation. `PUT /api/photos/{id}` edits English `alt` and optional `caption` inside `english`. Uploading and saving never request paid translations. Photo alt text and caption use independent managed translations and start with English fallback.
 
-`PUT /api/hikes/{hike_id}/photos/order` accepts `{"ids": [...]}` containing every photo exactly once; writes lock the parent hike to serialize changes to its gallery. `DELETE /api/photos/{id}` deletes metadata and all three files after the database commit. Deleting a hike does the same for its gallery. Filesystem deletion failures are logged and can require cleanup; a crash during upload can leave an unreferenced directory. Never delete referenced directories during cleanup.
+`PUT /api/hikes/{hike_id}/photos/order` accepts `{"ids": [...]}` containing every photo exactly once; writes lock the parent hike to serialize changes to its gallery. Deleting a photo or hike removes its database references. The media cleanup script checks current references and protected inventories before reclaiming files.
 
 Gallery bytes live under centralized `MEDIA_ROOT` (`.media` by default for host development; set an absolute path in the root `.env` when needed). Both local and VPS Compose configurations mount a dedicated **gallery_media** volume at `/media`. Do not expose this directory through a web server or static mount. Only the two derivative endpoints are public; `GET /api/photos/{id}/original` requires admin authentication and returns `private, no-store`. Originals may contain GPS/EXIF data. Derived images use immutable cache URLs; removing an image cannot revoke copies already cached by visitors.
 
-Deployments run migration `008_hike_gallery` through the normal backend entrypoint. No existing cover/logo data or database volumes are changed. Back up the database **and gallery_media volume together**, off the VPS. Regular full VPS backups satisfy this requirement if they include both Docker volumes and support consistent database restoration; no separate image backup is then needed. Database dump scripts alone do not include gallery files. See the [backup guide](../docs/database-backups.md#gallery-images-and-vps-backups). Preserve that volume on rebuilds; do not use `down -v`. No cloud storage account is needed. Originals are stored separately from derivatives so they can be removed later under an explicit retention policy without changing public galleries.
+Keep the database ZIP and a verified copy of its matched media inventory off the running system.
+Full VPS backups can serve the same purpose when they capture both volumes consistently.
+See the [backup and restore guide](../docs/database-backups.md) for the archive format,
+restore checks, and retained rollback data.
 
 ## Manually authored pages
 

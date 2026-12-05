@@ -23,6 +23,7 @@ from tzfpy import get_tzs
 from knut_vandrar_backend.api.hikes import DatabaseSession, publication_revision
 from knut_vandrar_backend.api.schemas.translation import TranslationBlocker
 from knut_vandrar_backend.maps.geometry import distance, segments, track_segments
+from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import (
     HikeStatus,
     LocationKind,
@@ -862,6 +863,7 @@ def prior_import(db: Session, request_id: UUID | None, fingerprint: str) -> Hike
 
 @router.post("", status_code=201)
 def create_import(payload: HikeImport, db: DatabaseSession) -> HikeSourceImport:
+    protect_transaction(db, settings.media_root)
     hike = Hike(
         id=payload.request_id or uuid4(), status=HikeStatus(payload.status), published=False
     )
@@ -908,6 +910,7 @@ def create_import(payload: HikeImport, db: DatabaseSession) -> HikeSourceImport:
 def supplement(
     hike_id: UUID, payload: HikeImport, db: DatabaseSession, expected: str | None = None
 ) -> HikeSourceImport:
+    protect_transaction(db, settings.media_root)
     hike = db.get(Hike, hike_id, with_for_update=True)
     if not hike:
         raise HTTPException(404, "Hike not found")

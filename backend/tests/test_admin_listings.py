@@ -12,7 +12,7 @@ from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.page import PageLocale
 from knut_vandrar_backend.models.track import TrackCollection
-from tests.helpers import _db_session, _planned_payload, _png_image
+from tests.helpers import _db_session, _planned_payload, _png_image, _select_uploaded_cover
 
 LISTINGS = "/api/admin-listings"
 
@@ -78,7 +78,7 @@ def test_hikes_keep_drafts_and_use_card_and_photo_thumbnails(client: TestClient)
     hike = client.post(
         "/_test/published-hikes", json=_planned_payload(location_id=trail["id"])
     ).json()
-    cover = client.put(f"/api/hikes/{hike['id']}/cover-image", content=_png_image((80, 40))).json()
+    cover = _select_uploaded_cover(client, hike["id"], _png_image((80, 40)))
     photo = client.post(f"/api/hikes/{hike['id']}/photos", content=_png_image((80, 40))).json()
     draft_id = UUID(int=1)
     with _db_session(client) as db, db.begin():
@@ -110,9 +110,10 @@ def test_hikes_keep_drafts_and_use_card_and_photo_thumbnails(client: TestClient)
     assert [row["id"] for row in aborted] == [str(draft_id)]
 
     photos = client.get(f"{LISTINGS}/photos", params={"q": "highlands"}).json()["items"]
-    assert len(photos) == 1
-    assert photos[0]["thumbnail_url"] == photo["thumbnail_url"]
-    assert client.get(photos[0]["thumbnail_url"]).headers["content-type"] == "image/webp"
+    by_id = {row["id"]: row for row in photos}
+    assert set(by_id) == {cover["cover_photo_id"], photo["id"]}
+    assert by_id[photo["id"]]["thumbnail_url"] == photo["thumbnail_url"]
+    assert client.get(photo["thumbnail_url"]).headers["content-type"] == "image/webp"
 
 
 def test_tracks_include_every_attachment_and_filter_hike_use(client: TestClient) -> None:

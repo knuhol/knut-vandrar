@@ -15,7 +15,7 @@ from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.listing_relations import ListingRelation, listing_relations
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db, location_is_public
-from knut_vandrar_backend.models.hike import Hike, HikeCoverAsset, HikeCoverImage, HikeTranslation
+from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeCoverDerivative, HikeTranslation
 from knut_vandrar_backend.models.location import (
     AchievementTranslation,
     HikeAchievement,
@@ -88,15 +88,16 @@ def _hikes() -> ListingQuery:
             func.coalesce(Hike.actual_end_at, Hike.planned_end_at).label("end_at"),
             Hike.time_zone,
             Hike.distance_km,
-            HikeCoverImage.sha256.label("cover_hash"),
-            HikeCoverAsset.sha256.label("card_hash"),
+            HikeCover.sha256.label("cover_hash"),
+            HikeCoverDerivative.sha256.label("card_hash"),
         )
         .select_from(Hike)
         .outerjoin(HikeTranslation, _hike_title(Hike.id))
         .outerjoin(LocationTranslation, _location_name(Hike.location_id))
-        .outerjoin(HikeCoverImage, HikeCoverImage.hike_id == Hike.id)
+        .outerjoin(HikeCover, HikeCover.hike_id == Hike.id)
         .outerjoin(
-            HikeCoverAsset, and_(HikeCoverAsset.hike_id == Hike.id, HikeCoverAsset.kind == "card")
+            HikeCoverDerivative,
+            and_(HikeCoverDerivative.hike_id == Hike.id, HikeCoverDerivative.kind == "card"),
         )
     )
 
@@ -144,7 +145,7 @@ def _photos() -> ListingQuery:
             STORES["photo"].search_name().label("title"),
             PhotoTranslation.caption.label("search_text"),
             HikeTranslation.title.label("context"),
-            Photo.digest.label("photo_hash"),
+            Photo.thumbnail_sha256.label("photo_hash"),
         )
         .select_from(Photo)
         .outerjoin(

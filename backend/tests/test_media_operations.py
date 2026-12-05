@@ -1,0 +1,102 @@
+"""Operations use strict targeting and pre-transfer checksum comparison."""
+
+import json
+from io import StringIO
+from pathlib import Path
+
+import pytest
+
+from knut_vandrar_backend.media.cli import Endpoint, arguments, comparison, perform_transfer
+from knut_vandrar_backend.media.manifest import Manifest, MediaFile
+from knut_vandrar_backend.media.presentation import Reporter
+from knut_vandrar_backend.media.storage import file_key
+
+
+@pytest.mark.parametrize(
+    "arguments_",
+    [
+        ["--from", "dev", "--to", "local"],
+        ["--from", "dev", "--to", "local", "--ssh=-oProxyCommand=echo"],
+        ["--from", "local", "--to", "prod", "--ssh", "alias;bad"],
+        ["--from", "local", "--to", "local"],
+        ["--from", "production", "--to", "local", "--ssh", "alias"],
+    ],
+)
+def test_invalid_sync_target_is_rejected(arguments_: list[str]) -> None:
+    with pytest.raises(SystemExit) as error:
+        arguments("media-sync", arguments_)
+    assert error.value.code == 2
+
+
+def test_endpoint_quotes_custom_ssh_checkout_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MEDIA_REMOTE_CHECKOUTS_DIR", "/safe/path with spaces/and 'quote'")
+    endpoint = Endpoint(tmp_path, "prod", "configured-alias")
+    command = endpoint.command("backend", "probe")
+    assert command[0] == "ssh"
+    assert command[-3:-1] == ["--", "configured-alias"]
+    assert command[-1].endswith("&& exec ./scripts/operation-endpoint.sh prod backend probe")
+    assert "path with spaces" in command[-1]
+    assert "StrictHostKeyChecking=yes" in command
+
+
+def test_comparison_reuses_good_files_individually(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    items = tuple(
+        MediaFile(file_key(digest), size, digest)
+        for digest, size in (("a" * 64, 16), ("b" * 64, 32), ("c" * 64, 64))
+    )
+    manifest = Manifest.create(items, "test-revision", "test_schema")
+
+    def probe(_endpoint: Endpoint, action: str, payload: bytes) -> bytes:
+        assert action == "probe"
+        assert Manifest.decode(payload) == manifest
+        return json.dumps(
+            {
+                "valid": [items[0].path, items[2].path],
+                "missing": [],
+                "corrupt": [items[1].path],
+            }
+        ).encode()
+
+    monkeypatch.setattr(Endpoint, "backend", probe)
+    needed, reused = comparison(
+        Endpoint(tmp_path, "dev", "test"), manifest, Reporter(stream=StringIO())
+    )
+    assert needed == [items[1]]
+    assert reused == 80
+
+
+def test_noop_transfer_reverifies_and_protects_media(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    digest = "a" * 64
+    key = file_key(digest)
+    manifest = Manifest.create([MediaFile(key, 1_000_000, digest)], "revision", "schema")
+    endpoint = Endpoint(tmp_path, "dev", "test")
+    actions = []
+
+    def backend(_endpoint: Endpoint, action: str, payload: bytes) -> bytes:
+        actions.append(action)
+        assert Manifest.decode(payload) == manifest
+        reply = (
+            {"valid": [key], "missing": [], "corrupt": []}
+            if action == "probe"
+            else {"files": 0, "bytes": 0, "protection": "internal-protection"}
+        )
+        return json.dumps(reply).encode()
+
+    monkeypatch.setattr(Endpoint, "backend", backend)
+    stream = StringIO()
+    result = perform_transfer(endpoint, manifest, Reporter(stream=stream))
+    assert actions == ["probe", "retain"]
+    assert result.details["Data transferred"] == "0 B"
+    assert result.details["Files reused"] == "1"
+    assert "All required files are already available" in stream.getvalue()
+    assert "Transferring" not in stream.getvalue()
+    assert "internal-protection" not in stream.getvalue()

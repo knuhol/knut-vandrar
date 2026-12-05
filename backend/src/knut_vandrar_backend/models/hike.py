@@ -11,9 +11,9 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
-    LargeBinary,
     Numeric,
     String,
     Text,
@@ -153,53 +153,51 @@ class Hike(Base):
         back_populates="hike", cascade="all, delete-orphan", order_by="HikeInfoCard.sort_order"
     )
     photos: Mapped[list["Photo"]] = relationship(cascade="all, delete-orphan")
-    cover_image: Mapped["HikeCoverImage | None"] = relationship(
+    cover_image: Mapped["HikeCover | None"] = relationship(
         back_populates="hike", cascade="all, delete-orphan", uselist=False
     )
 
 
 CoverVariant = Literal["card", "mobile", "desktop", "wide"]
-COVER_ASSET_NAMES = frozenset({"original", "card", "mobile", "desktop", "wide"})
 
 
-class HikeCoverImage(Base):
-    __tablename__ = "hike_cover_images"
-
-    hike_id: Mapped[UUID] = mapped_column(
-        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
-    )
-    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
-    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
-    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    hike: Mapped[Hike] = relationship(back_populates="cover_image")
-    assets: Mapped[dict[str, "HikeCoverAsset"]] = relationship(
-        collection_class=attribute_keyed_dict("kind"), cascade="all, delete-orphan"
-    )
-
-    def set_asset(self, kind: str, content: bytes, sha256: str) -> None:
-        asset = self.assets.get(kind)
-        if asset is None:
-            asset = HikeCoverAsset(kind=kind)
-            self.assets[kind] = asset
-        asset.content = content
-        asset.sha256 = sha256
-
-
-class HikeCoverAsset(Base):
-    __tablename__ = "hike_cover_assets"
+class HikeCover(Base):
+    __tablename__ = "hike_covers"
     __table_args__ = (
-        CheckConstraint(
-            "kind IN ('original', 'card', 'mobile', 'desktop', 'wide')",
-            name="ck_hike_cover_asset_kind",
+        ForeignKeyConstraint(
+            ("hike_id", "photo_id"),
+            ("hike_photos.hike_id", "hike_photos.id"),
+            ondelete="CASCADE",
+            name="fk_hike_covers_owned_photo",
         ),
     )
 
     hike_id: Mapped[UUID] = mapped_column(
-        ForeignKey("hike_cover_images.hike_id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
+    )
+    photo_id: Mapped[UUID]
+    content_type: Mapped[str] = mapped_column(String(100))
+    sha256: Mapped[str] = mapped_column(String(64))
+    hike: Mapped[Hike] = relationship(back_populates="cover_image")
+    assets: Mapped[dict[str, "HikeCoverDerivative"]] = relationship(
+        collection_class=attribute_keyed_dict("kind"), cascade="all, delete-orphan"
+    )
+
+
+class HikeCoverDerivative(Base):
+    __tablename__ = "hike_cover_derivatives"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('card', 'mobile', 'desktop', 'wide')",
+            name="ck_hike_cover_derivative_kind",
+        ),
+    )
+
+    hike_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hike_covers.hike_id", ondelete="CASCADE"), primary_key=True
     )
     kind: Mapped[str] = mapped_column(String(16), primary_key=True)
-    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+    sha256: Mapped[str] = mapped_column(String(64))
 
 
 class HikeTranslation(Base):

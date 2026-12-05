@@ -56,7 +56,7 @@ test('switching gallery photos preserves the correct caption, translation and co
     })
     render(
       <EditorSections initialSection="gallery">
-        <GalleryEditor hikeId="h1" onDirtyChange={jest.fn()} />
+        <GalleryEditor savedCover={null} hikeId="h1" onDirtyChange={jest.fn()} />
       </EditorSections>,
     )
     const first = await screen.findByRole('button', { name: '1. Lake' })
@@ -140,7 +140,7 @@ test('collection retry uploads the remaining file without resubmitting acknowled
   })
   render(
     <EditorSections initialSection="gallery">
-      <GalleryEditor hikeId="h" onDirtyChange={jest.fn()} />
+      <GalleryEditor savedCover={null} hikeId="h" onDirtyChange={jest.fn()} />
     </EditorSections>,
   )
   await screen.findByRole('button', { name: '1. Lake' })
@@ -194,7 +194,7 @@ test('a normalized photo acknowledgement preserves the focused text and caret', 
   render(
     <DraftOwner.Provider value="h">
       <EditorSections initialSection="gallery">
-        <GalleryEditor hikeId="h" onDirtyChange={jest.fn()} />
+        <GalleryEditor savedCover={null} hikeId="h" onDirtyChange={jest.fn()} />
       </EditorSections>
     </DraftOwner.Provider>,
   )
@@ -216,4 +216,50 @@ test('a normalized photo acknowledgement preserves the focused text and caret', 
   expect(input).toHaveFocus()
   expect(input).toHaveValue('Forest camp. ')
   expect((input as HTMLTextAreaElement).selectionStart).toBe('Forest camp. '.length)
+})
+
+test('keeps the previous cover while Save photos processes a replacement', async () => {
+  const photos = ['Lake', 'Ridge'].map((alt, index) => ({
+    id: 'p' + String(index + 1),
+    alt,
+    caption: null,
+    thumbnail_url: '/api/photos/thumbnail',
+    translation: { locale: 'en', review_status: 'source' },
+  }))
+  const held = Promise.withResolvers<{ photo_id: string }>()
+  const apiMock = jest.mocked(api)
+  apiMock.mockImplementation((path, method) => {
+    if (path === 'hikes/h1/photos/cover' && method === 'PUT') {
+      return held.promise
+    }
+    if (path.startsWith('translations/fields/photo/')) {
+      const [field, id] = path.split('/').slice(3)
+      return Promise.resolve(translationFixtures(id, 'photo.' + field, null, null))
+    }
+    return Promise.resolve({ items: photos, total: photos.length })
+  })
+  const dirty = jest.fn()
+  render(
+    <EditorSections initialSection="gallery">
+      <GalleryEditor savedCover="p1" hikeId="h1" onDirtyChange={dirty} />
+    </EditorSections>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: '2. Ridge' }))
+  fireEvent.click(screen.getByRole('button', { name: messages.galleryCover.set }))
+  expect(dirty).toHaveBeenLastCalledWith(true)
+  expect(screen.getByRole('button', { name: 'Cover 1. Lake' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Cover pending 2. Ridge' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.savePhotos }))
+  expect(screen.getByRole('progressbar', { name: messages.galleryCover.generating })).toBeVisible()
+  expect(apiMock).toHaveBeenCalledWith('hikes/h1/photos/cover', 'PUT', {
+    expected: 'p1',
+    photo_id: 'p2',
+  })
+  await act(async () => {
+    held.resolve({ photo_id: 'p2' })
+    await held.promise
+  })
+  expect(screen.getByRole('button', { name: 'Cover 2. Ridge' })).toBeVisible()
+  expect(screen.getByRole('button', { name: '1. Lake' })).toBeVisible()
+  expect(dirty).toHaveBeenLastCalledWith(false)
 })
