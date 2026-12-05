@@ -7,9 +7,15 @@ import type { openapi } from '@/generated/openapi'
 
 type Schemas = NormalizeOAS<typeof openapi>['components']['schemas']
 
+export type TagSummary = FromSchema<Schemas['TagSummary']>
+export type TagOption = FromSchema<Schemas['TagOption']>
+export type TagGroupSummary = FromSchema<Schemas['TagGroupSummary']>
+export type RegistryListingRow = FromSchema<Schemas['RegistryListingRow']>
+export type TagPage<T> = { items: T[]; total: number }
 export type TagDefinition = FromSchema<Schemas['TagDefinition']>
 export type TagGroup = FromSchema<Schemas['TagGroupDefinition']>
 export type TagRegistry = FromSchema<Schemas['TagRegistryRead']>
+export type TagDeletionPreview = FromSchema<Schemas['TagDeletionPreview']>
 export type TagUsageSummary = FromSchema<Schemas['TagUsageSummary']>
 export type TagUsage = FromSchema<Schemas['TagUsage']>
 export type TagEntity = FromSchema<Schemas['TagEntity']>
@@ -37,10 +43,6 @@ export function readTagRegistry(signal: AbortSignal) {
 
 export function tagNameSearch(value: string) {
   return value.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase().trim()
-}
-
-export function tagAppliesTo(scope: TagScope | undefined, entity: TagEntity) {
-  return scope == null || scope.includes(entity)
 }
 
 export function scopeLabel(value: TagScope) {

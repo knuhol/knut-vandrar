@@ -1500,6 +1500,8 @@
       "one": "This tag will be permanently deleted and removed from {count} entity.",
       "other": "This tag will be permanently deleted and removed from {count} entities."
     },
+    "deletionChanged": "The deletion consequences changed. Review them before confirming again.",
+    "deletionGroup": "This tag will also be removed from {name}.",
     "deleteUnused": "This tag will be permanently deleted. It is currently unused.",
     "deleteGroupDetail": {
       "one": "The group will be permanently deleted. Its {count} tag will become a standalone tag with its current uses and supported entity types.",

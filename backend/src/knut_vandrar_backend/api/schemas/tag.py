@@ -50,12 +50,15 @@ class TagUsageSummary(BaseModel):
     first: TagUsage
 
 
-class TagDefinition(PublishedTag, TranslatedSectionRead):
+class TagSummary(PublishedTag):
     group_id: UUID | None
     group_name: str | None
     applies_to: TagScope
-    usage_count: int
     position: int
+
+
+class TagDefinition(TagSummary, TranslatedSectionRead):
+    usage_count: int
 
 
 class TagWrite(SectionTranslations):
@@ -63,7 +66,7 @@ class TagWrite(SectionTranslations):
     icon: IconReference
     applies_to: TagScope = None
     group_id: UUID | None = None
-    acknowledged_matches: list[UUID] = Field(default_factory=list)
+    similarity_acknowledgment: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 class TagGroupWrite(BaseModel):
@@ -71,10 +74,28 @@ class TagGroupWrite(BaseModel):
     applies_to: TagScope = None
 
 
-class TagGroupDefinition(TagGroupWrite):
+class TagGroupSummary(TagGroupWrite):
     id: UUID
     position: int
+
+
+class TagGroupDefinition(TagGroupSummary):
     members: list[TagDefinition]
+
+
+class TagDeletionConfirmation(BaseModel):
+    signature: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class TagDeletionAssignment(TagUsage):
+    tag_id: UUID
+
+
+class TagDeletionPreview(TagDeletionConfirmation):
+    name: str
+    group: TagGroupWrite | None = None
+    members: list[PublishedTag] = Field(default_factory=list)
+    assignments: list[TagDeletionAssignment]
 
 
 class RegistryMembership(BaseModel):
@@ -85,7 +106,7 @@ class TagMemberWrite(SectionTranslations):
     id: UUID | None = None
     english: TagEnglish | None = None
     icon: IconReference | None = None
-    acknowledged_matches: list[UUID] = Field(default_factory=list)
+    similarity_acknowledgment: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     before_group: RegistryMembership | None = None
     before_name: str | None = None
     before_icon: IconReference | None = None
@@ -122,5 +143,21 @@ class TagOrder(BaseModel):
 
 class TagRegistryRead(BaseModel):
     order: list[RegistryItem]
-    tags: list[TagDefinition]
-    groups: list[TagGroupDefinition]
+    tags: list[TagSummary]
+    groups: list[TagGroupSummary]
+
+
+class RegistryListingRow(RegistryItem):
+    name: str
+    icon: str | None
+    applies_to: TagScope
+    member_count: int
+    matching_member: str | None
+
+
+class TagLookup(BaseModel):
+    ids: list[UUID]
+
+
+class TagOption(TagSummary):
+    usage_count: int | None = None

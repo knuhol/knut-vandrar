@@ -3,6 +3,8 @@ import { Alert, Box, Button, Stack, Typography } from '@mui/material'
 import { Layers, ListOrdered, Plus } from 'lucide-react'
 
 import { EntityHeader } from '../EntityHeader'
+import { useInitialAdminRead } from '../AdminPage'
+import { ReadError } from '../ReadError'
 import {
   DirectoryLink,
   DirectoryRow,
@@ -14,16 +16,17 @@ import { AppliedOptions, ListFilter } from '../EntityList/ListOptions'
 import { formInputWidth } from '../adminFormLayout'
 import { SearchInput } from '../SearchInput'
 import { PersistenceControls } from '../PersistenceControls'
+import { useTagPages } from './useTagPages'
 import { TagOrderList } from './TagOrderList'
 import { changedOrderIds } from './tagOrderChanges'
-import { SupportedIcon } from '@/icons/SupportedIcon'
+import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import {
   type TagRegistry as Registry,
   type RegistryItem,
+  type RegistryListingRow,
   type TagEntity,
   scopeLabel,
   tagApi,
-  tagAppliesTo,
   tagTypes,
   tagNameSearch,
 } from '@/admin/tags'
@@ -34,6 +37,7 @@ import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
 const pageSize = 50
+const emptyRegistry: Registry = { order: [], tags: [], groups: [] }
 const columns = 'minmax(0, 3fr) minmax(6rem, 0.5fr) minmax(10rem, 1fr)'
 const searchWidth = '21.25rem'
 const filterWidth = formInputWidth('standard')
@@ -49,18 +53,16 @@ const applicabilityOptions = [
 
 export function TagRegistry({
   initial,
-  reorder,
   onDirtyChange,
 }: {
-  initial: Registry
-  reorder: boolean
+  initial?: Registry
   onDirtyChange: (dirty: boolean) => void
 }) {
-  const [registry, setRegistry] = useState(initial)
-  const [order, setOrder] = useState(initial.order)
+  const reorder = Boolean(initial)
+  const [registry, setRegistry] = useState(initial ?? emptyRegistry)
+  const [order, setOrder] = useState(registry.order)
   const [search, setSearch] = useState('')
   const [applicability, setApplicability] = useState<TagEntity | ''>('')
-  const [limit, setLimit] = useState(pageSize)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState('')
   const changedIds = changedOrderIds(registry.order, order)
@@ -76,43 +78,59 @@ export function TagRegistry({
     () => new Map(registry.groups.map((group) => [group.id, group])),
     [registry.groups],
   )
+  const tagsByGroup = useMemo(
+    () => Map.groupBy(registry.tags, (tag) => tag.group_id),
+    [registry.tags],
+  )
   const term = tagNameSearch(search)
   const nameSearch = (name: string) => tagNameSearch(name).includes(term)
-  const matched = order.filter((item) => {
-    const group = groupById.get(item.id)
-    const tag = tagById.get(item.id)
-    const definition = group ?? tag
-    return (
-      definition &&
-      (reorder || !applicability || tagAppliesTo(definition.applies_to, applicability)) &&
-      (nameSearch(definition.name) || group?.members.some((member) => nameSearch(member.name)))
-    )
+  const matched = term
+    ? order.filter((item) => {
+        const name = groupById.get(item.id)?.name ?? tagById.get(item.id)?.name ?? ''
+        return nameSearch(name) || tagsByGroup.get(item.id)?.some((tag) => nameSearch(tag.name))
+      })
+    : order
+  const listingSearch = new URLSearchParams({
+    query: search,
+    ...(applicability ? { entity: applicability } : {}),
   })
+  const listing = useTagPages<RegistryListingRow>(
+    '/listing',
+    String(listingSearch),
+    !reorder,
+    pageSize,
+  )
+  useInitialAdminRead({ pending: listing.pending, error: listing.error, retry: listing.retry })
 
-  function row(item: RegistryItem, ordered = false) {
-    const tag = tagById.get(item.id)
-    const group = groupById.get(item.id)
-    const name = group?.name ?? tag?.name ?? ''
-    const href = group ? adminHref('tags', 'groups', item.id) : adminHref('tags', item.id)
-    const icon = (
+  function icon(item: { kind: RegistryItem['kind']; icon?: string | null }) {
+    return (
       <Box sx={{ color: adminColor('entity', 'tag'), display: 'flex' }}>
-        {group ? <Layers size={20} /> : <SupportedIcon icon={tag?.icon ?? 'tag'} size={20} />}
+        {item.kind === 'group' ? (
+          <Layers size={20} />
+        ) : (
+          <AdminSupportedIcon icon={item.icon ?? 'tag'} size={20} />
+        )}
       </Box>
     )
-    const member =
-      term && group && !nameSearch(group.name)
-        ? group.members.find((entry) => nameSearch(entry.name))
-        : null
-    if (ordered) {
-      return (
-        <Stack direction="row" gap={1} alignItems="center">
-          {icon}
-          <Typography variant="listingName" noWrap title={name}>
-            {name}
-          </Typography>
-        </Stack>
-      )
-    }
+  }
+
+  function orderRow(item: RegistryItem) {
+    const tag = tagById.get(item.id)
+    const name = groupById.get(item.id)?.name ?? tag?.name ?? ''
+    return (
+      <Stack direction="row" gap={1} alignItems="center">
+        {icon({ ...item, icon: tag?.icon })}
+        <Typography variant="listingName" noWrap title={name}>
+          {name}
+        </Typography>
+      </Stack>
+    )
+  }
+
+  function row(item: RegistryListingRow) {
+    const group = item.kind === 'group'
+    const href = group ? adminHref('tags', 'groups', item.id) : adminHref('tags', item.id)
+    const member = term && !nameSearch(item.name) ? item.matching_member : null
     return (
       <DirectoryRow key={item.id}>
         <Box
@@ -128,18 +146,18 @@ export function TagRegistry({
         >
           <DirectoryLink
             primary
-            leading={icon}
+            leading={icon(item)}
             chevron="row-end"
             href={href}
-            metadata={member ? labels.matchesMember.replace('{name}', member.name) : undefined}
+            metadata={member ? labels.matchesMember.replace('{name}', member) : undefined}
           >
-            {name}
+            {item.name}
           </DirectoryLink>
           <Typography variant="listingMetadata" color="text.secondary">
-            {group && pluralCount(group.members.length, labels.memberCount)}
+            {group && pluralCount(item.member_count, labels.memberCount)}
           </Typography>
           <Typography variant="listingMetadata" color="text.secondary">
-            {scopeLabel(group?.applies_to ?? tag?.applies_to ?? null)}
+            {scopeLabel(item.applies_to ?? null)}
           </Typography>
         </Box>
       </DirectoryRow>
@@ -152,7 +170,7 @@ export function TagRegistry({
       value={search}
       onChange={(next) => {
         setSearch(next)
-        setLimit(pageSize)
+        listing.reset()
       }}
     />
   )
@@ -224,7 +242,7 @@ export function TagRegistry({
                 options={applicabilityOptions}
                 onChange={(next) => {
                   setApplicability(next)
-                  setLimit(pageSize)
+                  listing.reset()
                 }}
               />
             </Box>
@@ -251,7 +269,7 @@ export function TagRegistry({
             itemName={(item) => groupById.get(item.id)?.name ?? tagById.get(item.id)?.name ?? ''}
             matching={term ? matched.map((item) => item.id) : undefined}
             onChange={setOrder}
-            render={(item) => row(item, true)}
+            render={orderRow}
             footer={(paging) => (
               <PersistenceControls
                 signature={signature}
@@ -277,10 +295,10 @@ export function TagRegistry({
                 reset: () => {
                   setApplicability('')
                   setSearch('')
-                  setLimit(pageSize)
+                  listing.reset()
                 },
               }}
-              total={matched.length}
+              total={listing.total ?? listing.items.length}
             />
           )}
           <Box
@@ -298,18 +316,12 @@ export function TagRegistry({
             ))}
           </Box>
           <EntityDirectoryPresentation>
-            <DirectoryRows>{matched.slice(0, limit).map((item) => row(item))}</DirectoryRows>
+            <DirectoryRows>{listing.items.map((item) => row(item))}</DirectoryRows>
           </EntityDirectoryPresentation>
-          {matched.length === 0 && <Typography role="status">{labels.noMatches}</Typography>}
-          {matched.length > limit && (
-            <Button
-              onClick={() => {
-                setLimit((count) => count + pageSize)
-              }}
-            >
-              {labels.more}
-            </Button>
-          )}
+          {listing.error && <ReadError message={listing.error} retry={listing.retry} />}
+          {listing.pending && <Typography role="status">{messages.loading}</Typography>}
+          {listing.total === 0 && <Typography role="status">{labels.noMatches}</Typography>}
+          {listing.more && <Button onClick={listing.more}>{labels.more}</Button>}
         </>
       )}
     </Stack>

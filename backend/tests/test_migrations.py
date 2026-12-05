@@ -760,8 +760,47 @@ def test_unified_tags_migrate_descriptive_metadata_and_region_history(
             ):
                 conn.execute(text(sql), ids)
 
+            conn.execute(
+                text("""
+                INSERT INTO field_translation_history (id, field_type, owner_id, target_locale, action, snapshot, created_at)
+                SELECT gen_random_uuid(), 'region', :region, 'sv', action,
+                       '{"entity_type":"region", "nested":{"label":"Lappland"}}',
+                       '2026-03-10T12:40:00Z'::timestamptz
+                FROM unnest(ARRAY['legacy_group', 'legacy_version']) AS action
+            """),
+                ids,
+            )
+            history_before = (
+                conn.execute(
+                    text("""
+                SELECT to_jsonb(history) - 'field_type' FROM field_translation_history AS history
+                WHERE owner_id = :region ORDER BY action
+            """),
+                    ids,
+                )
+                .scalars()
+                .all()
+            )
+
         command.upgrade(config, "head")
         with engine.connect() as conn:
+            history_after = (
+                conn.execute(
+                    text("""
+                SELECT to_jsonb(history) - 'field_type' FROM field_translation_history AS history
+                WHERE owner_id = :region AND field_type IN ('tag', 'tag.name') ORDER BY action
+            """),
+                    ids,
+                )
+                .scalars()
+                .all()
+            )
+            assert len(history_after) == 3 and history_after == history_before
+            assert not conn.execute(
+                text("""
+                SELECT 1 FROM field_translation_history WHERE field_type IN ('region', 'region.name')
+            """)
+            ).all()
             assert not inspect(conn).has_table("regions")
             assert "route_scope" not in {col["name"] for col in inspect(conn).get_columns("hikes")}
             for table, owner, key, expected in (

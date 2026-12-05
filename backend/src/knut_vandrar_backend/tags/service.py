@@ -1,5 +1,7 @@
 """Canonical ordering, assignment validation and descriptive tag projections."""
 
+import hashlib
+import json
 import re
 from collections import defaultdict
 from difflib import SequenceMatcher
@@ -7,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import String, and_, case, delete, func, literal, select, union_all
+from sqlalchemy import Select, String, and_, case, delete, func, literal, select, union_all
 from sqlalchemy.orm import Session, aliased
 
 from knut_vandrar_backend.api.schemas.tag import (
@@ -17,6 +19,8 @@ from knut_vandrar_backend.api.schemas.tag import (
     RegistryItem,
     TagDefinition,
     TagGroupDefinition,
+    TagGroupSummary,
+    TagSummary,
     TagUsage,
     TagUsageSummary,
 )
@@ -63,10 +67,9 @@ def assignment_store(owner: Hike | HikingLocation) -> tuple[Any, Any]:
     return LocationTag, LocationTag.location_id
 
 
-def write_assignments(
-    db: Session, owner: Hike | HikingLocation, ids: list[UUID], entity: TagEntity
-) -> None:
+def write_assignments(db: Session, owner: Hike | HikingLocation, ids: list[UUID]) -> None:
     lock_registry(db)
+    entity = TagEntity.HIKE if isinstance(owner, Hike) else location_type(owner.kind)
     if len(set(ids)) != len(ids):
         raise problem("Choose each tag only once.", "tag_ids")
     rows = db.execute(
@@ -333,44 +336,66 @@ def renumber(items: list[Tag | TagGroup] | list[Tag]) -> None:
         item.position = position
 
 
-def tag_definitions(db: Session, tag_ids: list[UUID] | None = None) -> list[TagDefinition]:
-    usage = usage_query()
-    counts = select(usage.c.tag_id, func.count().label("total")).group_by(usage.c.tag_id).subquery()
-    query = (
-        select(Tag, TagGroup, TagTranslation.name, func.coalesce(counts.c.total, 0))
+def tag_summary_query() -> Select[*tuple[Any, ...]]:
+    return (
+        select(
+            Tag.id,
+            Tag.icon,
+            Tag.group_id,
+            Tag.position,
+            TagTranslation.name,
+            TagGroup.name.label("group_name"),
+            case((Tag.group_id.is_not(None), TagGroup.applies_to), else_=Tag.applies_to).label(
+                "applies_to"
+            ),
+        )
         .join(
             TagTranslation,
             and_(TagTranslation.tag_id == Tag.id, TagTranslation.locale_code == SOURCE),
         )
         .outerjoin(TagGroup, Tag.group_id == TagGroup.id)
-        .outerjoin(counts, counts.c.tag_id == Tag.id)
         .order_by(func.coalesce(TagGroup.position, Tag.position), Tag.position, Tag.id)
     )
+
+
+def tag_summaries(db: Session, tag_ids: list[UUID] | None = None) -> list[TagSummary]:
+    query = tag_summary_query()
     if tag_ids is not None:
         query = query.where(Tag.id.in_(tag_ids))
-    return [
-        TagDefinition(
-            id=tag.id,
-            name=name,
-            icon=tag.icon,
-            group_id=tag.group_id,
-            group_name=group.name if group else None,
-            applies_to=group.applies_to if group else tag.applies_to,
-            usage_count=count,
-            position=tag.position,
+    return [TagSummary.model_validate(row) for row in db.execute(query).mappings()]
+
+
+def usage_counts(db: Session, tag_ids: list[UUID]) -> dict[UUID, int]:
+    if not tag_ids:
+        return {}
+    counts = union_all(
+        select(HikeTag.tag_id, func.count().label("total"))
+        .where(HikeTag.tag_id.in_(tag_ids))
+        .group_by(HikeTag.tag_id),
+        select(LocationTag.tag_id, func.count().label("total"))
+        .where(LocationTag.tag_id.in_(tag_ids))
+        .group_by(LocationTag.tag_id),
+    ).subquery()
+    return {
+        tag_id: total
+        for tag_id, total in db.execute(
+            select(counts.c.tag_id, func.sum(counts.c.total)).group_by(counts.c.tag_id)
         )
-        for tag, group, name, count in db.execute(query)
-    ]
+    }
+
+
+def tag_definitions(db: Session, tag_ids: list[UUID]) -> list[TagDefinition]:
+    tags = tag_summaries(db, tag_ids)
+    counts = usage_counts(db, tag_ids)
+    return [TagDefinition(**tag.model_dump(), usage_count=counts.get(tag.id, 0)) for tag in tags]
+
+
+def group_summary(group: TagGroup) -> TagGroupSummary:
+    return TagGroupSummary.model_validate(group, from_attributes=True)
 
 
 def group_definition(group: TagGroup, definitions: list[TagDefinition]) -> TagGroupDefinition:
-    return TagGroupDefinition(
-        id=group.id,
-        name=group.name,
-        applies_to=group.applies_to,
-        position=group.position,
-        members=[tag for tag in definitions if tag.group_id == group.id],
-    )
+    return TagGroupDefinition(**group_summary(group).model_dump(), members=definitions)
 
 
 def name_key(value: str) -> str:
@@ -400,7 +425,11 @@ def similar_name(left: str, right: str) -> bool:
     )
 
 
-def check_name(db: Session, tag: Tag, name: str, acknowledged: list[UUID]) -> None:
+def consequence_signature(value: object) -> str:
+    return hashlib.sha256(json.dumps(value, separators=(",", ":")).encode()).hexdigest()
+
+
+def check_name(db: Session, tag: Tag, name: str, acknowledged: str | None) -> None:
     key = name_key(name)
     if key == tag.name_key:
         return
@@ -413,12 +442,17 @@ def check_name(db: Session, tag: Tag, name: str, acknowledged: list[UUID]) -> No
             code="duplicate_tag",
             matches=[x.model_dump(mode="json") for x in tag_definitions(db, exact)],
         )
-    matches = [id_ for id_, other in others if similar_name(key, other)]
-    if not set(matches).issubset(acknowledged):
+    matches = [(str(id_), other) for id_, other in others if similar_name(key, other)]
+    signature = consequence_signature([key, matches])
+    if matches and signature != acknowledged:
         raise problem(
             "A similar tag already exists. Use an existing tag or confirm that this is a separate tag.",
             "name",
             code="similar_tags",
-            matches=[x.model_dump(mode="json") for x in tag_definitions(db, matches)],
+            matches=[
+                x.model_dump(mode="json")
+                for x in tag_definitions(db, [UUID(id_) for id_, _ in matches])
+            ],
+            signature=signature,
         )
     tag.name_key = key

@@ -50,7 +50,7 @@ test('tag creation shows and focuses field validation for a blank name and missi
 })
 
 test('group creation validates its name in the shared footer and retains pending input', () => {
-  render(<TagGroupEditor tags={members} onDirtyChange={jest.fn()} />)
+  render(<TagGroupEditor onDirtyChange={jest.fn()} />)
   const name = screen.getByRole('textbox', { name: 'Name' })
   fireEvent.change(name, { target: { value: ' ' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create group' }))
@@ -70,7 +70,7 @@ test('member reordering, removal and inline edits remain pending through rejecti
         ? Promise.reject(new Error('Offline'))
         : Promise.resolve([]),
     )
-  render(<TagGroupEditor initial={group} tags={members} onDirtyChange={dirtyChanged} />)
+  render(<TagGroupEditor initial={group} onDirtyChange={dirtyChanged} />)
   const handle = screen.getByRole('button', { name: 'Reorder item at position 1' })
   fireEvent.keyDown(handle, { key: ' ' })
   fireEvent.keyDown(handle, { key: 'ArrowDown' })

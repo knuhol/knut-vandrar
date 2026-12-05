@@ -17,7 +17,7 @@ import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControl
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
 import { adminColor } from '@/admin/palette'
-import { SupportedIcon } from '@/icons/SupportedIcon'
+import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
@@ -457,7 +457,7 @@ export function AchievementsEditor({
                   }}
                 >
                   <Box sx={{ color: adminColor('entity', 'hike'), display: 'flex' }}>
-                    <SupportedIcon icon={item.en?.icon ?? 'backpack'} size={18} />
+                    <AdminSupportedIcon icon={item.en?.icon ?? 'backpack'} size={18} />
                   </Box>
                   <RecordText
                     primary={item.en?.title || messages.newAchievement}

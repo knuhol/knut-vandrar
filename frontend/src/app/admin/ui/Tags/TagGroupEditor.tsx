@@ -6,7 +6,6 @@ import { useAdminNavigate } from '../useAdminNavigate'
 import { EntityHeader } from '../EntityHeader'
 import { useEditorRead } from '../useEditorRead'
 import { ReadError } from '../ReadError'
-import { RelationshipPanel } from '../EntityList/Relations'
 import { useAdminDirty } from '../useAdminDirty'
 import { useExplicitFieldErrors, type FieldIssue } from '../SectionSave'
 import { EditorFieldRow } from '../EditorFieldRow'
@@ -33,10 +32,10 @@ import {
 import { TagOrderList } from './TagOrderList'
 import { changedOrderIds } from './tagOrderChanges'
 import { TagUsageLinks } from './TagUsage'
-import { matchTags, TagSelector, type TagChoice } from './TagSelector'
-import { SupportedIcon } from '@/icons/SupportedIcon'
+import { TagSelector, useTagOptions, type TagChoice } from './TagSelector'
+import { confirmTagDeletion } from './TagDeletion'
+import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import { saveFormShortcut } from '@/admin/shortcuts'
-import { confirmAdmin } from '@/admin/confirm'
 import { captureSectionTranslations } from '@/admin/managedTranslations'
 import { adminColor } from '@/admin/palette'
 import { valuesEqual } from '@/admin/resources'
@@ -45,6 +44,7 @@ import {
   tagApi,
   type TagScope,
   type TagDefinition,
+  type TagOption,
   type TagGroup,
   type MembershipAvailability,
 } from '@/admin/tags'
@@ -91,7 +91,7 @@ function MemberFields({
         error={validation.issues[prefix + '.name']}
         update={(name) => {
           validation.clear(prefix + '.name')
-          change({ ...edit, english: { name }, acknowledged_matches: [] })
+          change({ ...edit, english: { name }, similarity_acknowledgment: null })
         }}
       />
       <IconPicker
@@ -107,10 +107,10 @@ function MemberFields({
         <TagValidation
           issue={issue}
           onReuse={onReuse}
-          acknowledge={(acknowledged_matches) => {
-            change({ ...edit, acknowledged_matches })
+          acknowledge={(similarity_acknowledgment) => {
+            change({ ...edit, similarity_acknowledgment })
           }}
-          acknowledged={edit.acknowledged_matches}
+          acknowledged={edit.similarity_acknowledgment}
         />
       ) : null}
     </Stack>
@@ -119,11 +119,9 @@ function MemberFields({
 
 export function TagGroupEditor({
   initial,
-  tags,
   onDirtyChange,
 }: {
   initial?: TagGroup
-  tags: TagDefinition[]
   onDirtyChange: (dirty: boolean) => void
 }) {
   const navigate = useAdminNavigate()
@@ -136,7 +134,6 @@ export function TagGroupEditor({
   const [editing, setEditing] = useState<string>()
   const [choosing, setChoosing] = useState(false)
   const [query, setQuery] = useState('')
-  const [searchLimit, setSearchLimit] = useState(20)
   const [newMember, setNewMember] = useState<Member>()
   const existingAction = useRef<HTMLButtonElement>(null)
   const newAction = useRef<HTMLButtonElement>(null)
@@ -161,10 +158,8 @@ export function TagGroupEditor({
   const [removed, setRemoved] = useState<Member[]>([])
   const ids = members.map(({ id }) => id)
   const memberIds = members.flatMap((member) => (member.tag ? [member.id] : [])).join(',')
-  const candidateIds = matchTags(tags, query)
-    .slice(0, searchLimit)
-    .map(({ id }) => id)
-    .join(',')
+  const options = useTagOptions(query, choosing)
+  const candidateIds = options.items.map(({ id }) => id).join(',')
   const eligibilityContext = JSON.stringify({
     members: memberIds,
     applies_to: scope,
@@ -227,7 +222,7 @@ export function TagGroupEditor({
 
   function patch(id: string, edit: MemberEdits) {
     setDrafts((value) => ({ ...value, [id]: edit }))
-    if (failed?.matches.length && edit.acknowledged_matches.length === 0) {
+    if (failed?.matches.length && drafts[id]?.english.name !== edit.english.name) {
       setFailed(undefined)
     }
   }
@@ -254,12 +249,15 @@ export function TagGroupEditor({
     setRemoved((current) => current.filter(({ id }) => id !== member.id))
   }
 
-  function append(tag: TagDefinition) {
+  function append(tag: TagOption | TagDefinition) {
     const old = removed.find(({ id }) => id === tag.id)
     if (old) {
       restoreMember(old)
     } else {
-      setMembers((current) => [...current, { id: tag.id, tag }])
+      setMembers((current) => [
+        ...current,
+        { id: tag.id, tag: { ...tag, usage_count: tag.usage_count ?? 0 } },
+      ])
     }
   }
 
@@ -329,6 +327,7 @@ export function TagGroupEditor({
   }
 
   function closeSelection() {
+    options.reset()
     setChoosing(false)
     setQuery('')
     existingAction.current?.focus()
@@ -336,7 +335,7 @@ export function TagGroupEditor({
 
   const available = !eligibility.error && eligibility.data?.context === eligibilityContext
   const restricted = new Map(eligibility.data?.items.map((item) => [item.tag_id, item]))
-  const choices = tags.map<TagChoice>((tag) => {
+  const choices = options.items.map<TagChoice>((tag) => {
     const blocked = restricted.get(tag.id)
     if (ids.includes(tag.id)) {
       return { tag, action: 'assigned' }
@@ -420,7 +419,7 @@ export function TagGroupEditor({
                 icon: draft.icon,
                 before_icon: member.tag?.icon,
               }),
-              acknowledged_matches: draft.acknowledged_matches,
+              similarity_acknowledgment: draft.similarity_acknowledgment,
             }),
             translation_changes,
           }
@@ -455,7 +454,7 @@ export function TagGroupEditor({
       captures.current.clear()
       if (!saved) {
         onDirtyChange(false)
-        navigate(adminHref('tags', 'groups', next.id))
+        navigate(adminHref('tags', 'groups', next.id), { persisted: true })
       }
     } catch (error) {
       const issue = tagFailure(error)
@@ -478,30 +477,18 @@ export function TagGroupEditor({
   }
 
   async function removeGroup() {
-    if (
-      !saved ||
-      !(await confirmAdmin(
-        'deleteTagGroup',
-        pluralCount(saved.members.length, labels.deleteGroupDetail),
-        saved.name,
-        undefined,
-        saved.members.length > 0 && (
-          <RelationshipPanel
-            padded
-            links={saved.members.map((tag) => ({ id: tag.id, entity: 'tag', name: tag.name }))}
-          />
-        ),
-      ))
-    ) {
+    if (!saved || pending || translating) {
       return
     }
     setPending(true)
     try {
-      await tagApi('/groups/' + saved.id, 'DELETE')
-      onDirtyChange(false)
-      navigate(adminHref('tags'))
+      if (await confirmTagDeletion('/groups/' + saved.id, true)) {
+        onDirtyChange(false)
+        navigate(adminHref('tags'), { persisted: true })
+      }
     } catch (error) {
       setFailed(tagFailure(error))
+    } finally {
       setPending(false)
     }
   }
@@ -528,7 +515,10 @@ export function TagGroupEditor({
               [narrow]: { gridRow: '1 / 3' },
             }}
           >
-            <SupportedIcon icon={drafts[member.id]?.icon || member.tag?.icon || 'tag'} size={20} />
+            <AdminSupportedIcon
+              icon={drafts[member.id]?.icon || member.tag?.icon || 'tag'}
+              size={20}
+            />
           </Box>
           <Typography variant="listingName" noWrap title={tagName} sx={{ pl: 0.25 }}>
             {tagName}
@@ -609,7 +599,7 @@ export function TagGroupEditor({
             <Button
               variant="outlined"
               color="error"
-              disabled={pending || translating}
+              aria-disabled={pending || translating}
               onClick={() => {
                 void removeGroup()
               }}
@@ -789,10 +779,8 @@ export function TagGroupEditor({
                         onClose={closeSelection}
                         membership
                         query={query}
-                        onQueryChange={(next, limit) => {
-                          setQuery(next)
-                          setSearchLimit(limit)
-                        }}
+                        onQueryChange={setQuery}
+                        options={options}
                       />
                       {eligibility.error && (
                         <ReadError message={eligibility.error} retry={eligibility.refresh} />

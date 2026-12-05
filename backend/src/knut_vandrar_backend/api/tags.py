@@ -3,8 +3,8 @@
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import Select, func, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import Select, String, cast, func, literal, or_, select, union_all
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
@@ -13,12 +13,22 @@ from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.api.schemas.tag import (
     MembershipAvailability,
     MembershipPreview,
+    PublishedTag,
+    RegistryListingRow,
     TagDefinition,
+    TagDeletionAssignment,
+    TagDeletionConfirmation,
+    TagDeletionPreview,
     TagGroupDefinition,
     TagGroupEdit,
+    TagGroupSummary,
+    TagGroupWrite,
+    TagLookup,
     TagMemberWrite,
+    TagOption,
     TagOrder,
     TagRegistryRead,
+    TagSummary,
     TagUsage,
     TagUsageSummary,
     TagWrite,
@@ -26,11 +36,13 @@ from knut_vandrar_backend.api.schemas.tag import (
 from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.database.search_text import search_text, search_text_column
-from knut_vandrar_backend.models.tag import Tag, TagEntity, TagGroup
+from knut_vandrar_backend.models.tag import Tag, TagEntity, TagGroup, TagTranslation
 from knut_vandrar_backend.tags.service import (
     check_name,
+    consequence_signature,
     global_items,
     group_definition,
+    group_summary,
     lock_registry,
     members,
     membership_options,
@@ -38,12 +50,16 @@ from knut_vandrar_backend.tags.service import (
     problem,
     renumber,
     tag_definitions,
+    tag_summaries,
+    tag_summary_query,
+    usage_counts,
     usage_query,
     usage_row,
     usage_summaries,
     validate_usage,
 )
 from knut_vandrar_backend.translations.content import set_source
+from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
 
 router = APIRouter(
@@ -71,9 +87,157 @@ def definition(db: Session, tag_id: UUID) -> TagDefinition:
 def registry(db: DatabaseSession) -> TagRegistryRead:
     lock_registry(db, shared=True)
     items = global_items(db)
-    tags = tag_definitions(db)
-    groups = [group_definition(item, tags) for item in items if isinstance(item, TagGroup)]
+    tags = tag_summaries(db)
+    groups = [group_summary(item) for item in items if isinstance(item, TagGroup)]
     return TagRegistryRead(order=ordered(items), tags=tags, groups=groups)
+
+
+Search = Annotated[str, Query(max_length=200)]
+
+
+@router.get("/group-options", openapi_extra=ADMIN)
+def group_options(db: DatabaseSession) -> list[TagGroupSummary]:
+    groups = db.scalars(select(TagGroup).order_by(TagGroup.position, TagGroup.id))
+    return [group_summary(group) for group in groups]
+
+
+@router.post("/lookup", openapi_extra=ADMIN)
+def lookup_tags(payload: TagLookup, db: DatabaseSession) -> list[TagSummary]:
+    return tag_summaries(db, payload.ids) if payload.ids else []
+
+
+@router.get("/options", openapi_extra=ADMIN)
+def search_options(
+    db: DatabaseSession,
+    query: Search = "",
+    entity: TagEntity | None = None,
+    membership: bool = False,
+    offset: Offset = 0,
+    limit: Limit = 20,
+) -> Page[TagOption]:
+    term = search_text(query.strip())
+    if len(term) < 3:
+        return Page(items=[], total=0, offset=offset, limit=limit)
+    dialect = db.get_bind().dialect.name
+    options = tag_summary_query().where(
+        or_(
+            search_text_column(TagTranslation.name.expression, dialect).contains(
+                term, autoescape=True
+            ),
+            search_text_column(TagGroup.name.expression, dialect).contains(term, autoescape=True),
+        )
+    )
+    if entity is not None:
+        scope = options.selected_columns.applies_to
+        options = options.where(or_(scope.is_(None), cast(scope, String).contains(f'"{entity}"')))
+    total = db.scalar(select(func.count()).select_from(options.order_by(None).subquery())) or 0
+    rows = db.execute(options.offset(offset).limit(limit)).mappings().all()
+    counts = usage_counts(db, [row.id for row in rows]) if membership else {}
+    return Page(
+        items=[
+            TagOption(**row, usage_count=counts.get(row.id, 0) if membership else None)
+            for row in rows
+        ],
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get("/listing", openapi_extra=ADMIN)
+def registry_listing(
+    db: DatabaseSession,
+    query: Search = "",
+    entity: TagEntity | None = None,
+    offset: Offset = 0,
+    limit: Limit = 50,
+) -> Page[RegistryListingRow]:
+    dialect = db.get_bind().dialect.name
+    term = search_text(query.strip())
+    tags = (
+        tag_summary_query()
+        .with_only_columns(
+            literal("tag").label("kind"),
+            Tag.id,
+            TagTranslation.name,
+            Tag.icon,
+            Tag.applies_to,
+            Tag.position,
+            literal(None, String).label("matching_member"),
+        )
+        .where(Tag.group_id.is_(None))
+        .order_by(None)
+    )
+    matching_member = (
+        select(TagTranslation.name)
+        .join(Tag, Tag.id == TagTranslation.tag_id)
+        .where(
+            Tag.group_id == TagGroup.id,
+            TagTranslation.locale_code == SOURCE,
+            search_text_column(TagTranslation.name.expression, dialect).contains(
+                term, autoescape=True
+            ),
+        )
+        .order_by(Tag.position, Tag.id)
+        .limit(1)
+        .scalar_subquery()
+    )
+    group_name = search_text_column(TagGroup.name.expression, dialect).contains(
+        term, autoescape=True
+    )
+    groups = select(
+        literal("group").label("kind"),
+        TagGroup.id,
+        TagGroup.name,
+        literal(None, String).label("icon"),
+        TagGroup.applies_to,
+        TagGroup.position,
+        (matching_member if term else literal(None, String)).label("matching_member"),
+    )
+    if term:
+        tags = tags.where(
+            search_text_column(TagTranslation.name.expression, dialect).contains(
+                term, autoescape=True
+            )
+        )
+        groups = groups.where(or_(group_name, matching_member.is_not(None)))
+    if entity is not None:
+        tags = tags.where(
+            or_(Tag.applies_to.is_(None), cast(Tag.applies_to, String).contains(f'"{entity}"'))
+        )
+        groups = groups.where(
+            or_(
+                TagGroup.applies_to.is_(None),
+                cast(TagGroup.applies_to, String).contains(f'"{entity}"'),
+            )
+        )
+    listing = union_all(tags, groups).subquery()
+    total = db.scalar(select(func.count()).select_from(listing)) or 0
+    rows = (
+        db.execute(
+            select(listing).order_by(listing.c.position, listing.c.id).offset(offset).limit(limit)
+        )
+        .mappings()
+        .all()
+    )
+    group_ids = [row.id for row in rows if row.kind == "group"]
+    counts = (
+        dict(
+            db.execute(
+                select(Tag.group_id, func.count())
+                .where(Tag.group_id.in_(group_ids))
+                .group_by(Tag.group_id)
+            ).all()
+        )
+        if group_ids
+        else {}
+    )
+    return Page(
+        items=[RegistryListingRow(**row, member_count=counts.get(row.id, 0)) for row in rows],
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.put("/order", openapi_extra=ADMIN)
@@ -181,7 +345,7 @@ def save_member(
             raise HTTPException(412, "A member tag changed. Reload before saving.")
     finish = member.prepare_translations(db, tag.id, "tag")
     if member.english is not None:
-        check_name(db, tag, member.english.name, member.acknowledged_matches)
+        check_name(db, tag, member.english.name, member.similarity_acknowledgment)
     if member.icon is not None:
         tag.icon = member.icon
     tag.group_id = group.id
@@ -209,13 +373,77 @@ def update_group(group_id: UUID, payload: TagGroupEdit, db: DatabaseSession) -> 
     return change_group_scope(db, require(db, TagGroup, group_id), payload)
 
 
+def deletion_preview(
+    db: Session, definition: Tag | TagGroup, detached: list[Tag]
+) -> TagDeletionPreview:
+    group: TagGroup | None
+    if isinstance(definition, TagGroup):
+        group = definition
+        is_group = True
+        tags = tag_summaries(db, [tag.id for tag in detached])
+        name = definition.name
+    else:
+        group = db.get(TagGroup, definition.group_id) if definition.group_id else None
+        is_group = False
+        tags = tag_summaries(db, [definition.id])
+        name = tags[0].name
+    ids = [tag.id for tag in tags]
+    usage = usage_query()
+    assignments = [
+        TagDeletionAssignment(**usage_row(row).model_dump(), tag_id=row.tag_id)
+        for row in db.execute(
+            select(usage)
+            .where(usage.c.tag_id.in_(ids))
+            .order_by(usage.c.entity, usage.c.id, usage.c.tag_id)
+        )
+    ]
+    signature = consequence_signature(
+        [
+            "group" if is_group else "tag",
+            str(definition.id),
+            str(group.id) if group else None,
+            group.applies_to if group else None,
+            [str(tag.id) for tag in detached],
+            [(row.entity, str(row.id), str(row.tag_id)) for row in assignments],
+        ]
+    )
+    return TagDeletionPreview(
+        signature=signature,
+        name=name,
+        group=TagGroupWrite(name=group.name, applies_to=group.applies_to) if group else None,
+        members=[PublishedTag(id=tag.id, name=tag.name, icon=tag.icon) for tag in tags]
+        if is_group
+        else [],
+        assignments=assignments,
+    )
+
+
+def confirm_deletion(payload: TagDeletionConfirmation, preview: TagDeletionPreview) -> None:
+    if payload.signature != preview.signature:
+        raise HTTPException(
+            409,
+            {
+                "code": "tag_deletion_changed",
+                "message": "The deletion consequences changed. Review them before confirming again.",
+                "preview": preview.model_dump(mode="json"),
+            },
+        )
+
+
+@router.get("/groups/{group_id}/deletion", openapi_extra=ADMIN)
+def group_deletion_preview(group_id: UUID, db: DatabaseSession) -> TagDeletionPreview:
+    lock_registry(db, shared=True)
+    return deletion_preview(db, require(db, TagGroup, group_id), members(db, group_id))
+
+
 @router.delete("/groups/{group_id}", openapi_extra=ADMIN, status_code=204)
-def delete_group(group_id: UUID, db: DatabaseSession) -> Response:
+def delete_group(group_id: UUID, payload: TagDeletionConfirmation, db: DatabaseSession) -> Response:
     lock_registry(db)
     group = require(db, TagGroup, group_id)
+    detached = members(db, group_id)
+    confirm_deletion(payload, deletion_preview(db, group, detached))
     items = global_items(db)
     index = items.index(group)
-    detached = members(db, group_id)
     for tag in detached:
         tag.group_id = None
         tag.applies_to = group.applies_to
@@ -235,7 +463,7 @@ def get_tag(tag_id: UUID, db: DatabaseSession) -> TagDefinition:
 def save_tag(db: Session, tag: Tag, payload: TagWrite) -> TagDefinition:
     finish = payload.prepare_translations(db, tag.id, "tag")
     previous = tag.group_id
-    check_name(db, tag, payload.english.name, payload.acknowledged_matches)
+    check_name(db, tag, payload.english.name, payload.similarity_acknowledgment)
     group = require(db, TagGroup, payload.group_id) if payload.group_id else None
     if tag.position is None or previous != payload.group_id:
         tag.position = len(members(db, group.id)) if group else len(global_items(db))
@@ -271,17 +499,24 @@ def patch_tag(tag_id: UUID, patch: TranslatedSectionPatch, db: DatabaseSession) 
         "icon": current.icon,
         "applies_to": current.model_dump(mode="json")["applies_to"],
         "group_id": str(current.group_id) if current.group_id else None,
-        "acknowledged_matches": [],
+        "similarity_acknowledgment": None,
     }
     payload = patch.validate_values(TagWrite, patch.apply(fields))
     payload.translation_changes = patch.translation_changes
     return save_tag(db, tag, payload)
 
 
+@router.get("/{tag_id}/deletion", openapi_extra=ADMIN)
+def tag_deletion_preview(tag_id: UUID, db: DatabaseSession) -> TagDeletionPreview:
+    lock_registry(db, shared=True)
+    return deletion_preview(db, require(db, Tag, tag_id), [])
+
+
 @router.delete("/{tag_id}", openapi_extra=ADMIN, status_code=204)
-def delete_tag(tag_id: UUID, db: DatabaseSession) -> Response:
+def delete_tag(tag_id: UUID, payload: TagDeletionConfirmation, db: DatabaseSession) -> Response:
     lock_registry(db)
     tag = require(db, Tag, tag_id)
+    confirm_deletion(payload, deletion_preview(db, tag, []))
     group = tag.group_id
     retire_units(db, "tag", [tag.id])
     db.delete(tag)

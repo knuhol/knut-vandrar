@@ -140,13 +140,17 @@ test.each([
 ] as const)(
   'shows the live distance with its unit for an unplanned hike in %s',
   async (locale, distance) => {
-    mockReadProgress.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ ...progress(12_500, 15.01), remaining: 0, percentage: 0 }),
-    })
+    const read = Promise.withResolvers<TrackingProgress>()
+    const json = jest.fn(() => read.promise)
+    mockReadProgress.mockResolvedValueOnce({ ok: true, json })
     renderLive({ ...route, lines: [], total: 0 }, locale)
 
-    expect(await screen.findByText(distance)).toBeVisible()
+    await act(async () => {
+      read.resolve({ ...progress(12_500, 15.01), remaining: 0, percentage: 0 })
+      await read.promise
+    })
+    expect(json).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(distance)).toBeVisible()
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   },
 )

@@ -31,7 +31,7 @@ from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 from knut_vandrar_backend.translations.fields import STORES
 
 ListingResource = Literal[
-    "hikes", "locations", "regions", "achievements", "photos", "page-locales", "track-collections"
+    "hikes", "locations", "achievements", "photos", "page-locales", "track-collections"
 ]
 ListingQuery = Select[*tuple[Any, ...]]
 ListingSort = Literal["title-asc", "title-desc", "recent"]

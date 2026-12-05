@@ -1,11 +1,17 @@
-import { Alert } from '@mui/material'
+import { useCallback } from 'react'
+
 import { EditorRecord } from '../EditorRecord'
 import { TagRegistry } from './TagRegistry'
 import { TagEditor } from './TagEditor'
 import { TagGroupEditor } from './TagGroupEditor'
-import { readTagRegistry } from '@/admin/tags'
+import {
+  readTagRegistry,
+  tagApi,
+  type TagDefinition,
+  type TagGroup,
+  type TagGroupSummary,
+} from '@/admin/tags'
 import type { AdminRoute } from '@/admin/routes'
-import messages from '@/admin/messages/en.json'
 
 export function TagsWorkspace({
   route,
@@ -15,32 +21,44 @@ export function TagsWorkspace({
   onDirtyChange: (dirty: boolean) => void
 }) {
   const { recordId, group, reorder } = route
+  const id = recordId ?? ''
+  const readGroup = useCallback(
+    (signal: AbortSignal) => tagApi<TagGroup>('/groups/' + id, 'GET', undefined, signal),
+    [id],
+  )
+  const readTag = useCallback(
+    async (signal: AbortSignal) => {
+      const [tag, groups] = await Promise.all([
+        id === 'new' ? undefined : tagApi<TagDefinition>('/' + id, 'GET', undefined, signal),
+        tagApi<TagGroupSummary[]>('/group-options', 'GET', undefined, signal),
+      ])
+      return { tag, groups }
+    },
+    [id],
+  )
+  if (!recordId) {
+    return reorder ? (
+      <EditorRecord read={readTagRegistry}>
+        {(data) => <TagRegistry initial={data} onDirtyChange={onDirtyChange} />}
+      </EditorRecord>
+    ) : (
+      <TagRegistry onDirtyChange={onDirtyChange} />
+    )
+  }
+  if (group) {
+    return recordId === 'new' ? (
+      <TagGroupEditor onDirtyChange={onDirtyChange} />
+    ) : (
+      <EditorRecord read={readGroup}>
+        {(data) => <TagGroupEditor initial={data} onDirtyChange={onDirtyChange} />}
+      </EditorRecord>
+    )
+  }
   return (
-    <EditorRecord read={readTagRegistry}>
-      {(data) => {
-        if (!recordId) {
-          return (
-            <TagRegistry
-              key={String(Boolean(reorder))}
-              initial={data}
-              reorder={Boolean(reorder)}
-              onDirtyChange={onDirtyChange}
-            />
-          )
-        }
-        if (group) {
-          const saved = data.groups.find((entry) => entry.id === recordId)
-          if (recordId !== 'new' && !saved) {
-            return <Alert severity="error">{messages.tags.deleted}</Alert>
-          }
-          return <TagGroupEditor initial={saved} tags={data.tags} onDirtyChange={onDirtyChange} />
-        }
-        const saved = data.tags.find((entry) => entry.id === recordId)
-        if (recordId !== 'new' && !saved) {
-          return <Alert severity="error">{messages.tags.deleted}</Alert>
-        }
-        return <TagEditor initial={saved} groups={data.groups} onDirtyChange={onDirtyChange} />
-      }}
+    <EditorRecord read={readTag}>
+      {({ tag, groups }) => (
+        <TagEditor initial={tag} groups={groups} onDirtyChange={onDirtyChange} />
+      )}
     </EditorRecord>
   )
 }

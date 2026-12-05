@@ -24,9 +24,9 @@ import { RelationLink } from '../EntityList/RelationshipLink'
 import { IconPicker } from '../IconPicker'
 import { Applicability } from './Applicability'
 import { TagUsageLinks, usageLink } from './TagUsage'
+import { confirmTagDeletion } from './TagDeletion'
 import { ApiError } from '@/admin/client'
 import { saveFormShortcut } from '@/admin/shortcuts'
-import { confirmAdmin } from '@/admin/confirm'
 import { changes } from '@/admin/persistence'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { adminHref, tagGroupBreadcrumb } from '@/admin/routes'
@@ -34,7 +34,7 @@ import {
   scopeLabel,
   tagApi,
   type TagDefinition,
-  type TagGroup,
+  type TagGroupSummary,
   type TagScope,
   type TagUsage,
 } from '@/admin/tags'
@@ -49,7 +49,7 @@ export type TagDetails = {
   icon: string
   applies_to: TagScope
   group_id: string | null
-  acknowledged_matches: string[]
+  similarity_acknowledgment: string | null
 }
 
 export function editableTag(tag?: TagDefinition, group?: string): TagDetails {
@@ -58,7 +58,7 @@ export function editableTag(tag?: TagDefinition, group?: string): TagDetails {
     icon: tag?.icon ?? '',
     applies_to: tag?.applies_to ?? null,
     group_id: group ?? tag?.group_id ?? null,
-    acknowledged_matches: [],
+    similarity_acknowledgment: null,
   }
 }
 
@@ -131,6 +131,7 @@ export type TagFailure = {
   issues: FieldIssue[]
   affected: (TagUsage & { conflicting_tags?: string[] })[]
   matches: TagDefinition[]
+  signature: string | null
   similar: boolean
   memberIndex?: number
 }
@@ -141,6 +142,7 @@ export function tagFailure(error: unknown): TagFailure {
     affected?: TagFailure['affected']
     matches?: TagDefinition[]
     code?: string
+    signature?: string
     member_index?: number
   } | null
   return {
@@ -148,6 +150,7 @@ export function tagFailure(error: unknown): TagFailure {
     issues: error instanceof ApiError && error.status === 422 ? error.issues : [],
     affected: extra?.affected ?? [],
     matches: extra?.matches ?? [],
+    signature: extra?.signature ?? null,
     similar: extra?.code === 'similar_tags',
     memberIndex: extra?.member_index,
   }
@@ -181,14 +184,14 @@ export function tagInputIssues(name: string, icon: string, prefix: string[] = []
 
 export function TagValidation({
   issue,
-  acknowledged = [],
+  acknowledged = null,
   acknowledge,
   onReuse,
   useExistingLink = false,
 }: {
   issue: TagFailure
-  acknowledged?: string[]
-  acknowledge: (ids: string[]) => void
+  acknowledged?: string | null
+  acknowledge: (signature: string | null) => void
   onReuse?: (tag: TagDefinition) => void
   useExistingLink?: boolean
 }) {
@@ -257,9 +260,9 @@ export function TagValidation({
             label={labels.separateTag}
             control={
               <Checkbox
-                checked={issue.matches.every((tag) => acknowledged.includes(tag.id))}
+                checked={acknowledged === issue.signature}
                 onChange={(_, checked) => {
-                  acknowledge(checked ? issue.matches.map((tag) => tag.id) : [])
+                  acknowledge(checked ? issue.signature : null)
                 }}
               />
             }
@@ -276,7 +279,7 @@ export function TagEditor({
   onDirtyChange,
 }: {
   initial?: TagDefinition
-  groups: TagGroup[]
+  groups: TagGroupSummary[]
   onDirtyChange: (dirty: boolean) => void
 }) {
   const navigate = useAdminNavigate()
@@ -328,7 +331,7 @@ export function TagEditor({
       setDraft(editableTag(next))
       if (!saved) {
         onDirtyChange(false)
-        navigate(adminHref('tags', next.id))
+        navigate(adminHref('tags', next.id), { persisted: true })
       }
     } catch (error) {
       const issue = tagFailure(error)
@@ -343,30 +346,18 @@ export function TagEditor({
   }
 
   async function remove() {
-    if (!saved) {
-      return
-    }
-    const detail = saved.usage_count
-      ? pluralCount(saved.usage_count, labels.deleteUsed)
-      : labels.deleteUnused
-    if (
-      !(await confirmAdmin(
-        'deleteTag',
-        detail,
-        saved.name,
-        undefined,
-        <TagUsageLinks path={'/' + saved.id} name={saved.name} count={saved.usage_count} />,
-      ))
-    ) {
+    if (!saved || pending) {
       return
     }
     setPending(true)
     try {
-      await tagApi('/' + saved.id, 'DELETE')
-      onDirtyChange(false)
-      navigate(adminHref('tags'))
+      if (await confirmTagDeletion('/' + saved.id, false)) {
+        onDirtyChange(false)
+        navigate(adminHref('tags'), { persisted: true })
+      }
     } catch (error) {
       setFailure(tagFailure(error))
+    } finally {
       setPending(false)
     }
   }
@@ -384,7 +375,7 @@ export function TagEditor({
             <Button
               variant="outlined"
               color="error"
-              disabled={pending}
+              aria-disabled={pending}
               onClick={() => {
                 void remove()
               }}
@@ -428,7 +419,7 @@ export function TagEditor({
                 name={draft.english.name}
                 error={validation.issues.name}
                 update={(name) => {
-                  setDraft({ ...draft, english: { name }, acknowledged_matches: [] })
+                  setDraft({ ...draft, english: { name }, similarity_acknowledgment: null })
                   validation.clear('name')
                   setFailure(undefined)
                 }}
@@ -477,9 +468,9 @@ export function TagEditor({
               {failure && !failure.similar && (
                 <TagValidation
                   issue={failure}
-                  acknowledged={draft.acknowledged_matches}
-                  acknowledge={(acknowledged_matches) => {
-                    setDraft({ ...draft, acknowledged_matches })
+                  acknowledged={draft.similarity_acknowledgment}
+                  acknowledge={(similarity_acknowledgment) => {
+                    setDraft({ ...draft, similarity_acknowledgment })
                   }}
                 />
               )}
@@ -500,10 +491,10 @@ export function TagEditor({
         {failure?.similar && (
           <TagValidation
             issue={failure}
-            acknowledged={draft.acknowledged_matches}
+            acknowledged={draft.similarity_acknowledgment}
             useExistingLink
-            acknowledge={(acknowledged_matches) => {
-              setDraft({ ...draft, acknowledged_matches })
+            acknowledge={(similarity_acknowledgment) => {
+              setDraft({ ...draft, similarity_acknowledgment })
             }}
           />
         )}

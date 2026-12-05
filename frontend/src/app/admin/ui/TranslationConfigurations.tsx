@@ -373,7 +373,7 @@ function ConfigEditor({
           ) as ConfigWrite,
       )
       if (!editing) {
-        navigate(adminHref(workspace, saved.id), true)
+        navigate(adminHref(workspace, saved.id), { replace: true, persisted: true })
       } else {
         refresh()
       }
@@ -401,7 +401,7 @@ function ConfigEditor({
     }
     await perform(async () => {
       await api(`${endpoint}/${record.id}`, 'DELETE')
-      navigate(directoryPath, true)
+      navigate(directoryPath, { replace: true, persisted: true })
     })
   }
 

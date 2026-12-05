@@ -12,7 +12,8 @@ afterEach(() => {
 
 test('shows every location across API pages and loads only the relationships opened by the editor', async () => {
   const calls: string[] = []
-  const rows = Array.from({ length: 101 }, (_, index) => ({
+  const offsets: number[] = []
+  const rows = [0, 100].map((index) => ({
     id: String(index),
     name: `Location ${String(index)}`,
     kind: index < 100 ? 'trail' : 'area',
@@ -27,8 +28,13 @@ test('shows every location across API pages and loads only the relationships ope
     )
     const offset = Number(url.searchParams.get('offset'))
     calls.push(url.pathname)
-    const data = url.pathname.endsWith('/directory')
-      ? rows
+    const directory = url.pathname.endsWith('/directory')
+    if (directory) {
+      offsets.push(offset)
+    }
+    const items = directory
+      ? // Only representative rows are needed to exercise both directory pages.
+        [rows[offset === 0 ? 0 : 1]]
       : [
           {
             id: 'related',
@@ -37,7 +43,7 @@ test('shows every location across API pages and loads only the relationships ope
         ]
     return Promise.resolve({
       ok: true,
-      json: () => Promise.resolve({ items: data.slice(offset, offset + 100), total: data.length }),
+      json: () => Promise.resolve({ items, total: directory ? 101 : 1 }),
     } as Response)
   })
   const resource = resources.find((item) => item.name === 'locations')
@@ -53,6 +59,7 @@ test('shows every location across API pages and loads only the relationships ope
     'href',
     '/admin/locations/100',
   )
+  expect(offsets).toEqual([0, 100])
   expect(calls.every((path) => path.endsWith('/directory'))).toBe(true)
   expect(screen.queryByRole('searchbox')).toBeNull()
   const toggle = (label: string, open: boolean) => {
@@ -85,5 +92,5 @@ test('shows every location across API pages and loads only the relationships ope
   })
   expect(screen.queryByText('Location 0')).toBeNull()
   fireEvent.click(await screen.findByRole('button', { name: 'Reset list' }))
-  expect(screen.getByRole('link', { name: 'Location 0' })).toBeVisible()
+  expect(await screen.findByRole('link', { name: 'Location 0' })).toBeVisible()
 })

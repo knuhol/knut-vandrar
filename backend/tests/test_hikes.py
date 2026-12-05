@@ -405,7 +405,9 @@ def test_location_details_tags_ratings_and_validation(client: TestClient) -> Non
     ).is_success
     assert client.get(location_url).json()["name"] == "Sarek"
     assert client.get(location_url).json()["tags"][0]["name"] == "Lappland"
-    assert client.delete(f"/api/admin/tags/{region.json()['id']}").status_code == 204
+    tag_path = f"/api/admin/tags/{region.json()['id']}"
+    signature = client.get(tag_path + "/deletion").json()["signature"]
+    assert client.request("DELETE", tag_path, json={"signature": signature}).status_code == 204
     assert client.get(location_url).json()["tags"] == []
     payload["tag_ids"] = []
     changes_to_check: list[dict[str, object]] = [
@@ -425,19 +427,18 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(client: TestClie
         distance_km=105.25,
         start_latitude=68.358,
         start_longitude=18.783,
-        start_stage=17,
-        end_stage=1,
     )
     response = client.post("/_test/published-hikes", json=payload)
     assert response.status_code == 201, response.text
     hike = response.json()
     assert hike["distance_km"] == 105.25
     assert hike["start_latitude"] == 68.358
-    assert hike["start_stage"] == 17
+    assert hike["start_stage"] is None
     assert hike["overnights"] == []
     changes_to_check: list[dict[str, object]] = [
         {"end_latitude": 1},
         {"start_stage": 0},
+        {"start_stage": 17, "end_stage": 1},
         {"end_longitude": 181},
     ]
     for changes in changes_to_check:

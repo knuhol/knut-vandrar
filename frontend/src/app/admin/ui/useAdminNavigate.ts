@@ -1,9 +1,12 @@
-import { createContext, useContext } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef } from 'react'
 
-type Navigate = (path: string, replace?: boolean) => void
+export type AdminNavigation = (
+  path: string,
+  options?: { replace?: boolean; persisted?: boolean },
+) => void
 
-export const AdminNavigate = createContext<Navigate>((path, replace) => {
-  if (replace) {
+export const AdminNavigate = createContext<AdminNavigation>((path, options) => {
+  if (options?.replace) {
     window.location.replace(path)
   } else {
     window.location.assign(path)
@@ -11,5 +14,20 @@ export const AdminNavigate = createContext<Navigate>((path, replace) => {
 })
 
 export function useAdminNavigate() {
-  return useContext(AdminNavigate)
+  const navigate = useContext(AdminNavigate)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  return useCallback<AdminNavigation>(
+    (path, options) => {
+      if (mounted.current) {
+        navigate(path, options)
+      }
+    },
+    [navigate],
+  )
 }

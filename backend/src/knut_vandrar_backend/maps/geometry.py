@@ -63,16 +63,57 @@ class SelectedTracks:
 def selected_tracks(db: Session, hike: Hike) -> SelectedTracks:
     if hike.track_collection_id is None:
         raise ValueError("No route template selected")
-    validate_selection(db, hike.id, hike.location_id, hike.track_collection_id)
-    collection = db.get(TrackCollection, hike.track_collection_id)
-    if collection is None:
-        raise ValueError("Selected route template is missing")
+    collection = validate_selection(db, hike.id, hike.location_id, hike.track_collection_id)
+    assert collection is not None
+    return collection_tracks(db, collection)
+
+
+def collection_tracks(db: Session, collection: TrackCollection) -> SelectedTracks:
     rows = db.scalars(
         select(TrackRoute)
         .where(TrackRoute.collection_id == collection.id)
         .order_by(TrackRoute.source_id)
     )
     return SelectedTracks(collection, tuple(rows))
+
+
+class StageBoundaryError(ValueError):
+    def __init__(self, fields: list[str], message: str):
+        super().__init__(message)
+        self.fields = fields
+
+
+def resolve_stage_range(
+    routes: list[TrackRoute], start: int | None, end: int | None, *, include_remaining: bool = False
+) -> list[TrackRoute]:
+    if start is None and end is None:
+        return routes
+    if start is None or end is None:
+        raise StageBoundaryError(
+            ["start_stage" if start is None else "end_stage"],
+            "Choose both stage boundaries or leave both empty",
+        )
+    stages = []
+    for route in routes:
+        value = str({**route.details, **route.overrides}.get("stage", ""))
+        match = re.fullmatch(r"(\d+)(?:[A-Za-z]+|(?:\.\d+)+)?", value)
+        stages.append(int(match.group(1)) if match else None)
+    missing = [
+        field
+        for field, stage in (("start_stage", start), ("end_stage", end))
+        if stage not in stages
+    ]
+    if missing:
+        raise StageBoundaryError(missing, "Stage is missing in the selected route template.")
+    # Trail networks can skip official numbers along a valid itinerary.
+    boundary_indices = [i for i, stage in enumerate(stages) if stage in (start, end)]
+    end_index = len(routes) if include_remaining else max(boundary_indices) + 1
+    return routes[min(boundary_indices) : end_index]
+
+
+def collection_routes(selected: SelectedTracks) -> list[TrackRoute]:
+    removed = set(selected.collection.details.get("removed_source_ids", []))
+    return [route for route in selected.routes if route.source_id not in removed]
 
 
 def route_data(
@@ -94,8 +135,7 @@ def route_data(
         or not details.get("membership_complete", True)
     ):
         raise ValueError("Route template is incomplete")
-    removed = set(details.get("removed_source_ids", []))
-    routes = [r for r in selected.routes if r.source_id not in removed]
+    routes = collection_routes(selected)
     staged = len(routes) > 1 and details.get("staged", collection.source_id != SINGLE_GPX_ID)
     orders = [r.details.get("source_order") for r in routes]
     if (
@@ -105,22 +145,9 @@ def route_data(
     ):
         raise ValueError("Route template requires unique, valid Plotaroute ordering")
     routes.sort(key=lambda r: r.details["source_order"])
-    if (hike.start_stage is None) != (hike.end_stage is None):
-        raise ValueError("Choose both stage boundaries or leave both empty")
-    if hike.start_stage is not None and hike.end_stage is not None:
-        lower, upper = sorted((hike.start_stage, hike.end_stage))
-        stages = []
-        for route in routes:
-            value = str({**route.details, **route.overrides}.get("stage", ""))
-            match = re.fullmatch(r"(\d+)(?:[A-Za-z]+|(?:\.\d+)+)?", value)
-            stages.append(int(match.group(1)) if match else None)
-        if lower not in stages or upper not in stages:
-            raise ValueError("Hike's stage boundaries are missing in the selected route template")
-        # Trail networks can skip official numbers along a valid itinerary.
-        # Slice the authoritative collection order between the selected boundaries.
-        boundary_indices = [i for i, stage in enumerate(stages) if stage in (lower, upper)]
-        end_index = len(routes) if include_remaining else max(boundary_indices) + 1
-        routes = routes[min(boundary_indices) : end_index]
+    routes = resolve_stage_range(
+        routes, hike.start_stage, hike.end_stage, include_remaining=include_remaining
+    )
     features: list[dict[str, Any]] = []
     for route in routes:
         path = track_path(media_root, route.digest)

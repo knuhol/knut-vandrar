@@ -219,7 +219,7 @@ function TrackEditor({
         async () => {
           await api(target, 'DELETE')
           onDirtyChange(false)
-          navigate(adminHref('track-collections'), true)
+          navigate(adminHref('track-collections'), { replace: true, persisted: true })
         },
         false,
         messages.persistence.deleting,
@@ -284,7 +284,9 @@ function TrackEditor({
               openReview(saved)
             } else {
               onDirtyChange(false)
-              navigate(adminHref('track-collections', 'reviews', text(saved.id)))
+              navigate(adminHref('track-collections', 'reviews', text(saved.id)), {
+                persisted: true,
+              })
             }
           },
           false,
@@ -660,7 +662,9 @@ function TrackEditor({
                               ),
                             )
                             onDirtyChange(false)
-                            navigate(adminHref('track-collections', text(finished.id)))
+                            navigate(adminHref('track-collections', text(finished.id)), {
+                              persisted: true,
+                            })
                           })
                         }}
                       >

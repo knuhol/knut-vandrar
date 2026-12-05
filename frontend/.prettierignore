@@ -12,3 +12,5 @@ out
 next-env.d.ts
 *.tsbuildinfo
 package-lock.json
+
+public/assets/tag-icons/

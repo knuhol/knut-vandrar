@@ -130,6 +130,7 @@ export const SectionIndex = memo(function SectionIndex({
                 aria-disabled={disabled || undefined}
                 data-section-link
                 href={disabled ? undefined : '#' + section.id}
+                data-admin-section-link
                 aria-label={section.title + ' — ' + description}
                 aria-current={!disabled && expandedId === section.id ? 'location' : undefined}
                 onClick={(event: React.MouseEvent<HTMLElement>) => {

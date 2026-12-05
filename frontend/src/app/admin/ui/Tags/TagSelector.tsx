@@ -1,17 +1,17 @@
-import { useContext, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useId, useRef, useState } from 'react'
 import { Alert, Box, Button, IconButton, Stack, Typography } from '@mui/material'
 import { Tag, X } from 'lucide-react'
 
 import { useInitialAdminRead } from '../AdminPage'
 import { EditorSectionOpen } from '../EditorSection'
 import { Panel } from '../EditorPanels'
-import { OperationStatus } from '../PersistenceControls'
 import { SearchInput } from '../SearchInput'
 import { useEditorRead } from '../useEditorRead'
 import { ReadError } from '../ReadError'
 import { RelationshipPanel } from '../EntityList/Relations'
 import { usageLink } from './TagUsage'
-import { SupportedIcon } from '@/icons/SupportedIcon'
+import { useTagPages } from './useTagPages'
+import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import {
   adminColor,
   adminControlOutline,
@@ -20,76 +20,69 @@ import {
 } from '@/admin/palette'
 import { pluralCount } from '@/admin/plural'
 import {
-  readTagRegistry,
-  tagAppliesTo,
+  tagApi,
   tagNameSearch,
-  type TagDefinition,
+  type TagOption,
+  type TagSummary,
   type TagEntity,
   type TagUsage,
 } from '@/admin/tags'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
-const pageSize = 20
 const tagColor = adminColor('entity', 'tag')
 
 export type TagChoice = {
-  tag: TagDefinition
+  tag: TagOption
   action: 'add' | 'move' | 'assigned' | 'unavailable'
   reason?: string
   affected?: TagUsage[]
   pending?: boolean
 }
 
-export function matchTags<T extends { name: string; group_name?: string | null }>(
-  tags: T[],
-  query: string,
-) {
-  const term = tagNameSearch(query)
-  return term.length >= 3
-    ? tags.filter(
-        ({ name, group_name }) =>
-          tagNameSearch(name).includes(term) || tagNameSearch(group_name ?? '').includes(term),
-      )
-    : []
+export function useTagOptions(query: string, active: boolean, entity?: TagEntity) {
+  const search = new URLSearchParams({
+    query: query.trim(),
+    ...(entity ? { entity } : { membership: 'true' }),
+  })
+  return useTagPages<TagOption>(
+    '/options',
+    String(search),
+    active && tagNameSearch(query).length >= 3,
+    20,
+  )
 }
 
 export function TagSelector({
   choices,
   select,
   onClose,
-  query: controlledQuery,
+  query,
   onQueryChange,
+  options,
   membership = false,
 }: {
   choices: TagChoice[]
-  select: (tag: TagDefinition) => void
+  select: (tag: TagOption) => void
   onClose: () => void
-  query?: string
-  onQueryChange?: (query: string, limit: number) => void
+  query: string
+  onQueryChange: (query: string) => void
+  options: ReturnType<typeof useTagOptions>
   membership?: boolean
 }) {
   const id = useId()
-  const [localQuery, setLocalQuery] = useState('')
-  const [limit, setLimit] = useState(pageSize)
   const [failure, setFailure] = useState('')
-  const query = controlledQuery ?? localQuery
-  const searching = tagNameSearch(query).length >= 3
-  const matchingIds = new Set(
-    matchTags(
-      choices.map(({ tag }) => tag),
-      query,
-    ).map(({ id }) => id),
-  )
-  const filtered = choices.filter(({ tag }) => matchingIds.has(tag.id))
-  const page = filtered.slice(0, limit)
-  const status = !searching
-    ? labels.searchMinimum
-    : page.some(({ pending }) => pending)
-      ? labels.checkingMembership
-      : page.length === 0
-        ? labels.noMatches
-        : null
+  const page = choices
+  const status =
+    tagNameSearch(query).length < 3
+      ? labels.searchMinimum
+      : options.pending
+        ? messages.loading
+        : page.some(({ pending }) => pending)
+          ? labels.checkingMembership
+          : page.length === 0 && !options.error
+            ? labels.noMatches
+            : null
   const conflicts = new Map<string, TagUsage[]>()
   for (const { reason, affected, pending } of page) {
     if (reason && !pending) {
@@ -98,13 +91,12 @@ export function TagSelector({
   }
 
   function changeQuery(next: string) {
-    setLocalQuery(next)
-    setLimit(pageSize)
     setFailure('')
-    onQueryChange?.(next, pageSize)
+    options.reset()
+    onQueryChange(next)
   }
 
-  function choose(tag: TagDefinition) {
+  function choose(tag: TagOption) {
     try {
       select(tag)
     } catch (error) {
@@ -158,7 +150,7 @@ export function TagSelector({
                 }}
               >
                 <Box sx={{ color: tagColor, display: 'flex' }}>
-                  <SupportedIcon icon={tag.icon} size={18} />
+                  <AdminSupportedIcon icon={tag.icon} size={18} />
                 </Box>
                 <Typography
                   noWrap
@@ -175,7 +167,7 @@ export function TagSelector({
                     color="text.secondary"
                     title={[
                       tag.group_name ?? labels.standalone,
-                      pluralCount(tag.usage_count, labels.usageCount),
+                      pluralCount(tag.usage_count ?? 0, labels.usageCount),
                     ].join(' · ')}
                     sx={{
                       gridColumn: '2',
@@ -184,7 +176,7 @@ export function TagSelector({
                     }}
                   >
                     {tag.group_name ?? labels.standalone} ·{' '}
-                    {pluralCount(tag.usage_count, labels.usageCount)}
+                    {pluralCount(tag.usage_count ?? 0, labels.usageCount)}
                   </Typography>
                 )}
                 {action === 'assigned' ? (
@@ -253,17 +245,8 @@ export function TagSelector({
           </Stack>
         )
       })}
-      {filtered.length > limit && (
-        <Button
-          onClick={() => {
-            const next = limit + pageSize
-            setLimit(next)
-            onQueryChange?.(query, next)
-          }}
-        >
-          {labels.more}
-        </Button>
-      )}
+      {options.error && <ReadError message={options.error} retry={options.retry} />}
+      {options.more && <Button onClick={options.more}>{labels.more}</Button>}
     </Stack>
   )
 }
@@ -283,37 +266,39 @@ export function EntityTagsPanel({
 }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const assignedNamesNeeded = value.length > 0
-  const {
-    data,
-    error: readError,
-    refresh,
-  } = useEditorRead(assignedNamesNeeded || open ? readTagRegistry : undefined)
+  const [query, setQuery] = useState('')
+  const [staged, setStaged] = useState<Partial<Record<string, TagSummary>>>({})
+  const ids = value.filter((id) => !staged[id]).join(',')
+  const lookup = useCallback(
+    (signal: AbortSignal) =>
+      tagApi<TagSummary[]>('/lookup', 'POST', { ids: ids.split(',') }, signal),
+    [ids],
+  )
+  const { data, error: readError, refresh } = useEditorRead(ids ? lookup : undefined)
   const openSection = useContext(EditorSectionOpen)
   useInitialAdminRead({
-    pending: openSection && assignedNamesNeeded && !data && !readError,
-    error: openSection && assignedNamesNeeded && readError,
+    pending: openSection && Boolean(ids) && !data && !readError,
+    error: openSection && Boolean(ids) && readError,
     retry: refresh,
   })
-  const tags = useMemo(() => data?.tags ?? [], [data])
-  const assigned = tags.filter((tag) => value.includes(tag.id))
-  const missing = data ? value.filter((id) => !tags.some((tag) => tag.id === id)) : []
+  const tags = new Map((data ?? []).map((tag) => [tag.id, tag]))
+  const assigned = value.flatMap((id) => tags.get(id) ?? staged[id] ?? [])
+  const missing = data ? value.filter((id) => !tags.has(id) && !staged[id]) : []
   const byGroup = new Map(assigned.filter((tag) => tag.group_id).map((tag) => [tag.group_id, tag]))
-  const choices = tags
-    .filter((tag) => tagAppliesTo(tag.applies_to, entity))
-    .map<TagChoice>((tag) => {
-      const conflict = tag.group_id && byGroup.get(tag.group_id)
-      if (value.includes(tag.id)) {
-        return { tag, action: 'assigned' }
-      }
-      return conflict
-        ? {
-            tag,
-            action: 'unavailable',
-            reason: labels.removeFirst.replace('{name}', conflict.name),
-          }
-        : { tag, action: 'add' }
-    })
+  const options = useTagOptions(query, open, entity)
+  const choices = options.items.map<TagChoice>((tag) => {
+    const conflict = tag.group_id && byGroup.get(tag.group_id)
+    if (value.includes(tag.id)) {
+      return { tag, action: 'assigned' }
+    }
+    return conflict
+      ? {
+          tag,
+          action: 'unavailable',
+          reason: labels.removeFirst.replace('{name}', conflict.name),
+        }
+      : { tag, action: 'add' }
+  })
 
   return (
     <Panel
@@ -344,7 +329,7 @@ export function EntityTagsPanel({
                 }}
               >
                 <Box component="span" sx={{ display: 'flex', color: tagColor, flexShrink: 0 }}>
-                  <SupportedIcon icon={tag.icon} size={16} />
+                  <AdminSupportedIcon icon={tag.icon} size={16} />
                 </Box>
                 <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
                   {tag.name}
@@ -369,20 +354,27 @@ export function EntityTagsPanel({
         sx={{ alignSelf: 'flex-start' }}
         aria-expanded={open}
         onClick={() => {
-          setOpen((current) => !current)
+          if (open) {
+            options.reset()
+            setQuery('')
+          }
+          setOpen(!open)
         }}
       >
         {labels.addTags}
       </Button>
-      {open && !data && !readError && <OperationStatus label={messages.loading} />}
-      {open && data && (
+      {open && (
         <TagSelector
           choices={choices}
+          query={query}
+          onQueryChange={setQuery}
+          options={options}
           onClose={() => {
             setOpen(false)
             trigger.current?.focus()
           }}
           select={(tag) => {
+            setStaged((current) => ({ ...current, [tag.id]: tag }))
             onChange([...value, tag.id].sort((a, b) => a.localeCompare(b)))
           }}
         />

@@ -12,78 +12,95 @@ jest.mock('@/admin/client', () => ({
 }))
 
 test('switching gallery photos preserves the correct caption, translation and conditional save', async () => {
-  const photos = ['Lake', 'Ridge'].map((alt, index) => ({
-    id: 'p' + String(index + 1),
-    alt,
-    caption: null,
-    thumbnail_url: '/api/photos/thumbnail',
-    translation: { locale: 'en', review_status: 'source' },
-  }))
-  const apiMock = jest.mocked(api)
-  apiMock.mockImplementation((path, method, body) => {
-    if (path === 'translations/normalize') {
-      return Promise.resolve(
-        (body as { value: string }[]).map(({ value }) => ({ value, empty: false, changed: true })),
-      )
-    }
-    if (path.startsWith('translations/fields/photo/')) {
-      const parts = path.split('/')
-      const field = parts[3]
-      const id = parts[4]
-      return Promise.resolve(
-        translationFixtures(
-          id,
-          'photo.' + field,
-          field === 'alt' ? (id === 'p1' ? 'Lake' : 'Ridge') : null,
-          null,
-        ),
-      )
-    }
-    if (!method || method === 'GET') {
-      return Promise.resolve({ items: photos, total: photos.length })
-    }
-    return Promise.resolve({
-      ...photos[0],
-      caption: 'Below the ridge',
-      section_translations: translationFixtures('p1', 'photo.alt', 'Lake', 'Sjön'),
+  jest.useFakeTimers()
+  try {
+    const photos = ['Lake', 'Ridge'].map((alt, index) => ({
+      id: 'p' + String(index + 1),
+      alt,
+      caption: null,
+      thumbnail_url: '/api/photos/thumbnail',
+      translation: { locale: 'en', review_status: 'source' },
+    }))
+    const apiMock = jest.mocked(api)
+    apiMock.mockImplementation((path, method, body) => {
+      if (path === 'translations/normalize') {
+        return Promise.resolve(
+          (body as { value: string }[]).map(({ value }) => ({
+            value,
+            empty: false,
+            changed: true,
+          })),
+        )
+      }
+      if (path.startsWith('translations/fields/photo/')) {
+        const parts = path.split('/')
+        const field = parts[3]
+        const id = parts[4]
+        return Promise.resolve(
+          translationFixtures(
+            id,
+            'photo.' + field,
+            field === 'alt' ? (id === 'p1' ? 'Lake' : 'Ridge') : null,
+            null,
+          ),
+        )
+      }
+      if (!method || method === 'GET') {
+        return Promise.resolve({ items: photos, total: photos.length })
+      }
+      return Promise.resolve({
+        ...photos[0],
+        caption: 'Below the ridge',
+        section_translations: translationFixtures('p1', 'photo.alt', 'Lake', 'Sjön'),
+      })
     })
-  })
-  render(
-    <EditorSections initialSection="gallery">
-      <GalleryEditor hikeId="h1" onDirtyChange={jest.fn()} />
-    </EditorSections>,
-  )
-  const first = await screen.findByRole('button', { name: '1. Lake' })
-  const second = screen.getByRole('button', { name: '2. Ridge' })
-  const caption = () =>
-    screen.getByRole('textbox', {
-      name: messages.galleryCaptionField + ' · ' + messages.galleryLanguages.en,
+    render(
+      <EditorSections initialSection="gallery">
+        <GalleryEditor hikeId="h1" onDirtyChange={jest.fn()} />
+      </EditorSections>,
+    )
+    const first = await screen.findByRole('button', { name: '1. Lake' })
+    const second = screen.getByRole('button', { name: '2. Ridge' })
+    const caption = () =>
+      screen.getByRole('textbox', {
+        name: messages.galleryCaptionField + ' · ' + messages.galleryLanguages.en,
+      })
+    function selectField(name: string) {
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.galleryTextField }))
+      fireEvent.click(screen.getByRole('option', { name }))
+    }
+    selectField(messages.galleryCaptionField)
+    fireEvent.change(caption(), { target: { value: 'Below the ridge' } })
+    selectField(messages.galleryDescription)
+    expect(screen.getByRole('textbox', { name: 'Description · Czech' })).toBeVisible()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Description · Swedish' }), {
+      target: { value: 'Sjön' },
     })
-  function selectField(name: string) {
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.galleryTextField }))
-    fireEvent.click(screen.getByRole('option', { name }))
-  }
-  selectField(messages.galleryCaptionField)
-  fireEvent.change(caption(), { target: { value: 'Below the ridge' } })
-  selectField(messages.galleryDescription)
-  expect(screen.getByRole('textbox', { name: 'Description · Czech' })).toBeVisible()
-  fireEvent.change(screen.getByRole('textbox', { name: 'Description · Swedish' }), {
-    target: { value: 'Sjön' },
-  })
-  selectField(messages.galleryCaptionField)
-  fireEvent.click(second)
-  expect(caption()).toHaveValue('')
-  fireEvent.click(first)
-  expect(caption()).toHaveValue('Below the ridge')
-  fireEvent.click(screen.getByRole('button', { name: messages.persistence.savePhoto }))
-  await waitFor(() => {
+    selectField(messages.galleryCaptionField)
+    fireEvent.click(second)
+    expect(caption()).toHaveValue('')
+    fireEvent.click(first)
+    expect(caption()).toHaveValue('Below the ridge')
+    await act(() => {
+      fireEvent.click(screen.getByRole('button', { name: messages.persistence.savePhoto }))
+      return Promise.resolve()
+    })
     expect(apiMock).toHaveBeenCalledWith('photos/p1', 'PATCH', {
       changes: [{ path: ['english', 'caption'], before: null, value: 'Below the ridge' }],
       translation_changes: [
         expect.objectContaining({ field_type: 'photo.alt', locale: 'sv', text: 'Sjön' }),
       ],
     })
-  })
+    await waitFor(() => {
+      expect(
+        screen
+          .getByRole('button', { name: messages.persistence.savePhoto })
+          .closest('[data-persistence]'),
+      ).toHaveAttribute('data-persistence', 'saved')
+    })
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 test('collection retry uploads the remaining file without resubmitting acknowledged order', async () => {
@@ -95,16 +112,31 @@ test('collection retry uploads the remaining file without resubmitting acknowled
     translation: { locale: 'en', review_status: 'source' },
   }))
   const apiMock = jest.mocked(api)
-  let attempts = 0
-  apiMock.mockImplementation((_path, method): ReturnType<typeof api> => {
-    if (method === 'POST') {
-      attempts += 1
-      if (attempts === 1) {
-        return Promise.reject(new Error('Upload interrupted'))
-      }
-      return Promise.resolve({ ...photos[0], id: 'uploaded' })
+  const first = new File(['first'], 'forest.jpg', { type: 'image/jpeg' })
+  const second = new File(['second'], 'lake.jpg', { type: 'image/jpeg' })
+  const retry = Promise.withResolvers<(typeof photos)[number]>()
+  const uploads: { path: string; file: File }[] = []
+  const saved = [...photos]
+  apiMock.mockImplementation(async (path, method, body) => {
+    if (path === 'hikes/h/photos/order' && method === 'PUT') {
+      saved.reverse()
+      return null
     }
-    return Promise.resolve({ items: photos, total: photos.length })
+    if (
+      path.startsWith('hikes/h/photos?request_id=') &&
+      method === 'POST' &&
+      body instanceof File
+    ) {
+      uploads.push({ path, file: body })
+      if (body === second && !uploads.slice(0, -1).some(({ file }) => file === second)) {
+        throw new Error('Upload interrupted')
+      }
+      const photo =
+        body === first ? { ...photos[0], id: 'forest', alt: 'Forest upload' } : await retry.promise
+      saved.push(photo)
+      return photo
+    }
+    return { items: [...saved], total: saved.length }
   })
   render(
     <EditorSections initialSection="gallery">
@@ -114,19 +146,36 @@ test('collection retry uploads the remaining file without resubmitting acknowled
   await screen.findByRole('button', { name: '1. Lake' })
   fireEvent.click(screen.getByRole('button', { name: messages.galleryLater }))
   fireEvent.change(screen.getByLabelText(messages.galleryUpload, { selector: 'input' }), {
-    target: { files: [new File(['test'], 'lake.jpg', { type: 'image/jpeg' })] },
+    target: { files: [first, second] },
   })
   const save = screen.getByRole('button', { name: messages.persistence.savePhotos })
   fireEvent.click(save)
   expect(await screen.findByText('Upload interrupted')).toBeVisible()
   expect(save.closest('[data-persistence]')).toHaveAttribute('data-persistence', 'failed')
-  expect(screen.getByText('lake.jpg')).toBeVisible()
+  expect(screen.queryByText(first.name)).toBeNull()
+  expect(screen.getByText(second.name)).toBeVisible()
+  expect(uploads).toHaveLength(2)
+  expect(uploads[0].file).toBe(first)
+  expect(uploads[1].file).toBe(second)
   fireEvent.click(save)
+  await act(async () => {
+    retry.resolve({ ...photos[0], id: 'lake-upload', alt: 'Lake upload' })
+    await retry.promise
+  })
+  expect(await screen.findByRole('button', { name: '4. Lake upload' })).toBeVisible()
   await waitFor(() => {
     expect(save.closest('[data-persistence]')).toHaveAttribute('data-persistence', 'saved')
   })
-  expect(apiMock.mock.calls.filter(([, method]) => method === 'PUT')).toHaveLength(1)
-  expect(attempts).toBe(2)
+  expect(screen.queryByText(second.name)).toBeNull()
+  expect(
+    apiMock.mock.calls.filter(
+      ([path, method]) => path === 'hikes/h/photos/order' && method === 'PUT',
+    ),
+  ).toHaveLength(1)
+  expect(uploads).toHaveLength(3)
+  expect(uploads[2].file).toBe(second)
+  expect(uploads[2].path).toBe(uploads[1].path)
+  expect(uploads[0].path).not.toBe(uploads[1].path)
 })
 
 test('a normalized photo acknowledgement preserves the focused text and caret', async () => {

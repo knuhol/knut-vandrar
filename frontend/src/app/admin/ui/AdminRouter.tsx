@@ -6,7 +6,6 @@ import { usePathname, useRouter } from 'next/navigation'
 import { AdminApp } from './AdminApp'
 import type { DeploymentEnvironment } from './EnvironmentIndicator'
 import type { ShortcutPlatform } from './ShortcutButton'
-import { AdminNavigate } from './useAdminNavigate'
 import { adminRoute } from '@/admin/routes'
 
 export function AdminRouter({
@@ -21,8 +20,8 @@ export function AdminRouter({
   const pathname = usePathname()
   const router = useRouter()
   const navigate = useCallback(
-    (href: string, replace = false) => {
-      if (replace) {
+    (href: string, options?: { replace?: boolean }) => {
+      if (options?.replace) {
         router.replace(href)
       } else {
         router.push(href)
@@ -36,13 +35,11 @@ export function AdminRouter({
   }
 
   return (
-    <AdminNavigate.Provider value={navigate}>
-      <AdminApp
-        route={route}
-        environment={environment}
-        navigateTo={navigate}
-        shortcutPlatform={shortcutPlatform}
-      />
-    </AdminNavigate.Provider>
+    <AdminApp
+      route={route}
+      environment={environment}
+      navigateTo={navigate}
+      shortcutPlatform={shortcutPlatform}
+    />
   )
 }

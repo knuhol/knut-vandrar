@@ -50,6 +50,12 @@ from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.api.schemas.tag import TagAssignments
 from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead, TranslationBlocker
 from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.maps.geometry import (
+    StageBoundaryError,
+    collection_routes,
+    collection_tracks,
+    resolve_stage_range,
+)
 from knut_vandrar_backend.media.covers import (
     COVER_DERIVATIVE_TYPES,
     COVER_VARIANTS,
@@ -73,7 +79,6 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import InfoCardType
-from knut_vandrar_backend.models.tag import TagEntity
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.overnights.service import read_stays
@@ -399,7 +404,7 @@ def patch_hike(
         values["actual_end_at"] = None
     if changed == {"tag_ids"} and not patch.translation_changes:
         assigned = patch.validate_values(TagAssignments, {"tag_ids": values["tag_ids"]})
-        write_assignments(db, hike, assigned.tag_ids, TagEntity.HIKE)
+        write_assignments(db, hike, assigned.tag_ids)
         english = _translation(db, hike.id, SOURCE_LOCALE)
         if english is None:
             raise HTTPException(409, "English source translation is missing")
@@ -472,6 +477,27 @@ def save_hike(
         )
     lock_replacement(db, hike.track_collection_id, payload.track_collection_id)
     location = _validate_location(db, payload.location_id)
+    try:
+        collection = validate_selection(
+            db, hike.id, payload.location_id, payload.track_collection_id, lock=True
+        )
+        route_fields = {"track_collection_id", "location_id", "start_stage", "end_stage"}
+        if payload.start_stage is not None and (changed is None or changed & route_fields):
+            if collection is None:
+                raise StageBoundaryError(
+                    ["start_stage", "end_stage"], "Select a route template to specify stages."
+                )
+            resolve_stage_range(
+                collection_routes(collection_tracks(db, collection)),
+                payload.start_stage,
+                payload.end_stage,
+            )
+    except StageBoundaryError as error:
+        raise HTTPException(
+            422, [{"loc": [field], "msg": str(error)} for field in error.fields]
+        ) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
     trail = location is not None and location.kind == "trail"
     if trail:
         for field in NAMED_ROUTE_FIELDS:
@@ -551,14 +577,10 @@ def save_hike(
             setattr(english, field, value)
         if title_changed and present(payload.english.title):
             update_slug(db, english, payload.english.title)
-    try:
-        validate_selection(db, hike.id, payload.location_id, payload.track_collection_id, lock=True)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
     set_selected_collection(db, hike, payload.track_collection_id)
     _replace_extra(hike, payload, changed, retain_named_route=trail)
     if changed is None or "tag_ids" in changed:
-        write_assignments(db, hike, payload.tag_ids, TagEntity.HIKE)
+        write_assignments(db, hike, payload.tag_ids)
     if changed is None or "cards" in changed:
         _replace_cards(db, hike, payload)
     final_error = None

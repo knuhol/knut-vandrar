@@ -164,7 +164,7 @@ export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProp
           onDirtyChange={reportImportDirty}
           onSaved={(nextId) => {
             onDirtyChange(false)
-            navigate(adminHref(resource.name, nextId), true)
+            navigate(adminHref(resource.name, nextId), { replace: true, persisted: true })
           }}
         />
       </EditorCreation>
@@ -535,7 +535,7 @@ function Editor({
       targetEdits.accept(saved)
       if (!id) {
         onDirtyChange(false)
-        navigate(adminHref(resource.name, text(saved.id)), true)
+        navigate(adminHref(resource.name, text(saved.id)), { replace: true, persisted: true })
         return
       }
       acknowledge(saved)
@@ -728,7 +728,7 @@ function Editor({
         await api(path, 'DELETE')
       }
       onDirtyChange(false)
-      navigate(adminHref(resource.name), true)
+      navigate(adminHref(resource.name), { replace: true, persisted: true })
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         refresh?.()

@@ -3,7 +3,7 @@ import type { TagDetails } from './TagEditor'
 import type { TagDefinition } from '@/admin/tags'
 
 export type Member = { id: string; tag?: TagDefinition }
-export type MemberEdits = Pick<TagDetails, 'english' | 'icon' | 'acknowledged_matches'>
+export type MemberEdits = Pick<TagDetails, 'english' | 'icon' | 'similarity_acknowledgment'>
 export type MemberChange = {
   id: string
   name: string

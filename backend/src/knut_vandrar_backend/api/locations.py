@@ -41,7 +41,6 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.tags.service import (
     assignments,
-    location_type,
     tags_for,
     write_assignments,
 )
@@ -143,7 +142,7 @@ def save_location(
     db.add(entity)
     db.flush()
     if validate_tags or len(set(payload.tag_ids)) != len(payload.tag_ids):
-        write_assignments(db, entity, payload.tag_ids, location_type(entity.kind))
+        write_assignments(db, entity, payload.tag_ids)
     for key, (model, column) in COLLECTIONS.items():
         db.execute(delete(model).where(model.location_id == entity.id))
         for value in getattr(payload, key) or []:

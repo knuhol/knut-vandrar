@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 
 import { Applicability } from '@/app/admin/ui/Tags/Applicability'
@@ -6,9 +6,55 @@ import { RelationshipCollection } from '@/app/admin/ui/EntityList/RelationshipCo
 import { RelationshipPanel } from '@/app/admin/ui/EntityList/Relations'
 import { IconPicker } from '@/app/admin/ui/IconPicker'
 import { TagRegistry } from '@/app/admin/ui/Tags/TagRegistry'
+import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import { TagOrderList } from '@/app/admin/ui/Tags/TagOrderList'
-import { TagSelector } from '@/app/admin/ui/Tags/TagSelector'
-import type { TagDefinition, TagRegistry as Registry, TagScope } from '@/admin/tags'
+import { TagSelector, useTagOptions, type TagChoice } from '@/app/admin/ui/Tags/TagSelector'
+import type { RegistryListingRow, TagDefinition, TagScope } from '@/admin/tags'
+
+function response(items: unknown[]) {
+  return Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve({ items, total: items.length }),
+  } as Response)
+}
+
+const originalFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = originalFetch
+})
+
+function searchEndpoint(items: (params: URLSearchParams) => unknown[]) {
+  const mock = jest.fn((input) => {
+    const url = new URL(String(input), 'http://localhost')
+    return response(items(url.searchParams))
+  })
+  globalThis.fetch = mock
+  return mock
+}
+
+function SelectorHarness({
+  choices,
+  onQueryChange,
+  ...props
+}: Pick<Parameters<typeof TagSelector>[0], 'choices' | 'select' | 'onClose' | 'membership'> & {
+  onQueryChange?: (query: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const options = useTagOptions(query, true)
+  const byId = new Map(choices.map((choice) => [choice.tag.id, choice]))
+  return (
+    <TagSelector
+      {...props}
+      options={options}
+      choices={options.items.flatMap((tag) => byId.get(tag.id) ?? [])}
+      query={query}
+      onQueryChange={(next) => {
+        onQueryChange?.(next)
+        setQuery(next)
+      }}
+    />
+  )
+}
 
 const baseTag = {
   icon: 'tag',
@@ -57,14 +103,15 @@ test('global applicability enables individual choices through Selected types', (
   expect(screen.getByRole('checkbox', { name: 'Trails' })).toBeChecked()
 })
 
-test('a tag blocked by another member remains searchable with its reason', () => {
+test('a tag blocked by another member remains searchable with its reason', async () => {
   const available: TagDefinition = { ...baseTag, id: 'mountains', name: 'Mountains' }
   const blocked: TagDefinition = { ...baseTag, id: 'waymarked', name: 'Waymarked' }
   const other: TagDefinition = { ...baseTag, id: 'well-waymarked', name: 'Well waymarked' }
+  const request = searchEndpoint(() => [blocked, other])
   const reason = 'Remove “Partly waymarked” first.'
   const select = jest.fn()
   render(
-    <TagSelector
+    <SelectorHarness
       choices={[
         { tag: available, action: 'add' },
         { tag: blocked, action: 'unavailable', reason },
@@ -79,10 +126,11 @@ test('a tag blocked by another member remains searchable with its reason', () =>
   expect(screen.queryByText('Waymarked')).not.toBeInTheDocument()
   fireEvent.change(search, { target: { value: 'WA' } })
   expect(screen.queryByText('Waymarked')).not.toBeInTheDocument()
+  expect(request).not.toHaveBeenCalled()
   fireEvent.change(search, {
     target: { value: 'WAYMARKED' },
   })
-  const button = screen.getByRole('button', { name: 'Unavailable Waymarked' })
+  const button = await screen.findByRole('button', { name: 'Unavailable Waymarked' })
   expect(button).toBeDisabled()
   expect(button).toHaveAccessibleDescription(reason)
   expect(screen.getByRole('alert')).toHaveTextContent(reason)
@@ -96,25 +144,20 @@ test('a tag blocked by another member remains searchable with its reason', () =>
   expect(button).not.toBeInTheDocument()
 })
 
-test('group name matches return member tags in effective order with existing eligibility', () => {
+test('group name matches return member tags in effective order with existing eligibility', async () => {
   const direction = { ...baseTag, group_id: 'direction', group_name: 'Direction' }
-  render(
-    <TagSelector
-      membership
-      choices={[
-        { tag: { ...direction, id: 'sobo', name: 'Southbound' }, action: 'move' },
-        { tag: { ...direction, id: 'nobo', name: 'Northbound' }, action: 'unavailable' },
-        { tag: { ...baseTag, id: 'waymarked', name: 'Waymarked' }, action: 'add' },
-      ]}
-      select={jest.fn()}
-      onClose={jest.fn()}
-    />,
-  )
+  const choices: TagChoice[] = [
+    { tag: { ...direction, id: 'sobo', name: 'Southbound' }, action: 'move' },
+    { tag: { ...direction, id: 'nobo', name: 'Northbound' }, action: 'unavailable' },
+    { tag: { ...baseTag, id: 'waymarked', name: 'Waymarked' }, action: 'add' },
+  ]
+  searchEndpoint(() => choices.slice(0, 2).map(({ tag }) => tag))
+  render(<SelectorHarness membership choices={choices} select={jest.fn()} onClose={jest.fn()} />)
   const search = screen.getByRole('textbox', { name: 'Search tags' })
   fireEvent.change(search, { target: { value: 'di' } })
   expect(screen.queryByRole('button', { name: 'Move Southbound' })).not.toBeInTheDocument()
   fireEvent.change(search, { target: { value: 'directi' } })
-  const southbound = screen.getByRole('button', { name: 'Move Southbound' })
+  const southbound = await screen.findByRole('button', { name: 'Move Southbound' })
   const northbound = screen.getByRole('button', { name: 'Unavailable Northbound' })
   expect(
     southbound.compareDocumentPosition(northbound) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -123,15 +166,16 @@ test('group name matches return member tags in effective order with existing eli
   expect(screen.queryByRole('button', { name: /Direction|Waymarked/ })).not.toBeInTheDocument()
 })
 
-test('a failed selection keeps its query and a successful retry resets and closes it', () => {
+test('a failed selection keeps its query and a successful retry resets and closes it', async () => {
   const tag: TagDefinition = { ...baseTag, id: 'walk', name: 'Walk' }
+  searchEndpoint(() => [tag])
   const select = jest.fn().mockImplementationOnce(() => {
     throw new Error('Try selecting Walk again.')
   })
   const close = jest.fn()
   const updateQuery = jest.fn()
   render(
-    <TagSelector
+    <SelectorHarness
       choices={[{ tag, action: 'move' }]}
       membership
       select={select}
@@ -141,14 +185,14 @@ test('a failed selection keeps its query and a successful retry resets and close
   )
   const search = screen.getByRole('textbox', { name: 'Search tags' })
   fireEvent.change(search, { target: { value: 'walk' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Move Walk' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Move Walk' }))
   expect(screen.getByRole('alert')).toHaveTextContent('Try selecting Walk again.')
   expect(search).toHaveValue('walk')
   expect(close).not.toHaveBeenCalled()
 
   fireEvent.click(screen.getByRole('button', { name: 'Move Walk' }))
   expect(select).toHaveBeenLastCalledWith(tag)
-  expect(updateQuery).toHaveBeenLastCalledWith('', 20)
+  expect(updateQuery).toHaveBeenLastCalledWith('')
   expect(close).toHaveBeenCalledTimes(1)
   expect(search).toHaveValue('')
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -223,35 +267,34 @@ test('inline relationship search preserves the total and finds links beyond the 
   )
 })
 
-test('registry combines effective applicability and member search in global order', () => {
-  const base = { ...baseTag, group_id: null, group_name: null, usage_count: 0 }
-  const registry: Registry = {
-    tags: [
-      { ...base, id: 'global', name: 'Anywhere' },
-      { ...base, id: 'trail', name: 'Trail only', applies_to: ['trail'] },
-      { ...base, id: 'area', name: 'Area only', applies_to: ['hiking_area'] },
-      { ...base, id: 'hike', name: 'Hike only', applies_to: ['hike'] },
-    ],
-    groups: [
-      {
-        id: 'marking',
-        name: 'Marking',
-        position: 0,
-        applies_to: ['trail', 'hiking_area'],
-        members: [{ ...baseTag, id: 'member', name: 'Painted blaze' }],
-      },
-      { id: 'open', name: 'Open group', position: 1, applies_to: null, members: [] },
-    ],
-    order: [
-      { id: 'hike', kind: 'tag' },
-      { id: 'marking', kind: 'group' },
-      { id: 'trail', kind: 'tag' },
-      { id: 'global', kind: 'tag' },
-      { id: 'area', kind: 'tag' },
-      { id: 'open', kind: 'group' },
-    ],
-  }
-  render(<TagRegistry initial={registry} reorder={false} onDirtyChange={jest.fn()} />)
+test('registry combines effective applicability and member search in global order', async () => {
+  const base = { kind: 'tag', icon: 'tag', member_count: 0, matching_member: null } as const
+  const rows: RegistryListingRow[] = [
+    { ...base, id: 'hike', name: 'Hike only', applies_to: ['hike'] },
+    {
+      ...base,
+      id: 'marking',
+      kind: 'group',
+      name: 'Marking',
+      applies_to: ['trail', 'hiking_area'],
+      member_count: 1,
+      matching_member: 'Painted blaze',
+    },
+    { ...base, id: 'trail', name: 'Trail only', applies_to: ['trail'] },
+    { ...base, id: 'global', name: 'Anywhere', applies_to: null },
+    { ...base, id: 'area', name: 'Area only', applies_to: ['hiking_area'] },
+    { ...base, id: 'open', kind: 'group', name: 'Open group', applies_to: null },
+  ]
+  const request = searchEndpoint((params) => {
+    const entity = params.get('entity')
+    const query = params.get('query')
+    return rows.filter(
+      (row) =>
+        (!entity || !row.applies_to || row.applies_to.some((value) => value === entity)) &&
+        (!query || row.matching_member?.toLowerCase() === query),
+    )
+  })
+  render(<TagRegistry onDirtyChange={jest.fn()} />)
   const filter = screen.getByRole('combobox', { name: 'Entity type' })
   const paths = () =>
     screen
@@ -261,6 +304,7 @@ test('registry combines effective applicability and member search in global orde
     fireEvent.mouseDown(filter)
     fireEvent.click(screen.getByRole('option', { name }))
   }
+  await screen.findByRole('link', { name: 'Hike only' })
   expect(filter).toHaveTextContent('All entity types')
   expect(paths()).toEqual([
     '/admin/tags/hike',
@@ -271,6 +315,7 @@ test('registry combines effective applicability and member search in global orde
     '/admin/tags/groups/open',
   ])
   choose('Trails')
+  await screen.findByRole('link', { name: 'Trail only' })
   expect(paths()).toEqual([
     '/admin/tags/groups/marking',
     '/admin/tags/trail',
@@ -279,13 +324,20 @@ test('registry combines effective applicability and member search in global orde
   ])
   const search = screen.getByRole('textbox', { name: 'Search tags, groups and members' })
   fireEvent.change(search, { target: { value: 'painted blaze' } })
+  await screen.findByText('Matches member: Painted blaze')
   expect(paths()).toEqual(['/admin/tags/groups/marking'])
   choose('Hikes')
+  expect(await screen.findByText('No matches')).toBeVisible()
   expect(paths()).toEqual([])
-  expect(screen.getByText('No matches')).toBeVisible()
   choose('Hiking areas')
+  await screen.findByText('Matches member: Painted blaze')
   expect(paths()).toEqual(['/admin/tags/groups/marking'])
   fireEvent.change(search, { target: { value: '' } })
+  await screen.findByRole('link', { name: 'Area only' })
+  expect(request).toHaveBeenCalledWith(
+    expect.stringContaining('/listing?query=&entity=hiking_area'),
+    expect.anything(),
+  )
   expect(paths()).toEqual([
     '/admin/tags/groups/marking',
     '/admin/tags/global',
@@ -308,7 +360,6 @@ test('global reorder displays the existing unsaved badge in the header before Sa
         ],
         groups: [],
       }}
-      reorder
       onDirtyChange={jest.fn()}
     />,
   )
@@ -339,13 +390,16 @@ test('global reorder displays the existing unsaved badge in the header before Sa
   ).toHaveAttribute('data-persistence', 'saved')
 })
 
-test('icon selection displays the identifier inline and associates validation with the chooser', () => {
+test('icon selection displays the identifier inline and associates validation with the chooser', async () => {
   const change = jest.fn()
   render(<IconPicker value="mountain" onChange={change} error="Check the icon." />)
   const choose = screen.getByRole('button', { name: 'Choose an icon' })
   expect(screen.queryByRole('textbox', { name: 'Icon' })).not.toBeInTheDocument()
   expect(choose).toHaveAccessibleDescription(/Icon.*Required.*mountain.*Check the icon/)
-  fireEvent.click(choose)
+  await act(async () => {
+    fireEvent.click(choose)
+    await import(/* webpackChunkName: 'admin-icon-picker' */ '@/app/admin/ui/IconPickerDialog')
+  })
   const picker = screen.getByRole('dialog', { name: 'Choose an icon' })
   fireEvent.change(within(picker).getByRole('textbox', { name: 'Search icons' }), {
     target: { value: 'sign right' },
@@ -353,4 +407,26 @@ test('icon selection displays the identifier inline and associates validation wi
   fireEvent.click(within(picker).getByRole('button', { name: 'sign right' }))
   fireEvent.click(within(picker).getByRole('button', { name: 'Use icon' }))
   expect(change).toHaveBeenCalledWith('sign-right')
+})
+
+test('ordinary tag glyphs share the same bounded geometry request', async () => {
+  const mock = jest.fn().mockResolvedValue({
+    ok: true,
+    json: () => Promise.resolve({ zeppelin: ['M3 19l9 -14l9 14'] }),
+  })
+  globalThis.fetch = mock
+  const { container } = render(
+    <>
+      <AdminSupportedIcon icon="zeppelin" size={16} />
+      <AdminSupportedIcon icon="zeppelin" size={20} />
+      <AdminSupportedIcon icon="tag" size={20} />
+    </>,
+  )
+  expect(mock).toHaveBeenCalledTimes(1)
+  expect(mock).toHaveBeenCalledWith(
+    expect.stringMatching(/^\/assets\/tag-icons\/outline-[a-f0-9]{20}\.json$/),
+  )
+  await waitFor(() => {
+    expect(container.querySelectorAll('path[d="M3 19l9 -14l9 14"]')).toHaveLength(2)
+  })
 })

@@ -189,7 +189,7 @@ def move_regions(bind: Connection, tags: sa.Table) -> int:
         op.execute(f"UPDATE {table} SET field_type = 'tag.name' WHERE field_type = 'region.name'")
     op.execute("""
         UPDATE field_translation_history SET field_type = 'tag'
-        WHERE field_type = 'region' AND action = 'legacy_group'
+        WHERE field_type = 'region' AND action IN ('legacy_group', 'legacy_version')
     """)
     op.execute(
         "UPDATE translation_field_policies SET missing = 'fallback' WHERE field_type = 'tag.name'"

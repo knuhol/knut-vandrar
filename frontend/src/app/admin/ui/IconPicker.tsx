@@ -1,27 +1,21 @@
-import { useContext, useId, useMemo, useRef, useState } from 'react'
-import {
-  Box,
-  Button,
-  ButtonBase,
-  FormHelperText,
-  FormLabel,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material'
+import { lazy, Suspense, useContext, useId, useState } from 'react'
+import { Box, Button, FormHelperText, FormLabel, Stack } from '@mui/material'
 
-import { AdminDialog } from './AdminDialog'
 import { EditorEntity } from './EditorPanels'
 import { EditorFieldRow } from './EditorFieldRow'
-import { SupportedIcon, supportedIcons } from '@/icons/SupportedIcon'
+import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
-const pageSize = 48
+const IconPickerDialog = lazy(async () => {
+  const { IconPickerDialog } = await import(
+    /* webpackChunkName: "admin-icon-picker" */ './IconPickerDialog'
+  )
+  return { default: IconPickerDialog }
+})
 
 const iconIdentifierTypography = { fontFamily: 'monospace', fontWeight: 400 } as const
-const iconIdentifierFieldSx = { '& .MuiInputBase-input': iconIdentifierTypography } as const
 
 export function IconIdentifier({ children }: { children: string }) {
   return (
@@ -48,22 +42,6 @@ export function IconPicker({
   const accent = entity ? adminColor('entity', entity) : 'primary.main'
   const fieldId = useId()
   const [open, setOpen] = useState(false)
-  const [selected, setSelected] = useState(value)
-  const [search, setSearch] = useState('')
-  const [limit, setLimit] = useState(pageSize)
-  const input = useRef<HTMLInputElement>(null)
-  const matches = useMemo(() => {
-    const term = search.toLowerCase().trim()
-    const words = term.split(/\s+/)
-    const matching = supportedIcons.filter((id) => words.every((word) => id.includes(word)))
-    const prefix = words.join('-')
-    return term
-      ? matching.toSorted((left, right) => {
-          const rank = (id: string) => (id === prefix ? 0 : id.startsWith(prefix) ? 1 : 2)
-          return rank(left) - rank(right)
-        })
-      : matching
-  }, [search])
   return (
     <>
       <EditorFieldRow>
@@ -106,7 +84,7 @@ export function IconPicker({
                 minWidth={0}
               >
                 <Box component="span" sx={{ display: 'flex', color: accent, flexShrink: 0 }}>
-                  <SupportedIcon icon={value} size={20} />
+                  <AdminSupportedIcon icon={value} size={20} />
                 </Box>
                 <Box sx={{ overflowWrap: 'anywhere' }}>
                   <IconIdentifier>{value}</IconIdentifier>
@@ -130,9 +108,6 @@ export function IconPicker({
                 .filter(Boolean)
                 .join(' ')}
               onClick={() => {
-                setSelected(value)
-                setSearch('')
-                setLimit(pageSize)
                 setOpen(true)
               }}
             >
@@ -146,121 +121,18 @@ export function IconPicker({
           )}
         </Box>
       </EditorFieldRow>
-      <AdminDialog
-        open={open}
-        title={labels.chooseIcon}
-        focusOnOpen={input}
-        onClose={() => {
-          setOpen(false)
-        }}
-        actions={
-          <>
-            <Button
-              variant="outlined"
-              color="inherit"
-              onClick={() => {
-                setOpen(false)
-              }}
-            >
-              {messages.cancel}
-            </Button>
-            <Button
-              variant="contained"
-              disabled={!selected}
-              onClick={() => {
-                onChange(selected)
-                setOpen(false)
-              }}
-            >
-              {labels.useIcon}
-            </Button>
-          </>
-        }
-      >
-        <Stack gap={1.5} minHeight={0}>
-          <TextField
-            inputRef={input}
-            sx={iconIdentifierFieldSx}
-            label={labels.searchIcons}
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setLimit(pageSize)
+      {open && (
+        <Suspense fallback={null}>
+          <IconPickerDialog
+            value={value}
+            accent={accent}
+            onChange={onChange}
+            onClose={() => {
+              setOpen(false)
             }}
           />
-          <Box
-            sx={{
-              maxHeight: 'min(48dvh, 24rem)',
-              overflowY: 'auto',
-              scrollbarGutter: 'stable',
-              p: 0.5,
-            }}
-          >
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: {
-                  xs: 'repeat(2, minmax(0, 1fr))',
-                  sm: 'repeat(3, minmax(0, 1fr))',
-                },
-                gridAutoRows: 76,
-                gap: 0.75,
-              }}
-            >
-              {matches.slice(0, limit).map((id) => (
-                <ButtonBase
-                  aria-label={id.replaceAll('-', ' ')}
-                  aria-pressed={id === selected}
-                  key={id}
-                  sx={{
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    gap: 0.5,
-                    p: 0.5,
-                    minWidth: 0,
-                    borderRadius: 1,
-                    bgcolor: 'background.default',
-                    '&[aria-pressed=true]': {
-                      bgcolor: 'action.selected',
-                      boxShadow: 'inset 0 0 0 1px var(--mui-palette-primary-main)',
-                    },
-                    '@media (hover: hover)': {
-                      '&:hover:not([aria-pressed=true])': { bgcolor: 'action.hover' },
-                    },
-                  }}
-                  onClick={() => {
-                    setSelected(id)
-                  }}
-                >
-                  <Box component="span" sx={{ display: 'flex', color: accent }}>
-                    <SupportedIcon icon={id} size={24} />
-                  </Box>
-                  <Typography
-                    component="span"
-                    variant="body2"
-                    noWrap
-                    sx={{ width: '100%', ...iconIdentifierTypography }}
-                  >
-                    {id}
-                  </Typography>
-                </ButtonBase>
-              ))}
-            </Box>
-            {matches.length === 0 && <Typography role="status">{messages.noRecordsYet}</Typography>}
-            {matches.length > limit && (
-              <Button
-                sx={{ mt: 1 }}
-                onClick={() => {
-                  setLimit((count) => count + pageSize)
-                }}
-              >
-                {labels.more}
-              </Button>
-            )}
-          </Box>
-        </Stack>
-      </AdminDialog>
+        </Suspense>
+      )}
     </>
   )
 }
