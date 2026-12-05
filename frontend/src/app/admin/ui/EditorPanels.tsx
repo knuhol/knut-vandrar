@@ -84,9 +84,12 @@ export function Panels({
         sx={{
           display: 'grid',
           gridTemplateColumns: 'minmax(0,1fr)',
-          ['@container panelPair (min-width: ' + pairWidth + ')']: { gridTemplateColumns: tracks },
           gap: editorPanelGap,
-          alignItems: align,
+          alignItems: 'start',
+          ['@container panelPair (min-width: ' + pairWidth + ')']: {
+            gridTemplateColumns: tracks,
+            alignItems: align,
+          },
           '& > *': { minWidth: 0 },
         }}
       >
@@ -112,6 +115,8 @@ export function Panel({
   inset = false,
   elevated = false,
   retainEntitySurface = false,
+  fieldPath,
+  unavailableReason,
   dirty,
   children,
 }: {
@@ -126,6 +131,8 @@ export function Panel({
   inset?: boolean
   elevated?: boolean
   retainEntitySurface?: boolean
+  fieldPath?: string
+  unavailableReason?: ReactNode
   icon?: LucideIcon
   entity?: Identity | null
   children: ReactNode
@@ -134,9 +141,6 @@ export function Panel({
   const entity = panelEntity === undefined ? inherited : panelEntity
   const parentDirty = useContext(DirtyPanel)
   const accent = entity ? adminColor('entity', entity) : 'var(--admin-neutral-accent)'
-  const displayAccent = disabled
-    ? `color-mix(in srgb, ${accent} 40%, var(--mui-palette-divider))`
-    : accent
   const content = rows ? (
     <EditorFieldGrid width={formWidth}>{children}</EditorFieldGrid>
   ) : formWidth ? (
@@ -148,6 +152,9 @@ export function Panel({
     <Paper
       component={title ? 'section' : 'div'}
       aria-label={title}
+      data-field={fieldPath}
+      data-admin-disabled-panel={disabled || undefined}
+      aria-disabled={disabled || undefined}
       variant={elevated ? 'elevation' : 'outlined'}
       elevation={elevated ? 0 : undefined}
       sx={{
@@ -155,7 +162,7 @@ export function Panel({
         minWidth: 0,
         bgcolor: elevated
           ? adminRaisedSurface
-          : disabled || inset
+          : inset && !dirty
             ? 'background.default'
             : entity && retainEntitySurface
               ? entityTint(entity)
@@ -174,7 +181,7 @@ export function Panel({
         display: 'flex',
         flexDirection: 'column',
         '--admin-required-field-accent': entity ? accent : 'var(--admin-default-field-accent)',
-        borderInlineStart: inset || elevated ? undefined : `3px solid ${displayAccent}`,
+        borderInlineStart: inset || elevated ? undefined : `3px solid ${accent}`,
       }}
     >
       {title && (
@@ -185,11 +192,7 @@ export function Panel({
           alignItems="center"
           sx={{
             mb: elevated ? 1.25 : 1.5,
-            color: disabled
-              ? displayAccent
-              : entity && !inset
-                ? entityHeadingColor(entity)
-                : 'text.primary',
+            color: entity && !inset ? entityHeadingColor(entity) : 'text.primary',
           }}
         >
           {Icon && <Icon size={19} aria-hidden />}
@@ -203,7 +206,12 @@ export function Panel({
       )}
       <EditorEntity.Provider value={entity ?? undefined}>
         <DirtyPanel.Provider value={parentDirty || Boolean(dirty)}>
-          <EditorFieldStack fill>{content}</EditorFieldStack>
+          <EditorFieldStack fill>
+            {content}
+            {disabled && unavailableReason && (
+              <Typography variant="body2">{unavailableReason}</Typography>
+            )}
+          </EditorFieldStack>
         </DirtyPanel.Provider>
       </EditorEntity.Provider>
     </Paper>

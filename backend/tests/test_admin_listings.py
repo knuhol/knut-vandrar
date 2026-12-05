@@ -208,6 +208,24 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
     ]
 
 
+def test_location_links_search_before_counting_and_paging(client: TestClient) -> None:
+    trail = client.post(
+        "/api/locations", json={"english": {"name": "Search trail"}, "country_codes": ["SE"]}
+    ).json()
+    with _db_session(client) as db, db.begin():
+        db.add_all(
+            TrackCollection(
+                location_id=UUID(trail["id"]), name=name, source_id=name, direction="forward"
+            )
+            for name in ("Autumn walk", "Boulder walk", "Cedar walk", "Zeta ridge", "Zeta loop")
+        )
+    path = f"{LISTINGS}/locations/{trail['id']}/track-collections"
+    matches = client.get(path, params={"query": " ZETA ", "limit": 1, "offset": 1}).json()
+    assert matches["total"] == 2
+    assert [row["name"] for row in matches["items"]] == ["Zeta ridge"]
+    assert client.get(path, params={"query": "%"}).json()["total"] == 0
+
+
 def test_named_relationships_are_reciprocal_and_keep_stage_only_use(client: TestClient) -> None:
     from knut_vandrar_backend.models.stage import StageCompletion
     from knut_vandrar_backend.models.track import TrackRoute

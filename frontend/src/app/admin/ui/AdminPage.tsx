@@ -3,6 +3,8 @@
 import {
   createContext,
   useContext,
+  useEffect,
+  useState,
   useId,
   useLayoutEffect,
   useRef,
@@ -11,13 +13,35 @@ import {
   type ReactNode,
 } from 'react'
 
-import { OperationStatus } from './PersistenceControls'
 import { ReadError } from './ReadError'
 import messages from '@/admin/messages/en.json'
 
 type Read = { pending: boolean; error?: string | false; retry: () => void }
 type FailedRead = { error: string; retry: () => void }
 type Status = 'loading' | 'ready' | FailedRead[]
+export const adminPageLoaderDelay = 150
+
+function AdminPageLoader() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setVisible(true)
+    }, adminPageLoaderDelay)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [])
+
+  return (
+    <div data-admin-page-loading>
+      <span data-admin-page-announcement role="status">
+        {messages.loading}
+      </span>
+      {visible && <span data-admin-page-spinner role="progressbar" aria-label={messages.loading} />}
+    </div>
+  )
+}
+
 const initialStatus = () => 'loading' as const
 const alreadyVisible = () => true
 const initiallyHidden = () => false
@@ -112,7 +136,7 @@ export function AdminPage({ children }: { children: ReactNode }) {
   }, [page])
   return (
     <>
-      {status === 'loading' && <OperationStatus label={messages.loading} />}
+      {status === 'loading' && <AdminPageLoader />}
       {Array.isArray(status) && (
         <ReadError
           message={[...new Set(status.map(({ error }) => error))].join('\n')}

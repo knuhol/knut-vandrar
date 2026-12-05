@@ -36,11 +36,13 @@ export function IconPicker({
   onChange,
   error,
   label = labels.icon,
+  fieldPath = 'icon',
 }: {
   value: string
   onChange: (value: string) => void
   error?: string
   label?: string
+  fieldPath?: string
 }) {
   const entity = useContext(EditorEntity)
   const accent = entity ? adminColor('entity', entity) : 'primary.main'
@@ -65,7 +67,7 @@ export function IconPicker({
   return (
     <>
       <EditorFieldRow>
-        <Box data-editor-control>
+        <Box data-editor-control data-field={fieldPath}>
           <FormLabel
             component="span"
             data-editor-label
@@ -119,6 +121,7 @@ export function IconPicker({
               aria-haspopup="dialog"
               aria-expanded={open}
               aria-invalid={Boolean(error) || undefined}
+              data-admin-validation-action
               aria-describedby={[
                 fieldId,
                 value ? fieldId + '-value' : undefined,
@@ -247,6 +250,7 @@ export function IconPicker({
             {matches.length === 0 && <Typography role="status">{messages.noRecordsYet}</Typography>}
             {matches.length > limit && (
               <Button
+                sx={{ mt: 1 }}
                 onClick={() => {
                   setLimit((count) => count + pageSize)
                 }}

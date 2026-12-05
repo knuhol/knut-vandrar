@@ -2,9 +2,11 @@ import { Box, Paper, Stack, Typography } from '@mui/material'
 import type { FromSchema } from 'fets'
 import type { ReactNode } from 'react'
 
+import { UnsavedBadge } from './UnsavedBadge'
 import { AdminBreadcrumbs } from './AdminBreadcrumbs'
 import { DirectoryLink, WorkspaceIcon } from './EntityList/DirectoryParts'
-import { RelationshipPanel, type NamedRelation } from './EntityList/Relations'
+import { RelationshipPanel } from './EntityList/Relations'
+import type { NamedRelation } from './EntityList/RelationshipLink'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { translationMessages as m, type TranslationSchema } from '@/admin/managedTranslations'
 
@@ -29,6 +31,7 @@ export function TranslationWorkspaceHeading({
   breadcrumbName,
   actions,
   showActions = true,
+  dirty,
 }: {
   resource: 'translations' | 'translation-configurations'
   title: string
@@ -37,6 +40,7 @@ export function TranslationWorkspaceHeading({
   breadcrumbName?: string
   actions?: ReactNode
   showActions?: boolean
+  dirty?: boolean
 }) {
   return (
     <Stack gap={0.5} minWidth={0}>
@@ -48,6 +52,7 @@ export function TranslationWorkspaceHeading({
         justifyContent="space-between"
       >
         <Stack gap={supportingAction ? 1 : 0.75} minWidth={0} alignItems="flex-start">
+          {dirty && <UnsavedBadge />}
           <Stack
             direction="row"
             alignItems="flex-start"

@@ -19,21 +19,30 @@ import { TagsWorkspace } from './Tags/TagsWorkspace'
 import { TrackCollections } from './TrackCollections'
 import { TranslationRequest } from './Translations'
 import { TranslationConfigurations } from './TranslationConfigurations'
+import type { ShortcutPlatform } from './ShortcutButton'
 import { confirmAdmin } from '@/admin/confirm'
 import { dataProvider } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { resources } from '@/admin/resources'
-import type { AdminRoute } from '@/admin/routes'
+import { adminRoute, type AdminRoute } from '@/admin/routes'
 
 export function AdminApp({
   route,
   environment,
+  navigateTo,
+  shortcutPlatform,
 }: {
   route: AdminRoute
   environment: DeploymentEnvironment
+  navigateTo?: (href: string) => void
+  shortcutPlatform?: ShortcutPlatform
 }) {
   const [expired, setExpired] = useState(false)
   const dirty = useRef(false)
+  const currentEntry = useRef<NavigationHistoryEntry | null>(null)
+  useEffect(() => {
+    currentEntry.current = (window as Partial<Window>).navigation?.currentEntry ?? null
+  }, [route])
   const onDirtyChange = useCallback((changed: boolean) => {
     dirty.current = changed
   }, [])
@@ -45,7 +54,6 @@ export function AdminApp({
     }
     async function navigate(event: MouseEvent) {
       if (
-        !dirty.current ||
         event.defaultPrevented ||
         event.button !== 0 ||
         event.metaKey ||
@@ -69,17 +77,65 @@ export function AdminApp({
       ) {
         return
       }
+      const adminDestination =
+        next.origin === window.location.origin &&
+        /^\/admin(?:\/|$)/.test(next.pathname) &&
+        adminRoute(next.pathname.split('/').slice(2))
+      const clientNavigation = navigateTo && adminDestination
+      if (!dirty.current && !clientNavigation) {
+        return
+      }
       event.preventDefault()
-      event.stopPropagation()
-      link.focus({ preventScroll: true })
-      if (await confirmAdmin('discard', messages.discardUnsavedChanges)) {
+      if (dirty.current) {
+        event.stopPropagation()
+        link.focus({ preventScroll: true })
+        if (!(await confirmAdmin('discard', messages.discardUnsavedChanges))) {
+          return
+        }
         dirty.current = false
+      }
+      if (clientNavigation) {
+        navigateTo(next.pathname + next.search + next.hash)
+      } else {
         window.location.assign(next.href)
       }
     }
     function onNavigate(event: MouseEvent) {
       void navigate(event)
     }
+    let restoring: { index: number; delta: number } | undefined
+    async function confirmHistory() {
+      const retry = restoring
+      restoring = undefined
+      if (retry && (await confirmAdmin('discard', messages.discardUnsavedChanges))) {
+        dirty.current = false
+        window.history.go(retry.delta)
+      }
+    }
+    function onHistory(event: PopStateEvent) {
+      const active = (window as Partial<Window>).navigation?.currentEntry
+      const previous = currentEntry.current
+      if (restoring && active?.index === restoring.index) {
+        event.stopImmediatePropagation()
+        void confirmHistory()
+        return
+      }
+      if (!dirty.current || !active?.url || !previous?.url) {
+        return
+      }
+      const previousUrl = new URL(previous.url)
+      const activeUrl = new URL(active.url)
+      if (previousUrl.pathname === activeUrl.pathname && previousUrl.search === activeUrl.search) {
+        return
+      }
+      const delta = active.index - previous.index
+      if (delta !== 0) {
+        event.stopImmediatePropagation()
+        restoring = { index: previous.index, delta }
+        window.history.go(-delta)
+      }
+    }
+    window.addEventListener('popstate', onHistory, true)
     document.addEventListener('click', onNavigate, true)
     const expire = () => {
       setExpired(true)
@@ -95,8 +151,9 @@ export function AdminApp({
       window.removeEventListener('admin-session-restored', restored)
       document.removeEventListener('click', onNavigate, true)
       window.removeEventListener('beforeunload', prevent)
+      window.removeEventListener('popstate', onHistory, true)
     }
-  }, [])
+  }, [navigateTo])
 
   const sessionNotice = expired && (
     <Alert
@@ -136,6 +193,7 @@ export function AdminApp({
       <AdminShell
         route={route}
         environment={environment}
+        shortcutPlatform={shortcutPlatform}
         canSignOut={async () =>
           !dirty.current || (await confirmAdmin('discard', messages.discardUnsavedChanges))
         }

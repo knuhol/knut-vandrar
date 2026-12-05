@@ -24,7 +24,9 @@ export function focusEditorIssue(target: HTMLElement) {
 
 export function revealIssues(issues: FieldIssue[], section?: string | HTMLElement) {
   const panel = typeof section === 'string' ? document.getElementById(section) : section
-  const fields = [...(panel ?? document).querySelectorAll<HTMLElement>('[data-field]')]
+  const fields = [...(panel ?? document).querySelectorAll<HTMLElement>('[data-field]')].filter(
+    (field) => !field.closest('[hidden]'),
+  )
   const paths = issues.map((issue) => issue.path.join('.'))
   // DOM order is the KV-41 section and field order, independent of server error order.
   const target =
@@ -98,6 +100,7 @@ export function useExplicitFieldErrors(
   }
   return {
     issues,
+    invalid: Object.keys(issues).length > 0,
     validateInput(target: EventTarget) {
       const issue = fieldIssue(target)
       if (issue?.path.length) {
@@ -235,7 +238,6 @@ export function SectionSave({
         ref={(node) => {
           form.current = node
         }}
-        spacing={1}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
             event.preventDefault()
@@ -244,8 +246,10 @@ export function SectionSave({
           }
         }}
       >
-        {children}
-        {conflicts}
+        <Stack spacing={1}>
+          {children}
+          {conflicts}
+        </Stack>
         {controls}
       </Stack>
     )

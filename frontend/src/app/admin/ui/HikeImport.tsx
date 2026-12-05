@@ -9,7 +9,7 @@ import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldset } from './EditorFieldset'
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { Panel, PanelStack } from './EditorPanels'
-import { OperationStatus } from './PersistenceControls'
+import { OperationStatus, PersistenceControls } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
@@ -128,8 +128,8 @@ export function HikeImport({
       ) {
         onStale?.()
       }
-      if (validateCreation) {
-        validation.report(error_)
+      if (validateCreation && validation.report(error_)) {
+        return
       }
       setError(error_ instanceof Error ? error_.message : messages.saveFailed)
     } finally {
@@ -478,62 +478,77 @@ export function HikeImport({
     </>
   )
   const actions = (
-    <Stack spacing={2}>
-      {(busy || refreshingImport) && (
-        <OperationStatus
-          label={refreshingImport ? messages.hikeImport.refreshingPrefilled : operation}
-        />
-      )}
-      {error && <Alert severity="error">{error}</Alert>}
-      {outcomes.map((outcome) => {
-        const role = outcome.source === 'recorded' ? 'recorded' : 'mapshare'
-        const warning = Boolean(outcome.suppressed || outcome.outside_cutoff || outcome.unusable)
-        const details = [
-          outcome.applied && labels.outcomes.applied.replace('{count}', text(outcome.applied)),
-          outcome.duplicates &&
-            labels.outcomes.duplicates.replace('{count}', text(outcome.duplicates)),
-          outcome.outside_cutoff &&
-            labels.outcomes.outsideCutoff.replace('{count}', text(outcome.outside_cutoff)),
-          outcome.unusable && labels.outcomes.unusable.replace('{count}', text(outcome.unusable)),
-          outcome.suppressed && labels.outcomes.suppressed,
-          outcome.totals_updated && labels.outcomes.totals,
-        ].filter(Boolean)
-        return (
-          <Alert key={role} severity={warning ? 'warning' : 'success'}>
-            {labels[role]} · {details.join(' ')}
-          </Alert>
-        )
-      })}
-      {!busy &&
-        !refreshingImport &&
-        (disabled ||
-          (!collection && entries.length === 0) ||
-          (!id && !locationReady) ||
-          (mode === 'collection' && !collection)) && (
-          <Typography variant="caption" color="text.secondary">
-            {disabled ? messages.persistence.saveFirst : messages.persistence.chooseImport}
-          </Typography>
-        )}
-      <Button
-        variant="contained"
-        disabled={
+    <Stack>
+      <Stack spacing={2}>
+        {refreshingImport && <OperationStatus label={messages.hikeImport.refreshingPrefilled} />}
+        {error && <Alert severity="error">{error}</Alert>}
+        {outcomes.map((outcome) => {
+          const role = outcome.source === 'recorded' ? 'recorded' : 'mapshare'
+          const warning = Boolean(outcome.suppressed || outcome.outside_cutoff || outcome.unusable)
+          const details = [
+            outcome.applied && labels.outcomes.applied.replace('{count}', text(outcome.applied)),
+            outcome.duplicates &&
+              labels.outcomes.duplicates.replace('{count}', text(outcome.duplicates)),
+            outcome.outside_cutoff &&
+              labels.outcomes.outsideCutoff.replace('{count}', text(outcome.outside_cutoff)),
+            outcome.unusable && labels.outcomes.unusable.replace('{count}', text(outcome.unusable)),
+            outcome.suppressed && labels.outcomes.suppressed,
+            outcome.totals_updated && labels.outcomes.totals,
+          ].filter(Boolean)
+          return (
+            <Alert key={role} severity={warning ? 'warning' : 'success'}>
+              {labels[role]} · {details.join(' ')}
+            </Alert>
+          )
+        })}
+        {!busy &&
+          !refreshingImport &&
+          (disabled ||
+            (!collection && entries.length === 0) ||
+            (!id && !locationReady) ||
+            (mode === 'collection' && !collection)) && (
+            <Typography variant="caption" color="text.secondary">
+              {disabled ? messages.persistence.saveFirst : messages.persistence.chooseImport}
+            </Typography>
+          )}
+      </Stack>
+      <PersistenceControls
+        automatic={false}
+        signature={changed ? 'import' : ''}
+        pending={busy}
+        operation={operation}
+        persisted={Boolean(id)}
+        showMode={false}
+        action={id ? labels.add : labels.create}
+        mobileAction={id ? labels.add : labels.create}
+        invalid={validation.invalid}
+        blocked={
           disabled ||
-          busy ||
+          refreshingImport ||
           (mode === 'collection' && !collection) ||
           (!id && !collection && !entries.some((entry) => entry.role !== 'mapshare')) ||
-          (!collection && entries.length === 0) ||
-          (!id && !locationReady)
+          (!collection && entries.length === 0)
         }
-        onClick={() => {
-          void run(
+        onSave={async () => {
+          if (!id && !locationReady) {
+            validation.assign(
+              [
+                {
+                  path: [locationMode === 'area' ? 'location_name' : 'location_id'],
+                  message: messages.persistence.required,
+                },
+              ],
+              true,
+            )
+            return
+          }
+          await run(
             save,
             id ? messages.hikeImport.applyingSources : messages.persistence.importing,
             !id,
           )
         }}
-      >
-        {id ? labels.add : labels.create}
-      </Button>
+      />
     </Stack>
   )
   const planningFiles = mode === 'stageless' ? sourceFields(['planning']) : null

@@ -39,13 +39,14 @@ test('reveals the editor after dependent reads and keeps the draft mounted durin
   )
 
   expect(screen.getByRole('navigation')).toBeVisible()
-  expect(screen.getByRole('progressbar', { name: messages.loading })).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent(messages.loading)
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   await act(async () => {
     record.resolve({ name: 'Editor' })
     await record.promise
   })
   expect(screen.getByText('Editor')).not.toBeVisible()
-  expect(screen.getByRole('progressbar', { name: messages.loading })).toBeVisible()
+  expect(await screen.findByRole('progressbar', { name: messages.loading })).toBeVisible()
   await act(async () => {
     details.resolve({ name: 'Saved' })
     await details.promise

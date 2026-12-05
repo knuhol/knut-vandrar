@@ -12,6 +12,7 @@ import {
 import { SearchInput } from '../SearchInput'
 import { PersistenceControls } from '../PersistenceControls'
 import { TagOrderList } from './TagOrderList'
+import { changedOrderIds } from './tagOrderChanges'
 import { SupportedIcon } from '@/icons/SupportedIcon'
 import {
   type TagRegistry as Registry,
@@ -44,9 +45,8 @@ export function TagRegistry({
   const [limit, setLimit] = useState(pageSize)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState('')
-  const signature = order.some((item, index) => item.id !== registry.order[index]?.id)
-    ? order.map((item) => item.id).join(',')
-    : ''
+  const changedIds = changedOrderIds(registry.order, order)
+  const signature = changedIds.size > 0 ? order.map((item) => item.id).join(',') : ''
   useEffect(() => {
     onDirtyChange(Boolean(signature) || pending)
     return () => {
@@ -199,28 +199,24 @@ export function TagRegistry({
           <TagOrderList
             query={term}
             items={order}
+            changedIds={changedIds}
+            busy={pending}
             search={searchInput}
             itemName={(item) => groupById.get(item.id)?.name ?? tagById.get(item.id)?.name ?? ''}
             matching={term ? matched.map((item) => item.id) : undefined}
             onChange={setOrder}
             render={(item) => row(item, true)}
-          />
-          <PersistenceControls
-            signature={signature}
-            automatic={false}
-            pending={pending}
-            action={labels.saveOrder}
-            secondaryActions={
-              <Button
-                variant="outlined"
-                color="inherit"
-                disabled={pending}
-                href={adminHref('tags')}
-              >
-                {messages.cancel}
-              </Button>
-            }
-            onSave={save}
+            footer={(paging) => (
+              <PersistenceControls
+                signature={signature}
+                automatic={false}
+                pending={pending}
+                action={labels.saveOrder}
+                mobileAction={labels.saveOrder}
+                secondaryActions={paging}
+                onSave={save}
+              />
+            )}
           />
           {failure && <Alert severity="error">{failure}</Alert>}
         </>

@@ -9,6 +9,7 @@ export function FieldShell({ children }: { children: ReactNode }) {
       gap={editorPanelGap}
       sx={{
         width: '100%',
+        flex: 1,
         maxWidth: '40rem',
         boxSizing: 'border-box',
         mx: 'auto',

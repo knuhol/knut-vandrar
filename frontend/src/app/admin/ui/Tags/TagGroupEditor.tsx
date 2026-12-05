@@ -1,20 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  Alert,
-  Box,
-  Button,
-  IconButton,
-  Stack,
-  TextField,
-  Tooltip,
-  Typography,
-} from '@mui/material'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { Box, Button, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import { ChevronRight, Layers, Pencil, Tag as TagIcon, Unlink, X } from 'lucide-react'
+import { useAdminNavigate } from '../useAdminNavigate'
 
 import { EntityHeader } from '../EntityHeader'
 import { useEditorRead } from '../useEditorRead'
 import { ReadError } from '../ReadError'
 import { RelationshipPanel } from '../EntityList/Relations'
+import { useAdminDirty } from '../useAdminDirty'
+import { useExplicitFieldErrors, type FieldIssue } from '../SectionSave'
 import { EditorFieldRow } from '../EditorFieldRow'
 import { Panel, PanelStack, Panels } from '../EditorPanels'
 import { PersistenceControls } from '../PersistenceControls'
@@ -25,17 +19,27 @@ import {
   TagValidation,
   editableTag,
   tagFailure,
+  tagFieldIssues,
+  tagInputIssues,
   useTagTranslations,
-  type TagDetails,
   type TagFailure,
 } from './TagEditor'
+import {
+  groupMemberChanges,
+  type Member,
+  type MemberChange,
+  type MemberEdits,
+} from './tagGroupChanges'
 import { TagOrderList } from './TagOrderList'
+import { changedOrderIds } from './tagOrderChanges'
 import { TagUsageLinks } from './TagUsage'
 import { matchTags, TagSelector, type TagChoice } from './TagSelector'
 import { SupportedIcon } from '@/icons/SupportedIcon'
+import { saveFormShortcut } from '@/admin/shortcuts'
 import { confirmAdmin } from '@/admin/confirm'
 import { captureSectionTranslations } from '@/admin/managedTranslations'
 import { adminColor } from '@/admin/palette'
+import { valuesEqual } from '@/admin/resources'
 import { adminHref } from '@/admin/routes'
 import {
   tagApi,
@@ -48,23 +52,23 @@ import { pluralCount } from '@/admin/plural'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
-type Member = { id: string; tag?: TagDefinition }
-type NameEdits = Pick<TagDetails, 'english' | 'icon' | 'acknowledged_matches'>
 type TranslationPlan = ReturnType<typeof captureSectionTranslations>
 
 function MemberFields({
   member,
   edit,
   issue,
+  validation,
   reportTargets,
   change,
   onReuse,
 }: {
   member: Member
-  edit: NameEdits
+  edit: MemberEdits
   issue?: TagFailure
-  reportTargets: (id: string, plan: () => TranslationPlan, dirty: boolean) => void
-  change: (edit: NameEdits) => void
+  validation: ReturnType<typeof useExplicitFieldErrors>
+  reportTargets: (id: string, plan: () => TranslationPlan, dirty: boolean, busy: boolean) => void
+  change: (edit: MemberEdits) => void
   onReuse?: (tag: TagDefinition) => void
 }) {
   const translations = useTagTranslations()
@@ -73,22 +77,29 @@ function MemberFields({
       member.id,
       () => captureSectionTranslations(translations.editors.current.values()),
       translations.dirty,
+      translations.busy,
     )
-  }, [member.id, reportTargets, translations.dirty, translations.editors])
+  }, [member.id, reportTargets, translations.dirty, translations.busy, translations.editors])
+  const prefix = 'members.' + member.id
   return (
     <Stack gap={1}>
       <TagName
         id={member.tag?.id ?? ''}
         name={edit.english.name}
         translations={translations}
-        error={issue?.field === 'name' && !issue.similar ? issue.message : undefined}
+        path={prefix + '.name'}
+        error={validation.issues[prefix + '.name']}
         update={(name) => {
+          validation.clear(prefix + '.name')
           change({ ...edit, english: { name }, acknowledged_matches: [] })
         }}
       />
       <IconPicker
         value={edit.icon}
+        fieldPath={prefix + '.icon'}
+        error={validation.issues[prefix + '.icon']}
         onChange={(icon) => {
+          validation.clear(prefix + '.icon')
           change({ ...edit, icon })
         }}
       />
@@ -115,6 +126,7 @@ export function TagGroupEditor({
   tags: TagDefinition[]
   onDirtyChange: (dirty: boolean) => void
 }) {
+  const navigate = useAdminNavigate()
   const [saved, setSaved] = useState(initial)
   const [name, setName] = useState(initial?.name ?? '')
   const [scope, setScope] = useState<TagScope>(initial?.applies_to ?? null)
@@ -129,16 +141,24 @@ export function TagGroupEditor({
   const existingAction = useRef<HTMLButtonElement>(null)
   const newAction = useRef<HTMLButtonElement>(null)
   const memberActions = useRef(new Map<string, HTMLButtonElement>())
-  const [drafts, setDrafts] = useState<Partial<Record<string, NameEdits>>>({})
+  const [drafts, setDrafts] = useState<Partial<Record<string, MemberEdits>>>({})
   const [targetDirty, setTargetDirty] = useState<Partial<Record<string, boolean>>>({})
+  const [targetBusy, setTargetBusy] = useState<Partial<Record<string, boolean>>>({})
+  const [editorRevisions, setEditorRevisions] = useState<Partial<Record<string, number>>>({})
+  const form = useRef<HTMLFormElement>(null)
+  const validation = useExplicitFieldErrors(undefined, form)
   const captures = useRef(new Map<string, () => TranslationPlan>())
-  const reportTargets = useCallback((id: string, plan: () => TranslationPlan, dirty: boolean) => {
-    captures.current.set(id, plan)
-    setTargetDirty((current) => (current[id] === dirty ? current : { ...current, [id]: dirty }))
-  }, [])
+  const reportTargets = useCallback(
+    (id: string, plan: () => TranslationPlan, dirty: boolean, busy: boolean) => {
+      captures.current.set(id, plan)
+      setTargetDirty((current) => (current[id] === dirty ? current : { ...current, [id]: dirty }))
+      setTargetBusy((current) => (current[id] === busy ? current : { ...current, [id]: busy }))
+    },
+    [],
+  )
   const [failed, setFailed] = useState<TagFailure>()
   const [pending, setPending] = useState(false)
-  const [removed, setRemoved] = useState<{ member: Member; index: number }[]>([])
+  const [removed, setRemoved] = useState<Member[]>([])
   const ids = members.map(({ id }) => id)
   const memberIds = members.flatMap((member) => (member.tag ? [member.id] : [])).join(',')
   const candidateIds = matchTags(tags, query)
@@ -177,32 +197,35 @@ export function TagGroupEditor({
   )
   const newDraft = newMember && drafts[newMember.id]
   const hasNewDraft = Boolean(
-    newMember && (newDraft?.english.name.trim() || newDraft?.icon || targetDirty[newMember.id]),
+    newMember && (newDraft?.english.name || newDraft?.icon || targetDirty[newMember.id]),
   )
   const pendingMembers = newMember && hasNewDraft ? [...members, newMember] : members
-  const savedIds = saved?.members.map((tag) => tag.id) ?? []
-  const dirty =
-    (saved?.name ?? '') !== name ||
-    JSON.stringify(saved?.applies_to ?? null) !== JSON.stringify(scope) ||
-    JSON.stringify(savedIds) !== JSON.stringify(ids) ||
-    pendingMembers.some((member) => {
-      const draft = drafts[member.id]
-      return (
-        targetDirty[member.id] ||
-        Boolean(
-          draft &&
-          (!member.tag || draft.english.name !== member.tag.name || draft.icon !== member.tag.icon),
-        )
-      )
-    })
-  useEffect(() => {
-    onDirtyChange(dirty || pending)
-    return () => {
-      onDirtyChange(false)
-    }
-  }, [dirty, onDirtyChange, pending])
+  const savedMembers = saved?.members ?? []
+  const savedIds = savedMembers.map(({ id }) => id)
+  const originalIndex = new Map(savedIds.map((id, index) => [id, index]))
+  const detailsDirty = !valuesEqual(
+    { name, scope },
+    { name: saved?.name ?? '', scope: saved?.applies_to ?? null },
+  )
+  const memberChanges = groupMemberChanges(
+    savedMembers,
+    pendingMembers,
+    drafts,
+    targetDirty,
+    labels.newTag,
+  )
+  const changedIds = new Set(memberChanges.map(({ id }) => id))
+  const orderChangedIds = new Set([
+    ...changedIds,
+    ...changedOrderIds(saved?.members ?? [], members),
+  ])
+  const memberDirty = memberChanges.length > 0
+  const translating = Object.values(targetBusy).some(Boolean)
+  const dirty = detailsDirty || memberDirty
 
-  function patch(id: string, edit: NameEdits) {
+  useAdminDirty(onDirtyChange, dirty || pending || translating)
+
+  function patch(id: string, edit: MemberEdits) {
     setDrafts((value) => ({ ...value, [id]: edit }))
     if (failed?.matches.length && edit.acknowledged_matches.length === 0) {
       setFailed(undefined)
@@ -215,12 +238,73 @@ export function TagGroupEditor({
     )
     setEditing(member.id)
     setChoosing(false)
+    setQuery('')
+  }
+
+  function restoreMember(member: Member) {
+    setMembers((current) => {
+      const index = originalIndex.get(member.id) ?? -1
+      const next = current.findIndex((entry) => (originalIndex.get(entry.id) ?? -1) > index)
+      if (next >= 0) {
+        return current.toSpliced(next, 0, member)
+      }
+      const previous = current.findLastIndex((entry) => originalIndex.has(entry.id))
+      return current.toSpliced(previous + 1, 0, member)
+    })
+    setRemoved((current) => current.filter(({ id }) => id !== member.id))
   }
 
   function append(tag: TagDefinition) {
-    const member = { id: tag.id, tag }
-    setMembers([...members, member])
-    setRemoved((current) => current.filter((entry) => entry.member.id !== member.id))
+    const old = removed.find(({ id }) => id === tag.id)
+    if (old) {
+      restoreMember(old)
+    } else {
+      setMembers((current) => [...current, { id: tag.id, tag }])
+    }
+  }
+
+  function removeMember(member: Member) {
+    if (originalIndex.has(member.id)) {
+      setRemoved((current) => [...current, member])
+    } else {
+      setDrafts((current) => ({ ...current, [member.id]: undefined }))
+      setTargetDirty((current) => ({ ...current, [member.id]: false }))
+      captures.current.delete(member.id)
+    }
+    setMembers((current) => current.filter(({ id }) => id !== member.id))
+    if (newMember?.id === member.id) {
+      setNewMember(undefined)
+    }
+    if (editing === member.id) {
+      setEditing(undefined)
+    }
+    validation.clear('members.' + member.id)
+  }
+
+  function undoOrder() {
+    const byId = new Map(members.map((member) => [member.id, member]))
+    const original = savedIds.flatMap((id) => byId.get(id) ?? [])
+    setMembers((current) => {
+      let index = 0
+      return current.map((member) => (originalIndex.has(member.id) ? original[index++] : member))
+    })
+  }
+
+  function undoChange(change: MemberChange) {
+    const member = pendingMembers.find(({ id }) => id === change.id)
+    if (change.kind === 'removed') {
+      const savedMember = removed.find(({ id }) => id === change.id)
+      if (savedMember) {
+        restoreMember(savedMember)
+      }
+    } else if (member && change.kind === 'edited') {
+      setDrafts((current) => ({ ...current, [member.id]: editableTag(member.tag) }))
+      setTargetDirty((current) => ({ ...current, [member.id]: false }))
+      setEditorRevisions((current) => ({ ...current, [member.id]: (current[member.id] ?? 0) + 1 }))
+      validation.clear('members.' + member.id)
+    } else if (member) {
+      removeMember(member)
+    }
   }
 
   function beginNewMember() {
@@ -250,7 +334,7 @@ export function TagGroupEditor({
     existingAction.current?.focus()
   }
 
-  const available = eligibility.data?.context === eligibilityContext
+  const available = !eligibility.error && eligibility.data?.context === eligibilityContext
   const restricted = new Map(eligibility.data?.items.map((item) => [item.tag_id, item]))
   const choices = tags.map<TagChoice>((tag) => {
     const blocked = restricted.get(tag.id)
@@ -262,7 +346,7 @@ export function TagGroupEditor({
         tag,
         action: 'unavailable',
         reason: scope?.length === 0 ? labels.selectAtLeastOne : undefined,
-        pending: scope?.length !== 0,
+        pending: scope?.length !== 0 && eligibility.refreshing,
       }
     }
     if (blocked) {
@@ -279,15 +363,37 @@ export function TagGroupEditor({
     return { tag, action: tag.group_id ? 'move' : 'add' }
   })
 
+  function showFieldIssues(issues: FieldIssue[]) {
+    const first = issues.find(({ path }) => path[0] === 'members')
+    const invalidMember = first && pendingMembers.find(({ id }) => id === first.path[1])
+    if (invalidMember) {
+      edit(invalidMember)
+    }
+    validation.assign(issues, true)
+  }
+
   async function save() {
-    if (pending) {
+    if (pending || translating) {
       return
     }
-    if (!name.trim() || scope?.length === 0) {
-      setFailed(tagFailure(new Error(!name.trim() ? labels.enterName : labels.selectAtLeastOne)))
-      return
+    const issues: FieldIssue[] = []
+    if (!name.trim()) {
+      issues.push({ path: ['name'], message: labels.enterGroupName })
     }
-    if (saved && !dirty) {
+    if (scope?.length === 0) {
+      issues.push({ path: ['applies_to'], message: labels.selectAtLeastOne })
+    }
+    for (const member of pendingMembers) {
+      const draft = drafts[member.id]
+      if (!member.tag || draft) {
+        issues.push(
+          ...tagInputIssues(draft?.english.name ?? '', draft?.icon ?? '', ['members', member.id]),
+        )
+      }
+    }
+    showFieldIssues(issues)
+    setFailed(undefined)
+    if (issues.length > 0 || (saved && !dirty)) {
       return
     }
     setPending(true)
@@ -343,10 +449,13 @@ export function TagGroupEditor({
       setEditing(undefined)
       setRemoved([])
       setChoosing(false)
+      setQuery('')
       setTargetDirty({})
+      setTargetBusy({})
+      captures.current.clear()
       if (!saved) {
         onDirtyChange(false)
-        window.location.assign(adminHref('tags', 'groups', next.id))
+        navigate(adminHref('tags', 'groups', next.id))
       }
     } catch (error) {
       const issue = tagFailure(error)
@@ -355,7 +464,14 @@ export function TagGroupEditor({
       if (failedMember) {
         edit(failedMember)
       }
-      setFailed(issue)
+      const issues = tagFieldIssues(
+        issue,
+        pendingMembers.map(({ id }) => id),
+      )
+      showFieldIssues(issues)
+      if (issues.length === 0 || issue.matches.length > 0) {
+        setFailed(issue)
+      }
     } finally {
       setPending(false)
     }
@@ -372,9 +488,7 @@ export function TagGroupEditor({
         saved.members.length > 0 && (
           <RelationshipPanel
             padded
-            links={saved.members
-              .slice(0, 5)
-              .map((tag) => ({ id: tag.id, entity: 'tag', name: tag.name }))}
+            links={saved.members.map((tag) => ({ id: tag.id, entity: 'tag', name: tag.name }))}
           />
         ),
       ))
@@ -385,7 +499,7 @@ export function TagGroupEditor({
     try {
       await tagApi('/groups/' + saved.id, 'DELETE')
       onDirtyChange(false)
-      window.location.assign(adminHref('tags'))
+      navigate(adminHref('tags'))
     } catch (error) {
       setFailed(tagFailure(error))
       setPending(false)
@@ -458,16 +572,7 @@ export function TagGroupEditor({
                 sx={{ width: 32, height: 36, borderRadius: 1, color: 'text.secondary' }}
                 aria-label={labels.removeMember + ' ' + tagName}
                 onClick={() => {
-                  setMembers(members.filter(({ id }) => id !== member.id))
-                  if (editing === member.id) {
-                    setEditing(undefined)
-                  }
-                  if (saved && member.tag?.group_id === saved.id) {
-                    setRemoved((current) => [
-                      ...current,
-                      { member, index: members.indexOf(member) },
-                    ])
-                  }
+                  removeMember(member)
                 }}
               >
                 <Unlink size={18} />
@@ -504,7 +609,7 @@ export function TagGroupEditor({
             <Button
               variant="outlined"
               color="error"
-              disabled={pending}
+              disabled={pending || translating}
               onClick={() => {
                 void removeGroup()
               }}
@@ -526,179 +631,226 @@ export function TagGroupEditor({
       />
       <Stack
         component="form"
-        gap={1.5}
+        ref={form}
         noValidate
+        onKeyDown={saveFormShortcut}
         aria-busy={pending}
         onSubmit={(event) => {
           event.preventDefault()
           void save()
         }}
       >
-        <Box inert={pending}>
+        <Box inert={pending || translating}>
           <PanelStack>
-            <Panel title={labels.groupDetails} icon={Layers} entity="tag" formWidth="wide">
+            <Panel
+              title={labels.groupDetails}
+              icon={Layers}
+              entity="tag"
+              formWidth="wide"
+              dirty={detailsDirty}
+            >
               <EditorFieldRow>
                 <TextField
                   label={labels.name}
+                  {...validation.field('name')}
                   value={name}
                   required
                   onChange={(event) => {
+                    validation.clear('name')
                     setName(event.target.value)
                   }}
                   slotProps={{ htmlInput: { maxLength: 200 } }}
                 />
               </EditorFieldRow>
-              <Applicability scope={scope} onChange={setScope} />
+              <Applicability
+                scope={scope}
+                error={validation.issues.applies_to}
+                onChange={(next) => {
+                  validation.clear('applies_to')
+                  setScope(next)
+                }}
+              />
               <Typography variant="body2" color="text.secondary">
                 {labels.groupHint}
               </Typography>
             </Panel>
-            {Boolean(saved || members.length > 0) && (
-              <Panel
-                title={labels.membersTitle}
-                icon={TagIcon}
-                entity="tag"
-                headingActions={
-                  <Stack direction="row" flexWrap="wrap" gap={1}>
-                    <Button
-                      ref={existingAction}
-                      variant="outlined"
-                      aria-expanded={choosing}
-                      onClick={() => {
-                        if (choosing) {
-                          closeSelection()
-                        } else {
-                          setChoosing(true)
-                          setEditing(undefined)
-                        }
-                      }}
-                    >
-                      {labels.addExisting}
-                    </Button>
-                    <Button ref={newAction} variant="outlined" onClick={beginNewMember}>
-                      {labels.newTag}
-                    </Button>
-                  </Stack>
-                }
-              >
-                <Panels align="start">
-                  <Stack gap={1}>
-                    <TagOrderList
-                      positions={false}
-                      items={members}
-                      onChange={setMembers}
-                      render={memberRow}
-                      itemName={(member) =>
-                        drafts[member.id]?.english.name || member.tag?.name || labels.newTag
+            <Panel
+              title={labels.membersTitle}
+              dirty={memberDirty}
+              icon={TagIcon}
+              entity="tag"
+              headingActions={
+                <Stack direction="row" flexWrap="wrap" gap={1}>
+                  <Button
+                    ref={existingAction}
+                    variant="outlined"
+                    aria-expanded={choosing}
+                    onClick={() => {
+                      if (choosing) {
+                        closeSelection()
+                      } else {
+                        setChoosing(true)
+                        setEditing(undefined)
                       }
-                    />
-                    {removed.map(({ member, index }) => (
-                      <Alert
-                        key={member.id}
-                        severity="info"
-                        action={
-                          <Button
-                            onClick={() => {
-                              const next = [...members]
-                              next.splice(index, 0, member)
-                              setMembers(next)
-                              setRemoved((current) =>
-                                current.filter((entry) => entry.member.id !== member.id),
-                              )
-                            }}
-                          >
-                            {labels.undo}
+                    }}
+                  >
+                    {labels.addExisting}
+                  </Button>
+                  <Button ref={newAction} variant="outlined" onClick={beginNewMember}>
+                    {labels.newTag}
+                  </Button>
+                </Stack>
+              }
+            >
+              <Panels align="start">
+                <Stack gap={1}>
+                  <TagOrderList
+                    positions={false}
+                    items={members}
+                    onChange={setMembers}
+                    changedIds={orderChangedIds}
+                    render={memberRow}
+                    itemName={(member) =>
+                      drafts[member.id]?.english.name || member.tag?.name || labels.newTag
+                    }
+                  />
+                  {memberDirty && (
+                    <Stack gap={0.5} role="group" aria-label={labels.pendingChanges}>
+                      <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+                        <Typography variant="subtitle2">{labels.pendingChanges}</Typography>
+                        {memberChanges.some(({ kind }) => kind === 'reordered') && (
+                          <Button size="small" variant="text" onClick={undoOrder}>
+                            {labels.undoOrder}
                           </Button>
-                        }
-                      >
-                        {labels.removedMember.replace('{name}', member.tag?.name ?? '')}
-                      </Alert>
-                    ))}
-                  </Stack>
-                  <Stack gap={1}>
-                    {choosing && (
-                      <Panel
-                        inset
-                        title={labels.addExistingTitle}
-                        headingActions={
-                          <IconButton
-                            size="small"
-                            aria-label={labels.closeSearch}
-                            onClick={closeSelection}
-                          >
-                            <X size={17} />
-                          </IconButton>
-                        }
-                      >
-                        <TagSelector
-                          choices={choices}
-                          select={append}
-                          membership
-                          query={query}
-                          onQueryChange={(next, limit) => {
-                            setQuery(next)
-                            setSearchLimit(limit)
-                          }}
-                        />
-                        {eligibility.error && (
-                          <ReadError message={eligibility.error} retry={eligibility.refresh} />
                         )}
-                      </Panel>
-                    )}
-                    {[
-                      ...members,
-                      ...removed.map(({ member }) => member),
-                      ...(newMember ? [newMember] : []),
-                    ].flatMap((member) => {
-                      const draft = drafts[member.id]
-                      if (!draft) {
-                        return []
-                      }
-                      return [
-                        <Box key={member.id} hidden={editing !== member.id || choosing}>
-                          <Panel
-                            inset
-                            formWidth="medium"
-                            title={member.tag ? labels.editMemberTitle : labels.newTag}
-                            headingActions={
-                              <IconButton
-                                size="small"
-                                aria-label={labels.closeMemberPanel}
-                                onClick={closeMember}
-                              >
-                                <X size={17} />
-                              </IconButton>
-                            }
+                      </Stack>
+                      <Stack
+                        component="ul"
+                        gap={0.25}
+                        sx={{
+                          m: 0,
+                          p: 0,
+                          listStyle: 'none',
+                          maxHeight: '15rem',
+                          overflowY: 'auto',
+                        }}
+                      >
+                        {memberChanges.map((change) => (
+                          <Stack
+                            component="li"
+                            key={change.id + change.kind}
+                            direction="row"
+                            gap={1}
+                            alignItems="center"
+                            justifyContent="space-between"
                           >
-                            <MemberFields
-                              member={member}
-                              edit={draft}
-                              issue={editing === member.id ? failed : undefined}
-                              reportTargets={reportTargets}
-                              onReuse={
-                                member.tag
-                                  ? undefined
-                                  : (tag) => {
-                                      if (!members.some((item) => item.id === tag.id)) {
-                                        append(tag)
-                                      }
-                                      setNewMember(undefined)
-                                      setFailed(undefined)
-                                      setEditing(undefined)
+                            <Typography variant="body2">
+                              {labels.pendingMember[change.kind].replace('{name}', change.name)}
+                            </Typography>
+                            {change.kind !== 'reordered' && (
+                              <Button
+                                size="small"
+                                variant="text"
+                                aria-label={labels.undoChange.replace(
+                                  '{change}',
+                                  labels.pendingMember[change.kind].replace('{name}', change.name),
+                                )}
+                                onClick={() => {
+                                  undoChange(change)
+                                }}
+                              >
+                                {labels.undo}
+                              </Button>
+                            )}
+                          </Stack>
+                        ))}
+                      </Stack>
+                    </Stack>
+                  )}
+                </Stack>
+                <Stack gap={1}>
+                  {choosing && (
+                    <Panel
+                      inset
+                      title={labels.addExistingTitle}
+                      headingActions={
+                        <IconButton
+                          size="small"
+                          aria-label={labels.closeSearch}
+                          onClick={closeSelection}
+                        >
+                          <X size={17} />
+                        </IconButton>
+                      }
+                    >
+                      <TagSelector
+                        choices={choices}
+                        select={append}
+                        onClose={closeSelection}
+                        membership
+                        query={query}
+                        onQueryChange={(next, limit) => {
+                          setQuery(next)
+                          setSearchLimit(limit)
+                        }}
+                      />
+                      {eligibility.error && (
+                        <ReadError message={eligibility.error} retry={eligibility.refresh} />
+                      )}
+                    </Panel>
+                  )}
+                  {[...members, ...removed, ...(newMember ? [newMember] : [])].flatMap((member) => {
+                    const draft = drafts[member.id]
+                    if (!draft) {
+                      return []
+                    }
+                    return [
+                      <Box key={member.id} hidden={editing !== member.id || choosing}>
+                        <Panel
+                          inset
+                          dirty={changedIds.has(member.id)}
+                          formWidth="medium"
+                          title={member.tag ? labels.editMemberTitle : labels.newTag}
+                          headingActions={
+                            <IconButton
+                              size="small"
+                              aria-label={labels.closeMemberPanel}
+                              onClick={closeMember}
+                            >
+                              <X size={17} />
+                            </IconButton>
+                          }
+                        >
+                          <MemberFields
+                            member={member}
+                            edit={draft}
+                            key={editorRevisions[member.id] ?? 0}
+                            issue={editing === member.id ? failed : undefined}
+                            validation={validation}
+                            reportTargets={reportTargets}
+                            onReuse={
+                              member.tag
+                                ? undefined
+                                : (tag) => {
+                                    if (!members.some((item) => item.id === tag.id)) {
+                                      append(tag)
                                     }
-                              }
-                              change={(next) => {
-                                patch(member.id, next)
-                              }}
-                            />
-                          </Panel>
-                        </Box>,
-                      ]
-                    })}
-                  </Stack>
-                </Panels>
-              </Panel>
-            )}
+                                    setNewMember(undefined)
+                                    setFailed(undefined)
+                                    setEditing(undefined)
+                                  }
+                            }
+                            change={(next) => {
+                              patch(member.id, next)
+                            }}
+                          />
+                        </Panel>
+                      </Box>,
+                    ]
+                  })}
+                </Stack>
+              </Panels>
+            </Panel>
           </PanelStack>
           {failed && failed.matches.length === 0 && (
             <TagValidation issue={failed} acknowledge={() => undefined} />
@@ -711,6 +863,8 @@ export function TagGroupEditor({
             dirty ? JSON.stringify([name, scope, ids, drafts, targetDirty, newMember?.id]) : ''
           }
           pending={pending}
+          invalid={validation.invalid}
+          blocked={translating}
           action={saved ? labels.saveGroup : labels.createGroup}
           onSave={save}
           submit

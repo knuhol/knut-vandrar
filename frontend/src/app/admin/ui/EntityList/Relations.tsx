@@ -2,34 +2,19 @@ import { useState, type ReactNode } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 import { ChevronRight } from 'lucide-react'
 
-import { DirectoryLink, EntityIcon } from './DirectoryParts'
+import { EntityIcon } from './DirectoryParts'
+import { LocalRelationshipCollection, relationshipNeedsSearch } from './RelationshipCollection'
+import { RelationLink, type NamedRelation } from './RelationshipLink'
 import { entityTint, type Identity } from '@/admin/entities'
 import type { Relation } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { pluralCount } from '@/admin/plural'
 import { adminColor } from '@/admin/palette'
-import { entityHref } from '@/admin/routes'
 
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
 
 export function formatCountries(codes: string[]) {
   return codes.map((code) => (/^[a-z]{2}$/i.test(code) ? countryNames.of(code) : code)).join(', ')
-}
-
-export type NamedRelation = {
-  id: string
-  entity: keyof typeof messages.directories.linked
-  name: string | null
-  hike_id?: string | null
-  href?: string
-}
-
-export function RelationLink({ link, metadata }: { link: NamedRelation; metadata?: string }) {
-  return (
-    <DirectoryLink href={link.href ?? entityHref(link)} metadata={metadata}>
-      {link.name || messages.entityList.untitled}
-    </DirectoryLink>
-  )
 }
 
 function panelSurface(entity: Identity) {
@@ -142,11 +127,13 @@ export function RelationshipDisclosure({
 export function RelationshipPanel({
   padded = false,
   links,
-  children,
+  renderLink,
+  hasActions,
 }: {
   padded?: boolean
   links: NamedRelation[]
-  children?: ReactNode
+  renderLink?: (link: NamedRelation) => ReactNode
+  hasActions?: boolean
 }) {
   const first = links.at(0)
   if (!first) {
@@ -174,9 +161,10 @@ export function RelationshipPanel({
           sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
         >
           {links.length === 1 ? label.one : label.many}
+          {relationshipNeedsSearch(links.length) && ` · ${String(links.length)}`}
         </Box>
       </Typography>
-      {children ?? links.map((link) => <RelationLink key={link.id} link={link} />)}
+      <LocalRelationshipCollection links={links} renderLink={renderLink} hasActions={hasActions} />
     </Stack>
   )
 }
@@ -184,9 +172,10 @@ export function RelationshipPanel({
 export function HikeTracks({ links }: { links: Relation[] }) {
   const tracks = Map.groupBy(links, (link) => link.id)
   return (
-    <RelationshipPanel links={Array.from(tracks.values(), ([link]) => link)}>
-      {Array.from(tracks.values(), (roles) => {
-        const [link] = roles
+    <RelationshipPanel
+      links={Array.from(tracks.values(), ([link]) => link)}
+      renderLink={(link) => {
+        const roles = tracks.get(link.id) ?? []
         const selected = roles.some((entry) => entry.role === 'selected')
         const progress = roles.some((entry) => entry.role === 'stages')
         let caption
@@ -195,8 +184,8 @@ export function HikeTracks({ links }: { links: Relation[] }) {
         } else if (!selected && progress) {
           caption = messages.directories.stageProgress
         }
-        return <RelationLink key={link.id} link={link} metadata={caption} />
-      })}
-    </RelationshipPanel>
+        return <RelationLink link={link} metadata={caption} />
+      }}
+    />
   )
 }

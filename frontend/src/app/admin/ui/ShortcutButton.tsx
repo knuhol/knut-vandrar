@@ -7,11 +7,13 @@ type Shortcut = Readonly<{
 }>
 
 const subscribe = () => () => undefined
-const isMac = () => /Mac/i.test(navigator.platform)
-const serverIsMac = () => false
+export type ShortcutPlatform = 'mac' | 'other'
 
-export function useShortcutHint() {
-  return useSyncExternalStore(subscribe, isMac, serverIsMac) ? 'mac' : 'other'
+let browserPlatform: ShortcutPlatform | undefined
+const getPlatform = () => (browserPlatform ??= /Mac/i.test(navigator.platform) ? 'mac' : 'other')
+
+export function useShortcutHint(serverPlatform: ShortcutPlatform = 'other') {
+  return useSyncExternalStore(subscribe, getPlatform, () => serverPlatform)
 }
 
 export function ShortcutButton({

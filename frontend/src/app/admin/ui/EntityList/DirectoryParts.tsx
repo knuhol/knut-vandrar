@@ -4,7 +4,12 @@ import { ChevronRight, Languages, Search, SlidersHorizontal } from 'lucide-react
 
 import { recordEntrySx } from '../listingPresentation'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
-import { adminColor, adminRaisedSurface, adminTranslucentRow } from '@/admin/palette'
+import {
+  adminColor,
+  adminRaisedSurface,
+  adminTranslucentRow,
+  unsavedSurface,
+} from '@/admin/palette'
 
 import { replayIcons } from '@/hiking/replay'
 
@@ -12,6 +17,10 @@ const EntityDirectory = createContext(false)
 
 export function EntityDirectoryPresentation({ children }: { children: ReactNode }) {
   return <EntityDirectory.Provider value>{children}</EntityDirectory.Provider>
+}
+
+export function useRelationshipTypography() {
+  return useContext(EntityDirectory) ? 'listingRelationship' : 'body1'
 }
 
 export function EntityIcon({
@@ -38,22 +47,23 @@ export function DirectoryRow({
   columns,
   relationshipColumns = false,
   reorderable,
-  dragAccent,
-  highlightAccent,
+  currentMatch,
+  dirty,
   ...rowEvents
 }: {
   children: ReactNode
   columns?: Record<string, string>
   relationshipColumns?: boolean
   reorderable?: 'listing' | 'editor'
-  dragAccent?: string
-  highlightAccent?: string
+  currentMatch?: boolean
+  dirty?: boolean
 } & Pick<ComponentPropsWithoutRef<'li'>, 'onDragStart' | 'onDragEnd' | 'style'>) {
   const entityDirectory = useContext(EntityDirectory)
   return (
     <Paper
       component="li"
       data-directory-row
+      data-unsaved={dirty || undefined}
       {...rowEvents}
       variant={reorderable || entityDirectory ? 'elevation' : 'outlined'}
       elevation={reorderable ? 0 : entityDirectory ? 1 : undefined}
@@ -89,9 +99,14 @@ export function DirectoryRow({
           paddingInlineEnd: reorderable === 'editor' ? 1 : 1.25,
           py: 0,
           bgcolor: reorderable === 'editor' ? adminTranslucentRow : adminRaisedSurface,
-          ...(highlightAccent && {
-            bgcolor: `color-mix(in srgb, ${highlightAccent} 5%, var(--mui-palette-background-paper))`,
-            boxShadow: `inset 2px 0 ${highlightAccent}`,
+          ...(dirty && {
+            bgcolor: unsavedSurface,
+            boxShadow: `inset 2px 0 ${adminColor('persistence', 'unsaved')}`,
+          }),
+          ...(currentMatch && {
+            outline: '1px solid',
+            outlineColor: 'primary.main',
+            outlineOffset: '-1px',
           }),
           transition: (theme) =>
             theme.transitions.create('transform', {
@@ -100,9 +115,7 @@ export function DirectoryRow({
           '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
           '&[data-drag-preview]': {
             boxShadow: (theme) => theme.shadows[6],
-            bgcolor: dragAccent
-              ? `color-mix(in srgb, ${dragAccent} 10%, ${adminRaisedSurface})`
-              : adminRaisedSurface,
+            bgcolor: dirty ? unsavedSurface : adminRaisedSurface,
           },
         }),
         // Independent controls sit above the primary anchor's stretched hit area.
@@ -130,6 +143,7 @@ export function DirectoryLink({
   chevron?: 'inline' | 'row-end'
 }) {
   const entityDirectory = useContext(EntityDirectory)
+  const relationshipTypography = useRelationshipTypography()
   return (
     <ButtonBase
       component="a"
@@ -158,9 +172,13 @@ export function DirectoryLink({
       {leading}
       <Typography
         component="span"
-        variant={entityDirectory ? (primary ? 'listingName' : 'listingRelationship') : 'body1'}
+        variant={primary && entityDirectory ? 'listingName' : relationshipTypography}
         fontWeight={entityDirectory ? (primary ? 500 : 400) : undefined}
-        title={!primary && typeof children === 'string' ? children : undefined}
+        title={
+          !primary && typeof children === 'string'
+            ? [children, metadata].filter(Boolean).join(' · ')
+            : undefined
+        }
         noWrap
         sx={{ flex: 1, minWidth: 0 }}
       >

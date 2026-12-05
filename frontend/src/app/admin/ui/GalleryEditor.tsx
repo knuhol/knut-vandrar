@@ -514,7 +514,7 @@ export function GalleryEditor({
                     }
                   }}
                 >
-                  <Stack spacing={2}>
+                  <Stack>
                     <ManagedTranslationScope.Provider value={translationScope}>
                       {(['alt', 'caption'] as const).map((textKey) => {
                         const saved = photoText(photo, 'en')
@@ -595,8 +595,7 @@ export function GalleryEditor({
                     />
                     {photo.id === selectedPhoto && (
                       <>
-                        <Stack direction="row" gap={1}>
-                          {' '}
+                        <EditorActionRow>
                           <Tooltip title={messages.galleryEarlier}>
                             <span>
                               <IconButton
@@ -627,7 +626,7 @@ export function GalleryEditor({
                               </IconButton>
                             </span>
                           </Tooltip>
-                        </Stack>{' '}
+                        </EditorActionRow>
                         {(busy ||
                           selectedIndex === 0 ||
                           selectedIndex === items.length - 1 ||
@@ -648,7 +647,7 @@ export function GalleryEditor({
                         )}
                       </>
                     )}
-                    <EditorActionRow inline>
+                    <EditorActionRow>
                       <Button
                         component="a"
                         href={`/api/admin/backend/photos/${photo.id}/original`}

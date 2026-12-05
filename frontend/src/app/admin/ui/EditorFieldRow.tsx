@@ -134,7 +134,16 @@ export function EditorFieldStack({
   fill?: boolean
 }) {
   return (
-    <Stack gap={editorFieldGap} flex={fill ? 1 : undefined} minWidth={0}>
+    <Stack
+      gap={editorFieldGap}
+      flex={fill ? 1 : undefined}
+      minWidth={0}
+      sx={{
+        '& > [data-editor-section-footer]': {
+          mt: (theme) => `calc(-1 * ${theme.spacing(editorFieldGap)})`,
+        },
+      }}
+    >
       {children}
     </Stack>
   )

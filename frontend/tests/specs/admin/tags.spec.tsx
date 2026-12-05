@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { Applicability } from '@/app/admin/ui/Tags/Applicability'
 import { RelationshipCollection } from '@/app/admin/ui/EntityList/RelationshipCollection'
+import { RelationshipPanel } from '@/app/admin/ui/EntityList/Relations'
 import { IconPicker } from '@/app/admin/ui/IconPicker'
 import { TagRegistry } from '@/app/admin/ui/Tags/TagRegistry'
 import { TagOrderList } from '@/app/admin/ui/Tags/TagOrderList'
@@ -70,6 +71,7 @@ test('a tag blocked by another member remains searchable with its reason', () =>
         { tag: other, action: 'unavailable', reason },
       ]}
       select={select}
+      onClose={jest.fn()}
     />,
   )
   const search = screen.getByRole('textbox', { name: 'Search tags' })
@@ -105,6 +107,7 @@ test('group name matches return member tags in effective order with existing eli
         { tag: { ...baseTag, id: 'waymarked', name: 'Waymarked' }, action: 'add' },
       ]}
       select={jest.fn()}
+      onClose={jest.fn()}
     />,
   )
   const search = screen.getByRole('textbox', { name: 'Search tags' })
@@ -118,6 +121,38 @@ test('group name matches return member tags in effective order with existing eli
   ).toBeTruthy()
   expect(northbound).toBeDisabled()
   expect(screen.queryByRole('button', { name: /Direction|Waymarked/ })).not.toBeInTheDocument()
+})
+
+test('a failed selection keeps its query and a successful retry resets and closes it', () => {
+  const tag: TagDefinition = { ...baseTag, id: 'walk', name: 'Walk' }
+  const select = jest.fn().mockImplementationOnce(() => {
+    throw new Error('Try selecting Walk again.')
+  })
+  const close = jest.fn()
+  const updateQuery = jest.fn()
+  render(
+    <TagSelector
+      choices={[{ tag, action: 'move' }]}
+      membership
+      select={select}
+      onClose={close}
+      onQueryChange={updateQuery}
+    />,
+  )
+  const search = screen.getByRole('textbox', { name: 'Search tags' })
+  fireEvent.change(search, { target: { value: 'walk' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Move Walk' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Try selecting Walk again.')
+  expect(search).toHaveValue('walk')
+  expect(close).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Move Walk' }))
+  expect(select).toHaveBeenLastCalledWith(tag)
+  expect(updateQuery).toHaveBeenLastCalledWith('', 20)
+  expect(close).toHaveBeenCalledTimes(1)
+  expect(search).toHaveValue('')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getByText('Type at least 3 characters to search.')).toBeVisible()
 })
 
 test('a registry match can move directly beyond the current window', () => {
@@ -152,19 +187,40 @@ test('a registry match can move directly beyond the current window', () => {
 test('linked entity search follows the overall collection size', async () => {
   const item = { id: 'h1', name: 'Forest hike', entity: 'hike' } as const
   const load = jest.fn().mockResolvedValue({ items: [item], total: 1 })
-  const { rerender } = render(<RelationshipCollection count={12} load={load} />)
+  const { rerender } = render(<RelationshipCollection count={5} load={load} />)
   expect(await screen.findByRole('link', { name: 'Forest hike' })).toBeVisible()
   expect(screen.queryByRole('textbox', { name: 'Search linked entities' })).not.toBeInTheDocument()
-  rerender(<RelationshipCollection count={13} load={load} />)
+  rerender(<RelationshipCollection count={6} load={load} />)
   const search = screen.getByRole('textbox', { name: 'Search linked entities' })
   fireEvent.change(search, { target: { value: 'forest' } })
   await waitFor(() => {
     expect(load).toHaveBeenLastCalledWith(
-      { query: 'forest', offset: 0, limit: 12 },
+      { query: 'forest', offset: 0, limit: 25 },
       expect.any(AbortSignal),
     )
   })
   expect(search).toBeVisible()
+})
+
+test('inline relationship search preserves the total and finds links beyond the first five', () => {
+  const links = Array.from({ length: 6 }, (_, index) => ({
+    id: String(index),
+    name: index === 5 ? 'Forest hike' : `Walk ${String(index + 1)}`,
+    entity: 'hike' as const,
+  }))
+  const { rerender } = render(<RelationshipPanel links={links.slice(0, 5)} />)
+  expect(screen.getAllByRole('link')).toHaveLength(5)
+  expect(screen.queryByRole('textbox', { name: 'Search linked entities' })).toBeNull()
+
+  rerender(<RelationshipPanel links={links} />)
+  const search = screen.getByRole('textbox', { name: 'Search linked entities' })
+  fireEvent.change(search, { target: { value: 'forest' } })
+  expect(screen.getByText('Linked hikes · 6')).toBeVisible()
+  expect(screen.getAllByRole('link')).toHaveLength(1)
+  expect(screen.getByRole('link', { name: 'Forest hike' })).toHaveAttribute(
+    'href',
+    '/admin/hikes/5',
+  )
 })
 
 test('global reorder displays the existing unsaved badge in the header before Save order', () => {
@@ -196,7 +252,20 @@ test('global reorder displays the existing unsaved badge in the header before Sa
   })
   fireEvent.click(within(panel).getByRole('button', { name: 'Move' }))
   expect(within(header as HTMLElement).getByText('Unsaved')).toBeVisible()
+  expect(screen.getAllByRole('listitem').every((row) => row.dataset.unsaved !== undefined)).toBe(
+    true,
+  )
   expect(screen.getByRole('button', { name: 'Save order' })).toBeVisible()
+
+  const handle = screen.getByRole('button', { name: 'Reorder item at position 1' })
+  fireEvent.keyDown(handle, { key: ' ' })
+  fireEvent.keyDown(handle, { key: 'ArrowDown' })
+  expect(screen.getAllByRole('listitem').some((row) => row.dataset.unsaved !== undefined)).toBe(
+    false,
+  )
+  expect(
+    screen.getByRole('button', { name: 'Save order' }).closest('[data-persistence]'),
+  ).toHaveAttribute('data-persistence', 'saved')
 })
 
 test('icon selection displays the identifier inline and associates validation with the chooser', () => {

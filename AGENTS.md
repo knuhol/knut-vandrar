@@ -51,9 +51,13 @@ Do not interpret general instructions to complete, verify or synchronize an impl
 
 ## Admin visual isolation
 
-The admin design system is authoritative. Reuse shared components, theme tokens and approved variants. Keep dimensions, typography and visual variants in the shared component or theme. Obtain explicit owner approval before adding a variant. The only approved admin text-button sizes are standard (44 px) and small (30 px). Use the shared MUI alert styles for severity, layout and actions.
+The admin design system is authoritative. Reuse shared components, theme tokens and approved variants. Keep dimensions, typography and visual variants in the shared component or theme. Obtain explicit owner approval before adding a variant. The only approved admin text-button sizes are standard (44 px) and small (30 px). Use the shared MUI alert style across admin and Field. Use one neutral dark alert background and communicate severity through the icon and text colours.
 
-Use the shared page loading boundary for every admin workspace, including Field admin. Keep navigation and the shell visible and use the shared admin loading bar until the initial presentation data is ready. Reveal the page together. Keep background and on-demand reads independent of the initial page, preserve mounted content and drafts during refresh, and give initial failures the shared error with Retry.
+Use the shared page loading boundary for every admin workspace, including Field admin. Keep navigation and the shell visible and use the shared neutral spinner after a 150 ms delay while the initial presentation data is loading. Reveal the page together. Keep background and on-demand reads independent of the initial page, preserve mounted content and drafts during refresh, and give initial failures the shared error with Retry.
+
+Keep visible content and the established interaction lock during a save. Use the horizontal save-progress bar and the shared section footer spacing. Use the shared 60% opacity state for unavailable panels and keep their explanations readable.
+
+All admin editors use the shared validation, dirty-state and save-state infrastructure. Highlight invalid controls and show a specific error beside each field with Check highlighted fields next to the corresponding save action. Reflect pending changes at the affected panel, page and save controls. Derive changes from the last acknowledged baseline and preserve the draft after failed validation or saving. New editors inherit these behaviors. Alternative presentation or persistence behavior requires explicit owner approval and a centrally implemented reusable solution.
 
 Use sentence case and the shared admin required-field convention in all forms. At rest, required fields use medium (500) primary text and a rounded 2 px left border in the panel’s semantic colour. Optional fields use regular (400) secondary text at the same size and the standard outline. Highlight all sides on hover. Keep dimensions fixed, measure padding from the inner border and preserve validation and accessible required semantics.
 

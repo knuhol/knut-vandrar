@@ -1,4 +1,4 @@
-import { useContext, useId, useMemo, useState } from 'react'
+import { useContext, useId, useMemo, useRef, useState } from 'react'
 import { Alert, Box, Button, IconButton, Stack, Typography } from '@mui/material'
 import { Tag, X } from 'lucide-react'
 
@@ -56,12 +56,14 @@ export function matchTags<T extends { name: string; group_name?: string | null }
 export function TagSelector({
   choices,
   select,
+  onClose,
   query: controlledQuery,
   onQueryChange,
   membership = false,
 }: {
   choices: TagChoice[]
   select: (tag: TagDefinition) => void
+  onClose: () => void
   query?: string
   onQueryChange?: (query: string, limit: number) => void
   membership?: boolean
@@ -69,6 +71,7 @@ export function TagSelector({
   const id = useId()
   const [localQuery, setLocalQuery] = useState('')
   const [limit, setLimit] = useState(pageSize)
+  const [failure, setFailure] = useState('')
   const query = controlledQuery ?? localQuery
   const searching = tagNameSearch(query).length >= 3
   const matchingIds = new Set(
@@ -93,6 +96,24 @@ export function TagSelector({
     }
   }
 
+  function changeQuery(next: string) {
+    setLocalQuery(next)
+    setLimit(pageSize)
+    setFailure('')
+    onQueryChange?.(next, pageSize)
+  }
+
+  function choose(tag: TagDefinition) {
+    try {
+      select(tag)
+    } catch (error) {
+      setFailure((error instanceof Error && error.message) || labels.selectionFailed)
+      return
+    }
+    changeQuery('')
+    onClose()
+  }
+
   return (
     <Stack
       gap={1}
@@ -106,15 +127,8 @@ export function TagSelector({
         containerType: 'inline-size',
       }}
     >
-      <SearchInput
-        label={labels.search}
-        value={query}
-        onChange={(next) => {
-          setLocalQuery(next)
-          setLimit(pageSize)
-          onQueryChange?.(next, pageSize)
-        }}
-      />
+      <SearchInput label={labels.search} value={query} onChange={changeQuery} />
+      {failure && <Alert severity="error">{failure}</Alert>}
       {page.length > 0 && (
         <Stack component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }} gap={0.25}>
           {page.map(({ tag, action, reason, pending }) => {
@@ -195,7 +209,7 @@ export function TagSelector({
                     aria-label={labels.actions[action] + ' ' + tag.name}
                     aria-describedby={description}
                     onClick={() => {
-                      select(tag)
+                      choose(tag)
                     }}
                   >
                     {labels.actions[action]}
@@ -267,6 +281,7 @@ export function EntityTagsPanel({
   error?: string
 }) {
   const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const assignedNamesNeeded = value.length > 0
   const {
     data,
@@ -300,7 +315,14 @@ export function EntityTagsPanel({
     })
 
   return (
-    <Panel title={labels.title} icon={Tag} entity="tag" dirty={dirty} retainEntitySurface>
+    <Panel
+      title={labels.title}
+      icon={Tag}
+      entity="tag"
+      dirty={dirty}
+      retainEntitySurface
+      fieldPath="tag_ids"
+    >
       {(assigned.length > 0 || missing.length > 0) && (
         <Stack direction="row" gap={0.75} flexWrap="wrap">
           {[...assigned, ...missing.map((id) => ({ id, name: labels.deleted, icon: 'tag' }))].map(
@@ -341,6 +363,7 @@ export function EntityTagsPanel({
         </Stack>
       )}
       <Button
+        ref={trigger}
         variant="outlined"
         sx={{ alignSelf: 'flex-start' }}
         aria-expanded={open}
@@ -354,6 +377,10 @@ export function EntityTagsPanel({
       {open && data && (
         <TagSelector
           choices={choices}
+          onClose={() => {
+            setOpen(false)
+            trigger.current?.focus()
+          }}
           select={(tag) => {
             onChange([...value, tag.id].sort((a, b) => a.localeCompare(b)))
           }}

@@ -211,6 +211,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
           <EntityHeader
             entity="hike"
             name={hike.name || labels.untitled}
+            dirty={Boolean(held)}
             compact
             metadata={<LifecycleStatus status="ongoing" />}
             actions={

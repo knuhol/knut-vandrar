@@ -1286,6 +1286,16 @@ export const openapi = {
               "title": "Offset"
             },
             "description": "Number of entries to skip"
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Query"
+            }
           }
         ],
         "responses": {

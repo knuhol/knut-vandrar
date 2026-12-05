@@ -2,6 +2,7 @@ import {
   Checkbox,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   FormLabel,
   Link,
   Radio,
@@ -10,6 +11,7 @@ import {
   Typography,
 } from '@mui/material'
 
+import { useId } from 'react'
 import { adminHref } from '@/admin/routes'
 import { tagTypes, type TagScope } from '@/admin/tags'
 import messages from '@/admin/messages/en.json'
@@ -27,8 +29,16 @@ export function Applicability({
   inherited?: { id: string; name: string | null }
   error?: string
 }) {
+  const errorId = useId()
   return (
-    <FormControl component="fieldset" error={Boolean(error)}>
+    <FormControl
+      component="fieldset"
+      error={Boolean(error)}
+      data-field="applies_to"
+      data-admin-compound-control
+      aria-describedby={error ? errorId : undefined}
+      aria-invalid={Boolean(error) || undefined}
+    >
       <FormLabel component="legend">{labels.appliesTo}</FormLabel>
       <RadioGroup
         row
@@ -84,11 +94,7 @@ export function Applicability({
           labels.selectAtLeastOne
         )}
       </Typography>
-      {error && (
-        <Typography color="error" variant="body2">
-          {error}
-        </Typography>
-      )}
+      {error && <FormHelperText id={errorId}>{error}</FormHelperText>}
     </FormControl>
   )
 }

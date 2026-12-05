@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { createTheme, ThemeProvider, ScopedCssBaseline } from '@mui/material'
 
-import { adminColors, adminOverlaySurface } from '@/admin/palette'
+import { adminColors, adminControlOutline, adminOverlaySurface } from '@/admin/palette'
 
 declare module '@mui/material/styles' {
   interface TypographyVariants {
@@ -52,13 +52,6 @@ const buttonSizes = {
   },
 }
 
-const alertColors = {
-  info: 'var(--mui-palette-info-main)',
-  success: 'var(--mui-palette-success-main)',
-  warning: 'var(--mui-palette-warning-main)',
-  error: 'var(--mui-palette-error-main)',
-}
-
 const theme = createTheme({
   cssVariables: {
     nativeColor: true,
@@ -86,30 +79,26 @@ const theme = createTheme({
     MuiAccordion: { defaultProps: { disableGutters: true } },
     MuiAlert: {
       styleOverrides: {
-        root: ({ ownerState, theme }) => ({
-          ...theme.typography.body1,
-          '--admin-alert-accent': alertColors[ownerState.color ?? ownerState.severity ?? 'success'],
-          display: 'flex',
-          alignItems: 'flex-start',
-          gap: theme.spacing(1.25),
-          padding: theme.spacing(1, 1.5),
-          backgroundColor:
-            'color-mix(in srgb, var(--admin-alert-accent) 9%, var(--mui-palette-background-default))',
-          color: 'var(--mui-palette-text-primary)',
-          borderRadius: theme.shape.borderRadius,
-          minWidth: 0,
-          overflowWrap: 'anywhere',
-          [theme.breakpoints.down('sm')]: { flexWrap: 'wrap' },
-        }),
-        outlined: {
-          borderColor: 'color-mix(in srgb, var(--admin-alert-accent) 48%, transparent)',
+        root: ({ ownerState, theme }) => {
+          const severity = ownerState.color ?? ownerState.severity ?? 'success'
+          return {
+            ...theme.typography.body1,
+            '--admin-alert-severity': `var(--mui-palette-${severity}-main)`,
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: theme.spacing(1.25),
+            padding: theme.spacing(1, 1.5),
+            backgroundColor: 'var(--mui-palette-background-default)',
+            color: `var(--mui-palette-${severity}-light)`,
+            borderRadius: theme.shape.borderRadius,
+            minWidth: 0,
+            overflowWrap: 'anywhere',
+            [theme.breakpoints.down('sm')]: { flexWrap: 'wrap' },
+          }
         },
-        filled: {
-          backgroundColor:
-            'color-mix(in srgb, var(--admin-alert-accent) 16%, var(--mui-palette-background-default))',
-        },
+        outlined: { borderColor: adminControlOutline },
         icon: {
-          color: 'var(--admin-alert-accent)',
+          color: 'var(--admin-alert-severity)',
           opacity: 1,
           fontSize: 20,
           margin: 0,

@@ -94,13 +94,17 @@ export function EditorRelationships({
     if (linked.length === 0) {
       return feedback
     }
-    panels = linked.map((link) => {
+    const links = linked.map((link) => {
       const name =
         link.name
           ?.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '')
           .replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') || messages.entityList.untitled
-      return <RelationshipPanel padded key={link.id} links={[{ ...link, name }]} />
+      return { ...link, name }
     })
+    panels = Array.from(
+      Map.groupBy(links, (link) => link.entity),
+      ([entity, group]) => <RelationshipPanel padded key={entity} links={group} />,
+    )
   }
   return (
     <Stack gap={1} minWidth={0}>

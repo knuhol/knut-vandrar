@@ -7,12 +7,14 @@ import { EditorActionRow } from './EditorActions'
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { UnsavedBadge } from './UnsavedBadge'
 import type { Identity } from '@/admin/entities'
+import type { AdminBreadcrumbLink } from '@/admin/routes'
 
 export function EntityHeader({
   entity,
   accent,
   name,
   breadcrumbName,
+  breadcrumbAncestors,
   dirty,
   publication,
   metadata,
@@ -25,6 +27,7 @@ export function EntityHeader({
   accent?: Identity
   name: string
   breadcrumbName?: string
+  breadcrumbAncestors?: readonly AdminBreadcrumbLink[]
   dirty?: boolean
   publication?: { published: boolean }
   metadata?: ReactNode
@@ -35,7 +38,7 @@ export function EntityHeader({
 }) {
   return (
     <>
-      <AdminBreadcrumbs savedName={breadcrumbName} />
+      <AdminBreadcrumbs savedName={breadcrumbName} additionalAncestors={breadcrumbAncestors} />
       <Stack
         component="section"
         aria-label={actionsLabel}

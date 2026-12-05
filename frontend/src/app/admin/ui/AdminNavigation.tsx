@@ -3,7 +3,7 @@ import { Compass, ExternalLink, LogOut, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { AdminBranding } from './AdminBranding'
-import { useShortcutHint } from './ShortcutButton'
+import { useShortcutHint, type ShortcutPlatform } from './ShortcutButton'
 import { AdminMessage } from './AdminMessage'
 import { WorkspaceIcon } from './EntityList/DirectoryParts'
 import { EnvironmentBadge, type DeploymentEnvironment } from './EnvironmentIndicator'
@@ -33,17 +33,19 @@ function NavigationIcon({ children }: { children: ReactNode }) {
 export function AdminNavigation({
   active,
   environment,
+  shortcutPlatform,
   onClose,
   onSignOut,
   error,
 }: {
   active: string
   environment: DeploymentEnvironment
+  shortcutPlatform?: ShortcutPlatform
   onClose?: () => void
   onSignOut: () => void
   error?: string
 }) {
-  const platform = useShortcutHint()
+  const platform = useShortcutHint(shortcutPlatform)
   return (
     <Box
       component="nav"
@@ -92,7 +94,13 @@ export function AdminNavigation({
           <Typography component="span" variant="listingRelationship" sx={{ flex: 1 }}>
             {labels.search}
           </Typography>
-          <Typography component="kbd" color="text.secondary" variant="caption" aria-hidden>
+          <Typography
+            component="kbd"
+            color="text.secondary"
+            variant="caption"
+            aria-hidden
+            sx={{ minWidth: '7ch', textAlign: 'end', whiteSpace: 'nowrap' }}
+          >
             {platform === 'mac' ? labels.shortcut : labels.shortcutControl}
           </Typography>
         </ListItemButton>

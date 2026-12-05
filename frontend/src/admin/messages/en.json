@@ -61,6 +61,8 @@
     "skip": "Skip",
     "unsaved": "Discard your unsaved translation edit?",
     "configurationName": "Configuration name",
+    "enterConfigurationName": "Enter a configuration name.",
+    "enterSourceTerm": "Enter a source term.",
     "model": "Model",
     "selectModel": "Select a model",
     "modelListMissingKey": "Set the OpenAI API key in the backend configuration to load models.",
@@ -741,9 +743,8 @@
   "directories": {
     "collection": {
       "search": "Search linked entities",
-      "noMatches": "No matches",
-      "previous": "Previous",
-      "next": "Next"
+      "results": "Linked entity results",
+      "noMatches": "No matches"
     },
     "options": "List options",
     "upcoming": "Upcoming",
@@ -1184,7 +1185,9 @@
   },
   "adminBreadcrumbs": {
     "label": "Breadcrumbs",
-    "importReview": "Review {name} import"
+    "importReview": "Review {name} import",
+    "tag": "Tag: {name}",
+    "tagGroup": "Group: {name}"
   },
   "adminNavigation": {
     "content": "Content",
@@ -1420,6 +1423,7 @@
     "addTag": "Add tag",
     "addTags": "Add tags",
     "alreadyAssigned": "Already assigned",
+    "selectionFailed": "Could not select the tag. Try again.",
     "addExistingTitle": "Add existing tag",
     "editMemberTitle": "Edit tag",
     "closeMemberPanel": "Close member panel",
@@ -1438,6 +1442,18 @@
       "unavailable": "Unavailable"
     },
     "enterName": "Enter an English name.",
+    "enterGroupName": "Enter a group name.",
+    "pendingChanges": "Pending member changes",
+    "undoOrder": "Undo order changes",
+    "undoChange": "Undo: {change}",
+    "pendingMember": {
+      "created": "New tag: {name}",
+      "added": "Added: {name}",
+      "moved": "Moved into this group: {name}",
+      "removed": "Removed: {name}",
+      "reordered": "Order changed: {name}",
+      "edited": "Edited: {name}"
+    },
     "usage": "Usage",
     "usageCount": { "one": "{count} entity", "other": "{count} entities" },
     "unused": "This tag is currently unused.",

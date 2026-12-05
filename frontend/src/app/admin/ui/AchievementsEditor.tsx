@@ -11,7 +11,7 @@ import { IconIdentifier, IconPicker } from './IconPicker'
 import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
-import { useExplicitFieldErrors } from './SectionSave'
+import { invalidFields, useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 import { AdminMessage } from './AdminMessage'
 import { useAdminFeedback } from './useAdminFeedback'
@@ -107,16 +107,22 @@ function AchievementEditor({
   }, [rowKey, dirty, onDirtyChange])
 
   async function save(explicit: boolean) {
-    if (!validation.validate(form.current, explicit) || !dirty) {
+    const issues = invalidFields(form.current)
+    if (!draft.title.trim() && !issues.some(({ path }) => path.join('.') === 'en.title')) {
+      issues.push({ path: ['en', 'title'], message: messages.persistence.waitTitle })
+    }
+    const invalidText = issues.find(({ path }) => path[0] === 'en')?.path[1]
+    if (explicit && (invalidText === 'title' || invalidText === 'description')) {
+      setField(invalidText)
+    }
+    validation.assign(issues, explicit)
+    if (issues.length > 0 || !dirty) {
       return
     }
     onWriteChange?.(true)
     setMutation('save')
     show('')
     try {
-      if (!order.trim() || !Number.isInteger(Number(order)) || Number(order) < 0) {
-        throw new Error(messages.achievementOrderInvalid)
-      }
       const targets = captureSectionTranslations(targetSaves.current.values())
       const targetChanges = await targets.prepare()
       const next = { ...saved }
@@ -220,7 +226,6 @@ function AchievementEditor({
             : undefined
         }
         noValidate
-        spacing={2}
         onSubmit={(event) => {
           event.preventDefault()
           void save(true)
@@ -229,7 +234,10 @@ function AchievementEditor({
         <EditorFieldStack>
           <IconPicker
             value={icon}
-            onChange={setIcon}
+            onChange={(value) => {
+              validation.clear('icon')
+              setIcon(value)
+            }}
             label={messages.achievementIcon}
             error={validation.field('icon').helperText}
           />
@@ -243,6 +251,7 @@ function AchievementEditor({
               disabled={!allowReorder}
               slotProps={{ htmlInput: { min: 0, step: 1 } }}
               onChange={(event) => {
+                validation.clear('sort_order')
                 setOrder(event.target.value)
               }}
             />
@@ -273,6 +282,7 @@ function AchievementEditor({
                         },
                       },
                       onChange: (event) => {
+                        validation.clear('en.' + textKey)
                         setDraft((current) => ({ ...current, [textKey]: event.target.value }))
                       },
                     }}

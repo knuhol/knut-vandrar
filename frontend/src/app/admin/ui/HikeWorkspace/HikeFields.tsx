@@ -315,15 +315,11 @@ export const HikeFields = memo(function HikeFields({
             dirty={modified(hikePanelFields.namedRoute)}
             title={messages.tags.namedRoute}
             disabled={namedRouteDisabled}
+            unavailableReason={trailLocation ? messages.tags.namedRouteTrail : undefined}
             formWidth="standard"
             icon={Signpost}
           >
             {hikePanelFields.namedRoute.map((name) => field(name))}
-            {trailLocation && (
-              <Typography variant="body2" color="text.secondary">
-                {messages.tags.namedRouteTrail}
-              </Typography>
-            )}
           </Panel>
         </PanelStack>
       )
@@ -343,6 +339,7 @@ export const HikeFields = memo(function HikeFields({
             <Panel
               dirty={modified(hikePanelFields.stoppingPoint)}
               inapplicable={!stoppingPointApplies}
+              unavailableReason={c.stopReason}
               title={c.stoppingPoint}
               formWidth="medium"
               icon={FlagTriangleRight}
@@ -350,12 +347,7 @@ export const HikeFields = memo(function HikeFields({
               {stoppingPointApplies ? (
                 hikePanelFields.stoppingPoint.map((name) => field(name))
               ) : (
-                <>
-                  <Typography>{messages.editor.readiness.inapplicable}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {c.stopReason}
-                  </Typography>
-                </>
+                <Typography>{messages.editor.readiness.inapplicable}</Typography>
               )}
             </Panel>
           </Panels>

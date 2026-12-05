@@ -6,6 +6,7 @@ import { Menu } from 'lucide-react'
 
 import { AdminBranding } from './AdminBranding'
 import { AdminBreadcrumbProvider } from './AdminBreadcrumbs'
+import type { ShortcutPlatform } from './ShortcutButton'
 import { AdminNavigation } from './AdminNavigation'
 import { adminShellSurface } from './adminShellSurface'
 import {
@@ -21,12 +22,14 @@ const drawerId = 'admin-navigation-drawer'
 export function AdminShell({
   route,
   environment,
+  shortcutPlatform,
   canSignOut,
   onSignedOut,
   children,
 }: {
   route: AdminRoute
   environment: DeploymentEnvironment
+  shortcutPlatform?: ShortcutPlatform
   onSignedOut: () => void
   canSignOut: () => boolean | Promise<boolean>
   children: ReactNode
@@ -34,7 +37,9 @@ export function AdminShell({
   const theme = useTheme()
   const desktop = useMediaQuery(theme.breakpoints.up('md'))
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const routeKey = JSON.stringify(route)
+  const [drawerRoute, setDrawerRoute] = useState<string>()
+  const drawerOpen = drawerRoute === routeKey
   const [error, setError] = useState('')
   const focusSearchAfterClose = useRef(false)
   useEffect(() => {
@@ -57,7 +62,7 @@ export function AdminShell({
       const field = document.getElementById(searchInputId)
       if (field && drawerOpen) {
         focusSearchAfterClose.current = true
-        setDrawerOpen(false)
+        setDrawerRoute(undefined)
       } else if (field) {
         field.focus()
       } else {
@@ -67,7 +72,7 @@ export function AdminShell({
     }
     function restore(event: PageTransitionEvent) {
       if (event.persisted) {
-        setDrawerOpen(false)
+        setDrawerRoute(undefined)
       }
     }
     window.addEventListener('keydown', openSearch)
@@ -95,13 +100,20 @@ export function AdminShell({
   }
 
   const active = route.workspace === 'resource' ? route.resource.name : route.workspace
-  const navigationProps = { active, environment, error, onSignOut: () => void logout() }
+  const navigationProps = {
+    active,
+    environment,
+    error,
+    shortcutPlatform,
+    onSignOut: () => void logout(),
+  }
 
   return (
     <Box
       sx={{
         flex: 1,
-        display: { md: 'grid' },
+        display: { xs: 'flex', md: 'grid' },
+        flexDirection: 'column',
         gridTemplateColumns: 'var(--admin-desktop-sidebar-width) minmax(0, 1fr)',
       }}
     >
@@ -142,7 +154,7 @@ export function AdminShell({
           aria-haspopup="dialog"
           aria-controls={drawerOpen ? drawerId : undefined}
           onClick={() => {
-            setDrawerOpen(true)
+            setDrawerRoute(routeKey)
           }}
           sx={{
             borderRadius: 1,
@@ -160,7 +172,7 @@ export function AdminShell({
         open={drawerOpen && !desktop}
         elevation={0}
         onClose={() => {
-          setDrawerOpen(false)
+          setDrawerRoute(undefined)
         }}
         transitionDuration={reducedMotion ? 0 : undefined}
         slotProps={{
@@ -189,7 +201,7 @@ export function AdminShell({
         <AdminNavigation
           {...navigationProps}
           onClose={() => {
-            setDrawerOpen(false)
+            setDrawerRoute(undefined)
           }}
         />
       </Drawer>
@@ -200,6 +212,9 @@ export function AdminShell({
         useFlexGap
         sx={(theme) => ({
           minWidth: 0,
+          display: 'flex',
+          flex: 1,
+          flexDirection: 'column',
           p: { xs: 2, md: 3 },
           [theme.breakpoints.down('md')]: {
             '&:has(> [data-admin-page]:not([hidden]) > [data-editor-workspace])': {

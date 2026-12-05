@@ -141,6 +141,7 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
             : route.recordId === 'new'
               ? messages.tags.newTag
               : messages.tags.title,
+          route.group ? messages.adminBreadcrumbs.tagGroup : messages.adminBreadcrumbs.tag,
         )
       }
       break
@@ -150,6 +151,13 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
     case 'search':
     case 'translations':
       break
+  }
+}
+
+export function tagGroupBreadcrumb(group: { id: string; name: string }): AdminBreadcrumbLink {
+  return {
+    label: messages.adminBreadcrumbs.tagGroup.replace('{name}', () => group.name),
+    href: adminHref('tags', 'groups', group.id),
   }
 }
 

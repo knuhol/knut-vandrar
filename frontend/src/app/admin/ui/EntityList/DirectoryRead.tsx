@@ -8,8 +8,7 @@ type Schemas = NormalizeOAS<typeof openapi>['components']['schemas']
 export type Location = FromSchema<Schemas['AdminLocationRow']>
 export type NamedLink = FromSchema<Schemas['NamedLocationLink']>
 
-// Locations and their open disclosures show all rows. Larger workspaces append
-// a bounded page on request while search still covers the full database.
+// Directory workspaces can load all rows or append bounded pages on request.
 export function useDirectoryItems<T extends BaseRecord>(
   resource: string,
   filters?: CrudFilters,

@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react'
 import { Alert, Box, Button, Stack, Typography } from '@mui/material'
+import { useAdminNavigate } from './useAdminNavigate'
 import { EditorFieldset } from './EditorFieldset'
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
 import { editorPanelLayout } from './EntityEditorPanels'
@@ -128,6 +129,15 @@ async function readOngoingHike(signal: AbortSignal) {
 }
 
 export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProps) {
+  const navigate = useAdminNavigate()
+  const [importDirty, setImportDirty] = useState(false)
+  const reportImportDirty = useCallback(
+    (dirty: boolean) => {
+      setImportDirty(dirty)
+      onDirtyChange(dirty)
+    },
+    [onDirtyChange],
+  )
   const id = recordId === 'new' ? '' : recordId
   const { name } = resource
   const lastWrite = useRef<Record<string, Json> | null>(null)
@@ -145,12 +155,16 @@ export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProp
   )
   if (!id && resource.kind === 'hike') {
     return (
-      <EditorCreation entity="hike" title={messages.create + ' ' + resource.kind}>
+      <EditorCreation
+        entity="hike"
+        title={messages.create + ' ' + resource.kind}
+        dirty={importDirty}
+      >
         <HikeImport
-          onDirtyChange={onDirtyChange}
+          onDirtyChange={reportImportDirty}
           onSaved={(nextId) => {
             onDirtyChange(false)
-            window.location.replace(adminHref(resource.name, nextId))
+            navigate(adminHref(resource.name, nextId), true)
           }}
         />
       </EditorCreation>
@@ -183,6 +197,7 @@ function Editor({
   refresh?: () => void
   refreshing?: boolean
 }) {
+  const navigate = useAdminNavigate()
   const [source, setSource] = useState(() => record(saved))
   const savedName = text(
     source.english_title ||
@@ -254,7 +269,7 @@ function Editor({
   }, [value])
   const lock = useRef(false)
   const [savingScope, setSavingScope] = useState('')
-  const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({ publish: [] })
+  const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({ publish: [], create: [] })
   const [failures, setFailures] = useState<Record<string, string>>({})
   const [finishWarning, setFinishWarning] = useState('')
   const [translationDirty, setTranslationDirty] = useState<Record<string, number>>({})
@@ -520,7 +535,7 @@ function Editor({
       targetEdits.accept(saved)
       if (!id) {
         onDirtyChange(false)
-        window.location.replace(adminHref(resource.name, text(saved.id)))
+        navigate(adminHref(resource.name, text(saved.id)), true)
         return
       }
       acknowledge(saved)
@@ -713,7 +728,7 @@ function Editor({
         await api(path, 'DELETE')
       }
       onDirtyChange(false)
-      window.location.replace(adminHref(resource.name))
+      navigate(adminHref(resource.name), true)
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         refresh?.()
@@ -1021,20 +1036,18 @@ function Editor({
               isLocation && sectionId === 'englishContent'
                 ? {
                     tag_ids: (
-                      <Box data-field="tag_ids">
-                        <Fields
-                          schema={schema.properties?.tag_ids ?? {}}
-                          path="tag_ids"
-                          label="tag_ids"
-                          issues={fieldIssues}
-                          context={context}
-                          value={record(value).tag_ids}
-                          baseline={id ? record(savedValue).tag_ids : undefined}
-                          onChange={(next) => {
-                            changeValue(withField(value, ['tag_ids'], next))
-                          }}
-                        />
-                      </Box>
+                      <Fields
+                        schema={schema.properties?.tag_ids ?? {}}
+                        path="tag_ids"
+                        label="tag_ids"
+                        issues={fieldIssues}
+                        context={context}
+                        value={record(value).tag_ids}
+                        baseline={id ? record(savedValue).tag_ids : undefined}
+                        onChange={(next) => {
+                          changeValue(withField(value, ['tag_ids'], next))
+                        }}
+                      />
                     ),
                   }
                 : undefined,
@@ -1071,7 +1084,6 @@ function Editor({
       <Stack
         component="form"
         noValidate
-        spacing={2}
         onKeyDown={saveFormShortcut}
         onSubmit={(event) => {
           event.preventDefault()
@@ -1084,13 +1096,18 @@ function Editor({
         }}
       >
         <EditorFieldset disabled={Boolean(savingScope)}>{formFields}</EditorFieldset>
-        <EditorActionRow inline>
-          <Button variant="contained" type="submit" disabled={Boolean(savingScope)}>
-            {resource.manualLocales ? messages.persistence.createDraft : messages.create}
-          </Button>
-        </EditorActionRow>
-        {savingScope && <OperationStatus label={messages.persistence.saving} />}
-        {failures.create && <Alert severity="error">{failures.create}</Alert>}
+        <PersistenceControls
+          automatic={false}
+          persisted={false}
+          signature={dirty ? JSON.stringify(value) : ''}
+          pending={Boolean(savingScope)}
+          invalid={issues.create.length > 0}
+          action={resource.manualLocales ? messages.persistence.createDraft : messages.create}
+          mobileAction={resource.manualLocales ? messages.persistence.createDraft : messages.create}
+          failure={failures.create}
+          onSave={() => undefined}
+          submit
+        />
       </Stack>
     )
   }
@@ -1627,7 +1644,11 @@ function Editor({
         ) : id ? (
           <EditorWorkspace entity={entity}>{editor}</EditorWorkspace>
         ) : (
-          <EditorCreation entity={entity} title={messages.create + ' ' + resource.kind}>
+          <EditorCreation
+            entity={entity}
+            title={messages.create + ' ' + resource.kind}
+            dirty={dirty}
+          >
             <EditorSections linked numbered initialSection={groups[0]?.id}>
               {renderForm(groups)}
             </EditorSections>

@@ -81,6 +81,7 @@ export function EditorSection({
       id={sectionId}
       disabled={disabled}
       data-unavailable={disabled || undefined}
+      data-admin-disabled-panel={disabled || undefined}
       tabIndex={disabled ? -1 : undefined}
       aria-label={
         disabled
@@ -109,17 +110,9 @@ export function EditorSection({
           md: 'var(--admin-section-scroll-margin, 8px)',
         },
         minWidth: 0,
-        '&.Mui-disabled': {
-          backgroundImage: progress === 'inapplicable' ? 'none' : undefined,
-          bgcolor:
-            progress === 'inapplicable'
-              ? 'color-mix(in srgb, var(--mui-palette-background-paper) 50%, black)'
-              : 'background.paper',
-        },
-        '& .MuiAccordionSummary-root.Mui-disabled': { opacity: 1, color: 'text.secondary' },
+        backgroundColor: tinted ? unsavedSurface : 'background.paper',
         counterIncrement: sections.numbered ? 'hike-section' : undefined,
         '&::before': { display: 'none' },
-        bgcolor: tinted ? unsavedSurface : undefined,
         ...(tinted
           ? {
               '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {

@@ -96,9 +96,10 @@ def location_links(
     relation: Literal["hikes", "track-collections"],
     limit: Limit = 100,
     offset: Offset = 0,
+    query: str = "",
 ) -> Page[NamedLocationLink]:
     if relation == "hikes":
-        query = (
+        rows = (
             select(Hike.id, HikeTranslation.title.label("name"))
             .outerjoin(
                 HikeTranslation,
@@ -109,10 +110,12 @@ def location_links(
             .where(Hike.location_id == location_id)
         )
     else:
-        query = select(TrackCollection.id, TrackCollection.name.label("name")).where(
+        rows = select(TrackCollection.id, TrackCollection.name.label("name")).where(
             TrackCollection.location_id == location_id
         )
-    links = query.subquery()
+    links = rows.subquery()
+    if term := query.strip():
+        links = select(links).where(links.c.name.icontains(term, autoescape=True)).subquery()
     total = db.scalar(select(func.count()).select_from(links)) or 0
     page = (
         select(links)
