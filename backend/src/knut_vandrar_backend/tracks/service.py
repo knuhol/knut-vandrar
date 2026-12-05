@@ -63,7 +63,7 @@ def ingest(data: dict[str, Any], item: dict[str, Any], staging: Path) -> None:
     data["errors"].pop(identifier, None)
 
 
-def publish(db: Session, draft: TrackDraft, staging: Path, media_root: Path) -> TrackCollection:
+def publish(db: Session, draft: TrackDraft, media_root: Path) -> TrackCollection:
     data = draft.data
     routes = data["routes"]
     if (
@@ -87,7 +87,7 @@ def publish(db: Session, draft: TrackDraft, staging: Path, media_root: Path) -> 
     db.flush()
     for identifier, route in routes.items():
         try:
-            raw = track_path(staging, route["digest"]).read_bytes()
+            raw = track_path(media_root, route["digest"]).read_bytes()
         except FileNotFoundError as error:
             raise MissingStagedRoute from error
         # Apply editorial names to the downloadable file too.

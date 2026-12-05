@@ -33,3 +33,12 @@ class PhotoRead(TranslatedSectionRead):
 class PhotoOrder(BaseModel):
     expected: list[UUID] | None = Field(default=None, max_length=10000)
     ids: list[UUID] = Field(min_length=1, max_length=10000)
+
+
+class PhotoCoverRead(BaseModel):
+    photo_id: UUID | None
+
+
+class PhotoCoverWrite(PhotoCoverRead):
+    model_config = ConfigDict(extra="forbid")
+    expected: UUID | None

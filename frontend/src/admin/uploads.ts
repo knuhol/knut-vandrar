@@ -5,4 +5,5 @@ export const uploadLimits = {
   logo: 5 * 1024 * 1024,
 } as const
 
-export const photoAccept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif'
+export const photoAccept =
+  'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,image/heif,.heic,.heif'

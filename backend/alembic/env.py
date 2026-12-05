@@ -1,5 +1,7 @@
 """Alembic environment configured from DATABASE_URL."""
 
+from contextlib import ExitStack
+
 from sqlalchemy import engine_from_config, pool
 
 import knut_vandrar_backend.models  # noqa: F401 - register model metadata
@@ -30,7 +32,8 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
-    with connectable.connect() as connection:
+    with ExitStack() as media_locks, connectable.connect() as connection:
+        config.attributes["media_locks"] = media_locks
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()

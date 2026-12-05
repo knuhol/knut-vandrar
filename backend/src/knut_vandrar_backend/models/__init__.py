@@ -3,7 +3,6 @@
 from knut_vandrar_backend.models import (
     hike,
     location,
-    media,
     overnight,
     page,
     photo,
@@ -21,7 +20,6 @@ __all__ = [
     "location",
     "translation",
     "photo",
-    "media",
     "overnight",
     "page",
     "stage",

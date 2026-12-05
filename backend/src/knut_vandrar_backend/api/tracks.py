@@ -4,8 +4,6 @@ import copy
 import hashlib
 import json
 import logging
-import shutil
-from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 from xml.etree.ElementTree import ParseError
@@ -21,6 +19,7 @@ from knut_vandrar_backend.api.editing import SectionPatch
 from knut_vandrar_backend.api.listing_relations import ListingRelation, listing_relations
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import LocationKind
 from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.track import TrackCollection, TrackDraft, TrackRoute
@@ -283,20 +282,6 @@ def require_review(db: Session, draft_id: UUID, *, lock: bool = False) -> TrackD
     return draft
 
 
-def staging_root(draft: TrackDraft) -> Path:
-    return settings.media_root / ".track-drafts" / str(draft.id)
-
-
-def clean_review_staging(staging: Path, draft_id: UUID) -> None:
-    if not staging.parent.is_symlink() and not staging.is_symlink():
-        try:
-            shutil.rmtree(staging)
-        except FileNotFoundError:
-            pass
-        except OSError:
-            logger.warning("Could not clean up GPX staging for review %s", draft_id, exc_info=True)
-
-
 def collection_conflict(error: IntegrityError) -> HTTPException:
     constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
     if (
@@ -366,6 +351,7 @@ async def upload_review(
         if len(raw) + len(chunk) > MAX_ARCHIVE_BYTES:
             raise HTTPException(413, "Route template ZIP exceeds 35 MB")
         raw.extend(chunk)
+    protect_transaction(db, settings.media_root)
     draft = (
         require_review(db, draft_id, lock=True)
         if draft_id
@@ -380,10 +366,8 @@ async def upload_review(
     }
     previous_suggestion = data.get("source_name", "")[:300]
     try:
-        draft.source_id = review_bundle(bytes(raw), data, staging_root(draft))
+        draft.source_id = review_bundle(bytes(raw), data, settings.media_root)
     except (ValueError, ParseError) as error:
-        if draft_id is None:
-            clean_review_staging(staging_root(draft), draft.id)
         raise HTTPException(422, str(error)) from error
     if "name" not in data or data["name"] == previous_suggestion:
         data["name"] = data["source_name"][:300]
@@ -486,10 +470,8 @@ def delete_review(draft_id: UUID, expected: str, db: DatabaseSession) -> Respons
     draft = require_review(db, draft_id, lock=True)
     if review_detail(draft).revision != expected:
         raise HTTPException(412, {"code": "context_changed"})
-    staging = staging_root(draft)
     db.delete(draft)
     db.commit()
-    clean_review_staging(staging, draft_id)
     return Response(status_code=204)
 
 
@@ -497,6 +479,7 @@ def delete_review(draft_id: UUID, expected: str, db: DatabaseSession) -> Respons
 def finish_review(
     draft_id: UUID, db: DatabaseSession, expected: CollectionReview | None = None
 ) -> TrackCollectionDetail:
+    protect_transaction(db, settings.media_root)
     draft = require_review(db, draft_id, lock=True)
     if expected is not None and review_detail(draft) != expected:
         raise HTTPException(412, {"code": "context_changed"})
@@ -504,7 +487,7 @@ def finish_review(
         raise HTTPException(422, "Resolve the missing or invalid stages before saving")
     draft.data = {**draft.data, "name": checked_name(draft.data["name"], ["name"])}
     try:
-        collection = publish(db, draft, staging_root(draft), settings.media_root)
+        collection = publish(db, draft, settings.media_root)
     except MissingStagedRoute as error:
         raise HTTPException(
             409,
@@ -516,7 +499,6 @@ def finish_review(
         db.rollback()
         raise collection_conflict(error) from error
     commit_collection(db)
-    clean_review_staging(staging_root(draft), draft_id)
     return collection_detail(db, collection)
 
 
@@ -572,6 +554,7 @@ def patch_collection(
 def edit_collection(
     collection_id: UUID, payload: TrackCollectionWrite, db: DatabaseSession
 ) -> TrackCollectionDetail:
+    protect_transaction(db, settings.media_root)
     collection = db.get(TrackCollection, collection_id, with_for_update=True)
     if not collection:
         raise HTTPException(404, "Route template not found")

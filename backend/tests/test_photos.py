@@ -12,12 +12,18 @@ from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.translation import TranslationJob
-from tests.helpers import _db_session, _planned_payload, _png_image, _save_translation
+from tests.helpers import (
+    _db_session,
+    _planned_payload,
+    _png_image,
+    _save_translation,
+    _select_uploaded_cover,
+)
+from tests.test_dependency_integrity import migrated_postgres as migrated_postgres
+from tests.test_dependency_integrity import postgres_editor_client as postgres_editor_client
 
 
 def test_gallery_upload_delivery_order_and_private_original(client: TestClient) -> None:
-    from knut_vandrar_backend.api.photos import photo_directory
-
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     content = _png_image((3000, 1500))
     uploaded = client.post(f"/api/hikes/{hike['id']}/photos", content=content)
@@ -58,10 +64,8 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
         == photo["id"]
     )
     assert client.delete(f"/api/photos/{photo['id']}").status_code == 204
-    assert not photo_directory(UUID(photo["id"])).exists()
     assert client.get(photo["image_url"]).status_code == 404
     assert client.delete(f"/api/hikes/{hike['id']}").status_code == 204
-    assert not photo_directory(UUID(other["id"])).exists()
 
 
 def test_gallery_rejects_invalid_oversized_and_cross_hike_order(client: TestClient) -> None:
@@ -140,23 +144,22 @@ def test_gallery_rejects_over_40_megapixels(client: TestClient) -> None:
 @pytest.mark.parametrize(
     "size", [6_000_000, 25_000_000], ids=["six-megabyte-image", "exactly-25-megabyte-limit"]
 )
-def test_cover_image_accepts_up_to_25_mb(client: TestClient, size: int) -> None:
+def test_gallery_accepts_up_to_25_mb(client: TestClient, size: int) -> None:
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     image = _png_image((20, 20))
     # Valid PNG with trailing padding exercises the byte limit without huge dimensions.
-    response = client.put(
-        f"/api/hikes/{hike['id']}/cover-image",
+    response = client.post(
+        f"/api/hikes/{hike['id']}/photos",
         content=image + bytes(size - len(image)),
         headers={"Content-Type": "application/octet-stream"},
     )
-    assert response.status_code == 200, response.text
-    assert client.get(response.json()["cover_image_url"]).headers["content-type"] == "image/webp"
+    assert response.status_code == 201, response.text
 
 
-def test_cover_image_rejects_over_25_mb(client: TestClient) -> None:
+def test_gallery_rejects_over_25_mb(client: TestClient) -> None:
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    response = client.put(
-        f"/api/hikes/{hike['id']}/cover-image",
+    response = client.post(
+        f"/api/hikes/{hike['id']}/photos",
         content=b"x",
         headers={"Content-Length": "25000001"},
     )
@@ -177,9 +180,7 @@ def test_multi_picture_jpeg_uses_primary_still(client: TestClient, destination: 
     with Image.open(BytesIO(content)) as source:
         assert source.format == "MPO" and getattr(source, "is_animated", False)
     if destination == "cover":
-        response = client.put(f"/api/hikes/{hike['id']}/cover-image", content=content)
-        assert response.status_code == 200, response.text
-        image_url = response.json()["cover_image_url"]
+        image_url = _select_uploaded_cover(client, hike["id"], content)["cover_image_url"]
     else:
         response = client.post(f"/api/hikes/{hike['id']}/photos", content=content)
         assert response.status_code == 201, response.text
@@ -207,13 +208,9 @@ def test_animated_uploads_are_still_rejected(client: TestClient, format_name: st
         duration=100,
         loop=0,
     )
-    for path, method in (
-        (f"/api/hikes/{hike['id']}/photos", "POST"),
-        (f"/api/hikes/{hike['id']}/cover-image", "PUT"),
-    ):
-        response = client.request(method, path, content=output.getvalue())
-        assert response.status_code == 415
-        assert response.json()["detail"] == "Please upload a static image"
+    response = client.post(f"/api/hikes/{hike['id']}/photos", content=output.getvalue())
+    assert response.status_code == 415
+    assert response.json()["detail"] == "Please upload a static image"
 
 
 def test_photo_manual_edit_preserves_other_text_and_never_queues(client: TestClient) -> None:
@@ -235,35 +232,30 @@ def test_photo_manual_edit_preserves_other_text_and_never_queues(client: TestCli
         assert not db.scalars(select(TranslationJob)).all()
 
 
-def test_conditional_images_and_draft_owner_preconditions(client: TestClient) -> None:
-
+def test_conditional_cover_and_draft_owner_preconditions(client: TestClient) -> None:
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     path = f"/api/hikes/{hike['id']}"
     content = _png_image((20, 20))
+    first = client.post(path + "/photos", content=content).json()["id"]
+    second = client.post(path + "/photos", content=_png_image((30, 20))).json()["id"]
+    cover = path + "/photos/cover"
     assert (
         client.put(
-            path + f"/cover-image?draft_owner={hike['id']}&expected=none", content=content
+            cover + f"?draft_owner={hike['id']}",
+            json={
+                "photo_id": first,
+                "expected": None,
+            },
         ).status_code
         == 412
     )
-    saved = client.put(path + "/cover-image?expected=none", content=content)
-    assert saved.status_code == 200
-    revision = saved.json()["image_revision"]
-    assert client.delete(path + "/cover-image?expected=none").status_code == 412
-    assert client.get(path).json()["image_revision"] == revision
-    replacement = client.put(
-        path + f"/cover-image?expected={revision}", content=_png_image((30, 20))
-    )
-    assert replacement.status_code == 200
-    updated = replacement.json()["image_revision"]
-    assert updated != revision
-    assert client.delete(path + f"/cover-image?expected={revision}").status_code == 412
-    assert client.get(path).json()["image_revision"] == updated
-    assert client.delete(path + f"/cover-image?expected={updated}").status_code == 204
-
-    reloaded = client.get(path).json()
-    assert reloaded["cover_image_url"] is None
-    assert reloaded["image_revision"] is None
+    assert client.put(cover, json={"photo_id": first, "expected": None}).is_success
+    assert client.put(cover, json={"photo_id": second, "expected": None}).status_code == 412
+    assert client.get(path).json()["cover_photo_id"] == first
+    assert client.put(cover, json={"photo_id": second, "expected": first}).is_success
+    assert client.put(cover, json={"photo_id": None, "expected": first}).status_code == 412
+    assert client.get(path).json()["cover_photo_id"] == second
+    assert client.put(cover, json={"photo_id": None, "expected": second}).is_success
     assert client.get(path + "/cover-image").status_code == 404
 
     key = uuid4()
@@ -274,7 +266,7 @@ def test_conditional_images_and_draft_owner_preconditions(client: TestClient) ->
     first = client.post(photo_path, content=content)
     assert first.status_code == 201
     assert client.post(photo_path, content=content).json()["id"] == first.json()["id"]
-    assert client.get(path + "/photos").json()["total"] == 1
+    assert client.get(path + "/photos").json()["total"] == 3
 
 
 def test_translation_patch_rejects_stale_draft_owner_and_protects_manual_text(
@@ -297,7 +289,7 @@ def test_translation_patch_rejects_stale_draft_owner_and_protects_manual_text(
         assert not db.scalars(select(TranslationJob)).all()
 
 
-def test_upload_failure_only_cleans_up_its_own_files(
+def test_upload_retry_after_failed_commit(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -306,17 +298,8 @@ def test_upload_failure_only_cleans_up_its_own_files(
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     path = f"/api/hikes/{hike['id']}/photos"
     content = _png_image((20, 20))
-    collision = uuid4()
-    existing = photos.photo_directory(collision)
-    existing.mkdir(parents=True)
-    original = existing / "original"
-    original.write_bytes(b"already present")
-    assert client.post(f"{path}?request_id={collision}", content=content).status_code == 409
-    assert original.read_bytes() == b"already present"
-
     upload_id = uuid4()
     upload = f"{path}?request_id={upload_id}"
-    owned = photos.photo_directory(upload_id)
 
     def fail(*_args: object) -> None:
         raise RuntimeError("Simulated metadata failure")
@@ -325,14 +308,68 @@ def test_upload_failure_only_cleans_up_its_own_files(
         patch.setattr(photos, "set_source", fail)
         with pytest.raises(RuntimeError, match="Simulated metadata failure"):
             client.post(upload, content=content)
-    assert not owned.exists()
     assert client.get(path).json()["total"] == 0
     saved = client.post(upload, content=content)
     assert saved.status_code == 201
     assert client.post(upload, content=content).json()["id"] == str(upload_id)
-    assert (owned / "original").read_bytes() == content
-    assert original.read_bytes() == b"already present"
+    assert client.get(f"/api/photos/{upload_id}/original").content == content
     assert client.get(path).json()["total"] == 1
+
+
+@pytest.mark.parametrize("format_name, mime", [("AVIF", "image/avif"), ("HEIF", "image/heic")])
+def test_original_format_round_trip(client: TestClient, format_name: str, mime: str) -> None:
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    source = BytesIO()
+    Image.new("RGB", (36, 24), "green").save(source, format=format_name)
+    cover = _select_uploaded_cover(client, hike["id"], source.getvalue())
+    result = client.get(f"/api/photos/{cover['cover_photo_id']}/original")
+    assert result.content == source.getvalue()
+    assert result.headers["content-type"] == mime
+
+
+def test_failed_replacement_preserves_cover_and_delete_checks_consequence(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from knut_vandrar_backend.api import photos
+
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    path = f"/api/hikes/{hike['id']}"
+    first = _select_uploaded_cover(client, hike["id"], _png_image((48, 36)))["cover_photo_id"]
+    second = client.post(path + "/photos", content=_png_image((20, 25))).json()["id"]
+    gallery = client.get(path + "/photos").json()
+    old_cover = client.get(path + "/cover-image").content
+    replacement = {"photo_id": second, "expected": first}
+
+    def disk_full(_root: object, _content: object) -> str:
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(photos, "publish_bytes", disk_full)
+        assert client.put(path + "/photos/cover", json=replacement).status_code == 503
+    assert client.get(path + "/cover-image").content == old_cover
+    assert client.get(path + "/photos").json() == gallery
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+
+    def reject_commit(_session: Session) -> None:
+        raise SQLAlchemyError("Simulated persistence failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, "commit", reject_commit)
+        assert client.put(path + "/photos/cover", json=replacement).status_code == 503
+    assert client.get(path + "/cover-image").content == old_cover
+    assert client.get(path + "/photos").json() == gallery
+    assert client.put(path + "/photos/cover", json=replacement).is_success
+    assert client.put(path + "/photos/cover", json=replacement).is_success
+    assert client.delete(f"/api/photos/{second}").status_code == 412
+    assert client.delete(f"/api/photos/{first}?was_cover=true").status_code == 412
+    assert client.delete(f"/api/photos/{second}?was_cover=true").status_code == 204
+    assert client.get(path + "/cover-image").status_code == 404
+    assert [photo["id"] for photo in client.get(path + "/photos").json()["items"]] == [first]
 
 
 def test_public_gallery_and_hike_reads_follow_publication_and_locale(client: TestClient) -> None:
@@ -341,9 +378,10 @@ def test_public_gallery_and_hike_reads_follow_publication_and_locale(client: Tes
     gallery = f"{root}/photos"
     photo = client.post(gallery, content=_png_image((32, 16))).json()
     metadata = f"/api/photos/{photo['id']}"
-    cover = client.put(root + "/cover-image", content=_png_image((32, 16))).json()["cover_sources"][
-        "full"
-    ]
+    assert client.put(
+        root + "/photos/cover", json={"photo_id": photo["id"], "expected": None}
+    ).is_success
+    cover = client.get(root).json()["cover_sources"]["full"]
     paths = [
         root,
         f"/api/hikes/en/{hike['translation']['slug']}",
@@ -374,3 +412,31 @@ def test_public_gallery_and_hike_reads_follow_publication_and_locale(client: Tes
     assert client.get("/api/photos", headers=anon).json()["total"] == 0
     assert client.get(metadata + "/original", headers=anon).status_code == 401
     assert client.get(metadata + "/original").status_code == 200
+
+
+def test_postgres_serializes_competing_cover_selections(postgres_editor_client: TestClient) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    client = postgres_editor_client
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    path = f"/api/hikes/{hike['id']}"
+    first = _select_uploaded_cover(client, hike["id"], _png_image((32, 24)))["cover_photo_id"]
+    newer = [
+        client.post(path + "/photos", content=_png_image(size)).json()["id"]
+        for size in [(45, 28), (65, 36)]
+    ]
+
+    def replace_cover(identifier: str) -> int:
+        return client.put(
+            path + "/photos/cover",
+            json={"photo_id": identifier, "expected": first},
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as concurrency:
+        assert sorted(concurrency.map(replace_cover, newer)) == [200, 412]
+    selected = client.get(path).json()
+    assert selected["cover_photo_id"] in newer
+    assert client.get(selected["cover_sources"]["wide"]).headers["content-type"] == "image/avif"
+    assert client.delete(path).status_code == 204
+    assert client.get(path + "/cover-image").status_code == 404
+    assert client.get("/api/photos/" + selected["cover_photo_id"]).status_code == 404

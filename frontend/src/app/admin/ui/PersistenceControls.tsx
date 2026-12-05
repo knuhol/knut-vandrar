@@ -64,6 +64,7 @@ export function PersistenceControls({
   invalid = false,
   showMode = true,
   secondaryActions,
+  inlineActions,
 }: {
   persisted?: boolean
   signature: string
@@ -80,6 +81,7 @@ export function PersistenceControls({
   invalid?: boolean
   showMode?: boolean
   secondaryActions?: ReactNode
+  inlineActions?: ReactNode
   reason?: string
 }) {
   const mobile = useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -188,6 +190,7 @@ export function PersistenceControls({
               </Typography>
             )}
           </Stack>
+          {inlineActions}
         </Stack>
         {secondaryActions}
       </EditorActionRow>
