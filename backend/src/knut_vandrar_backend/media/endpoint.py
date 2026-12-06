@@ -2,17 +2,14 @@
 
 import json
 import os
-import re
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from tarfile import TarError, TarFile
 from typing import IO, BinaryIO
 
-from alembic.config import Config
-from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
@@ -34,12 +31,23 @@ from knut_vandrar_backend.media.manifest import (
     MediaFile,
 )
 from knut_vandrar_backend.media.progress import EVENT_PREFIX, Meter, Progress
+from knut_vandrar_backend.media.restore import (
+    RestoreEvidence,
+    databases,
+    lock_cutover,
+    maintenance,
+    reconcile,
+    supported_schema,
+)
+from knut_vandrar_backend.media.restore_identity import RestoreOperation, require_restore_schema
 from knut_vandrar_backend.media.storage import (
+    DIGEST,
     media_path,
     publish_file,
     sync_directory,
     volume_lock,
 )
+from knut_vandrar_backend.media.transactions import publication_barrier
 from knut_vandrar_backend.settings import settings
 
 
@@ -158,7 +166,7 @@ def verify_incoming(root: Path, manifest: Manifest) -> None:
 def do_cleanup(root: Path, apply: bool) -> None:
     options = json.load(incoming())
     release = set(options["release"])
-    with volume_lock(root, exclusive=True), snapshot() as db:
+    with volume_lock(root, exclusive=True), publication_barrier(engine), snapshot() as db:
         inventory = Meter("Reading database references for cleanup", progress)
         _, keys = media_references(db)
         inventory.finish()
@@ -193,107 +201,108 @@ def do_cleanup(root: Path, apply: bool) -> None:
         reply(plan)
 
 
-def database_cutover(root: Path, application: str, candidate: str) -> None:
-    if re.fullmatch(r"kv_restore_[a-f0-9]{24}", candidate) is None:
-        raise ValueError("Invalid staged database identifier")
+def database_cutover(root: Path, application: str, operation: RestoreOperation) -> None:
     options = json.load(incoming())
     manifest = Manifest.decode(json.dumps(options["manifest"]).encode())
-    target = settings.database_url.database
-    if not target or target in {"postgres", "template0", "template1"}:
-        raise ValueError("Refusing to replace a maintenance database")
-    if target != options["database"]:
+    if operation.target != options["database"]:
         raise ValueError("The target database changed after confirmation")
-    supported = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
-    if supported != manifest.schema:
-        raise ValueError(f"Restore requires an application supporting schema {manifest.schema}")
-    old_engine = create_database_engine(settings.database_url.set(database="postgres"))
-    predecessor = "kv_rollback_" + candidate.removeprefix("kv_restore_")
-    try:
-        with volume_lock(root, exclusive=True):
-            staged_check = Meter("Checking the restored database before cutover", progress)
-            with snapshot(candidate) as db:
-                schema, keys = media_references(db)
-            if schema != manifest.schema or keys != {item.path for item in manifest.files}:
+    dump = options["dump_sha256"]
+    if not isinstance(dump, str) or not DIGEST.fullmatch(dump):
+        raise ValueError("Invalid restore dump identity")
+
+    with volume_lock(root, exclusive=True), maintenance(settings.database_url) as control:
+        lock_cutover(control, operation)
+        with control.begin():
+            observed = databases(control, operation)
+            active = observed.get(operation.target)
+            staged = observed.get(operation.staged)
+            if not active or not staged or operation.previous in observed:
+                raise ValueError("Restore database names no longer match the proposed operation")
+            if RestoreEvidence.read(staged[1]) is not None:
+                raise ValueError("This operation already attempted cutover. Reconcile its outcome.")
+            evidence = RestoreEvidence(
+                operation.id,
+                operation.target,
+                active[0],
+                staged[0],
+                dump,
+                manifest.inventory_id,
+                manifest.schema,
+            )
+            control.exec_driver_sql("SET LOCAL synchronous_commit = on")
+            evidence.write(control, operation.staged)
+
+        if evidence.original_oid != options["original_oid"]:
+            raise ValueError("The active database changed after preflight. Review the destination.")
+        require_restore_schema(manifest.schema, supported_schema())
+        staged_check = Meter("Checking the restored database before cutover", progress)
+        with snapshot(operation.staged) as db:
+            schema, keys = media_references(db)
+        if schema != manifest.schema or keys != {item.path for item in manifest.files}:
+            raise ValueError(
+                "Restored database revision or media references differ from the dump manifest"
+            )
+        staged_check.finish()
+        integrity = inspect_manifest(
+            root, manifest, progress, "Rechecking destination media before cutover"
+        )
+        for state in ("missing", "corrupt"):
+            if not set(integrity[state]) <= set(options["accepted"][state]):
                 raise ValueError(
-                    "Restored database revision or media references differ from the dump manifest"
+                    "Additional media integrity problems appeared after confirmation. Review them and retry."
                 )
 
-            staged_check.finish()
-            integrity = inspect_manifest(
-                root, manifest, progress, "Rechecking destination media before cutover"
+        # Drain unresolved publishers before identifying the predecessor's media. Release
+        # this connection before the rename. The exclusive volume lock still gates writers.
+        rollback_check = Meter("Reading media references for rollback", progress)
+        with publication_barrier(engine), snapshot() as db:
+            previous_schema, previous_keys = media_references(db)
+        rollback_check.finish()
+        valid, _, _ = check_references(
+            root, previous_keys, send=progress, label="Checking rollback media"
+        )
+        rollback = pin_inventory(
+            root, "rollback", Manifest.create(valid, application, previous_schema)
+        )
+        switch = Meter("Switching the active database", progress)
+        quote = control.dialect.identifier_preparer.quote_identifier
+        active_name = quote(operation.target)
+        evidence = replace(evidence, state="switched", rollback_protection=rollback)
+        with control.begin():
+            control.exec_driver_sql("SET LOCAL synchronous_commit = on")
+            control.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname=:target"
+                ),
+                {"target": operation.target},
+            ).all()
+            # Both names and the cutover evidence become visible in the same commit.
+            control.exec_driver_sql(
+                f"ALTER DATABASE {active_name} RENAME TO {quote(operation.previous)}"
             )
-            for state in ("missing", "corrupt"):
-                if not set(integrity[state]) <= set(options["accepted"][state]):
-                    raise ValueError(
-                        "Additional media integrity problems appeared after confirmation. Review them and retry."
-                    )
-
-            # Without this pin, an explicit cleanup after cutover could break rollback.
-            rollback_check = Meter("Reading media references for rollback", progress)
-            with snapshot() as db:
-                previous_schema, previous_keys = media_references(db)
-            rollback_check.finish()
-            valid, _, _ = check_references(
-                root, previous_keys, send=progress, label="Checking rollback media"
+            control.exec_driver_sql(
+                f"ALTER DATABASE {quote(operation.staged)} RENAME TO {active_name}"
             )
-            rollback = pin_inventory(
-                root, "rollback", Manifest.create(valid, application, previous_schema)
-            )
-            switch = Meter("Switching the active database", progress)
-            quote = old_engine.dialect.identifier_preparer.quote_identifier
-            original_name = quote(target)
-            with old_engine.connect().execution_options(
-                isolation_level="AUTOCOMMIT"
-            ) as maintenance:
-                maintenance.execute(
-                    text(
-                        "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname=:target"
-                    ),
-                    {"target": target},
-                ).all()
-                # PostgreSQL rejects the rename if a new connection wins the race.
-                # Both names are switched in one transaction, including on interruption.
-                maintenance.exec_driver_sql("BEGIN")
-                try:
-                    maintenance.exec_driver_sql(
-                        f"ALTER DATABASE {original_name} RENAME TO {quote(predecessor)}"
-                    )
-                    maintenance.exec_driver_sql(
-                        f"ALTER DATABASE {quote(candidate)} RENAME TO {original_name}"
-                    )
-                    maintenance.exec_driver_sql("COMMIT")
-                except BaseException:
-                    maintenance.exec_driver_sql("ROLLBACK")
-                    raise
-            switch.finish()
-            event(detail=f"Previous database: {predecessor}")
-            restored = Meter("Verifying the active database", progress)
-            with snapshot() as db:
-                after_schema, after_keys = media_references(db)
-            if (after_schema, after_keys) != (manifest.schema, keys):
-                raise ValueError(
-                    f"Post-cutover database verification failed. Preserved previous database: {predecessor}"
-                )
-            restored.finish()
-            staged = root / PINS / f"incoming-{manifest.inventory_id}.json"
-            if staged.exists():
-                staged.unlink()
-                sync_directory(staged.parent)
-            reply(
-                {
-                    "database": target,
-                    "previous": predecessor,
-                    "rollback_protection": rollback,
-                    "integrity": inspect_manifest(
-                        root,
-                        manifest,
-                        progress,
-                        "Verifying media after restoration",
-                    ),
-                }
-            )
-    finally:
-        old_engine.dispose()
+            evidence.write(control, operation.target)
+        switch.finish()
+        event(detail=f"Previous database: {operation.previous}")
+        restored = Meter("Verifying the active database", progress)
+        with snapshot() as db:
+            after_schema, after_keys = media_references(db)
+        if (after_schema, after_keys) != (manifest.schema, keys):
+            raise ValueError("Post-cutover database verification failed")
+        restored.finish()
+        integrity = inspect_manifest(root, manifest, progress, "Verifying media after restoration")
+        pending = root / PINS / f"incoming-{manifest.inventory_id}.json"
+        if pending.exists():
+            pending.unlink()
+            sync_directory(pending.parent)
+        with control.begin():
+            control.exec_driver_sql("SET LOCAL synchronous_commit = on")
+            replace(
+                evidence, state="verified", media={k: len(v) for k, v in integrity.items()}
+            ).write(control, operation.target)
+        reply({"integrity": integrity, "rollback_protection": rollback})
 
 
 def serve(action: str, application: str, args: list[str]) -> None:
@@ -310,7 +319,23 @@ def serve(action: str, application: str, args: list[str]) -> None:
     elif action in {"cleanup", "cleanup-apply"}:
         do_cleanup(root, action == "cleanup-apply")
     elif action == "cutover":
-        database_cutover(root, application, args[0])
+        database_cutover(
+            root, application, RestoreOperation(args[0], settings.database_url.database or "")
+        )
+    elif action == "restore-reconcile":
+        reply(reconcile(settings.database_url, RestoreOperation(args[0], args[1])))
+    elif action == "restore-schema":
+        with snapshot() as db:
+            active = db.exec_driver_sql(
+                "SELECT oid FROM pg_database WHERE datname = current_database()"
+            ).scalar_one()
+        reply(
+            {
+                "schema": supported_schema(),
+                "original_oid": active,
+                "database": settings.database_url.database,
+            }
+        )
     elif action == "identity":
         reply(
             {
@@ -386,7 +411,7 @@ def main() -> int:
         # Keep the failed sender from emitting a second error when Python flushes stdout.
         with open(os.devnull, "wb") as sink:
             os.dup2(sink.fileno(), sys.stdout.fileno())
-        event(error="Media stream disconnected. Retry to resume.")
+        event(error="The operation response stream disconnected.")
         return 1
     except (OSError, ValueError, TarError, IndexError) as error:
         event(error=str(error))

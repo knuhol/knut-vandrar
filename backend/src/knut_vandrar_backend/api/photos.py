@@ -32,6 +32,7 @@ from knut_vandrar_backend.api.schemas.photo import (
 )
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.media.covers import optimize_cover_images
+from knut_vandrar_backend.media.inventory import check_references
 from knut_vandrar_backend.media.photos import ORIGINAL_EXTENSIONS, process_photo
 from knut_vandrar_backend.media.storage import (
     file_key,
@@ -48,6 +49,42 @@ from knut_vandrar_backend.translations.public import missing_for_owner, policies
 
 router = APIRouter(prefix="/api", tags=["photos"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
+
+
+def repair_upload(photo: Photo, content: bytes) -> None:
+    root = settings.media_root
+    keys = {
+        "original": file_key(photo.digest),
+        "thumbnail": file_key(photo.thumbnail_sha256),
+        "fullscreen": file_key(photo.fullscreen_sha256),
+    }
+    _, missing, corrupt = check_references(root, keys.values())
+    damaged = set(missing + corrupt)
+    if not damaged:
+        return
+    files = {"original": content}
+    try:
+        if damaged - {keys["original"]}:
+            derivatives, _, _ = process_photo(content)
+            files.update(derivatives)
+        repairs = {
+            key: files[kind] for kind, key in keys.items() if key in damaged and kind in files
+        }
+        if repairs.keys() != damaged or any(
+            file_key(hashlib.sha256(data).hexdigest()) != key for key, data in repairs.items()
+        ):
+            raise ValueError("The current encoder cannot reproduce the saved file versions")
+        for data in repairs.values():
+            publish_bytes(root, data)
+        _, missing, corrupt = check_references(root, keys.values())
+        if missing or corrupt:
+            raise ValueError("The saved photo files failed verification after repair")
+    except (HTTPException, OSError, ValueError) as error:
+        raise HTTPException(
+            503,
+            "The saved upload has missing or corrupted files. Restore its exact file versions "
+            "from a verified media backup, then retry this upload.",
+        ) from error
 
 
 def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str, Any]]:
@@ -155,6 +192,7 @@ def upload_photo(
     if request_id is not None and (saved := db.get(Photo, request_id)) is not None:
         if saved.hike_id != hike_id or saved.digest != digest:
             raise HTTPException(409, "This upload identifier already belongs to another photo.")
+        repair_upload(saved, content)
         return read_photo(db, saved, "en")
     variants, original_type, (width, height) = process_photo(content)
     try:

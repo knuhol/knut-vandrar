@@ -30,6 +30,11 @@ from knut_vandrar_backend.media.database_backup import (
 from knut_vandrar_backend.media.manifest import Manifest, MediaFile
 from knut_vandrar_backend.media.presentation import Cancelled, Reporter
 from knut_vandrar_backend.media.progress import EVENT_PREFIX, Progress
+from knut_vandrar_backend.media.restore_identity import (
+    RestoreOperation,
+    dump_schema,
+    require_restore_schema,
+)
 from knut_vandrar_backend.media.storage import sync_directory
 
 ENVIRONMENTS = ("local", "dev", "prod")
@@ -47,6 +52,7 @@ OPERATIONS = {
 class Result:
     details: dict[str, str]
     code: int = 0
+    title: str | None = None
 
 
 def signal_process_group(process: subprocess.Popen[bytes], signum: int) -> None:
@@ -196,7 +202,16 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog=f"./scripts/{operation}.sh", description=description, allow_abbrev=False
     )
-    if operation in {"db-restore", "media-import"}:
+    if operation == "db-restore":
+        mode = parser.add_mutually_exclusive_group(required=True)
+        mode.add_argument("--from", dest="source", metavar="ARCHIVE", type=Path)
+        mode.add_argument(
+            "--reconcile", metavar="OPERATION", help="read a previous restore outcome"
+        )
+        parser.add_argument(
+            "--database", metavar="NAME", help="original destination for --reconcile"
+        )
+    elif operation == "media-import":
         parser.add_argument("--from", dest="source", required=True, metavar="ARCHIVE", type=Path)
     elif operation != "media-cleanup":
         parser.add_argument("--from", dest="source", choices=ENVIRONMENTS, required=True)
@@ -247,6 +262,10 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
         )
     if ns.ssh and (ns.ssh.startswith("-") or not re.fullmatch(r"[a-zA-Z0-9_.@:\[\]-]+", ns.ssh)):
         parser.error("--ssh must be a host or configured alias")
+    if operation == "db-restore" and (
+        (ns.reconcile and ns.dry_run) or (ns.database and not ns.reconcile)
+    ):
+        parser.error("--dry-run applies to --from and --database applies to --reconcile")
     if operation == "media-sync" and ns.source == ns.target:
         parser.error("Choose different source and destination environments")
     return ns
@@ -585,6 +604,101 @@ def database_dump(
     )
 
 
+def restore_identity(operation: RestoreOperation) -> dict[str, str]:
+    return {
+        "Restore operation": operation.id,
+        "Database": operation.target,
+        "Staging database": operation.staged,
+        "Planned predecessor": operation.previous,
+    }
+
+
+def recovery_command(target: Endpoint, operation: RestoreOperation) -> str:
+    command = [
+        "./scripts/db-restore.sh",
+        "--reconcile",
+        operation.id,
+        "--to",
+        target.environment,
+        "--database",
+        operation.target,
+    ]
+    if target.host:
+        command.extend(("--ssh", target.host))
+    return shlex.join(command)
+
+
+def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOperation) -> Result:
+    details = restore_identity(operation)
+    check = report.start("Reconciling the recorded database cutover")
+    try:
+        result = json.loads(
+            target.backend("restore-reconcile", b"", operation.id, operation.target)
+        )
+    except (OSError, ValueError, KeyboardInterrupt):
+        result = {"status": "unknown"}
+    else:
+        check.finish()
+        if result["cutover_in_progress"]:
+            details["Cutover session"] = "Still running"
+        for field, label in (
+            ("active_oid", "Active database OID"),
+            ("staging_oid", "Staging database OID"),
+            ("predecessor_oid", "Predecessor database OID"),
+        ):
+            oid = result[field]
+            details[label] = str(oid) if oid else "Absent"
+        if evidence := result["evidence"]:
+            details["Dump SHA-256"] = evidence["dump_sha256"]
+            details["Media inventory"] = evidence["inventory"]
+            details["Backup schema"] = evidence["schema"]
+            if evidence["rollback_protection"]:
+                details["Rollback media protection"] = evidence["rollback_protection"]
+    match result["status"]:
+        case "verified":
+            media = result["evidence"]["media"]
+            warnings = bool(media["missing"] or media["corrupt"])
+            if warnings:
+                report.message(
+                    "Restored media requires attention. Run media cleanup in dry-run mode to inspect the active references.",
+                    "warning",
+                )
+            return Result(
+                {
+                    **details,
+                    "Database verification": "Passed (reconciled)",
+                    "Media files verified": f"{media['valid']:,}",
+                    "Media missing": f"{media['missing']:,}",
+                    "Media corrupted": f"{media['corrupt']:,}",
+                    "Rollback": "Previous database retained",
+                },
+                3 if warnings else 0,
+            )
+        case "switched":
+            details["Active database"] = "Incoming database"
+            details["Next action"] = (
+                "Keep editorial writes paused. Check application health and active media, "
+                "and retain the predecessor for rollback. Reconcile again if the cutover session is still running."
+            )
+            return Result(
+                details, 1, "Database restoration — cutover succeeded, verification incomplete"
+            )
+        case "before-cutover":
+            details["Active database"] = "Original database"
+            details["Next action"] = (
+                "Inspect the reported failure and retained staging database before a new restore."
+            )
+            return Result(details, 1, "Database restoration — failed before cutover")
+        case _:
+            details["Recovery"] = (
+                "The active database may already have changed. Reconcile before repeating the restore."
+            )
+            if result.get("staging_oid") and not result.get("evidence"):
+                details["Staging verification"] = "Cutover attempt has not been recorded"
+            details["Next action"] = recovery_command(target, operation)
+            return Result(details, 1, "Database restoration — outcome unknown")
+
+
 def database_restore(
     target: Endpoint,
     ns: argparse.Namespace,
@@ -592,35 +706,67 @@ def database_restore(
     database: str,
 ) -> Result:
     report.remaining = "Verify the backup and destination media before replacing the database"
-    with tempfile.TemporaryFile() as source:
+    with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as revision:
         opening = report.start("Reading the database ZIP metadata")
         with read_database_zip(ns.source) as (backup, archive):
             opening.finish()
             verify_dump(archive, backup, report.update, output=source)
             manifest = backup.manifest
+        check = report.start("Checking the PostgreSQL dump and schema compatibility")
+        contract = json.loads(target.backend("restore-schema"))
+        supported = contract["schema"]
+        if contract["database"] != database:
+            raise ValueError("The selected database changed during preflight")
         source.seek(0)
-        check = report.start("Checking the PostgreSQL dump catalog")
-        target.pg("pg_restore", "--list", source=source)
+        target.pg(
+            "pg_restore",
+            "--data-only",
+            "--schema=public",
+            "--table=alembic_version",
+            "--file=-",
+            source=source,
+            output=revision,
+        )
+        if revision.seek(0, os.SEEK_END) > 65536:
+            raise ValueError("The PostgreSQL dump schema metadata exceeds its size limit")
+        revision.seek(0)
+        actual = dump_schema(revision.read())
+        if actual != manifest.schema:
+            raise ValueError(
+                f"Backup manifest schema {manifest.schema} differs from PostgreSQL dump schema "
+                f"{actual}. Destination supports {supported}. Create a new matched backup."
+            )
+        require_restore_schema(actual, supported)
         check.finish()
         preflight = json.loads(target.backend("probe", manifest.encode()))
         warnings = integrity_warning(preflight, report)
+        preflight_details = {"Backup schema": actual, **restore_details(preflight, manifest)}
         if ns.dry_run:
-            return Result(restore_details(preflight, manifest), 3 if warnings else 0)
-        report.details(restore_details(preflight, manifest))
+            return Result(preflight_details, 3 if warnings else 0)
+        operation = RestoreOperation(uuid4().hex[:24], database)
+        identity = {
+            **restore_identity(operation),
+            "Original database OID": str(contract["original_oid"]),
+            "Dump SHA-256": backup.dump_sha256,
+            "Media inventory": manifest.inventory_id,
+        }
+        report.details(
+            {**identity, **preflight_details, "Reconcile with": recovery_command(target, operation)}
+        )
         report.confirm(
             f"restore {target.label} {database}",
             "This replaces the active database after the staged copy passes verification.",
         )
-        candidate = "kv_restore_" + uuid4().hex[:24]
-        created = False
-        switched = False
         try:
             report.remaining = "Load and verify the replacement database"
             prepare = report.start("Creating a staging database")
             target.pg(
-                "createdb", "--maintenance-db=postgres", "--template=template0", "--", candidate
+                "createdb",
+                "--maintenance-db=postgres",
+                "--template=template0",
+                "--",
+                operation.staged,
             )
-            created = True
             prepare.finish()
             restore = report.start("Restoring the PostgreSQL dump")
             source.seek(0)
@@ -629,11 +775,22 @@ def database_restore(
                 "--exit-on-error",
                 "--no-owner",
                 "--no-privileges",
-                f"--dbname={candidate}",
+                f"--dbname={operation.staged}",
                 source=source,
             )
             restore.finish()
-            report.remaining = "Verify the database cutover and its media"
+        except (ValueError, OSError, KeyboardInterrupt) as error:
+            return Result(
+                {
+                    **identity,
+                    "Cause": str(error) or "Interrupted by the operator.",
+                    "Next action": "Check the staging database before starting another restoration.",
+                },
+                130 if isinstance(error, KeyboardInterrupt) else 1,
+                "Database restoration — failed before cutover",
+            )
+        report.remaining = "Verify the database cutover and its media"
+        try:
             summary = json.loads(
                 target.backend(
                     "cutover",
@@ -642,25 +799,26 @@ def database_restore(
                             "manifest": json.loads(manifest.encode()),
                             "accepted": preflight,
                             "database": database,
+                            "dump_sha256": backup.dump_sha256,
+                            "original_oid": contract["original_oid"],
                         }
                     ),
-                    candidate,
+                    operation.id,
                 )
             )
-            switched = True
-        finally:
-            if created and not switched:
-                try:
-                    target.pg("dropdb", "--if-exists", "--maintenance-db=postgres", "--", candidate)
-                except (ValueError, OSError):
-                    report.message(f"Could not remove staging database {candidate}.", "warning")
+            result = summary["integrity"]
+            rollback = summary["rollback_protection"]
+            if not all(isinstance(result[key], list) for key in ("valid", "missing", "corrupt")):
+                raise ValueError("Invalid verification response from the destination")
+        except (ValueError, OSError, TypeError, KeyError, KeyboardInterrupt) as error:
+            report.message(str(error) or "Interrupted by the operator.", "warning")
+            return reconcile_restore(target, report, operation)
     if report.verbose:
-        report.diagnostic(f"Previous database: {summary['previous']}")
-        report.diagnostic(f"Rollback media protection: {summary['rollback_protection']}")
-    result = summary["integrity"]
+        report.diagnostic(f"Rollback media protection: {rollback}")
     warnings = integrity_warning(result, report)
     return Result(
         {
+            **identity,
             **restore_details(result, manifest),
             "Database verification": "Passed",
             "Rollback": "Previous database retained",
@@ -707,6 +865,8 @@ def main() -> int:
             fields["SSH alias"] = ns.ssh
         if ns.dry_run:
             fields["Mode"] = "Dry run"
+        elif operation == "db-restore" and ns.reconcile:
+            fields["Mode"] = "Read-only reconciliation"
         shown = False
         try:
             output = None
@@ -722,7 +882,9 @@ def main() -> int:
             database = ""
             if operation in {"db-dump", "db-restore"} and (endpoint := source or target):
                 connection = report.start("Checking the selected database")
-                database = endpoint.identity()
+                database = (
+                    ns.database if operation == "db-restore" else None
+                ) or endpoint.identity()
                 connection.finish()
                 fields["Database"] = database
                 report.details({"Database": database})
@@ -737,7 +899,11 @@ def main() -> int:
             elif operation == "db-dump" and source and output:
                 result = database_dump(source, report, database, output)
             elif operation == "db-restore" and target:
-                result = database_restore(target, ns, report, database)
+                result = (
+                    reconcile_restore(target, report, RestoreOperation(ns.reconcile, database))
+                    if ns.reconcile
+                    else database_restore(target, ns, report, database)
+                )
             else:
                 raise ValueError("Unsupported operation")
         except Cancelled as error:
@@ -754,8 +920,8 @@ def main() -> int:
             advice = (
                 "Correct the reported problem and retry. Existing verified files can be reused."
             )
-            if operation == "db-restore" and "Switching the active database" in report.completed:
-                advice = "Database cutover completed. Check the active database and media before retrying."
+            if operation == "db-restore":
+                advice = "Review the reported prerequisite and verify the backup and destination."
             report.failure(f"{name} did not complete", reason, advice)
             return 1
         except KeyboardInterrupt:
@@ -764,7 +930,11 @@ def main() -> int:
             report.failure(
                 f"{name} interrupted",
                 "Interrupted by the operator.",
-                "Retry after checking the last completed stage.",
+                (
+                    "Review the last completed stage before proceeding."
+                    if operation == "db-restore"
+                    else "Retry after checking the last completed stage."
+                ),
             )
             return 130
         status = "completed with integrity warnings" if result.code else "completed successfully"
@@ -775,9 +945,9 @@ def main() -> int:
         if "Archive" in result.details:
             fields.pop("Destination", None)
         report.summary(
-            f"{name} {status}",
+            result.title or f"{name} {status}",
             {**fields, **result.details},
-            tone="warning" if result.code else "success",
+            tone={0: "success", 3: "warning"}.get(result.code, "error"),
         )
         return result.code
 

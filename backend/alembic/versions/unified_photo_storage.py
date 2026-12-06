@@ -13,6 +13,7 @@ from knut_vandrar_backend.api.image_uploads import optimize_images
 from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES
 from knut_vandrar_backend.media.photos import process_photo
 from knut_vandrar_backend.media.storage import publish_bytes, volume_lock
+from knut_vandrar_backend.media.transactions import lock_publication
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracks.gpx import store, track_path
 
@@ -180,6 +181,7 @@ def upgrade() -> None:
     op.get_context().config.attributes["media_locks"].enter_context(
         volume_lock(root, exclusive=True)
     )
+    lock_publication(db, exclusive=True)
 
     op.add_column("hike_photos", sa.Column("thumbnail_sha256", sa.String(64)))
     op.add_column("hike_photos", sa.Column("fullscreen_sha256", sa.String(64)))

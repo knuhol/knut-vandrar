@@ -514,6 +514,7 @@ def get_collection(collection_id: UUID, db: DatabaseSession) -> TrackCollectionD
 def patch_collection(
     collection_id: UUID, patch: SectionPatch, db: DatabaseSession
 ) -> TrackCollectionDetail:
+    protect_transaction(db, settings.media_root)
     collection = db.get(TrackCollection, collection_id, with_for_update=True)
     if collection is None:
         raise HTTPException(404, "Route template not found")
