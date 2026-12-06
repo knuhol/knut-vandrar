@@ -29,12 +29,12 @@ export function MessagePage({
         <p className="mb-3 font-statistic text-6xl leading-tight font-semibold text-forest">
           {code}
         </p>
-        <div className="mb-3.5">
+        <div className="mb-heading-copy">
           <Heading id="message-title" tone="brand">
             {title}
           </Heading>
         </div>
-        <p className="mx-auto mb-7 max-w-205 text-muted">{description}</p>
+        <p className="mx-auto mb-copy-action max-w-reading text-muted">{description}</p>
         {children}
       </section>
     </div>

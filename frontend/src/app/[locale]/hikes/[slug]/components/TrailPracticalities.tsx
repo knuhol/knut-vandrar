@@ -44,7 +44,7 @@ export function TrailPracticalities({
     <div className="grid min-w-0 gap-5">
       {details.hikingMonths.length > 0 && (
         <section>
-          <div className="mb-4">
+          <div className="mb-heading-copy">
             <Heading as="h3" tone="brand">
               {t('season')}
             </Heading>
@@ -78,7 +78,7 @@ export function TrailPracticalities({
       ))}
       {details.waterSources.length > 0 && (
         <section>
-          <div className="mb-4">
+          <div className="mb-heading-copy">
             <Heading as="h3" tone="brand">
               {t('water')}
             </Heading>
@@ -94,7 +94,7 @@ export function TrailPracticalities({
       )}
       {details.overnightOptions.length > 0 && (
         <section>
-          <div className="mb-4">
+          <div className="mb-heading-copy">
             <Heading as="h3" tone="brand">
               {t('overnights')}
             </Heading>
@@ -104,7 +104,7 @@ export function TrailPracticalities({
       )}
       {(details.overnightRestrictions.length > 0 || overnightNotes.length > 0) && (
         <section>
-          <div className="mb-4">
+          <div className="mb-heading-copy">
             <Heading as="h3" tone="brand">
               {t('restrictionsLabel')}
             </Heading>

@@ -24,7 +24,7 @@ export function HikeAchievements({
 
   return (
     <section>
-      <div className="mb-4">
+      <div className="mb-heading-copy">
         <Heading as="h3" tone="brand">
           {t('title')}
         </Heading>

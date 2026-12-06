@@ -8,6 +8,7 @@ export function HikeSection({
   id,
   title,
   meta,
+  introduction,
   beforeTitle,
   children,
   as: Tag = 'section',
@@ -16,6 +17,7 @@ export function HikeSection({
   id: HikeSectionId
   title: string
   meta?: ReactNode
+  introduction?: string
   beforeTitle?: ReactNode
   children: ReactNode
   as?: 'section' | 'article'
@@ -23,25 +25,24 @@ export function HikeSection({
 }) {
   return (
     <Tag id={id} className="min-w-0" aria-labelledby={`${id}-title`}>
-      <div
-        className={
-          heading === 'hidden'
-            ? 'sr-only'
-            : 'mb-6 flex flex-wrap items-baseline justify-between gap-3'
-        }
-      >
-        <div className="min-w-0">
-          {beforeTitle && <div className="mb-2">{beforeTitle}</div>}
-          <Heading
-            as="h2"
-            id={`${id}-title`}
-            className={heading === 'prominent' ? 'text-3xl' : 'text-xl'}
-            tone="brand"
-          >
-            {title}
-          </Heading>
+      <div className={heading === 'hidden' ? 'sr-only' : 'mb-section-content'}>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div className="min-w-0">
+            {beforeTitle && <div className="mb-2">{beforeTitle}</div>}
+            <Heading
+              as="h2"
+              id={`${id}-title`}
+              className={heading === 'prominent' ? 'text-3xl' : 'text-xl'}
+              tone="brand"
+            >
+              {title}
+            </Heading>
+          </div>
+          {meta && <div className="text-sm text-muted">{meta}</div>}
         </div>
-        {meta && <div className="text-sm text-muted">{meta}</div>}
+        {introduction && (
+          <p className="mt-heading-copy max-w-reading text-base text-forest">{introduction}</p>
+        )}
       </div>
       {children}
     </Tag>

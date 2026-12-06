@@ -16,10 +16,10 @@ export function HikeCollection({ pages }: { pages: Record<HikeCategory, HikesPag
     <div
       id="hikes"
       tabIndex={-1}
-      className="scroll-mt-(--header-height) pt-9.5 pb-12.5 outline-none tablet:pt-15 tablet:pb-20"
+      className="scroll-mt-(--header-height) py-section-block outline-none"
     >
       <Container>
-        <div className="grid gap-12.5 tablet:gap-20">
+        <div className="grid gap-section-block">
           {hikeCategories.map((category) => {
             const page = pages[category.key]
             const pagination = [
@@ -38,12 +38,14 @@ export function HikeCollection({ pages }: { pages: Record<HikeCategory, HikesPag
 
             return (
               <section key={category.id} aria-labelledby={`${category.id}-title`}>
-                <div id={category.id} tabIndex={-1} className="mb-7 outline-none">
-                  <div className="mb-2.5">
-                    <Heading as="h2" id={`${category.id}-title`} eyebrow={t('collectionEyebrow')}>
-                      {t(category.title)}
-                    </Heading>
-                  </div>
+                <div
+                  id={category.id}
+                  tabIndex={-1}
+                  className="mb-section-content grid gap-2 outline-none"
+                >
+                  <Heading as="h2" id={`${category.id}-title`} eyebrow={t('collectionEyebrow')}>
+                    {t(category.title)}
+                  </Heading>
                   <p className="text-muted">{t('count', { count: page.total })}</p>
                 </div>
                 {page.items.length > 0 ? (
@@ -57,7 +59,7 @@ export function HikeCollection({ pages }: { pages: Record<HikeCategory, HikesPag
                 )}
                 {(page.offset > 0 || page.total > page.limit) && (
                   <nav
-                    className="mt-8.75 flex items-center justify-center gap-5 text-base"
+                    className="mt-copy-action flex items-center justify-center gap-5 text-base"
                     aria-label={t(category.title)}
                   >
                     {pagination.map(({ label, offset }) => {

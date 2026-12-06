@@ -51,7 +51,7 @@ export function HikeCard({ hike }: { hike: HikeSummary }) {
             </time>
           </p>
         )}
-        <div className="mb-4">
+        <div className="mb-heading-copy">
           <Heading as="h3">{hike.translation.title || t('untitledHike')}</Heading>
         </div>
         <div className="mt-auto">
