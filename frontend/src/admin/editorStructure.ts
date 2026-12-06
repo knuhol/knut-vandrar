@@ -137,7 +137,7 @@ export function editorStructure(resource: Resource, groups: SectionInfo[]): Sect
     add('supplementary', messages.editor.importData, 'optional')
   }
   if (resource.image) {
-    add('image', hike ? messages.editor.cover : messages.editor.logo)
+    add('image', messages.editor.logo)
   }
   if (resource.overnightStays) {
     add('overnight-stays', messages.editor.recordedStays)

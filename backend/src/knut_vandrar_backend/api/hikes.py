@@ -19,15 +19,12 @@ from knut_vandrar_backend.api.authored import read_authored
 from knut_vandrar_backend.api.editing import (
     FieldProblem,
     TranslatedSectionPatch,
-    check_image_revision,
     editable_fields,
-    require_draft_owner,
 )
 from knut_vandrar_backend.api.hike_categories import long_distance_condition
 from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE, require_visible_hike
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
-    PhotoBody,
     image_response,
 )
 from knut_vandrar_backend.api.locations import read_location
@@ -56,17 +53,15 @@ from knut_vandrar_backend.maps.geometry import (
     collection_tracks,
     resolve_stage_range,
 )
-from knut_vandrar_backend.media.covers import (
-    COVER_DERIVATIVE_TYPES,
-    COVER_VARIANTS,
-    optimize_cover_images,
-)
+from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES
+from knut_vandrar_backend.media.storage import file_key, media_path
+from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import (
     CoverVariant,
     Hike,
-    HikeCoverAsset,
-    HikeCoverImage,
+    HikeCover,
+    HikeCoverDerivative,
     HikeInfoCard,
     HikeSlugAlias,
     HikeTranslation,
@@ -160,7 +155,7 @@ def list_hikes(
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     covers = selectinload(HikeTranslation.hike).selectinload(Hike.cover_image)
     translations = db.scalars(
-        query.options(covers.selectinload(HikeCoverImage.assets))
+        query.options(covers.selectinload(HikeCover.assets))
         .order_by(Hike.published, *_hike_order())
         .limit(limit)
         .offset(offset)
@@ -288,13 +283,13 @@ def get_hike_cover_image(
     locale: str = SOURCE_LOCALE,
 ) -> Response:
     require_visible_hike(db, hike_id, locale, admin)
-    derivative = db.get(HikeCoverAsset, (hike_id, variant)) if variant is not None else None
-    asset: HikeCoverAsset | HikeCoverImage
+    derivative = db.get(HikeCoverDerivative, (hike_id, variant)) if variant is not None else None
+    asset: HikeCoverDerivative | HikeCover
     if derivative is not None:
         asset = derivative
         content_type = COVER_DERIVATIVE_TYPES[derivative.kind]
     else:
-        cover = db.get(HikeCoverImage, hike_id)
+        cover = db.get(HikeCover, hike_id)
         if cover is None:
             raise HTTPException(status_code=404, detail="Hike cover image not found")
         asset = cover
@@ -305,7 +300,10 @@ def get_hike_cover_image(
         return RedirectResponse(
             f"{current.path}?{current.query}", headers={"Cache-Control": "no-store"}
         )
-    response = image_response(lambda: asset.content, content_type, asset.sha256, request)
+    path = media_path(settings.media_root, file_key(asset.sha256))
+    if not path.is_file():
+        raise HTTPException(404, "Cover file not found")
+    response = image_response(path.read_bytes, content_type, asset.sha256, request)
     response.headers["Cache-Control"] = "private, no-store" if admin else PUBLIC_MEDIA_CACHE
     return response
 
@@ -604,6 +602,7 @@ def save_hike(
 
 @router.delete("/{hike_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_hike(hike_id: UUID, db: DatabaseSession) -> Response:
+    protect_transaction(db, settings.media_root)
     lock_tracking(db)
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
@@ -645,71 +644,11 @@ def delete_hike(hike_id: UUID, db: DatabaseSession) -> Response:
         retire_units(db, kind, children)
     for kind in ("hike", "hike_geographic_label"):
         retire_units(db, kind, [hike_id])
-    db.delete(hike)
-    db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.put(
-    "/{hike_id}/cover-image",
-    response_model=HikeRead,
-    openapi_extra={
-        "requestBody": {
-            "required": True,
-            "content": {
-                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
-            },
-        }
-    },
-)
-def upload_hike_cover_image(
-    hike_id: UUID,
-    content: PhotoBody,
-    request: Request,
-    db: DatabaseSession,
-    expected: str | None = None,
-    draft_owner: UUID | None = None,
-) -> HikeRead:
-    hike = db.get(Hike, hike_id, with_for_update=True)
-    if hike is None:
-        raise HTTPException(status_code=404, detail="Hike not found")
-    translation = _translation(db, hike.id, SOURCE_LOCALE)
-    if translation is None:
-        raise HTTPException(status_code=409, detail="English source translation is missing")
-    require_draft_owner(db, draft_owner, hike_id)
-    check_image_revision(expected, hike.cover_image.sha256 if hike.cover_image else None)
-    variants, content_type = optimize_cover_images(content, COVER_VARIANTS)
-    cover_image = db.get(HikeCoverImage, hike.id, with_for_update=True) or HikeCoverImage(
-        hike_id=hike.id
-    )
-    cover_image.content_type = content_type
-    cover_image.content = variants.pop("image")
-    cover_image.sha256 = hashlib.sha256(cover_image.content).hexdigest()
-    if content_type == "image/svg+xml":
-        variants.clear()
-    variants["original"] = content
-    for kind in cover_image.assets.keys() - variants.keys():
-        del cover_image.assets[kind]
-    for kind, value in variants.items():
-        cover_image.set_asset(kind, value, hashlib.sha256(value).hexdigest())
-    hike.cover_image = cover_image
-    db.commit()
-    db.refresh(hike)
-    return _detail(db, hike, translation, request)
-
-
-@router.delete("/{hike_id}/cover-image", status_code=status.HTTP_204_NO_CONTENT)
-def delete_hike_cover_image(
-    hike_id: UUID, db: DatabaseSession, expected: str | None = None, draft_owner: UUID | None = None
-) -> Response:
-    hike = db.get(Hike, hike_id, with_for_update=True)
-    if hike is None:
-        raise HTTPException(status_code=404, detail="Hike not found")
-    require_draft_owner(db, draft_owner, hike_id)
-    check_image_revision(expected, hike.cover_image.sha256 if hike.cover_image else None)
     if hike.cover_image is not None:
         hike.cover_image = None
-        db.commit()
+        db.flush()
+    db.delete(hike)
+    db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -831,7 +770,7 @@ def _detail(
         start_point=hike.start_point,
         end_point=hike.end_point,
         duration_days=_duration_days(hike),
-        image_revision=hike.cover_image.sha256 if hike.cover_image else None,
+        cover_photo_id=hike.cover_image.photo_id if hike.cover_image else None,
         cover_image_url=(
             str(request.url_for("get_hike_cover_image", hike_id=str(hike.id)))
             if hike.cover_image is not None

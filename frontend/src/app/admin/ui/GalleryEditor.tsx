@@ -11,8 +11,10 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Camera, Images, Image as ImageIcon, ArrowUp, ArrowDown } from 'lucide-react'
+import { Camera, Images, ArrowUp, ArrowDown } from 'lucide-react'
 import { UploadButton } from './UploadButton'
+import { CoverAction, CoverBadge, type CoverState } from './GalleryCover'
+import { PendingImageOperation } from './PendingImageOperation'
 import { EditorActionRow } from './EditorActions'
 import { Panel, PanelStack, MasterDetail, RecordEntry, listingScrollSx } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -26,6 +28,7 @@ import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTrans
 import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
+import { adminColor } from '@/admin/palette'
 import { isCommandEnter } from '@/admin/shortcuts'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { confirmAdmin } from '@/admin/confirm'
@@ -60,15 +63,13 @@ export function GalleryEditor({
   translationReadiness,
   onDirtyChange,
   onWriteChange,
-  cover,
-  coverDirty,
-  coverSummary,
+  savedCover,
+  onCoverSaved,
 }: {
   hikeId: string
   translationReadiness?: React.ReactNode
-  cover?: React.ReactNode
-  coverSummary?: string
-  coverDirty?: boolean
+  savedCover: string | null
+  onCoverSaved?: () => void
   onWriteChange?: (started: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
@@ -148,7 +149,56 @@ export function GalleryEditor({
   const selectedPhoto = picked && byId.has(picked) ? picked : ordered[0]?.id
   const selectedRecord = selectedPhoto ? byId.get(selectedPhoto) : undefined
   const selectedIndex = ordered.findIndex((photo) => photo.id === selectedPhoto)
-  const collectionDirty = Boolean(order) || uploads.length > 0
+  const [coverId, setCoverId] = useState(savedCover)
+  const [previousSavedCover, setPreviousSavedCover] = useState(savedCover)
+  const [coverEdit, setCoverEdit] = useState<{ expected: string | null; photoId: string | null }>()
+  const [coverConflict, setCoverConflict] = useState(false)
+  const [generatingCover, setGeneratingCover] = useState(false)
+  if (savedCover !== previousSavedCover) {
+    setPreviousSavedCover(savedCover)
+    setCoverId(savedCover)
+  }
+  const coverDirty = coverEdit !== undefined && coverEdit.photoId !== coverId
+
+  function coverState(id: string): CoverState | undefined {
+    if (id === coverId) {
+      return 'saved'
+    }
+    if (coverDirty && id === coverEdit.photoId) {
+      return 'pending'
+    }
+  }
+
+  function cancelCoverEdit() {
+    setCoverEdit(undefined)
+    setCoverConflict(false)
+    setFailures((current) => ({ ...current, collection: '' }))
+  }
+
+  async function stageCover(id: string) {
+    const removing = id === coverId
+    if (removing && owner && !(await confirmAdmin('image', messages.galleryCover.confirmRemoval))) {
+      return
+    }
+    setCoverEdit({ expected: coverId, photoId: removing ? null : id })
+    setCoverConflict(false)
+    setFailures((current) => ({ ...current, collection: '' }))
+  }
+
+  function acceptCoverConflict(error: unknown) {
+    if (error instanceof ApiError && error.status === 412) {
+      const current = error.issues.find((issue) => issue.path[0] === 'cover')
+      if (current) {
+        setCoverId(typeof current.current === 'string' ? current.current : null)
+        onCoverSaved?.()
+        return true
+      }
+    }
+    return false
+  }
+
+  const selectedCoverState = selectedPhoto ? coverState(selectedPhoto) : undefined
+  const collectionDirty = Boolean(order) || uploads.length > 0 || coverDirty
   const dirty = collectionDirty || items.some((photo) => changed(photo) || hasTargetEdits(photo.id))
 
   useEffect(() => {
@@ -303,8 +353,15 @@ export function GalleryEditor({
     const before = order?.before ?? items.map((item) => item.id)
     setOrder(value.every((id, index_) => id === before[index_]) ? null : { before, value })
   }
-  async function saveCollection() {
-    if (oversized || (!order && uploads.length === 0)) {
+  async function saveCollection(explicit: boolean) {
+    if (oversized || !collectionDirty) {
+      return
+    }
+    if (
+      coverDirty &&
+      coverConflict &&
+      (!explicit || !(await confirmAdmin('conflict', messages.galleryCover.confirmConflict)))
+    ) {
       return
     }
     await run('collection', async () => {
@@ -346,21 +403,62 @@ export function GalleryEditor({
           setMessage(error instanceof Error ? error.message : messages.loadFailed)
         }
       }
+      if (coverDirty) {
+        setGeneratingCover(coverEdit.photoId !== null)
+        setUploadIndex(0)
+        try {
+          const saved = record(
+            await api(draftPath(`hikes/${hikeId}/photos/cover`, owner), 'PUT', {
+              photo_id: coverEdit.photoId,
+              expected: coverConflict ? coverId : coverEdit.expected,
+            }),
+          )
+          setCoverId(typeof saved.photo_id === 'string' ? saved.photo_id : null)
+          setCoverEdit(undefined)
+          setCoverConflict(false)
+          onCoverSaved?.()
+        } catch (error) {
+          if (acceptCoverConflict(error)) {
+            setCoverConflict(true)
+            throw new Error(messages.galleryCover.conflict, { cause: error })
+          }
+          throw error
+        } finally {
+          setGeneratingCover(false)
+        }
+      }
     })
   }
   async function remove(id: string) {
+    const wasCover = id === coverId
     if (
       await confirmAdmin(
         'delete',
-        messages.galleryDeleteConfirmation.replace(
-          '{name}',
-          items.find((photo) => photo.id === id)?.alt || id,
-        ),
+        (wasCover
+          ? messages.galleryDeleteCoverConfirmation
+          : messages.galleryDeleteConfirmation
+        ).replace('{name}', items.find((photo) => photo.id === id)?.alt || id),
         messages.deletionSubjects.photo,
       )
     ) {
       await run(id, async () => {
-        await api('photos/' + id, 'DELETE')
+        try {
+          await api(draftPath(`photos/${id}?was_cover=${String(wasCover)}`, owner), 'DELETE')
+        } catch (error) {
+          if (acceptCoverConflict(error)) {
+            throw new Error(messages.galleryCover.deleteConflict, { cause: error })
+          }
+          throw error
+        }
+        if (wasCover) {
+          setCoverId(null)
+          onCoverSaved?.()
+        }
+        if (coverEdit?.photoId === id || (wasCover && coverEdit?.photoId === null)) {
+          cancelCoverEdit()
+        }
+        setItems((current) => current.filter((photo) => photo.id !== id))
+        setTotal((current) => current - 1)
         await refresh(id)
       })
     }
@@ -378,17 +476,12 @@ export function GalleryEditor({
       title={messages[gallerySection.title]}
       {...(countKnown ? hikeCountState('photos', total) : { progress: 'unknown' })}
       {...(translationReadiness && { progress: 'missing' as const })}
-      summary={[coverSummary, countKnown && hikeCountState('photos', total).summary]
-        .filter(Boolean)
-        .join(' · ')}
-      nestedDirty={dirty || coverDirty}
+      summary={countKnown ? hikeCountState('photos', total).summary : undefined}
+      nestedDirty={dirty}
     >
       {initialError && <ReadError message={initialError} retry={retryRead} />}
       <PanelStack>
         {translationReadiness}
-        <Panel dirty={coverDirty} title={messages.hikeEditor.cover} icon={ImageIcon}>
-          <EditorFieldRow>{cover}</EditorFieldRow>
-        </Panel>
         <MasterDetail>
           <Panel dirty={collectionDirty} title={messages.hikeEditor.gallery} icon={Images}>
             <UploadButton
@@ -436,23 +529,42 @@ export function GalleryEditor({
               {ordered.map((photo, index) => {
                 const modified = changed(photo) || hasTargetEdits(photo.id)
                 const active = photo.id === selectedPhoto
+                const state = coverState(photo.id)
+                const emphasis =
+                  state === 'saved'
+                    ? {
+                        outline: adminColor('presentation', 'cover'),
+                        tint: adminColor('presentation', 'coverTint'),
+                        selectedTint: adminColor('presentation', 'coverSelectedTint'),
+                      }
+                    : state === 'pending'
+                      ? {
+                          outline: adminColor('persistence', 'unsaved'),
+                          tint: adminColor('presentation', 'pendingTint'),
+                          selectedTint: adminColor('presentation', 'pendingSelectedTint'),
+                        }
+                      : undefined
                 return (
                   <RecordEntry
                     selected={active}
                     key={photo.id}
                     dirty={modified}
+                    emphasis={emphasis}
                     onClick={() => {
                       setPicked(photo.id)
                     }}
                     thumbnail
                   >
-                    <Box
-                      component="img"
-                      loading="lazy"
-                      src={'/api/admin/backend' + photo.thumbnail_url.slice(4)}
-                      alt=""
-                      sx={{ width: '100%', height: 80, display: 'block', objectFit: 'cover' }}
-                    />
+                    <Box sx={{ position: 'relative' }}>
+                      <Box
+                        component="img"
+                        loading="lazy"
+                        src={'/api/admin/backend' + photo.thumbnail_url.slice(4)}
+                        alt=""
+                        sx={{ width: '100%', height: 80, display: 'block', objectFit: 'cover' }}
+                      />
+                      {state && <CoverBadge state={state} overlay />}
+                    </Box>
 
                     <Typography variant="body2" component="span" noWrap sx={{ display: 'block' }}>
                       {index + 1}. {photo.alt}
@@ -465,6 +577,7 @@ export function GalleryEditor({
           <Panel
             formWidth="full"
             title={messages.hikeEditor.photoDetail}
+            headingBadge={selectedCoverState && <CoverBadge state={selectedCoverState} />}
             icon={Camera}
             dirty={Boolean(
               selectedRecord && (changed(selectedRecord) || hasTargetEdits(selectedRecord.id)),
@@ -655,6 +768,15 @@ export function GalleryEditor({
                       >
                         {messages.galleryOriginal}
                       </Button>
+                      <CoverAction
+                        active={photo.id === coverId}
+                        disabled={
+                          busy ||
+                          (coverDirty && coverEdit.photoId === photo.id) ||
+                          (coverDirty && coverEdit.photoId === null && photo.id === coverId)
+                        }
+                        onClick={() => void stageCover(photo.id)}
+                      />
                       <Button
                         variant="outlined"
                         color="error"
@@ -701,9 +823,17 @@ export function GalleryEditor({
           </Button>
         )}
 
+        {coverDirty && coverEdit.photoId === null && (
+          <PendingImageOperation
+            label={messages.galleryCover.removalPending}
+            pending={busy}
+            onCancel={cancelCoverEdit}
+          />
+        )}
+
         <PersistenceControls
           persisted={countKnown && total > 0}
-          signature={order || uploads.length > 0 ? JSON.stringify([order, uploadSignature]) : ''}
+          signature={collectionDirty ? JSON.stringify([order, uploadSignature, coverEdit]) : ''}
           pending={pending.includes('collection')}
           blocked={busy || !countKnown}
           invalid={oversized}
@@ -711,11 +841,21 @@ export function GalleryEditor({
           waiting={failures.collection}
           action={messages.persistence.savePhotos}
           operation={
-            uploadIndex
-              ? messages.persistence.files
-                  .replace('{current}', String(uploadIndex))
-                  .replace('{total}', String(uploadTotal))
-              : undefined
+            generatingCover
+              ? messages.galleryCover.generating
+              : uploadIndex && pending.includes('collection')
+                ? messages.persistence.files
+                    .replace('{current}', String(uploadIndex))
+                    .replace('{total}', String(uploadTotal))
+                : undefined
+          }
+          inlineActions={
+            coverDirty &&
+            coverEdit.photoId !== null && (
+              <Button disabled={busy} onClick={cancelCoverEdit}>
+                {messages.cancel}
+              </Button>
+            )
           }
           onSave={saveCollection}
         />

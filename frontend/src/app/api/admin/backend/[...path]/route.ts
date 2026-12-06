@@ -40,8 +40,7 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
   if (request.body !== null && request.method !== 'GET') {
     try {
       const isPhotoUpload =
-        (request.method === 'POST' && /^\/api\/hikes\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)) ||
-        (request.method === 'PUT' && /^\/api\/hikes\/[a-zA-Z0-9_-]+\/cover-image$/.test(pathname))
+        request.method === 'POST' && /^\/api\/hikes\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)
       const limit =
         pathname.startsWith('/api/hike-imports') || pathname === '/api/track-collections/reviews'
           ? uploadLimits.import

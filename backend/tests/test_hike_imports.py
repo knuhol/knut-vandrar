@@ -266,11 +266,7 @@ def test_mixed_import_preserves_route_and_prefers_recording(
     assert route["lines"][0][-1][:2] == [15.02, 59]
     with app.state.testing_session_local() as db:
         hike = db.get(Hike, UUID(hike_id))
-        from knut_vandrar_backend.media.schema import CollectionData
-        from knut_vandrar_backend.tracks.transfer import payload as track_payload
-
         assert hike.track_collection_id
-        CollectionData.model_validate(track_payload(db, "collection", hike.track_collection_id))
         assert hike.import_sources["planned_ascent_m"] == 30
         assert hike.import_sources["planned_distance_km"] > 1.1
     with app.state.testing_session_local.begin() as db:
@@ -645,7 +641,7 @@ def test_collection_review_and_rename_propagate_to_shared_hikes(
     )
     accepted = client.put(review_path, json={"accept_all": True}).json()
     assert accepted["stages"][0]["reviewed"] is True
-    staged_file = next((tmp_path / ".track-drafts" / draft["id"]).rglob("*.gpx"))
+    staged_file = next((tmp_path / "tracks").rglob("*.gpx"))
     staged_file.unlink()
     missing = client.post(f"{review_path}/finish")
     assert (
@@ -661,7 +657,7 @@ def test_collection_review_and_rename_propagate_to_shared_hikes(
     saved = client.post(f"{review_path}/finish")
     assert saved.status_code == 201, saved.text
     collection = saved.json()
-    assert not (tmp_path / ".track-drafts" / draft["id"]).exists()
+    assert client.get(review_path).status_code == 404
     assert collection["staged"] is staged
     assert collection["location_id"] is None and collection["hike_id"] is None
     assert client.get(f"{path}?attachment=unattached").json()["total"] == 1
@@ -701,8 +697,6 @@ def test_collection_review_and_rename_propagate_to_shared_hikes(
     assert stale.status_code == 412 and client.get(duplicate_path).json() == replaced.json()
     assert client.put(duplicate_path, json={"accept_all": True}).status_code == 200
     assert client.post(f"{duplicate_path}/finish").status_code == 409
-    staging = tmp_path / ".track-drafts" / again["id"]
-    assert staging.is_dir()
     assert client.delete(duplicate_path, headers={"Authorization": ""}).status_code == 401
     duplicate_snapshot = client.get(duplicate_path).json()
     assert (
@@ -712,7 +706,6 @@ def test_collection_review_and_rename_propagate_to_shared_hikes(
         == 204
     )
     assert client.get(duplicate_path).status_code == 404
-    assert not staging.exists()
     assert client.get(f"{path}/{collection['id']}").status_code == 200
     last_stage = collection["stages"][-1]
     invalid = client.patch(

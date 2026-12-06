@@ -1,12 +1,13 @@
 """Validate and normalize GPX without simplifying geometry or removing POIs."""
 
-import hashlib
 import math
 import re
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from knut_vandrar_backend.media.storage import file_key, media_path, publish_bytes
 
 NS = "{http://www.topografix.com/GPX/1/1}"
 MAX_GPX_BYTES = 25_000_000
@@ -110,37 +111,9 @@ def normalize(data: bytes, name: str) -> tuple[bytes, dict[str, Any]]:
 
 
 def track_path(root: Path, digest: str) -> Path:
-    if not re.fullmatch(r"[0-9a-f]{64}", digest):
-        raise ValueError("Invalid track digest")
-    directory = root / "tracks" / digest[:2]
-    for path in (root, root / "tracks", directory):
-        if path.is_symlink():
-            raise ValueError("Unsafe track storage path")
-    path = directory / (digest + ".gpx")
-    if path.is_symlink():
-        raise ValueError("Unsafe track file")
-    return path
+    return media_path(root, file_key(digest, track=True))
 
 
 def store(root: Path, data: bytes) -> str:
-    import os
-    from tempfile import NamedTemporaryFile
-
-    digest = hashlib.sha256(data).hexdigest()
-    path = track_path(root, digest)
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with NamedTemporaryFile(dir=path.parent) as temporary:
-        temporary.write(data)
-        temporary.flush()
-        os.fsync(temporary.fileno())
-        try:
-            os.link(temporary.name, path)
-        except FileExistsError:
-            if path.read_bytes() != data:
-                raise ValueError("Track checksum mismatch") from None
-    descriptor = os.open(path.parent, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-    return digest
+    root.mkdir(exist_ok=True, parents=True)
+    return publish_bytes(root, data, track=True)

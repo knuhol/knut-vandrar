@@ -22,8 +22,8 @@ services:
       timeout: 5s
       retries: 10
 
-  backend:
-    build:
+  migrate:
+    build: &backend-build
       context: .
       dockerfile: backend/Dockerfile
       target: ${DOCKER_TARGET:?Set DOCKER_TARGET in .env}
@@ -31,7 +31,7 @@ services:
         PYTHON_VERSION: ${PYTHON_VERSION:?Set PYTHON_VERSION from .python-version}
         API_PORT: ${API_PORT:?Set API_PORT in .env}
         API_HOST: ${API_HOST:?Set API_HOST in .env}
-    environment:
+    environment: &backend-database-environment
       DATABASE_SERVICE_HOST: ${DATABASE_SERVICE_HOST:?Set DATABASE_SERVICE_HOST in .env}
       POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}
       POSTGRES_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
@@ -40,21 +40,31 @@ services:
       API_HOST: ${API_HOST:?Set API_HOST in .env}
       API_PORT: ${API_PORT:?Set API_PORT in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS in .env}
+      MEDIA_ROOT: /media
+    volumes: &backend-media-volumes
+      - ./backend:/app
+      - gallery_media:/media
+      # Share workstation-imported GPX files with the container exporter and API.
+      - ${MEDIA_ROOT:-./backend/.media}/tracks:/media/tracks
+    command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    build: *backend-build
+    environment:
+      <<: *backend-database-environment
       API_WRITE_TOKEN: ${API_WRITE_TOKEN:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_REQUEST_TIMEOUT_SECONDS: ${OPENAI_REQUEST_TIMEOUT_SECONDS:-600}
       DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-local}
       GARMIN_MAPSHARE_USERNAME: ${GARMIN_MAPSHARE_USERNAME:-}
       GARMIN_POLL_SECONDS: ${GARMIN_POLL_SECONDS:-120}
-      MEDIA_ROOT: /media
     ports:
       - "${BACKEND_PORT:?Set BACKEND_PORT in .env}:${API_PORT:?Set API_PORT in .env}"
-    volumes:
-      - ./backend:/app
-      - gallery_media:/media
-      # Share workstation-imported GPX files with the container exporter and API.
-      - ${MEDIA_ROOT:-./backend/.media}/tracks:/media/tracks
-    command: sh -c "alembic -c alembic.ini upgrade head && uvicorn knut_vandrar_backend.main:app --host $${API_HOST} --port $${API_PORT} --reload"
+    volumes: *backend-media-volumes
+    command: sh -c "exec uvicorn knut_vandrar_backend.main:app --host $${API_HOST} --port $${API_PORT} --reload"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${API_PORT:?Set API_PORT in .env}/health', timeout=3)"]
       interval: 10s
@@ -62,18 +72,11 @@ services:
       retries: 10
       start_period: 15s
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   translation-worker:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      target: ${DOCKER_TARGET:?Set DOCKER_TARGET in .env}
-      args:
-        PYTHON_VERSION: ${PYTHON_VERSION:?Set PYTHON_VERSION from .python-version}
-        API_PORT: ${API_PORT:?Set API_PORT in .env}
-        API_HOST: ${API_HOST:?Set API_HOST in .env}
+    build: *backend-build
     environment:
       DATABASE_SERVICE_HOST: ${DATABASE_SERVICE_HOST:?Set DATABASE_SERVICE_HOST in .env}
       POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}

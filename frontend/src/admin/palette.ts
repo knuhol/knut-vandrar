@@ -30,6 +30,14 @@ export const adminColors = {
     inapplicable: 'var(--mui-palette-text-disabled)',
   },
   validation: { error: red[400] },
+  presentation: {
+    cover: '#ce93d8',
+    coverOutline: '#ce93d880',
+    coverTint: '#ce93d818',
+    coverSelectedTint: '#ce93d80b',
+    pendingTint: '#ffc10724',
+    pendingSelectedTint: '#ffc1071a',
+  },
   persistence: {
     unpersisted: 'var(--mui-palette-text-secondary)',
     saved: green[300],

@@ -9,6 +9,10 @@
 **/.env.*
 **/*.dump
 **/*.kml
-backups/
+**/backup/
+**/backups/
+**/.backup-*
+**/.media-pins/
+**/.media-staging/
 tmp/
 frontend/tests/
