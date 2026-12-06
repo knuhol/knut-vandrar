@@ -60,7 +60,7 @@ export function HikeJourney({
       <div className="grid items-start gap-8 tablet:grid-cols-2 desktop:grid-cols-3">
         {(routeItems.length > 0 || details.namedRoute) && (
           <div>
-            <div className="mb-4">
+            <div className="mb-heading-copy">
               <Heading as="h3" tone="brand">
                 {t('route')}
               </Heading>
@@ -87,7 +87,7 @@ export function HikeJourney({
         )}
         {overnights.length > 0 && (
           <div>
-            <div className="mb-4">
+            <div className="mb-heading-copy">
               <Heading as="h3" tone="brand">
                 {t(status === 'planned' ? 'plannedNights' : 'overnights')}
               </Heading>
@@ -101,7 +101,7 @@ export function HikeJourney({
           </div>
         )}
       </div>
-      {more && <div className="mt-8">{more}</div>}
+      {more && <div className="mt-copy-action">{more}</div>}
     </HikeSection>
   )
 }

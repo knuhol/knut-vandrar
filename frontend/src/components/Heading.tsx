@@ -19,10 +19,12 @@ export function Heading({
   tone?: 'default' | 'brand' | 'inverse'
   eyebrow?: ReactNode
 }) {
+  const leading =
+    className === 'text-4xl' || className === 'text-6xl' ? 'leading-display' : 'leading-heading'
   const heading = (
     <Tag
       {...props}
-      className={`font-display leading-tight font-bold tracking-tight ${className} ${tone === 'brand' ? 'text-forest' : ''} ${tone === 'inverse' ? 'text-cream' : ''}`}
+      className={`heading-type ${leading} ${className} ${tone === 'brand' ? 'text-forest' : ''} ${tone === 'inverse' ? 'text-cream' : ''}`}
     />
   )
 

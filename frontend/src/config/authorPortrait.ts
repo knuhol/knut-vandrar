@@ -1,5 +1,9 @@
+import { responsiveMedia } from './breakpoints'
+
 export const authorPortrait = {
   src: '/knut.webp',
   fill: true,
-  sizes: '(min-width: 1001px) 50vw, (min-width: 641px) 400px, 100vw',
+  sizes: `${responsiveMedia.contentColumns} min(calc(50vw - 44px), 552px), 245px`,
 } as const
+
+export const homePortraitSizes = `${responsiveMedia.tablet} clamp(168px, 19vw, 218px), 114px`

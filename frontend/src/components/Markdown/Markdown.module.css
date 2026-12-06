@@ -1,34 +1,36 @@
 @reference '../../app/globals.css';
 
 .prose {
+  @apply leading-reading;
   overflow-wrap: anywhere;
   counter-reset: chapter;
 }
 
-.prose p {
-  @apply mb-5;
+.prose > * + *,
+.prose :where(details, blockquote) > * + * {
+  @apply mt-prose-block;
 }
 
-.prose > :last-child {
-  @apply mb-0;
+.prose :where(h2, h3, h4, h5, h6) + *,
+.prose li > * + * {
+  @apply mt-heading-copy;
 }
 
 .prose a {
   @apply text-forest link-dotted;
 }
 
-.prose ul,
-.prose ol {
-  @apply mb-4 pl-6;
+.prose :where(ul, ol) {
+  @apply pl-6;
   list-style: revert;
 }
 
-.prose h2,
-.prose h3,
-.prose h4,
-.prose h5,
-.prose h6 {
-  @apply mt-6 mb-4 font-display leading-tight font-bold tracking-tight;
+.prose :where(h2, h3, h4, h5, h6) {
+  @apply heading-type leading-heading;
+}
+
+.prose :where(p, ul, ol, blockquote, table, .tableScroll) + :where(h2, h3, h4, h5, h6) {
+  @apply mt-prose-section;
 }
 
 .prose h2 {
@@ -42,12 +44,8 @@
   @apply text-xl;
 }
 
-.prose h2:first-child {
-  @apply mt-0;
-}
-
 .tableScroll {
-  @apply mb-5 overflow-x-auto;
+  @apply overflow-x-auto;
 }
 
 .prose table {
@@ -65,20 +63,19 @@
 }
 
 .prose details {
-  @apply mb-0 overflow-clip;
-  --chapter-number-width: calc(var(--spacing) * 8);
+  @apply overflow-clip;
   --chapter-heading-gap: calc(var(--spacing) * 4);
   --chapter-indent: 0px;
   counter-increment: chapter;
 
   @variant tablet {
-    --chapter-heading-gap: calc(var(--spacing) * 6);
-    --chapter-indent: calc(var(--chapter-number-width) + var(--chapter-heading-gap));
+    --chapter-heading-gap: var(--spacing-chapter-gap);
+    --chapter-indent: var(--spacing-chapter-indent);
   }
 }
 
 .prose details + details {
-  @apply border-t border-beige;
+  @apply mt-0 border-t border-beige;
 }
 
 .prose details[open] {
@@ -101,7 +98,7 @@
 .prose summary::before {
   content: counter(chapter, decimal-leading-zero);
   @apply font-statistic text-base leading-tight text-orange-dark;
-  width: var(--chapter-number-width);
+  width: var(--spacing-chapter-number);
 }
 
 .prose summary::-webkit-details-marker {
@@ -161,10 +158,6 @@
   }
 }
 
-.article {
-  line-height: var(--leading-reading);
-}
-
 .article details {
   max-inline-size: var(
     --article-max-inline-size,
@@ -179,16 +172,8 @@
   max-inline-size: var(--article-max-inline-size, var(--container-prose));
 }
 
-.article p {
-  margin-bottom: calc(var(--spacing) * 5);
-}
-
 .article > details:last-child[open] {
   padding-block-end: 0;
-}
-
-.article > details:last-child > :not(summary):last-child {
-  margin-block-end: 0;
 }
 
 .article h4 {

@@ -14,7 +14,7 @@ export function StaticPage({ content }: { content: StandardPageContent }) {
         introduction={content.introduction}
       />
       <Container>
-        <div className="py-10 tablet:py-14">
+        <div className="max-w-reading py-section-block">
           <Markdown>{content.body_markdown}</Markdown>
         </div>
       </Container>

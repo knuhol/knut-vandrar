@@ -14,6 +14,7 @@ const wide = minimumWidth('wide')
 
 export const responsiveMedia = {
   tablet: minimumWidth('tablet'),
+  contentColumns: minimumWidth('content-columns'),
   desktop,
   wide,
   fullHikeCover: `${minimumWidth('ultra-wide')}, ${wide} and (min-resolution: 2dppx)`,
