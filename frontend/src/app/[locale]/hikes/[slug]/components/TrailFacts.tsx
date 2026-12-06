@@ -43,17 +43,15 @@ export function TrailFacts({
       id="trail"
       title={t(`locationKind.${location.kind}`)}
       heading="prominent"
+      introduction={t(location.kind === 'trail' ? 'trailGeneralIntro' : 'areaGeneralIntro')}
       beforeTitle={!location.published && <HikeStatus status="draft" />}
     >
-      <p className="mb-8 max-w-reading text-base leading-relaxed text-forest">
-        {t(location.kind === 'trail' ? 'trailGeneralIntro' : 'areaGeneralIntro')}
-      </p>
       <div className="mb-8 grid items-center gap-8 tablet:grid-cols-2">
         <div className={location.logo_url ? 'min-w-0' : 'min-w-0 tablet:col-span-2'}>
           <dl className="grid gap-4.5 [&_dd]:text-base">
             <div>
               <dt className="sr-only">{t('name')}</dt>
-              <dd className="font-display text-xl leading-tight font-bold text-forest">
+              <dd className="heading-type text-xl leading-heading text-forest">
                 {location.official_url ? (
                   <a
                     className="link-dotted inline-flex items-center gap-1.5"

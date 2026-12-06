@@ -8,10 +8,19 @@ import { Navigation } from '@/components/Navigation/Navigation'
 import { OngoingHikeLink } from '@/components/Navigation/OngoingHikeLink'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { KeyboardShortcuts } from '@/components/KeyboardShortcuts'
+import { authorPortrait } from '@/config/authorPortrait'
 import { messages } from '@/i18n/messages'
 
 const mockPush = jest.fn()
 const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+
+jest.mock('@/config/breakpoints', () => ({
+  responsiveMedia: {
+    tablet: '(min-width: 641px)',
+    desktop: '(min-width: 1001px)',
+    contentColumns: '(min-width: 832px)',
+  },
+}))
 
 afterEach(() => {
   if (originalMatchMedia) {
@@ -70,10 +79,7 @@ test('hovering About me preloads the responsive portrait', () => {
   const hint = document.head.querySelector(
     'link[rel="preload"][as="image"][imagesrcset*="knut.webp"]',
   )
-  expect(hint).toHaveAttribute(
-    'imagesizes',
-    '(min-width: 1001px) 50vw, (min-width: 641px) 400px, 100vw',
-  )
+  expect(hint).toHaveAttribute('imagesizes', authorPortrait.sizes)
 })
 
 test('homepage shortcuts open the author page and jump to hikes without dropping the query', async () => {

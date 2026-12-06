@@ -1,0 +1,20 @@
+@reference '../../../../../globals.css';
+
+.article {
+  --sign-off-column: var(--container-prose);
+
+  &:has([data-chapter]) {
+    @variant tablet {
+      --sign-off-column: calc(var(--container-prose) + var(--spacing-chapter-indent));
+    }
+  }
+}
+
+.signOff {
+  @apply mt-2 flex justify-end;
+  max-inline-size: var(--article-max-inline-size, var(--sign-off-column));
+}
+
+.link {
+  @apply focus-inset flex h-14 items-center gap-2 rounded-sm px-2 text-ink hover:text-forest;
+}

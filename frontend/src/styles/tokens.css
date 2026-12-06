@@ -92,6 +92,17 @@
     calc(100% - var(--container-prose) - var(--spacing) * 24),
     calc(var(--spacing) * 108)
   );
+  --spacing-chapter-number: calc(var(--spacing) * 8);
+  --spacing-chapter-gap: calc(var(--spacing) * 6);
+  --spacing-chapter-indent: calc(var(--spacing-chapter-number) + var(--spacing-chapter-gap));
+  --spacing-signature-signoff: calc(var(--spacing) * 20);
+  --spacing-heading-copy: calc(var(--spacing) * 3);
+  --spacing-title-lead: calc(var(--spacing) * 5);
+  --spacing-prose-block: calc(var(--spacing) * 5);
+  --spacing-prose-section: calc(var(--spacing) * 8);
+  --spacing-copy-action: calc(var(--spacing) * 6);
+  --spacing-section-content: calc(var(--spacing) * 6);
+  --spacing-section-block: clamp(calc(var(--spacing) * 12), 8vw, calc(var(--spacing) * 16));
   --background-surface-shadow: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--color-forest) 14%, transparent),
@@ -112,12 +123,17 @@
   --container-page: 1240px;
   --container-reading: 68ch;
   --container-prose: var(--container-reading);
+  --container-social-regular: 114px;
+  --container-social-large-link: 134px;
+  --container-social-spaced-row: 392px;
+  --container-social-large-row: 444px;
   /* Prose width plus chapter indent, clearance, and the minimum trail width. */
   --container-footstep-story: calc(68ch + 96px + 5rem);
   --container-footstep-narrow: 11rem;
   --container-footstep-full: 22rem;
   --container-popover: 30rem;
   --breakpoint-tablet: 641px;
+  --breakpoint-content-columns: 832px;
   --breakpoint-desktop: 1001px;
   --breakpoint-wide: 1500px;
   --breakpoint-ultra-wide: 2560px;
@@ -129,11 +145,13 @@
   --text-lg: 1.125rem;
   --text-xl: 1.25rem;
   --text-3xl: clamp(1.8rem, 3vw, 2.5rem);
-  --text-4xl: clamp(2.25rem, 4.5vw, 4.4rem);
+  --text-4xl: clamp(2rem, 4.5vw, 4.4rem);
   --text-6xl: clamp(4.5rem, 16vw, 8rem);
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
   --leading-tight: 1.2;
+  --leading-display: 1.12;
+  --leading-heading: 1.22;
   --leading-reading: 1.55;
   --leading-relaxed: var(--leading-reading);
   --tracking-tight: -0.035em;

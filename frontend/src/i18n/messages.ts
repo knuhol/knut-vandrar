@@ -214,6 +214,7 @@ export const messages = {
       navigation: 'Navigering',
       hikes: 'Vandringar',
       aboutMe: 'Om mig',
+      aboutAuthor: 'Om Knut Holm',
       title: 'En vandring i taget.',
       intro:
         'Långa dagar på leden. Små ögonblick att minnas. Det här är mina vandringar genom Sverige.',
@@ -551,6 +552,7 @@ export const messages = {
       navigation: 'Navigation',
       hikes: 'Hikes',
       aboutMe: 'About me',
+      aboutAuthor: 'About Knut Holm',
       title: 'One hike at a time.',
       intro:
         'Long days on the trail. Little moments to remember. These are my hikes through Sweden.',
@@ -893,6 +895,7 @@ export const messages = {
       navigation: 'Navigace',
       hikes: 'Hiky',
       aboutMe: 'O mně',
+      aboutAuthor: 'O Knutu Holmovi',
       title: 'Jeden hike za druhým.',
       intro:
         'Dlouhé dny na trailu. Drobné okamžiky, na které rád vzpomínám. Tohle jsou moje hiky po Švédsku.',

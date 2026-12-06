@@ -61,9 +61,7 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
             {hike.translation.title || t('untitledHike')}
           </Heading>
           {hike.translation.tagline && (
-            <p className="mt-5 max-w-reading text-xl leading-relaxed text-cream">
-              {hike.translation.tagline}
-            </p>
+            <p className="page-lead text-cream">{hike.translation.tagline}</p>
           )}
           {hasCompleteStats && (
             <div className="mt-8">

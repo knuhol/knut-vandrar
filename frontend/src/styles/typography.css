@@ -1,0 +1,8 @@
+@utility heading-type {
+  @apply font-display font-bold tracking-tight;
+  overflow-wrap: anywhere;
+}
+
+@utility page-lead {
+  @apply mt-title-lead max-w-reading text-lg leading-reading tablet:text-xl;
+}
