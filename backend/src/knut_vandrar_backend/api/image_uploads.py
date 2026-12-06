@@ -96,14 +96,12 @@ def detect_image_type(content: bytes) -> str:
 
 
 def optimize_image(
-    content: bytes, *, max_dimension: int, lossless: bool = False, allow_heif: bool = False
+    content: bytes, *, max_dimension: int, lossless: bool = False
 ) -> tuple[bytes, str]:
     images, media_type = optimize_images(
         content,
         {"image": (max_dimension, 82)},
         lossless=lossless,
-        allow_heif=allow_heif,
-        allow_svg=not allow_heif,
     )
     return images["image"], media_type
 
@@ -113,27 +111,34 @@ def optimize_images(
     variants: dict[str, tuple[int, int]],
     *,
     lossless: bool = False,
-    allow_heif: bool = False,
-    allow_svg: bool = True,
+    raster_only: bool = False,
     avif_variants: frozenset[str] = frozenset(),
 ) -> tuple[dict[str, bytes], str]:
     """Normalize raster uploads for delivery; retain scalable SVG documents."""
     from PIL import Image, ImageOps, UnidentifiedImageError
-    from pillow_heif import is_supported, register_heif_opener
+    from pillow_heif import get_file_mimetype, register_heif_opener
 
-    if allow_heif:
+    if len(content) > MAX_PHOTO_BYTES:
+        raise HTTPException(413, f"Image must be {MAX_PHOTO_BYTES} bytes or smaller")
+    if raster_only:
         register_heif_opener()
-    media_type = (
-        "image/heic" if allow_heif and is_supported(content) else detect_image_type(content)
-    )
-    if media_type == "image/svg+xml":
-        if not allow_svg:
-            raise HTTPException(415, "Gallery photos must be raster images")
-        return dict.fromkeys(variants, content), media_type
+    elif detect_image_type(content) == "image/svg+xml":
+        return dict.fromkeys(variants, content), "image/svg+xml"
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(BytesIO(content)) as source:
+                original_type = {
+                    "MPO": "image/jpeg",
+                    "JPEG": "image/jpeg",
+                    "PNG": "image/png",
+                    "GIF": "image/gif",
+                    "WEBP": "image/webp",
+                    "AVIF": "image/avif",
+                    "HEIF": get_file_mimetype(content),
+                }.get(source.format or "")
+                if not original_type:
+                    raise HTTPException(415, "Unsupported raster image format")
                 if source.width * source.height > 40_000_000:
                     raise HTTPException(
                         status_code=413, detail="Image must be 40 megapixels or smaller"
@@ -143,6 +148,7 @@ def optimize_images(
                 if getattr(source, "is_animated", False) and source.format != "MPO":
                     raise HTTPException(status_code=415, detail="Please upload a static image")
                 normalized = ImageOps.exif_transpose(source)
+                normalized.load()
                 images = {}
                 for name, (max_dimension, quality) in variants.items():
                     image = normalized.copy() if len(variants) > 1 else normalized
@@ -159,7 +165,7 @@ def optimize_images(
                             output, format="WEBP", quality=quality, method=6, lossless=lossless
                         )
                     images[name] = output.getvalue()
-                return images, "image/webp"
+                return images, original_type if raster_only else "image/webp"
     except (UnidentifiedImageError, OSError, ValueError) as error:
         raise HTTPException(status_code=415, detail="Invalid or corrupt image") from error
     except (Image.DecompressionBombError, Image.DecompressionBombWarning) as error:

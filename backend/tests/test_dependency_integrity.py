@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from os import getenv
+from pathlib import Path
 from time import monotonic, sleep
 from uuid import uuid4
 
@@ -25,7 +26,9 @@ from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 
 
 @pytest.fixture
-def migrated_postgres(monkeypatch: pytest.MonkeyPatch) -> Iterator[sessionmaker[Session]]:
+def migrated_postgres(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Iterator[sessionmaker[Session]]:
     url = getenv("KV56_TEST_POSTGRES_URL")
     if not url:
         pytest.skip("Set KV56_TEST_POSTGRES_URL to a disposable PostgreSQL database")
@@ -37,7 +40,15 @@ def migrated_postgres(monkeypatch: pytest.MonkeyPatch) -> Iterator[sessionmaker[
     engine = create_engine(admin.url.update_query_dict({"options": f"-csearch_path={schema}"}))
     try:
         with monkeypatch.context() as patch:
-            patch.setattr(config, "settings", replace(config.settings, database_url=engine.url))
+            patch.setattr(
+                config,
+                "settings",
+                replace(
+                    config.settings,
+                    database_url=engine.url,
+                    media_root=tmp_path / "migration-media",
+                ),
+            )
             command.upgrade(Config("alembic.ini"), "head")
         yield sessionmaker(bind=engine, autoflush=False)
     finally:

@@ -170,23 +170,21 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     // Gallery uploads accept photos larger than 5 MiB
     expect(photoUpload.status).toBe(200)
     expect(bodyBytes).toBe(6_000_000)
-    const coverUpload = await fetch(`${origin}/api/admin/backend/hikes/test-hike/cover-image`, {
-      method: 'PUT',
-      headers: uploadHeaders,
-      body: new Uint8Array(6_000_000),
-    })
-    // Cover images accept photos larger than 5 MiB
-    expect(coverUpload.status).toBe(200)
-    expect(bodyBytes).toBe(6_000_000)
-    const removal = await call(
-      '/api/admin/backend/hikes/test-hike/cover-image?expected=saved',
-      'DELETE',
-      undefined,
+    const coverPath = '/api/admin/backend/hikes/test-hike/photos/cover'
+    const selection = { photo_id: 'photo-id', expected: null }
+    const selectedCover = await call(coverPath, 'PUT', selection, cookie)
+    expect(selectedCover.status).toBe(200)
+    expect(lastRequestPath).toBe('/api/hikes/test-hike/photos/cover')
+    expect(bodyBytes).toBe(Buffer.byteLength(JSON.stringify(selection)))
+    const removal = await call(coverPath, 'PUT', { photo_id: null, expected: 'photo-id' }, cookie)
+    expect(removal.status).toBe(200)
+    const retiredUpload = await call(
+      '/api/admin/backend/hikes/test-hike/cover-image',
+      'PUT',
+      {},
       cookie,
     )
-    expect(removal.status).toBe(204)
-    expect(lastRequestPath).toBe('/api/hikes/test-hike/cover-image?expected=saved')
-    expect(bodyBytes).toBe(0)
+    expect(retiredUpload.status).toBe(404)
     const callsBeforeOversized = calls
     const logoUpload = await fetch(`${origin}/api/admin/backend/locations/test-location/logo`, {
       method: 'PUT',
@@ -195,13 +193,6 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     })
     // Logos retain their existing size limit
     expect(logoUpload.status).toBe(413)
-    const oversizedCover = await fetch(`${origin}/api/admin/backend/hikes/test-hike/cover-image`, {
-      method: 'PUT',
-      headers: uploadHeaders,
-      body: new Uint8Array(25_000_001),
-    })
-    // Cover uploads enforce the 25 MB limit
-    expect(oversizedCover.status).toBe(413)
     const oversizedPhoto = await fetch(`${origin}/api/admin/backend/hikes/test-hike/photos`, {
       method: 'POST',
       headers: uploadHeaders,

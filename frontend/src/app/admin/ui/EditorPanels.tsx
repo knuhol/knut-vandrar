@@ -298,9 +298,15 @@ export function RecordEntry({
   dirty = false,
   selected,
   thumbnail,
+  emphasis,
   wrap,
   ...props
-}: Omit<ListItemButtonProps, 'sx'> & { dirty?: boolean; thumbnail?: boolean; wrap?: boolean }) {
+}: Omit<ListItemButtonProps, 'sx'> & {
+  dirty?: boolean
+  thumbnail?: boolean
+  wrap?: boolean
+  emphasis?: { outline: string; tint: string; selectedTint: string }
+}) {
   const parentDirty = useContext(DirtyPanel)
   return (
     <ListItemButton
@@ -314,7 +320,15 @@ export function RecordEntry({
         flexGrow: 0,
         flexWrap: wrap ? 'wrap' : undefined,
         ...(thumbnail && { display: 'block', textAlign: 'left', p: 0.5 }),
-        ...(dirty &&
+        ...(emphasis && {
+          borderColor: emphasis.outline,
+          bgcolor: emphasis.tint,
+          '&.Mui-selected, &.Mui-selected:hover': {
+            backgroundImage: `linear-gradient(${emphasis.selectedTint}, ${emphasis.selectedTint})`,
+          },
+        }),
+        ...(!emphasis &&
+          dirty &&
           !parentDirty && { '&.Mui-selected, &.Mui-selected:hover': { bgcolor: unsavedSurface } }),
       }}
     />

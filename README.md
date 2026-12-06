@@ -39,15 +39,15 @@ Stop the foreground services with `Ctrl+C`, or run `./scripts/compose.sh down` (
 
 Run these commands from the repository root:
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Builds and starts the Compose stack in the foreground. |
-| `npm run build` | Builds the Compose service images without starting them. |
-| `npm start` | Starts the Compose stack in the background without forcing an image rebuild. |
-| `npm stop` | Stops and removes the Compose containers while preserving volumes. |
-| `npm run fresh` | Removes the Compose containers and **all project volumes**, then rebuilds and starts the stack. This deletes local database and other volume data. |
-| `npm run install:all` | Installs npm workspace dependencies and backend Python requirements for local development outside Docker. Activate `backend/.venv` first. |
-| `npm run translations:retranslate` | Submits eligible fields up to the confirmed count for one model. Takes `-- --model MODEL --authorized-count COUNT --confirm-paid`. |
+| Command                            | What it does                                                                                                                                       |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                      | Builds and starts the Compose stack in the foreground.                                                                                             |
+| `npm run build`                    | Builds the Compose service images without starting them.                                                                                           |
+| `npm start`                        | Starts the Compose stack in the background without forcing an image rebuild.                                                                       |
+| `npm stop`                         | Stops and removes the Compose containers while preserving volumes.                                                                                 |
+| `npm run fresh`                    | Removes the Compose containers and **all project volumes**, then rebuilds and starts the stack. This deletes local database and other volume data. |
+| `npm run install:all`              | Installs npm workspace dependencies and backend Python requirements for local development outside Docker. Activate `backend/.venv` first.          |
+| `npm run translations:retranslate` | Submits eligible fields up to the confirmed count for one model. Takes `-- --model MODEL --authorized-count COUNT --confirm-paid`.                 |
 
 The Compose commands in this table use `scripts/compose.sh`, which supplies the Node and Python build versions from `.nvmrc` and `.python-version`.
 
@@ -57,9 +57,9 @@ See [the VPS deployment guide](docs/vps-deployment.md) for production and develo
 
 ## Database backups and restores
 
-Use [`scripts/db-backup.sh`](scripts/db-backup.sh) and [`scripts/db-restore.sh`](scripts/db-restore.sh) to back up or replace the local, dev, or production database. See the [backup and restore guide](docs/database-backups.md) for configuration and safe restore instructions.
+Use [`scripts/db-dump.sh`](scripts/db-dump.sh) and [`scripts/db-restore.sh`](scripts/db-restore.sh) to back up and restore PostgreSQL from a ZIP that includes the matched media inventory. See the [backup and restore guide](docs/database-backups.md).
 
-Use [`scripts/media-export.sh`](scripts/media-export.sh) and [`scripts/media-import.sh`](scripts/media-import.sh) to transfer covers, location logos, and gallery files with their metadata between environments. See the [media transfer guide](docs/media-transfers.md) for dry runs, conflict handling, SSH routing, and recovery. Hike maps use the selected GPX collection. See the [dynamic map guide](docs/dynamic-maps.md).
+Use [`scripts/media-sync.sh`](scripts/media-sync.sh) for incremental media transfer, [`scripts/media-export.sh`](scripts/media-export.sh) and [`scripts/media-import.sh`](scripts/media-import.sh) for portable ZIPs, and [`scripts/media-cleanup.sh`](scripts/media-cleanup.sh) to verify integrity and reclaim unused media. See the [media transfer guide](docs/media-transfers.md). Hike maps use the selected GPX collection. See the [dynamic map guide](docs/dynamic-maps.md).
 
 ## Development
 
@@ -81,15 +81,15 @@ selected photos and writes `frontend/public/brand/hero-collage.webp`, which the
 frontend serves as a static asset. The hero falls back to the cream design token
 if the image is unavailable.
 
-| Option | Default | Effect |
-| --- | --- | --- |
-| `--photo-count` | 12 | Number of distinct gallery images, up to the available count |
-| `--rotation` | 14 | Maximum rotation in degrees in either direction |
-| `--scale` | 1 | Multiplier for print dimensions |
-| `--overlap` | 0.25 | Extra print size relative to its grid cell |
-| `--tint-intensity` | 0.17 | Base visibility of the toned prints, with a stronger tint behind the glass navigation |
-| `--seed` | Random | Integer seed for a repeatable result with unchanged inputs and tooling |
-| `--output` | Hero asset path | Alternate WebP path for reviewing a variation |
+| Option             | Default         | Effect                                                                                |
+| ------------------ | --------------- | ------------------------------------------------------------------------------------- |
+| `--photo-count`    | 12              | Number of distinct gallery images, up to the available count                          |
+| `--rotation`       | 14              | Maximum rotation in degrees in either direction                                       |
+| `--scale`          | 1               | Multiplier for print dimensions                                                       |
+| `--overlap`        | 0.25            | Extra print size relative to its grid cell                                            |
+| `--tint-intensity` | 0.17            | Base visibility of the toned prints, with a stronger tint behind the glass navigation |
+| `--seed`           | Random          | Integer seed for a repeatable result with unchanged inputs and tooling                |
+| `--output`         | Hero asset path | Alternate WebP path for reviewing a variation                                         |
 
 ## API schema and typed frontend client
 
@@ -128,7 +128,6 @@ python -m pytest
 ```
 
 Tests use an isolated in-memory SQLite database. To run them inside Docker while the stack is up:
-
 
 ```sh
 ./scripts/compose.sh exec backend pytest

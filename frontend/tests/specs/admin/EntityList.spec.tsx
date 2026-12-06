@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Refine } from '@refinedev/core'
 
 import { dataProvider } from '@/admin/client'
@@ -34,6 +34,7 @@ afterEach(() => {
 
 function renderHikes(
   data: ((typeof plannedHikes)[number] | typeof winterHike)[] = [plannedHikes[0], winterHike],
+  completeSearch?: Promise<void>,
 ) {
   const calls: URLSearchParams[] = []
   globalThis.fetch = jest.fn((input: RequestInfo | URL) => {
@@ -57,7 +58,12 @@ function renderHikes(
     return Promise.resolve({
       ok: true,
       status: 200,
-      json: () => Promise.resolve({ items: rows.slice(start, end), total: rows.length }),
+      json: async () => {
+        if (term && completeSearch) {
+          await completeSearch
+        }
+        return { items: rows.slice(start, end), total: rows.length }
+      },
     } as Response)
   })
   const view = render(
@@ -117,19 +123,28 @@ test('renders hike metadata, native destinations and the missing-cover fallback'
 })
 
 test('search finds a hike outside the initially loaded page', async () => {
-  const { calls } = renderHikes([...plannedHikes, winterHike])
+  const response = Promise.withResolvers<void>()
+  const { calls } = renderHikes([...plannedHikes.slice(0, 100), winterHike], response.promise)
   await screen.findByText('Walk 001')
   expect(screen.queryByText(winterHike.title)).not.toBeInTheDocument()
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
   const dialog = options()
+  const dialogElement = screen.getByRole('dialog')
   fireEvent.change(dialog.getByRole('searchbox'), { target: { value: ' winter ' } })
   fireEvent.click(dialog.getByRole('button', { name: 'Done' }))
-  expect(await screen.findByRole('status')).toHaveTextContent('winter')
-  await screen.findByRole('link', { name: 'Winter crossing' })
+  await act(async () => {
+    response.resolve()
+    await response.promise
+  })
+  const result = await screen.findByText(winterHike.title)
+  await waitFor(() => {
+    expect(dialogElement).not.toBeInTheDocument()
+  })
   expect(calls.at(-1)?.get('q')).toBe('winter')
-  expect(screen.getAllByRole('listitem')).toHaveLength(1)
+  expect(screen.getByRole('status')).toHaveTextContent('winter')
+  expect(screen.getAllByRole('listitem')).toEqual([result.closest('li')])
   fireEvent.click(screen.getByRole('button', { name: labels.reset }))
-  expect(await screen.findByRole('link', { name: 'Walk 001' })).toBeVisible()
+  expect(await screen.findByText('Walk 001')).toBeVisible()
 })
 
 test('filters and sorts are visible when applied and reset on history restoration', async () => {

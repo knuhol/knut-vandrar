@@ -36,7 +36,13 @@ coverage/
 *.db
 *.sqlite
 *.sqlite3
+
+# Operational backups
+backup/
 backups/
+.backup-*
+.media-pins/
+.media-staging/
 
 # Docker
 docker-compose.override.yml

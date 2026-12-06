@@ -16,11 +16,17 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.api.hikes import _duration_days
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.media.covers import backfill_desktop_covers
 from knut_vandrar_backend.models.enums import HikeStatus
-from knut_vandrar_backend.models.hike import Hike, HikeCoverAsset, HikeCoverImage, HikeTranslation
+from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeTranslation
 from knut_vandrar_backend.models.reference import InfoCardType
-from tests.helpers import _db_session, _get_jobs, _planned_payload, _png_image, _save_translation
+from tests.helpers import (
+    _db_session,
+    _get_jobs,
+    _planned_payload,
+    _png_image,
+    _save_translation,
+    _select_uploaded_cover,
+)
 from tests.test_dependency_integrity import migrated_postgres as migrated_postgres
 from tests.test_dependency_integrity import postgres_editor_client as postgres_editor_client
 
@@ -175,14 +181,9 @@ def test_hike_endpoints_video_and_cover_image_round_trip(client: TestClient) -> 
     assert hike["cards"] == [{"type": "youtube_video", "url": "https://youtu.be/dQw4w9WgXcQ"}]
 
     image_bytes = _png_image((4200, 2100))
-    uploaded = client.put(
-        f"/api/hikes/{hike['id']}/cover-image",
-        content=image_bytes,
-        headers={"Content-Type": "application/octet-stream"},
-    )
-    assert uploaded.status_code == 200, uploaded.text
-    image_url = uploaded.json()["cover_image_url"]
-    sources = uploaded.json()["cover_sources"]
+    uploaded = _select_uploaded_cover(client, hike["id"], image_bytes)
+    image_url = uploaded["cover_image_url"]
+    sources = uploaded["cover_sources"]
     assert image_url.endswith(f"/api/hikes/{hike['id']}/cover-image")
     served = client.get(image_url)
     assert served.status_code == 200
@@ -213,47 +214,20 @@ def test_hike_endpoints_video_and_cover_image_round_trip(client: TestClient) -> 
     with Image.open(BytesIO(wide.content)) as image:
         assert image.size == (3840, 1920)
     assert client.get(image_url, params={"variant": "original"}).status_code == 422
-    with _db_session(client) as db:
-        original = db.get(HikeCoverAsset, (UUID(hike["id"]), "original"))
-        assert original is not None
-        assert original.content == image_bytes
+    photo_id = uploaded["cover_photo_id"]
+    assert client.get(f"/api/photos/{photo_id}/original").content == image_bytes
 
     listed = client.get("/api/hikes?locale=en")
     assert listed.json()["items"][0]["cover_image_url"] == image_url
     assert listed.json()["items"][0]["cover_sources"] == sources
 
-    deleted = client.delete(f"/api/hikes/{hike['id']}/cover-image")
-    assert deleted.status_code == 204
+    cleared = client.put(
+        f"/api/hikes/{hike['id']}/photos/cover",
+        json={"photo_id": None, "expected": photo_id},
+    )
+    assert cleared.status_code == 200
     assert client.get(image_url).status_code == 404
-    with _db_session(client) as db:
-        assert db.get(HikeCoverAsset, (UUID(hike["id"]), "original")) is None
-
-
-def test_heic_cover_is_accepted_served_as_webp_and_can_be_backfilled(client: TestClient) -> None:
-    from pillow_heif import from_pillow
-
-    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    path = f"/api/hikes/{hike['id']}/cover-image"
-    upload = BytesIO()
-    from_pillow(Image.new("RGB", (36, 24), "green")).save(upload)
-    response = client.put(path, content=upload.getvalue(), headers={"Content-Type": "image/heic"})
-    assert response.status_code == 200, response.text
-    cover = client.get(path)
-    assert cover.headers["Content-Type"] == "image/webp"
-    assert Image.open(BytesIO(cover.content)).size == (36, 24)
-
-    factory = cast(sessionmaker[Session], app.state.testing_session_local)
-    with factory.begin() as db:
-        saved = db.get(HikeCoverImage, UUID(hike["id"]))
-        assert saved is not None
-        original = saved.assets["original"].content
-        wide_digest = saved.assets["wide"].sha256
-        del saved.assets["wide"]
-
-    assert original == upload.getvalue()
-    assert backfill_desktop_covers(factory) == 1
-    assert backfill_desktop_covers(factory) == 0
-    assert client.get(path + "?variant=wide").headers["ETag"] == f'"{wide_digest}"'
+    assert client.get(f"/api/photos/{photo_id}/original").content == image_bytes
 
 
 @pytest.mark.parametrize("variant", [None, "card", "mobile", "desktop"])
@@ -262,7 +236,7 @@ def test_cover_revalidation_does_not_load_image_bytes(
 ) -> None:
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     url = f"/api/hikes/{hike['id']}/cover-image"
-    assert client.put(url, content=_png_image((40, 20))).status_code == 200
+    _select_uploaded_cover(client, hike["id"], _png_image((40, 20)))
     params = {"variant": variant} if variant else {}
     served = client.get(url, params=params)
     statements: list[str] = []
@@ -283,65 +257,16 @@ def test_cover_revalidation_does_not_load_image_bytes(
     assert not any(re.search(r"\.content\b", statement) for statement in statements)
 
 
-def test_backfill_desktop_cover_keeps_the_existing_master_and_is_idempotent(
-    client: TestClient,
-) -> None:
-    hike_id = UUID(client.post("/_test/published-hikes", json=_planned_payload()).json()["id"])
-    cover_url = f"/api/hikes/{hike_id}/cover-image"
-    assert client.put(cover_url, content=_png_image((2700, 1350))).status_code == 200
-    factory = cast(sessionmaker[Session], app.state.testing_session_local)
-    with factory.begin() as db:
-        cover = db.get(HikeCoverImage, hike_id)
-        assert cover is not None
-        desktop_digest = cover.assets["desktop"].sha256
-        wide_digest = cover.assets["wide"].sha256
-        master_digest = cover.sha256
-        original_digest = cover.assets["original"].sha256
-        del cover.assets["desktop"]
-        del cover.assets["wide"]
-
-    assert backfill_desktop_covers(factory) == 1
-    assert backfill_desktop_covers(factory) == 0
-    with factory() as db:
-        cover = db.get(HikeCoverImage, hike_id)
-        assert cover is not None
-        assert cover.sha256 == master_digest
-        assert cover.assets["original"].sha256 == original_digest
-        assert cover.assets["desktop"].sha256 == desktop_digest
-        assert cover.assets["wide"].sha256 == wide_digest
-
-
-def test_replacing_raster_cover_with_svg_removes_old_variants(client: TestClient) -> None:
+def test_missing_optional_cover_variant_falls_back_to_full_file(client: TestClient) -> None:
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    url = f"/api/hikes/{hike['id']}/cover-image"
-    assert client.put(url, content=_png_image((40, 20))).status_code == 200
-    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>'
-    assert client.put(url, content=svg).status_code == 200
-    for variant in ("card", "mobile", "desktop", "wide"):
-        response = client.get(url, params={"variant": variant})
-        assert response.content == svg
-        assert response.headers["content-type"] == "image/svg+xml"
+    detail = _select_uploaded_cover(client, hike["id"], _png_image((80, 40)))
     with _db_session(client) as db:
-        cover = db.get(HikeCoverImage, UUID(hike["id"]))
+        cover = db.get(HikeCover, UUID(hike["id"]))
         assert cover is not None
-        assert set(cover.assets) == {"original"}
-        assert cover.assets["original"].content == svg
-
-
-def test_legacy_cover_serves_the_stored_image_for_variant_requests(client: TestClient) -> None:
-    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    with _db_session(client) as db:
-        db.add(
-            HikeCoverImage(
-                hike_id=UUID(hike["id"]),
-                content=_png_image((400, 200)),
-                content_type="image/png",
-                sha256="a" * 64,
-            )
-        )
+        del cover.assets["card"]
         db.commit()
 
-    url = f"/api/hikes/{hike['id']}/cover-image"
+    url = detail["cover_image_url"]
     assert client.get(url, params={"variant": "card"}).content == client.get(url).content
 
 

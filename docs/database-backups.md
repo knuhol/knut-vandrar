@@ -1,87 +1,45 @@
-# Database backups and restores
+# Database and media backups
 
-The scripts create and restore PostgreSQL custom-format dumps for one selected application database. They require PostgreSQL 18 client tools (`pg_dump`, `pg_restore`, `dropdb`, `createdb`, and `psql`). Remote `dev` and `prod` runs also require an OpenSSH client that supports forwarding from a local Unix socket. A dump contains that database's schema, data, and large objects; it does not include cluster-wide roles or other databases.
+Keep the PostgreSQL backup ZIP and a media ZIP or another verified copy of the exact media inventory. Store backups in private storage outside the checkout and retain the compatible application revision. Database backups cover editorial data, translated content, relationships, and database-only assets such as trail logos.
 
-## Gallery images and VPS backups
-
-Regular full VPS backups can cover both the database and gallery images, so a separate image backup is not required if those backups include the PostgreSQL and `gallery_media` Docker volumes. Confirm that the backup configuration includes both volumes and supports a consistent database restore; restore testing is the way to verify coverage.
-
-The database backup scripts described here do **not** back up `gallery_media`. Gallery originals, thumbnails, and fullscreen images live in that volume, while captions, translations, ordering, and image references live in PostgreSQL. Cover images and location logos are stored in PostgreSQL and are included in database dumps. Restore the database and gallery volume from a matching backup to keep records and files aligned.
-
-For portable image transfers, use the [media export/import commands](media-transfers.md).
-They include gallery files and metadata, covers, and logos, support dry runs and
-selective imports, and preserve unrelated destination content. After a database clone,
-import an archive from the matching source state to restore the gallery files.
-
-## Back up
-
-From the repository root, select `local`, `dev`, or `prod`:
-
-```sh
-./scripts/db-backup.sh local
-./scripts/db-backup.sh dev
-./scripts/db-backup.sh prod
+```bash
+./scripts/db-dump.sh --from local
+./scripts/db-dump.sh --from local --to /private-backups/knut-vandrar-local.zip
+./scripts/db-dump.sh --from dev --to /private-backups/database.zip --ssh knut-1-vps
+./scripts/db-restore.sh --from /private-backups/database.zip --to dev --ssh knut-1-vps --dry-run
+./scripts/db-restore.sh --from /private-backups/database.zip --to dev --ssh knut-1-vps
 ```
 
-By default, dumps are written to the ignored `backups/` directory with a UTC timestamp. You can provide an explicit output path as the second argument:
+The default path is `backups/knut-vandrar-ENV-YYYYMMDDTHHMMSSZ.zip`, using UTC. If the output name lacks `.zip`, the command appends it. Existing output paths are protected from overwrite. The ZIP is published after verification. Archive paths are on the invoking machine. For local operations, omit `--ssh`. Git ignores `backup/` and `backups/`. Repository verification also checks tracked files for operational backup formats at custom paths.
 
-```sh
-./scripts/db-backup.sh prod /safe/location/knut-vandrar-prod.dump
-```
+The database archive contains three members.
 
-`local` reads `.env`. For `dev` and `prod`, the scripts read `.env.vps.development` / `.env.vps.production` if present, otherwise `/etc/knut-vandrar/development.env` / `/etc/knut-vandrar/production.env`. On a workstation, create any missing ignored files from their checked-in examples and set their database credentials to match the VPS files:
+| Member          | Contents                                                                                                         |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `database.dump` | PostgreSQL custom-format dump                                                                                    |
+| `manifest.json` | Required media paths, file sizes and SHA-256 checksums, application revision, schema revision, and creation time |
+| `backup.json`   | Archive format version, dump size, and SHA-256 checksums of the dump and media manifest                          |
 
-```sh
-cp -n .env.vps.development.example .env.vps.development
-cp -n .env.vps.production.example .env.vps.production
-```
+The dump and manifest use the same exported PostgreSQL snapshot. Physical media goes into a separate media ZIP. Use `--snapshot /private-backups/database.zip` with sync or export to select the exact inventory in that database backup. The tool protects the source inventory for those later operations. [Media synchronization and backups](media-transfers.md)
 
-`local` connects directly to `127.0.0.1`. For `dev` and `prod`, set `MEDIA_SSH_HOST` in the matching ignored workstation environment file to the VPS SSH host or an alias from `~/.ssh/config`. The database scripts reuse the existing SSH key/configuration, open a tunnel on a private local Unix socket to the VPS's configured `POSTGRES_PORT`, wait for PostgreSQL to respond, and close the tunnel on success, failure, or interruption. Workstation config files fail fast if `MEDIA_SSH_HOST` is empty. When using the VPS configuration under `/etc/knut-vandrar/`, the scripts connect directly to VPS loopback.
+## Restore and cutover
 
-For example, set `MEDIA_SSH_HOST=knut-vps` in `.env.vps.development` and `.env.vps.production` on your workstation, where `knut-vps` is configured in `~/.ssh/config`. Then run:
+For routine cutovers, capture the dump and matched inventory first. Stage the media against the running destination, verify completeness with the restore dry run, and then perform the confirmed database restore. Check public and authenticated application reads before releasing protections.
 
-```sh
-./scripts/db-backup.sh dev
-./scripts/db-backup.sh prod
-```
+Dry runs and ordinary restores verify the archive hashes and read the Alembic revision from the PostgreSQL dump before confirmation or staging. The dump revision must match both the manifest and the destination application's Alembic head. To recover an incompatible archive, use the historical application for that revision or migrate a separate restored copy through a supported upgrade path and create a fresh matched backup.
 
-SSH runs in batch mode, so unattended backups work with a configured SSH key or agent and a previously verified host key. No SSH password prompt or database port open to the workstation is required. Keep backups somewhere safe and outside the repository.
+Missing or corrupt media is reported with counts and consequences. The operator can accept those warnings by typing the confirmation phrase. The tool loads a staging database and verifies its revision and references again before switching the names in one PostgreSQL transaction. Pause editorial writes and workers during cutover and verification. PostgreSQL closes active connections during the switch.
 
-## Restore
+A confirmed restore prints the operation ID, destination database, staging database, planned predecessor, dump SHA-256, media inventory and a reconciliation command before staging begins. PostgreSQL records the attempt on the staging database, then records the switch atomically with the renames. The record follows the database's OID through the rename and retains the verification result and rollback protection when verification finishes.
 
-Restore takes an environment and a custom-format dump. It validates the archive and database connection before replacing the selected database. By default, it asks you to type the target database name to confirm:
+If the connection drops, run the printed `db-restore.sh --reconcile OPERATION --to ENV --database NAME` command with the original SSH alias for remote destinations. Reconciliation reads the catalog and compares the recorded database identities with the active, staging and predecessor names. A verified cutover exits 0, or 3 if it completed with media integrity warnings. An established pre-cutover failure, a cutover with incomplete verification, or an unknown outcome exits 1. For an unknown outcome, the active database may already have changed. Keep writes paused and reconcile before starting another restore. Retain the staging and predecessor databases until their roles are established. After a confirmed switch with incomplete verification, check application health and the active media inventory before reopening writes or deciding on rollback. Use sync or import to repair missing media and run cleanup in dry-run mode to verify the repair.
 
-```sh
-./scripts/db-restore.sh local backups/knut-vandrar-local-20261105T220000Z.dump
-./scripts/db-restore.sh dev backups/knut-vandrar-dev.dump
-./scripts/db-restore.sh prod backups/knut-vandrar-prod.dump
-```
+Keep the previous database and associated `rollback-…` media protection until acceptance. To roll back using a backup, stage its media and restore its matched dump using the compatible application revision. Release backup and rollback protections after deciding which snapshots to retain. Database administration can remove the retained predecessor database once it is no longer needed.
 
-Restore forcibly disconnects clients, drops and recreates only the selected database, then loads the dump. The selected `POSTGRES_USER` must have permission to drop and recreate that database (the project's PostgreSQL container user does). The source dump is left unchanged. `--yes` skips the confirmation prompt and should only be used intentionally:
+## Initial filesystem migration
 
-```sh
-./scripts/db-restore.sh prod backups/knut-vandrar-prod.dump --yes
-```
+Apply the initial migration against a matched copy of the previous schema and legacy media layout before using the new sync and backup commands. Existing covers are still PostgreSQL blobs at that point. The migration verifies and publishes the files, appends each migrated cover to its hike gallery, and removes the old blob tables in the same database transaction. Any integrity failure aborts the database migration. Files already verified and published can be reused on retry.
 
-Take a fresh backup before restoring over important data. Do not use `docker compose down -v` as a substitute; it removes the persistent database volume.
+Pause editorial writes and workers before taking the fresh matched pre-migration dump and media-volume copy. Verify it with the deployed application revision, including open route reviews and all gallery generations. Size the maintenance window's storage from the actual inventory. Allow for both media layouts, temporary encoding and writes, database storage, WAL, and retained backups. Apply `056_unified_photo_storage` against the matched volume and validate the migrated records, application health and file integrity before reopening editing. Keep the matching recovery pair and legacy files through the rollback decision. If migration fails, resolve the reported integrity problem and retry with the matched volume. To roll back, restore the verified pre-migration database and media together with the compatible application revision.
 
-## Rollback for migrations that consolidate or remove old data
-
-Use the release workflow's migration and smoke checks with an isolated restore of
-the supported deployment baseline. Check the expected schema revision, preserved
-identities and authored data, and the behavior of the migrated application.
-Before deploying a migration that requires snapshot restoration to roll back,
-pause writes and workers and record the currently running application revision
-and the database revision. Capture the database and media volume from that same
-state. Verify that both restore together with the recorded application revision.
-A database-only rehearsal verifies the database portion of recovery.
-
-Build the candidate before cutover. Apply migrations against the target database
-before starting the candidate frontend and workers. Resume writes after the
-backend reports healthy and the admin, public pages, and media checks pass. If
-migration or smoke checks fail, keep writes paused and identify the committed
-schema revision before restarting services. When a migration has changed
-persistent data and the previous application requires the old schema, restore
-the matching database and media snapshots and start the recorded previous
-application revision. Verify its revision, health, authentication and media
-before resuming writes. Use the same backup set for both restores.
+A full VPS backup can cover both the PostgreSQL data directory and the media volume when the backup captures them consistently. Verify the backup's volume coverage and recovery before relying on it. Keep the application database role and deployment configuration available separately from the dump. Preserve PostgreSQL volumes during upgrades and restores.

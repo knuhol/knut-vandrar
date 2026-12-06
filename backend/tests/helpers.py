@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
-from typing import cast
+from typing import Any, cast
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -79,3 +79,20 @@ def _save_translation(
             "confirm_protected_removal": confirm,
         },
     )
+
+
+def _select_uploaded_cover(
+    client: TestClient,
+    hike_id: str,
+    content: bytes,
+    previous: str | None = None,
+) -> dict[str, Any]:
+    path = f"/api/hikes/{hike_id}"
+    upload = client.post(path + "/photos", content=content)
+    assert upload.status_code == 201, upload.text
+    selected = client.put(
+        path + "/photos/cover",
+        json={"photo_id": upload.json()["id"], "expected": previous},
+    )
+    assert selected.status_code == 200, selected.text
+    return cast(dict[str, Any], client.get(path).json())

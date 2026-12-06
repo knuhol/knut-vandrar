@@ -320,7 +320,7 @@ class HikeRead(HikeExtra, TranslatedSectionRead):
     start_point: str | None
     end_point: str | None
     duration_days: int | None
-    image_revision: str | None = None
+    cover_photo_id: UUID | None = None
     cover_image_url: str | None
     cover_sources: HikeCoverSources | None = None
     translation: HikeLocalizedRead

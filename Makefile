@@ -1,4 +1,4 @@
-.PHONY: generate-api generate-api-docker check-api translations-retranslate format-check format-fix lint test check
+.PHONY: generate-api generate-api-docker check-api check-backup-artifacts translations-retranslate format-check format-fix lint test check
 
 BACKEND_PYTHON ?= .venv/bin/python
 
@@ -36,4 +36,7 @@ test:
 	cd frontend && npm test
 	cd backend && $(BACKEND_PYTHON) -m pytest
 
-check: format-check lint test check-api
+check-backup-artifacts:
+	cd backend && $(BACKEND_PYTHON) ../scripts/check-backup-artifacts.py
+
+check: check-backup-artifacts format-check lint test check-api

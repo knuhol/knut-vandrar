@@ -2,6 +2,7 @@ import type * as ReactModule from 'react'
 import { duration } from '@mui/material/styles'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type * as TranslationFieldModule from '@/app/admin/ui/ManagedTranslationField'
+import type * as HikeFieldsModule from '@/app/admin/ui/HikeWorkspace/HikeFields'
 import type * as SectionModule from '@/app/admin/ui/EditorSection'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
@@ -9,7 +10,6 @@ import { adminNavigation, adminRoute, entityHref } from '@/admin/routes'
 import { resources, type Json } from '@/admin/resources'
 import { api, ApiError } from '@/admin/client'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
-import { autosaveDelayMs } from '@/admin/persistence'
 import type { MapShareOperations } from '@/admin/mapshare'
 import messages from '@/admin/messages/en.json'
 
@@ -37,20 +37,32 @@ jest.mock('@/admin/client', () => ({
   api: jest.fn(),
   dataProvider: {},
 }))
-jest.mock('@/app/admin/ui/Fields', () => {
+jest.mock('@/app/admin/ui/Fields', () => ({
+  Fields: () => <div>Fields</div>,
+}))
+jest.mock('@/app/admin/ui/HikeWorkspace/HikeFields', () => {
   const { useContext } = jest.requireActual<typeof ReactModule>('react')
   const { ManagedTranslationScope } = jest.requireActual<typeof TranslationFieldModule>(
     '@/app/admin/ui/ManagedTranslationField',
   )
+  const actual = jest.requireActual<typeof HikeFieldsModule>(
+    '@/app/admin/ui/HikeWorkspace/HikeFields',
+  )
   return {
-    Fields: function Fields({ path }: { path?: string }) {
+    HikeFields: function HikeFields({
+      scope: fieldScope,
+      ...props
+    }: ReactModule.ComponentProps<typeof actual.HikeFields>) {
       const scope = useContext(ManagedTranslationScope)
-      return path === 'english.title' && scope?.onSaved ? (
-        <button type="button" onClick={scope.onSaved}>
-          Acknowledge translation save
-        </button>
-      ) : (
-        <div>Fields</div>
+      return (
+        <>
+          <actual.HikeFields {...props} scope={fieldScope} />
+          {fieldScope === 'journey' && (
+            <button type="button" onClick={scope?.onSaved}>
+              Acknowledge translation save
+            </button>
+          )}
+        </>
       )
     },
   }
@@ -58,16 +70,9 @@ jest.mock('@/app/admin/ui/Fields', () => {
 jest.mock('@/app/admin/ui/GalleryEditor', () => {
   const { EditorSection } = jest.requireActual<typeof SectionModule>('@/app/admin/ui/EditorSection')
   return {
-    GalleryEditor: ({
-      cover,
-      coverSummary,
-    }: {
-      cover: ReactModule.ReactNode
-      coverSummary: string
-    }) => (
-      <EditorSection sectionId="gallery" title="Photos" summary={coverSummary}>
+    GalleryEditor: () => (
+      <EditorSection sectionId="gallery" title="Photos">
         <div>Photo editor</div>
-        {cover}
       </EditorSection>
     ),
   }
@@ -83,6 +88,11 @@ jest.mock('@/app/admin/ui/ImagePreview', () => ({
     </button>
   ),
 }))
+
+beforeEach(() => {
+  window.history.replaceState(null, '', window.location.pathname)
+  HTMLElement.prototype.scrollIntoView = jest.fn()
+})
 
 test('opening a hike loads the photo and achievement editors without React errors', async () => {
   jest
@@ -172,36 +182,6 @@ test('adding a draft information card waits for its URL before attempting a sect
   } finally {
     jest.useRealTimers()
   }
-})
-
-test('an attached cover stays present if its admin preview fails', async () => {
-  jest
-    .mocked(api)
-    .mockImplementation((path) =>
-      Promise.resolve(
-        path === 'hikes/hike-id?locale=en'
-          ? { id: 'hike-id', status: 'planned', cover_image_url: '/api/hikes/hike-id/cover-image' }
-          : [],
-      ),
-    )
-  render(
-    <AdminApp
-      environment="local"
-      route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
-    />,
-  )
-  const section = await screen.findByRole('button', { name: messages.hikeEditor.sections.photos })
-  expect(section).toHaveAccessibleDescription(
-    expect.stringContaining(messages.hikeWorkflow.coverAvailable),
-  )
-  fireEvent.click(section)
-  const preview = screen.getByRole('button', { name: 'Simulate preview failure' })
-  expect(preview).toHaveAttribute('data-src', expect.stringContaining('/cover-image?preview='))
-  fireEvent.click(preview)
-  fireEvent.click(section)
-  expect(section).toHaveAccessibleDescription(
-    expect.stringContaining(messages.hikeWorkflow.coverAvailable),
-  )
 })
 
 test('publishing a hike draft requires confirmation', async () => {
@@ -565,139 +545,6 @@ test('nested records open in the owning hike section', () => {
     )
   }
 })
-
-test('published cover replacements remain staged and guarded until acknowledged', async () => {
-  const held = Promise.withResolvers<Json>()
-  let saved = {
-    id: 'hike-id',
-    published: true,
-    status: 'planned',
-    image_revision: 'old',
-    cover_image_url: '/cover',
-  }
-  const request = jest.mocked(api).mockImplementation((path, method) => {
-    if (method === 'PUT') {
-      return held.promise
-    }
-    return Promise.resolve(path === 'hikes/hike-id?locale=en' ? saved : [])
-  })
-  await act(() =>
-    Promise.resolve(
-      render(
-        <AdminApp
-          environment="local"
-          route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
-        />,
-      ),
-    ),
-  )
-  const gallery = openEditorSection('gallery', messages.hikeEditor.sections.photos)
-  const file = new File(['cover'], 'replacement.png', { type: 'image/png' })
-  const preview = gallery.getByRole('button', { name: 'Simulate preview failure' })
-  const source = preview.dataset.src
-  fireEvent.change(gallery.getByLabelText(messages.image), { target: { files: [file] } })
-  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
-  expect(request.mock.calls.filter(([, method]) => method === 'PUT')).toHaveLength(0)
-  await clickAndSettle(gallery.getByRole('button', { name: messages.persistence.saveImage }))
-  expect(gallery.getByRole('progressbar', { name: messages.persistence.uploading })).toBeVisible()
-  expect(preview.dataset.src).toBe(source)
-  expect(request).toHaveBeenCalledWith('hikes/hike-id/cover-image?expected=old', 'PUT', file)
-  saved = { ...saved, image_revision: 'new' }
-  await act(async () => {
-    held.resolve(saved)
-    await held.promise
-  })
-  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
-})
-
-test.each([true, false])(
-  'cover removal confirms at the commit point (published %s)',
-  async (published) => {
-    const acknowledgement = Promise.withResolvers<Json>()
-    let present = true
-    const path =
-      'hikes/hike-id/cover-image?expected=old' + (published ? '' : '&draft_owner=hike-id')
-    const request = jest.mocked(api).mockImplementation((endpoint, method) => {
-      if (method === 'DELETE') {
-        return acknowledgement.promise
-      }
-      return Promise.resolve(
-        endpoint === 'hikes/hike-id?locale=en'
-          ? {
-              id: 'hike-id',
-              published,
-              status: 'planned',
-              image_revision: present ? 'old' : null,
-              cover_image_url: present ? '/cover' : null,
-            }
-          : [],
-      )
-    })
-    const app = (
-      <AdminApp
-        environment="local"
-        route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
-      />
-    )
-    function visitEditor() {
-      window.history.replaceState(null, '', window.location.pathname)
-      return render(app)
-    }
-    const openPhotos = () => openEditorSection('gallery', messages.hikeEditor.sections.photos)
-    jest.useFakeTimers()
-    try {
-      const mounted = await act(() => Promise.resolve(visitEditor()))
-      const gallery = openPhotos()
-      const preview = gallery.getByRole('button', { name: 'Simulate preview failure' })
-      const remove = gallery.getByRole('button', { name: messages.removeImage })
-      const saveImage = () => gallery.getByRole('button', { name: messages.persistence.saveImage })
-      fireEvent.click(remove)
-      if (published) {
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-        expect(gallery.getByText(messages.persistence.selectedRemoval)).toBeVisible()
-        fireEvent.click(gallery.getByRole('button', { name: messages.cancel }))
-        expect(gallery.queryByText(messages.persistence.selectedRemoval)).not.toBeInTheDocument()
-        fireEvent.click(remove)
-        fireEvent.click(saveImage())
-      }
-      const cancelled = screen.getByRole('dialog')
-      await clickAndSettle(within(cancelled).getByRole('button', { name: messages.cancel }))
-      finishDialogExit(cancelled)
-      expect(request).not.toHaveBeenCalledWith(path, 'DELETE', undefined)
-
-      fireEvent.click(published ? saveImage() : remove)
-      const confirmed = screen.getByRole('dialog')
-      const confirmRemoval = within(confirmed).getByRole('button', {
-        name: messages.confirmActions.image.button,
-      })
-      await clickAndSettle(confirmRemoval)
-      if (!published) {
-        expect(request).not.toHaveBeenCalledWith(path, 'DELETE', undefined)
-        await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
-      } else {
-        finishDialogExit(confirmed)
-      }
-      expect(request).toHaveBeenCalledWith(path, 'DELETE', undefined)
-      expect(confirmed).not.toBeInTheDocument()
-      expect(preview).toBeVisible()
-      expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
-      await act(async () => {
-        present = false
-        acknowledgement.resolve(null)
-        await acknowledgement.promise
-      })
-      expect(preview).not.toBeInTheDocument()
-      mounted.unmount()
-      const reopened = await act(() => Promise.resolve(visitEditor()))
-      expect(
-        openPhotos().queryByRole('button', { name: messages.removeImage }),
-      ).not.toBeInTheDocument()
-      reopened.unmount()
-    } finally {
-      jest.useRealTimers()
-    }
-  },
-)
 
 test('discovery requires saved input and confirmation for both transitions', async () => {
   const request = jest.mocked(api)
