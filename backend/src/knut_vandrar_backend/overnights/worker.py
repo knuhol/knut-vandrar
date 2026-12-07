@@ -8,11 +8,9 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.tracking import GarminSync, HikeReplay
+from knut_vandrar_backend.models.tracking import HikeReplay
 from knut_vandrar_backend.overnights.service import reconcile
-from knut_vandrar_backend.tracking.garmin import utc
-from knut_vandrar_backend.tracking.statistics import tracking_totals
-from knut_vandrar_backend.tracking.store import tracked_fixes
+from knut_vandrar_backend.tracking.store import inreach_fixes
 
 LOCK_ID = 675_282_015
 
@@ -32,34 +30,14 @@ def advance() -> None:
 
 
 def advance_hike(db: Session, hike: Hike, now: datetime, *, detect_now: bool = False) -> None:
-    sync = db.get(GarminSync, hike.id)
-    start = hike.actual_start_at or hike.planned_start_at or (sync.started_at if sync else None)
-    if start is None:
-        return
-    end = min(now, utc(hike.actual_end_at)) if hike.actual_end_at else now
-    fixes = tracked_fixes(db, hike, start, end)
+    fixes = inreach_fixes(db, hike, until=now)
     if not fixes:
         return
-    valid = [fix for fix in fixes if fix.data.get("valid")]
-    if valid:
-        sources = dict(hike.import_sources or {})
-        km, ascent = tracking_totals(valid)
-        for field, value in (
-            ("actual_start_at", valid[0].recorded_at),
-            ("distance_km", km),
-            ("ascent_m", ascent),
-        ):
-            if value is not None and (
-                getattr(hike, field) is None or sources.get(field) in ("planning", "live")
-            ):
-                setattr(hike, field, value)
-                sources[field] = "live"
-        hike.import_sources = sources
     reconcile(
         db,
         hike,
         fixes,
-        end,
+        now,
         live=hike.status == HikeStatus.ONGOING,
         field_boundaries=True,
         detect_now=detect_now,

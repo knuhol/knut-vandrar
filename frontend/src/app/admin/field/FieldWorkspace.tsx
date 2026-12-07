@@ -115,18 +115,14 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     }
   }
 
-  async function start(current: FieldWorkspaceRead, id: string, name: string, simulated: boolean) {
+  async function start(id: string, name: string, simulated: boolean) {
     if (
       await confirmAdmin(
         'startHike',
         fill(simulated ? messages.developer.replayStart : labels.startDetail, { name }),
       )
     ) {
-      await action(() =>
-        api(`${fieldPath}/${id}/start`, 'POST', {
-          configuration_revision: current.configuration_revision,
-        }),
-      )
+      await action(() => api(`${fieldPath}/${id}/start`, 'POST'))
     }
   }
 
@@ -350,7 +346,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
           onTest={(target) => void test(snapshot, target)}
           onDiscovery={() => void discovery(snapshot)}
           onStart={(hike) =>
-            void start(snapshot, hike.id, hike.name || labels.untitled, Boolean(hike.replay_test))
+            void start(hike.id, hike.name || labels.untitled, Boolean(hike.replay_test))
           }
         />
       )}

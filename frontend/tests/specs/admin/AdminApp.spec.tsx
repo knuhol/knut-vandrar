@@ -133,7 +133,7 @@ test('recorded source uploads are unavailable while a hike is ongoing', async ()
   request.mockImplementation((path) =>
     Promise.resolve(
       path === 'hikes/hike-id?locale=en'
-        ? { id: 'hike-id', status: 'ongoing', published: true, english: { title: 'Muddus' } }
+        ? { id: 'hike-id', status: 'ongoing', published: true, english_title: 'Muddus' }
         : [],
     ),
   )
@@ -143,10 +143,11 @@ test('recorded source uploads are unavailable while a hike is ongoing', async ()
       route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
     />,
   )
-  expect(await screen.findByText(messages.hikeImport.afterTracking)).toBeInTheDocument()
-  expect(screen.queryByLabelText(messages.hikeImport.recorded)).not.toBeInTheDocument()
-  expect(screen.queryByLabelText(messages.hikeImport.mapshare)).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: messages.hikeImport.add })).not.toBeInTheDocument()
+  await screen.findByRole('heading', { name: 'Muddus' })
+  fireEvent.click(screen.getByRole('button', { name: messages.hikeEditor.sections.tracking }))
+  expect(await screen.findByText(messages.hikeImport.noSourcesOngoing)).toBeVisible()
+  expect(screen.getByLabelText(messages.hikeImport.recorded)).toBeDisabled()
+  expect(screen.getByLabelText(messages.hikeImport.mapshare)).toBeDisabled()
 })
 
 test('adding a draft information card waits for its URL before attempting a section save', async () => {
@@ -463,40 +464,23 @@ test('failed settings saves retain the input and keep the navigation warning unt
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
 })
 
-test.each([true, false])(
-  'opens the requested track record directly (review %s)',
-  async (review) => {
-    const id = 'record-id'
-    jest.mocked(api).mockResolvedValue({ id, name: 'Kungsleden', stages: [] })
-    render(
-      <AdminApp
-        environment="local"
-        route={{ workspace: 'track-collections', selection: { id, review } }}
-      />,
-    )
-    expect(await screen.findByDisplayValue('Kungsleden')).toBeInTheDocument()
-    const trail = screen.getByRole('navigation', { name: messages.adminBreadcrumbs.label })
-    expect(within(trail).getByRole('link')).toHaveAttribute('href', '/admin/track-collections')
-    expect(trail.querySelector('[aria-current="page"]')).toHaveTextContent(
-      review ? 'Review Kungsleden import' : 'Kungsleden',
-    )
-    expect(api).toHaveBeenCalledWith(
-      review ? 'track-collections/reviews/record-id' : 'track-collections/record-id',
-      'GET',
-      undefined,
-      expect.any(AbortSignal),
-    )
-    const index = screen.getByRole('navigation', { name: messages.editor.sections })
-    fireEvent.click(within(index).getByRole('button', { name: messages.editor.sections }))
-    const links = within(index).getAllByRole('link')
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(
-      review ? ['#review', '#source'] : ['#template'],
-    )
-    expect(links.map((link) => link.textContent.trim().charAt(0))).toEqual(
-      review ? ['1', '2'] : ['1'],
-    )
-  },
-)
+test('opens the requested canonical route template directly', async () => {
+  const id = 'record-id'
+  jest.mocked(api).mockResolvedValue({ id, name: 'Kungsleden', stages: [] })
+  render(
+    <AdminApp environment="local" route={{ workspace: 'track-collections', selection: { id } }} />,
+  )
+  expect(await screen.findByDisplayValue('Kungsleden')).toBeInTheDocument()
+  const trail = screen.getByRole('navigation', { name: messages.adminBreadcrumbs.label })
+  expect(within(trail).getByRole('link')).toHaveAttribute('href', '/admin/track-collections')
+  expect(trail.querySelector('[aria-current="page"]')).toHaveTextContent('Kungsleden')
+  expect(api).toHaveBeenCalledWith(
+    'track-collections/record-id',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+})
 
 test('a same-template route refresh retains the selected draft and a different template starts clean', async () => {
   const request = jest
@@ -509,10 +493,7 @@ test('a same-template route refresh retains the selected draft and a different t
       ),
     )
   const template = (id: string) => (
-    <AdminApp
-      environment="local"
-      route={{ workspace: 'track-collections', selection: { id, review: false } }}
-    />
+    <AdminApp environment="local" route={{ workspace: 'track-collections', selection: { id } }} />
   )
   const { rerender } = render(template('one'))
   const name = await screen.findByDisplayValue('track-collections/one')

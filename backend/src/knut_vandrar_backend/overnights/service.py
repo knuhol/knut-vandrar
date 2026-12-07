@@ -5,12 +5,12 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from hashlib import md5
 from uuid import UUID, uuid4, uuid5
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.hikes.lifecycle import hike_zone
 from knut_vandrar_backend.maps.geometry import distance
 from knut_vandrar_backend.models.enums import AccommodationType
 from knut_vandrar_backend.models.hike import Hike
@@ -291,6 +291,9 @@ def reconcile(
             .with_for_update()
         )
     )
+    zone = hike_zone(hike)
+    if zone is None:
+        return existing
     field_confirmed = {
         row: {
             day: evidence
@@ -352,7 +355,7 @@ def reconcile(
         for candidate in candidates(
             ordered_fixes,
             until,
-            ZoneInfo(hike.time_zone),
+            zone,
             live=live,
             field_boundaries=field_boundaries,
             detect_now=detect_now,

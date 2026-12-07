@@ -79,8 +79,9 @@ def test_standalone_checks_only_saved_feed_and_invalidates_on_change(
 def test_failed_fresh_check_leaves_activation_unchanged(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, error: Exception, status: str, reason: str
 ) -> None:
-    hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
-    body = _planned_payload(status="ongoing", actual_start_at="2026-09-17T08:00:00Z")
+    from tests.test_kv55_domain import publishable_plan
+
+    hike_id, _, _ = publishable_plan(client)
     assert client.post(TEST).json()["status"] == "empty"
 
     def failed(*_: object) -> list[Fix]:
@@ -88,20 +89,23 @@ def test_failed_fresh_check_leaves_activation_unchanged(
 
     monkeypatch.setattr(connection, "fetch_fixes", failed)
     assert client.put(DISCOVERY, json={"armed": True}).status_code == 409
-    start = client.put(f"/api/hikes/{hike_id}", json=body)
-    assert start.status_code == 409 and reason in start.json()["detail"]
-    assert client.get(f"/api/hikes/{hike_id}").json()["status"] == "planned"
     tested = client.post(TEST).json()
     assert tested["status"] == status and reason in tested["detail"]
     assert client.get(OPERATIONS).json()["verification"] == tested
     assert not client.get(OPERATIONS).json()["polling_expected"]
+    start = client.post(f"/api/admin/field/{hike_id}/start")
+    assert start.status_code == 204, start.text
+    assert client.get(f"/api/hikes/{hike_id}").json()["status"] == "ongoing"
 
 
 def test_active_connection_edit_preserves_saved_configuration_and_lifecycle_on_failure(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from tests.test_kv55_domain import publishable_plan
+
     armed = client.put(DISCOVERY, json={"armed": True}).json()["armed_at"]
-    hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    hike_id, _, _ = publishable_plan(client)
+    start = f"/api/admin/field/{hike_id}/start"
 
     def verify(_url: str, password: str, *_: object) -> list[Fix]:
         if password != "working":
@@ -116,17 +120,16 @@ def test_active_connection_edit_preserves_saved_configuration_and_lifecycle_on_f
         "active": False,
         "tracking_interval_minutes": 10,
     }
-    start = _planned_payload(status="ongoing", actual_start_at="2026-09-17T08:00:00Z")
-    assert client.put(f"/api/hikes/{hike_id}", json=start).status_code == 409
+    assert client.post(start).status_code == 409
     assert client.get(DISCOVERY).json()["armed_at"] == armed
     for password in ("working", "wrong"):
         result = client.put(MAPSHARE, json={**body, "password": password})
         assert result.status_code == (200 if password == "working" else 409)
 
-    assert client.put(f"/api/hikes/{hike_id}", json=start).status_code == 409
+    assert client.post(start).status_code == 409
     assert client.get(DISCOVERY).json()["armed_at"] == armed
     assert client.put(DISCOVERY, json={"armed": False, "expected_armed_at": armed}).is_success
-    assert client.put(f"/api/hikes/{hike_id}", json=start).is_success
+    assert client.post(start).is_success
     current = client.get(OPERATIONS).json()
     assert current["ongoing_hike"]["id"] == hike_id
     assert current["discovery"] == {"ongoing": True, "armed_at": None, "can_arm": False}
@@ -225,11 +228,8 @@ def test_discovery_enriches_localized_titles_without_queuing_paid_work(
 ) -> None:
     factory = app.state.testing_session_local
     monkeypatch.setattr(discovery, "SessionLocal", factory)
-    monkeypatch.setattr(discovery, "tile_index", lambda _: ("tiles", 10))
     monkeypatch.setattr(
-        discovery,
-        "read_poi_tile",
-        lambda *_: [([15.0, 59.0], {"name": "Forest", "name:sv": "Skogen"}, None)],
+        discovery, "nearby_place", lambda *_: {"name": "Forest", "name:sv": "Skogen"}
     )
     now = datetime.now(UTC)
     with factory.begin() as db:
@@ -254,7 +254,7 @@ def test_discovery_enriches_localized_titles_without_queuing_paid_work(
     with factory() as db:
         hike = db.get(Hike, hike_id)
         assert hike is not None
-        assert hike.published and not hike.import_sources["discovery_place_pending"]
+        assert hike.published and not hike.discovery_naming["discovery_place_pending"]
         titles = {row.locale_code: row.title.split(" · ")[0] for row in hike.translations}
         assert titles == {"en": "Forest", "sv": "Skogen", "cs": "Forest"}
         (job,) = db.scalars(select(TranslationJob))
@@ -302,37 +302,33 @@ def test_start_ignores_saved_import_end_and_keeps_imported_points(
 ) -> None:
     from uuid import UUID
 
-    hike_id = UUID(client.post("/_test/published-hikes", json=_planned_payload()).json()["id"])
+    from tests.test_kv55_domain import publishable_plan
+
+    ident, _, _ = publishable_plan(client)
+    hike_id = UUID(ident)
     now = datetime.now(UTC)
-    factory = app.state.testing_session_local
-    with factory.begin() as db:
+    with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
-        hike.import_sources = {"actual_end_at": "mapshare", "observations": "mapshare"}
+        assert hike
         hike.actual_end_at = now - timedelta(days=1)
-        hike.planned_start_at = hike.planned_end_at = None
         db.add(
             GarminPoint(
                 hike_id=hike_id,
                 source_id="mapshare:sample",
-                recorded_at=now,
+                source="mapshare",
+                recorded_at=now - timedelta(days=2),
                 retrieved_at=now,
                 data={"valid": True, "coordinates": [14, 58]},
             )
         )
-    response = client.patch(
-        f"/api/hikes/{hike_id}",
-        json={
-            "context": {"published": True, "status": "planned"},
-            "changes": [
-                {"path": ["status"], "before": "planned", "value": "ongoing"},
-                {"path": ["actual_start_at"], "before": None, "value": now.isoformat()},
-            ],
-        },
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["actual_end_at"] is None
+    response = client.post(f"/api/admin/field/{hike_id}/start")
+    assert response.status_code == 204, response.text
+    row = client.get(f"/api/hikes/{hike_id}").json()
+    assert row["tracking_end_at"] is None
+    assert row["actual_start_at"] is None
+    assert row["awaiting_departure"] is True
     assert client.get(OPERATIONS).json()["last_tracking_point"] is None
-    with factory() as db:
+    with app.state.testing_session_local() as db:
         assert db.get(GarminPoint, (hike_id, "mapshare:sample")) is not None
 
 
@@ -344,10 +340,7 @@ def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(
 
     factory = app.state.testing_session_local
     monkeypatch.setattr(discovery, "SessionLocal", factory)
-    monkeypatch.setattr(discovery, "tile_index", lambda _: ("tiles", 10))
-    monkeypatch.setattr(
-        discovery, "read_poi_tile", lambda *_: [([15.0, 59.0], {"name": "Forest"}, None)]
-    )
+    monkeypatch.setattr(discovery, "nearby_place", lambda *_: {"name": "Forest"})
     stamp = datetime.now(UTC)
     with factory.begin() as db:
         config = db.get(GarminSettings, 1)

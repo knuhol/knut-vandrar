@@ -206,7 +206,7 @@ def test_legacy_migration_preserves_text_urls_and_job_history(
                 """),
                     {"id": owner},
                 )
-            command.upgrade(Config("alembic.ini"), "head")
+            command.upgrade(Config("alembic.ini"), "056_unified_photo_storage")
         with engine.connect() as conn:
             states = conn.execute(
                 text("""
@@ -539,14 +539,9 @@ def test_hike_section_saves_both_targets_against_the_new_source(
     postgres_editor_client: TestClient,
 ) -> None:
     client = postgres_editor_client
-    from tests.helpers import _planned_payload
+    from tests.test_kv55_domain import publishable_plan
 
-    created = client.post(
-        "/_test/published-hikes",
-        json=_planned_payload(english={"title": "Original hike", "summary_markdown": ""}),
-    )
-    assert created.is_success, created.text
-    owner = created.json()["id"]
+    owner, _, _ = publishable_plan(client)
     endpoint = f"/api/hikes/{owner}"
     fields = f"/api/translations/fields/hike/title/{owner}"
 
@@ -573,7 +568,7 @@ def test_hike_section_saves_both_targets_against_the_new_source(
         client,
         endpoint,
         "title",
-        "Original hike",
+        "Test route",
         "New hike",
         context={"published": True, "status": "planned"},
         translation_changes=[edit("sv", "Vandring"), edit("cs", "Nová túra")],

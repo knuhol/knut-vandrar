@@ -32,6 +32,7 @@ test.each([
 })
 
 test.each([
+  ['track-collections/example', 'track-collections', 'Route templates', 'Forest route'],
   ['hikes/example', 'hikes', 'Hikes', 'Muddus'],
   ['locations/example', 'locations', 'Locations', 'Skuleskogen'],
   ['page-locales/example', 'page-locales', 'Pages', 'About Knut'],
@@ -52,7 +53,6 @@ test.each([
   ['tags/reorder', 'Reorder tags'],
   ['hikes/new', 'Create hike'],
   ['track-collections/new', 'Create route template'],
-  ['track-collections/reviews/example', 'Review route'],
   ['translation-configurations/new', 'Add configuration'],
   ['translation-configurations/assignments', 'Field assignments'],
 ])('%s has an explicit breadcrumb label without a saved name', (path, label) => {

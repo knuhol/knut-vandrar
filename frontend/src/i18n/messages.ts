@@ -5,6 +5,7 @@ export const messages = {
     Site: {
       ongoingHikeLink: 'Jag vandrar!',
       hikeLiveBadge: 'Live',
+      hikeAwaitingDeparture: 'Väntar på avfärd',
       ongoingHikeCompact: 'På tur',
       hikeOverview: 'Översikt',
       expandAllChapters: 'Visa alla kapitel',
@@ -56,7 +57,6 @@ export const messages = {
         stageState: {
           pending: 'Ej slutförd',
           completed: 'Slutförd',
-          skipped: 'Överhoppad',
         },
         presumedOvernight: 'Förmodad övernattning',
         nightNumber: 'Natt {number, number}',
@@ -354,6 +354,7 @@ export const messages = {
     Site: {
       ongoingHikeLink: 'I’m hiking!',
       hikeLiveBadge: 'Live',
+      hikeAwaitingDeparture: 'Awaiting departure',
       ongoingHikeCompact: 'Hiking',
       hikeOverview: 'Hike overview',
       expandAllChapters: 'Expand all chapters',
@@ -405,7 +406,6 @@ export const messages = {
         stageState: {
           pending: 'Not completed',
           completed: 'Completed',
-          skipped: 'Stage skipped',
         },
         presumedOvernight: 'Presumed overnight stay',
         nightNumber: 'Night {number, number}',
@@ -692,6 +692,7 @@ export const messages = {
     Site: {
       ongoingHikeLink: 'Právě hikuju!',
       hikeLiveBadge: 'Živě',
+      hikeAwaitingDeparture: 'Čeká se na odchod',
       ongoingHikeCompact: 'Hikuju',
       hikeOverview: 'Přehled hiku',
       expandAllChapters: 'Rozbalit všechny kapitoly',
@@ -741,7 +742,6 @@ export const messages = {
         stageState: {
           pending: 'Nedokončená',
           completed: 'Dokončená',
-          skipped: 'Vynechaná',
         },
         presumedOvernight: 'Předpokládané přenocování',
         nightNumber: 'Noc {number, number}',

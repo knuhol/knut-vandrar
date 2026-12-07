@@ -53,7 +53,6 @@ class AdminListItem(BaseModel):
     relations: list[ListingRelation] = []
     time_zone: str | None = None
     distance_km: float | None = None
-    direction: str | None = None
     can_delete: bool | None = None
     thumbnail_url: str | None = None
 
@@ -174,10 +173,9 @@ def _tracks() -> ListingQuery:
         TrackCollection.name.label("title"),
         case(
             (TrackCollection.location_id.is_not(None), "trail"),
-            (TrackCollection.hike_id.is_not(None), "hike"),
-            else_="unattached",
+            else_="hike",
         ).label("status"),
-        TrackCollection.direction,
+        TrackCollection.published,
         collection_deletable().label("can_delete"),
     )
 

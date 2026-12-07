@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from knut_vandrar_backend.api import tracking
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.models.enums import HikeStatus
+from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
@@ -19,20 +19,20 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import reconcile
 from knut_vandrar_backend.tracking import routes
 from knut_vandrar_backend.tracks.gpx import store
-from knut_vandrar_backend.tracks.sources import SINGLE_GPX_ID
 from tests.test_garmin_tracking import START, _fix, _kml
 
 
-def seed(root: Path, source_id: str = "123") -> UUID:
+def seed(root: Path, *, single: bool = False) -> UUID:
     with app.state.testing_session_local.begin() as db:
         hike = Hike(status=HikeStatus.ONGOING, actual_start_at=START)
         db.add(hike)
         db.flush()
-        collection = TrackCollection(hike_id=hike.id, source_id=source_id, name="Test collection")
+        collection = TrackCollection(hike_id=hike.id, source_id="fixture", name="Test collection")
         db.add(collection)
         db.flush()
         hike.track_collection_id = collection.id
-        boundaries = [15.0, 15.006, 15.012, 15.024] if source_id != SINGLE_GPX_ID else [15, 15.024]
+        hike.route_direction = RouteDirection.FORWARD
+        boundaries = [15, 15.024] if single else [15.0, 15.006, 15.012, 15.024]
         for index, (start, end) in enumerate(zip(boundaries, boundaries[1:], strict=False)):
             # The middle stage file runs opposite to the other stages.
             a, b = (end, start) if index == 1 else (start, end)
@@ -44,12 +44,13 @@ def seed(root: Path, source_id: str = "123") -> UUID:
                 TrackRoute(
                     collection_id=collection.id,
                     source_id=str(index),
+                    position=index,
+                    reverse_geometry=index == 1,
                     digest=store(root, data.encode()),
                     details={
-                        "source_order": index,
                         "stage": str(index + 1),
-                        "start": "South" if index != 1 else "North",
-                        "end": "North" if index != 1 else "South",
+                        "start": "South",
+                        "end": "North",
                     },
                 )
             )
@@ -123,7 +124,7 @@ def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
     hike_id = seed(tmp_path)
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
     stage_path = f"/api/hikes/{hike_id}/stages"
-    first, second, _ = client.get(stage_path).json()
+    first, second, third = client.get(stage_path).json()
     view = "/api/admin/field"
     initial = client.get(view).json()["ongoing"]["stages"]
     assert initial["completed"] == 0 and initial["total"] == 3
@@ -151,10 +152,8 @@ def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
     with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
         assert hike and hike.track_collection_id
-        template = db.get(TrackCollection, hike.track_collection_id)
-        assert template
-        template.hike_id = None
-        hike.start_stage, hike.end_stage = 3, 1
+        hike.route_direction = RouteDirection.BACKWARD
+        hike.start_stage, hike.end_stage = UUID(third["track_id"]), UUID(first["track_id"])
     reversed_view = client.get(view).json()["ongoing"]["stages"]
     assert reversed_view["current"]["number"] == "3"
     assert (reversed_view["current"]["start"], reversed_view["current"]["end"]) == (
@@ -172,7 +171,8 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
     assert client.get(f"{prefix}/stages", headers={"Authorization": ""}).status_code == 401
     first, second, _ = client.get(f"{prefix}/stages").json()
     first_path = f"{prefix}/stages/{first['track_id']}"
-    override = {"status": "skipped"}
+    override = {"status": "pending"}
+    assert client.put(first_path, json={"status": "skipped"}).status_code == 422
     assert client.put(first_path, json=override, headers={"Authorization": ""}).status_code == 401
     assert client.put(f"{prefix}/stages/{uuid4()}", json=override).status_code == 404
     assert (
@@ -195,11 +195,11 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
             for minute in minutes:
                 point = _fix(minute, 15.014)
                 fixes.append(replace(point, retrieved_at=datetime(2026, 9, 21, tzinfo=UTC)))
-            assert reconcile(db, hike, route, fixes) == 2
+            reconcile(db, hike, route, [], fixes, "live")
 
     apply_fixes(1500)
     second_path = f"{prefix}/stages/{second['track_id']}"
-    assert client.put(first_path, json={"status": "skipped"}).is_success
+    assert client.put(first_path, json=override).is_success
     assert client.put(
         second_path, json={"status": "completed", "completion_date": "2026-09-16"}
     ).is_success
@@ -214,7 +214,7 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
     first, second, _ = client.get(f"{prefix}/stages").json()
     assert first["automatic_date"] == second["automatic_date"] == "2026-09-17"
     public = client.get(f"{prefix}/planned-map").json()["stages"]
-    assert public[0]["status"] == "skipped"
+    assert public[0]["status"] == "pending"
     assert public[0]["completion_date"] is None
     assert public[1]["status"] == "completed"
     assert public[1]["completion_date"] == "2026-09-16"
@@ -250,14 +250,14 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
 def test_standalone_gpx_keeps_route_without_stage_data(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    hike_id = seed(tmp_path, SINGLE_GPX_ID)
+    hike_id = seed(tmp_path, single=True)
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
     prefix = f"/api/hikes/{hike_id}"
     planned = client.get(f"{prefix}/planned-map").json()
     assert len(planned["lines"]) == 1
     assert planned["total"] > 0
     assert planned["stages"] == []
-    assert client.get(f"{prefix}/stages").json() == []
+    assert len(client.get(f"{prefix}/stages").json()) == 1
     overview = client.get("/api/admin/field").json()["ongoing"]["stages"]
-    assert overview["total"] == 0 and overview["current"] is None
+    assert overview["total"] == 1 and overview["current"] is not None
     assert overview["planned_km"] == planned["total"] / 1000

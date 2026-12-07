@@ -203,16 +203,16 @@ test.each([
   )
 })
 
-test('clearing stopping coordinates clears the submitted stage', () => {
+test('a stopping stage can be retained before the stopping coordinates are known', () => {
   const schema = schemaFor('HikeWrite')
+  const stage = 'a0000000-0000-4000-8000-000000000001'
   const value = {
     status: 'aborted',
     stop_latitude: null,
     stop_longitude: null,
-    stop_stage: '11',
+    stop_stage: stage,
   }
-  expect(prepareWrite(schema, value)).toMatchObject({ stop_stage: null })
-  expect(value.stop_stage).toBe('11')
+  expect(prepareWrite(schema, value)).toMatchObject({ stop_stage: stage })
 })
 
 test('page templates follow the selected page and hide irrelevant template fields', () => {

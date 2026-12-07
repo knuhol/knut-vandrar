@@ -1,17 +1,16 @@
-"""Admin endpoints for reviewing, managing, and selecting track collections."""
+"""Admin endpoints for route templates and independently ordered stages."""
 
-import copy
+import base64
+import binascii
 import hashlib
-import json
-import logging
-from typing import Annotated, Any, Literal
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated
 from uuid import UUID, uuid4
-from xml.etree.ElementTree import ParseError
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, false, func, or_, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
@@ -19,25 +18,29 @@ from knut_vandrar_backend.api.editing import SectionPatch
 from knut_vandrar_backend.api.listing_relations import ListingRelation, listing_relations
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.hikes.publication import normalize_discoveries
+from knut_vandrar_backend.hikes.reconcile import reconcile_route_names, selected_route
+from knut_vandrar_backend.maps.geometry import segments
 from knut_vandrar_backend.media.transactions import protect_transaction
-from knut_vandrar_backend.models.enums import LocationKind
+from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
-from knut_vandrar_backend.models.track import TrackCollection, TrackDraft, TrackRoute
+from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tracks.admin_bundle import review_bundle
-from knut_vandrar_backend.tracks.gpx import normalize, store, track_path
-from knut_vandrar_backend.tracks.import_zip import MAX_ARCHIVE_BYTES
-from knut_vandrar_backend.tracks.selection import (
-    collection_attachment,
-    collection_deletable,
-    lock_template_routes,
+from knut_vandrar_backend.tracking.discovery import lock_tracking
+from knut_vandrar_backend.tracks.gpx import store
+from knut_vandrar_backend.tracks.service import (
+    StageUpload,
+    add_stage,
+    can_edit_structure,
+    new_template,
+    readiness_issues,
+    stage_fields,
+    stages_for,
+    used_by_hike,
 )
-from knut_vandrar_backend.tracks.service import FIELDS, MissingStagedRoute, publish
-
-logger = logging.getLogger(__name__)
+from knut_vandrar_backend.tracks.uploads import stage_from_gpx, template_upload
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
-
 router = APIRouter(
     prefix="/api/track-collections", tags=["tracks"], dependencies=[Depends(require_admin_auth)]
 )
@@ -47,37 +50,123 @@ class TrackCollectionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     name: str
-    source_id: str
-    direction: str | None
+    published: bool
     location_id: UUID | None
     hike_id: UUID | None
 
 
+class CollectionStage(BaseModel):
+    id: UUID
+    position: int
+    name: str | None
+    stage: str | None
+    start: str | None
+    end: str | None
+
+
+class TrackCollectionDetail(TrackCollectionRead):
+    can_delete: bool
+    can_edit_structure: bool
+    can_promote: bool
+    relations: list[ListingRelation]
+    stages: list[CollectionStage]
+
+
+class RouteFile(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content: str = Field(min_length=1, max_length=47_000_000)
+
+    def decode(self) -> bytes:
+        try:
+            return base64.b64decode(self.content, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise ValueError("Upload a valid file.") from exc
+
+
+class CreateTemplate(BaseModel):
+    request_id: UUID | None = None
+    location_id: UUID
+    name: str = Field(default="", max_length=300)
+    file: RouteFile | None = None
+
+
+class StageLabels(BaseModel):
+    name: str | None = Field(default=None, max_length=300)
+    stage: str | None = Field(default=None, max_length=40)
+    start: str | None = Field(default=None, max_length=300)
+    end: str | None = Field(default=None, max_length=300)
+
+
+class TemplateMetadata(BaseModel):
+    name: str = Field(max_length=300)
+    stages: dict[UUID, StageLabels]
+
+
+class TemplateOwner(BaseModel):
+    request_id: UUID | None = None
+    location_id: UUID
+    name: str | None = Field(default=None, max_length=300)
+
+
+class StageOrder(BaseModel):
+    stage_ids: list[UUID]
+
+
+class TemplatePublication(BaseModel):
+    published: bool
+
+
+def get_template(db: Session, template_id: UUID, *, lock: bool = False) -> TrackCollection:
+    template = db.get(TrackCollection, template_id, with_for_update=lock)
+    if template is None:
+        raise HTTPException(404, "Route template not found.")
+    return template
+
+
+def show_stage(stage: TrackRoute) -> CollectionStage:
+    return CollectionStage.model_validate(
+        {"id": stage.id, "position": stage.position, **stage_fields(stage)}
+    )
+
+
+def collection_detail(db: Session, template: TrackCollection) -> TrackCollectionDetail:
+    hike = db.get(Hike, template.hike_id) if template.hike_id else None
+    return TrackCollectionDetail(
+        **TrackCollectionRead.model_validate(template).model_dump(),
+        can_delete=not used_by_hike(db, template),
+        can_edit_structure=can_edit_structure(db, template),
+        can_promote=bool(hike and hike.location_id and hike.track_collection_id == template.id),
+        relations=listing_relations(db, "track-collections", [template.id]).get(template.id, []),
+        stages=[show_stage(stage) for stage in stages_for(db, template.id)],
+    )
+
+
+def apply_readiness(
+    template: TrackCollection, stages: list[TrackRoute], root: Path = settings.media_root
+) -> None:
+    if issues := readiness_issues(template, stages, root):
+        raise HTTPException(422, [{"loc": list(path), "msg": msg} for path, msg in issues.items()])
+
+
+def lock_location(db: Session, location_id: UUID) -> None:
+    if db.get(HikingLocation, location_id, with_for_update={"read": True}) is None:
+        raise HTTPException(422, [{"loc": ["location_id"], "msg": "Select an existing location."}])
+
+
 @router.get("", response_model=Page[TrackCollectionRead], openapi_extra={"x-admin-only": True})
 def list_collections(
-    db: Annotated[Session, Depends(get_db)],
+    db: DatabaseSession,
     location_id: UUID | None = None,
     hike_id: UUID | None = None,
-    unattached: bool = False,
-    attachment: Literal["unattached", "trail", "hike"] | None = None,
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Page[TrackCollectionRead]:
     query = select(TrackCollection)
-    if attachment:
-        query = query.where(collection_attachment(attachment))
-    elif unattached:
-        query = query.where(
-            TrackCollection.location_id.is_(None), TrackCollection.hike_id.is_(None)
-        )
-    elif location_id and not hike_id:
-        query = query.where(TrackCollection.location_id == location_id)
-    elif location_id or hike_id:
+    if location_id or hike_id:
         query = query.where(
             or_(
                 TrackCollection.location_id == location_id if location_id else false(),
                 TrackCollection.hike_id == hike_id if hike_id else false(),
-                TrackCollection.location_id.is_(None) & TrackCollection.hike_id.is_(None),
             )
         )
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
@@ -94,531 +183,247 @@ def list_collections(
     )
 
 
-class TrailFileRead(BaseModel):
-    id: UUID
-    name: str
-
-
-@router.get(
-    "/{collection_id}/routes",
-    response_model=Page[TrailFileRead],
-    openapi_extra={"x-admin-only": True},
-)
-def trail_files(
-    collection_id: UUID,
-    db: Annotated[Session, Depends(get_db)],
-    limit: Limit = 20,
-    offset: Offset = 0,
-) -> Page[TrailFileRead]:
-    query = select(TrackRoute).where(TrackRoute.collection_id == collection_id)
-    count = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    routes = db.scalars(
-        query.order_by(TrackRoute.details["source_order"].as_integer(), TrackRoute.id)
-        .offset(offset)
-        .limit(limit)
-    )
-    return Page(
-        items=[
-            TrailFileRead(
-                id=route.id,
-                name=route.overrides.get("name") or route.details.get("name") or route.source_id,
-            )
-            for route in routes
-        ],
-        total=count,
-        limit=limit,
-        offset=offset,
-    )
-
-
-class StageReview(BaseModel):
-    source_id: str
-    position: int
-    name: str
-    stage: str
-    start: str | None = None
-    end: str | None = None
-    reviewed: bool = False
-
-
-class CollectionReview(BaseModel):
-    revision: str
-    source_revision: str
-    id: UUID
-    name: str
-    direction: Literal["forward", "backward"]
-    staged: bool
-    stages: list[StageReview]
-    errors: list[str]
-
-
-class ReviewWrite(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=300)
-    direction: Literal["forward", "backward"] | None = None
-    stage: StageReview | None = None
-    accept_all: bool = False
-    expected: CollectionReview | None = None
-
-
-class StageRename(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: UUID
-    name: str = Field(min_length=1, max_length=300)
-
-
-class TrackCollectionWrite(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    name: str = Field(min_length=1, max_length=300)
-    stages: list[StageRename] = Field(default_factory=list)
-    attach_trail_id: UUID | None = None
-
-
-class CollectionStage(BaseModel):
-    id: UUID
-    name: str
-    stage: str
-    start: str | None
-    end: str | None
-
-
-class TrackCollectionDetail(TrackCollectionRead):
-    unattached: bool
-    can_delete: bool
-    relations: list[ListingRelation]
-    staged: bool
-    stages: list[CollectionStage]
-
-
-def is_unattached(db: Session, collection_id: UUID) -> bool:
-    return (
-        db.scalar(
-            select(TrackCollection.id).where(
-                TrackCollection.id == collection_id, collection_attachment("unattached")
-            )
-        )
-        is not None
-    )
-
-
-def collection_detail(db: Session, collection: TrackCollection) -> TrackCollectionDetail:
-    routes = db.scalars(
-        select(TrackRoute)
-        .where(TrackRoute.collection_id == collection.id)
-        .order_by(TrackRoute.details["source_order"].as_integer(), TrackRoute.id)
-    )
-    stages = []
-    for route in routes:
-        fields = {**route.details, **route.overrides}
-        stages.append(
-            CollectionStage(
-                id=route.id,
-                name=str(fields.get("name") or route.source_id),
-                stage=str(fields.get("stage") or ""),
-                start=fields.get("start"),
-                end=fields.get("end"),
-            )
-        )
-    return TrackCollectionDetail(
-        **TrackCollectionRead.model_validate(collection).model_dump(),
-        unattached=is_unattached(db, collection.id),
-        can_delete=bool(
-            db.scalar(select(collection_deletable()).where(TrackCollection.id == collection.id))
-        ),
-        relations=listing_relations(db, "track-collections", [collection.id]).get(
-            collection.id, []
-        ),
-        staged=len(stages) > 1 and collection.details.get("staged", True),
-        stages=stages,
-    )
-
-
-def review_detail(draft: TrackDraft) -> CollectionReview:
-    data = draft.data
-    stages = []
-    for identifier, route in sorted(
-        data["routes"].items(), key=lambda item: item[1]["details"]["source_order"]
-    ):
-        fields = {**route["details"], **route["overrides"]}
-        stages.append(
-            StageReview(
-                source_id=identifier,
-                position=fields["source_order"] + 1,
-                name=fields["name"],
-                stage=fields["stage"],
-                start=fields["start"],
-                end=fields["end"],
-                reviewed=route["reviewed"],
-            )
-        )
-    return CollectionReview(
-        revision=hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest(),
-        source_revision=hashlib.sha256(
-            json.dumps(
-                {
-                    key: [
-                        route["details"].get("source_digest", route["digest"]),
-                        route["details"]["source_order"],
-                    ]
-                    for key, route in data["routes"].items()
-                },
-                sort_keys=True,
-            ).encode()
-        ).hexdigest(),
-        id=draft.id,
-        name=data["name"],
-        direction=data["direction"],
-        stages=stages,
-        staged=data.get("expected", len(stages)) > 1,
-        errors=list(data["errors"].values()),
-    )
-
-
-def require_review(db: Session, draft_id: UUID, *, lock: bool = False) -> TrackDraft:
-    draft = db.get(TrackDraft, draft_id, with_for_update=lock)
-    if not draft or not draft.data.get("admin_library"):
-        raise HTTPException(404, "Import review not found")
-    return draft
-
-
-def collection_conflict(error: IntegrityError) -> HTTPException:
-    constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
-    if (
-        constraint == "uq_track_collection_name"
-        or "UNIQUE constraint failed: track_collections.name" in str(error.orig)
-    ):
-        return HTTPException(
-            409, [{"loc": ["name"], "msg": "A route template with this name already exists"}]
-        )
-    if constraint == "track_collections_location_id_source_id_key" or (
-        "UNIQUE constraint failed: track_collections.location_id, track_collections.source_id"
-        in str(error.orig)
-    ):
-        return HTTPException(
-            409,
-            [
-                {
-                    "loc": ["attach_trail_id"],
-                    "msg": "This location already has a template from the same source",
-                }
-            ],
-        )
-    raise error
-
-
-def commit_collection(db: Session) -> None:
+@router.post("", status_code=201)
+def create_collection(body: CreateTemplate, db: DatabaseSession) -> TrackCollectionDetail:
+    digest, existing = template_request(db, body, "create")
+    if existing is not None:
+        return collection_detail(db, existing)
+    suggested = ""
+    stages: list[StageUpload] = []
     try:
+        if body.file:
+            suggested, stages = template_upload(body.file.filename, body.file.decode())
+        lock_location(db, body.location_id)
+        template = new_template(
+            db,
+            body.name or suggested,
+            stages,
+            settings.media_root,
+            location_id=body.location_id,
+            template_id=body.request_id,
+        )
+        if digest:
+            template.details = {"creation_request": digest}
         db.commit()
-    except IntegrityError as error:
-        db.rollback()
-        raise collection_conflict(error) from error
-
-
-class ReviewSummary(BaseModel):
-    id: UUID
-    name: str
-
-
-@router.get("/reviews", openapi_extra={"x-admin-only": True})
-def list_reviews(db: DatabaseSession, limit: Limit = 20, offset: Offset = 0) -> Page[ReviewSummary]:
-    query = select(TrackDraft).where(TrackDraft.data["admin_library"].as_boolean().is_(True))
-    count = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    reviews = db.scalars(
-        query.order_by(TrackDraft.data["name"].as_string(), TrackDraft.id)
-        .offset(offset)
-        .limit(limit)
-    )
-    return Page(
-        items=[ReviewSummary(id=draft.id, name=draft.data["name"]) for draft in reviews],
-        total=count,
-        limit=limit,
-        offset=offset,
-    )
-
-
-@router.get("/reviews/{draft_id}", openapi_extra={"x-admin-only": True})
-def get_review(draft_id: UUID, db: DatabaseSession) -> CollectionReview:
-    return review_detail(require_review(db, draft_id))
-
-
-@router.post("/reviews")
-async def upload_review(
-    request: Request, db: DatabaseSession, draft_id: UUID | None = None, expected: str | None = None
-) -> CollectionReview:
-    raw = bytearray()
-    async for chunk in request.stream():
-        if len(raw) + len(chunk) > MAX_ARCHIVE_BYTES:
-            raise HTTPException(413, "Route template ZIP exceeds 35 MB")
-        raw.extend(chunk)
-    protect_transaction(db, settings.media_root)
-    draft = (
-        require_review(db, draft_id, lock=True)
-        if draft_id
-        else TrackDraft(id=uuid4(), source_id="", data={})
-    )
-    if draft_id and expected is not None and review_detail(draft).revision != expected:
-        raise HTTPException(412, {"code": "context_changed"})
-    data = copy.deepcopy(draft.data) or {
-        "admin_library": True,
-        "routes": {},
-        "direction": "forward",
-    }
-    previous_suggestion = data.get("source_name", "")[:300]
-    try:
-        draft.source_id = review_bundle(bytes(raw), data, settings.media_root)
-    except (ValueError, ParseError) as error:
-        raise HTTPException(422, str(error)) from error
-    if "name" not in data or data["name"] == previous_suggestion:
-        data["name"] = data["source_name"][:300]
-    draft.data = data
-    db.add(draft)
-    db.commit()
-    return review_detail(draft)
-
-
-@router.patch("/reviews/{draft_id}", response_model=CollectionReview)
-def patch_review(draft_id: UUID, patch: SectionPatch, db: DatabaseSession) -> CollectionReview:
-    draft = require_review(db, draft_id, lock=True)
-    review = review_detail(draft)
-    stages = {stage.source_id: stage for stage in review.stages}
-    current = {
-        "name": review.name,
-        "direction": review.direction,
-        "stages": {key: stage.model_dump(include=set(FIELDS)) for key, stage in stages.items()},
-    }
-    for change in patch.changes:
-        if change.path[0] == "stages" and (len(change.path) != 3 or change.path[1] not in stages):
-            raise HTTPException(412, {"code": "structure_changed"})
-    expected_context = (
-        {"source_revision": review.source_revision}
-        if any(change.path[0] == "stages" for change in patch.changes)
-        else {}
-    )
-    values = patch.apply(current, context=expected_context)
-    metadata = patch.validate_values(
-        ReviewWrite, {key: values[key] for key in ("name", "direction")}
-    )
-    data = copy.deepcopy(draft.data)
-    if not metadata.name or not metadata.name.strip():
-        raise HTTPException(422, [{"loc": ["name"], "msg": "Enter a route template name"}])
-    data["name"] = checked_name(metadata.name, ["name"])
-    data["direction"] = metadata.direction
-    for identifier in {c.path[1] for c in patch.changes if c.path[0] == "stages"}:
-        stage = patch.validate_values(
-            StageReview,
-            {**stages[identifier].model_dump(), **values["stages"][identifier]},
-            path_prefix=("stages", identifier),
-        )
-        if not stage.name.strip() or len(stage.name.strip()) > 300:
-            raise HTTPException(
-                422,
-                [
-                    {
-                        "loc": ["stages", identifier, "name"],
-                        "msg": "Enter a stage name of 1 to 300 characters",
-                    }
-                ],
-            )
-        write_review_stage(data, stage)
-    draft.data = data
-    db.commit()
-    return review_detail(draft)
-
-
-def write_review_stage(data: dict[str, Any], stage: StageReview) -> None:
-    route = data["routes"].get(stage.source_id)
-    if not route:
-        raise HTTPException(404, "Stage not found")
-    route["overrides"] = {field: getattr(stage, field) for field in FIELDS}
-    route["overrides"]["name"] = checked_name(stage.name, ["stages", stage.source_id, "name"])
-    if data.get("expected", len(data["routes"])) == 1:
-        route["overrides"]["stage"] = ""
-    route["reviewed"] = stage.reviewed
-
-
-@router.put("/reviews/{draft_id}")
-def save_review(draft_id: UUID, payload: ReviewWrite, db: DatabaseSession) -> CollectionReview:
-    draft = require_review(db, draft_id, lock=True)
-    data = copy.deepcopy(draft.data)
-    if payload.expected is not None and review_detail(draft) != payload.expected:
-        raise HTTPException(412, {"code": "context_changed"})
-    if payload.name is not None:
-        data["name"] = checked_name(payload.name, ["name"])
-    if payload.direction:
-        data["direction"] = payload.direction
-    if payload.stage:
-        write_review_stage(data, payload.stage)
-    if payload.accept_all:
-        for identifier, route in data["routes"].items():
-            if identifier not in data["errors"]:
-                route["reviewed"] = True
-    draft.data = data
-    db.commit()
-    return review_detail(draft)
-
-
-def checked_name(value: str, path: list[str]) -> str:
-    name = value.strip()
-    if not name or len(name) > 300:
-        raise HTTPException(422, [{"loc": path, "msg": "Enter a name of 1 to 300 characters"}])
-    return name
-
-
-@router.delete("/reviews/{draft_id}", status_code=204)
-def delete_review(draft_id: UUID, expected: str, db: DatabaseSession) -> Response:
-    draft = require_review(db, draft_id, lock=True)
-    if review_detail(draft).revision != expected:
-        raise HTTPException(412, {"code": "context_changed"})
-    db.delete(draft)
-    db.commit()
-    return Response(status_code=204)
-
-
-@router.post("/reviews/{draft_id}/finish", status_code=201)
-def finish_review(
-    draft_id: UUID, db: DatabaseSession, expected: CollectionReview | None = None
-) -> TrackCollectionDetail:
-    protect_transaction(db, settings.media_root)
-    draft = require_review(db, draft_id, lock=True)
-    if expected is not None and review_detail(draft) != expected:
-        raise HTTPException(412, {"code": "context_changed"})
-    if draft.data["errors"] or not draft.data.get("membership_complete"):
-        raise HTTPException(422, "Resolve the missing or invalid stages before saving")
-    draft.data = {**draft.data, "name": checked_name(draft.data["name"], ["name"])}
-    try:
-        collection = publish(db, draft, settings.media_root)
-    except MissingStagedRoute as error:
-        raise HTTPException(
-            409,
-            "A staged GPX file is missing. Upload the original ZIP again to restore the files and keep your review.",
-        ) from error
-    except ValueError as error:
-        raise HTTPException(422, str(error)) from error
-    except IntegrityError as error:
-        db.rollback()
-        raise collection_conflict(error) from error
-    commit_collection(db)
-    return collection_detail(db, collection)
+    except ValueError as exc:
+        raise HTTPException(422, [{"loc": ["file"], "msg": str(exc)}]) from exc
+    return collection_detail(db, template)
 
 
 @router.get("/{collection_id}", openapi_extra={"x-admin-only": True})
 def get_collection(collection_id: UUID, db: DatabaseSession) -> TrackCollectionDetail:
-    collection = db.get(TrackCollection, collection_id)
-    if not collection:
-        raise HTTPException(404, "Route template not found")
-    return collection_detail(db, collection)
+    return collection_detail(db, get_template(db, collection_id))
 
 
-@router.patch("/{collection_id}", response_model=TrackCollectionDetail)
+@router.get("/{collection_id}/routes", openapi_extra={"x-admin-only": True})
+def collection_stages(
+    collection_id: UUID, db: DatabaseSession, limit: Limit = 20, offset: Offset = 0
+) -> Page[CollectionStage]:
+    get_template(db, collection_id)
+    rows = stages_for(db, collection_id)
+    return Page(
+        items=[show_stage(row) for row in rows[offset : offset + limit]],
+        total=len(rows),
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.patch("/{collection_id}")
 def patch_collection(
     collection_id: UUID, patch: SectionPatch, db: DatabaseSession
 ) -> TrackCollectionDetail:
-    protect_transaction(db, settings.media_root)
-    collection = db.get(TrackCollection, collection_id, with_for_update=True)
-    if collection is None:
-        raise HTTPException(404, "Route template not found")
-    detail = collection_detail(db, collection)
-    current = {
-        "name": detail.name,
-        "stages": {str(stage.id): {"name": stage.name} for stage in detail.stages},
-        "attach_trail_id": str(collection.location_id) if collection.location_id else None,
-    }
-    for change in patch.changes:
-        if change.path[0] == "stages" and len(change.path) != 3:
-            raise HTTPException(422, "Edit a stage by ID")
-    values = patch.apply(current)
-    stage_ids = list(values["stages"])
-
-    def stage_path(path: list[str | int]) -> list[str | int]:
-        if len(path) >= 2 and path[0] == "stages" and isinstance(path[1], int):
-            return ["stages", stage_ids[path[1]], *path[2:]]
-        return path
-
-    payload = patch.validate_values(
-        TrackCollectionWrite,
-        {
-            "name": values["name"],
-            **(
-                {"attach_trail_id": values["attach_trail_id"]}
-                if any(c.path == ["attach_trail_id"] for c in patch.changes)
-                else {}
-            ),
-            "stages": [{"id": key, **stage} for key, stage in values["stages"].items()],
-        },
-        map_path=stage_path,
-    )
-    return edit_collection(collection_id, payload, db)
+    lock_tracking(db)
+    template = get_template(db, collection_id, lock=True)
+    stages = stages_for(db, collection_id)
+    current = {"name": template.name, "stages": {str(row.id): stage_fields(row) for row in stages}}
+    payload = patch.validate_values(TemplateMetadata, patch.apply(current))
+    template.name = payload.name.strip()
+    for stage in stages:
+        fields = payload.stages.get(stage.id)
+        if fields is None:
+            raise HTTPException(422, "Edit stage descriptions by stage ID.")
+        stage.overrides = {
+            key: value.strip() or None if value else None
+            for key, value in fields.model_dump().items()
+        }
+    if template.published:
+        apply_readiness(template, stages, settings.media_root)
+    db.flush()
+    for hike in db.scalars(
+        select(Hike)
+        .where(Hike.track_collection_id == template.id)
+        .order_by(Hike.id)
+        .with_for_update()
+    ):
+        reconcile_route_names(hike, selected_route(db, hike), datetime.now(UTC))
+    db.commit()
+    return collection_detail(db, template)
 
 
-@router.put("/{collection_id}")
-def edit_collection(
-    collection_id: UUID, payload: TrackCollectionWrite, db: DatabaseSession
+@router.put("/{collection_id}/publication")
+def set_template_publication(
+    collection_id: UUID, payload: TemplatePublication, db: DatabaseSession
 ) -> TrackCollectionDetail:
-    protect_transaction(db, settings.media_root)
-    collection = db.get(TrackCollection, collection_id, with_for_update=True)
-    if not collection:
-        raise HTTPException(404, "Route template not found")
-    collection.name = checked_name(payload.name, ["name"])
-    if "attach_trail_id" in payload.model_fields_set and payload.attach_trail_id is None:
-        collection.location_id = None
-    elif payload.attach_trail_id:
-        trail = db.get(
-            HikingLocation,
-            payload.attach_trail_id,
-            with_for_update={"read": True, "key_share": True},
+    lock_tracking(db)
+    template = get_template(db, collection_id, lock=True)
+    if payload.published:
+        apply_readiness(template, stages_for(db, collection_id), settings.media_root)
+    elif used_by_hike(db, template, published_only=True):
+        raise HTTPException(
+            409, "Replace this template on published hikes before reverting it to draft."
         )
-        if (
-            not trail
-            or trail.kind != LocationKind.TRAIL
-            or collection.location_id
-            or collection.hike_id
-            or not collection.direction
-        ):
-            raise HTTPException(
-                422,
-                [
-                    {
-                        "loc": ["attach_trail_id"],
-                        "msg": "Only an unattached route template can be assigned to an existing trail",
-                    }
-                ],
+    template.published = payload.published
+    db.flush()
+    if template.published:
+        normalize_discoveries(db, template_id=template.id)
+    db.commit()
+    return collection_detail(db, template)
+
+
+@router.post("/{collection_id}/duplicate", status_code=201)
+def duplicate_collection(
+    collection_id: UUID, body: TemplateOwner, db: DatabaseSession
+) -> TrackCollectionDetail:
+    digest, existing = template_request(db, body, f"duplicate:{collection_id}")
+    if existing is not None:
+        return collection_detail(db, existing)
+    lock_location(db, body.location_id)
+    protect_transaction(db, settings.media_root)
+    original = get_template(db, collection_id, lock=True)
+    duplicate = new_template(
+        db,
+        body.name if body.name is not None else original.name,
+        [],
+        settings.media_root,
+        location_id=body.location_id,
+        template_id=body.request_id,
+    )
+    if digest:
+        duplicate.details = {"creation_request": digest}
+    for stage in stages_for(db, original.id):
+        db.add(
+            TrackRoute(
+                collection_id=duplicate.id,
+                source_id=uuid4().hex,
+                position=stage.position,
+                details=stage_fields(stage),
+                digest=stage.digest,
+                reverse_geometry=stage.reverse_geometry,
             )
-        collection.location_id = trail.id
-    for stage in payload.stages:
-        row = db.get(TrackRoute, stage.id)
-        if not row or row.collection_id != collection.id:
-            raise HTTPException(
-                422,
-                [
-                    {
-                        "loc": ["stages", str(stage.id), "name"],
-                        "msg": "Stage does not belong to this route template",
-                    }
-                ],
-            )
-        name = checked_name(stage.name, ["stages", str(stage.id), "name"])
-        if name != (row.overrides.get("name") or row.details.get("name")):
-            raw = track_path(settings.media_root, row.digest).read_bytes()
-            content, _ = normalize(raw, name)
-            row.digest = store(settings.media_root, content)
-            row.overrides = {**row.overrides, "name": name}
-    commit_collection(db)
-    return collection_detail(db, collection)
+        )
+    db.commit()
+    return collection_detail(db, duplicate)
+
+
+def template_request(
+    db: Session, body: CreateTemplate | TemplateOwner, operation: str
+) -> tuple[str | None, TrackCollection | None]:
+    if body.request_id is None:
+        return None, None
+    digest = hashlib.sha256(f"{operation}:{body.model_dump_json()}".encode()).hexdigest()
+    lock_tracking(db)
+    existing = db.get(TrackCollection, body.request_id)
+    if existing is not None and existing.details.get("creation_request") != digest:
+        raise HTTPException(409, "This request already created a template with different inputs.")
+    return digest, existing
+
+
+@router.post("/{collection_id}/promote")
+def promote_collection(collection_id: UUID, db: DatabaseSession) -> TrackCollectionDetail:
+    lock_tracking(db)
+    template = get_template(db, collection_id, lock=True)
+    hike = db.get(Hike, template.hike_id, with_for_update=True) if template.hike_id else None
+    if not hike or not hike.location_id or hike.track_collection_id != template.id:
+        raise HTTPException(409, "Set the owning hike's location before promoting this template.")
+    lock_location(db, hike.location_id)
+    template.location_id = hike.location_id
+    template.hike_id = None
+    db.commit()
+    return collection_detail(db, template)
+
+
+def structural_template(db: Session, collection_id: UUID) -> TrackCollection:
+    template = get_template(db, collection_id, lock=True)
+    if not can_edit_structure(db, template):
+        raise HTTPException(409, "Only unused location-owned drafts support structural changes.")
+    return template
+
+
+@router.post("/{collection_id}/stages", status_code=201)
+def add_template_stage(
+    collection_id: UUID, file: RouteFile, db: DatabaseSession
+) -> TrackCollectionDetail:
+    try:
+        upload = stage_from_gpx(file.filename, file.decode())
+        template = structural_template(db, collection_id)
+        rows = stages_for(db, collection_id)
+        add_stage(db, template, upload, rows[-1].position + 1 if rows else 0, settings.media_root)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return collection_detail(db, template)
+
+
+def require_stage(db: Session, collection_id: UUID, stage_id: UUID) -> TrackRoute:
+    stage = db.get(TrackRoute, stage_id)
+    if stage is None or stage.collection_id != collection_id:
+        raise HTTPException(404, "Stage not found in this route template.")
+    return stage
+
+
+@router.put("/{collection_id}/stages/{stage_id}/geometry")
+def replace_stage_geometry(
+    collection_id: UUID, stage_id: UUID, file: RouteFile, db: DatabaseSession
+) -> TrackCollectionDetail:
+    try:
+        raw = file.decode()
+        segments(raw)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    protect_transaction(db, settings.media_root)
+    template = structural_template(db, collection_id)
+    stage = require_stage(db, collection_id, stage_id)
+    stage.digest = store(settings.media_root, raw)
+    stage.reverse_geometry = False
+    db.commit()
+    return collection_detail(db, template)
+
+
+@router.delete("/{collection_id}/stages/{stage_id}")
+def remove_template_stage(
+    collection_id: UUID, stage_id: UUID, db: DatabaseSession
+) -> TrackCollectionDetail:
+    template = structural_template(db, collection_id)
+    db.delete(require_stage(db, collection_id, stage_id))
+    db.commit()
+    return collection_detail(db, template)
+
+
+@router.put("/{collection_id}/itinerary")
+def reorder_template(
+    collection_id: UUID, body: StageOrder, db: DatabaseSession
+) -> TrackCollectionDetail:
+    template = structural_template(db, collection_id)
+    rows = {row.id: row for row in stages_for(db, collection_id)}
+    if len(body.stage_ids) != len(rows) or set(body.stage_ids) != rows.keys():
+        raise HTTPException(422, "Specify each stage in the template exactly once.")
+    # Move existing positions out of the target range before applying the permutation.
+    offset = max((row.position for row in rows.values()), default=0) + len(rows) + 1
+    for row in rows.values():
+        row.position += offset
+    db.flush()
+    for index, key in enumerate(body.stage_ids):
+        rows[key].position = index
+    db.commit()
+    return collection_detail(db, template)
 
 
 @router.delete("/{collection_id}", status_code=204)
 def delete_collection(collection_id: UUID, db: DatabaseSession) -> Response:
-    collection = db.get(TrackCollection, collection_id, with_for_update=True)
-    if not collection:
-        raise HTTPException(404, "Route template not found")
-    lock_template_routes(db, [collection_id])
-    if not db.scalar(select(collection_deletable()).where(TrackCollection.id == collection_id)):
-        raise HTTPException(
-            409,
-            "Remove the location assignment and resolve current selections or saved stage results before deleting this route template.",
-        )
-    db.execute(delete(TrackRoute).where(TrackRoute.collection_id == collection_id))
-    db.delete(collection)
+    template = get_template(db, collection_id, lock=True)
+    if used_by_hike(db, template):
+        raise HTTPException(409, "Replace this route template on linked hikes before deleting it.")
+    db.delete(template)
     db.commit()
     return Response(status_code=204)

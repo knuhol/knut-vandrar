@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 from statistics import median
 from typing import Any, Literal
 from uuid import UUID
-from xml.etree.ElementTree import Element, SubElement, tostring
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -17,6 +16,7 @@ from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
 from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.schemas.overnight import OvernightStayRead
+from knut_vandrar_backend.hikes.lifecycle import hike_zone, tracking_window
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import (
@@ -52,8 +52,9 @@ from knut_vandrar_backend.tracking.routes import (
     finish_offset,
     presentation,
 )
-from knut_vandrar_backend.tracking.store import inreach_points, tracked_fixes
+from knut_vandrar_backend.tracking.store import eligible_points, inreach_fixes, inreach_source
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
+from knut_vandrar_backend.tracks.download import download_gpx
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/hikes", tags=["tracking"])
@@ -136,9 +137,7 @@ def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> 
     from knut_vandrar_backend.tracks.recorded_route import visual_connections
 
     return PlannedMap(
-        connections=visual_connections(route.lines)
-        if (hike.import_sources or {}).get("optimised_recording")
-        else [],
+        connections=visual_connections(route.lines) if route.optimized_recording else [],
         revision=route.revision,
         hike_status=hike.status,
         lines=route.lines,
@@ -152,7 +151,7 @@ def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> 
         style=style,
         overlay=MapOverlay.model_validate(config["overlay"]),
         tokens=tokens,
-        stages=list(stages),
+        stages=list(stages) if len(stages) > 1 else [],
     )
 
 
@@ -172,25 +171,14 @@ def _route(db: DatabaseSession, hike: Hike) -> CompiledRoute:
 
 
 def _inreach_fixes(db: DatabaseSession, hike: Hike) -> list[Fix]:
-    query = _inreach_points(hike)
-    rows = db.scalars(query.order_by(GarminPoint.recorded_at, GarminPoint.source_id))
-    fixes = [
-        Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data) for row in rows
-    ]
+    fixes = inreach_fixes(db, hike)
     if not fixes:
         raise HTTPException(404, "Tracking geometry unavailable")
     return fixes
 
 
-def _inreach_points(hike: Hike) -> Select[GarminPoint]:
-    query = inreach_points(live_only=hike.status == HikeStatus.ONGOING).where(
-        GarminPoint.hike_id == hike.id
-    )
-    cutoff = (hike.import_sources or {}).get("completion_cutoff")
-    boundary = datetime.fromisoformat(cutoff) if cutoff else hike.actual_end_at
-    if boundary:
-        query = query.where(GarminPoint.recorded_at <= boundary)
-    return query
+def _inreach_points(db: DatabaseSession, hike: Hike) -> Select[GarminPoint]:
+    return eligible_points(hike, inreach_source(db, hike)).order_by(None)
 
 
 def _position(route: CompiledRoute, projection: Projection) -> Position:
@@ -271,7 +259,7 @@ def _progress(
     *,
     replay: bool = False,
     tracking_interval_minutes: int | None = None,
-    time_zone: ZoneInfo = TRACKING_TIME_ZONE,
+    time_zone: ZoneInfo | None = TRACKING_TIME_ZONE,
 ) -> Progress:
     # Replay and live matching see only the effective-time prefix.
     fixes = [fix for fix in fixes if fix.recorded_at <= now]
@@ -299,8 +287,8 @@ def _progress(
     completed = position.distance if position else 0.0
     total = route.index.total
     average = None
-    cutoff = _local_midnight(now, time_zone)
-    if first and cutoff - first.recorded_at >= MINIMUM_ESTIMATE_AGE:
+    cutoff = _local_midnight(now, time_zone) if time_zone else None
+    if first and cutoff and cutoff - first.recorded_at >= MINIMUM_ESTIMATE_AGE:
         days = (cutoff - first.recorded_at) / timedelta(days=1)
         daily_distance = _daily_distance(route, fixes, cutoff, replay=replay)
         average = daily_distance / days
@@ -423,7 +411,9 @@ def put_stage_override(
         raise HTTPException(404, "Stage unavailable")
     if body.completion_at is not None:
         try:
-            body.completion_at.astimezone(ZoneInfo(hike.time_zone))
+            zone = hike_zone(hike)
+            if zone:
+                body.completion_at.astimezone(zone)
         except OverflowError as exc:
             raise HTTPException(
                 422,
@@ -449,18 +439,8 @@ def download_route(
     hike_id: UUID, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
 ) -> Response:
     route = _route(db, require_visible_hike(db, hike_id, locale, admin))
-    gpx = Element(
-        "gpx", version="1.1", creator="Knut vandrar", xmlns="http://www.topografix.com/GPX/1/1"
-    )
-    track = SubElement(gpx, "trk")
-    for line in route.lines:
-        segment = SubElement(track, "trkseg")
-        for lon, lat, *elevation in line:
-            point = SubElement(segment, "trkpt", lat=str(lat), lon=str(lon))
-            if elevation:
-                SubElement(point, "ele").text = str(elevation[0])
     return Response(
-        tostring(gpx, encoding="utf-8", xml_declaration=True),
+        download_gpx(route.files, settings.media_root),
         media_type="application/gpx+xml",
         headers={"Content-Disposition": 'attachment; filename="hike-route.gpx"'},
     )
@@ -478,23 +458,23 @@ def _live_progress(
     route: CompiledRoute,
     now: datetime,
     tracking_interval_minutes: int | None = None,
-    time_zone: ZoneInfo = TRACKING_TIME_ZONE,
+    time_zone: ZoneInfo | None = TRACKING_TIME_ZONE,
 ) -> Progress:
     global _live_snapshot
-    start = hike.actual_start_at or hike.planned_start_at or sync.started_at
+    start, end = tracking_window(hike)
     key = (
         hike.id,
         route.revision,
         start,
-        hike.actual_end_at,
+        end,
         sync.succeeded_at,
-        _local_midnight(now, time_zone),
+        _local_midnight(now, time_zone) if time_zone else None,
     )
     snapshot = _live_snapshot
     if snapshot and snapshot[0] == key:
         progress = snapshot[1]
     else:
-        fixes = tracked_fixes(db, hike, start, min(now, utc(hike.actual_end_at or now)))
+        fixes = inreach_fixes(db, hike, until=now)
         progress = _progress(route, fixes, now, time_zone=time_zone)
         _live_snapshot = (key, progress)
 
@@ -563,7 +543,7 @@ def read_tracking_progress(
     operational: bool = False,
 ) -> Progress:
     if not requested.track_collection_id:
-        query = _inreach_points(requested)
+        query = _inreach_points(db, requested)
         latest = db.scalar(
             query.order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()).limit(1)
         )
@@ -632,7 +612,7 @@ def read_tracking_progress(
     if sync is None:
         return blank.model_copy(update={"status": "unavailable"})
     config = db.get(GarminSettings, 1)
-    time_zone = ZoneInfo(hike.time_zone)
+    time_zone = hike_zone(hike)
     if replaying or (
         settings.garmin_feed_url and config and (operational or config.active) and config.password
     ):
@@ -680,7 +660,8 @@ def get_tracking_replay(
         route,
         replay_crossings=project_crossings(route, [fix for fix in fixes if fix.recorded_at <= now]),
     )
-    stays = group(candidates(fixes, now, ZoneInfo(hike.time_zone), live=now < end))
+    zone = hike_zone(hike)
+    stays = group(candidates(fixes, now, zone, live=now < end)) if zone else []
     clock = datetime.now(UTC)
     mapped_stays = []
     for stay in stays:
@@ -722,7 +703,7 @@ def get_tracking_replay(
             at or start,
             replay=True,
             tracking_interval_minutes=interval,
-            time_zone=ZoneInfo(hike.time_zone),
+            time_zone=zone,
         ).model_copy(update={"stage_statuses": _stage_statuses(stages)}),
         overnight_stays=mapped_stays,
     )

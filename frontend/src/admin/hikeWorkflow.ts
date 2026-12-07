@@ -16,7 +16,18 @@ export function requiredHikeDates(status: Json) {
 
 export function isHikePublicationField(path: string[], status: Json) {
   if (path.length === 1) {
-    return path[0] === 'track_collection_id' || requiredHikeDates(status).includes(path[0])
+    return [
+      'track_collection_id',
+      'location_id',
+      'route_direction',
+      'time_zone',
+      'tag_ids',
+      'start_latitude',
+      'start_longitude',
+      'end_latitude',
+      'end_longitude',
+      ...requiredHikeDates(status),
+    ].includes(path[0])
   }
   return path.length === 2 && path[0] === 'english' && path[1] === 'title'
 }

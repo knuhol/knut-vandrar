@@ -2,72 +2,49 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { Fingerprint, List, Route, Waypoints } from 'lucide-react'
-import { useAdminNavigate } from './useAdminNavigate'
 
 import { EditorActionRow, EditorDeleteAction } from './EditorActions'
-import { EditorFieldRow, EditorReadOnlyFields } from './EditorFieldRow'
-import { UnfinishedImports } from './UnfinishedImports'
-import { UploadButton } from './UploadButton'
-import { EditorComparison } from './EditorComparison'
-import {
-  CollectionList,
-  MasterDetail,
-  Panel,
-  Panels,
-  PanelStack,
-  RecordEntry,
-  RecordText,
-  RecordIcon,
-} from './EditorPanels'
-import { EditorRecord } from './EditorRecord'
-import { EditorSection } from './EditorSection'
-import { EditorSections, useEditorSections } from './EditorSections'
-import { EditorWorkspace } from './EditorWorkspace'
 import { EditorCreation } from './EditorCreation'
+import { EditorFieldRow } from './EditorFieldRow'
+import { Panel, PanelStack } from './EditorPanels'
+import { EditorRecord } from './EditorRecord'
 import { EditorRelationships } from './EditorRelationships'
+import { EditorSection } from './EditorSection'
+import { EditorSections } from './EditorSections'
 import { EntityHeader } from './EntityHeader'
 import { EntityList } from './EntityList/EntityList'
+import { OperationStatus, PersistenceControls } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
-import { useExplicitFieldErrors } from './SectionSave'
-import { FieldConflicts } from './FieldConflicts'
+import { templateStages } from './RouteScope'
+import { UploadButton } from './UploadButton'
+import { useAdminNavigate } from './useAdminNavigate'
 import { useEditableRecord } from './useEditableRecord'
-import { PersistenceControls, OperationStatus } from './PersistenceControls'
-import { confirmAdmin } from '@/admin/confirm'
-import { changes, withField } from '@/admin/persistence'
-import type { SectionInfo } from '@/admin/editorStructure'
-import { api, ApiError } from '@/admin/client'
-import messages from '@/admin/messages/en.json'
+import { encodeRouteFile } from '@/admin/routeUploads'
 import { adminHref, type TrackSelection } from '@/admin/routes'
-import { saveFormShortcut } from '@/admin/shortcuts'
-import { record, text, valuesEqual, type Json } from '@/admin/resources'
+import { record, text, type Json } from '@/admin/resources'
+import { changes, withField } from '@/admin/persistence'
+import messages from '@/admin/messages/en.json'
+import { confirmAdmin } from '@/admin/confirm'
+import { api, ApiError } from '@/admin/client'
 
 const labels = messages.trackCollections
-
-function rows(value: Json | undefined) {
-  return Array.isArray(value) ? value.map((item) => record(item)) : []
+const stageFields = {
+  name: labels.stageName,
+  stage: labels.stageNumber,
+  start: labels.start,
+  end: labels.end,
 }
 
-function editable(data: Record<string, Json>, review: boolean) {
+function editable(data: Record<string, Json>) {
   return {
     name: data.name ?? '',
-    ...(review ? { direction: data.direction } : { attach_trail_id: data.location_id ?? null }),
     stages: Object.fromEntries(
-      rows(data.stages).map((stage) => [
-        text(stage.source_id || stage.id),
-        review
-          ? { name: stage.name, stage: stage.stage, start: stage.start, end: stage.end }
-          : { name: stage.name },
+      templateStages(data).map((stage) => [
+        text(stage.id),
+        Object.fromEntries(Object.keys(stageFields).map((key) => [key, stage[key] ?? null])),
       ]),
     ),
-  } as Record<string, Json>
-}
-
-function CollapsedFormError({ sectionId, message }: { sectionId: string; message: string }) {
-  const sections = useEditorSections()
-  return message && !sections.isExpanded(sectionId) ? (
-    <Alert severity="error">{message}</Alert>
-  ) : null
+  }
 }
 
 export function TrackCollections({
@@ -79,665 +56,437 @@ export function TrackCollections({
   creating?: boolean
   onDirtyChange: (dirty: boolean) => void
 }) {
-  const path = selection
-    ? `track-collections/${selection.review ? 'reviews/' : ''}${selection.id}`
-    : ''
+  const path = selection ? `track-collections/${selection.id}` : ''
   const read = useCallback(
     async (signal: AbortSignal) => record(await api(path, 'GET', undefined, signal)),
     [path],
   )
-  return path ? (
-    <EditorRecord key={path} read={read}>
-      {(data) => <TrackEditor initial={data} selection={selection} onDirtyChange={onDirtyChange} />}
-    </EditorRecord>
-  ) : creating ? (
-    <TrackEditor onDirtyChange={onDirtyChange} />
+  if (path) {
+    return (
+      <EditorRecord key={path} read={read}>
+        {(data) => <TrackEditor path={path} data={data} onDirtyChange={onDirtyChange} />}
+      </EditorRecord>
+    )
+  }
+  return creating ? (
+    <CreateTemplate onDirtyChange={onDirtyChange} />
   ) : (
-    <EntityList resource="track-collections" label={labels.title}>
-      <UnfinishedImports />
-    </EntityList>
+    <EntityList resource="track-collections" label={labels.title} />
   )
 }
 
-function TrackEditor({
-  selection,
-  initial,
-  onDirtyChange,
-}: {
-  selection?: TrackSelection
-  initial?: Record<string, Json>
-  onDirtyChange: (dirty: boolean) => void
-}) {
+function CreateTemplate({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const navigate = useAdminNavigate()
-  const [baseline, setBaseline] = useState(initial ?? {})
-  const isReview = Boolean(selection?.review)
-  const state = useEditableRecord(() => editable(initial ?? {}, isReview))
-  const value = record(state.value)
-  const merged = {
-    ...baseline,
-    ...value,
-    stages: rows(baseline.stages).map((stage) => ({
-      ...stage,
-      ...record(record(value.stages)[text(stage.source_id || stage.id)]),
-    })),
-  }
-  const review: Record<string, Json> = isReview ? merged : {}
-  const collection: Record<string, Json> = isReview ? {} : merged
-  const path = `track-collections/${isReview ? 'reviews/' : ''}${selection?.id ?? ''}`
-  const lock = useRef(false)
-  const [selected, setSelected] = useState(() => {
-    const stages = rows(initial?.stages)
-    return text(
-      selection?.review
-        ? (stages.find((stage) => !stage.reviewed) ?? stages.at(0))?.source_id
-        : stages.at(0)?.id,
-    )
-  })
-  const attachTrail = value.attach_trail_id
-  const [operation, setOperation] = useState(messages.persistence.processing)
+  const [name, setName] = useState('')
+  const [location, setLocation] = useState<Json>(null)
+  const [file, setFile] = useState<File>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [commandBusy, setCommandBusy] = useState(false)
-  const form = useRef<HTMLFormElement>(null)
-  const validation = useExplicitFieldErrors(undefined, form)
-  const fieldErrors = validation.issues
-  const [sourceChanged, setSourceChanged] = useState(false)
-
-  const stages = rows(review.id ? review.stages : collection.stages)
-  const staged = (review.id ? review.staged : collection.staged) === true
-  const current = stages.find((stage) => (stage.source_id || stage.id) === selected)
-  const errors = Array.isArray(review.errors) ? review.errors : []
-  const dirty = !valuesEqual(state.baseline, state.value)
+  const [failure, setFailure] = useState('')
+  const [invalid, setInvalid] = useState(false)
+  const requestId = useRef<string | null>(null)
+  const dirty = Boolean(name || file || location)
   useEffect(() => {
     onDirtyChange(dirty || busy)
     return () => {
       onDirtyChange(false)
     }
-  }, [dirty, busy, onDirtyChange])
+  }, [busy, dirty, onDirtyChange])
 
-  async function run(
-    action: () => Promise<void>,
-    background = false,
-    label = messages.persistence.processing,
-  ) {
-    if (lock.current) {
+  async function save() {
+    setInvalid(!location)
+    if (!location) {
       return
     }
-    lock.current = true
-    setOperation(label)
     setBusy(true)
-    setCommandBusy(!background)
-    validation.clear()
-    setError('')
+    setFailure('')
+    requestId.current ??= crypto.randomUUID()
     try {
-      await action()
-    } catch (error_) {
-      if (error_ instanceof ApiError && [409, 422].includes(error_.status)) {
-        const mapped = error_.issues.filter(({ path }) => {
-          if (path[0] === 'stages') {
-            return path.length === 3 && path[2] in record(record(value.stages)[path[1]])
-          }
-          return path.length === 1 && path[0] in value
-        })
-        if (!background && mapped.length > 0) {
-          const first = mapped[0].path
-          if (first[0] === 'stages') {
-            setSelected(first[1])
-          }
-        }
-        validation.assign(mapped, !background)
-        if (mapped.length > 0 && mapped.length === error_.issues.length) {
-          return
-        }
-      }
-      if (error_ instanceof ApiError && error_.status === 412) {
-        try {
-          const fresh = record(await api(path))
-          setSourceChanged(
-            (previous) => previous || fresh.source_revision !== baseline.source_revision,
-          )
-          setBaseline(fresh)
-          state.accept(editable(fresh, isReview))
-        } catch {
-          setError(messages.loadFailed)
-          return
-        }
-      }
-      setError(error_ instanceof Error ? error_.message : messages.saveFailed)
-    } finally {
-      lock.current = false
-      setBusy(false)
-      setCommandBusy(false)
-    }
-  }
-  async function remove(path: string, detail: string, subject: string) {
-    const target = isReview
-      ? `${path}?expected=${encodeURIComponent(text(baseline.revision))}`
-      : path
-    if (await confirmAdmin('delete', detail, subject)) {
-      await run(
-        async () => {
-          await api(target, 'DELETE')
-          onDirtyChange(false)
-          navigate(adminHref('track-collections'), { replace: true, persisted: true })
-        },
-        false,
-        messages.persistence.deleting,
-      )
-    }
-  }
-  function openReview(data: Record<string, Json>) {
-    setBaseline(data)
-    state.accept(editable(data, isReview))
-    const items = rows(data.stages)
-    setSelected(text((items.find((stage) => !stage.reviewed) ?? items.at(0))?.source_id))
-  }
-  function changeStage(field: string, next: string) {
-    state.edit(withField(value, ['stages', selected, field], next))
-  }
-  async function checkpoint(command: Record<string, Json> = {}) {
-    if (state.conflicts.length > 0) {
-      throw new Error(messages.persistence.changed)
-    }
-    const sent = changes(state.baseline, value)
-    let next = baseline
-    if (sent.length > 0) {
-      const context: Record<string, Json> =
-        isReview && sent.some(({ path }) => path[0] === 'stages')
-          ? { source_revision: baseline.source_revision }
-          : {}
-      next = record(await api(path, 'PATCH', { changes: sent, context }))
-      state.accept(editable(next, isReview), sent)
-      setBaseline(next)
-      setSourceChanged(false)
-    }
-    if (command.accept_all || (record(command.stage).reviewed === true && !current?.reviewed)) {
-      const stage = rows(next.stages).find((item) => item.source_id === selected)
-      next = record(
-        await api(path, 'PUT', {
-          expected: next,
-          accept_all: command.accept_all ?? false,
-          ...(stage ? { stage: { ...stage, reviewed: true } } : {}),
+      const row = record(
+        await api('track-collections', 'POST', {
+          request_id: requestId.current,
+          name,
+          location_id: location,
+          file: file ? await encodeRouteFile(file) : null,
         }),
       )
-      setBaseline(next)
-      state.accept(editable(next, isReview))
+      onDirtyChange(false)
+      navigate(adminHref('track-collections', text(row.id)), { persisted: true, replace: true })
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : messages.saveFailed)
+    } finally {
+      setBusy(false)
     }
-    return next
-  }
-  const signature = dirty ? JSON.stringify(changes(state.baseline, value)) : ''
-  const upload = (
-    <UploadButton
-      label={review.id ? labels.replaceZip : labels.uploadZip}
-      accept=".zip"
-      disabled={busy}
-      help={labels.zipHelp}
-      onFiles={([file]) => {
-        void run(
-          async () => {
-            const previous = review.id ? await checkpoint() : undefined
-            const suffix = previous
-              ? `?draft_id=${text(review.id)}&expected=${encodeURIComponent(text(previous.revision))}`
-              : ''
-            const saved = record(await api(`track-collections/reviews${suffix}`, 'POST', file))
-            if (saved.id === review.id) {
-              openReview(saved)
-            } else {
-              onDirtyChange(false)
-              navigate(adminHref('track-collections', 'reviews', text(saved.id)), {
-                persisted: true,
-              })
-            }
-          },
-          false,
-          messages.persistence.uploading,
-        )
-      }}
-    />
-  )
-  if (!selection) {
-    return (
-      <EditorCreation entity="trackCollection" title={labels.create} dirty={dirty}>
-        <EditorSections linked numbered initialSection="source">
-          <EditorSection sectionId="source" title={labels.source}>
-            <Panel title={labels.plotaroute} icon={Waypoints} entity="trackCollection">
-              {upload}
-            </Panel>
-          </EditorSection>
-        </EditorSections>
-        {busy && commandBusy && <OperationStatus label={operation} />}
-        {error && <Alert severity="error">{error}</Alert>}
-      </EditorCreation>
-    )
   }
 
-  const remaining = stages.filter((stage) => !stage.reviewed)
-  const reviewHint =
-    !current || errors.length > 0 || remaining.length > 0
-      ? !current
-        ? messages.persistence.chooseStage
-        : messages.persistence.reviewStages
-      : undefined
-  const canAttach = !collection.hike_id && !collection.location_id && Boolean(collection.direction)
-  const canDelete = isReview || collection.can_delete === true
-  async function toggleTrailAssignment() {
-    if (attachTrail && !(await confirmAdmin('detachTrail', labels.detachTrailConfirmation))) {
-      return
-    }
-    state.edit({ ...value, attach_trail_id: attachTrail ? null : collection.location_id })
-  }
-  const mainSection: SectionInfo = isReview
-    ? {
-        id: 'review',
-        title: labels.review,
-        progress: stages.length === 0 ? 'missing' : reviewHint ? 'incomplete' : 'ready',
-        summary: staged
-          ? labels.reviewProgress
-              .replace('{reviewed}', text(stages.length - remaining.length))
-              .replace('{total}', text(stages.length))
-          : undefined,
-      }
-    : { id: 'template', title: labels.template, progress: 'ready' }
-  const structure: SectionInfo[] = [mainSection]
-  if (isReview) {
-    structure.push({
-      id: 'source',
-      title: labels.source,
-      progress: errors.length > 0 ? 'incomplete' : 'ready',
-    })
-  }
-  function saveCheckpoint(explicit: boolean) {
-    return run(async () => {
-      await checkpoint()
-    }, !explicit)
-  }
-  function stageInput(key: 'name' | 'stage' | 'start' | 'end', label: string, comparison = false) {
-    const field = `stages.${selected}.${key}`
-    const fieldControl = (
-      <TextField
-        disabled={commandBusy}
-        data-field={field}
-        error={Boolean(fieldErrors[field])}
-        helperText={fieldErrors[field]}
-        label={label}
-        slotProps={{
-          inputLabel: { required: key === 'name' },
-          htmlInput: { 'aria-required': key === 'name' || undefined },
-        }}
-        value={text(current?.[key])}
-        onChange={(event) => {
-          changeStage(key, event.target.value)
-        }}
-      />
-    )
-    return comparison ? fieldControl : <EditorFieldRow>{fieldControl}</EditorFieldRow>
-  }
-  const identityDirty = ['name', 'direction', 'attach_trail_id'].some(
-    (field) => !valuesEqual(value[field], record(state.baseline)[field]),
-  )
-  const stageDirty = !valuesEqual(
-    record(value.stages)[selected],
-    record(record(state.baseline).stages)[selected],
-  )
-  const identity = (
-    <Panel
-      title={labels.templateIdentity}
-      dirty={identityDirty}
-      formWidth="medium"
-      icon={Fingerprint}
-      entity="trackCollection"
-    >
-      <EditorFieldRow>
-        <TextField
-          disabled={commandBusy}
-          data-field="name"
-          error={Boolean(fieldErrors.name)}
-          helperText={fieldErrors.name}
-          label={labels.templateName}
-          slotProps={{ inputLabel: { required: true }, htmlInput: { 'aria-required': true } }}
-          value={text((isReview ? review : collection).name)}
-          onChange={(event) => {
-            const name = event.target.value
-            state.edit({ ...value, name })
-          }}
-        />
-      </EditorFieldRow>
-      {isReview ? (
+  return (
+    <EditorCreation entity="trackCollection" title={labels.create} dirty={dirty}>
+      <Panel title={labels.metadata} formWidth="wide" dirty={dirty}>
+        <EditorFieldRow>
+          <ReferenceField
+            resource="locations"
+            label={labels.location}
+            required
+            value={location}
+            disabled={busy}
+            onChange={(value) => {
+              requestId.current = null
+              setLocation(value)
+              setInvalid(false)
+            }}
+            error={invalid}
+            helperText={invalid ? messages.persistence.required : undefined}
+          />
+        </EditorFieldRow>
         <EditorFieldRow>
           <TextField
-            select
-            disabled={commandBusy}
-            data-field="direction"
-            error={Boolean(fieldErrors.direction)}
-            helperText={fieldErrors.direction}
-            label={labels.direction}
-            value={text(review.direction)}
+            label={labels.templateName}
+            value={name}
             onChange={(event) => {
-              state.edit({ ...value, direction: event.target.value })
+              requestId.current = null
+              setName(event.target.value)
             }}
-          >
-            <MenuItem value="forward">{labels.forward}</MenuItem>
-            <MenuItem value="backward">{labels.backward}</MenuItem>
-          </TextField>
+            disabled={busy}
+            slotProps={{ htmlInput: { 'aria-label': labels.templateName } }}
+          />
         </EditorFieldRow>
-      ) : (
-        <>
-          {(collection.direction === 'forward' || collection.direction === 'backward') && (
-            <EditorReadOnlyFields
-              rows={[{ label: labels.direction, value: labels[collection.direction] }]}
-            />
-          )}
-          {canAttach && (
-            <EditorFieldRow>
-              <ReferenceField
-                resource="locations"
-                value={attachTrail}
-                required={false}
-                label={labels.attachTrail}
-                onChange={(next) => {
-                  state.edit({ ...value, attach_trail_id: next })
-                }}
-              />
-            </EditorFieldRow>
-          )}
-          {collection.location_id && (
-            <EditorActionRow inline>
-              <Button
-                variant="outlined"
-                disabled={busy}
-                onClick={() => {
-                  void toggleTrailAssignment()
-                }}
-              >
-                {attachTrail ? labels.detachTrail : labels.restoreTrailAssignment}
-              </Button>
-            </EditorActionRow>
-          )}
-        </>
-      )}
-    </Panel>
-  )
-  const route = (
-    <Panel
-      title={staged ? labels.routeStage : labels.routeDetails}
-      dirty={stageDirty}
-      formWidth="medium"
-      icon={Route}
-      entity="trackCollection"
-    >
-      {current ? (
-        <>
-          {stageInput('name', staged ? labels.stageName : labels.routeName)}
-          {isReview ? (
-            <>
-              {staged && stageInput('stage', labels.stageNumber)}
-              <EditorComparison
-                columns={[labels.start, labels.end]}
-                width="medium"
-                rows={[
-                  {
-                    values: [
-                      stageInput('start', labels.start, true),
-                      stageInput('end', labels.end, true),
-                    ],
-                  },
-                ]}
-              />
-            </>
-          ) : (
-            <EditorReadOnlyFields
-              rows={[
-                ...(staged
-                  ? [
-                      {
-                        label: labels.stageNumber,
-                        value: text(current.stage) || messages.notSpecified,
-                      },
-                    ]
-                  : []),
-                { label: labels.start, value: text(current.start) || messages.notSpecified },
-                { label: labels.end, value: text(current.end) || messages.notSpecified },
-              ]}
-            />
-          )}
-        </>
-      ) : (
-        <Typography color="text.secondary">{messages.editor.noStages}</Typography>
-      )}
-    </Panel>
-  )
-  const stageDirectory = staged && stages.length > 0 && (
-    <CollectionList title={labels.stagePicker} icon={List} entity="trackCollection">
-      {stages.map((stage) => {
-        const key = text(stage.source_id || stage.id)
-        const hasErrors = Object.keys(fieldErrors).some((path) => path.startsWith(`stages.${key}.`))
-        return (
-          <RecordEntry
-            key={key}
-            selected={key === selected}
-            disabled={commandBusy}
-            dirty={
-              !valuesEqual(record(record(state.baseline).stages)[key], record(value.stages)[key])
-            }
-            onClick={() => {
-              setSelected(key)
-            }}
-          >
-            <RecordIcon icon={Route} entity="trackCollection" />
-            <RecordText
-              primary={
-                <>
-                  {stage.stage && `${text(stage.stage)} · `}
-                  {text(stage.name) || messages.entityList.untitled}
-                </>
-              }
-              secondary={isReview && !stage.reviewed ? labels.unreviewed : undefined}
-              invalid={hasErrors}
-            />
-          </RecordEntry>
-        )
-      })}
-    </CollectionList>
-  )
-  const reviewActions = (
-    <EditorActionRow inline>
-      <Button
-        variant="outlined"
-        disabled={busy || !current}
-        onClick={() => {
-          void run(async () => {
-            const next = await checkpoint({ stage: { ...current, reviewed: true } })
-            const remaining = rows(next.stages).find((stage) => !stage.reviewed)
-            if (remaining) {
-              setSelected(text(remaining.source_id))
-            }
-          })
-        }}
-      >
-        {staged ? labels.acceptNext : labels.acceptRoute}
-      </Button>
-      {staged && (
-        <Button
-          variant="outlined"
-          disabled={busy || stages.length === 0}
-          onClick={() => {
-            void run(async () => {
-              await checkpoint({
-                accept_all: true,
-                ...(current ? { stage: { ...current, reviewed: true } } : {}),
-              })
-            })
+        <UploadButton
+          label={labels.upload}
+          accept=".gpx,.zip"
+          disabled={busy}
+          onFiles={([next]) => {
+            requestId.current = null
+            setFile(next)
           }}
-        >
-          {labels.acceptAll}
-        </Button>
-      )}
-    </EditorActionRow>
+        />
+        {file && <Typography variant="body2">{file.name}</Typography>}
+        <PersistenceControls
+          persisted={false}
+          showMode={false}
+          signature={dirty ? 'draft' : ''}
+          action={labels.create}
+          failure={failure}
+          pending={busy}
+          invalid={invalid}
+          onSave={save}
+        />
+      </Panel>
+    </EditorCreation>
   )
-  const editorForm = (
-    <Stack
-      component="form"
-      ref={form}
-      noValidate
-      onKeyDown={saveFormShortcut}
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!isReview && !busy && state.conflicts.length === 0) {
-          void saveCheckpoint(true)
-        }
-      }}
-    >
-      <Stack gap={1}>
-        {stageDirectory ? (
-          <PanelStack>
-            {identity}
-            <MasterDetail detailWidth="medium">
-              {stageDirectory}
-              {route}
-            </MasterDetail>
-          </PanelStack>
-        ) : (
-          <Panels>
-            {identity}
-            {route}
-          </Panels>
-        )}
-        <FieldConflicts state={state} resolve={state.resolve} />
-        {sourceChanged && <Alert severity="warning">{labels.reviewSourceChanged}</Alert>}
-      </Stack>
-      <PersistenceControls
-        automatic={isReview && !sourceChanged}
-        pending={busy && !commandBusy}
-        blocked={busy || state.conflicts.length > 0}
-        failure={error}
-        invalid={Object.keys(fieldErrors).length > 0}
-        signature={signature}
-        onSave={saveCheckpoint}
-        action={isReview ? labels.saveReview : labels.saveTemplate}
-        submit={!isReview}
-        secondaryActions={isReview ? reviewActions : undefined}
-      />
-    </Stack>
-  )
+}
+
+function TrackEditor({
+  path,
+  data: initial,
+  onDirtyChange,
+}: {
+  path: string
+  data: Record<string, Json>
+  onDirtyChange: (dirty: boolean) => void
+}) {
+  const navigate = useAdminNavigate()
+  const [source, setSource] = useState(initial)
+  const edits = useEditableRecord(() => editable(source))
+  const { value, baseline: savedValue } = edits
+  const working = record(value)
+  const dirty = changes(savedValue, value).length > 0
+  const [selected, setSelected] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  const [issues, setIssues] = useState<Record<string, string>>({})
+  const [owner, setOwner] = useState<Json>(null)
+  const [duplicating, setDuplicating] = useState(false)
+  const duplicateRequest = useRef<string | null>(null)
+  const stages = templateStages(source)
+  const active = stages.find((stage) => stage.id === selected) ?? stages.at(0)
+  const activeId = text(active?.id)
+  const stageValues = record(record(working.stages)[activeId])
+  const structural = source.can_edit_structure === true
+
+  useEffect(() => {
+    onDirtyChange(dirty || busy)
+    return () => {
+      onDirtyChange(false)
+    }
+  }, [busy, dirty, onDirtyChange])
+
+  async function write(suffix: string, method: 'PUT' | 'PATCH' | 'POST' | 'DELETE', body?: Json) {
+    setBusy(true)
+    setFailure('')
+    setIssues({})
+    try {
+      const updated = record(await api(path + suffix, method, body))
+      if (suffix === '/duplicate') {
+        navigate(adminHref('track-collections', text(updated.id)), { persisted: true })
+      } else if (method === 'DELETE' && suffix === '') {
+        navigate(adminHref('track-collections'), { persisted: true })
+      } else {
+        setSource(updated)
+        edits.accept(editable(updated))
+      }
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setIssues(
+          Object.fromEntries(error.issues.map((issue) => [issue.path.join('.'), issue.message])),
+        )
+      }
+      setFailure(error instanceof Error ? error.message : messages.saveFailed)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function changePublication() {
+    const published = source.published === true
+    if (
+      await confirmAdmin(
+        published ? 'unpublish' : 'publish',
+        published ? labels.unpublish : labels.publish,
+      )
+    ) {
+      await write('/publication', 'PUT', { published: !published })
+    }
+  }
+
+  async function remove(suffix: string, subject: string, description: string) {
+    if (await confirmAdmin('delete', description, subject)) {
+      await write(suffix, 'DELETE')
+    }
+  }
+
+  function move(delta: number) {
+    const keys = stages.map((stage) => text(stage.id))
+    const index = keys.indexOf(activeId)
+    const target = index + delta
+    if (index >= 0 && target >= 0 && target < keys.length) {
+      keys[index] = keys[target]
+      keys[target] = activeId
+      void write('/itinerary', 'PUT', { stage_ids: keys })
+    }
+  }
+
   return (
-    <EditorWorkspace entity="trackCollection">
+    <Stack gap={1.5}>
+      <EntityHeader
+        entity="trackCollection"
+        name={text(source.name) || messages.entityList.untitled}
+        breadcrumbName={text(source.name)}
+        dirty={dirty}
+        publication={{ published: source.published === true }}
+        relationships={<EditorRelationships resource="track-collections" saved={source} />}
+        actions={
+          <>
+            <Button disabled={busy || dirty} onClick={() => void changePublication()}>
+              {source.published ? labels.unpublish : labels.publish}
+            </Button>
+            <Button
+              disabled={busy || dirty}
+              onClick={() => {
+                setDuplicating(!duplicating)
+              }}
+            >
+              {labels.duplicate}
+            </Button>
+            {source.can_promote === true && (
+              <Button disabled={busy || dirty} onClick={() => void write('/promote', 'POST')}>
+                {labels.promote}
+              </Button>
+            )}
+            <EditorDeleteAction
+              label={labels.deleteCollection}
+              disabled={busy || dirty || source.can_delete !== true}
+              onDelete={() => {
+                void remove(
+                  '',
+                  labels.templateName,
+                  labels.confirmDelete.replace('{name}', text(source.name)),
+                )
+              }}
+            >
+              {source.can_delete !== true && (
+                <Typography variant="body2">{labels.deleteDependencies}</Typography>
+              )}
+            </EditorDeleteAction>
+          </>
+        }
+      />
       <EditorSections
         linked
-        sequentialNavigation
         indicateDirty
-        structure={structure}
-        initialSection={mainSection.id}
+        initialSection="metadata"
+        structure={[
+          { id: 'metadata', title: labels.metadata, progress: dirty ? 'incomplete' : 'ready' },
+          {
+            id: 'itinerary',
+            title: labels.source,
+            progress: stages.length > 0 ? 'ready' : 'missing',
+          },
+        ]}
       >
-        {(sections) => (
-          <>
-            <EntityHeader
-              entity="trackCollection"
-              name={text(baseline.name) || labels.title}
-              breadcrumbName={text(baseline.name)}
-              publication={isReview ? { published: false } : undefined}
-              dirty={dirty}
-              relationships={
-                !isReview && <EditorRelationships resource="track-collections" saved={baseline} />
-              }
-              actions={
-                <>
-                  {isReview && (
-                    <Stack id="finish" gap={0.5} alignItems="flex-start">
-                      <Button
-                        variant="contained"
-                        disabled={
-                          busy ||
-                          errors.length > 0 ||
-                          stages.length === 0 ||
-                          stages.some((stage) => !stage.reviewed)
-                        }
-                        onClick={() => {
-                          void run(async () => {
-                            const expected = await checkpoint()
-                            const finished = record(
-                              await api(
-                                `track-collections/reviews/${text(review.id)}/finish`,
-                                'POST',
-                                expected,
-                              ),
-                            )
-                            onDirtyChange(false)
-                            navigate(adminHref('track-collections', text(finished.id)), {
-                              persisted: true,
-                            })
-                          })
+        <PanelStack>
+          {duplicating && (
+            <Panel title={labels.duplicate} formWidth="wide">
+              <EditorFieldRow>
+                <ReferenceField
+                  resource="locations"
+                  value={owner}
+                  label={labels.location}
+                  required
+                  disabled={busy}
+                  onChange={(value) => {
+                    duplicateRequest.current = null
+                    setOwner(value)
+                  }}
+                />
+              </EditorFieldRow>
+              <EditorActionRow>
+                <Button
+                  variant="contained"
+                  disabled={!owner || busy}
+                  onClick={() => {
+                    duplicateRequest.current ??= crypto.randomUUID()
+                    void write('/duplicate', 'POST', {
+                      location_id: owner,
+                      request_id: duplicateRequest.current,
+                    })
+                  }}
+                >
+                  {labels.duplicate}
+                </Button>
+              </EditorActionRow>
+            </Panel>
+          )}
+          <EditorSection sectionId="metadata" title={labels.metadata} dirty={dirty}>
+            <Panel formWidth="wide">
+              <EditorFieldRow>
+                <TextField
+                  label={labels.templateName}
+                  required
+                  value={text(working.name)}
+                  disabled={busy}
+                  error={Boolean(issues.name)}
+                  helperText={issues.name}
+                  onChange={(event) => {
+                    edits.edit(withField(value, ['name'], event.target.value))
+                  }}
+                  slotProps={{ htmlInput: { 'aria-label': labels.templateName } }}
+                />
+              </EditorFieldRow>
+              {stages.length > 0 && (
+                <EditorFieldRow>
+                  <TextField
+                    select
+                    label={labels.routeStage}
+                    value={activeId}
+                    disabled={busy}
+                    onChange={(event) => {
+                      setSelected(event.target.value)
+                    }}
+                  >
+                    {stages.map((stage) => (
+                      <MenuItem key={text(stage.id)} value={text(stage.id)}>
+                        {String(Number(stage.position) + 1)} ·{' '}
+                        {text(stage.name) || labels.stageName}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </EditorFieldRow>
+              )}
+              {activeId &&
+                Object.entries(stageFields).map(([field, label]) => {
+                  const issue = issues[`stages.${activeId}.${field}`]
+                  return (
+                    <EditorFieldRow key={field}>
+                      <TextField
+                        label={label}
+                        value={text(stageValues[field])}
+                        disabled={busy}
+                        error={Boolean(issue)}
+                        required={field === 'start' || field === 'end'}
+                        helperText={issue}
+                        onChange={(event) => {
+                          edits.edit(
+                            withField(
+                              value,
+                              ['stages', activeId, field],
+                              event.target.value || null,
+                            ),
+                          )
                         }}
-                      >
-                        {labels.finish}
-                      </Button>
-                      {reviewHint && (
-                        <Typography variant="caption" color="text.secondary">
-                          {reviewHint}
-                        </Typography>
-                      )}
-                    </Stack>
-                  )}
-                  {canDelete ? (
-                    <EditorDeleteAction
-                      label={isReview ? labels.deleteReview : labels.deleteCollection}
-                      disabled={busy}
-                      onDelete={() => {
-                        if (isReview) {
-                          void remove(
-                            'track-collections/reviews/' + text(review.id),
-                            labels.confirmDeleteReview.replace('{name}', text(review.name)),
-                            messages.deletionSubjects.review,
-                          )
-                        } else {
-                          void remove(
-                            'track-collections/' + text(collection.id),
-                            labels.confirmDelete.replace('{name}', text(collection.name)),
-                            messages.deletionSubjects.collection,
-                          )
-                        }
-                      }}
+                        slotProps={{ htmlInput: { 'aria-label': label } }}
+                      />
+                    </EditorFieldRow>
+                  )
+                })}
+              <PersistenceControls
+                signature={dirty ? JSON.stringify(value) : ''}
+                pending={busy}
+                action={labels.saveTemplate}
+                invalid={Object.keys(issues).length > 0}
+                onSave={async () => {
+                  if (dirty) {
+                    await write('', 'PATCH', { changes: changes(savedValue, value) })
+                  }
+                }}
+              />
+            </Panel>
+          </EditorSection>
+          <EditorSection sectionId="itinerary" title={labels.source}>
+            <Panel formWidth="wide">
+              {!structural && <Typography variant="body2">{labels.structureLocked}</Typography>}
+              <EditorActionRow>
+                <UploadButton
+                  label={labels.addStage}
+                  accept=".gpx"
+                  disabled={!structural || busy || dirty}
+                  onFiles={([raw]) =>
+                    void encodeRouteFile(raw).then((file) => write('/stages', 'POST', file))
+                  }
+                />
+                {activeId && (
+                  <>
+                    <UploadButton
+                      label={labels.replaceGeometry}
+                      accept=".gpx"
+                      disabled={!structural || busy || dirty}
+                      onFiles={([raw]) =>
+                        void encodeRouteFile(raw).then((file) =>
+                          write(`/stages/${activeId}/geometry`, 'PUT', file),
+                        )
+                      }
                     />
-                  ) : (
-                    <Typography variant="caption" color="text.secondary">
-                      {labels.deleteDependencies}
-                    </Typography>
-                  )}
-                </>
-              }
-            />
-            {busy && commandBusy && <OperationStatus label={operation} />}
-            <CollapsedFormError sectionId={mainSection.id} message={error} />
-            {sections.map(({ id, title }) => (
-              <EditorSection
-                key={id}
-                sectionId={id}
-                title={title}
-                nestedDirty={id === mainSection.id && dirty ? true : undefined}
-              >
-                {id === mainSection.id && editorForm}
-                {id === 'source' && (
-                  <Panel title={labels.plotaroute} icon={Waypoints} entity="trackCollection">
-                    {upload}
-                    {errors.length > 0 && (
-                      <Alert severity="warning">
-                        {labels.invalidStages}
-                        <details>
-                          <summary>{labels.showIssues}</summary>
-                          <ul>
-                            {errors.map((issue, index) => (
-                              <li key={index}>{text(issue)}</li>
-                            ))}
-                          </ul>
-                        </details>
-                      </Alert>
-                    )}
-                  </Panel>
+                    <Button
+                      disabled={!structural || busy || dirty || stages[0]?.id === activeId}
+                      onClick={() => {
+                        move(-1)
+                      }}
+                    >
+                      {labels.earlier}
+                    </Button>
+                    <Button
+                      disabled={!structural || busy || dirty || stages.at(-1)?.id === activeId}
+                      onClick={() => {
+                        move(1)
+                      }}
+                    >
+                      {labels.later}
+                    </Button>
+                    <Button
+                      disabled={!structural || busy || dirty}
+                      onClick={() => {
+                        void remove(`/stages/${activeId}`, text(active?.name), labels.removeStage)
+                      }}
+                    >
+                      {labels.removeStage}
+                    </Button>
+                  </>
                 )}
-              </EditorSection>
-            ))}
-          </>
-        )}
+              </EditorActionRow>
+            </Panel>
+          </EditorSection>
+        </PanelStack>
       </EditorSections>
-    </EditorWorkspace>
+      {busy && <OperationStatus label={messages.persistence.processing} />}
+      {failure && <Alert severity="error">{failure}</Alert>}
+    </Stack>
   )
 }

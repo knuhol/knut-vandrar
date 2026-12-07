@@ -10,7 +10,7 @@ import { DateTimeField } from './DateTimeField'
 import { useExplicitFieldErrors } from './SectionSave'
 import { EditorFieldRow, EditorFieldStack, EditorReadOnlyFields } from './EditorFieldRow'
 import { EditorCheckbox } from './EditorCheckbox'
-import { HikeAutomationIndicator } from './HikeAutomationIndicator'
+import { HikeAutomation, HikeAutomationIndicator, type WandAction } from './HikeAutomationIndicator'
 import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
@@ -129,15 +129,18 @@ export function StageCompletionsEditor({
     }
   }, [path, snapshot, readRevision, setInitialError])
 
-  async function save(explicit: boolean) {
-    if (!validation.validate(form.current, explicit) || !dirty || !selected) {
+  async function save(explicit: boolean, automationOverride?: StageOverride) {
+    if (
+      !selected ||
+      (!automationOverride && (!dirty || !validation.validate(form.current, explicit)))
+    ) {
       return
     }
     validation.clear()
     ++writeGeneration.current
     setBusy(true)
     setFeedback(undefined)
-    const override: StageOverride = {
+    const override: StageOverride = automationOverride ?? {
       status: draft.status === 'automatic' ? null : draft.status,
       completion_date:
         draft.status === 'completed' && !draft.includeTime && draft.date ? draft.date : null,
@@ -155,6 +158,9 @@ export function StageCompletionsEditor({
       )
       setDraft((current) => acknowledgedFields(draft, current, draftFor(saved)))
     } catch (error) {
+      if (automationOverride) {
+        throw error
+      }
       if (!validation.report(error, explicit)) {
         setFeedback({
           error: true,
@@ -188,204 +194,254 @@ export function StageCompletionsEditor({
       setFeedback(undefined)
     }
   }
+  const alternatives = {
+    ...(selected.recorded_crossing_at ? { recorded: [selected.recorded_crossing_at] } : {}),
+    ...(selected.inreach_crossing_at && selected.inreach_source
+      ? { [selected.inreach_source]: [selected.inreach_crossing_at] }
+      : {}),
+    ...(selected.automatic_source === 'completed_hike'
+      ? { completed_hike: [labels.statuses.completed] }
+      : {}),
+  }
+  async function changeStageAutomation(_group: string, action: WandAction) {
+    if ('enabled' in action) {
+      const current = stages.find((stage) => stage.track_id === trackId)
+      if (current) {
+        await save(true, {
+          status: action.enabled ? null : current.status,
+          completion_at: action.enabled ? null : (current.completion_at ?? null),
+          completion_date:
+            action.enabled || current.completion_at ? null : (current.completion_date ?? null),
+        })
+      }
+      return
+    }
+    const value = alternatives[action.source as keyof typeof alternatives]?.[0]
+    await save(true, {
+      status: 'completed',
+      completion_at: action.source === 'completed_hike' ? null : value,
+      completion_date: null,
+    })
+  }
+
   return (
-    <EditorSection
-      sectionId="stage-completion"
-      title={labels.title}
-      {...hikeCountState('stages', stages.length)}
-      nestedDirty={dirty}
-      canFillFromImport={canPopulateHikeSection(
-        'stage-completion',
-        draft.status === 'completed'
-          ? ['status', draft.includeTime ? 'completion_at' : 'completion_date']
-          : ['status'],
-      )}
+    <HikeAutomation.Provider
+      value={{
+        blocked: busy || dirty,
+        onAction: changeStageAutomation,
+        groups: {
+          stage_result: {
+            fields: ['status', 'completion_at', 'completion_date'],
+            potential_sources: ['recorded', 'live', 'mapshare', 'completed_hike'],
+            enabled: draft.status === 'automatic',
+            source: draft.status === 'automatic' ? (selected.automatic_source ?? null) : 'manual',
+            alternatives,
+          },
+        },
+      }}
     >
-      <Stack
-        component="form"
-        ref={form}
-        noValidate
-
-        spacing={2}
-        onSubmit={(event) => {
-          event.preventDefault()
-          void save(true)
-        }}
+      <EditorSection
+        sectionId="stage-completion"
+        title={labels.title}
+        {...hikeCountState('stages', stages.length)}
+        nestedDirty={dirty}
+        canFillFromImport={canPopulateHikeSection(
+          'stage-completion',
+          draft.status === 'completed'
+            ? ['status', draft.includeTime ? 'completion_at' : 'completion_date']
+            : ['status'],
+        )}
       >
-        <MasterDetail detailWidth="standard">
-          <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
-            <RecordList>
-              {stages.map((stage, index) => (
-                <RecordEntry
-                  dirty={Boolean(dirty && stage.track_id === trackId)}
-                  key={stage.track_id}
-                  selected={stage.track_id === trackId}
-                  disabled={busy}
-                  aria-label={labels.stage + ' ' + (stage.number || String(index + 1))}
-                  onClick={() => {
-                    if (stage.track_id !== trackId) {
-                      void selectValue(stage.track_id)
-                    }
-                  }}
-                >
-                  <Typography>{stage.number || index + 1}</Typography>
-                  <RecordText
-                    primary={[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
-                    secondary={labels.statuses[stage.status] + ' ' + (stage.completion_date ?? '')}
-                  />
-                </RecordEntry>
-              ))}
-            </RecordList>
-          </Panel>
-          <Panel
-            dirty={Boolean(dirty)}
-            formWidth="standard"
-            title={messages.hikeEditor.stageDetail}
-            icon={ListChecks}
-          >
-            <Typography>
-              {selected.name || [selected.start, selected.end].filter(Boolean).join(' → ')}
-            </Typography>
-            <EditorReadOnlyFields
-              rows={[
-                ...(Number.isFinite(selected.distance_metres)
-                  ? [
-                      {
-                        label: messages.editor.fieldNames.distance_km,
-                        value: Number((selected.distance_metres / 1000).toFixed(1)),
-                      },
-                    ]
-                  : []),
-                ...(typeof selected.ascent_metres === 'number'
-                  ? [
-                      {
-                        label: messages.editor.fieldNames.ascent_m,
-                        value: Math.round(selected.ascent_metres),
-                      },
-                    ]
-                  : []),
-                {
-                  label: labels.automaticResult,
-                  value: selected.automatic_date ?? labels.automaticDateUnavailable,
-                },
-              ]}
-            />
-            <EditorFieldStack>
-              <EditorFieldRow
-                labelAdornment={
-                  <HikeAutomationIndicator
-                    section="stage-completion"
-                    field="status"
-                    fieldLabel={labels.override}
-                  />
-                }
-              >
-                <TextField
-                  select
-                  {...validation.field('status')}
-                  label={labels.override}
-                  value={draft.status}
+        <Stack
+          component="form"
+          ref={form}
+          noValidate
 
-                  onChange={(event) => {
-                    const status = event.target.value as Choice
-                    setDraft({
-                      status,
-                      date: status === 'completed' ? (selected.completion_date ?? '') : '',
-                      includeTime: status === 'completed' && Boolean(selected.completion_at),
-                      timestamp: status === 'completed' ? (selected.completion_at ?? null) : null,
-                    })
-                  }}
-                >
-                  {Object.entries(labels.statuses).map(([value, caption]) => (
-                    <MenuItem key={value} value={value}>
-                      {caption}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </EditorFieldRow>
-              {draft.status === 'completed' && (
-                <EditorCheckbox
-                  label={labels.includeTime}
-                  checked={draft.includeTime}
-                  onChange={(_, includeTime) => {
-                    setDraft({ ...draft, includeTime })
-                  }}
-                />
-              )}
-            </EditorFieldStack>
-            {draft.status === 'completed' &&
-              (draft.includeTime ? (
-                <div data-field="completion_at">
-                  <EditorFieldRow
-                    labelAdornment={
-                      <HikeAutomationIndicator
-                        section="stage-completion"
-                        field="completion_at"
-                        fieldLabel={labels.completionTimestamp}
-                      />
-                    }
+          spacing={2}
+          onSubmit={(event) => {
+            event.preventDefault()
+            void save(true)
+          }}
+        >
+          <MasterDetail detailWidth="standard">
+            <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
+              <RecordList>
+                {stages.map((stage, index) => (
+                  <RecordEntry
+                    dirty={Boolean(dirty && stage.track_id === trackId)}
+                    key={stage.track_id}
+                    selected={stage.track_id === trackId}
+                    disabled={busy}
+                    aria-label={labels.stage + ' ' + (stage.number || String(index + 1))}
+                    onClick={() => {
+                      if (stage.track_id !== trackId) {
+                        void selectValue(stage.track_id)
+                      }
+                    }}
                   >
-                    <DateTimeField
-                      compact
-                      message={validation.issues.completion_at}
-                      key={trackId}
-                      label={labels.completionTimestamp}
-                      value={draft.timestamp}
-                      onMalformed={(timestamp) => {
-                        setDraft({ ...draft, timestamp })
-                      }}
-
-                      required
-                      onChange={(timestamp) => {
-                        setDraft({ ...draft, timestamp })
-                      }}
+                    <Typography>{stage.number || index + 1}</Typography>
+                    <RecordText
+                      primary={[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
+                      secondary={
+                        labels.statuses[stage.status] + ' ' + (stage.completion_date ?? '')
+                      }
                     />
-                  </EditorFieldRow>
-                </div>
-              ) : (
+                  </RecordEntry>
+                ))}
+              </RecordList>
+            </Panel>
+            <Panel
+              dirty={Boolean(dirty)}
+              formWidth="standard"
+              title={messages.hikeEditor.stageDetail}
+              icon={ListChecks}
+            >
+              <Typography>
+                {selected.name || [selected.start, selected.end].filter(Boolean).join(' → ')}
+              </Typography>
+              <EditorReadOnlyFields
+                rows={[
+                  ...(Number.isFinite(selected.distance_metres)
+                    ? [
+                        {
+                          label: messages.editor.fieldNames.distance_km,
+                          value: Number((selected.distance_metres / 1000).toFixed(1)),
+                        },
+                      ]
+                    : []),
+                  ...(typeof selected.ascent_metres === 'number'
+                    ? [
+                        {
+                          label: messages.editor.fieldNames.ascent_m,
+                          value: Math.round(selected.ascent_metres),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: labels.automaticResult,
+                    value: selected.automatic_date ?? labels.automaticDateUnavailable,
+                  },
+                ]}
+              />
+              <EditorFieldStack>
                 <EditorFieldRow
                   labelAdornment={
                     <HikeAutomationIndicator
                       section="stage-completion"
-                      field="completion_date"
-                      fieldLabel={labels.completionDate}
+                      field="status"
+                      fieldLabel={labels.override}
                     />
                   }
                 >
                   <TextField
-                    type="date"
-                    required
-                    {...validation.field('completion_date')}
-                    label={labels.completionDate}
-                    value={draft.date}
+                    select
+                    {...validation.field('status')}
+                    label={labels.override}
+                    value={draft.status}
 
                     onChange={(event) => {
-                      setDraft({ ...draft, date: event.target.value })
+                      const status = event.target.value as Choice
+                      setDraft({
+                        status,
+                        date: status === 'completed' ? (selected.completion_date ?? '') : '',
+                        includeTime: status === 'completed' && Boolean(selected.completion_at),
+                        timestamp: status === 'completed' ? (selected.completion_at ?? null) : null,
+                      })
                     }}
-                    slotProps={{ inputLabel: { shrink: true } }}
-                  />
+                  >
+                    {Object.entries(labels.statuses).map(([value, caption]) => (
+                      <MenuItem key={value} value={value}>
+                        {value === 'automatic'
+                          ? caption.replace('{status}', labels.statuses[selected.automatic_status])
+                          : caption}
+                      </MenuItem>
+                    ))}
+                  </TextField>
                 </EditorFieldRow>
-              ))}
-            <PersistenceControls
-              persisted={Boolean(selected)}
-              action={messages.persistence.saveStage}
-              waiting={
-                dirty &&
-                draft.status === 'completed' &&
-                !(draft.includeTime ? draft.timestamp : draft.date)
-                  ? messages.persistence.waitStage
-                  : undefined
-              }
-              signature={dirty ? JSON.stringify([trackId, draft]) : ''}
-              pending={busy}
-              failure={feedback?.error ? feedback.text : undefined}
-              invalid={Object.keys(validation.issues).length > 0}
-              onSave={save}
-              submit
-            />{' '}
-          </Panel>
-        </MasterDetail>
-      </Stack>
-    </EditorSection>
+                {draft.status === 'completed' && (
+                  <EditorCheckbox
+                    label={labels.includeTime}
+                    checked={draft.includeTime}
+                    onChange={(_, includeTime) => {
+                      setDraft({ ...draft, includeTime })
+                    }}
+                  />
+                )}
+              </EditorFieldStack>
+              {draft.status === 'completed' &&
+                (draft.includeTime ? (
+                  <div data-field="completion_at">
+                    <EditorFieldRow
+                      labelAdornment={
+                        <HikeAutomationIndicator
+                          section="stage-completion"
+                          field="completion_at"
+                          fieldLabel={labels.completionTimestamp}
+                        />
+                      }
+                    >
+                      <DateTimeField
+                        compact
+                        message={validation.issues.completion_at}
+                        key={trackId}
+                        label={labels.completionTimestamp}
+                        value={draft.timestamp}
+                        onMalformed={(timestamp) => {
+                          setDraft({ ...draft, timestamp })
+                        }}
+
+                        required
+                        onChange={(timestamp) => {
+                          setDraft({ ...draft, timestamp })
+                        }}
+                      />
+                    </EditorFieldRow>
+                  </div>
+                ) : (
+                  <EditorFieldRow
+                    labelAdornment={
+                      <HikeAutomationIndicator
+                        section="stage-completion"
+                        field="completion_date"
+                        fieldLabel={labels.completionDate}
+                      />
+                    }
+                  >
+                    <TextField
+                      type="date"
+                      required
+                      {...validation.field('completion_date')}
+                      label={labels.completionDate}
+                      value={draft.date}
+
+                      onChange={(event) => {
+                        setDraft({ ...draft, date: event.target.value })
+                      }}
+                      slotProps={{ inputLabel: { shrink: true } }}
+                    />
+                  </EditorFieldRow>
+                ))}
+              <PersistenceControls
+                persisted={Boolean(selected)}
+                action={messages.persistence.saveStage}
+                waiting={
+                  dirty &&
+                  draft.status === 'completed' &&
+                  !(draft.includeTime ? draft.timestamp : draft.date)
+                    ? messages.persistence.waitStage
+                    : undefined
+                }
+                signature={dirty ? JSON.stringify([trackId, draft]) : ''}
+                pending={busy}
+                failure={feedback?.error ? feedback.text : undefined}
+                invalid={Object.keys(validation.issues).length > 0}
+                onSave={save}
+                submit
+              />{' '}
+            </Panel>
+          </MasterDetail>
+        </Stack>
+      </EditorSection>
+    </HikeAutomation.Provider>
   )
 }

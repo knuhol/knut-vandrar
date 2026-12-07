@@ -21,8 +21,7 @@ from knut_vandrar_backend import settings as config
 from knut_vandrar_backend.api import locations, tracks
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
-from knut_vandrar_backend.models.stage import StageCompletion
-from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+from knut_vandrar_backend.models.track import TrackCollection
 
 
 @pytest.fixture
@@ -73,35 +72,31 @@ def postgres_editor_client(
     return client
 
 
-@pytest.mark.parametrize("dependency", ["location", "selection", "history"])
+@pytest.mark.parametrize("dependency", ["location", "selection"])
 @pytest.mark.parametrize("delete_first", [False, True])
 def test_delete_and_assignment_lock_orders(
     migrated_postgres: sessionmaker[Session], dependency: str, delete_first: bool
 ) -> None:
     factory = migrated_postgres
     with factory.begin() as db:
-        location = HikingLocation()
-        template = TrackCollection(name="Concurrent template", source_id="concurrent")
-        hike = Hike()
-        db.add_all([location, template, hike])
-        db.flush()
-        route = TrackRoute(
-            collection_id=template.id, source_id="stage", details={}, digest="0" * 64
+        location, owner = HikingLocation(id=uuid4()), HikingLocation(id=uuid4())
+        template = TrackCollection(
+            location_id=owner.id, name="Concurrent template", source_id="concurrent"
         )
-        db.add(route)
+        hike = Hike()
+        db.add_all([location, owner])
         db.flush()
-        location_id, template_id, route_id, hike_id = location.id, template.id, route.id, hike.id
+        db.add_all([template, hike])
+        db.flush()
+        location_id, template_id, hike_id = location.id, template.id, hike.id
 
     def assign(db: Session) -> int:
-        if dependency == "history":
-            db.add(StageCompletion(hike_id=hike_id, track_id=route_id))
-        elif dependency == "selection":
-            hike = db.get(Hike, hike_id)
-            assert hike is not None
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        if dependency == "selection":
             hike.track_collection_id = template_id
+            hike.route_direction = "forward"
         else:
-            hike = db.get(Hike, hike_id)
-            assert hike is not None
             hike.location_id = location_id
         db.flush()
         return 200
@@ -130,8 +125,6 @@ def test_delete_and_assignment_lock_orders(
                 db.get(HikingLocation, location_id, with_for_update=True)
             else:
                 db.get(TrackCollection, template_id, with_for_update=True)
-                if dependency == "history":
-                    db.get(TrackRoute, route_id, with_for_update=True)
             pending = pool.submit(competing, assign)
         else:
             assert assign(db) == 200
@@ -171,7 +164,4 @@ def test_delete_and_assignment_lock_orders(
         )
         assert saved_hike.track_collection_id == (
             template_id if not delete_first and dependency == "selection" else None
-        )
-        assert (db.get(StageCompletion, (hike_id, route_id)) is not None) == (
-            not delete_first and dependency == "history"
         )

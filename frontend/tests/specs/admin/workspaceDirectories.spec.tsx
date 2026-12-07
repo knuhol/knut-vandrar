@@ -19,23 +19,22 @@ const hike: Relation = {
   countries: [],
 }
 
-test('collections show ownership, selections and historical use independently', () => {
+test('collections show ownership and current selections', () => {
   const location: Relation = { ...hike, id: 'loc', name: 'Forest trail', entity: 'trail' }
   const use: Relation = { ...hike, id: 'use', name: 'Another hike', role: 'selected' }
   render(
     <CollectionDirectory
       items={[
-        item('c', 'Forest track', { status: 'hike', relations: [hike, use] }),
-        item('l', 'Trail track', { status: 'trail', relations: [location, hike, use] }),
-        item('s', 'Shared track', {
-          status: 'unattached',
-          relations: [use, { ...use, role: 'stages' }, { ...hike, role: 'stages' }],
+        item('c', 'Forest track', {
+          status: 'hike',
+          relations: [hike, { ...hike, role: 'selected' }],
         }),
-        item('free', 'Spare track', { status: 'unattached' }),
+        item('l', 'Trail track', { status: 'trail', relations: [location, use] }),
+        item('free', 'Spare track', { status: 'trail', relations: [location] }),
       ]}
     />,
   )
-  for (const caption of ['Linked trail', 'Linked hikes']) {
+  for (const caption of ['Linked trail', 'Linked hike']) {
     expect(screen.getAllByText(caption)[0]).toBeVisible()
   }
   const destinations = (title: string) => {
@@ -47,35 +46,27 @@ test('collections show ownership, selections and historical use independently', 
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'))
   }
-  expect(destinations('Forest track')).toEqual([
-    '/admin/track-collections/c',
-    '/admin/hikes/h',
-    '/admin/hikes/use',
-  ])
+  expect(destinations('Forest track')).toEqual(['/admin/track-collections/c', '/admin/hikes/h'])
   expect(destinations('Trail track')).toEqual([
     '/admin/track-collections/l',
     '/admin/locations/loc',
-    '/admin/hikes/h',
     '/admin/hikes/use',
   ])
-  expect(destinations('Shared track')).toEqual([
-    '/admin/track-collections/s',
-    '/admin/hikes/use',
-    '/admin/hikes/h',
+  expect(destinations('Spare track')).toEqual([
+    '/admin/track-collections/free',
+    '/admin/locations/loc',
   ])
-  expect(destinations('Spare track')).toEqual(['/admin/track-collections/free'])
 })
 
-test('a hike distinguishes its own collection, its route choice and progress on other tracks', () => {
+test('a hike distinguishes its own collection and its current route choice', () => {
   const track = { ...hike, entity: 'trackCollection' as const }
   render(
     <Hikes
       items={[
         item('h', 'Forest crossing', {
           relations: [
-            { ...track, id: 'plan', name: 'Spring route', role: 'owned' },
+            { ...track, id: 'old', name: 'Earlier route', role: 'owned' },
             { ...track, id: 'plan', name: 'Spring route', role: 'selected' },
-            { ...track, id: 'old', name: 'Earlier route', role: 'stages' },
           ],
         }),
       ]}
@@ -87,8 +78,7 @@ test('a hike distinguishes its own collection, its route choice and progress on 
     'href',
     '/admin/track-collections/plan',
   )
-  expect(screen.getByText('Stage progress')).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Earlier route Stage progress' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Earlier route' })).toHaveAttribute(
     'href',
     '/admin/track-collections/old',
   )

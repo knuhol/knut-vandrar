@@ -1,692 +1,687 @@
 'use client'
 
-import { useRef, useState, useEffect } from 'react'
-import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { Clock, Satellite, Footprints, Waypoints } from 'lucide-react'
-import { UploadButton } from './UploadButton'
-import { EditorCheckbox } from './EditorCheckbox'
-import { useExplicitFieldErrors } from './SectionSave'
-import { EditorFieldset } from './EditorFieldset'
-import { EntityIcon } from './EntityList/DirectoryParts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
+
+import { EditorActionRow } from './EditorActions'
+import { EditorFieldRow } from './EditorFieldRow'
 import { Panel, PanelStack } from './EditorPanels'
-import { OperationStatus, PersistenceControls } from './PersistenceControls'
-import { ReferenceField } from './ReferenceField'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
-import messages from '@/admin/messages/en.json'
-import { api, ApiError } from '@/admin/client'
+import { OperationStatus, PersistenceControls } from './PersistenceControls'
+import { ReferenceField } from './ReferenceField'
+import { emptyRouteScope, RouteScope, templateStages } from './RouteScope'
+import { UploadButton } from './UploadButton'
+import { useEditorRead } from './useEditorRead'
+import { encodeRouteFile } from '@/admin/routeUploads'
 import { record, text, type Json } from '@/admin/resources'
+import messages from '@/admin/messages/en.json'
+import { confirmAdmin } from '@/admin/confirm'
+import { api, ApiError } from '@/admin/client'
 
 const labels = messages.hikeImport
 type Role = 'planning' | 'recorded' | 'mapshare'
-type TemplateMode = 'none' | 'stageless' | 'collection'
-type Entry = { file: File; preview: Record<string, Json>; role: Role }
+type TemplateMode = 'none' | 'existing' | 'custom' | 'recorded'
 
-function encodeArchive(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.addEventListener('load', () => {
-      resolve(text(reader.result).split(',', 2)[1])
-    })
-    reader.addEventListener('error', () => {
-      reject(reader.error ?? new Error(messages.unableToLoadOptions))
-    })
-    reader.readAsDataURL(file)
-  })
+function displayChoice(item: Json) {
+  const row = record(item)
+  return row.published === false
+    ? labels.draftLabel.replace('{name}', text(row.name))
+    : text(row.name)
 }
 
-export function HikeImport({
-  id,
-  onDirtyChange,
-  revision,
-  onStale,
-  onWriteChange,
-  onSaved,
-  refreshingImport = false,
-  disabled = false,
-  ongoing = false,
+function FileRow({
+  source,
+  file,
+  onChange,
+  disabled,
 }: {
+  source: Role
+  file?: File
+  onChange: (file?: File) => void
+  disabled: boolean
+}) {
+  const read = useCallback(
+    async (signal: AbortSignal) =>
+      file
+        ? record(
+            await api(
+              `hike-imports/preview/${source}`,
+              'POST',
+              await encodeRouteFile(file),
+              signal,
+            ),
+          )
+        : undefined,
+    [file, source],
+  )
+  const preview = useEditorRead(file ? read : undefined)
+  const previewTitle = text(preview.data?.title)
+  const first = text(preview.data?.first)
+  const last = text(preview.data?.last)
+  return (
+    <Stack gap={0.5}>
+      <UploadButton
+        label={labels[source]}
+        help={labels.sourceHelp[source]}
+        accept={source === 'mapshare' ? '.kml' : '.gpx,.zip'}
+        disabled={disabled}
+        onFiles={([file]) => {
+          onChange(file)
+        }}
+      />
+      {file && (
+        <Stack direction="row" gap={1} alignItems="center">
+          <Typography variant="body2">
+            {file.name}
+            {typeof preview.data?.point_count === 'number' &&
+              ' · ' + labels.previewPoints.replace('{count}', String(preview.data.point_count))}
+          </Typography>
+          <Button
+            size="small"
+            disabled={disabled}
+            onClick={() => {
+              onChange()
+            }}
+          >
+            {labels.remove}
+          </Button>
+        </Stack>
+      )}
+      {previewTitle && <Typography variant="body2">{previewTitle}</Typography>}
+      {first && (
+        <Typography variant="body2" color="text.secondary">
+          <time dateTime={first}>{first}</time>
+          {last && last !== first && (
+            <>
+              {' '}
+              → <time dateTime={last}>{last}</time>
+            </>
+          )}
+        </Typography>
+      )}
+      {preview.error && <Alert severity="error">{preview.error}</Alert>}
+    </Stack>
+  )
+}
+
+type ImportProps = {
+  onDirtyChange?: (dirty: boolean) => void
+  onSaved: (id: string) => void | Promise<void>
+  id?: string
   revision?: string
+  ongoing?: boolean
   onStale?: () => void
   onWriteChange?: (started: boolean) => void
-  onDirtyChange?: (dirty: boolean) => void
-  disabled?: boolean
-  id?: string
-  onSaved: (id: string) => void | Promise<void>
   refreshingImport?: boolean
-  ongoing?: boolean
-}) {
-  const requestId = useRef<string | null>(null)
-  const [entries, setEntries] = useState<Entry[]>([])
-  const [title, setTitle] = useState('')
-  const [titleSource, setTitleSource] = useState<Role>()
-  const [timeZone, setTimeZone] = useState<string | null>(null)
-  const [status, setStatus] = useState('planned')
-  const [locationName, setLocationName] = useState('')
+  disabled?: boolean
+}
+
+export function HikeImport({ id, ...props }: ImportProps) {
+  return id ? <HikeDatasets {...props} id={id} /> : <CreateHike {...props} />
+}
+
+function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
+  const [workflow, setWorkflow] = useState<'plan' | 'past'>('plan')
   const [location, setLocation] = useState<Json>(null)
-  const collectionLocation = text(location)
-  const [mode, setMode] = useState<TemplateMode>('stageless')
-  const [locationMode, setLocationMode] = useState<'existing' | 'area'>('existing')
-  const [routes, setRoutes] = useState<{ id: string; label: string }[]>([])
-  const [trailTimeZones, setTrailTimeZones] = useState<string[]>([])
-  const [collection, setCollection] = useState<Json>(null)
-  const [operation, setOperation] = useState(messages.persistence.processing)
+  const [terminal, setTerminal] = useState('completed')
+  const [mode, setMode] = useState<TemplateMode>('none')
+  const [template, setTemplate] = useState<Json>(null)
+  const [files, setFiles] = useState<Partial<Record<Role, File>>>({})
+  const [scope, setScope] = useState(emptyRouteScope)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [outcomes, setOutcomes] = useState<Record<string, Json>[]>([])
-  const validation = useExplicitFieldErrors()
-  const changed = Boolean(
-    entries.length > 0 ||
-    title ||
-    timeZone ||
-    locationName ||
-    location ||
-    collection ||
-    routes.length > 0 ||
-    status !== 'planned' ||
-    mode !== 'stageless' ||
-    locationMode !== 'existing',
+  const [failure, setFailure] = useState('')
+  const [issues, setIssues] = useState<Record<string, string>>({})
+  const request = useRef<string | null>(null)
+  const changed = Boolean(location || mode !== 'none' || Object.values(files).some(Boolean))
+  const locationId = text(location)
+  const readTemplates = useCallback(
+    async (signal: AbortSignal) =>
+      record(
+        await api(
+          'track-collections?location_id=' + encodeURIComponent(locationId),
+          'GET',
+          undefined,
+          signal,
+        ),
+      ),
+    [locationId],
   )
+  const choices = useEditorRead(mode === 'existing' && locationId ? readTemplates : undefined)
+  const items = Array.isArray(choices.data?.items) ? choices.data.items : []
+  const templateId = text(template) || (choices.data?.total === 1 ? text(record(items[0]).id) : '')
+  const readTemplate = useCallback(
+    async (signal: AbortSignal) =>
+      record(
+        await api('track-collections/' + encodeURIComponent(templateId), 'GET', undefined, signal),
+      ),
+    [templateId],
+  )
+  const route = useEditorRead(mode === 'existing' && templateId ? readTemplate : undefined)
+
   useEffect(() => {
-    onDirtyChange?.(changed || (!onWriteChange && busy))
-    return () => {
-      onDirtyChange?.(false)
-    }
-  }, [changed, busy, onDirtyChange, onWriteChange])
-  useEffect(() => {
-    if (!busy) {
+    onDirtyChange?.(changed || busy)
+    return () => onDirtyChange?.(false)
+  }, [busy, changed, onDirtyChange])
+
+  async function create() {
+    const problem = !location
+      ? { location_id: messages.persistence.required }
+      : mode === 'existing' && !templateId
+        ? { template: messages.persistence.required }
+        : mode === 'custom' && !files.planning
+          ? { planning: messages.persistence.required }
+          : mode === 'recorded' && !files.recorded
+            ? { recorded: messages.persistence.required }
+            : mode !== 'none' && !scope.direction
+              ? { route_direction: messages.routeScope.required }
+              : {}
+    setIssues(problem as Record<string, string>)
+    if (Object.keys(problem).length > 0) {
       return
     }
-    onWriteChange?.(true)
-    return () => onWriteChange?.(false)
-  }, [busy, onWriteChange])
-  const uploadedTimeZones = entries.flatMap(({ preview }) =>
-    Array.isArray(preview.time_zones) ? preview.time_zones.map((zone) => text(zone)) : [],
-  )
-  const timeZones = [...new Set([...trailTimeZones, ...uploadedTimeZones])].sort()
-  const suggestedTimeZone = timeZones.length === 1 ? timeZones[0] : ''
-  const locationReady = locationMode === 'area' ? Boolean(locationName.trim()) : Boolean(location)
-  async function run(
-    action: () => Promise<void>,
-    label = messages.persistence.processing,
-    validateCreation = false,
-  ) {
-    setOperation(label)
     setBusy(true)
-    setError('')
-    if (validateCreation) {
-      validation.clear()
-    }
+    setFailure('')
     try {
-      await action()
-    } catch (error_) {
-      if (
-        error_ instanceof Error &&
-        'status' in error_ &&
-        error_ instanceof ApiError &&
-        error_.status === 412
-      ) {
-        onStale?.()
+      request.current ??= crypto.randomUUID()
+      const recorded =
+        workflow === 'past' && files.recorded ? await encodeRouteFile(files.recorded) : null
+      const mapshare =
+        workflow === 'past' && files.mapshare ? await encodeRouteFile(files.mapshare) : null
+      const selection =
+        mode === 'none'
+          ? null
+          : {
+              mode,
+              ...scope,
+              template_id: mode === 'existing' ? templateId : null,
+              planning:
+                mode === 'custom' && files.planning ? await encodeRouteFile(files.planning) : null,
+            }
+      const result = record(
+        await api('hike-imports', 'POST', {
+          request_id: request.current,
+          location_id: location,
+          status: workflow === 'plan' ? 'planned' : terminal,
+          template: selection,
+          recorded,
+          mapshare,
+        }),
+      )
+      onDirtyChange?.(false)
+      await onSaved(text(result.id))
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setIssues(
+          Object.fromEntries(error.issues.map((issue) => [issue.path.join('.'), issue.message])),
+        )
       }
-      if (validateCreation && validation.report(error_)) {
-        return
-      }
-      setError(error_ instanceof Error ? error_.message : messages.saveFailed)
+      setFailure(error instanceof Error ? error.message : messages.saveFailed)
     } finally {
       setBusy(false)
     }
   }
-  async function previewTrail(collectionId: Json, routeIds: string[]) {
-    setTrailTimeZones([])
-    if (collectionId) {
-      const result = record(
-        await api('hike-imports/preview-trail', 'POST', {
-          collection_id: collectionId,
-          route_ids: routeIds,
-        }),
-      )
-      if (Array.isArray(result.time_zones)) {
-        setTrailTimeZones(result.time_zones.map((zone) => text(zone)))
-      }
-    }
-  }
-  async function analyse(file: File, role: Role) {
-    const archive = file.name.toLowerCase().endsWith('.zip')
-    const preview = record(
-      await api(`hike-imports/preview?role=${role}&archive=${String(archive)}`, 'POST', file),
-    )
-    setEntries((previous) => [
-      ...previous.filter(
-        (entry) => entry.role !== role || (role === 'recorded' && entry.file.name !== file.name),
-      ),
-      { file, preview, role },
-    ])
-    if (!id && !title && preview.title) {
-      setTitleSource(role)
-      setTitle(text(preview.title))
-    }
-  }
 
-  async function save() {
-    setOutcomes([])
-    requestId.current ??= crypto.randomUUID()
-    const files = await Promise.all(
-      entries.map(async ({ file, role }) => {
-        const archive = file.name.toLowerCase().endsWith('.zip')
-        return {
-          role,
-          name: file.name,
-          archive,
-          content: archive ? await encodeArchive(file) : await file.text(),
-        }
-      }),
-    )
-    const result = record(
-      await api(
-        id
-          ? `hike-imports/${id}/sources${revision ? '?expected=' + encodeURIComponent(revision) : ''}`
-          : 'hike-imports',
-        'POST',
-        {
-          title,
-          status,
-          files,
-          time_zone: id ? null : timeZone?.trim() || null,
-          request_id: requestId.current,
-          collection_id: collection,
-          route_ids: routes.map((route) => route.id),
-          location_id: location,
-          location_name: !id && locationMode === 'area' ? locationName.trim() : '',
-        },
-      ),
-    )
-    requestId.current = null
-    const results = Array.isArray(result.observations)
-      ? result.observations.map((observation) => record(observation))
-      : []
-    setOutcomes(results)
-    setEntries((previous) =>
-      previous.filter(({ role }) =>
-        results.some(
-          (outcome) =>
-            outcome.source === role &&
-            (outcome.suppressed ||
-              (!outcome.applied && !outcome.duplicates && !outcome.totals_updated)),
-        ),
-      ),
-    )
-    setTitle('')
-    setTimeZone(null)
-    setLocation(null)
-    setLocationName('')
-    setCollection(null)
-    setRoutes([])
-    setLocationMode('existing')
-    setStatus('planned')
-    setMode('stageless')
-    await onSaved(text(result.id))
-  }
-  function sourceFields(selectedRoles: readonly Role[]) {
-    return selectedRoles.map((role) => {
-      const selected = entries.filter((item) => item.role === role)
-      return (
-        <Stack key={role} spacing={1}>
-          <UploadButton
-            label={labels[role]}
-            disabled={busy}
-            help={labels.sourceHelp[role]}
-            multiple={role === 'recorded'}
-            accept={role === 'mapshare' ? '.kml' : '.gpx,.zip'}
-            onFiles={(files) => {
-              void run(async () => {
-                for (const file of files) {
-                  await analyse(file, role)
-                }
-              })
-            }}
-          />
-          {role === 'recorded' && !id && (
-            <EditorCheckbox
-              disabled
-              checked={false}
-              label={
-                <Stack component="span" direction="row" gap={0.75} alignItems="center">
-                  <EntityIcon entity="trackCollection" />
-                  {messages.recordedPlanningRoute}
-                </Stack>
-              }
-            />
-          )}
-          {selected.map((entry) => {
-            const preview = entry.preview
-            const filenames = Array.isArray(preview.filenames) ? preview.filenames : []
-            const archiveParts =
-              filenames.length === 1
-                ? labels.archivePart
-                : labels.archiveParts.replace('{count}', String(filenames.length))
-            return (
-              <Stack key={entry.file.name}>
-                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                  <Typography sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                    {entry.file.name}
-                    {filenames.length > 0 && ` · ${archiveParts}`}
-                    {typeof preview.distance_km === 'number' &&
-                      ` · ${String(Math.round(preview.distance_km))} ${labels.km}`}
-                    {typeof preview.ascent_m === 'number' &&
-                      ` · ↑ ${String(Math.round(preview.ascent_m))} ${labels.metres}`}
-                  </Typography>
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      const remaining = entries.filter((item) => item !== entry)
-                      setEntries(remaining)
-                    }}
-                  >
-                    {labels.remove}
-                  </Button>
-                </Stack>
-                {filenames.length > 0 && (
-                  <Box component="details">
-                    <summary>{labels.reviewOrder}</summary>
-                    <ol>
-                      {filenames.map((name) => (
-                        <li key={text(name)}>{text(name)}</li>
-                      ))}
-                    </ol>
-                  </Box>
-                )}
-                {preview.timestamp_order_conflict === true && (
-                  <Alert severity="warning">{labels.timestampOrderConflict}</Alert>
-                )}
-              </Stack>
-            )
-          })}
-        </Stack>
-      )
-    })
-  }
-
-  function resetCollection() {
-    setCollection(null)
-    setRoutes([])
-    setTrailTimeZones([])
-  }
-
-  function changeTemplateMode(nextMode: TemplateMode) {
-    setMode(nextMode)
-    setEntries((previous) => previous.filter((entry) => entry.role !== 'planning'))
-    resetCollection()
-  }
-
-  const routeMode = (
-    <TextField
-      select
-      label={labels.routeMode}
-      value={mode}
-      disabled={busy}
-      onChange={(event) => {
-        changeTemplateMode(event.target.value as TemplateMode)
-      }}
-    >
-      <MenuItem value="none">{labels.noTemplate}</MenuItem>
-      <MenuItem value="stageless">{labels.stageless}</MenuItem>
-      <MenuItem value="collection">{labels.existingCollection}</MenuItem>
-    </TextField>
-  )
-  const locationFields = (
-    <>
-      <TextField
-        select
-        label={labels.locationMode}
-        value={locationMode}
-        disabled={busy}
-        onChange={(event) => {
-          setLocationMode(event.target.value === 'area' ? 'area' : 'existing')
-          setLocation(null)
-          resetCollection()
-        }}
-      >
-        <MenuItem value="existing">{labels.existingLocation}</MenuItem>
-        <MenuItem value="area">{labels.createArea}</MenuItem>
-      </TextField>
-      {locationMode === 'area' ? (
-        <TextField
-          {...validation.field('location_name')}
-          label={labels.areaName}
-          required
-          value={locationName}
-          onChange={(event) => {
-            validation.clear('location_name')
-            setLocationName(event.target.value)
-          }}
-        />
-      ) : (
-        <Box data-field="location_id">
-          <ReferenceField
-            resource="locations"
-            value={location}
-            required
-            label={labels.existingLocation}
-            error={Boolean(validation.issues.location_id)}
-            helperText={validation.issues.location_id}
-            onChange={(value) => {
-              validation.clear('location_id')
-              setLocation(value)
-              resetCollection()
-            }}
-          />
-        </Box>
-      )}
-    </>
-  )
-  const collectionFields = mode === 'collection' && (
-    <>
-      {locationReady ? (
-        <ReferenceField
-          key={collectionLocation}
-          resource="track-collections"
-          filters={
-            collectionLocation ? { location_id: collectionLocation } : { unattached: 'true' }
-          }
-          value={collection}
-          required
-          label={labels.collection}
-          helperText={locationMode === 'area' ? labels.unattachedCollectionHelp : undefined}
-          onChange={(value) => {
-            setCollection(value)
-            setRoutes([])
-            void run(() => previewTrail(value, []))
-          }}
-          optionLabel={(item) => text(record(item).name)}
-        />
-      ) : (
-        <Typography color="text.secondary">{messages.hikeWorkflow.chooseLocationFirst}</Typography>
-      )}
-      {collection && (
-        <Stack spacing={1}>
-          <ReferenceField
-            key={text(collection)}
-            resource={`track-collections/${text(collection)}/routes`}
-            value={null}
-            required={false}
-            label={labels.chooseFiles}
-            optionLabel={(item) => text(record(item).name)}
-            onChange={(value, label) => {
-              if (value && !routes.some((route) => route.id === value)) {
-                const next = [...routes, { id: text(value), label: label || text(value) }]
-                setRoutes(next)
-                void run(() =>
-                  previewTrail(
-                    collection,
-                    next.map((route) => route.id),
-                  ),
-                )
-              }
-            }}
-          />
-          {routes.map((route) => (
-            <Button
-              key={route.id}
-              onClick={() => {
-                const next = routes.filter((selected) => selected.id !== route.id)
-                setRoutes(next)
-                void run(() =>
-                  previewTrail(
-                    collection,
-                    next.map((item) => item.id),
-                  ),
-                )
-              }}
-            >
-              {labels.remove} {route.label}
-            </Button>
-          ))}
-        </Stack>
-      )}
-    </>
-  )
-  const details = (
-    <>
-      <TextField
-        {...validation.field('title')}
-        label={labels.title}
-        helperText={
-          validation.issues.title ||
-          (titleSource && messages.editor.prefilledTitle.replace('{source}', labels[titleSource]))
-        }
-        value={title}
-        onChange={(event) => {
-          validation.clear('title')
-          setTitleSource(undefined)
-          setTitle(event.target.value)
-        }}
-      />
-      <TextField
-        {...validation.field('status')}
-        select
-        label={labels.status}
-        value={status}
-        onChange={(event) => {
-          validation.clear('status')
-          setStatus(event.target.value)
-        }}
-      >
-        <MenuItem value="planned">{labels.planned}</MenuItem>
-        <MenuItem value="completed">{labels.completed}</MenuItem>
-      </TextField>
-      {locationFields}
-    </>
-  )
-  const actions = (
-    <Stack>
-      <Stack spacing={2}>
-        {refreshingImport && <OperationStatus label={messages.hikeImport.refreshingPrefilled} />}
-        {error && <Alert severity="error">{error}</Alert>}
-        {outcomes.map((outcome) => {
-          const role = outcome.source === 'recorded' ? 'recorded' : 'mapshare'
-          const warning = Boolean(outcome.suppressed || outcome.outside_cutoff || outcome.unusable)
-          const details = [
-            outcome.applied && labels.outcomes.applied.replace('{count}', text(outcome.applied)),
-            outcome.duplicates &&
-              labels.outcomes.duplicates.replace('{count}', text(outcome.duplicates)),
-            outcome.outside_cutoff &&
-              labels.outcomes.outsideCutoff.replace('{count}', text(outcome.outside_cutoff)),
-            outcome.unusable && labels.outcomes.unusable.replace('{count}', text(outcome.unusable)),
-            outcome.suppressed && labels.outcomes.suppressed,
-            outcome.totals_updated && labels.outcomes.totals,
-          ].filter(Boolean)
-          return (
-            <Alert key={role} severity={warning ? 'warning' : 'success'}>
-              {labels[role]} · {details.join(' ')}
-            </Alert>
-          )
-        })}
-        {!busy &&
-          !refreshingImport &&
-          (disabled ||
-            (!collection && entries.length === 0) ||
-            (!id && !locationReady) ||
-            (mode === 'collection' && !collection)) && (
-            <Typography variant="caption" color="text.secondary">
-              {disabled ? messages.persistence.saveFirst : messages.persistence.chooseImport}
-            </Typography>
-          )}
-      </Stack>
-      <PersistenceControls
-        automatic={false}
-        signature={changed ? 'import' : ''}
-        pending={busy}
-        operation={operation}
-        persisted={Boolean(id)}
-        showMode={false}
-        action={id ? labels.add : labels.create}
-        mobileAction={id ? labels.add : labels.create}
-        invalid={validation.invalid}
-        blocked={
-          disabled ||
-          refreshingImport ||
-          (mode === 'collection' && !collection) ||
-          (!id && !collection && !entries.some((entry) => entry.role !== 'mapshare')) ||
-          (!collection && entries.length === 0)
-        }
-        onSave={async () => {
-          if (!id && !locationReady) {
-            validation.assign(
-              [
-                {
-                  path: [locationMode === 'area' ? 'location_name' : 'location_id'],
-                  message: messages.persistence.required,
-                },
-              ],
-              true,
-            )
-            return
-          }
-          await run(
-            save,
-            id ? messages.hikeImport.applyingSources : messages.persistence.importing,
-            !id,
-          )
-        }}
-      />
-    </Stack>
-  )
-  const planningFiles = mode === 'stageless' ? sourceFields(['planning']) : null
-  const recordedPanels = (
-    <PanelStack>
-      <Panel
-        rows
-        formWidth="wide"
-        title={labels.actualRoute}
-        icon={Footprints}
-        dirty={id ? entries.some(({ role }) => role === 'recorded') : undefined}
-      >
-        {sourceFields(['recorded'])}
-      </Panel>
-      <Panel
-        rows
-        formWidth="wide"
-        title={messages.garmin.title}
-        icon={Satellite}
-        entity="garmin"
-        dirty={id ? entries.some(({ role }) => role === 'mapshare') : undefined}
-      >
-        {sourceFields(['mapshare'])}
-      </Panel>
-    </PanelStack>
-  )
-  if (id) {
-    if (ongoing) {
-      return null
-    }
-    return (
-      <Stack spacing={2}>
-        {disabled && <Alert severity="info">{messages.persistence.saveFirst}</Alert>}
-        <EditorFieldset disabled={disabled} spacing={2}>
-          {recordedPanels}
-          {actions}
-        </EditorFieldset>
-      </Stack>
-    )
-  }
-
-  const workflow = messages.hikeWorkflow
-  const displayedTimeZone = timeZone ?? suggestedTimeZone
-  const routeReady =
-    mode === 'collection' ? Boolean(collection) : entries.some(({ role }) => role !== 'mapshare')
-  const routeSummary =
-    mode === 'collection'
-      ? collection
-        ? workflow.routeSelected
-        : labels.existingCollection
-      : entries.find(({ role }) => role === 'planning')?.file.name || labels.noTemplate
-  const recordedSummary = entries
-    .filter(({ role }) => role !== 'planning')
-    .map(({ file }) => file.name)
-    .join(' · ')
   return (
-    <Box sx={{}}>
-      <EditorSections linked numbered initialSection="hike-details">
-        <EditorSection
-          sectionId="hike-details"
-          title={workflow.details}
-          progress={
-            locationReady &&
-            !['title', 'status', 'location_id', 'location_name'].some(
-              (field) => validation.issues[field],
-            )
-              ? 'ready'
-              : 'incomplete'
-          }
-          summary={[
-            title,
-            locationMode === 'area'
-              ? locationName.trim()
-              : location
-                ? workflow.locationSelected
-                : '',
-            status === 'planned' ? labels.planned : labels.completed,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        >
-          <Panel rows formWidth="wide">
-            {details}
-          </Panel>
-        </EditorSection>
-        <EditorSection
-          sectionId="route"
-          title={workflow.route}
-          progress={
-            routeReady && displayedTimeZone.trim() && !validation.issues.time_zone
-              ? 'ready'
-              : 'incomplete'
-          }
-          summary={[routeSummary, displayedTimeZone].filter(Boolean).join(' · ')}
-        >
-          <PanelStack>
-            <Panel
-              rows
-              formWidth="wide"
-              title={labels.collection}
-              icon={Waypoints}
-              entity="trackCollection"
-            >
-              {routeMode}
-              {collectionFields}
-              {planningFiles}
-            </Panel>
-            <Panel rows formWidth="medium" title={labels.timeZone} icon={Clock} entity={null}>
+    <EditorSections
+      numbered
+      initialSection="required"
+      structure={[
+        { id: 'required', title: labels.required, progress: 'optional' },
+        { id: 'preparation', title: labels.optional, progress: 'optional' },
+      ]}
+    >
+      <EditorActionRow>
+        {(['plan', 'past'] as const).map((option) => (
+          <Button
+            key={option}
+            variant={workflow === option ? 'contained' : 'outlined'}
+            disabled={busy}
+            onClick={() => {
+              request.current = null
+              setWorkflow(option)
+              if (option === 'plan' && mode === 'recorded') {
+                setMode('none')
+                setScope(emptyRouteScope)
+              }
+            }}
+          >
+            {labels[option]}
+          </Button>
+        ))}
+      </EditorActionRow>
+      <EditorSection sectionId="required" title={labels.required} progress="optional">
+        <Panel formWidth="wide">
+          <EditorFieldRow>
+            <ReferenceField
+              resource="locations"
+              label={labels.locationMode}
+              value={location}
+              optionLabel={displayChoice}
+              required
+              disabled={busy}
+              error={Boolean(issues.location_id)}
+              helperText={issues.location_id}
+              onChange={(value) => {
+                request.current = null
+                setLocation(value)
+                setTemplate(null)
+                setScope(emptyRouteScope)
+              }}
+            />
+          </EditorFieldRow>
+          {workflow === 'past' && (
+            <EditorFieldRow>
               <TextField
-                {...validation.field('time_zone')}
-                label={labels.timeZone}
-                value={displayedTimeZone}
-                helperText={
-                  validation.issues.time_zone ||
-                  (timeZones.length > 1
-                    ? `${labels.multipleTimeZones} ${timeZones.join(', ')}`
-                    : suggestedTimeZone
-                      ? labels.suggestedTimeZone
-                      : labels.chooseTimeZone)
-                }
+                select
+                label={labels.status}
+                required
+                value={terminal}
+                disabled={busy}
                 onChange={(event) => {
-                  validation.clear('time_zone')
-                  setTimeZone(event.target.value)
+                  request.current = null
+                  setTerminal(event.target.value)
+                }}
+              >
+                <MenuItem value="completed">{messages.hikeWorkflow.completed}</MenuItem>
+                <MenuItem value="aborted">{messages.hikeWorkflow.aborted}</MenuItem>
+              </TextField>
+            </EditorFieldRow>
+          )}
+        </Panel>
+      </EditorSection>
+      <EditorSection sectionId="preparation" title={labels.optional} progress="optional">
+        <PanelStack>
+          <Panel formWidth="wide">
+            <EditorFieldRow>
+              <TextField
+                select
+                label={labels.routeMode}
+                value={mode}
+                disabled={busy}
+                onChange={(event) => {
+                  request.current = null
+                  setMode(event.target.value as TemplateMode)
+                  setTemplate(null)
+                  setScope(emptyRouteScope)
+                }}
+              >
+                <MenuItem value="none">{labels.noTemplate}</MenuItem>
+                <MenuItem value="existing">{labels.existingCollection}</MenuItem>
+                <MenuItem value="custom">{labels.stageless}</MenuItem>
+                {workflow === 'past' && <MenuItem value="recorded">{labels.derive}</MenuItem>}
+              </TextField>
+            </EditorFieldRow>
+            {mode === 'existing' && (
+              <EditorFieldRow>
+                <ReferenceField
+                  key={locationId}
+                  resource="track-collections"
+                  filters={{ location_id: locationId }}
+                  value={templateId || null}
+                  selectedName={items.length === 1 ? displayChoice(items[0]) : undefined}
+                  required
+                  label={labels.collection}
+                  resolveSelected
+                  disabled={!locationId || busy}
+                  optionLabel={displayChoice}
+                  error={Boolean(issues.template)}
+                  helperText={
+                    issues.template ||
+                    (!locationId
+                      ? messages.hikeWorkflow.chooseLocationFirst
+                      : choices.data?.total === 0
+                        ? labels.noneAvailable
+                        : choices.error || undefined)
+                  }
+                  onChange={(next) => {
+                    request.current = null
+                    setTemplate(next)
+                    setScope(emptyRouteScope)
+                  }}
+                />
+              </EditorFieldRow>
+            )}
+            {mode === 'custom' && (
+              <FileRow
+                source="planning"
+                file={files.planning}
+                disabled={busy}
+                onChange={(file) => {
+                  request.current = null
+                  setFiles((previous) => ({ ...previous, planning: file }))
                 }}
               />
-            </Panel>
-          </PanelStack>
-        </EditorSection>
-        <EditorSection
-          sectionId="recorded-sources"
-          title={workflow.recordedSources}
-          progress={recordedSummary ? 'ready' : 'optional'}
-          summary={recordedSummary || workflow.noRecordedSources}
-        >
-          {recordedPanels}
-        </EditorSection>
-        {actions}
-      </EditorSections>
-    </Box>
+            )}
+            {mode !== 'none' && (mode !== 'existing' || templateId) && (
+              <RouteScope
+                key={templateId || mode}
+                value={scope}
+                stages={templateStages(route.data)}
+                disabled={busy}
+                issues={issues}
+                onChange={(value) => {
+                  request.current = null
+                  setScope(value)
+                }}
+              />
+            )}
+            {workflow === 'past' &&
+              (['recorded', 'mapshare'] as const).map((role) => (
+                <FileRow
+                  key={role}
+                  source={role}
+                  file={files[role]}
+                  disabled={busy}
+                  onChange={(file) => {
+                    request.current = null
+                    setFiles((previous) => ({ ...previous, [role]: file }))
+                  }}
+                />
+              ))}
+            {Object.entries(issues)
+              .filter(([field]) => ['recorded', 'planning', 'mapshare'].includes(field))
+              .map(([field, issue]) => (
+                <Alert key={field} severity="error">
+                  {issue}
+                </Alert>
+              ))}
+          </Panel>
+        </PanelStack>
+      </EditorSection>
+      <PersistenceControls
+        persisted={false}
+        signature={changed ? 'draft' : ''}
+        pending={busy}
+        action={labels.create}
+        showMode={false}
+        failure={failure}
+        invalid={Object.keys(issues).length > 0}
+        operation={labels.applyingSources}
+        onSave={create}
+      />
+    </EditorSections>
+  )
+}
+
+function HikeDatasets({
+  id,
+  revision,
+  onDirtyChange,
+  onWriteChange,
+  onSaved,
+  onStale,
+  disabled,
+  ongoing,
+  refreshingImport,
+}: ImportProps & { id: string }) {
+  const [files, setFiles] = useState<Partial<Record<Role, File>>>({})
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  const [outcome, setOutcome] = useState('')
+  const request = useRef<{ key: string; id: string } | null>(null)
+  const read = useCallback(
+    async (signal: AbortSignal) =>
+      record(await api(`hike-imports/${id}/datasets`, 'GET', undefined, signal)),
+    [id],
+  )
+  const { data, refresh } = useEditorRead(read)
+  const dirty = Boolean(files.recorded || files.mapshare)
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
+
+  async function apply(role: 'recorded' | 'mapshare', remove: boolean) {
+    const file = remove ? null : files[role]
+    if ((!remove && !file) || !revision) {
+      return
+    }
+    const exists = Boolean(data?.[role])
+    if (
+      (remove || exists) &&
+      !(await confirmAdmin(
+        'replace',
+        labels[remove ? 'removeSource' : 'replaceSource'].replace('{source}', labels[role]),
+      ))
+    ) {
+      return
+    }
+    setBusy(true)
+    onWriteChange?.(true)
+    setFailure('')
+    setOutcome('')
+    const key = role + ':' + (file?.name ?? 'remove')
+    if (request.current?.key !== key) {
+      request.current = { key, id: crypto.randomUUID() }
+    }
+    try {
+      const applied = record(
+        await api(`hike-imports/${id}/datasets/${role}`, 'PUT', {
+          request_id: request.current.id,
+          expected: revision,
+          file: file ? await encodeRouteFile(file) : null,
+        }),
+      )
+      if (remove) {
+        setOutcome(labels.datasetRemoved)
+      } else if (typeof applied.points === 'number') {
+        setOutcome(
+          labels.datasetOutcome
+            .replace('{applied}', String(applied.points))
+            .replace(
+              '{duplicates}',
+              String(typeof applied.duplicates === 'number' ? applied.duplicates : 0),
+            )
+            .replace(
+              '{excluded}',
+              String(typeof applied.excluded === 'number' ? applied.excluded : 0),
+            ),
+        )
+      }
+      request.current = null
+      setFiles((previous) => ({ ...previous, [role]: undefined }))
+      refresh()
+      await onSaved(id)
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : messages.saveFailed)
+      if (error instanceof ApiError && error.status === 412) {
+        onStale?.()
+      }
+    } finally {
+      onWriteChange?.(false)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <PanelStack>
+      {ongoing && <Alert severity="info">{labels.noSourcesOngoing}</Alert>}
+      {(['recorded', 'mapshare'] as const).map((role) => {
+        const blocked = Boolean(disabled || busy || ongoing || refreshingImport)
+        const locked = role === 'mapshare' && data?.mapshare_locked === true
+        return (
+          <Panel
+            key={role}
+            title={role === 'recorded' ? labels.actualRoute : messages.garmin.title}
+          >
+            <FileRow
+              source={role}
+              file={files[role]}
+              disabled={blocked || locked}
+              onChange={(file) => {
+                request.current = null
+                setFiles((previous) => ({ ...previous, [role]: file }))
+              }}
+            />
+            {locked && <Typography variant="body2">{labels.lockedKml}</Typography>}
+            <EditorActionRow>
+              <Button
+                variant="contained"
+                disabled={blocked || locked || !files[role] || !revision}
+                onClick={() => void apply(role, false)}
+              >
+                {labels.add}
+              </Button>
+              {data?.[role] === true && (
+                <Button disabled={blocked} onClick={() => void apply(role, true)}>
+                  {labels.remove}
+                </Button>
+              )}
+            </EditorActionRow>
+          </Panel>
+        )
+      })}
+      {busy && <OperationStatus label={labels.applyingSources} />}
+      {refreshingImport && !busy && <OperationStatus label={labels.refreshingPrefilled} />}
+      {outcome && (
+        <Typography role="status" variant="body2">
+          {outcome}
+        </Typography>
+      )}
+      {failure && <Alert severity="error">{failure}</Alert>}
+    </PanelStack>
+  )
+}
+
+export function HikeTemplateUpload({
+  id,
+  source,
+  onSaved,
+  onWriteChange,
+  onDirtyChange,
+  disabled,
+}: {
+  id: string
+  source: Record<string, Json>
+  onSaved?: () => void
+  onWriteChange: (pending: boolean) => void
+  onDirtyChange: (dirty: boolean) => void
+  disabled: boolean
+}) {
+  const [mode, setMode] = useState<'custom' | 'recorded' | ''>('')
+  const [file, setFile] = useState<File>()
+  const [scope, setScope] = useState(emptyRouteScope)
+  const [pending, setPending] = useState(false)
+  const [failure, setFailure] = useState('')
+  const operation = useRef<string | null>(null)
+  const selectedTemplate = Boolean(source.track_collection_id)
+  const locked = selectedTemplate && (source.status === 'ongoing' || source.published === true)
+  const finished = source.status === 'completed' || source.status === 'aborted'
+  const readDataset = useCallback(
+    async (signal: AbortSignal) =>
+      record(await api(`hike-imports/${id}/datasets`, 'GET', undefined, signal)),
+    [id],
+  )
+  const datasets = useEditorRead(finished && !locked ? readDataset : undefined)
+  const dirty = Boolean(mode)
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => {
+      onDirtyChange(false)
+    }
+  }, [dirty, onDirtyChange])
+
+  async function save() {
+    if (!scope.direction || !mode || (mode === 'custom' && !file)) {
+      return
+    }
+    const confirmed =
+      selectedTemplate && (await confirmAdmin('changeRouteTemplate', labels.replaceTemplate))
+    if (selectedTemplate && !confirmed) {
+      return
+    }
+    setPending(true)
+    setFailure('')
+    onWriteChange(true)
+    try {
+      operation.current ??= crypto.randomUUID()
+      const planning = file && mode === 'custom' ? await encodeRouteFile(file) : null
+      await api(`hike-imports/${id}/template`, 'PUT', {
+        request_id: operation.current,
+        expected: source.publication_revision ?? null,
+        confirmed,
+        selection: { mode, direction: scope.direction, planning },
+      })
+      operation.current = null
+      setMode('')
+      setFile(undefined)
+      setScope(emptyRouteScope)
+      onSaved?.()
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : messages.saveFailed)
+    } finally {
+      setPending(false)
+      onWriteChange(false)
+    }
+  }
+
+  return (
+    <Panel title={labels.uploadRoute} formWidth="wide" disabled={locked}>
+      {locked ? (
+        <Typography variant="body2">
+          {source.status === 'ongoing'
+            ? messages.routeScope.replacementOngoing
+            : labels.unpublishToReplace}
+        </Typography>
+      ) : (
+        <>
+          <EditorFieldRow>
+            <TextField
+              select
+              label={labels.routeMode}
+              value={mode}
+              disabled={disabled || pending}
+              onChange={(event) => {
+                operation.current = null
+                setMode(event.target.value as typeof mode)
+                setScope(emptyRouteScope)
+              }}
+            >
+              <MenuItem value="">{messages.notSpecified}</MenuItem>
+              <MenuItem value="custom">{labels.stageless}</MenuItem>
+              {finished && (
+                <MenuItem value="recorded" disabled={datasets.data?.recorded !== true}>
+                  {labels.derive}
+                </MenuItem>
+              )}
+            </TextField>
+          </EditorFieldRow>
+          {mode === 'custom' && (
+            <FileRow
+              source="planning"
+              file={file}
+              disabled={disabled || pending}
+              onChange={(next) => {
+                operation.current = null
+                setFile(next)
+              }}
+            />
+          )}
+          {mode && (
+            <>
+              <RouteScope
+                value={scope}
+                disabled={disabled || pending}
+                onChange={(value) => {
+                  operation.current = null
+                  setScope(value)
+                }}
+              />
+              <PersistenceControls
+                action={labels.addTemplate}
+                showMode={false}
+                signature={mode}
+                blocked={disabled || !scope.direction || (mode === 'custom' && !file)}
+                pending={pending}
+                failure={failure}
+                onSave={save}
+                operation={labels.applyingSources}
+              />
+            </>
+          )}
+        </>
+      )}
+    </Panel>
   )
 }

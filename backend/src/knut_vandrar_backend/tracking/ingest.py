@@ -1,32 +1,26 @@
-"""Persist operational fixes and reconcile the canonical stage results."""
+"""Persist collected raw fixes before applying derived editorial changes."""
 
-import logging
 from collections.abc import Iterable
+from copy import deepcopy
 from datetime import datetime
 
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
+from knut_vandrar_backend.hikes.reconcile import reconcile_hike
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminPoint
-from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
 from knut_vandrar_backend.tracking.garmin import Fix
-from knut_vandrar_backend.tracking.routes import compiled_route
-from knut_vandrar_backend.tracking.store import tracked_fixes
-
-logger = logging.getLogger(__name__)
 
 
-def ingest_fixes(
-    db: Session,
-    hike: Hike,
-    fixes: Iterable[Fix],
-    start: datetime,
-    end: datetime,
+def retain_fixes(
+    db: Session, hike: Hike, fixes: Iterable[Fix], start: datetime, end: datetime
 ) -> None:
     rows = [
         {
             "hike_id": hike.id,
+            "source": "live",
             "source_id": fix.source_id,
             "recorded_at": fix.recorded_at,
             "retrieved_at": fix.retrieved_at,
@@ -37,12 +31,29 @@ def ingest_fixes(
     ]
     for offset in range(0, len(rows), 500):
         db.execute(insert(GarminPoint).values(rows[offset : offset + 500]).on_conflict_do_nothing())
-    if not hike.track_collection_id:
-        return
+
+
+def ingest_fixes(
+    db: Session,
+    hike: Hike,
+    fixes: Iterable[Fix],
+    start: datetime,
+    end: datetime,
+) -> None:
+    retain_fixes(db, hike, fixes, start, end)
+    attempted: dict[str, object] = {}
     try:
-        route = compiled_route(db, hike)
-    except (OSError, ValueError) as exc:
-        logger.info("Stages unavailable for hike %s (%s)", hike.id, type(exc).__name__)
-    else:
-        if route.stages:
-            reconcile_stages(db, hike, route, tracked_fixes(db, hike, start, end))
+        with db.begin_nested():
+            try:
+                reconcile_hike(db, hike, end, resolve_place=False)
+                validate_final_publication(db, hike)
+            except PublicationError:
+                attempted = deepcopy(hike.automation or {})
+                raise
+    except PublicationError as exc:
+        # Keep the received fixes and polling cursor even if derived edits cannot be committed.
+        attempted.pop("conflict", None)
+        hike.automation = {
+            **(hike.automation or {}),
+            "conflict": {"issues": exc.issues, "candidates": attempted},
+        }

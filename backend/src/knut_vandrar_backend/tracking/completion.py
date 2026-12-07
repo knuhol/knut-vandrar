@@ -1,57 +1,51 @@
-"""Apply a manual completion cutoff while the caller holds the hike lock."""
+"""Finish polling and reconcile the same proposed terminal hike for desktop and Field."""
 
-from datetime import UTC, datetime
+from datetime import datetime
 
-from fastapi import HTTPException
-from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.hikes.lifecycle import (
+    TERMINAL,
+    apply_transition,
+    instant,
+    tracking_window,
+)
+from knut_vandrar_backend.hikes.reconcile import reconcile_hike
+from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.stage import StageCompletion
-from knut_vandrar_backend.tracking.garmin import Fix, utc
-from knut_vandrar_backend.tracking.statistics import tracking_totals
+from knut_vandrar_backend.models.tracking import GarminSettings
+from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.tracking.store import tracked_fixes
+from knut_vandrar_backend.tracking.worker import retrieve_final_points
 
 
 def retained_fixes(db: Session, hike: Hike, cutoff: datetime) -> list[Fix]:
-    cutoff = utc(cutoff)
-    start = hike.actual_start_at or hike.planned_start_at
-    fixes = tracked_fixes(
-        db, hike, start or datetime.min.replace(tzinfo=UTC), datetime.max.replace(tzinfo=UTC)
-    )
-    valid = [fix for fix in fixes if fix.data.get("valid")]
-    retained = [fix for fix in valid if fix.recorded_at <= cutoff]
-    if valid and not retained:
-        raise HTTPException(422, "The cutoff precedes the first valid tracking point")
-    if not retained and start and cutoff < utc(start):
-        raise HTTPException(422, "Completion precedes the hike start")
-    return retained
+    return tracked_fixes(db, hike, until=instant(cutoff))
 
 
-def complete(
-    db: Session, hike: Hike, cutoff: datetime, *, field: bool = False, cancelled: bool = False
-) -> None:
-    cutoff = utc(cutoff)
-    retained = retained_fixes(db, hike, cutoff)
-    sources = dict(hike.import_sources or {})
-    sources["completion_cutoff"] = cutoff.isoformat()
-    use_cutoff = field or cancelled or not retained
-    hike.actual_end_at = cutoff if use_cutoff else retained[-1].recorded_at
-    sources["actual_end_at"] = "manual" if use_cutoff else sources.get("observations", "live")
-    if retained:
-        if hike.end_latitude is None and hike.end_longitude is None:
-            hike.end_longitude, hike.end_latitude = retained[-1].data["coordinates"]
-        if (not field and not cancelled) or hike.actual_start_at is None:
-            hike.actual_start_at = retained[0].recorded_at
-        for metric, value in zip(
-            ("distance_km", "ascent_m"), tracking_totals(retained), strict=True
-        ):
-            if sources.get(metric) != "manual":
-                setattr(hike, metric, value)
-                sources[metric] = sources.get("observations", "live")
-    db.execute(
-        update(StageCompletion)
-        .where(StageCompletion.hike_id == hike.id, StageCompletion.automatic_at > cutoff)
-        .values(automatic_at=None)
+def transition_hike(
+    db: Session,
+    hike: Hike,
+    target: HikeStatus,
+    now: datetime,
+    *,
+    config: GarminSettings | None = None,
+    replay: bool = False,
+    rebuild_calendar: bool = False,
+) -> str | None:
+    previous = hike.status
+    apply_transition(hike, target, now)
+    warning = None
+    finishing = previous == HikeStatus.ONGOING and target in TERMINAL
+    if finishing and not replay:
+        _, end = tracking_window(hike)
+        warning = retrieve_final_points(db, hike, config, min(end, now) if end else now)
+    reconcile_hike(
+        db,
+        hike,
+        now,
+        initialize_stop=target == HikeStatus.ABORTED and previous != target,
+        preserve_live_nights=finishing and not rebuild_calendar,
+        rebuild_calendar=rebuild_calendar,
     )
-    hike.import_sources = sources
+    return warning

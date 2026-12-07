@@ -165,6 +165,13 @@ export function FieldStart({
             {labels.disarmToStart}
           </Typography>
         )}
+        {!armed &&
+          snapshot.can_start_live !== true &&
+          planned.some((hike) => !hike.replay_test) && (
+            <Typography variant="body2" color="text.secondary">
+              {labels.configureTrackingToStart}
+            </Typography>
+          )}
         {planned.length > 0 ? (
           <Stack component="ul" spacing={1} sx={{ p: 0, m: 0, listStyle: 'none' }}>
             {planned.map((hike) => (
@@ -190,10 +197,9 @@ export function FieldStart({
                   variant="contained"
                   disabled={
                     disabled ||
-                    !ready(
-                      (hike.replay_test ?? snapshot.test).valid_until,
-                      hike.replay_test ? hike.id : undefined,
-                    ) ||
+                    (hike.replay_test
+                      ? !ready(hike.replay_test.valid_until, hike.id)
+                      : snapshot.can_start_live !== true) ||
                     Boolean(armed)
                   }
                   onClick={() => {

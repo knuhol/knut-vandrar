@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
-from sqlalchemy import literal, select
+from sqlalchemy import func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from knut_vandrar_backend.api.auth import require_admin_auth
@@ -34,7 +34,6 @@ from knut_vandrar_backend.tracking.connection import (
 from knut_vandrar_backend.tracking.discovery import lock_tracking, reset_discovery
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.replay import active_replay_id
-from knut_vandrar_backend.tracking.store import inreach_points
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 
@@ -252,9 +251,18 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
     # Read the trigger and its diagnostics in one snapshot, including during discovery handoff.
     singleton = select(literal(1).label("id")).subquery()
     last_fix = (
-        inreach_points(live_only=True)
-        .with_only_columns(GarminPoint.recorded_at)
-        .where(GarminPoint.hike_id == Hike.id)
+        select(GarminPoint.recorded_at)
+        .where(
+            GarminPoint.hike_id == Hike.id,
+            GarminPoint.source == "live",
+            GarminPoint.data["valid"].as_boolean().is_(True),
+            or_(
+                func.coalesce(Hike.tracking_start_at, Hike.planned_start_at).is_(None),
+                GarminPoint.recorded_at
+                >= func.coalesce(Hike.tracking_start_at, Hike.planned_start_at),
+            ),
+            or_(Hike.tracking_end_at.is_(None), GarminPoint.recorded_at <= Hike.tracking_end_at),
+        )
         .order_by(GarminPoint.recorded_at.desc())
         .limit(1)
         .correlate(Hike)

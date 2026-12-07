@@ -7,28 +7,26 @@ import { HikeStats } from '@/app/[locale]/components/HikeStats'
 import { Heading } from '@/components/Heading'
 import type { Hike } from '@/api/hikes'
 import type { HikeEndpoints } from '@/hiking/presentation'
-import { formatElapsedHikeTime } from '@/hiking/stats'
 
 export function HikeFacts({ hike, endpoints }: { hike: Hike; endpoints?: HikeEndpoints }) {
   const t = useTranslations('Site')
-  const mapText = useTranslations('Site.map')
   const format = useFormatter()
-  const start = hike.status === 'planned' ? hike.planned_start_at : hike.actual_start_at
-  const end = hike.status === 'planned' ? hike.planned_end_at : hike.actual_end_at
-  const hasStats = hike.duration_days != null || hike.distance_km != null || hike.ascent_m != null
+  const start = hike.actual_start_at ?? hike.planned_start_at
+  const end = hike.actual_end_at ?? hike.planned_end_at
+  const hasStats =
+    hike.duration_days != null ||
+    hike.duration_minutes != null ||
+    hike.distance_km != null ||
+    hike.ascent_m != null
 
   const dateOptions = {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
-    timeZone: hike.time_zone,
+    timeZone: hike.time_zone ?? undefined,
   } as const
   const startDate = start && format.dateTime(new Date(start), dateOptions)
   const endDate = end && format.dateTime(new Date(end), dateOptions)
-  const minutes =
-    start && end && startDate === endDate && hike.status !== 'planned'
-      ? Math.floor((Date.parse(end) - Date.parse(start)) / 60_000)
-      : null
 
   return (
     <div className="min-w-0">
@@ -47,7 +45,7 @@ export function HikeFacts({ hike, endpoints }: { hike: Hike; endpoints?: HikeEnd
                   <EndpointLocation
                     name={hike.start_point}
                     coordinates={endpoints?.start}
-                    stage={hike.start_stage}
+                    stage={hike.first_stage_number}
                   />
                 </dd>
               </div>
@@ -59,7 +57,7 @@ export function HikeFacts({ hike, endpoints }: { hike: Hike; endpoints?: HikeEnd
                   <EndpointLocation
                     name={hike.end_point}
                     coordinates={endpoints?.end}
-                    stage={hike.end_stage}
+                    stage={hike.last_stage_number}
                   />
                 </dd>
               </div>
@@ -83,14 +81,6 @@ export function HikeFacts({ hike, endpoints }: { hike: Hike; endpoints?: HikeEnd
                   <dd>
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted">
                       <time dateTime={start}>{startDate}</time>
-                      {minutes != null && minutes > 0 && (
-                        <span className="inline-flex items-center gap-x-1.5">
-                          <span aria-hidden="true" className="font-bold">
-                            ·
-                          </span>
-                          {formatElapsedHikeTime(mapText, minutes)}
-                        </span>
-                      )}
                       {end && endDate !== startDate && (
                         <>
                           <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />

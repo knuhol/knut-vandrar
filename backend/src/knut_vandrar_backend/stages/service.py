@@ -3,16 +3,17 @@
 from collections.abc import Iterable
 from datetime import date, datetime
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, model_validator
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.hikes.lifecycle import hike_zone
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.stage import StageCompletion, StageState
+from knut_vandrar_backend.models.tracking import ObservationSource
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.match import Projection, match
 from knut_vandrar_backend.tracking.routes import CompiledRoute, finish_offset
@@ -63,6 +64,12 @@ class StageRead(StageStatus):
 class AdminStageRead(StageRead):
     automatic_date: date | None = None
     override: StageOverride
+    automatic_status: StageState
+    automatic_at: datetime | None = None
+    automatic_source: str | None = None
+    recorded_crossing_at: datetime | None = None
+    inreach_crossing_at: datetime | None = None
+    inreach_source: str | None = None
 
 
 def crossings(route: CompiledRoute, projections: Iterable[Projection]) -> dict[UUID, datetime]:
@@ -92,30 +99,38 @@ def project_crossings(route: CompiledRoute, fixes: list[Fix]) -> dict[UUID, date
 
 
 def reconcile(
-    db: Session, hike: Hike, route: CompiledRoute, fixes: list[Fix], *, authoritative: bool = False
-) -> int:
-    reached = project_crossings(route, fixes)
-    if not reached:
-        return 0
-    statement = insert(StageCompletion).values(
-        [
-            {"hike_id": hike.id, "track_id": track_id, "automatic_at": recorded_at}
-            for track_id, recorded_at in reached.items()
-        ]
-    )
-    db.execute(
-        statement.on_conflict_do_update(
-            index_elements=[StageCompletion.hike_id, StageCompletion.track_id],
-            set_={"automatic_at": statement.excluded.automatic_at},
-            where=None
-            if authoritative
-            else or_(
-                StageCompletion.automatic_at.is_(None),
-                statement.excluded.automatic_at < StageCompletion.automatic_at,
-            ),
-        )
-    )
-    return len(reached)
+    db: Session,
+    hike: Hike,
+    route: CompiledRoute,
+    recorded: list[Fix],
+    inreach: list[Fix],
+    source: ObservationSource,
+) -> None:
+    gpx = project_crossings(route, recorded)
+    tracker = project_crossings(route, inreach)
+    rows = {
+        row.track_id: row
+        for row in db.scalars(select(StageCompletion).where(StageCompletion.hike_id == hike.id))
+    }
+    for stage in route.stages:
+        track_id = stage.track_id
+        row = rows.get(track_id)
+        automatic_at = gpx.get(track_id) or tracker.get(track_id)
+        if row is None:
+            if automatic_at is None and hike.status != HikeStatus.COMPLETED:
+                continue
+            row = StageCompletion(hike_id=hike.id, track_id=track_id)
+            db.add(row)
+        row.recorded_crossing_at = gpx.get(track_id)
+        row.inreach_crossing_at = tracker.get(track_id)
+        row.inreach_source = source if row.inreach_crossing_at is not None else None
+        row.automatic_at = automatic_at
+        if (
+            hike.status == HikeStatus.COMPLETED
+            and automatic_at is None
+            and row.override_status is None
+        ):
+            row.completed_without_crossing = True
 
 
 def read_stages(
@@ -141,7 +156,7 @@ def read_stages(
         else {}
     )
     hike_completed = replay_crossings is None and hike.status == HikeStatus.COMPLETED
-    zone = ZoneInfo(hike.time_zone)
+    zone = hike_zone(hike)
     results = []
     for stage in route.stages:
         row = rows.get(stage.track_id)
@@ -150,7 +165,19 @@ def read_stages(
             automatic_at = replay_crossings.get(stage.track_id)
         if automatic_at is not None:
             automatic_at = utc(automatic_at)
-        automatic_date = automatic_at.astimezone(zone).date() if automatic_at else None
+        automatic_date = automatic_at.astimezone(zone).date() if automatic_at and zone else None
+        fallback = replay_crossings is None and (
+            hike_completed or bool(row and row.completed_without_crossing)
+        )
+        automatic_status = "completed" if automatic_at is not None or fallback else "pending"
+        automatic_source = None
+        if row and row.recorded_crossing_at is not None:
+            automatic_source = "recorded"
+        elif row and row.inreach_crossing_at is not None:
+            automatic_source = row.inreach_source
+        elif fallback and automatic_at is None:
+            automatic_source = "completed_hike"
+
         override = (
             StageOverride(
                 status=row.override_status,
@@ -163,15 +190,24 @@ def read_stages(
         completion_at = override.completion_at if override.status is not None else automatic_at
         completion_date = (
             completion_at.astimezone(zone).date()
-            if completion_at is not None
+            if completion_at is not None and zone is not None
             else override.completion_date
         )
         results.append(
             AdminStageRead.model_validate(
                 {
                     **vars(stage),
-                    "status": override.status
-                    or ("completed" if automatic_at is not None or hike_completed else "pending"),
+                    "status": override.status or automatic_status,
+                    "automatic_status": automatic_status,
+                    "automatic_at": automatic_at,
+                    "automatic_source": automatic_source,
+                    "recorded_crossing_at": utc(row.recorded_crossing_at)
+                    if row and row.recorded_crossing_at
+                    else None,
+                    "inreach_crossing_at": utc(row.inreach_crossing_at)
+                    if row and row.inreach_crossing_at
+                    else None,
+                    "inreach_source": row.inreach_source if row else None,
                     "completion_date": completion_date,
                     "completion_at": completion_at,
                     "override": override,

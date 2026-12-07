@@ -1,4 +1,4 @@
-import { Stack, Typography } from '@mui/material'
+import { Stack } from '@mui/material'
 
 import { PanelStack } from '../EditorPanels'
 import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
@@ -50,31 +50,19 @@ export function CollectionDirectory({ items }: { items: AdminListItem[] }) {
   const labels = messages.trackCollections
   return (
     <>
-      {(['trail', 'hike', 'unattached'] as const).map((category) => {
+      {(['trail', 'hike'] as const).map((category) => {
         const rows = items.filter((item) => item.status === category)
         if (rows.length === 0) {
           return null
         }
         return (
-          <DirectoryGroup
-            key={category}
-            title={
-              category === 'unattached'
-                ? messages.directories.unassigned
-                : labels.categories[category]
-            }
-          >
+          <DirectoryGroup key={category} title={labels.categories[category]}>
             {rows.map((item) => (
               <DirectoryRow key={item.id} relationshipColumns>
                 <Stack alignItems="start">
                   <DirectoryLink primary href={adminHref('track-collections', item.id)}>
                     {item.title || messages.entityList.untitled}
                   </DirectoryLink>
-                  {(item.direction === 'forward' || item.direction === 'backward') && (
-                    <Typography variant="listingMetadata" color="text.secondary" sx={{ px: 0.75 }}>
-                      {labels[item.direction]}
-                    </Typography>
-                  )}
                 </Stack>
                 <CollectionRelationships links={item.relations} columns />
               </DirectoryRow>

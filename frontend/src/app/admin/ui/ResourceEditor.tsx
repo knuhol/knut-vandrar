@@ -23,6 +23,7 @@ import { Panel } from './EditorPanels'
 import { EditorWorkspace } from './EditorWorkspace'
 import { PendingUploadRow } from './PendingUploadRow'
 import { PendingImageOperation } from './PendingImageOperation'
+import { HikeAutomation, type WandAction } from './HikeAutomationIndicator'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 
 import { DraftOwner, draftPath, PersistenceControls, OperationStatus } from './PersistenceControls'
@@ -34,7 +35,7 @@ import { useInitialAdminRead } from './AdminPage'
 import { ReadError } from './ReadError'
 import { EditorRelationships } from './EditorRelationships'
 import { EntityHeader } from './EntityHeader'
-import { HikeImport } from './HikeImport'
+import { HikeImport, HikeTemplateUpload } from './HikeImport'
 import { OvernightStaysEditor } from './OvernightStaysEditor'
 import { StageCompletionsEditor } from './StageCompletionsEditor'
 import { GalleryEditor } from './GalleryEditor'
@@ -295,6 +296,7 @@ function Editor({
     }
   }, [])
   const [importDirty, setImportDirty] = useState(false)
+  const [templateDirty, setTemplateDirty] = useState(false)
 
   const [imageEdit, setImageEdit] = useState<{
     file: File | null
@@ -361,7 +363,8 @@ function Editor({
       registerTranslation,
     ],
   )
-  const guardChanges = dirty || importDirty || relatedWrites > 0 || Boolean(savingScope)
+  const guardChanges =
+    dirty || importDirty || templateDirty || relatedWrites > 0 || Boolean(savingScope)
   const [imageVersion, setImageVersion] = useState(Date.now)
   const [hasImage, setHasImage] = useState(Boolean(source.logo_url))
   const [failedImagePreview, setFailedImagePreview] = useState<number>()
@@ -464,28 +467,46 @@ function Editor({
       ) {
         return
       }
-      if (
-        resource.kind === 'hike' &&
-        record(savedValue).status === 'ongoing' &&
-        data.status === 'completed'
-      ) {
-        const cutoff = text(data.actual_end_at) || new Date().toISOString()
-        const preview = record(
-          await api(`hikes/${id}/completion-preview?cutoff=${encodeURIComponent(cutoff)}`, 'POST'),
-        )
-        const finish = new Date(text(preview.end_at)).toLocaleString(undefined, {
-          timeZone: text(data.time_zone),
-          timeZoneName: 'short',
-        })
+      const baseline = record(savedValue)
+      let confirmRouteReplacement = false
+      let confirmCalendarReset = false
+      if (resource.kind === 'hike') {
         if (
+          baseline.status === 'ongoing' &&
+          (data.status === 'completed' || data.status === 'aborted') &&
           !(await confirmAdmin(
-            'complete',
-            messages.confirmCompletion
-              .replace('{time}', finish)
-              .replace('{points}', text(preview.retained_points)),
+            data.status === 'aborted' ? 'cancelFieldHike' : 'complete',
+            messages.hikeImport.finishConfirmation,
           ))
         ) {
           return
+        }
+        if (
+          baseline.track_collection_id &&
+          baseline.track_collection_id !== data.track_collection_id
+        ) {
+          if (
+            !explicit ||
+            !(await confirmAdmin('changeRouteTemplate', messages.hikeImport.replaceTemplate))
+          ) {
+            return
+          }
+          confirmRouteReplacement = true
+        }
+        const previousEnd = Date.parse(text(baseline.tracking_end_at))
+        const nextEnd = Date.parse(text(data.tracking_end_at))
+        if (
+          baseline.time_zone !== data.time_zone ||
+          baseline.tracking_start_at !== data.tracking_start_at ||
+          (Number.isFinite(nextEnd) && (!Number.isFinite(previousEnd) || nextEnd < previousEnd))
+        ) {
+          if (
+            !explicit ||
+            !(await confirmAdmin('resetCalendar', messages.hikeImport.resetCalendar))
+          ) {
+            return
+          }
+          confirmCalendarReset = true
         }
       }
       const context: Record<string, Json> = {}
@@ -505,6 +526,8 @@ function Editor({
           ? await patchWithTranslationConfirmation(`${resource.name}/${id}`, {
               changes: scoped,
               context,
+              ...(confirmRouteReplacement ? { confirm_route_replacement: true } : {}),
+              ...(confirmCalendarReset ? { confirm_calendar_reset: true } : {}),
               ...(translationChanges.length > 0 ? { translation_changes: translationChanges } : {}),
             })
           : await api(
@@ -614,7 +637,9 @@ function Editor({
         ? published
           ? messages.persistence.confirmUnpublish
           : messages.persistence.confirmPublish
-        : messages.hikeWorkflow.confirmPublish
+        : published
+          ? messages.persistence.confirmUnpublish
+          : messages.hikeWorkflow.confirmPublish
     if (!(await confirmAdmin(published ? 'unpublish' : 'publish', confirmation))) {
       return
     }
@@ -628,12 +653,19 @@ function Editor({
         setSource(next)
         setPublished(next.published === true)
         edits.accept(writeValue(schema, next))
+      } else if (isLocation) {
+        const next = record(
+          await api(`locations/${id}/publication`, 'POST', { published: !published }),
+        )
+        acknowledge(next)
+        setSource(next)
+        setPublished(next.published === true)
       } else {
         await api(
-          `hike-imports/${id}/publish?expected=${encodeURIComponent(text(source.publication_revision))}`,
+          `hike-imports/${id}/${published ? 'unpublish' : 'publish'}?expected=${encodeURIComponent(text(source.publication_revision))}`,
           'POST',
         )
-        setPublished(true)
+        setPublished(!published)
       }
       refresh?.()
     } catch (error) {
@@ -887,47 +919,23 @@ function Editor({
         }
         return updated
       })
-      const draft = record(working)
-      const nextDraft =
-        record(current).status === 'ongoing' && draft.status === 'completed' && !draft.actual_end_at
-          ? { ...draft, actual_end_at: new Date().toISOString() }
-          : working
-      latestInput.current = prepareDraft(schema, nextDraft)
+      latestInput.current = prepareDraft(schema, working)
       setValue(latestInput.current)
     },
     [hikeEditor, schema, scopes, setValue],
   )
   const changeHikeRelationship = useCallback(
-    async (field: 'location_id' | 'track_collection_id', next: Json) => {
+    (field: 'location_id' | 'track_collection_id', next: Json) => {
       const current = record(latestInput.current)
       if (current[field] === next || (field === 'track_collection_id' && !next && hikeTemplate)) {
         return
       }
-      const changingLocation = field === 'location_id'
-      const hasTemplate = Boolean(current.track_collection_id)
-      if (current[field] || (changingLocation && hasTemplate)) {
-        const confirmed = await confirmAdmin(
-          changingLocation ? 'changeLocation' : 'changeRouteTemplate',
-          changingLocation
-            ? hasTemplate
-              ? messages.hikeEditor.changeLocationWithTemplate
-              : messages.hikeEditor.changeLocation
-            : messages.hikeEditor.changeRouteTemplate,
-        )
-        if (!confirmed) {
-          return
-        }
-      }
-      const latest = record(latestInput.current)
-      if (
-        latest.location_id !== current.location_id ||
-        latest.track_collection_id !== current.track_collection_id
-      ) {
-        return
-      }
       changeValue({
-        ...latest,
+        ...current,
         [field]: next,
+        ...(field === 'track_collection_id'
+          ? { route_direction: null, start_stage: null, end_stage: null }
+          : {}),
       })
     },
     [changeValue, hikeTemplate],
@@ -959,7 +967,20 @@ function Editor({
     const routeBlocked =
       stagesDirty && raw.some((change) => stageRouteFields.some((key) => key === change.path[0]))
     const automatic = Boolean(
-      draftMode && !raw.some((change) => ['status', 'hike_id'].includes(change.path[0])),
+      draftMode &&
+      !raw.some((change) =>
+        [
+          'status',
+          'hike_id',
+          'tracking_start_at',
+          'tracking_end_at',
+          'time_zone',
+          'track_collection_id',
+          'start_stage',
+          'end_stage',
+          'route_direction',
+        ].includes(change.path[0]),
+      ),
     )
     return (
       <SectionSave
@@ -1238,18 +1259,15 @@ function Editor({
   }
   function specialist(sectionId: string) {
     if (sectionId === 'supplementary') {
-      const ongoing = source.status === 'ongoing'
       return (
         <EditorSection
           sectionId="supplementary"
           title={messages.hikeEditor.sections.tracking}
-          disabled={ongoing}
-          progress={ongoing ? 'inapplicable' : 'optional'}
+          progress={scopeDirty('supplementary') ? 'ready' : 'optional'}
           nestedDirty={importDirty}
-          summary={
-            ongoing ? messages.hikeImport.afterTracking : messages.hikeEditor.recordingsSummary
-          }
+          summary={messages.hikeEditor.recordingsSummary}
         >
+          {hikeForm('supplementary', messages.hikeEditor.sections.tracking)}
           {importControls()}
         </EditorSection>
       )
@@ -1260,12 +1278,20 @@ function Editor({
     switch (sectionId) {
       case 'overnight-stays':
         return (
-          <StableOvernights
-            hikeId={id}
-            importVersion={overnightImportVersion}
-            onWriteChange={trackRelatedWrite}
-            onDirtyChange={setOvernightsDirty}
-          />
+          <HikeAutomation.Provider
+            value={{
+              groups: record(source.automation),
+              blocked: busy || guardChanges,
+              onAction: changeAutomation,
+            }}
+          >
+            <StableOvernights
+              hikeId={id}
+              importVersion={overnightImportVersion}
+              onWriteChange={trackRelatedWrite}
+              onDirtyChange={setOvernightsDirty}
+            />
+          </HikeAutomation.Provider>
         )
       case 'stage-completion':
         return hikeTemplate || stagesDirty ? (
@@ -1328,17 +1354,22 @@ function Editor({
           >
             <Button
               variant="contained"
-              disabled={busy || guardChanges}
+              disabled={
+                busy || guardChanges || (hikeEditor && published && hikeStatus === 'ongoing')
+              }
               onClick={() => {
                 void publish()
               }}
             >
-              {resource.manualLocales
-                ? published
-                  ? messages.persistence.unpublish
-                  : messages.persistence.publish
-                : messages.hikeImport.publish}
+              {published
+                ? messages.persistence.unpublish
+                : hikeEditor
+                  ? messages.hikeImport.publish
+                  : messages.persistence.publish}
             </Button>
+            {hikeEditor && published && hikeStatus === 'ongoing' && (
+              <Typography variant="body2">{messages.hikeImport.unpublishOngoing}</Typography>
+            )}
             {!hikeEditor && command === 'publish' && (
               <OperationStatus label={messages.persistence.processing} />
             )}
@@ -1391,34 +1422,91 @@ function Editor({
         !valuesEqual(fieldAt(value, field.split('.')), fieldAt(savedValue, field.split('.'))),
     )
   }
-  const missingFields = groups.flatMap((group) => group.missingFields ?? [])
+  const missingFields = [
+    ...groups.flatMap((group) => group.missingFields ?? []),
+    ...(Array.isArray(source.publication_blockers)
+      ? source.publication_blockers
+          .map((item) => record(item).loc)
+          .filter((path) => Array.isArray(path))
+          .map((path) => path.map((part) => text(part)).join('.'))
+      : []),
+  ]
+  async function changeAutomation(group: string, action: WandAction) {
+    if (!id || lock.current || guardChanges) {
+      return
+    }
+    lock.current = true
+    setSavingScope('automation')
+    try {
+      const updated = record(
+        await api(`hikes/${id}/automation/${group}`, 'PUT', {
+          ...action,
+          expected: source.publication_revision ?? null,
+        }),
+      )
+      acknowledge(updated)
+      setSource(updated)
+      edits.accept(writeValue(schema, updated))
+      setStageEditorVersion((version) => version + 1)
+      setOvernightImportVersion((version) => version + 1)
+      refresh?.()
+    } finally {
+      lock.current = false
+      setSavingScope('')
+    }
+  }
   function hikeFields(scope: HikeFieldScope) {
     return (
-      <HikeFields
-        scope={scope}
-        paths={scopes[scope]}
-        resource={resource}
-        recordId={id}
-        schema={schema}
-        value={value}
-        baseline={savedValue}
-        editorContext={{
-          draftStorage: draftMode,
-          ongoingUnavailable,
-          durationDays: source.duration_days,
-          savedStatus: source.status,
-          readinessFields: missingFields,
+      <HikeAutomation.Provider
+        value={{
+          groups: record(source.automation),
+          blocked: busy || guardChanges,
+          onAction: changeAutomation,
         }}
-        issues={fieldIssues}
-        namedRouteDisabled={namedRouteDisabled}
-        trailLocation={trailLocation}
-        onChange={changeValue}
-        onRelationshipChange={changeHikeRelationship}
-      />
+      >
+        <HikeFields
+          scope={scope}
+          paths={scopes[scope]}
+          resource={resource}
+          recordId={id}
+          schema={schema}
+          value={value}
+          baseline={savedValue}
+          editorContext={{
+            draftStorage: draftMode,
+            ongoingUnavailable,
+            durationDays: source.duration_days,
+            savedStatus: source.status,
+            initialStatus: source.initial_status,
+            published,
+            durationMinutes: source.duration_minutes,
+            readinessFields: missingFields,
+          }}
+          issues={fieldIssues}
+          namedRouteDisabled={namedRouteDisabled}
+          trailLocation={trailLocation}
+          onChange={changeValue}
+          onRelationshipChange={changeHikeRelationship}
+        />
+      </HikeAutomation.Provider>
     )
   }
   function hikeForm(scope: HikeFieldScope, title: string) {
-    return renderSave(scope, title, scopes[scope], hikeFields(scope))
+    return (
+      <Stack gap={1.5}>
+        {renderSave(scope, title, scopes[scope], hikeFields(scope))}
+        {scope === 'route' && id && (
+          <HikeTemplateUpload
+            id={id}
+            source={source}
+            onSaved={refresh}
+            onWriteChange={trackRelatedWrite}
+            onDirtyChange={setTemplateDirty}
+            disabled={dirty || busy || relatedWrites > 0 || Boolean(savingScope)}
+          />
+        )}
+      </Stack>
+    )
   }
   const translationBlockers = useMemo(
     () =>
@@ -1484,7 +1572,7 @@ function Editor({
       breadcrumbName={savedName}
       actionsLabel={hikeEditor ? messages.hikeEditor.actions : undefined}
       publication={publication}
-      dirty={dirty || importDirty}
+      dirty={dirty || importDirty || templateDirty}
       metadata={
         hikeEditor ? (
           <LifecycleStatus status={source.status} />
@@ -1494,7 +1582,7 @@ function Editor({
       }
       actions={
         <>
-          {((hikeEditor && !published) || resource.manualLocales) && specialist('publish')}
+          {(hikeEditor || isLocation || resource.manualLocales) && specialist('publish')}
           {specialist('danger')}
         </>
       }
@@ -1507,6 +1595,17 @@ function Editor({
               onLocationDependencies={isLocation ? setLinkedLocation : undefined}
             />
             {finishWarning && <Alert severity="warning">{finishWarning}</Alert>}
+            {Array.isArray(source.automation_conflicts) &&
+              source.automation_conflicts.length > 0 && (
+                <Alert severity="warning">
+                  {messages.hikeEditor.automationConflict}
+                  <ul>
+                    {source.automation_conflicts.map((item, index) => (
+                      <li key={index}>{text(record(item).msg)}</li>
+                    ))}
+                  </ul>
+                </Alert>
+              )}
           </>
         )
       }
@@ -1537,7 +1636,7 @@ function Editor({
           {hikeEditor && (
             <>
               {workspace.map(({ id: sectionId, title, progress }) => {
-                if (!Object.hasOwn(scopes, sectionId)) {
+                if (sectionId === 'supplementary' || !Object.hasOwn(scopes, sectionId)) {
                   return <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>
                 }
                 const scope = sectionId as HikeFieldScope

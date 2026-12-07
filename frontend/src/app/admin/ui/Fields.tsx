@@ -159,7 +159,8 @@ export function Fields({
       readiness={readiness}
       readinessHint={readinessHint}
       rootSchema={root.schema}
-      ongoingUnavailable={root.ongoingUnavailable}
+      ongoingUnavailable={root.ongoingUnavailable || root.published === false}
+      initialHikeStatus={root.initialStatus}
       hikeZone={
         typeof record(root.value).time_zone === 'string'
           ? text(record(root.value).time_zone)
@@ -600,6 +601,7 @@ function ScalarFieldControl({
   readinessHint,
   rootSchema,
   ongoingUnavailable,
+  initialHikeStatus,
   hikeZone,
   referenceLabel,
   scopedReference,
@@ -624,6 +626,7 @@ function ScalarFieldControl({
   readinessHint: string
   rootSchema: string
   ongoingUnavailable?: boolean
+  initialHikeStatus?: Json
   hikeZone?: string
   referenceLabel: string
   scopedReference?: ReferenceOptions
@@ -718,7 +721,16 @@ function ScalarFieldControl({
           <MenuItem
             key={text(option)}
             value={text(option)}
-            disabled={label === 'status' && option === 'ongoing' && ongoingUnavailable}
+            disabled={
+              label === 'status' &&
+              ((option === 'planned' &&
+                Boolean(initialHikeStatus) &&
+                initialHikeStatus !== 'planned') ||
+                (option === 'ongoing' &&
+                  (ongoingUnavailable ||
+                    initialHikeStatus === 'completed' ||
+                    initialHikeStatus === 'aborted')))
+            }
           >
             {compact && bare && rootSchema === 'HikeWrite' && label === 'status' ? (
               <LifecycleStatus status={option} presentation="field" />

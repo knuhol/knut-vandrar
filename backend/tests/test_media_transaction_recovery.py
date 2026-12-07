@@ -1,6 +1,6 @@
 """Exercise lost application processes against disposable PostgreSQL and real media."""
 
-import asyncio
+import base64
 import json
 import os
 import signal
@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 from zipfile import ZipFile
 
 import pytest
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
 from PIL import Image
 from sqlalchemy import Connection, Engine, make_url, text
 from sqlalchemy.orm import Session
@@ -24,14 +24,14 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.api import photos
 from knut_vandrar_backend.api.photos import set_cover, upload_photo
 from knut_vandrar_backend.api.schemas.photo import PhotoCoverWrite
-from knut_vandrar_backend.api.tracks import upload_review
+from knut_vandrar_backend.api.tracks import CreateTemplate, RouteFile, create_collection
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.media.inventory import media_references
 from knut_vandrar_backend.media.storage import file_digest, key_digest
 from knut_vandrar_backend.settings import settings
 from tests.test_track_bundle import export
 
-HIKE, PHOTO, OTHER, REQUEST = (UUID(int=i) for i in range(1, 5))
+HIKE, PHOTO, OTHER, REQUEST, LOCATION = (UUID(int=i) for i in range(1, 6))
 GATE = 541001
 CLEANUP = {"release": [], "retire_legacy": False}
 ENDPOINT = ("-m", "knut_vandrar_backend.media.endpoint")
@@ -124,7 +124,7 @@ def test_cleanup_waits_for_killed_publication(native_media: Native, kind: str, p
     engine, env, root = native_media
     run_python(env, *WORKER, "seed", kind)
     deferred = phase in {"commit", "rollback"}
-    table = {"photo": "hike_photos", "cover": "hike_covers", "gpx": "track_drafts"}[kind]
+    table = {"photo": "hike_photos", "cover": "hike_covers", "gpx": "track_routes"}[kind]
     with engine.begin() as db:
         _, old_keys = media_references(db)
         if deferred:
@@ -248,9 +248,16 @@ def worker(phase: str, kind: str) -> None:
     with PausingSession(engine, autoflush=False) as db:
         if phase == "seed":
             db.execute(
-                text("INSERT INTO hikes(id, published, status) VALUES (:id, false, 'planned')"),
+                text(
+                    "INSERT INTO hikes(id, published, status, initial_status) VALUES (:id, false, 'planned', 'planned')"
+                ),
                 {"id": HIKE},
             )
+            if kind == "gpx":
+                db.execute(
+                    text("INSERT INTO hiking_locations(id, kind) VALUES (:id, 'trail')"),
+                    {"id": LOCATION},
+                )
             db.commit()
             if kind == "cover":
                 upload_photo(HIKE, raster("red"), db, request_id=PHOTO)
@@ -273,10 +280,16 @@ def worker(phase: str, kind: str) -> None:
                     zipped.writestr(manifest.name, json.dumps(data))
                     zipped.write(route, route.name)
 
-            async def receive() -> dict[str, object]:
-                return {"type": "http.request", "body": archive.getvalue(), "more_body": False}
-
-            asyncio.run(upload_review(Request({"type": "http"}, receive), db))
+            create_collection(
+                CreateTemplate(
+                    location_id=LOCATION,
+                    file=RouteFile(
+                        filename="template.zip",
+                        content=base64.b64encode(archive.getvalue()).decode(),
+                    ),
+                ),
+                db,
+            )
 
 
 if __name__ == "__main__":

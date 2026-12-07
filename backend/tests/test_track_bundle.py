@@ -1,13 +1,15 @@
-"""Browser exports enter the existing review without any network acquisition."""
+"""Browser manifests preserve supplied itinerary metadata and report invalid inputs."""
 
 import json
+from io import BytesIO
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 import pytest
 
+from knut_vandrar_backend.tracks.admin_bundle import read_bundle
 from knut_vandrar_backend.tracks.bundle import BundleSource
-from knut_vandrar_backend.tracks.service import ingest
 
 GPX = b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Trail 7A</name><trkseg><trkpt lat="59" lon="15"><ele>100</ele></trkpt><trkpt lat="60" lon="16"><ele>110</ele></trkpt></trkseg></trk></gpx>'
 
@@ -37,25 +39,32 @@ def export(directory: Path) -> tuple[Path, dict[str, Any]]:
     return manifest, data
 
 
-def test_bundle_partial_import_and_review_preservation(tmp_path: Path) -> None:
-    manifest, _ = export(tmp_path)
-    source = BundleSource(manifest)
-    items = list(source.read("20512"))
-    assert not items[0]["membership_complete"]
-    assert items[1]["source_id"] == "123" and "path" in items[1]
-    assert "error" in items[2]
-    data: dict[str, Any] = {"routes": {}, "seen": [], "errors": {}}
-    for item in items:
-        ingest(data, item, tmp_path / "staging")
-    route = data["routes"]["123"]
-    assert route["details"]["stage"] == "7A"
-    assert route["details"]["start"] == "Start"
-    route["overrides"]["start"] = "Edited start"
-    route["reviewed"] = True
-    for item in source.read("20512"):
-        ingest(data, item, tmp_path / "staging")
-    assert data["routes"]["123"]["reviewed"]
-    assert data["routes"]["123"]["overrides"]["start"] == "Edited start"
+def bundle_zip(manifest: Path, data: dict[str, Any]) -> bytes:
+    output = BytesIO()
+    with ZipFile(output, "w") as archive:
+        archive.writestr(manifest.name, json.dumps(data))
+        for route in data["routes"]:
+            file = manifest.parent / route["filename"]
+            archive.write(file, file.name)
+    return output.getvalue()
+
+
+def test_incomplete_bundle_rejects_the_import(tmp_path: Path) -> None:
+    manifest, data = export(tmp_path)
+    with pytest.raises(ValueError, match="has not been exported"):
+        read_bundle(bundle_zip(manifest, data))
+
+
+def test_direct_import_keeps_explicit_metadata_and_raw_bytes(tmp_path: Path) -> None:
+    manifest, data = export(tmp_path)
+    data["collection"]["route_names"] = ["Trail 7A ←"]
+    data["routes"][0]["metadata"].update(StageNumber="17B", StartName="East", EndName="West")
+    title, stages = read_bundle(bundle_zip(manifest, data))
+    assert title == "Trail"
+    assert len(stages) == 1
+    stage = stages[0]
+    assert (stage.number, stage.start, stage.end) == ("17B", "East", "West")
+    assert stage.data == GPX
 
 
 @pytest.mark.parametrize(

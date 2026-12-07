@@ -26,13 +26,15 @@ from knut_vandrar_backend.settings import settings
 
 
 def location_is_public(location_id: UUID | InstrumentedAttribute[UUID]) -> ColumnElement[bool]:
-    hikes = Hike.__table__
-    attached = (
-        select(hikes.c.id)
-        .where(hikes.c.location_id == location_id)
-        .correlate(HikingLocation.__table__)
-    )
-    return or_(~attached.exists(), attached.where(hikes.c.published.is_(True)).exists())
+    locations = HikingLocation.__table__
+    if isinstance(location_id, UUID):
+        return (
+            select(locations.c.published)
+            .where(locations.c.id == location_id)
+            .scalar_subquery()
+            .is_(True)
+        )
+    return HikingLocation.published.is_(True)
 
 
 @cache

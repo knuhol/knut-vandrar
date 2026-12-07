@@ -10,16 +10,23 @@ from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
 from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
+from knut_vandrar_backend.api.schemas.hike import WandChange
 from knut_vandrar_backend.api.schemas.overnight import (
     OvernightPoiRead,
     OvernightStayRead,
     OvernightStayWrite,
 )
+from knut_vandrar_backend.hikes.automation import GROUPS, apply_choice, protect, view_groups
+from knut_vandrar_backend.hikes.lifecycle import TERMINAL
+from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
+from knut_vandrar_backend.hikes.reconcile import reconcile_hike
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.location import check_location
 from knut_vandrar_backend.overnights.poi import nearby_pois
 from knut_vandrar_backend.overnights.service import read_stays, source_dates
+
+STAY_GROUPS = ("accommodation", "overnight_coordinates", "overnight_dates", "arrival", "departure")
 
 router = APIRouter(prefix="/api/hikes/{hike_id:uuid}/overnight-stays", tags=["overnights"])
 
@@ -45,6 +52,12 @@ def _stay(
     return row
 
 
+def _stay_read(row: OvernightStay, *, admin: bool = False) -> OvernightStayRead:
+    return OvernightStayRead.model_validate(row, from_attributes=True).model_copy(
+        update={"automation": view_groups(row, STAY_GROUPS) if admin else {}}
+    )
+
+
 def _save(
     payload: OvernightStayWrite, hike: Hike, row: OvernightStay, db: DatabaseSession
 ) -> OvernightStay:
@@ -63,11 +76,18 @@ def _save(
             raise HTTPException(422, "Select overnight coordinates on land")
         row.location_status = location_status
         row.location_checked_at = now
-    row.suppressed_dates = sorted(set(row.suppressed_dates or []) | source_dates(row))
-    for key, value in payload.model_dump(exclude={"overnight_dates"}).items():
+    current_dates = list(row.overnight_dates or [])
+    values = {**payload.model_dump(exclude={"overnight_dates"}), "overnight_dates": sorted(dates)}
+    if hike.status in TERMINAL:
+        for group in STAY_GROUPS:
+            if any(getattr(row, field) != values[field] for field in GROUPS[group].fields):
+                protect(row, group)
+    else:
+        row.suppressed_dates = sorted(set(row.suppressed_dates or []) | set(current_dates))
+        row.manual_dates = sorted(dates)
+        row.manual = True
+    for key, value in values.items():
         setattr(row, key, value)
-    row.manual_dates = row.overnight_dates = sorted(dates)
-    row.manual = True
     row.provisional_date = None
     row.stationary_since = None
     row.enrichment_key = None
@@ -87,10 +107,10 @@ def _save(
 @router.get("", response_model=list[OvernightStayRead])
 def list_overnight_stays(
     hike_id: UUID, db: DatabaseSession, response: Response, admin: AdminViewer, locale: str = "en"
-) -> list[OvernightStay]:
+) -> list[OvernightStayRead]:
     require_visible_hike(db, hike_id, locale, admin)
     response.headers["Cache-Control"] = "no-store"
-    return read_stays(db, hike_id, verified_only=True)
+    return [_stay_read(row) for row in read_stays(db, hike_id, verified_only=True)]
 
 
 @router.get(
@@ -101,10 +121,10 @@ def list_overnight_stays(
 )
 def review_overnight_stays(
     hike_id: UUID, db: DatabaseSession, response: Response
-) -> list[OvernightStay]:
-    _hike(db, hike_id)
+) -> list[OvernightStayRead]:
+    hike = _hike(db, hike_id)
     response.headers["Cache-Control"] = "no-store"
-    return read_stays(db, hike_id)
+    return [_stay_read(row, admin=hike.status in TERMINAL) for row in read_stays(db, hike_id)]
 
 
 @router.get(
@@ -189,6 +209,31 @@ def replace_overnight_stay(
 ) -> OvernightStay:
     hike = _hike(db, hike_id, write=True)
     return _save(payload, hike, _stay(db, hike.id, stay_id), db)
+
+
+@router.put(
+    "/{stay_id}/automation/{group}",
+    response_model=OvernightStayRead,
+    dependencies=[Depends(require_admin_auth)],
+)
+def set_stay_automation(
+    hike_id: UUID, stay_id: UUID, group: str, payload: WandChange, db: DatabaseSession
+) -> OvernightStayRead:
+    hike = _hike(db, hike_id, write=True)
+    if group not in STAY_GROUPS or hike.status not in TERMINAL:
+        raise HTTPException(409, "Retrospective automation is available for finished hikes.")
+    row = _stay(db, hike_id, stay_id)
+    try:
+        apply_choice(row, group, payload.enabled, payload.source)
+        reconcile_hike(db, hike, datetime.now(UTC))
+        validate_final_publication(db, hike)
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result = _stay_read(row, admin=True)
+    db.commit()
+    return result
 
 
 @router.delete("/{stay_id}", status_code=204)

@@ -1,42 +1,81 @@
-"""Read the ordered tracking fixes retained for a hike."""
+"""Read each current observation source through the same non-destructive window."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.hikes.lifecycle import tracking_window
+from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.tracking import GarminPoint
+from knut_vandrar_backend.models.tracking import GarminPoint, ObservationSource
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 
 
-def inreach_points(*, live_only: bool = False) -> Select[GarminPoint]:
-    query = select(GarminPoint).where(
-        GarminPoint.data["valid"].as_boolean().is_(True),
-        ~GarminPoint.source_id.startswith("recorded:"),
-    )
-    if live_only:
-        query = query.where(~GarminPoint.source_id.startswith("mapshare:"))
-    return query
+def raw_points(hike: Hike, source: ObservationSource) -> Select[GarminPoint]:
+    return select(GarminPoint).where(GarminPoint.hike_id == hike.id, GarminPoint.source == source)
 
 
-def tracked_fixes(db: Session, hike: Hike, start: datetime, end: datetime) -> list[Fix]:
-    query = select(GarminPoint)
-    query = query.where(
-        GarminPoint.hike_id == hike.id,
-        GarminPoint.recorded_at >= start,
-        GarminPoint.recorded_at <= end,
-    )
-    cutoff = (hike.import_sources or {}).get("completion_cutoff")
-    if cutoff:
-        query = query.where(GarminPoint.recorded_at <= datetime.fromisoformat(cutoff))
-    source = (hike.import_sources or {}).get("observations")
-    if source in ("recorded", "mapshare"):
-        query = query.where(GarminPoint.source_id.startswith(source + ":"))
-    elif source == "live":
-        query = query.where(
-            ~GarminPoint.source_id.startswith("recorded:"),
-            ~GarminPoint.source_id.startswith("mapshare:"),
+def has_raw_live(db: Session, hike: Hike) -> bool:
+    return (
+        db.scalar(
+            raw_points(hike, "live")
+            .where(GarminPoint.data["valid"].as_boolean().is_(True))
+            .limit(1)
         )
-    points = db.scalars(query.order_by(GarminPoint.recorded_at, GarminPoint.source_id))
-    return [Fix(p.source_id, utc(p.recorded_at), utc(p.retrieved_at), p.data) for p in points]
+        is not None
+    )
+
+
+def inreach_source(db: Session, hike: Hike) -> ObservationSource:
+    return "live" if has_raw_live(db, hike) else "mapshare"
+
+
+def eligible_points(
+    hike: Hike,
+    source: ObservationSource,
+    *,
+    since: datetime | None = None,
+    until: datetime | None = None,
+) -> Select[GarminPoint]:
+    start, end = tracking_window(hike)
+    query = raw_points(hike, source).where(GarminPoint.data["valid"].as_boolean().is_(True))
+    for lower in (start, since):
+        if lower is not None:
+            query = query.where(GarminPoint.recorded_at >= lower)
+    for upper in (end, until):
+        if upper is not None:
+            query = query.where(GarminPoint.recorded_at <= upper)
+    return query.order_by(GarminPoint.recorded_at, GarminPoint.source_id)
+
+
+def source_fixes(
+    db: Session,
+    hike: Hike,
+    source: ObservationSource,
+    *,
+    since: datetime | None = None,
+    until: datetime | None = None,
+) -> list[Fix]:
+    return [
+        Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data)
+        for row in db.scalars(eligible_points(hike, source, since=since, until=until))
+    ]
+
+
+def awaiting_departure(db: Session, hike: Hike) -> bool:
+    if hike.status != HikeStatus.ONGOING:
+        return False
+    now = datetime.now(UTC)
+    return all(
+        db.scalar(eligible_points(hike, source, until=now).order_by(None).limit(1)) is None
+        for source in ("recorded", inreach_source(db, hike))
+    )
+
+
+def inreach_fixes(db: Session, hike: Hike, *, until: datetime | None = None) -> list[Fix]:
+    return source_fixes(db, hike, inreach_source(db, hike), until=until)
+
+
+def tracked_fixes(db: Session, hike: Hike, *, until: datetime | None = None) -> list[Fix]:
+    return source_fixes(db, hike, "recorded", until=until) or inreach_fixes(db, hike, until=until)

@@ -21,7 +21,9 @@ from knut_vandrar_backend.api.schemas.translation import (
     TranslationOwnerRead,
 )
 from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.hikes.publication import normalize_discoveries
 from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationJob
+from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.configuration import missing_policy, policy_for
 from knut_vandrar_backend.translations.editorial import editorial_instances, editorial_items
@@ -156,6 +158,7 @@ def persist_target_changes(
     changes: list[tuple[TargetLocale, FieldTranslationWrite]],
     draft_owner: UUID | None = None,
 ) -> list[FieldTranslationRead]:
+    lock_tracking(db)
     require_draft_owner(db, draft_owner, draft_owner)
     entity = lock_owner(db, field, owner_id)
     if entity is None:
@@ -175,6 +178,8 @@ def persist_target_changes(
             raise HTTPException(409, {"code": "protected_translation_removal", "field": field.key})
     for unit, payload in units:
         apply_action(db, unit, payload.action, payload.text)
+    db.flush()
+    normalize_discoveries(db)
     result = [field_read(db, read_unit(db, field, owner_id, unit.locale)) for unit, _ in units]
     db.commit()
     return result

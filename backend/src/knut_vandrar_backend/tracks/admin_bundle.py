@@ -1,18 +1,24 @@
-"""Read a ZIP of browser-extension downloads through the existing bundle importer."""
+"""Read the Plotaroute ZIP manifest and its GPX stages in explicit source order."""
 
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from typing import Any
 from zipfile import BadZipFile, ZipFile
 
 from knut_vandrar_backend.tracks.bundle import BundleSource
-from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES
+from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, clean_name, endpoints
 from knut_vandrar_backend.tracks.import_zip import MAX_EXPANDED_BYTES
-from knut_vandrar_backend.tracks.service import ingest
+from knut_vandrar_backend.tracks.service import StageUpload
 
 
-def review_bundle(raw: bytes, data: dict[str, Any], staging: Path) -> str:
+def supplied_endpoints(metadata: dict[str, str]) -> tuple[str | None, str | None]:
+    start, end = endpoints(metadata.get("About", ""))
+    explicit_start = metadata.get("StartName", "").strip()
+    explicit_end = metadata.get("EndName", "").strip()
+    return explicit_start or start, explicit_end or end
+
+
+def read_bundle(raw: bytes) -> tuple[str, list[StageUpload]]:
     try:
         with ZipFile(BytesIO(raw)) as archive, TemporaryDirectory() as workspace:
             root = Path(workspace)
@@ -43,16 +49,23 @@ def review_bundle(raw: bytes, data: dict[str, Any], staging: Path) -> str:
                     "Include one Plotaroute JSON manifest and its GPX files in the ZIP"
                 )
             source = BundleSource(manifests[0])
-            if data.get("source_id", source.identifier) != source.identifier:
-                raise ValueError("This ZIP belongs to a different Plotaroute export")
-            data.update(source_id=source.identifier, errors={}, seen=[])
-            for item in source.read(source.identifier):
-                ingest(data, item, staging)
-            if data["membership_complete"]:
-                data["routes"] = {
-                    key: data["routes"][key] for key in data["seen"] if key in data["routes"]
-                }
-            data["discovered"] = True
-            return source.identifier
+            header, *routes = source.read(source.identifier)
+            errors = [item["error"] for item in routes if "error" in item]
+            if errors:
+                raise ValueError("; ".join(errors[:10]))
+            stages = []
+            for item in routes:
+                metadata = item["metadata"]
+                start, end = supplied_endpoints(metadata)
+                stages.append(
+                    StageUpload(
+                        Path(item["path"]).read_bytes(),
+                        clean_name(metadata["RouteName"]),
+                        metadata.get("StageNumber") or None,
+                        start,
+                        end,
+                    )
+                )
+            return header["collection_name"], stages
     except (BadZipFile, RuntimeError, NotImplementedError) as error:
         raise ValueError("Invalid or unsupported route template ZIP") from error

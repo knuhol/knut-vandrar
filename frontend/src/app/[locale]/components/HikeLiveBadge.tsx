@@ -4,11 +4,21 @@ import { useTranslations } from 'next-intl'
 
 import { useHikeActivity } from '@/components/HikeActivity'
 
-export function HikeLiveBadge({ slug }: { slug: string }) {
+export function HikeLiveBadge({
+  slug,
+  awaitingDeparture,
+}: {
+  slug: string
+  awaitingDeparture?: boolean
+}) {
   const t = useTranslations('Site')
   const activity = useHikeActivity()
 
-  if (activity?.slug !== slug || !activity.sending) {
+  const current = activity?.slug === slug ? activity : undefined
+  if ((current?.awaitingDeparture ?? awaitingDeparture) && !current?.sending) {
+    return <span className="text-sm font-bold">{t('hikeAwaitingDeparture')}</span>
+  }
+  if (!current?.sending) {
     return null
   }
 

@@ -65,10 +65,11 @@ const snapshot = {
   connection_revision: 'connection',
 } satisfies FieldWorkspaceRead
 
-test('a failed field retest disables initiation even if refresh returns prior verification', async () => {
+test('a failed connection retest blocks discovery without preventing a planned start', async () => {
   const verified = {
     ...snapshot,
     ongoing: null,
+    can_start_live: true,
     planned: [{ id: 'planned', name: 'Planned hike', time_zone: 'UTC', planned_start_at: null }],
     discovery: { ongoing: false, armed_at: null, can_arm: true },
     test: {
@@ -92,7 +93,7 @@ test('a failed field retest disables initiation even if refresh returns prior ve
   fireEvent.click(screen.getByRole('button', { name: new RegExp(labels.fieldTest) }))
   fireEvent.click(await screen.findByRole('button', { name: messages.garmin.test }))
   expect(await screen.findByText('Connection interrupted')).toBeVisible()
-  expect(start).toBeDisabled()
+  expect(start).toBeEnabled()
   expect(screen.getByRole('button', { name: labels.arm })).toBeDisabled()
 })
 

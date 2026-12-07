@@ -11,13 +11,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, HttpUrl, TypeAdapter
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.authored import read_authored
 from knut_vandrar_backend.api.editing import (
-    FieldProblem,
     TranslatedSectionPatch,
     editable_fields,
 )
@@ -41,18 +40,34 @@ from knut_vandrar_backend.api.schemas.hike import (
     InfoCard,
     LivePositionCard,
     OngoingHikeRead,
+    WandChange,
 )
 from knut_vandrar_backend.api.schemas.location import AchievementRead
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.api.schemas.tag import TagAssignments
 from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead, TranslationBlocker
 from knut_vandrar_backend.database.dependencies import get_db
-from knut_vandrar_backend.maps.geometry import (
-    StageBoundaryError,
-    collection_routes,
-    collection_tracks,
-    resolve_stage_range,
+from knut_vandrar_backend.hikes.automation import (
+    GROUPS,
+    HIKE_GROUPS,
+    apply_choice,
+    enable,
+    protect,
+    view_groups,
 )
+from knut_vandrar_backend.hikes.lifecycle import (
+    DATE_EDITABILITY,
+    TERMINAL,
+    duration,
+    instant,
+    requires_full_reset,
+    transition_problem,
+)
+from knut_vandrar_backend.hikes.publication import (
+    PublicationError,
+    publication_issues,
+    validate_final_publication,
+)
+from knut_vandrar_backend.hikes.reconcile import reconcile_hike, reset_calendar_results
 from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES
 from knut_vandrar_backend.media.storage import file_key, media_path
 from knut_vandrar_backend.media.transactions import protect_transaction
@@ -74,26 +89,24 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import InfoCardType
-from knut_vandrar_backend.models.track import TrackCollection
-from knut_vandrar_backend.models.tracking import GarminSettings
+from knut_vandrar_backend.models.stage import StageCompletion
+from knut_vandrar_backend.models.tracking import GarminSettings, HikeReplay
 from knut_vandrar_backend.overnights.service import read_stays
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tags.service import tags_for, write_assignments
-from knut_vandrar_backend.tracking.completion import complete, retained_fixes
+from knut_vandrar_backend.tracking.completion import retained_fixes, transition_hike
 from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start
 from knut_vandrar_backend.tracking.replay import (
     active_replay_id,
+    finish_replay,
     local_replay_available,
     require_field_replay_lifecycle,
 )
-from knut_vandrar_backend.tracking.worker import ongoing_hikes, retrieve_final_points
-from knut_vandrar_backend.tracks.selection import (
-    lock_replacement,
-    lock_template_routes,
-    set_selected_collection,
-    template_usage,
-    validate_selection,
-)
+from knut_vandrar_backend.tracking.store import awaiting_departure
+from knut_vandrar_backend.tracking.worker import ongoing_hikes
+from knut_vandrar_backend.tracks.itinerary import RouteScopeError, select_itinerary
+from knut_vandrar_backend.tracks.selection import change_template, validate_selection
+from knut_vandrar_backend.tracks.service import stage_fields, stages_for
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.core import (
     SOURCE_LOCALE,
@@ -190,6 +203,7 @@ def get_ongoing_hike(
             id=hike.id,
             locale=locale,
             slug=translation.slug,
+            awaiting_departure=awaiting_departure(db, hike),
         )
         if translation
         else None
@@ -264,7 +278,7 @@ def get_hike(
     translation = _display_translation(db, hike, locale, preview=admin)
     if translation is None:
         raise HTTPException(status_code=404, detail="Hike translation not found")
-    return _detail(db, hike, translation, request, locale)
+    return _detail(db, hike, translation, request, locale, admin=admin)
 
 
 @router.get(
@@ -356,7 +370,7 @@ def get_hike_by_slug(
     if translation is None:
         raise HTTPException(404, "Hike translation not found")
     hike = require_visible_hike(db, translation.hike_id, locale, admin)
-    return _detail(db, hike, translation, request, locale)
+    return _detail(db, hike, translation, request, locale, admin=admin)
 
 
 class CompletionPreview(BaseModel):
@@ -377,39 +391,26 @@ def completion_preview(
     )
 
 
+class HikeSectionPatch(TranslatedSectionPatch):
+    confirm_route_replacement: bool = False
+    confirm_calendar_reset: bool = False
+
+
 @router.patch("/{hike_id}", response_model=HikeRead)
 def patch_hike(
-    hike_id: UUID, patch: TranslatedSectionPatch, request: Request, db: DatabaseSession
+    hike_id: UUID, patch: HikeSectionPatch, request: Request, db: DatabaseSession
 ) -> HikeRead:
-    changed = {item.path[0] for item in patch.changes}
-    if "status" in changed:
-        lock_tracking(db)
+    lock_tracking(db)
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(404, "Hike not found")
+    changed = {item.path[0] for item in patch.changes}
     detail = get_hike(hike_id, request, db, True).model_dump(mode="json")
-    model = HikeWrite if hike.published else DraftHikeWrite
-    current = editable_fields(model, detail)
+    current = editable_fields(DraftHikeWrite, detail)
     values = patch.apply(
         current, context={"published": hike.published, "status": hike.status.value}
     )
-    if (
-        hike.status != HikeStatus.ONGOING
-        and values["status"] == HikeStatus.ONGOING
-        and "actual_end_at" not in changed
-        and (hike.import_sources or {}).get("actual_end_at") in ("recorded", "mapshare")
-    ):
-        values["actual_end_at"] = None
-    if changed == {"tag_ids"} and not patch.translation_changes:
-        assigned = patch.validate_values(TagAssignments, {"tag_ids": values["tag_ids"]})
-        write_assignments(db, hike, assigned.tag_ids)
-        english = _translation(db, hike.id, SOURCE_LOCALE)
-        if english is None:
-            raise HTTPException(409, "English source translation is missing")
-        result = _detail(db, hike, english, request)
-        db.commit()
-        return result
-    payload = patch.validate_values(model, values)
+    payload = patch.validate_values(DraftHikeWrite, values)
     finish_translations = patch.prepare_translations(db, hike_id, "hike", "hike_geographic_label")
     return save_hike(
         hike,
@@ -419,18 +420,36 @@ def patch_hike(
         changed,
         patch.protected_translation_removals,
         finish_translations,
+        confirm_replacement=patch.confirm_route_replacement,
+        confirm_reset=patch.confirm_calendar_reset,
     )
 
 
 @router.put("/{hike_id}", response_model=HikeRead)
 def replace_hike(
-    hike_id: UUID, payload: HikeWrite, request: Request, db: DatabaseSession
+    hike_id: UUID,
+    payload: HikeWrite,
+    request: Request,
+    db: DatabaseSession,
+    confirm_route_replacement: bool = False,
+    confirm_calendar_reset: bool = False,
 ) -> HikeRead:
     lock_tracking(db)
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
-        raise HTTPException(status_code=404, detail="Hike not found")
-    return save_hike(hike, payload, request, db)
+        raise HTTPException(404, "Hike not found")
+    return save_hike(
+        hike,
+        payload,
+        request,
+        db,
+        confirm_replacement=confirm_route_replacement,
+        confirm_reset=confirm_calendar_reset,
+    )
+
+
+def hike_field_error(field: str, message: str) -> HTTPException:
+    return HTTPException(422, [{"loc": [field], "msg": message}])
 
 
 def save_hike(
@@ -441,161 +460,220 @@ def save_hike(
     changed: set[str] | None = None,
     confirmed: dict[str, dict[str, UUID]] | None = None,
     finish_translations: Callable[[], list[FieldTranslationRead]] | None = None,
+    *,
+    confirm_replacement: bool = False,
+    confirm_reset: bool = False,
 ) -> HikeRead:
     require_field_replay_lifecycle(db, hike, payload.status)
-    if (
-        hike.status == HikeStatus.ONGOING
-        and hike.id == active_replay_id(db)
-        and (
-            payload.actual_start_at != hike.actual_start_at
-            or payload.actual_end_at != hike.actual_end_at
+    if problem := transition_problem(hike, payload.status):
+        raise hike_field_error("status", problem)
+    changed = changed if changed is not None else set(payload.model_fields_set)
+    for field, permitted in DATE_EDITABILITY.items():
+        incoming, saved = getattr(payload, field), getattr(hike, field)
+        if (
+            field in changed
+            and payload.status not in permitted
+            and ((instant(saved) if saved is not None else None) != incoming)
+        ):
+            raise hike_field_error(field, "This date is read-only for the selected lifecycle.")
+    start_boundary = payload.tracking_start_at
+    end_boundary = payload.tracking_end_at
+    if start_boundary and end_boundary and end_boundary < start_boundary:
+        raise hike_field_error("tracking_end_at", "Tracking end must follow tracking start.")
+    reset = requires_full_reset(hike, start_boundary, end_boundary, payload.time_zone)
+    if reset and not confirm_reset:
+        field = next(
+            field
+            for field in ("tracking_start_at", "tracking_end_at", "time_zone")
+            if field in changed
         )
-    ):
-        raise HTTPException(409, "The operational replay controls its actual timestamps.")
-    completing = hike.status == HikeStatus.ONGOING and payload.status == HikeStatus.COMPLETED
-    cancelling = hike.status == HikeStatus.ONGOING and payload.status == HikeStatus.ABORTED
-    if completing and payload.actual_end_at is None:
-        payload.actual_end_at = datetime.now(UTC)
-    if hike.published:
-        try:
-            payload.require_lifecycle_dates()
-        except FieldProblem as error:
-            if changed is not None:
-                raise HTTPException(422, [{"loc": [error.field], "msg": str(error)}]) from error
-            raise HTTPException(422, str(error)) from error
-    if hike.track_collection_id is not None and payload.track_collection_id is None:
-        raise HTTPException(
-            422,
-            [
-                {
-                    "loc": ["track_collection_id"],
-                    "msg": "Replace the selected route template to change it.",
-                }
-            ],
+        raise hike_field_error(
+            field, "Confirm that recalculation removes manual stay and stage corrections."
         )
-    lock_replacement(db, hike.track_collection_id, payload.track_collection_id)
+
     location = _validate_location(db, payload.location_id)
+    replacement = hike.track_collection_id != payload.track_collection_id
+    itinerary = None
     try:
         collection = validate_selection(
             db, hike.id, payload.location_id, payload.track_collection_id, lock=True
         )
-        route_fields = {"track_collection_id", "location_id", "start_stage", "end_stage"}
-        if payload.start_stage is not None and (changed is None or changed & route_fields):
-            if collection is None:
-                raise StageBoundaryError(
-                    ["start_stage", "end_stage"], "Select a route template to specify stages."
-                )
-            resolve_stage_range(
-                collection_routes(collection_tracks(db, collection)),
-                payload.start_stage,
-                payload.end_stage,
+        if collection:
+            direction = payload.route_direction
+            if payload.start_stage != payload.end_stage and "route_direction" not in changed:
+                direction = None
+            itinerary = select_itinerary(
+                stages_for(db, collection.id), payload.start_stage, payload.end_stage, direction
             )
-    except StageBoundaryError as error:
-        raise HTTPException(
-            422, [{"loc": [field], "msg": str(error)} for field in error.fields]
-        ) from error
+        elif payload.route_direction or payload.start_stage or payload.end_stage:
+            raise RouteScopeError(
+                "track_collection_id", "Select a template to define its itinerary."
+            )
+        if replacement and hike.track_collection_id:
+            protect_transaction(db, settings.media_root)
+        change_template(db, hike, collection, confirmed=confirm_replacement)
+    except RouteScopeError as error:
+        raise hike_field_error(error.field, str(error)) from error
     except ValueError as error:
-        raise HTTPException(422, str(error)) from error
+        raise hike_field_error("track_collection_id", str(error)) from error
+
+    selected_stage_ids = {stage.id for stage in itinerary.stages} if itinerary else set()
+    if replacement:
+        payload.stop_stage = None
+        enable(hike, "stopping_stage")
+    elif payload.stop_stage and payload.stop_stage not in selected_stage_ids:
+        if "stop_stage" in changed:
+            raise hike_field_error("stop_stage", "Choose a stage in the selected itinerary.")
+        hike.stop_stage = None
+        enable(hike, "stopping_stage")
+    hike.route_direction = itinerary.direction if itinerary else None
     trail = location is not None and location.kind == "trail"
     if trail:
-        for field in NAMED_ROUTE_FIELDS:
-            if field not in (changed if changed is not None else payload.model_fields_set):
-                continue
+        for field in set(NAMED_ROUTE_FIELDS) & changed:
             existing = getattr(hike, field)
             if field == "named_route_url" and existing:
                 existing = HttpUrl(existing)
             if getattr(payload, field) != existing:
-                raise HTTPException(
-                    422,
-                    [
-                        {
-                            "loc": [field],
-                            "msg": "Named routes are not applicable to hikes linked to a trail.",
-                        }
-                    ],
+                raise hike_field_error(
+                    field, "Named route fields are unavailable for a trail hike."
                 )
     english = _translation(db, hike.id, SOURCE_LOCALE)
     if english is None:
-        raise HTTPException(status_code=409, detail="English source translation is missing")
+        raise HTTPException(409, "English source translation is missing")
     english_fields = {
         field.name: normalize_text(field, getattr(payload.english, field.name))
         for field in FIELDS_BY_OWNER["hike"]
     }
-    content_changed = any(
-        getattr(english, field) != value for field, value in english_fields.items()
-    )
-    sources = dict(hike.import_sources or {})
-    if (
-        hike.track_collection_id != payload.track_collection_id
-        and hike.status == HikeStatus.ONGOING
-    ):
-        raise HTTPException(422, "The route template cannot be changed while the hike is ongoing")
-    if hike.status != HikeStatus.PLANNED or payload.status != HikeStatus.PLANNED:
-        sources["route_locked"] = True
-    for field in ("distance_km", "ascent_m", "actual_start_at", "actual_end_at"):
-        previous = getattr(hike, field)
-        incoming = getattr(payload, field)
-        if previous is not None and field.endswith("_at") and incoming is not None:
-            previous = previous.replace(tzinfo=UTC) if previous.tzinfo is None else previous
-        if field == "distance_km" and incoming is not None:
-            incoming = Decimal(str(incoming))
-        if previous != incoming:
-            sources[field] = "manual"
-    if hike.status != HikeStatus.ONGOING and payload.status == HikeStatus.ONGOING:
-        prepare_start(db)
-        sources["observations"] = "live"
-        sources.pop("completion_cutoff", None)
-    hike.import_sources = sources
-    hike.location_id = payload.location_id
-    if "time_zone" in payload.model_fields_set:
-        hike.time_zone = payload.time_zone
-    hike.planned_start_at = payload.planned_start_at
-    hike.planned_end_at = payload.planned_end_at
-    hike.actual_start_at = payload.actual_start_at
-    hike.actual_end_at = payload.actual_end_at
-    hike.distance_km = (
-        Decimal(str(payload.distance_km)) if payload.distance_km is not None else None
-    )
-    hike.ascent_m = payload.ascent_m
-    hike.start_point = payload.start_point
-    hike.end_point = payload.end_point
-    if "geographic_label" in payload.english.model_fields_set:
-        _set_source_label(db, hike.id, payload.english.geographic_label, confirmed)
-    if content_changed:
+    if any(getattr(english, field) != value for field, value in english_fields.items()):
         title_changed = english.title != payload.english.title
-        track_source_changes(
-            db,
-            "hike",
-            hike.id,
-            english,
-            english_fields,
-            confirmed,
-        )
+        track_source_changes(db, "hike", hike.id, english, english_fields, confirmed)
         for field, value in english_fields.items():
             setattr(english, field, value)
         if title_changed and present(payload.english.title):
             update_slug(db, english, payload.english.title)
-    set_selected_collection(db, hike, payload.track_collection_id)
+
+    for name in HIKE_GROUPS:
+        if set(GROUPS[name].fields) & changed and not (name == "stopping_stage" and replacement):
+            protect(hike, name)
+    entering = hike.status != HikeStatus.ONGOING and payload.status == HikeStatus.ONGOING
+    finishing = hike.status == HikeStatus.ONGOING and payload.status in TERMINAL
+    if entering:
+        prepare_start(db)
+    hike.location_id = payload.location_id
+    hike.time_zone = payload.time_zone
+    hike.tracking_start_at = start_boundary
+    hike.tracking_end_at = end_boundary
+    for field in (*DATE_EDITABILITY, "distance_km", "ascent_m", "start_point", "end_point"):
+        if field in changed:
+            value = getattr(payload, field)
+            setattr(
+                hike,
+                field,
+                Decimal(str(value)) if field == "distance_km" and value is not None else value,
+            )
+    if "geographic_label" in payload.english.model_fields_set:
+        _set_source_label(db, hike.id, payload.english.geographic_label, confirmed)
     _replace_extra(hike, payload, changed, retain_named_route=trail)
-    if changed is None or "tag_ids" in changed:
+    if "tag_ids" in changed:
         write_assignments(db, hike, payload.tag_ids)
-    if changed is None or "cards" in changed:
+    if "cards" in changed:
         _replace_cards(db, hike, payload)
-    final_error = None
-    if completing or cancelling:
-        cutoff = payload.actual_end_at or datetime.now(UTC)
-        config = db.get(GarminSettings, 1, with_for_update=True)
-        final_error = retrieve_final_points(db, hike, config, cutoff)
-        complete(db, hike, cutoff, cancelled=cancelling)
-        if cancelling and payload.actual_end_at is None:
-            hike.actual_end_at = None
-    hike.status = payload.status
     translations = finish_translations() if finish_translations else None
-    db.flush()
-    db.refresh(hike)
-    result = _detail(db, hike, english, request)
+    if not replacement and changed & {"start_stage", "end_stage", "route_direction"}:
+        db.execute(
+            delete(StageCompletion).where(
+                StageCompletion.hike_id == hike.id,
+                StageCompletion.track_id.not_in(selected_stage_ids),
+            )
+        )
+    if reset:
+        reset_calendar_results(db, hike)
+    final_error = None
+    now = datetime.now(UTC)
+    try:
+        if hike.status != payload.status:
+            session = db.get(HikeReplay, hike.id) if finishing else None
+            config = (
+                db.get(GarminSettings, 1, with_for_update=True)
+                if finishing and not session
+                else None
+            )
+            ended_at = finish_replay(db, hike, session, now) if session else now
+            final_error = transition_hike(
+                db,
+                hike,
+                payload.status,
+                ended_at,
+                config=config,
+                replay=session is not None,
+                rebuild_calendar=reset,
+            )
+        elif (
+            reset
+            or replacement
+            or changed
+            & {
+                "location_id",
+                "start_stage",
+                "end_stage",
+                "route_direction",
+                "tracking_end_at",
+                "planned_start_at",
+                "stop_stage",
+                "stop_latitude",
+                "stop_longitude",
+            }
+        ):
+            reconcile_hike(db, hike, now, rebuild_calendar=reset)
+        db.flush()
+        validate_final_publication(db, hike)
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
+    result = _detail(db, hike, english, request, admin=True)
     result.section_translations = translations or None
     result.final_mapshare_error = final_error
+    db.commit()
+    return result
+
+
+@router.put("/{hike_id}/automation/{group}", response_model=HikeRead)
+def set_hike_automation(
+    hike_id: UUID, group: str, payload: WandChange, request: Request, db: DatabaseSession
+) -> HikeRead:
+    lock_tracking(db)
+    hike = db.get(Hike, hike_id, with_for_update=True)
+    if hike is None:
+        raise HTTPException(404, "Hike not found.")
+    if group not in HIKE_GROUPS:
+        raise HTTPException(404, "Automation group not found.")
+    if payload.expected is not None and payload.expected != publication_revision(hike):
+        raise HTTPException(412, {"code": "context_changed"})
+    if group in {"stopping_stage", "stopping_coordinates"} and hike.status != HikeStatus.ABORTED:
+        raise HTTPException(409, "Stopping information is available for aborted hikes.")
+    if group == "overnight_register" and (hike.status not in TERMINAL or hike.time_zone is None):
+        raise HTTPException(409, "Set a time zone on a finished hike to automate its stays.")
+    field = GROUPS[group].fields[0]
+    if (
+        payload.source is not None
+        and field in DATE_EDITABILITY
+        and hike.status not in DATE_EDITABILITY[field]
+    ):
+        raise hike_field_error(field, "This date cannot be edited in the current lifecycle.")
+    try:
+        if group == "overnight_register" and payload.source is not None and payload.enabled is None:
+            reconcile_hike(db, hike, datetime.now(UTC), register_source=payload.source)
+        else:
+            apply_choice(hike, group, payload.enabled, payload.source)
+            reconcile_hike(db, hike, datetime.now(UTC))
+        validate_final_publication(db, hike)
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
+    except ValueError as exc:
+        raise hike_field_error(GROUPS[group].fields[0], str(exc)) from exc
+    english = _translation(db, hike.id, SOURCE_LOCALE)
+    if english is None:
+        raise HTTPException(409, "English source translation is missing.")
+    result = _detail(db, hike, english, request, admin=True)
     db.commit()
     return result
 
@@ -609,27 +687,6 @@ def delete_hike(hike_id: UUID, db: DatabaseSession) -> Response:
         raise HTTPException(status_code=404, detail="Hike not found")
     if hike.id == active_replay_id(db):
         raise HTTPException(409, "Finish this replay in the Field workspace before deleting it.")
-    owned_templates = list(
-        db.scalars(
-            select(TrackCollection.id)
-            .where(TrackCollection.hike_id == hike.id)
-            .order_by(TrackCollection.id)
-            .with_for_update()
-        )
-    )
-    if owned_templates:
-        lock_template_routes(db, owned_templates)
-        if db.scalar(
-            select(TrackCollection.id)
-            .where(
-                TrackCollection.id.in_(owned_templates),
-                template_usage(excluding=hike.id),
-            )
-            .limit(1)
-        ):
-            raise HTTPException(
-                409, "A route template owned by this hike is still referenced by another hike."
-            )
     # Lock child owners before invalidating their jobs. Terminal jobs and history survive deletion.
     db.get(HikeGeographicLabel, hike_id, with_for_update=True)
     for kind, child in (("photo", Photo), ("achievement", HikeAchievement)):
@@ -696,7 +753,7 @@ def publication_revision(hike: Hike) -> str:
         str(hike.status),
         str(hike.track_collection_id),
         *(
-            str(getattr(hike, key))
+            str(instant(value)) if (value := getattr(hike, key)) else "None"
             for key in ("planned_start_at", "planned_end_at", "actual_start_at", "actual_end_at")
         ),
         *(
@@ -713,6 +770,8 @@ def _detail(
     translation: HikeTranslation,
     request: Request,
     requested_locale: str = SOURCE_LOCALE,
+    *,
+    admin: bool = False,
 ) -> HikeRead:
     locale = requested_locale if hike.published else translation.locale_code
     card_adapter = TypeAdapter(InfoCard)
@@ -742,7 +801,36 @@ def _detail(
         live_tracking = LivePositionCard(
             type="live_position", state="active" if mapshare_url else "inactive"
         )
+    first_stage = last_stage = None
+    if hike.track_collection_id and hike.start_stage != hike.end_stage:
+        selected_stages = select_itinerary(
+            stages_for(db, hike.track_collection_id),
+            hike.start_stage,
+            hike.end_stage,
+            hike.route_direction,
+        ).stages
+        if len(selected_stages) > 1:
+            first_stage = stage_fields(selected_stages[0])["stage"]
+            last_stage = stage_fields(selected_stages[-1])["stage"]
     return HikeRead(
+        awaiting_departure=awaiting_departure(db, hike),
+        initial_status=hike.initial_status if admin else None,
+        first_stage_number=first_stage,
+        last_stage_number=last_stage,
+        automation=view_groups(hike, HIKE_GROUPS) if admin else {},
+        automation_conflicts=(hike.automation or {}).get("conflict", {}).get("issues", [])
+        if admin
+        else [],
+        provisional=hike.provisional,
+        tracking_start_at=instant(hike.tracking_start_at)
+        if admin and hike.tracking_start_at is not None
+        else None,
+        tracking_end_at=instant(hike.tracking_end_at)
+        if admin and hike.tracking_end_at is not None
+        else None,
+        route_direction=hike.route_direction,
+        duration_minutes=_duration_minutes(hike),
+        publication_blockers=publication_issues(db, hike) if admin else [],
         publication_revision=publication_revision(hike),
         translation_blockers=[
             TranslationBlocker.model_validate(item)
@@ -761,10 +849,12 @@ def _detail(
         location=read_location(db, hike.location, request, locale) if hike.location else None,
         status=hike.status,
         time_zone=hike.time_zone,
-        planned_start_at=hike.planned_start_at,
-        planned_end_at=hike.planned_end_at,
-        actual_start_at=hike.actual_start_at,
-        actual_end_at=hike.actual_end_at,
+        planned_start_at=instant(hike.planned_start_at)
+        if hike.planned_start_at is not None
+        else None,
+        planned_end_at=instant(hike.planned_end_at) if hike.planned_end_at is not None else None,
+        actual_start_at=instant(hike.actual_start_at) if hike.actual_start_at is not None else None,
+        actual_end_at=instant(hike.actual_end_at) if hike.actual_end_at is not None else None,
         distance_km=float(hike.distance_km) if hike.distance_km is not None else None,
         ascent_m=hike.ascent_m,
         start_point=hike.start_point,
@@ -811,14 +901,18 @@ def _summary(
 ) -> HikeSummaryRead:
     locale = requested_locale if hike.published else translation.locale_code
     return HikeSummaryRead(
+        duration_minutes=_duration_minutes(hike),
+        time_zone=hike.time_zone,
         published=hike.published,
         id=hike.id,
         location=read_location(db, hike.location, request, locale) if hike.location else None,
         status=hike.status,
-        planned_start_at=hike.planned_start_at,
-        planned_end_at=hike.planned_end_at,
-        actual_start_at=hike.actual_start_at,
-        actual_end_at=hike.actual_end_at,
+        planned_start_at=instant(hike.planned_start_at)
+        if hike.planned_start_at is not None
+        else None,
+        planned_end_at=instant(hike.planned_end_at) if hike.planned_end_at is not None else None,
+        actual_start_at=instant(hike.actual_start_at) if hike.actual_start_at is not None else None,
+        actual_end_at=instant(hike.actual_end_at) if hike.actual_end_at is not None else None,
         distance_km=float(hike.distance_km) if hike.distance_km is not None else None,
         ascent_m=hike.ascent_m,
         start_point=hike.start_point,
@@ -882,20 +976,18 @@ def _localized(
     )
 
 
-def _duration_days(hike: Hike) -> int | None:
-    if hike.status == "planned":
-        start, end = hike.planned_start_at, hike.planned_end_at
-    else:
-        start = hike.actual_start_at
-        end = hike.actual_end_at or (datetime.now(UTC) if hike.status == "ongoing" else None)
-    if start is None or end is None:
+def _duration_minutes(hike: Hike) -> int | None:
+    elapsed = duration(hike, datetime.now(UTC))
+    if elapsed is None or elapsed.total_seconds() > 86400:
         return None
-    if start.tzinfo is None:
-        start = start.replace(tzinfo=UTC)
-    if end.tzinfo is None:
-        end = end.replace(tzinfo=UTC)
-    seconds = (end - start).total_seconds()
-    return ceil(seconds / 86400) if seconds > 0 else 0
+    return int((elapsed.total_seconds() + 30) // 60)
+
+
+def _duration_days(hike: Hike) -> int | None:
+    elapsed = duration(hike, datetime.now(UTC))
+    if elapsed is None or elapsed.total_seconds() <= 86400:
+        return None
+    return ceil(elapsed.total_seconds() / 86400)
 
 
 def _replace_cards(db: Session, hike: Hike, payload: HikeWrite) -> None:

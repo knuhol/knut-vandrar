@@ -49,8 +49,12 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
             ).scalars()
         )
     routes = set(db.execute(text("SELECT DISTINCT digest FROM track_routes")).scalars())
-    for data in db.execute(text("SELECT data FROM track_drafts")).scalars():
-        routes.update(route["digest"] for route in data.get("routes", {}).values())
+    if inspect(db).has_table("hike_recorded_files"):
+        routes.update(db.execute(text("SELECT DISTINCT digest FROM hike_recorded_files")).scalars())
+    else:
+        # Alpha backup verification still runs before the offline transfer.
+        for data in db.execute(text("SELECT data FROM track_drafts")).scalars():
+            routes.update(route["digest"] for route in data.get("routes", {}).values())
     keys.update(file_key(digest, track=True) for digest in routes)
     return schema, keys
 

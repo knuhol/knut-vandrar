@@ -1,105 +1,121 @@
-"""Incremental draft persistence and atomic publication of reviewed collections."""
+"""Own the storage and readiness rules for route templates."""
 
-import re
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from uuid import UUID, uuid4
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.models.track import TrackCollection, TrackDraft, TrackRoute
-from knut_vandrar_backend.tracks.gpx import clean_name, endpoints, normalize, store, track_path
-
-FIELDS = ("name", "stage", "start", "end")
-
-
-class MissingStagedRoute(FileNotFoundError):
-    """The review can recover its staged route from the original ZIP."""
+from knut_vandrar_backend.maps.geometry import segments, track_bytes
+from knut_vandrar_backend.media.transactions import protect_transaction
+from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+from knut_vandrar_backend.tracks.gpx import store
+from knut_vandrar_backend.tracks.selection import template_usage
 
 
-def ingest(data: dict[str, Any], item: dict[str, Any], staging: Path) -> None:
-    if "collection_name" in item:
-        data["source_name"] = item["collection_name"]
-        data["expected"] = item["expected"]
-        data["membership_complete"] = item.get("membership_complete", True)
-        return
-    identifier = item["source_id"]
-    if identifier not in data["seen"]:
-        data["seen"].append(identifier)
-    if "error" in item:
-        data["errors"][identifier] = item["error"]
-        return
-    metadata = item["metadata"]
-    name = clean_name(metadata["RouteName"])
-    start, end = endpoints(metadata.get("About", ""))
-    if start is None:
-        start, end = endpoints(name)
-    content, geometry = normalize(Path(item["path"]).read_bytes(), name)
-    digest = store(staging, content)
-    previous = data["routes"].get(identifier, {})
-    stage_match = re.search(r"(\d+[\w.]*)$", name)
-    source = {
-        "name": name,
-        "stage": stage_match.group(1) if stage_match else "",
-        "start": start,
-        "end": end,
-        "order": item["source_order"],
-        "source_order": item["source_order"],
-        "source": metadata,
-        "source_digest": digest,
-        "geometry": geometry,
-    }
-    changed = (
-        previous.get("details") != source
-        or previous.get("details", {}).get("source_digest", previous.get("digest")) != digest
+@dataclass(frozen=True)
+class StageUpload:
+    data: bytes
+    name: str | None = None
+    number: str | None = None
+    start: str | None = None
+    end: str | None = None
+
+
+def stages_for(db: Session, template_id: UUID) -> list[TrackRoute]:
+    return list(
+        db.scalars(
+            select(TrackRoute)
+            .where(TrackRoute.collection_id == template_id)
+            .order_by(TrackRoute.position)
+        )
     )
-    data["routes"][identifier] = {
-        "details": source,
-        "digest": digest,
-        "overrides": {
-            key: value for key, value in previous.get("overrides", {}).items() if key != "order"
-        },
-        "reviewed": False if changed else previous.get("reviewed", False),
-    }
-    data["errors"].pop(identifier, None)
 
 
-def publish(db: Session, draft: TrackDraft, media_root: Path) -> TrackCollection:
-    data = draft.data
-    routes = data["routes"]
-    if (
-        not data.get("discovered")
-        or not routes
-        or any(not route["reviewed"] for route in routes.values())
-    ):
-        raise ValueError("Finish discovery and review all downloaded stages first")
-    collection = TrackCollection(
-        source_id=draft.source_id,
-        name=data["name"],
-        direction=data["direction"],
+def stage_fields(stage: TrackRoute) -> dict[str, str | None]:
+    fields = stage.details | stage.overrides
+    return {key: fields.get(key) for key in ("name", "stage", "start", "end")}
+
+
+def add_stage(
+    db: Session, template: TrackCollection, upload: StageUpload, position: int, root: Path
+) -> TrackRoute:
+    segments(upload.data)
+    protect_transaction(db, root)
+    stage = TrackRoute(
+        collection_id=template.id,
+        source_id=uuid4().hex,
+        position=position,
+        digest=store(root, upload.data),
         details={
-            "source_name": data.get("source_name"),
-            "admin_library": True,
-            "staged": len(routes) > 1,
-            "membership_complete": True,
+            "name": upload.name,
+            "stage": upload.number,
+            "start": upload.start,
+            "end": upload.end,
         },
     )
-    db.add(collection)
-    db.flush()
-    for identifier, route in routes.items():
+    db.add(stage)
+    return stage
+
+
+def new_template(
+    db: Session,
+    name: str,
+    uploads: list[StageUpload],
+    root: Path,
+    *,
+    location_id: UUID | None = None,
+    hike_id: UUID | None = None,
+    template_id: UUID | None = None,
+) -> TrackCollection:
+    template = TrackCollection(
+        id=template_id or uuid4(),
+        location_id=location_id,
+        hike_id=hike_id,
+        name=name.strip(),
+        source_id=uuid4().hex,
+        published=False,
+    )
+    db.add(template)
+    for position, upload in enumerate(uploads):
+        add_stage(db, template, upload, position, root)
+    return template
+
+
+def readiness_issues(
+    template: TrackCollection, stages: list[TrackRoute], root: Path
+) -> dict[tuple[str, ...], str]:
+    problems: dict[tuple[str, ...], str] = {}
+    if not template.name.strip():
+        problems[("name",)] = "Enter the template name."
+    if not stages:
+        problems[("stages",)] = "Add at least one stage."
+    for stage in stages:
+        fields = stage_fields(stage)
+        for endpoint in ("start", "end"):
+            if not (fields[endpoint] or "").strip():
+                problems[("stages", str(stage.id), endpoint)] = "Enter an endpoint name."
         try:
-            raw = track_path(media_root, route["digest"]).read_bytes()
-        except FileNotFoundError as error:
-            raise MissingStagedRoute from error
-        # Apply editorial names to the downloadable file too.
-        content, _ = normalize(raw, route["overrides"].get("name", route["details"]["name"]))
-        db.add(
-            TrackRoute(
-                collection_id=collection.id,
-                source_id=identifier,
-                details=route["details"],
-                overrides=route["overrides"],
-                digest=store(media_root, content),
+            segments(track_bytes(root, stage.digest))
+        except (OSError, ValueError):
+            problems[("stages", str(stage.id), "geometry")] = "Upload valid GPX geometry."
+    return problems
+
+
+def used_by_hike(db: Session, template: TrackCollection, *, published_only: bool = False) -> bool:
+    return bool(
+        db.scalar(
+            select(template_usage(published_only=published_only)).where(
+                TrackCollection.id == template.id
             )
         )
-    db.delete(draft)
-    return collection
+    )
+
+
+def can_edit_structure(db: Session, template: TrackCollection) -> bool:
+    return (
+        template.location_id is not None
+        and not template.published
+        and not used_by_hike(db, template)
+    )

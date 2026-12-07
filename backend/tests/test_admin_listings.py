@@ -121,28 +121,27 @@ def test_tracks_include_every_attachment_and_filter_hike_use(client: TestClient)
         "/api/locations", json={"english": {"name": "Sarek"}, "country_codes": ["SE"]}
     ).json()
     with _db_session(client) as db, db.begin():
-        used = TrackCollection(name="A Selected", source_id="selected")
+        hike = Hike(location_id=UUID(trail["id"]))
+        db.add(hike)
+        db.flush()
+        used = TrackCollection(name="A Selected", source_id="selected", hike_id=hike.id)
         db.add_all(
             [
                 used,
-                TrackCollection(name="B Unattached", source_id="unattached"),
                 TrackCollection(
-                    name="C Trail",
-                    source_id="trail",
-                    location_id=UUID(trail["id"]),
-                    direction="backward",
+                    name="B Reusable", source_id="spare", location_id=UUID(trail["id"])
                 ),
             ]
         )
         db.flush()
-        db.add(Hike(track_collection_id=used.id))
+        hike.track_collection_id = used.id
+        hike.route_direction = "backward"
     path = f"{LISTINGS}/track-collections"
     rows = client.get(path).json()["items"]
-    assert [row["status"] for row in rows] == ["unattached", "unattached", "trail"]
-    assert [row["can_delete"] for row in rows] == [False, True, False]
-    assert rows[-1]["direction"] == "backward"
+    assert [row["status"] for row in rows] == ["hike", "trail"]
+    assert [row["can_delete"] for row in rows] == [False, True]
     attached = client.get(path, params={"status": "hike"}).json()["items"]
-    assert attached == []
+    assert [row["title"] for row in attached] == ["A Selected"]
 
 
 def test_page_search_includes_page_key_and_keeps_each_locale_independent(
@@ -197,7 +196,6 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
                     location_id=UUID(trail["id"]),
                     name="Trail route",
                     source_id="trail",
-                    direction="forward",
                 ),
                 TrackCollection(hike_id=hike.id, name="Recorded route", source_id="hike"),
             ]
@@ -225,9 +223,7 @@ def test_location_links_search_before_counting_and_paging(client: TestClient) ->
     ).json()
     with _db_session(client) as db, db.begin():
         db.add_all(
-            TrackCollection(
-                location_id=UUID(trail["id"]), name=name, source_id=name, direction="forward"
-            )
+            TrackCollection(location_id=UUID(trail["id"]), name=name, source_id=name)
             for name in ("Autumn walk", "Boulder walk", "Cedar walk", "Zeta ridge", "Zeta loop")
         )
     path = f"{LISTINGS}/locations/{trail['id']}/track-collections"
@@ -237,18 +233,14 @@ def test_location_links_search_before_counting_and_paging(client: TestClient) ->
     assert client.get(path, params={"query": "%"}).json()["total"] == 0
 
 
-def test_named_relationships_are_reciprocal_and_keep_stage_only_use(client: TestClient) -> None:
-    from knut_vandrar_backend.models.stage import StageCompletion
-    from knut_vandrar_backend.models.track import TrackRoute
-
+def test_named_relationships_are_reciprocal(client: TestClient) -> None:
     area = client.post(
         "/api/locations",
         json={"kind": "area", "english": {"name": "Forest"}, "country_codes": ["SE"]},
     ).json()
     with _db_session(client) as db, db.begin():
         hike = Hike(location_id=UUID(area["id"]))
-        archived = TrackCollection(name="Old route", source_id="old")
-        db.add_all([hike, archived])
+        db.add(hike)
         db.flush()
         db.add(
             HikeTranslation(
@@ -263,24 +255,20 @@ def test_named_relationships_are_reciprocal_and_keep_stage_only_use(client: Test
         db.add(current)
         db.flush()
         hike.track_collection_id = current.id
-        for source in ["one", "two"]:
-            route = TrackRoute(collection_id=archived.id, source_id=source, details={}, digest="x")
-            db.add(route)
-            db.flush()
-            db.add(StageCompletion(hike_id=hike.id, track_id=route.id))
+        hike.route_direction = "forward"
         hike_id = str(hike.id)
     row = client.get(f"{LISTINGS}/hikes").json()["items"][0]
     assert {(link["name"], link["role"]) for link in row["relations"]} == {
         ("Forest", "location"),
-        ("Old route", "stages"),
         ("Current route", "selected"),
         ("Current route", "owned"),
     }
     tracks = client.get(f"{LISTINGS}/track-collections").json()["items"]
-    assert [row["title"] for row in tracks] == ["Current route", "Old route"]
-    assert [link["role"] for link in tracks[0]["relations"]] == ["owner", "selected"]
-    assert tracks[1]["status"] == "unattached"
-    assert [(link["id"], link["role"]) for link in tracks[1]["relations"]] == [(hike_id, "stages")]
+    assert [row["title"] for row in tracks] == ["Current route"]
+    assert [(link["id"], link["role"]) for link in tracks[0]["relations"]] == [
+        (hike_id, "owner"),
+        (hike_id, "selected"),
+    ]
 
 
 def test_grouped_hike_paging_keeps_active_and_planned_hikes_first(client: TestClient) -> None:

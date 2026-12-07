@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.maps.geometry import route_data, segments
+from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.tracks.gpx import store
@@ -35,10 +36,12 @@ def route_environment(tmp_path: Path) -> Iterator[tuple[sessionmaker[Session], P
         hike = db.get(Hike, hike_id)
         assert hike is not None
         hike.track_collection_id = collection.id
+        hike.route_direction = RouteDirection.FORWARD
         db.add(
             TrackRoute(
                 collection_id=collection.id,
                 source_id="1",
+                position=0,
                 digest=store(tmp_path, GPX),
                 details={"source_order": 0, "stage": "1"},
             )
@@ -72,6 +75,7 @@ def test_order_bounds_and_circular_detection(route_environment: Any) -> None:
             TrackRoute(
                 collection_id=hike.track_collection_id,
                 source_id="2",
+                position=1,
                 digest=store(root, GPX.replace(b'lat="62" lon="18"', b'lat="59" lon="15"')),
                 details={"source_order": 1, "stage": "2"},
             )
@@ -86,56 +90,52 @@ def test_order_bounds_and_circular_detection(route_environment: Any) -> None:
         assert len(result["geojson"]["features"][0]["geometry"]["coordinates"]) == 2
 
 
-def test_trail_range_includes_lettered_stages_preserving_source_order(
+def route_numbers(result: dict[str, Any]) -> list[str | None]:
+    return [feature["properties"]["stage"] for feature in result["geojson"]["features"]]
+
+
+def test_contiguous_selection_uses_stable_ids_and_retains_sparse_numbers(
     route_environment: Any,
 ) -> None:
-    from knut_vandrar_backend.models.location import HikingLocation
-
     factory, root, hike_id = route_environment
     with factory.begin() as db:
-        location = HikingLocation()
-        db.add(location)
-        db.flush()
         hike = db.get(Hike, hike_id)
-        hike.location_id = location.id
-        hike.start_stage, hike.end_stage = 3, 2
-        collection = db.get(TrackCollection, hike.track_collection_id)
-        collection.hike_id = None
-        collection.location_id = location.id
-        collection.direction = "backward"
-        first = db.query(TrackRoute).one()
-        first.details = {"source_order": 0, "stage": "4"}
-        for order, label in enumerate(["3", "2B", "2A", "1"], 1):
+        existing = db.query(TrackRoute).one()
+        existing.details = {"stage": "27B"}
+        ids = [existing.id]
+        for position, official in enumerate(("26", "23", None, "11", "2B", "1A"), 1):
+            stage_id = uuid4()
+            ids.append(stage_id)
             db.add(
                 TrackRoute(
-                    collection_id=collection.id,
-                    source_id=str(order + 1),
-                    details={"source_order": order, "stage": label},
-                    digest=store(root, GPX),
+                    id=stage_id,
+                    position=position,
+                    collection_id=existing.collection_id,
+                    source_id=str(position + 1),
+                    digest=existing.digest,
+                    details={"stage": official},
                 )
             )
-    with factory() as db:
-        result = route_data(db, db.get(Hike, hike_id), root, 50)
-        assert [f["properties"]["stage"] for f in result["geojson"]["features"]] == [
-            "3",
-            "2B",
-            "2A",
-        ]
-
-
-def test_incomplete_or_corrupt_route_fails(route_environment: Any) -> None:
-    factory, root, hike_id = route_environment
+        db.flush()
+        hike.start_stage, hike.end_stage = ids[1], ids[4]
     with factory.begin() as db:
         hike = db.get(Hike, hike_id)
-        collection = db.get(TrackCollection, hike.track_collection_id)
-        collection.details = {"incomplete": True}
-    with factory() as db, pytest.raises(ValueError, match="incomplete"):
+        assert route_numbers(route_data(db, hike, root, 50)) == ["26", "23", None, "11"]
+        hike.start_stage, hike.end_stage = hike.end_stage, hike.start_stage
+        hike.route_direction = RouteDirection.BACKWARD
+        assert route_numbers(route_data(db, hike, root, 50)) == ["11", None, "23", "26"]
+
+
+def test_a_draft_without_geometry_and_an_asset_with_a_bad_digest_fail(
+    route_environment: Any,
+) -> None:
+    factory, root, hike_id = route_environment
+    next(root.glob("tracks/*/*.gpx")).write_bytes(b"bad")
+    with factory() as db, pytest.raises(ValueError, match="Invalid GPX asset"):
         route_data(db, db.get(Hike, hike_id), root, 50)
     with factory.begin() as db:
-        collection = db.query(TrackCollection).one()
-        collection.details = {}
-    next(root.glob("tracks/*/*.gpx")).write_bytes(b"bad")
-    with factory() as db, pytest.raises(ValueError, match="checksum"):
+        db.delete(db.query(TrackRoute).one())
+    with factory() as db, pytest.raises(ValueError, match="no stages"):
         route_data(db, db.get(Hike, hike_id), root, 50)
 
 
@@ -155,83 +155,7 @@ def test_antimeridian_bounds_are_narrow(route_environment: Any) -> None:
         assert data["bounds"][1][0] - data["bounds"][0][0] == 2
 
 
-def test_trail_itinerary_may_skip_official_stage_numbers(route_environment: Any) -> None:
-    from knut_vandrar_backend.models.location import HikingLocation
-
-    factory, root, hike_id = route_environment
-    with factory.begin() as db:
-        location = HikingLocation()
-        db.add(location)
-        db.flush()
-        hike = db.get(Hike, hike_id)
-        hike.location_id = location.id
-        hike.start_stage, hike.end_stage = 27, 11
-        collection = db.get(TrackCollection, hike.track_collection_id)
-        collection.hike_id = None
-        collection.location_id = location.id
-        collection.direction = "backward"
-        first = db.query(TrackRoute).one()
-        first.details = {"source_order": 0, "stage": "27B"}
-        for order, label in enumerate(["26", "23", "15", "11", "10"], 1):
-            db.add(
-                TrackRoute(
-                    collection_id=collection.id,
-                    source_id=str(order + 1),
-                    details={"source_order": order, "stage": label},
-                    digest=store(root, GPX),
-                )
-            )
-    with factory() as db:
-        result = route_data(db, db.get(Hike, hike_id), root, 50)
-        assert [f["properties"]["stage"] for f in result["geojson"]["features"]] == [
-            "27B",
-            "26",
-            "23",
-            "15",
-            "11",
-        ]
-
-
-def test_include_remaining_collection_preserves_later_stages(route_environment: Any) -> None:
-    from knut_vandrar_backend.models.location import HikingLocation
-
-    factory, root, hike_id = route_environment
-    with factory.begin() as db:
-        location = HikingLocation()
-        db.add(location)
-        db.flush()
-        hike = db.get(Hike, hike_id)
-        hike.location_id = location.id
-        hike.start_stage, hike.end_stage = 27, 11
-        collection = db.get(TrackCollection, hike.track_collection_id)
-        collection.hike_id = None
-        collection.location_id = location.id
-        collection.direction = "backward"
-        db.query(TrackRoute).one().details = {"source_order": 0, "stage": "27B"}
-        for order, label in enumerate(["11", "10", "1A"], 1):
-            db.add(
-                TrackRoute(
-                    collection_id=collection.id,
-                    source_id=str(order + 1),
-                    details={"source_order": order, "stage": label},
-                    digest=store(root, GPX),
-                )
-            )
-    with factory() as db:
-        hike = db.get(Hike, hike_id)
-        bounded = route_data(db, hike, root, 50)
-        complete = route_data(db, hike, root, 50, include_remaining=True)
-        assert [f["properties"]["stage"] for f in bounded["geojson"]["features"]] == ["27B", "11"]
-        assert [f["properties"]["stage"] for f in complete["geojson"]["features"]] == [
-            "27B",
-            "11",
-            "10",
-            "1A",
-        ]
-        assert (hike.start_stage, hike.end_stage) == (27, 11)
-
-
-def test_reversed_boundary_stages_use_outer_endpoints_and_names(route_environment: Any) -> None:
+def test_mixed_file_directions_keep_canonical_endpoint_labels(route_environment: Any) -> None:
     factory, root, hike_id = route_environment
 
     def gpx(a: float, b: float) -> bytes:
@@ -244,76 +168,33 @@ def test_reversed_boundary_stages_use_outer_endpoints_and_names(route_environmen
     with factory.begin() as db:
         first = db.query(TrackRoute).one()
         first.digest = store(root, gpx(15, 14))
-        first.details = {"source_order": 0, "start": "Join A", "end": "North"}
-        for i, a, b, start, end in [
-            (1, 16, 15, "Join B", "Join A"),
-            (2, 17, 16, "South", "Join B"),
-        ]:
-            db.add(
-                TrackRoute(
-                    collection_id=first.collection_id,
-                    source_id=str(i + 1),
-                    digest=store(root, gpx(a, b)),
-                    details={"source_order": i, "start": start, "end": end},
-                )
+        first.reverse_geometry = True
+        first.details = {"start": "North", "end": "Join A"}
+        db.add(
+            TrackRoute(
+                collection_id=first.collection_id,
+                position=1,
+                source_id="2",
+                digest=store(root, gpx(15, 16)),
+                details={"start": "Join A", "end": "Join B"},
             )
-    with factory() as db:
-        route = route_data(db, db.get(Hike, hike_id), root, 50)
-        assert route["start"] == [14, 59]
-        assert route["finish"] == [17, 59]
-        assert route["labels"] == {"start": "North", "finish": "South"}
-        assert route["geojson"]["features"][0]["geometry"]["coordinates"][0][0] == [15, 59]
-
-
-def test_endpoints_follow_hike_stage_direction_without_reordering_gpx(
-    route_environment: Any,
-) -> None:
-    from knut_vandrar_backend.models.enums import HikeStatus
-    from knut_vandrar_backend.models.location import HikingLocation
-
-    factory, root, hike_id = route_environment
-    with factory.begin() as db:
-        location = HikingLocation()
-        db.add(location)
-        db.flush()
-        hike = db.get(Hike, hike_id)
-        hike.location_id = location.id
-        hike.status = HikeStatus.COMPLETED
-        collection = db.get(TrackCollection, hike.track_collection_id)
-        collection.hike_id = None
-        collection.location_id = location.id
-        collection.direction = "forward"
-        first = db.query(TrackRoute).one()
-        first.details = {"source_order": 0, "stage": "1", "start": "North", "end": "Join"}
-        first.digest = store(
-            root,
-            GPX.replace(
-                b'<trkseg><trkpt lat="61" lon="17"/><trkpt lat="62" lon="18"/></trkseg>', b""
-            ),
         )
         db.add(
             TrackRoute(
-                collection_id=collection.id,
-                source_id="2",
-                digest=store(
-                    root,
-                    GPX.replace(
-                        b'<trkseg><trkpt lat="59" lon="15"/><trkpt lat="60" lon="16"/></trkseg>',
-                        b"",
-                    ).replace(b'lat="61" lon="17"', b'lat="60" lon="16"'),
-                ),
-                details={"source_order": 1, "stage": "2", "start": "Join", "end": "South"},
+                collection_id=first.collection_id,
+                position=2,
+                source_id="3",
+                reverse_geometry=True,
+                digest=store(root, gpx(17, 16)),
+                details={"start": "Join B", "end": "South"},
             )
         )
-        hike.start_stage, hike.end_stage = 2, 1
-    with factory() as db:
+    with factory.begin() as db:
         hike = db.get(Hike, hike_id)
-        reverse = route_data(db, hike, root, 50)
-        assert reverse["labels"] == {"start": "South", "finish": "North"}
-        assert reverse["completed"] is True
-        hike.start_stage, hike.end_stage = 1, 2
         forward = route_data(db, hike, root, 50)
         assert forward["labels"] == {"start": "North", "finish": "South"}
-        assert forward["start"] == reverse["finish"]
-        assert forward["finish"] == reverse["start"]
-        assert forward["geojson"] == reverse["geojson"]
+        assert (forward["start"], forward["finish"]) == ([14, 59], [17, 59])
+        hike.route_direction = RouteDirection.BACKWARD
+        backward = route_data(db, hike, root, 50)
+        assert backward["labels"] == {"start": "South", "finish": "North"}
+        assert (backward["start"], backward["finish"]) == ([17, 59], [14, 59])

@@ -4,15 +4,16 @@ import argparse
 from pathlib import Path
 from uuid import UUID
 from xml.etree.ElementTree import ParseError
-from zoneinfo import ZoneInfo
 
 from knut_vandrar_backend.database.session import SessionLocal
+from knut_vandrar_backend.hikes.lifecycle import tracking_window
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import project_crossings, reconcile
-from knut_vandrar_backend.tracking.garmin import read_kml, utc
+from knut_vandrar_backend.tracking.garmin import read_kml
 from knut_vandrar_backend.tracking.routes import compiled_route
+from knut_vandrar_backend.tracking.store import source_fixes
 
 
 def main() -> None:
@@ -32,18 +33,12 @@ def main() -> None:
         hike = db.get(Hike, args.hike_id, with_for_update=not args.dry_run)
         if hike is None or hike.status not in (HikeStatus.COMPLETED, HikeStatus.ABORTED):
             parser.error("Select a completed or aborted hike")
-        # The recorded hike times can be rounded relative to the export.
-        # Keep all fixes on the hike's local dates, including start and finish.
-        zone = ZoneInfo(hike.time_zone)
-        start = hike.actual_start_at or hike.planned_start_at
-        end = hike.actual_end_at
-        first_day = utc(start).astimezone(zone).date() if start else None
-        last_day = utc(end).astimezone(zone).date() if end else None
+        start, end = tracking_window(hike)
         fixes = [
             fix
             for fix in fixes
-            if (first_day is None or fix.recorded_at.astimezone(zone).date() >= first_day)
-            and (last_day is None or fix.recorded_at.astimezone(zone).date() <= last_day)
+            if (start is None or fix.recorded_at >= start)
+            and (end is None or fix.recorded_at <= end)
         ]
         if not any(fix.data["valid"] for fix in fixes):
             parser.error("The Garmin export has no valid fixes on the hike's dates")
@@ -53,11 +48,9 @@ def main() -> None:
             parser.error(str(exc))
         if not route.stages:
             parser.error("The hike has no staged route collection")
-        count = (
-            len(project_crossings(route, fixes))
-            if args.dry_run
-            else reconcile(db, hike, route, fixes)
-        )
+        count = len(project_crossings(route, fixes))
+        if not args.dry_run:
+            reconcile(db, hike, route, source_fixes(db, hike, "recorded"), fixes, "mapshare")
     action = "Would reconstruct" if args.dry_run else "Reconstructed"
     print(f"{action} {count} of {len(route.stages)} stage completions.")
 

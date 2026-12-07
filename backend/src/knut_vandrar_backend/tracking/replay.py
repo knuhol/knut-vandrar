@@ -19,7 +19,7 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminSync, HikeReplay
 from knut_vandrar_backend.overnights.detect import detection_checkpoints
 from knut_vandrar_backend.overnights.worker import advance_hike
-from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE, settings
 from knut_vandrar_backend.tracking.connection import (
     FIELD_TEST_VALIDITY,
     FieldTest,
@@ -130,7 +130,7 @@ def advance_replay(db: Session, hike: Hike, replay: HikeReplay, now: datetime) -
     sync.attempted_at = sync.succeeded_at = sync.covered_until = target
     db.flush()
     for checkpoint in detection_checkpoints(
-        recording.fixes, position, target, ZoneInfo(hike.time_zone)
+        recording.fixes, position, target, ZoneInfo(hike.time_zone or DEFAULT_HIKE_TIME_ZONE)
     ):
         batch = recording.between(position, checkpoint)
         if batch:
@@ -184,11 +184,11 @@ def finish_replay(db: Session, hike: Hike, replay: HikeReplay, now: datetime) ->
 
 def require_field_replay_lifecycle(db: Session, hike: Hike, status: HikeStatus) -> None:
     if (
-        hike.status != status
-        and HikeStatus.ONGOING in (hike.status, status)
+        hike.status != HikeStatus.ONGOING
+        and status == HikeStatus.ONGOING
         and db.get(HikeReplay, hike.id) is not None
     ):
-        raise HTTPException(409, "Start and finish operational replays in the Field workspace.")
+        raise HTTPException(409, "Start operational replays in the Field workspace.")
 
 
 def active_replay_id(db: Session) -> UUID | None:

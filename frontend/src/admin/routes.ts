@@ -45,7 +45,6 @@ export const adminNavigation = [
 }))
 export interface TrackSelection {
   id: string
-  review: boolean
 }
 
 export type AdminRoute =
@@ -98,14 +97,6 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
       const labels = messages.trackCollections
       if (route.creating) {
         return nestedBreadcrumb(workspace, labels.title, labels.create)
-      }
-      if (route.selection?.review) {
-        return nestedBreadcrumb(
-          workspace,
-          labels.title,
-          labels.review,
-          messages.adminBreadcrumbs.importReview,
-        )
       }
       if (route.selection) {
         return nestedBreadcrumb(workspace, labels.title, labels.title)
@@ -193,11 +184,10 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
     if (recordId === 'new' && segments.length === 2) {
       return { workspace: name, creating: true }
     }
-    const review = recordId === 'reviews'
-    if (segments.length !== (review ? 3 : 2)) {
+    if (segments.length !== 2) {
       return undefined
     }
-    return { workspace: name, selection: { id: review ? segments[2] : recordId, review } }
+    return { workspace: name, selection: { id: recordId } }
   }
   if (name === 'tags') {
     if (recordId === 'reorder') {

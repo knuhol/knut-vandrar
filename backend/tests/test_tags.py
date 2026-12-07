@@ -6,7 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 from threading import Barrier
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -228,13 +228,15 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
     from knut_vandrar_backend.models.overnight import OvernightStay
     from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
     from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings, GarminSync
-    from knut_vandrar_backend.stages.service import reconcile
+    from knut_vandrar_backend.stages.service import read_stages, reconcile
     from tests.test_garmin_tracking import _fix
 
     client = postgres_editor_client
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
     monkeypatch.setattr(
-        tracking, "settings", replace(settings, garmin_mapshare_username="test-only")
+        tracking,
+        "settings",
+        replace(settings, garmin_mapshare_username="test-only", media_root=tmp_path),
     )
     first = create_tag(client, "High alpine traverse")
     second = create_tag(client, "Lakeshore crossing", icon="repeat")
@@ -246,11 +248,13 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         entry = db.get(Hike, hike_id)
         assert entry is not None
         entry.status = HikeStatus.ONGOING
+        entry.provisional = True
         entry.actual_start_at = fixes[0].recorded_at
-        collection = TrackCollection(name="Test route", source_id="route", details={"staged": True})
+        collection = TrackCollection(hike_id=hike_id, name="Test route", source_id="route")
         db.add(collection)
         db.flush()
         entry.track_collection_id = collection.id
+        entry.route_direction = "forward"
         for position, (start, end) in enumerate(((15, 15.003), (15.003, 15.006))):
             gpx = f"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk>
                 <trkseg><trkpt lat="59" lon="{start}"/><trkpt lat="59" lon="{end}"/></trkseg>
@@ -260,7 +264,8 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
                     source_id=str(position),
                     collection_id=collection.id,
                     digest=store(tmp_path, gpx.encode()),
-                    details={"source_order": position, "stage": str(position + 1)},
+                    position=position,
+                    details={"stage": str(position + 1)},
                 )
             )
         db.add_all(
@@ -294,7 +299,12 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         )
         db.flush()
         route = routes.compiled_route(db, entry)
-        assert reconcile(db, entry, route, fixes) == 2
+        reconcile(db, entry, route, [], fixes, "live")
+        db.flush()
+        assert [stage.status for stage in read_stages(db, entry, route)] == [
+            "completed",
+            "completed",
+        ]
 
     path = "/api/hikes/" + str(hike_id)
     before = client.get(path).json()
@@ -310,13 +320,18 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         )
         assert live_before.position is not None
         assert live_before.completed is not None and live_before.completed > 0
+    invalid_stage = str(uuid4())
     invalid_range = client.patch(
         path,
         json={
             "context": {"published": True, "status": "ongoing"},
             "changes": [
-                {"path": ["start_stage"], "before": None, "value": 1},
-                {"path": ["end_stage"], "before": None, "value": 999},
+                {
+                    "path": ["start_stage"],
+                    "before": None,
+                    "value": stages_before.json()[0]["track_id"],
+                },
+                {"path": ["end_stage"], "before": None, "value": invalid_stage},
             ],
         },
     )
@@ -352,6 +367,10 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
     assert delete_confirmed(client, f"{PATH}/{second}").is_success
     after = client.get(path).json()
     assert after.pop("tags")[0]["name"] == "Entire route"
+    assert any(item["loc"] == ["tag_ids"] for item in before["publication_blockers"])
+    assert not any(item["loc"] == ["tag_ids"] for item in after["publication_blockers"])
+    for snapshot in (before, after):
+        snapshot.pop("publication_blockers")
     before.pop("tags")
     assert before == after
     assert after["overnights"] == [{"accommodation_type": "tent", "night_count": 1}]
@@ -362,7 +381,8 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         entry = db.get(Hike, hike_id)
         assert entry is not None
         assert routes.compiled_route(db, entry) is route
-        assert reconcile(db, entry, route, fixes) == 2
+        reconcile(db, entry, route, [], fixes, "live")
+        db.flush()
         assert (
             tracking.read_tracking_progress(db, entry, now, replaying=False, include_stages=True)
             == live_before
@@ -548,23 +568,33 @@ def test_functional_range_validates_sparse_stage_boundaries(
     tmp_path: Path,
     owned: bool,
 ) -> None:
+    from knut_vandrar_backend.api import tracking
     from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+    from tests.test_kv55_domain import location
 
     client = postgres_editor_client
-    monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
-    result = client.post("/_test/published-hikes", json=_planned_payload())
+    for module in (routes, tracking):
+        monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path))
+    place = location(client)
+    result = client.post("/_test/published-hikes", json=_planned_payload(location_id=place))
     assert result.is_success, result.text
     hike_id = UUID(result.json()["id"])
     path = "/api/hikes/" + str(hike_id)
+    assert client.post(f"/api/hike-imports/{hike_id}/unpublish").is_success
+    stages = {number: str(uuid4()) for number in (3, 7, 10)}
 
     def range_patch(start: int | None, end: int | None) -> Response:
         before = client.get(path).json()
         return client.patch(
             path,
             json={
-                "context": {"published": True, "status": "planned"},
+                "context": {"published": False, "status": "planned"},
                 "changes": [
-                    {"path": [field], "before": before[field], "value": stage}
+                    {
+                        "path": [field],
+                        "before": before[field],
+                        "value": stages.get(stage, str(uuid4())) if stage is not None else None,
+                    }
                     for field, stage in (("start_stage", start), ("end_stage", end))
                 ],
             },
@@ -577,7 +607,7 @@ def test_functional_range_validates_sparse_stage_boundaries(
             name="Sparse route",
             source_id="sparse",
             hike_id=hike_id if owned else None,
-            details={"staged": True},
+            location_id=None if owned else UUID(place),
         )
         db.add(collection)
         db.flush()
@@ -588,18 +618,23 @@ def test_functional_range_validates_sparse_stage_boundaries(
                 <trkpt lat="59" lon="{15 + (position + 1) / 100}"/></trkseg></trk></gpx>"""
             db.add(
                 TrackRoute(
+                    id=UUID(stages[stage]),
                     source_id=str(stage),
                     collection_id=collection.id,
                     digest=store(tmp_path, gpx.encode()),
-                    details={"source_order": position, "stage": str(stage)},
+                    position=position,
+                    details={"stage": str(stage)},
                 )
             )
 
     select = client.patch(
         path,
         json={
-            "context": {"published": True, "status": "planned"},
-            "changes": [{"path": ["track_collection_id"], "before": None, "value": collection_id}],
+            "context": {"published": False, "status": "planned"},
+            "changes": [
+                {"path": ["track_collection_id"], "before": None, "value": collection_id},
+                {"path": ["route_direction"], "before": None, "value": "forward"},
+            ],
         },
     )
     assert select.is_success, select.text
@@ -608,7 +643,10 @@ def test_functional_range_validates_sparse_stage_boundaries(
     for start, end in [(3, 10), (10, 3)]:
         saved = range_patch(start, end)
         assert saved.is_success, saved.text
-        assert (saved.json()["start_stage"], saved.json()["end_stage"]) == (start, end)
+        assert (saved.json()["start_stage"], saved.json()["end_stage"]) == (
+            stages[start],
+            stages[end],
+        )
         assert client.get(path + "/route.gpx").is_success
     saved_route = client.get(path + "/planned-map").json()
     for invalid_start, invalid_end, field in [
@@ -622,7 +660,7 @@ def test_functional_range_validates_sparse_stage_boundaries(
         assert invalid.json()["detail"][0]["loc"] == [field]
         assert client.get(path + "/planned-map").json() == saved_route
     assert range_patch(None, None).is_success
-    assert client.get(path + "/planned-map").json() == full.json()
+    assert len(client.get(path + "/planned-map").json()["stages"]) == len(full.json()["stages"])
 
 
 def test_assignment_applicability_follows_the_persisted_owner_kind(client: TestClient) -> None:
@@ -661,6 +699,7 @@ def test_assignment_can_commit_while_delete_waits_for_registry_lock(
     tag_path = f"{PATH}/{tag}"
     preview = deletion_preview(client, tag_path)
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    assert client.post(f"/api/hike-imports/{hike['id']}/unpublish").is_success
     with ThreadPoolExecutor(max_workers=1) as pool, migrated_postgres() as db:
         owner = db.get(Hike, UUID(hike["id"]))
         assert owner is not None

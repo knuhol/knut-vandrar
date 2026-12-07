@@ -27,7 +27,7 @@ export function HikeDates({
   onChange: (value: Json) => void
 }) {
   const current = record(value)
-  const zone = text(current.time_zone) || 'UTC'
+  const zone = text(current.time_zone) || 'Europe/Stockholm'
   let formatter: Intl.DateTimeFormat | undefined
   try {
     formatter = adminDateTimeFormatter({ timeZone: zone })
@@ -43,7 +43,7 @@ export function HikeDates({
       width="medium"
       minimumInput={usableInputWidth.dateTime}
       summary={
-        typeof root.durationDays === 'number'
+        typeof root.durationDays === 'number' || typeof root.durationMinutes === 'number'
           ? {
               label: messages.hikeEditor.duration,
               column: savedPeriod === 'planned' ? 0 : 1,
@@ -51,7 +51,11 @@ export function HikeDates({
                 <Stack direction="row" gap={0.75} alignItems="center">
                   <Calculator size={15} aria-label={messages.editor.savedDuration} />
                   <Typography fontWeight={600}>
-                    {messages.hikeEditor.days.replace('{count}', String(root.durationDays))}
+                    {typeof root.durationDays === 'number'
+                      ? messages.hikeEditor.days.replace('{count}', String(root.durationDays))
+                      : messages.hikeImport.elapsed
+                          .replace('{hours}', String(Math.floor(Number(root.durationMinutes) / 60)))
+                          .replace('{minutes}', String(Number(root.durationMinutes) % 60))}
                   </Typography>
                 </Stack>
               ),
@@ -67,12 +71,17 @@ export function HikeDates({
         indicators: showAutomation
           ? (periods.map((period) => {
               const field = `${period}_${bound}_at` as const
-              return fieldApplies(schema, field, value, root) ? (
+              return period === 'actual' ? (
                 <HikeAutomationIndicator
                   key={field}
                   section="journey"
                   field={field}
                   fieldLabel={messages.editor.fieldNames[field]}
+                  readOnlyReason={
+                    fieldApplies(schema, field, value, root)
+                      ? undefined
+                      : messages.hikeImport.dateReadOnly
+                  }
                 />
               ) : null
             }) as [React.ReactNode, React.ReactNode])
@@ -128,13 +137,15 @@ export function HikeDates({
                 <Clock size={15} aria-hidden style={{ marginInlineEnd: 6, flexShrink: 0 }} />
               )}
               <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                {timestamp && Number.isFinite(Date.parse(timestamp))
-                  ? (formatter?.format(new Date(timestamp)) ?? timestamp)
-                  : future
-                    ? bound === 'start'
-                      ? messages.hikeEditor.awaitingStart
-                      : messages.hikeEditor.awaitingFinish
-                    : messages.editor.noneRecorded}
+                <span title={messages.hikeImport.dateReadOnly}>
+                  {timestamp && Number.isFinite(Date.parse(timestamp))
+                    ? (formatter?.format(new Date(timestamp)) ?? timestamp)
+                    : future
+                      ? bound === 'start'
+                        ? messages.hikeEditor.awaitingStart
+                        : messages.hikeEditor.awaitingFinish
+                      : messages.editor.noneRecorded}
+                </span>
               </Typography>
             </Box>
           )

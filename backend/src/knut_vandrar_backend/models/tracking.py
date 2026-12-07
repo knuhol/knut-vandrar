@@ -1,7 +1,7 @@
 """Durable Garmin fixes and per-hike synchronization state."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, false, text
@@ -12,14 +12,44 @@ from knut_vandrar_backend.database.base import Base
 DEFAULT_TRACKING_INTERVAL_MINUTES = 10
 
 
+ObservationSource = Literal["recorded", "mapshare", "live"]
+
+
+class HikeRecordedFile(Base):
+    """The immutable parts of a hike's one current actual GPX dataset."""
+
+    __tablename__ = "hike_recorded_files"
+
+    hike_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    digest: Mapped[str] = mapped_column(String(64))
+
+
+class HikeImportOperation(Base):
+    """Receipts for retrying the same explicit creation or import."""
+
+    __tablename__ = "hike_import_operations"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    hike_id: Mapped[UUID] = mapped_column(ForeignKey("hikes.id", ondelete="CASCADE"), index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    outcome: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
 class GarminPoint(Base):
     __tablename__ = "garmin_points"
-    __table_args__ = (Index("ix_garmin_points_hike_time", "hike_id", "recorded_at"),)
+    __table_args__ = (Index("ix_garmin_points_hike_time", "hike_id", "source", "recorded_at"),)
 
     hike_id: Mapped[UUID] = mapped_column(
         ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
     )
     source_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    source: Mapped[ObservationSource] = mapped_column(
+        String(10), default="live", server_default="live"
+    )
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     data: Mapped[dict[str, Any]] = mapped_column(JSON)

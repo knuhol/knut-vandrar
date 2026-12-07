@@ -13,8 +13,7 @@ from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationTranslation,
 )
-from knut_vandrar_backend.models.stage import StageCompletion
-from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 
 
@@ -22,7 +21,7 @@ class ListingRelation(BaseModel):
     id: UUID
     name: str | None
     entity: Literal["hike", "trail", "hikingArea", "trackCollection"]
-    role: Literal["location", "owner", "selected", "stages", "owned"]
+    role: Literal["location", "owner", "selected", "owned"]
     countries: list[str] = []
 
 
@@ -51,8 +50,7 @@ def _track_relationships(
                 role="location" if by_hike else "owner",
             )
         )
-    # Restrict each role to the current page before joining names. Distinct
-    # stage pairs keep a hike using several stages from appearing repeatedly.
+    # Restrict each role to the current page before joining names.
     owned = (
         select(
             TrackCollection.hike_id.label("hike"),
@@ -68,13 +66,7 @@ def _track_relationships(
         Hike.track_collection_id.is_not(None),
         (Hike.id if by_hike else Hike.track_collection_id).in_(ids),
     )
-    stages = (
-        select(StageCompletion.hike_id, TrackRoute.collection_id, literal("stages"))
-        .join(TrackRoute, StageCompletion.track_id == TrackRoute.id)
-        .where((StageCompletion.hike_id if by_hike else TrackRoute.collection_id).in_(ids))
-        .distinct()
-    )
-    pairs = union_all(owned, selected, stages).subquery()
+    pairs = union_all(owned, selected).subquery()
     if by_hike:
         related = select(
             pairs.c.hike, TrackCollection.id, TrackCollection.name, pairs.c.role

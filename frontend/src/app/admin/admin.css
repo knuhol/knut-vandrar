@@ -286,3 +286,8 @@ body.admin-theme [data-admin-compound-control][aria-invalid='true'] {
 body.admin-theme [data-admin-validation-action][aria-invalid='true'] {
   border-color: var(--mui-admin-validation-error);
 }
+
+
+[data-editor-field-row]:has([data-automation-backed="true"]) :is(.MuiInputBase-input, [data-comparison-value]) {
+  color: var(--mui-palette-primary-main);
+}

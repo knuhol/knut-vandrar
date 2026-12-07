@@ -14,7 +14,7 @@ export const overnightStayEntryFields = [
 
 // These paths identify editable fields that an existing workflow can populate.
 const automaticFields: Partial<Record<Section, ReadonlySet<string>>> = {
-  journey: new Set(['time_zone', 'actual_start_at', 'actual_end_at']),
+  journey: new Set(['actual_start_at', 'actual_end_at']),
   route: new Set(['distance_km', 'ascent_m']),
   geography: new Set([
     'start_point',
@@ -23,8 +23,11 @@ const automaticFields: Partial<Record<Section, ReadonlySet<string>>> = {
     'start_longitude',
     'end_latitude',
     'end_longitude',
+    'stop_stage',
+    'stop_latitude',
+    'stop_longitude',
   ]),
-  'overnight-stays': new Set(overnightStayEntryFields),
+  'overnight-stays': new Set([...overnightStayEntryFields, 'stays']),
   'stage-completion': new Set(['status', 'completion_date', 'completion_at']),
 }
 

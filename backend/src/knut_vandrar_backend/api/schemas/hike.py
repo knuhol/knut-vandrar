@@ -5,7 +5,15 @@ from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    field_validator,
+    model_validator,
+)
 
 from knut_vandrar_backend.api.editing import FieldProblem
 from knut_vandrar_backend.api.schemas.location import (
@@ -19,6 +27,7 @@ from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead, 
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
     HikeStatus,
+    RouteDirection,
 )
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
 from knut_vandrar_backend.translations.fields import FIELDS, source_schema
@@ -126,12 +135,8 @@ class HikeExtra(BaseModel):
         allow_inf_nan=False,
         description="Stopping longitude; projected onto the selected GPX route during generation.",
     )
-    stop_stage: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=40,
-        pattern=r"^\d+(?:[A-Za-z]+|(?:\.\d+)+)?$",
-        description="Optional GPX stage label, such as 11 or 11B, to disambiguate nearby stages.",
+    stop_stage: UUID | None = Field(
+        default=None, description="Stable ID of a stopping stage in the selected itinerary."
     )
     start_latitude: float | None = Field(default=None, ge=-90, le=90)
     start_longitude: float | None = Field(default=None, ge=-180, le=180)
@@ -139,8 +144,9 @@ class HikeExtra(BaseModel):
     end_longitude: float | None = Field(default=None, ge=-180, le=180)
     named_route_name: str | None = Field(default=None, min_length=1, max_length=200)
     named_route_url: HttpUrl | None = Field(default=None, max_length=2048)
-    start_stage: int | None = Field(default=None, gt=0)
-    end_stage: int | None = Field(default=None, gt=0)
+    start_stage: UUID | None = None
+    end_stage: UUID | None = None
+    route_direction: RouteDirection | None = None
 
     @model_validator(mode="after")
     def validate_pairs(self) -> "HikeExtra":
@@ -159,17 +165,17 @@ class HikeExtra(BaseModel):
             if self.start_stage is None:
                 raise FieldProblem("start_stage", "Enter a start stage or clear the end stage.")
             raise FieldProblem("end_stage", "Enter an end stage or clear the start stage.")
-        if self.stop_stage is not None and self.stop_latitude is None:
-            raise FieldProblem("stop_latitude", "A stopping stage requires stopping coordinates")
         return self
 
 
 class HikeWrite(HikeExtra):
-    time_zone: str = Field(default=DEFAULT_HIKE_TIME_ZONE, min_length=1, max_length=64)
+    time_zone: str | None = Field(default=DEFAULT_HIKE_TIME_ZONE, min_length=1, max_length=64)
 
     @field_validator("time_zone")
     @classmethod
-    def validate_time_zone(cls, value: str) -> str:
+    def validate_time_zone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as exc:
@@ -180,6 +186,8 @@ class HikeWrite(HikeExtra):
     tag_ids: list[UUID] = Field(default_factory=list)
     location_id: UUID | None = None
     status: HikeStatus = HikeStatus.PLANNED
+    tracking_start_at: AwareDatetime | None = None
+    tracking_end_at: AwareDatetime | None = None
     planned_start_at: datetime | None = None
     planned_end_at: datetime | None = None
     actual_start_at: datetime | None = None
@@ -216,34 +224,12 @@ class HikeWrite(HikeExtra):
                 end is not None and end.tzinfo is None
             ):
                 raise ValueError("Hike timestamps must include a timezone")
-            if (
-                start is not None
-                and end is not None
-                and (end < start or (index == 0 and end == start))
-            ):
+            if start is not None and end is not None and end <= start:
                 raise FieldProblem(
                     "planned_end_at" if index == 0 else "actual_end_at",
                     "End time must be after start time.",
                 )
         return self
-
-    def require_lifecycle_dates(self) -> None:
-        if self.status == "planned" and (
-            self.planned_start_at is None or self.planned_end_at is None
-        ):
-            raise FieldProblem(
-                "planned_start_at" if self.planned_start_at is None else "planned_end_at",
-                "Planned hikes require expected start and end timestamps",
-            )
-        if self.status == "ongoing" and self.actual_start_at is None:
-            raise FieldProblem("actual_start_at", "Ongoing hikes require an actual start timestamp")
-        if self.status in {"completed", "aborted"} and (
-            self.actual_start_at is None or self.actual_end_at is None
-        ):
-            raise FieldProblem(
-                "actual_start_at" if self.actual_start_at is None else "actual_end_at",
-                "Completed and aborted hikes require actual start and end timestamps",
-            )
 
 
 class DraftHikeEnglish(HikeEnglishContent):
@@ -271,6 +257,7 @@ class HikeSlugRead(BaseModel):
 
 class OngoingHikeRead(HikeSlugRead):
     id: UUID
+    awaiting_departure: bool = False
 
 
 class HikeDiscoveryRead(BaseModel):
@@ -297,12 +284,29 @@ class HikeCoverSources(BaseModel):
     card: str
 
 
+class WandChange(BaseModel):
+    enabled: bool | None = None
+    source: str | None = None
+    expected: str | None = None
+
+
 class HikeRead(HikeExtra, TranslatedSectionRead):
+    awaiting_departure: bool = False
     final_mapshare_error: str | None = None
+    initial_status: HikeStatus | None = None
+    provisional: bool = False
+    tracking_start_at: datetime | None = None
+    tracking_end_at: datetime | None = None
+    duration_minutes: int | None = None
+    publication_blockers: list[dict[str, object]] = Field(default_factory=list)
+    automation: dict[str, dict[str, object]] = Field(default_factory=dict)
+    automation_conflicts: list[dict[str, object]] = Field(default_factory=list)
+    first_stage_number: str | None = None
+    last_stage_number: str | None = None
     translation_blockers: list[TranslationBlocker] = Field(default_factory=list)
     publication_revision: str | None = None
     published: bool = True
-    time_zone: str
+    time_zone: str | None
     overnights: list[OvernightTotal] = Field(default_factory=list)
     track_collection_id: UUID | None = None
     id: UUID
@@ -335,6 +339,8 @@ class HikeRead(HikeExtra, TranslatedSectionRead):
 
 
 class HikeSummaryRead(BaseModel):
+    duration_minutes: int | None = None
+    time_zone: str | None = None
     published: bool = True
     id: UUID
     location: LocationRead | None

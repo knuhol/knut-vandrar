@@ -177,13 +177,7 @@ export function HikeTracks({ links }: { links: Relation[] }) {
       renderLink={(link) => {
         const roles = tracks.get(link.id) ?? []
         const selected = roles.some((entry) => entry.role === 'selected')
-        const progress = roles.some((entry) => entry.role === 'stages')
-        let caption
-        if (selected && tracks.size > 1) {
-          caption = messages.directories.selected
-        } else if (!selected && progress) {
-          caption = messages.directories.stageProgress
-        }
+        const caption = selected && tracks.size > 1 ? messages.directories.selected : undefined
         return <RelationLink link={link} metadata={caption} />
       }}
     />

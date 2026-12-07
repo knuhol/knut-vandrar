@@ -256,7 +256,6 @@
   color: var(--color-status-neutral-ink);
 }
 
-.detailRow[data-detail-status='skipped'],
 .detailRow[data-detail-status='presumed'] {
   color: var(--color-status-warning-ink);
 }

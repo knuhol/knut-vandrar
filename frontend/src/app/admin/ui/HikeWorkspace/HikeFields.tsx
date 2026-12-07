@@ -1,5 +1,5 @@
-import { memo } from 'react'
-import { Box, Typography } from '@mui/material'
+import { memo, useCallback } from 'react'
+import { Box, MenuItem, TextField, Typography } from '@mui/material'
 import {
   BookOpen,
   CalendarClock,
@@ -12,6 +12,8 @@ import {
   Signpost,
   Waypoints,
 } from 'lucide-react'
+import { useEditorRead } from '../useEditorRead'
+import { RouteScope, readRouteScope, templateStages } from '../RouteScope'
 import { HikeAutomationIndicator } from '../HikeAutomationIndicator'
 import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
@@ -20,6 +22,7 @@ import { EditorFieldRow } from '../EditorFieldRow'
 import { Panel, Panels, PanelStack } from '../EditorPanels'
 import { minimumComparisonWidth, usableInputWidth } from '../adminFormLayout'
 import { HikeCards } from './HikeCards'
+import { api } from '@/admin/client'
 import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -63,7 +66,7 @@ type HikeFieldsProps = {
   editorContext: Omit<FieldContext, 'value' | 'schema'>
   issues: Record<string, string>
   onChange: (next: Json, shown: Json) => void
-  onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => Promise<void>
+  onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => void
 }
 
 function sameShownFields(first: Json, second: Json, paths: string[]) {
@@ -131,6 +134,21 @@ export const HikeFields = memo(function HikeFields({
     })
   }
   const current = record(value)
+  const templateId = text(current.track_collection_id)
+  const readTemplate = useCallback(
+    async (signal: AbortSignal) =>
+      record(
+        await api('track-collections/' + encodeURIComponent(templateId), 'GET', undefined, signal),
+      ),
+    [templateId],
+  )
+  const template = useEditorRead(
+    (scope === 'route' || (scope === 'geography' && current.status === 'aborted')) && templateId
+      ? readTemplate
+      : undefined,
+  )
+  const savedTemplate = text(record(baseline).track_collection_id)
+  const replacementLocked = editorContext.savedStatus === 'ongoing' && Boolean(savedTemplate)
   const stageRangeIssue: Record<string, string> =
     current.track_collection_id && (current.start_stage == null) !== (current.end_stage == null)
       ? current.start_stage == null
@@ -169,6 +187,56 @@ export const HikeFields = memo(function HikeFields({
     if (!shape || !fieldApplies(parent, key, value, context)) {
       return null
     }
+    if (key === 'stop_stage') {
+      const itinerary = templateStages(template.data)
+      const start = itinerary.findIndex((stage) => stage.id === current.start_stage)
+      const end = itinerary.findIndex((stage) => stage.id === current.end_stage)
+      const selected =
+        start < 0 || end < 0
+          ? itinerary
+          : itinerary.slice(Math.min(start, end), Math.max(start, end) + 1)
+      if (current.route_direction === 'backward') {
+        selected.reverse()
+      }
+      const label = adminFieldLabel(key)
+      return (
+        <EditorFieldRow
+          key={key}
+          labelAdornment={
+            <HikeAutomationIndicator section={scope} field={key} fieldLabel={label} />
+          }
+        >
+          <TextField
+            select
+            label={label}
+            value={text(current.stop_stage)}
+            disabled={!templateId}
+            error={Boolean(issues[key])}
+            helperText={issues[key]}
+            onChange={(event) => {
+              onChange({ ...current, stop_stage: event.target.value || null }, value)
+            }}
+          >
+            <MenuItem value="">{messages.notSpecified}</MenuItem>
+            {selected.map((stage) => (
+              <MenuItem key={text(stage.id)} value={text(stage.id)}>
+                {[
+                  text(stage.stage),
+                  text(stage.name) ||
+                    [text(stage.start), text(stage.end)].filter(Boolean).join(' → '),
+                ]
+                  .filter(Boolean)
+                  .join(' · ') ||
+                  messages.routeScope.stagePosition.replace(
+                    '{position}',
+                    String(Number(stage.position) + 1),
+                  )}
+              </MenuItem>
+            ))}
+          </TextField>
+        </EditorFieldRow>
+      )
+    }
     const longText = key.includes('markdown')
     const label = fieldLabels[key] ?? adminFieldLabel(key)
     const labelAdornment = canPopulateHikeField(scope, name) ? (
@@ -179,6 +247,7 @@ export const HikeFields = memo(function HikeFields({
         compact
         disabled={
           (namedRouteDisabled && hikePanelFields.namedRoute.includes(key)) ||
+          (replacementLocked && key === 'track_collection_id') ||
           (!current.track_collection_id && (key === 'start_stage' || key === 'end_stage'))
         }
         bare
@@ -200,7 +269,7 @@ export const HikeFields = memo(function HikeFields({
         }
         onChange={(next) => {
           if (key === 'location_id' || key === 'track_collection_id') {
-            void onRelationshipChange(key, next)
+            onRelationshipChange(key, next)
           } else {
             onChange(withField(value, path, next), value)
           }
@@ -279,6 +348,8 @@ export const HikeFields = memo(function HikeFields({
           {field('tag_ids')}
         </PanelStack>
       )
+    case 'supplementary':
+      return <Panel formWidth="medium">{paths.map((name) => field(name))}</Panel>
     case 'route':
       return (
         <PanelStack>
@@ -289,17 +360,26 @@ export const HikeFields = memo(function HikeFields({
               formWidth="wide"
               icon={Waypoints}
             >
-              {hikePanelFields.selectedRoute.map((name) => field(name))}
-              {Object.keys(stageRangeIssue).length === 0 && (
+              {field('location_id')}
+              {field('track_collection_id')}
+              {replacementLocked && (
                 <Typography variant="body2" color="text.secondary">
-                  {!current.track_collection_id
-                    ? messages.tags.noTemplate
-                    : current.start_stage != null && current.end_stage != null
-                      ? messages.tags.stageRange
-                          .replace('{start}', text(current.start_stage))
-                          .replace('{end}', text(current.end_stage))
-                      : messages.tags.wholeCollection}
+                  {messages.routeScope.replacementOngoing}
                 </Typography>
+              )}
+              {templateId && (
+                <RouteScope
+                  key={templateId}
+                  value={readRouteScope(current)}
+                  stages={templateStages(template.data)}
+                  issues={{ ...stageRangeIssue, ...issues }}
+                  onChange={({ direction, start_stage, end_stage }) => {
+                    onChange(
+                      { ...current, route_direction: direction, start_stage, end_stage },
+                      value,
+                    )
+                  }}
+                />
               )}
             </Panel>
             <Panel
