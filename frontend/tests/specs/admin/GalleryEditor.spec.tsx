@@ -277,3 +277,60 @@ test('keeps the previous cover while Save photos processes a replacement', async
   expect(screen.getByRole('button', { name: '1. Lake' })).toBeVisible()
   expect(dirty).toHaveBeenLastCalledWith(false)
 })
+
+test('features a photo through the draft autosave and counts selections on later pages', async () => {
+  const photo = {
+    id: 'p1',
+    alt: 'Forest',
+    caption: null,
+    thumbnail_url: '/api/photos/thumbnail',
+    translation: { locale: 'en', review_status: 'source' },
+  }
+  const request = jest.mocked(api)
+  request.mockImplementation((path, method, data) => {
+    if (path === 'hikes/h1/photos/featured?draft_owner=h1' && method === 'PUT') {
+      return Promise.resolve({ ids: (data as { ids: string[] }).ids })
+    }
+    if (path.startsWith('translations/fields/photo/')) {
+      const [field, id] = path.split('/').slice(3)
+      return Promise.resolve(translationFixtures(id, 'photo.' + field, null, null))
+    }
+    return Promise.resolve({ items: [photo], total: 26, featured_ids: ['p25', 'p26'] })
+  })
+  const dirty = jest.fn()
+  jest.useFakeTimers()
+  try {
+    await act(async () => {
+      render(
+        <DraftOwner.Provider value="h1">
+          <EditorSections initialSection="gallery">
+            <GalleryEditor savedCover={photo.id} hikeId="h1" onDirtyChange={dirty} />
+          </EditorSections>
+        </DraftOwner.Provider>,
+      )
+      await Promise.resolve()
+    })
+    expect(screen.getByText('2 of 3 featured')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: messages.galleryFeatured.set }))
+    expect(screen.getByText('3 of 3 featured')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Cover Featured 1. Forest' })).toBeVisible()
+    expect(dirty).toHaveBeenLastCalledWith(true)
+    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    expect(request).toHaveBeenCalledWith('hikes/h1/photos/featured?draft_owner=h1', 'PUT', {
+      expected: ['p25', 'p26'],
+      ids: ['p25', 'p26', photo.id],
+    })
+    expect(dirty).toHaveBeenLastCalledWith(false)
+    fireEvent.click(screen.getByRole('button', { name: messages.galleryFeatured.remove }))
+    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    expect(request).toHaveBeenLastCalledWith('hikes/h1/photos/featured?draft_owner=h1', 'PUT', {
+      expected: ['p25', 'p26', photo.id],
+      ids: ['p25', 'p26'],
+    })
+    expect(screen.getByRole('button', { name: 'Cover 1. Forest' })).toBeVisible()
+    expect(dirty).toHaveBeenLastCalledWith(false)
+  } finally {
+    cleanup()
+    jest.useRealTimers()
+  }
+})

@@ -21,6 +21,7 @@
   --color-glass-control-border: color-mix(in srgb, var(--color-forest) 24%, var(--color-beige));
   --color-glass-control-surface: color-mix(in srgb, var(--color-cream) 45%, transparent);
   --color-map-caption: color-mix(in srgb, var(--color-white) 50%, transparent);
+  --color-media-hover-overlay: rgb(0 0 0 / 18%);
   --color-glass-control-hover: color-mix(in srgb, var(--color-forest) 9%, var(--color-beige));
   --color-orange-soft: color-mix(in srgb, var(--color-orange) 10%, transparent);
   --color-warning: var(--color-orange-dark);

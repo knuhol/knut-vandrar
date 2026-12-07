@@ -5,9 +5,11 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from PIL import Image
 from sqlalchemy import select
 
+from knut_vandrar_backend.api import photos as photos_api
 from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.hike import Hike
@@ -30,6 +32,10 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
     assert uploaded.status_code == 201, uploaded.text
     photo = uploaded.json()
     assert (photo["width"], photo["height"]) == (2560, 1280)
+    assert [source["width"] for source in photo["sources"]] == [640, 960, 1600, 2560]
+    for source in photo["sources"]:
+        with Image.open(BytesIO(client.get(source["url"]).content)) as image:
+            assert image.size == (source["width"], source["width"] // 2)
     for key, size in (("thumbnail_url", (640, 320)), ("image_url", (2560, 1280))):
         response = client.get(photo[key])
         assert response.headers["content-type"] == "image/webp"
@@ -66,6 +72,53 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
     assert client.delete(f"/api/photos/{photo['id']}").status_code == 204
     assert client.get(photo["image_url"]).status_code == 404
     assert client.delete(f"/api/hikes/{hike['id']}").status_code == 204
+
+
+def test_featured_selection_is_metadata_only_and_independent_of_cover(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    path = f"/api/hikes/{hike['id']}/photos"
+    content = _png_image((80, 60))
+    ids = [client.post(path, content=content).json()["id"] for _ in range(4)]
+    another = client.post(
+        "/_test/published-hikes",
+        json=_planned_payload(english={"title": "Another hike", "summary_markdown": "Summary"}),
+    ).json()
+    foreign_id = client.post(f"/api/hikes/{another['id']}/photos", content=content).json()["id"]
+    assert (
+        client.put(f"{path}/cover", json={"photo_id": ids[1], "expected": None}).status_code == 200
+    )
+    before = client.get(path).json()
+    assert before["featured_ids"] == []
+
+    def reject_encoding(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("Featuring must not encode or publish image files")
+
+    monkeypatch.setattr(photos_api, "process_photo", reject_encoding)
+    monkeypatch.setattr(photos_api, "publish_bytes", reject_encoding)
+    monkeypatch.setattr(photos_api, "optimize_cover_images", reject_encoding)
+
+    def select_featured(selection: list[str], expected: list[str]) -> Response:
+        return client.put(f"{path}/featured", json={"ids": selection, "expected": expected})
+
+    assert select_featured(ids, []).status_code == 422
+    assert select_featured([ids[0], ids[0]], []).status_code == 422
+    assert select_featured([foreign_id], []).status_code == 422
+    assert select_featured(ids[:3], []).status_code == 200
+    assert select_featured(ids[:3], []).status_code == 200  # Retry after a lost response.
+    assert select_featured([ids[3]], []).status_code == 412
+    featured = client.get(f"{path}?limit=1&offset=1").json()
+    assert featured["featured_ids"] == ids[:3]
+    assert featured["items"][0] == {**before["items"][1], "featured": True}
+    assert select_featured(ids[1:3], ids[:3]).status_code == 200
+    assert client.delete(f"/api/photos/{ids[2]}").status_code == 204
+    saved = client.get(path).json()
+    assert saved["featured_ids"] == [ids[1]]
+    assert [photo["id"] for photo in saved["items"]] == [ids[0], ids[1], ids[3]]
+    assert select_featured([], [ids[1]]).status_code == 200
+    assert client.get(path).json()["featured_ids"] == []
+    assert client.delete(f"/api/photos/{ids[1]}").status_code == 412  # Still the cover.
 
 
 def test_gallery_rejects_invalid_oversized_and_cross_hike_order(client: TestClient) -> None:

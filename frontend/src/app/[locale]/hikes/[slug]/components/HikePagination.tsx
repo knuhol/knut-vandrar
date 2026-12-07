@@ -19,7 +19,7 @@ export function HikePagination({
   return (
     <nav
       aria-label={t('hikeNavigation')}
-      className="grid grid-cols-1 gap-6 tablet:grid-cols-2 border-t border-beige pt-8"
+      className="grid grid-cols-1 gap-6 py-8 tablet:grid-cols-2 desktop:py-12"
     >
       <HikeKeyboardNavigation
         previousSlug={neighbors.previous?.slug}
