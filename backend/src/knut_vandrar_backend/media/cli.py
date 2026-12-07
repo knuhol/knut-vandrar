@@ -43,6 +43,11 @@ OPERATIONS = {
     "media-export": ("Media export", "Export a verified media ZIP", False),
     "media-import": ("Media import", "Import verified media from a ZIP", False),
     "media-cleanup": ("Media cleanup", "Verify media and reclaim unused files", True),
+    "media-backfill-gallery": (
+        "Gallery derivative backfill",
+        "Generate missing responsive gallery image sizes from stored originals",
+        True,
+    ),
     "db-dump": ("Database backup", "Create a verified PostgreSQL backup ZIP", False),
     "db-restore": ("Database restore", "Verify a matched backup and replace a database", True),
 }
@@ -213,7 +218,7 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
         )
     elif operation == "media-import":
         parser.add_argument("--from", dest="source", required=True, metavar="ARCHIVE", type=Path)
-    elif operation != "media-cleanup":
+    elif operation not in {"media-cleanup", "media-backfill-gallery"}:
         parser.add_argument("--from", dest="source", choices=ENVIRONMENTS, required=True)
     if operation == "media-cleanup":
         parser.add_argument("--target", choices=ENVIRONMENTS, required=True)
@@ -229,6 +234,8 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
             action="store_true",
             help="include pre-migration file copies after the rollback decision",
         )
+    elif operation == "media-backfill-gallery":
+        parser.add_argument("--target", choices=ENVIRONMENTS, required=True)
     elif operation in {"media-export", "db-dump"}:
         parser.add_argument("--to", dest="target", metavar="PATH", type=Path)
     else:
@@ -544,6 +551,23 @@ def media_cleanup(target: Endpoint, ns: argparse.Namespace, report: Reporter) ->
             "Reclaimable space" if ns.dry_run else "Space reclaimed": report.bytes(amount),
         },
         3 if warnings else 0,
+    )
+
+
+def media_backfill_gallery(target: Endpoint, ns: argparse.Namespace) -> Result:
+    target.identity()
+    options = ["--dry-run"] if ns.dry_run else []
+    summary = json.loads(target.backend("backfill-gallery", b"", *options))
+    failed = summary["failed"]
+    return Result(
+        {
+            "Photos checked": f"{summary['checked']:,}",
+            "Derivatives needed" if ns.dry_run else "Derivatives generated": (
+                f"{summary['derivatives']:,}"
+            ),
+            "Photos requiring attention": f"{failed:,}",
+        },
+        3 if failed else 0,
     )
 
 
@@ -896,6 +920,8 @@ def main() -> int:
                 result = media_import(target, ns, report)
             elif operation == "media-cleanup" and target:
                 result = media_cleanup(target, ns, report)
+            elif operation == "media-backfill-gallery" and target:
+                result = media_backfill_gallery(target, ns)
             elif operation == "db-dump" and source and output:
                 result = database_dump(source, report, database, output)
             elif operation == "db-restore" and target:

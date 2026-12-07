@@ -22,14 +22,14 @@ from knut_vandrar_backend.media.database_backup import write_database_zip
 from knut_vandrar_backend.media.manifest import Manifest
 from knut_vandrar_backend.media.presentation import Reporter
 from knut_vandrar_backend.media.progress import Progress
-from knut_vandrar_backend.media.restore import maintenance
+from knut_vandrar_backend.media.restore import maintenance, supported_schema
 from knut_vandrar_backend.media.restore_identity import RestoreOperation
 from tests import test_media_transaction_recovery as media_recovery
 from tests.test_media_transaction_recovery import ENDPOINT, Native
 
 native_media = media_recovery.native_media
 
-HEAD = "056_unified_photo_storage"
+HEAD = supported_schema()
 INCOMING = UUID(int=801)
 PREVIOUS = UUID(int=802)
 

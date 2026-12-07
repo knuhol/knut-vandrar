@@ -177,6 +177,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
   }
   const hasArticle = hasHikeArticle(article)
   const hasTrailFooter = Boolean(hike.location && locationData)
+  const hasAdjacentHikes = Boolean(neighbors.previous || neighbors.next)
   const storyWidth = hasArticle
     ? '@footstep-story/hike-story:pr-(--spacing-footstep-gutter) @max-footstep-story/hike-story:[--article-max-inline-size:none]'
     : '[--article-max-inline-size:none]'
@@ -262,31 +263,33 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
           </div>
         )}
       </section>
-      <Container>
-        <div className="@container/hike-story relative isolate">
-          {hasArticle && <FootstepTrail />}
-          <div className={`pt-section-block ${hasTrailFooter ? 'pb-section-block' : ''}`}>
-            <div className={hasArticle ? 'grid gap-8 tablet:gap-10' : 'grid gap-section-block'}>
-              <HikeSection id="story" title={t('about')} as="article" heading="prominent">
-                <div className={storyWidth}>
-                  <HikeArticle {...article} showTranslationNotice={locale !== 'en'} />
-                </div>
-              </HikeSection>
-              <HikeGallery
-                draft={!hike.published}
-                key={hike.id}
-                hikeId={hike.id}
-                hikeTitle={hike.english_title}
-                locale={locale}
-                initialPage={galleryPage}
-              />
-            </div>
-            <div className="mt-section-block">
-              <HikePagination neighbors={neighbors} />
-            </div>
+      <div className={hasTrailFooter && !hasAdjacentHikes ? 'pb-section-block' : undefined}>
+        <Container>
+          <div className="@container/hike-story relative isolate pt-section-block">
+            {hasArticle && <FootstepTrail />}
+            <HikeSection id="story" title={t('about')} as="article" heading="prominent">
+              <div className={storyWidth}>
+                <HikeArticle {...article} showTranslationNotice={locale !== 'en'} />
+              </div>
+            </HikeSection>
           </div>
-        </div>
-      </Container>
+        </Container>
+        {galleryPage.items.length > 0 && (
+          <div className={hasArticle ? 'mt-5 tablet:mt-6' : 'mt-section-block'}>
+            <HikeGallery
+              draft={!hike.published}
+              key={hike.id}
+              hikeId={hike.id}
+              hikeTitle={hike.english_title}
+              locale={locale}
+              initialPage={galleryPage}
+            />
+          </div>
+        )}
+        <Container>
+          <HikePagination neighbors={neighbors} />
+        </Container>
+      </div>
       {hike.location && locationData && (
         <TrailFooter>
           <Container>

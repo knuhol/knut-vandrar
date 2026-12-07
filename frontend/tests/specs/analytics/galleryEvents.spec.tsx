@@ -7,7 +7,12 @@ import { imageUrl } from '@/api/images'
 import { messages } from '@/i18n/messages'
 
 jest.mock('@/config/breakpoints', () => ({
-  responsiveMedia: { tablet: 'tablet-media', desktop: 'desktop-media', wide: 'wide-media' },
+  responsiveMedia: {
+    tablet: 'tablet-media',
+    desktop: 'desktop-media',
+    wide: 'wide-media',
+    ultraWide: 'ultra-wide-media',
+  },
 }))
 jest.mock('@/analytics/hikeEvents', () => ({ trackHikeInteraction: jest.fn() }))
 jest.mock('@/components/MediaModal/MediaModal', () => ({
@@ -36,6 +41,7 @@ function galleryPage(ids: number[], total = ids.length, offset = 0) {
     items: ids.map((id) => ({
       id: String(id),
       hike_id: '123',
+      featured: false,
       sort_order: id,
       width: 100,
       height: 100,

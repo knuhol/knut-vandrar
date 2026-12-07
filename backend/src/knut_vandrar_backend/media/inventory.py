@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, inspect, text
 
 from knut_vandrar_backend.media.manifest import MAX_MANIFEST_BYTES, Manifest, MediaFile
 from knut_vandrar_backend.media.progress import Meter, ProgressSink
@@ -41,6 +41,13 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
     """)
     ).scalars()
     keys = {file_key(digest) for digest in images}
+    if inspect(db).has_table("hike_photo_derivatives"):
+        keys.update(
+            file_key(digest)
+            for digest in db.execute(
+                text("SELECT DISTINCT sha256 FROM hike_photo_derivatives")
+            ).scalars()
+        )
     routes = set(db.execute(text("SELECT DISTINCT digest FROM track_routes")).scalars())
     for data in db.execute(text("SELECT data FROM track_drafts")).scalars():
         routes.update(route["digest"] for route in data.get("routes", {}).values())

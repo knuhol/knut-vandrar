@@ -489,6 +489,16 @@
   "galleryOriginal": "Download original",
   "galleryDeleteConfirmation": "Photo “{name}” and its editable text will be removed from this hike.",
   "galleryDeleteCoverConfirmation": "Photo “{name}” and its editable text will be removed from this hike. This will also remove the hike cover.",
+  "galleryFeatured": {
+    "badge": "Featured",
+    "count": "{count} of {limit} featured",
+    "set": "Set as featured",
+    "remove": "Remove featured",
+    "limit": "Remove a featured photo to add another.",
+    "conflict": "The featured selection changed elsewhere. Save again to review the replacement.",
+    "confirmConflict": "The featured selection changed elsewhere. Replace the saved selection with your pending selection?",
+    "cancel": "Discard featured changes"
+  },
   "galleryCover": {
     "saved": "Cover",
     "pending": "Cover pending",

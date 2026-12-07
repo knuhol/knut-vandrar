@@ -26,6 +26,9 @@ from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.api.schemas.photo import (
     PhotoCoverRead,
     PhotoCoverWrite,
+    PhotoFeaturedRead,
+    PhotoFeaturedWrite,
+    PhotoGalleryPage,
     PhotoOrder,
     PhotoRead,
     PhotoWrite,
@@ -33,7 +36,14 @@ from knut_vandrar_backend.api.schemas.photo import (
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.media.covers import optimize_cover_images
 from knut_vandrar_backend.media.inventory import check_references
-from knut_vandrar_backend.media.photos import ORIGINAL_EXTENSIONS, process_photo
+from knut_vandrar_backend.media.photos import (
+    GALLERY_VARIANTS,
+    ORIGINAL_EXTENSIONS,
+    RESPONSIVE_VARIANTS,
+    photo_derivatives,
+    process_photo,
+    store_responsive,
+)
 from knut_vandrar_backend.media.storage import (
     file_key,
     media_path,
@@ -41,7 +51,7 @@ from knut_vandrar_backend.media.storage import (
 )
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeCoverDerivative
-from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
+from knut_vandrar_backend.models.photo import Photo, PhotoDerivative, PhotoTranslation
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.lifecycle import retire_units
@@ -51,13 +61,16 @@ router = APIRouter(prefix="/api", tags=["photos"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
 
 
-def repair_upload(photo: Photo, content: bytes) -> None:
+def repair_upload(db: Session, photo: Photo, content: bytes) -> None:
     root = settings.media_root
     keys = {
         "original": file_key(photo.digest),
         "thumbnail": file_key(photo.thumbnail_sha256),
         "fullscreen": file_key(photo.fullscreen_sha256),
     }
+    keys.update(
+        (row.kind, file_key(row.sha256)) for row in photo_derivatives(db, [photo]).get(photo.id, [])
+    )
     _, missing, corrupt = check_references(root, keys.values())
     damaged = set(missing + corrupt)
     if not damaged:
@@ -65,7 +78,7 @@ def repair_upload(photo: Photo, content: bytes) -> None:
     files = {"original": content}
     try:
         if damaged - {keys["original"]}:
-            derivatives, _, _ = process_photo(content)
+            derivatives, _, _ = process_photo(content, responsive=True)
             files.update(derivatives)
         repairs = {
             key: files[kind] for kind, key in keys.items() if key in damaged and kind in files
@@ -98,6 +111,7 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
     ).all()
     texts = {(text.photo_id, text.locale_code): text for text in translations}
     rules = policies(db)
+    derivatives = photo_derivatives(db, photos)
     result = []
     for photo in photos:
         source = texts.get((photo.id, "en"))
@@ -109,17 +123,32 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
         metadata = dict(locale=selected.locale_code)
         base = f"/api/photos/{photo.id}/images"
         suffix = f"?locale={locale}"
+        thumbnail_url = f"{base}/thumbnail/{photo.thumbnail_sha256}{suffix}"
+        image_url = f"{base}/fullscreen/{photo.fullscreen_sha256}{suffix}"
+        thumbnail_max = GALLERY_VARIANTS["thumbnail"][0]
+        thumbnail_width = max(
+            1, round(photo.width * min(1, thumbnail_max / max(photo.width, photo.height)))
+        )
+        # Small originals may yield several derivatives with the same intrinsic width.
+        sources = {thumbnail_width: thumbnail_url}
+        for derivative in derivatives.get(photo.id, []):
+            sources.setdefault(
+                derivative.width, f"{base}/{derivative.kind}/{derivative.sha256}{suffix}"
+            )
+        sources.setdefault(photo.width, image_url)
         result.append(
             dict(
                 id=photo.id,
                 hike_id=photo.hike_id,
                 sort_order=photo.sort_order,
+                featured=photo.featured_slot is not None,
                 width=photo.width,
                 height=photo.height,
                 alt=text.alt,
                 caption=text.caption,
-                thumbnail_url=f"{base}/thumbnail/{photo.thumbnail_sha256}{suffix}",
-                image_url=f"{base}/fullscreen/{photo.fullscreen_sha256}{suffix}",
+                thumbnail_url=thumbnail_url,
+                image_url=image_url,
+                sources=[dict(width=width, url=sources[width]) for width in sorted(sources)],
                 translation=metadata,
             )
         )
@@ -142,7 +171,7 @@ def lock_hike(db: Session, hike_id: UUID) -> None:
         raise HTTPException(404, "Hike not found")
 
 
-@router.get("/hikes/{hike_id}/photos", response_model=Page[PhotoRead])
+@router.get("/hikes/{hike_id}/photos", response_model=PhotoGalleryPage)
 def list_photos(
     hike_id: UUID,
     db: DatabaseSession,
@@ -159,6 +188,13 @@ def list_photos(
     rows = db.scalars(query.order_by(Photo.sort_order, Photo.id).limit(limit).offset(offset))
     return dict(
         items=read_photos(db, list(rows), locale),
+        featured_ids=list(
+            db.scalars(
+                query.with_only_columns(Photo.id)
+                .where(Photo.featured_slot.is_not(None))
+                .order_by(Photo.featured_slot)
+            )
+        ),
         total=total,
         limit=limit,
         offset=offset,
@@ -192,9 +228,9 @@ def upload_photo(
     if request_id is not None and (saved := db.get(Photo, request_id)) is not None:
         if saved.hike_id != hike_id or saved.digest != digest:
             raise HTTPException(409, "This upload identifier already belongs to another photo.")
-        repair_upload(saved, content)
+        repair_upload(db, saved, content)
         return read_photo(db, saved, "en")
-    variants, original_type, (width, height) = process_photo(content)
+    variants, original_type, (width, height) = process_photo(content, responsive=True)
     try:
         publish_bytes(settings.media_root, content)
         thumbnail = publish_bytes(settings.media_root, variants["thumbnail"])
@@ -217,6 +253,12 @@ def upload_photo(
     )
     db.add(photo)
     db.flush()
+    try:
+        store_responsive(db, settings.media_root, photo, variants)
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            503, "Could not store photo files. Check media storage and retry."
+        ) from error
     set_source(db, "photo", photo, {"alt": "", "caption": None})
     db.commit()
     return read_photo(db, photo, "en")
@@ -295,6 +337,52 @@ def reorder_photos(
         photo.sort_order = positions[photo.id]
     db.commit()
     return Response(status_code=204)
+
+
+@router.put("/hikes/{hike_id}/photos/featured", response_model=PhotoFeaturedRead)
+def set_featured(
+    hike_id: UUID,
+    payload: PhotoFeaturedWrite,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
+) -> PhotoFeaturedRead:
+    lock_hike(db, hike_id)
+    require_draft_owner(db, draft_owner, hike_id)
+    current = list(
+        db.scalars(select(Photo).where(Photo.hike_id == hike_id, Photo.featured_slot.is_not(None)))
+    )
+    saved = {photo.id for photo in current}
+    requested = set(payload.ids)
+    if len(requested) != len(payload.ids):
+        raise HTTPException(422, "Select each featured photo only once.")
+    if requested == saved:
+        return PhotoFeaturedRead(ids=payload.ids)
+    if set(payload.expected) != saved:
+        raise HTTPException(
+            412,
+            [
+                {
+                    "loc": ["featured"],
+                    "msg": "The saved featured selection changed.",
+                    "current": sorted(str(photo_id) for photo_id in saved),
+                }
+            ],
+        )
+    selected = {
+        photo.id: photo
+        for photo in db.scalars(
+            select(Photo).where(Photo.hike_id == hike_id, Photo.id.in_(requested))
+        )
+    }
+    if selected.keys() != requested:
+        raise HTTPException(422, "Select photos belonging to this hike.")
+    for photo in current:
+        photo.featured_slot = None
+    db.flush()
+    for slot, photo_id in enumerate(payload.ids, start=1):
+        selected[photo_id].featured_slot = slot
+    db.commit()
+    return PhotoFeaturedRead(ids=payload.ids)
 
 
 def cover_conflict(current: UUID | None) -> HTTPException:
@@ -400,7 +488,7 @@ def delete_photo(
 @router.get("/photos/{photo_id}/images/{variant}/{digest}", response_class=FileResponse)
 def get_image(
     photo_id: UUID,
-    variant: Literal["thumbnail", "fullscreen"],
+    variant: str,
     digest: str,
     db: DatabaseSession,
     admin: AdminViewer,
@@ -408,7 +496,17 @@ def get_image(
     locale: Literal["en", "sv", "cs"] = "en",
 ) -> Response:
     photo = visible_photo(db, photo_id, locale, admin)
-    checksum = photo.thumbnail_sha256 if variant == "thumbnail" else photo.fullscreen_sha256
+    if variant in RESPONSIVE_VARIANTS:
+        derivative = db.get(PhotoDerivative, (photo.id, variant))
+        if derivative is None:
+            raise HTTPException(404, "Image not found")
+        checksum = derivative.sha256
+    elif variant == "thumbnail":
+        checksum = photo.thumbnail_sha256
+    elif variant == "fullscreen":
+        checksum = photo.fullscreen_sha256
+    else:
+        raise HTTPException(404, "Image not found")
     if digest == photo.digest and checksum != digest:
         url = request.url
         current = url.replace(path=f"{url.path.rsplit('/', 1)[0]}/{checksum}")
