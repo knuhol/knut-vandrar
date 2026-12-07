@@ -3,6 +3,7 @@
 import {
   useEffect,
   useRef,
+  useState,
   type KeyboardEventHandler,
   type MouseEvent,
   type MouseEventHandler,
@@ -24,6 +25,7 @@ export function MediaModal({
   onClose,
   onKeyDown,
   keyboardShortcuts,
+  fullscreenLabels,
 }: {
   title: string
   closeLabel: string
@@ -31,8 +33,56 @@ export function MediaModal({
   onClose: () => void
   onKeyDown?: KeyboardEventHandler<HTMLDialogElement>
   keyboardShortcuts?: string
+  fullscreenLabels?: { enter: string; exit: string }
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  const fullscreenOperation = useRef<Promise<void> | null>(null)
+  const supported =
+    fullscreenLabels &&
+    surface?.ownerDocument.fullscreenEnabled &&
+    typeof surface.requestFullscreen === 'function' &&
+    typeof surface.ownerDocument.exitFullscreen === 'function'
+
+  useEffect(() => {
+    if (!supported) {
+      return
+    }
+    const owner = surface.ownerDocument
+    function syncFullscreen() {
+      setFullscreen(owner.fullscreenElement === surface)
+    }
+    owner.addEventListener('fullscreenchange', syncFullscreen)
+    return () => {
+      owner.removeEventListener('fullscreenchange', syncFullscreen)
+    }
+  }, [supported, surface])
+
+  function toggleFullscreen() {
+    if (!surface || fullscreenOperation.current) {
+      return
+    }
+    const owner = surface.ownerDocument
+    fullscreenOperation.current = (
+      owner.fullscreenElement === surface ? owner.exitFullscreen() : surface.requestFullscreen()
+    )
+      .catch(() => undefined)
+      .finally(() => {
+        fullscreenOperation.current = null
+      })
+  }
+
+  async function closeViewer(event: MouseEvent<HTMLButtonElement>) {
+    const element = event.currentTarget.closest('dialog')
+    if (fullscreenOperation.current) {
+      await fullscreenOperation.current
+    }
+    if (surface && surface.ownerDocument.fullscreenElement === surface) {
+      await surface.ownerDocument.exitFullscreen().catch(() => undefined)
+    }
+    element?.close()
+  }
 
   useEffect(() => {
     const element = dialog.current
@@ -67,15 +117,36 @@ export function MediaModal({
           onClose()
         }
       }}
+      onCancel={(event) => {
+        // Some browsers handle Escape before the dialog receives a cancel event.
+        if (surface && surface.ownerDocument.fullscreenElement === surface) {
+          event.preventDefault()
+          toggleFullscreen()
+        }
+      }}
       onKeyDown={onKeyDown}
     >
-      <div className="relative h-full w-full">
+      <div
+        ref={fullscreenLabels ? setSurface : undefined}
+        className={`relative h-full w-full ${styles.surface}`}
+      >
         {typeof children === 'function' ? (
           children(closeDialog)
         ) : (
           <>
-            <div className={`${styles.closeControl} absolute z-20`}>
-              <MediaControl action="close" label={closeLabel} onClick={closeDialog} />
+            <div className={`${styles.closeControl} absolute z-20 flex gap-2`}>
+              {supported && (
+                <MediaControl
+                  action={fullscreen ? 'exitFullscreen' : 'expand'}
+                  label={fullscreen ? fullscreenLabels.exit : fullscreenLabels.enter}
+                  onClick={toggleFullscreen}
+                />
+              )}
+              <MediaControl
+                action="close"
+                label={closeLabel}
+                onClick={(event) => void closeViewer(event)}
+              />
             </div>
             {children}
           </>

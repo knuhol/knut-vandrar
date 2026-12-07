@@ -3,10 +3,10 @@
 import { useTranslations } from 'next-intl'
 import { useEffect, useRef, useState } from 'react'
 import { HikeSection } from '../HikeSection/HikeSection'
+import { GalleryMosaic } from './GalleryMosaic'
 
 import styles from './HikeGallery.module.css'
 
-import { responsiveMedia } from '@/config/breakpoints'
 import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import { Button } from '@/components/Button'
 import { RevealImage } from '@/components/RevealImage'
@@ -24,7 +24,6 @@ type GalleryPhoto = {
   id: string
   width: number
   height: number
-  thumbnailSrc: string
   src: string
   alt: string
   caption?: string
@@ -187,6 +186,7 @@ function PhotoViewer({
     <MediaModal
       title={t('title')}
       closeLabel={t('close')}
+      fullscreenLabels={{ enter: t('enterFullscreen'), exit: t('exitFullscreen') }}
       onClose={onClose}
       keyboardShortcuts="ArrowLeft ArrowRight Home End"
       onKeyDown={(event) => {
@@ -339,7 +339,11 @@ export function HikeGallery({
   locale: Locale
 }) {
   const t = useTranslations('Site.gallery')
-  const [page, setPage] = useState(initialPage)
+  const [gallery, setGallery] = useState({
+    page: initialPage,
+    batchSizes: [initialPage.items.length],
+  })
+  const { page, batchSizes } = gallery
   const [busy, setBusy] = useState(false)
   const loadingPage = useRef(false)
   const [error, setError] = useState(false)
@@ -348,7 +352,6 @@ export function HikeGallery({
     width: photo.width,
     height: photo.height,
     src: imageUrl(photo.image_url, draft),
-    thumbnailSrc: imageUrl(photo.thumbnail_url, draft),
     alt: photo.alt || t('defaultAlt'),
     caption: photo.caption?.trim() || photo.alt.trim() || undefined,
   }))
@@ -378,7 +381,10 @@ export function HikeGallery({
         count += latest.items.length
       } while (throughEnd && latest.items.length > 0 && count < latest.total)
 
-      setPage({ ...latest, items: [...page.items, ...additional] })
+      setGallery({
+        page: { ...latest, items: [...page.items, ...additional] },
+        batchSizes: [...batchSizes, additional.length],
+      })
       return count
     } catch {
       setError(true)
@@ -389,6 +395,7 @@ export function HikeGallery({
     }
   }
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
+  const photoTrigger = useRef<HTMLButtonElement>(null)
   const hasPhotos = photos.length > 0
   const characterShortcutsEnabled = useCharacterShortcutsEnabled()
   const firstPhotoButton = useClickShortcut<HTMLButtonElement>('p', {
@@ -400,38 +407,19 @@ export function HikeGallery({
   }
 
   return (
-    <HikeSection
-      id="photos"
-      title={t('title')}
-      heading="hidden"
-      meta={t('count', { count: page.total })}
-    >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4 lg:grid-cols-4">
-        {photos.map((photo, index) => (
-          <button
-            ref={index === 0 ? firstPhotoButton : undefined}
-            key={photo.id}
-            type="button"
-            className="card-interactive relative aspect-[4/3] cursor-pointer overflow-hidden rounded-sm bg-beige"
-            aria-label={t('open', { number: index + 1, description: photo.alt })}
-            aria-haspopup="dialog"
-            aria-keyshortcuts={index === 0 && characterShortcutsEnabled ? 'P' : undefined}
-            onClick={() => {
-              trackHikeInteraction({ name: 'gallery_open', hikeId, hikeTitle, locale })
-              setSelectedIndex(index)
-            }}
-          >
-            <RevealImage
-              src={photo.thumbnailSrc}
-              alt={photo.alt}
-              fill
-              fit="cover"
-              sizes={`${responsiveMedia.wide} 25vw, ${responsiveMedia.tablet} 33vw, 50vw`}
-              unoptimized
-            />
-          </button>
-        ))}
-      </div>
+    <HikeSection id="photos" title={t('title')} heading="hidden">
+      <GalleryMosaic
+        items={page.items}
+        batchSizes={batchSizes}
+        draft={draft}
+        firstPhotoButton={firstPhotoButton}
+        shortcutEnabled={characterShortcutsEnabled}
+        onOpen={(index, trigger) => {
+          trackHikeInteraction({ name: 'gallery_open', hikeId, hikeTitle, locale })
+          photoTrigger.current = trigger
+          setSelectedIndex(index)
+        }}
+      />
       {hasMore && (
         <div className="mt-6 flex justify-center">
           <Button
@@ -461,6 +449,7 @@ export function HikeGallery({
           initialIndex={selectedIndex}
           onClose={() => {
             setSelectedIndex(null)
+            photoTrigger.current?.focus({ preventScroll: true })
           }}
         />
       )}

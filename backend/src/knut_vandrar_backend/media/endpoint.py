@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from knut_vandrar_backend.database.session import create_database_engine, engine
 from knut_vandrar_backend.media.archives import write_tar, write_zip
+from knut_vandrar_backend.media.backfill_gallery import backfill_gallery
 from knut_vandrar_backend.media.inventory import (
     PINS,
     check_references,
@@ -318,6 +319,17 @@ def serve(action: str, application: str, args: list[str]) -> None:
             reply({"files": 0, "bytes": 0, "protection": pin_inventory(root, "incoming", manifest)})
     elif action in {"cleanup", "cleanup-apply"}:
         do_cleanup(root, action == "cleanup-apply")
+    elif action == "backfill-gallery":
+        if args not in ([], ["--dry-run"]):
+            raise ValueError("Invalid gallery backfill options")
+        reply(
+            backfill_gallery(
+                root,
+                dry_run=bool(args),
+                progress=progress,
+                diagnostic=lambda message: event(detail=message),
+            )
+        )
     elif action == "cutover":
         database_cutover(
             root, application, RestoreOperation(args[0], settings.database_url.database or "")

@@ -11,12 +11,14 @@ function minimumWidth(name: string) {
 
 const desktop = minimumWidth('desktop')
 const wide = minimumWidth('wide')
+const ultraWide = minimumWidth('ultra-wide')
 
 export const responsiveMedia = {
   tablet: minimumWidth('tablet'),
   contentColumns: minimumWidth('content-columns'),
   desktop,
   wide,
-  fullHikeCover: `${minimumWidth('ultra-wide')}, ${wide} and (min-resolution: 2dppx)`,
+  ultraWide,
+  fullHikeCover: `${ultraWide}, ${wide} and (min-resolution: 2dppx)`,
   desktopHikeCover: `${wide}, ${desktop} and (min-resolution: 1.5dppx)`,
 }

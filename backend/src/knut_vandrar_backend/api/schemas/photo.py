@@ -2,7 +2,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from knut_vandrar_backend.api.schemas.pagination import Page
 from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead
+from knut_vandrar_backend.models.photo import FEATURED_PHOTO_LIMIT
 from knut_vandrar_backend.translations.fields import source_schema
 
 
@@ -17,17 +19,37 @@ class PhotoWrite(BaseModel):
     english: PhotoEnglish
 
 
+class PhotoSource(BaseModel):
+    url: str
+    width: int
+
+
 class PhotoRead(TranslatedSectionRead):
     id: UUID
     hike_id: UUID
     sort_order: int
+    featured: bool = False
     width: int
     height: int
     thumbnail_url: str
     image_url: str
+    sources: list[PhotoSource] = Field(default_factory=list)
     alt: str
     caption: str | None
     translation: dict[str, str | bool]
+
+
+class PhotoGalleryPage(Page[PhotoRead]):
+    featured_ids: list[UUID] = Field(default_factory=list)
+
+
+class PhotoFeaturedRead(BaseModel):
+    ids: list[UUID] = Field(max_length=FEATURED_PHOTO_LIMIT)
+
+
+class PhotoFeaturedWrite(PhotoFeaturedRead):
+    model_config = ConfigDict(extra="forbid")
+    expected: list[UUID] = Field(max_length=FEATURED_PHOTO_LIMIT)
 
 
 class PhotoOrder(BaseModel):

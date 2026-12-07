@@ -16,6 +16,7 @@ import {
   IconZoomOut,
   IconArrowsMinimize,
   IconMaximize,
+  IconMinimize,
   IconNavigation,
   IconZoom,
 } from '@tabler/icons-react'
@@ -31,6 +32,7 @@ const icons = {
   zoomOut: IconZoomOut,
   reset: IconArrowsMinimize,
   expand: IconMaximize,
+  exitFullscreen: IconMinimize,
   compass: IconNavigation,
   zoom: IconZoom,
   center: IconCurrentLocation,

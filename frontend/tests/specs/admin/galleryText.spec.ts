@@ -3,6 +3,7 @@ import { photoText, photoTextChanged, type GalleryPhoto } from '@/admin/galleryT
 const source: GalleryPhoto = {
   id: 'photo-1',
   hike_id: 'hike-1',
+  featured: false,
   sort_order: 0,
   width: 1200,
   height: 800,

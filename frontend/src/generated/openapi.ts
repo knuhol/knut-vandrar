@@ -1827,7 +1827,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_PhotoRead_"
+                  "$ref": "#/components/schemas/PhotoGalleryPage"
                 }
               }
             }
@@ -2287,6 +2287,87 @@ export const openapi = {
         }
       }
     },
+    "/api/hikes/{hike_id}/photos/featured": {
+      "put": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Set Featured",
+        "operationId": "set_featured_api_hikes__hike_id__photos_featured_put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "draft_owner",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Draft Owner"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoFeaturedWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoFeaturedRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
     "/api/hikes/{hike_id}/photos/cover": {
       "put": {
         "tags": [
@@ -2391,10 +2472,6 @@ export const openapi = {
             "in": "path",
             "required": true,
             "schema": {
-              "enum": [
-                "thumbnail",
-                "fullscreen"
-              ],
               "type": "string",
               "title": "Variant"
             }
@@ -16322,6 +16399,92 @@ export const openapi = {
         "type": "object",
         "title": "PhotoEnglish"
       },
+      "PhotoFeaturedRead": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "PhotoFeaturedRead"
+      },
+      "PhotoFeaturedWrite": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Ids"
+          },
+          "expected": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Expected"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ids",
+          "expected"
+        ],
+        "title": "PhotoFeaturedWrite"
+      },
+      "PhotoGalleryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "featured_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Featured Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PhotoGalleryPage"
+      },
       "PhotoOrder": {
         "properties": {
           "expected": {
@@ -16387,6 +16550,11 @@ export const openapi = {
             "type": "integer",
             "title": "Sort Order"
           },
+          "featured": {
+            "type": "boolean",
+            "title": "Featured",
+            "default": false
+          },
           "width": {
             "type": "integer",
             "title": "Width"
@@ -16402,6 +16570,13 @@ export const openapi = {
           "image_url": {
             "type": "string",
             "title": "Image Url"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoSource"
+            },
+            "type": "array",
+            "title": "Sources"
           },
           "alt": {
             "type": "string",
@@ -16447,6 +16622,24 @@ export const openapi = {
           "translation"
         ],
         "title": "PhotoRead"
+      },
+      "PhotoSource": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "width"
+        ],
+        "title": "PhotoSource"
       },
       "PhotoWrite": {
         "properties": {

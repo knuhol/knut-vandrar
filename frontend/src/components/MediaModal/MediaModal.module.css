@@ -4,6 +4,10 @@
   @apply bg-ink;
 }
 
+.surface:fullscreen {
+  @apply bg-ink;
+}
+
 .closeControl {
   top: max(calc(var(--spacing) * 2), env(safe-area-inset-top));
   right: max(calc(var(--spacing) * 2), env(safe-area-inset-right));
