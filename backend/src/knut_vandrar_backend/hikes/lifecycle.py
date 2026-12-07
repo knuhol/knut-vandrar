@@ -63,6 +63,10 @@ def duration(hike: Hike, now: datetime) -> timedelta | None:
     return elapsed if elapsed > timedelta() else None
 
 
+def tracking_boundaries_ordered(start: datetime | None, end: datetime | None) -> bool:
+    return start is None or end is None or instant(start) <= instant(end)
+
+
 def tracking_window(hike: Hike) -> tuple[datetime | None, datetime | None]:
     start = hike.tracking_start_at or hike.planned_start_at
     return (

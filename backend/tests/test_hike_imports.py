@@ -2,11 +2,13 @@
 
 from datetime import datetime
 from io import BytesIO
+from typing import Any, cast
 from uuid import uuid4
 from zipfile import ZipFile
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from tests.helpers import _get_jobs
 from tests.test_garmin_tracking import _fix, _kml
@@ -26,12 +28,12 @@ def archive(*members: tuple[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-def draft(client: TestClient, place: str, **fields: object) -> dict:
+def draft(client: TestClient, place: str, **fields: object) -> dict[str, Any]:
     response = client.post(
         IMPORTS, json={"request_id": str(uuid4()), "location_id": place, **fields}
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    return cast(dict[str, Any], response.json())
 
 
 def test_preview_is_role_specific_and_has_no_persisted_review(client: TestClient) -> None:
@@ -217,11 +219,19 @@ def test_scoped_updates_preserve_other_fields_and_reject_stale_changes(client: T
     path = f"/api/hikes/{created['id']}"
     context = {"published": False, "status": "planned"}
 
-    def patch(*changes: dict):
+    def patch(*changes: dict[str, object]) -> Response:
         return client.patch(path, json={"changes": changes, "context": context})
 
-    notes = {"path": ["english", "summary_markdown"], "before": "", "value": "Draft notes"}
-    tagline = {"path": ["english", "tagline"], "before": None, "value": "From another window"}
+    notes: dict[str, object] = {
+        "path": ["english", "summary_markdown"],
+        "before": "",
+        "value": "Draft notes",
+    }
+    tagline: dict[str, object] = {
+        "path": ["english", "tagline"],
+        "before": None,
+        "value": "From another window",
+    }
     assert patch(notes).is_success
     second = patch(tagline)
     assert second.is_success and second.json()["translation"]["summary_markdown"] == "Draft notes"
@@ -229,3 +239,24 @@ def test_scoped_updates_preserve_other_fields_and_reject_stale_changes(client: T
     assert patch(stale, {"path": ["ascent_m"], "before": None, "value": 30}).status_code == 412
     assert client.get(path).json()["ascent_m"] is None
     assert _get_jobs(client) == []
+
+
+def test_planning_filename_is_not_a_title_ahead_of_recording_metadata(client: TestClient) -> None:
+    place = location(client)
+
+    def title(planning: bytes) -> str:
+        result = draft(
+            client,
+            place,
+            status="completed",
+            recorded=file(GPX.replace(b"Test route", b"Recorded hike")),
+            template={
+                "mode": "custom",
+                "direction": "forward",
+                "planning": file(planning, "attachment.gpx"),
+            },
+        )
+        return str(client.get(f"/api/hikes/{result['id']}").json()["translation"]["title"])
+
+    assert title(GPX.replace(b"<name>Test route</name>", b"")) == "Recorded hike"
+    assert title(GPX.replace(b"Test route", b"Planned hike")) == "Planned hike"

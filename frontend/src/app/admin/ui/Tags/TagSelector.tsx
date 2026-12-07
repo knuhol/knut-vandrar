@@ -266,6 +266,7 @@ export function EntityTagsPanel({
 }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const errorId = useId()
   const [query, setQuery] = useState('')
   const [staged, setStaged] = useState<Partial<Record<string, TagSummary>>>({})
   const ids = value.filter((id) => !staged[id]).join(',')
@@ -351,8 +352,11 @@ export function EntityTagsPanel({
       <Button
         ref={trigger}
         variant="outlined"
+        color={error ? 'error' : 'primary'}
         sx={{ alignSelf: 'flex-start' }}
         aria-expanded={open}
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={error ? errorId : undefined}
         onClick={() => {
           if (open) {
             options.reset()
@@ -380,7 +384,11 @@ export function EntityTagsPanel({
         />
       )}
       {readError && <ReadError message={readError} retry={refresh} />}
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && (
+        <Alert id={errorId} severity="error">
+          {error}
+        </Alert>
+      )}
     </Panel>
   )
 }

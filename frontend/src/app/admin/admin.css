@@ -287,7 +287,8 @@ body.admin-theme [data-admin-validation-action][aria-invalid='true'] {
   border-color: var(--mui-admin-validation-error);
 }
 
-
-[data-editor-field-row]:has([data-automation-backed="true"]) :is(.MuiInputBase-input, [data-comparison-value]) {
+body.admin-theme
+  :is([data-editor-field-row], [data-comparison-cell]):has([data-automation-backed='true'])
+  :is(.MuiInputBase-input, [data-comparison-read-only] .MuiTypography-root) {
   color: var(--mui-palette-primary-main);
 }

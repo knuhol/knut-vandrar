@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from knut_vandrar_backend.api import tracking
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.models.enums import HikeStatus
+from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings, GarminSync
@@ -115,7 +115,7 @@ def _seed(root: Path) -> UUID:
         db.add(collection)
         db.flush()
         hike.track_collection_id = collection.id
-        hike.route_direction = "forward"
+        hike.route_direction = RouteDirection.FORWARD
         db.add(
             TrackRoute(
                 collection_id=collection.id,
@@ -372,7 +372,7 @@ def test_worker_backfills_and_retries_rate_limited_windows(
         db.add(collection)
         db.flush()
         hike.track_collection_id = collection.id
-        hike.route_direction = "forward"
+        hike.route_direction = RouteDirection.FORWARD
         hike_id = hike.id
 
     now = START + timedelta(days=2)

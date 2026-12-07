@@ -9,6 +9,7 @@ from sqlalchemy import and_, case, cast, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
 
 from knut_vandrar_backend.database.session import SessionLocal
+from knut_vandrar_backend.hikes.automation import protected
 from knut_vandrar_backend.models.enums import AccommodationType
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightLookup, OvernightStay
@@ -22,6 +23,7 @@ from knut_vandrar_backend.overnights.poi import (
     match_accommodation,
 )
 from knut_vandrar_backend.overnights.service import (
+    ACCOMMODATION_LOOKUP_BACKOFF,
     location_key,
     project_stay_to_land,
     refresh_accommodation,
@@ -34,7 +36,6 @@ logger = logging.getLogger(__name__)
 LOCK_ID = 675_282_016
 BATCH_SIZE = 12
 REQUEST_INTERVAL = timedelta(minutes=15)
-FAILURE_BACKOFF = timedelta(minutes=30)
 
 
 def lookup(
@@ -80,14 +81,23 @@ def enrich_next() -> None:
         for stay in db.scalars(location_checks):
             stay.location_status = check_location(stay.latitude, stay.longitude, now)
             stay.location_checked_at = now
-            if stay.location_status == "water" and not stay.manual and not reviewed_nights(stay):
+            if (
+                stay.location_status == "water"
+                and not stay.manual
+                and not reviewed_nights(stay)
+                and not protected(stay, "overnight_coordinates")
+            ):
                 hike = db.get(Hike, stay.hike_id)
                 if hike is not None:
                     projected = project_stay_to_land(db, hike, [stay.longitude, stay.latitude], now)
                     if projected is not None:
                         stay.longitude, stay.latitude = projected
                         stay.location_status = "land"
-            if not stay.manual:
+            if (
+                not stay.manual
+                and "accommodation" not in (stay.automation or {})
+                and not protected(stay, "accommodation")
+            ):
                 refresh_accommodation(db, stay, now)
         db.flush()
 
@@ -96,6 +106,7 @@ def enrich_next() -> None:
         candidates = (
             OvernightStay.deleted.is_(False),
             OvernightStay.manual.is_(False),
+            OvernightStay.automation["accommodation"]["enabled"].as_boolean().is_(None),
             OvernightStay.location_status == "land",
             func.jsonb_path_exists(
                 cast(OvernightStay.field_nights, JSONB), "$.*.reviewed_at"
@@ -119,7 +130,7 @@ def enrich_next() -> None:
             .limit(1)
         )
         if last is None or now - utc(last.checked_at) >= (
-            FAILURE_BACKOFF if last.failed else REQUEST_INTERVAL
+            ACCOMMODATION_LOOKUP_BACKOFF if last.failed else REQUEST_INTERVAL
         ):
             pending = db.execute(
                 select(
@@ -132,7 +143,7 @@ def enrich_next() -> None:
                         OvernightLookup.key.is_(None),
                         and_(
                             OvernightLookup.failed.is_(True),
-                            OvernightLookup.checked_at <= now - FAILURE_BACKOFF,
+                            OvernightLookup.checked_at <= now - ACCOMMODATION_LOOKUP_BACKOFF,
                         ),
                     ),
                 )

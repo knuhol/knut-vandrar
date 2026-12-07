@@ -10,18 +10,24 @@ from knut_vandrar_backend.tracks.import_zip import MAX_ARCHIVE_BYTES, ordered_gp
 from knut_vandrar_backend.tracks.service import StageUpload
 
 
-def stage_from_gpx(filename: str, data: bytes) -> StageUpload:
+def _read_stage(filename: str, data: bytes) -> tuple[StageUpload, str | None]:
     root, _ = parse_gpx(data)
     name = root.findtext(f"{NS}metadata/{NS}name") or root.findtext(f"{NS}trk/{NS}name")
-    return StageUpload(data, clean_name(name or PurePosixPath(filename).stem)[:300])
+    title = clean_name(name)[:300] if name else None
+    fallback = clean_name(PurePosixPath(filename).stem)[:300]
+    return StageUpload(data, title or fallback), title or None
 
 
-def template_upload(filename: str, data: bytes) -> tuple[str, list[StageUpload]]:
+def stage_from_gpx(filename: str, data: bytes) -> StageUpload:
+    return _read_stage(filename, data)[0]
+
+
+def template_upload(filename: str, data: bytes) -> tuple[str, list[StageUpload], str | None]:
     if len(data) > MAX_ARCHIVE_BYTES:
         raise ValueError("Planning upload exceeds 35 MB.")
     if filename.lower().endswith(".gpx"):
-        stage = stage_from_gpx(filename, data)
-        return stage.name or "Route", [stage]
+        stage, title = _read_stage(filename, data)
+        return stage.name or "Route", [stage], title
     if not filename.lower().endswith(".zip"):
         raise ValueError("Upload a GPX file or a ZIP of GPX stages.")
     try:
@@ -32,7 +38,9 @@ def template_upload(filename: str, data: bytes) -> tuple[str, list[StageUpload]]
     except BadZipFile as exc:
         raise ValueError("Invalid GPX ZIP.") from exc
     if has_manifest:
-        return read_bundle(data)
-    return PurePosixPath(filename).stem[:300], [
-        stage_from_gpx(name, raw) for name, raw in ordered_gpx(data)
-    ]
+        name, stages = read_bundle(data)
+        return name, stages, name
+    parts = [_read_stage(name, raw) for name, raw in ordered_gpx(data)]
+    stages = [stage for stage, _ in parts]
+    title = parts[0][1] if len(parts) == 1 else None
+    return PurePosixPath(filename).stem[:300], stages, title

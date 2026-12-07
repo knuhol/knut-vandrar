@@ -8,11 +8,10 @@ from xml.etree import ElementTree as ET
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 
 from knut_vandrar_backend.api.hikes import DatabaseSession, hike_field_error, publication_revision
 from knut_vandrar_backend.api.tracks import RouteFile, lock_location
-from knut_vandrar_backend.hikes.automation import enable
 from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone
 from knut_vandrar_backend.hikes.publication import (
     PublicationError,
@@ -24,7 +23,6 @@ from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import LocationTranslation
-from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.models.tracking import GarminPoint, HikeImportOperation, HikeRecordedFile
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE, settings
@@ -40,7 +38,13 @@ from knut_vandrar_backend.tracking.store import eligible_points, has_raw_live
 from knut_vandrar_backend.tracks.gpx import NS
 from knut_vandrar_backend.tracks.itinerary import RouteScopeError, select_itinerary
 from knut_vandrar_backend.tracks.recorded_route import optimise_recording
-from knut_vandrar_backend.tracks.selection import change_template, validate_selection
+from knut_vandrar_backend.tracks.selection import (
+    apply_route_scope,
+    change_template,
+    release_owned_template,
+    require_template_replacement,
+    validate_selection,
+)
 from knut_vandrar_backend.tracks.service import StageUpload, new_template, stages_for
 from knut_vandrar_backend.tracks.uploads import template_upload
 from knut_vandrar_backend.translations.core import unique_slug
@@ -236,9 +240,8 @@ def assign_template(
     recordings: list[RecordingPart],
     *,
     confirmed: bool = False,
-) -> None:
-    previous_id = hike.track_collection_id
-    before_scope = hike.start_stage, hike.end_stage, hike.route_direction
+) -> str | None:
+    planning_title = None
     if selection.mode == "existing":
         if not selection.template_id or selection.planning:
             raise ValueError("Choose an existing route template.")
@@ -254,33 +257,17 @@ def assign_template(
         if selection.mode == "custom":
             if not selection.planning:
                 raise ValueError("Upload the new planning GPX or ZIP.")
-            name, stages = template_upload(selection.planning.filename, selection.planning.decode())
+            name, stages, planning_title = template_upload(
+                selection.planning.filename, selection.planning.decode()
+            )
         else:
             if not recordings or selection.planning:
                 raise ValueError("Upload an actual recording to derive a template.")
             name, stages = recordings[0].name or "Recorded route", derived_stages(recordings)
-        if hike.track_collection_id:
-            if hike.status == HikeStatus.ONGOING:
-                raise ValueError("The current template cannot be replaced while ongoing.")
-            if hike.published:
-                raise ValueError(
-                    "Unpublish the hike before replacing its route with a new draft template."
-                )
-            if not confirmed:
-                raise ValueError(
-                    "Confirm that replacement removes all stage corrections and the stopping stage."
-                )
-            previous = db.get(TrackCollection, hike.track_collection_id, with_for_update=True)
-            if previous and previous.hike_id == hike.id:
-                db.execute(delete(StageCompletion).where(StageCompletion.hike_id == hike.id))
-                hike.stop_stage = hike.start_stage = hike.end_stage = hike.track_collection_id = (
-                    None
-                )
-                hike.route_direction = None
-                db.flush()
-                db.delete(previous)
-                db.flush()
         protect_transaction(db, settings.media_root)
+        if hike.track_collection_id:
+            require_template_replacement(hike, published=False, confirmed=confirmed)
+            release_owned_template(db, hike)
         template = new_template(db, name[:300], stages, settings.media_root, hike_id=hike.id)
         template.details = {"optimized_recording": selection.mode == "recorded"}
         db.flush()
@@ -288,29 +275,15 @@ def assign_template(
         stages_for(db, template.id), selection.start_stage, selection.end_stage, selection.direction
     )
     change_template(db, hike, template, confirmed=confirmed)
-    hike.route_direction = scope.direction
-    hike.start_stage, hike.end_stage = selection.start_stage, selection.end_stage
-    selected_ids = {stage.id for stage in scope.stages}
-    if previous_id != template.id or (hike.stop_stage and hike.stop_stage not in selected_ids):
-        hike.stop_stage = None
-        enable(hike, "stopping_stage")
-    if previous_id == template.id and before_scope != (
-        hike.start_stage,
-        hike.end_stage,
-        hike.route_direction,
-    ):
-        db.execute(
-            delete(StageCompletion).where(
-                StageCompletion.hike_id == hike.id, StageCompletion.track_id.not_in(selected_ids)
-            )
-        )
+    apply_route_scope(db, hike, scope, selection.start_stage, selection.end_stage)
+    return planning_title
 
 
 @router.post("/preview/{role}")
 def preview_source(role: Literal["planning", "recorded", "mapshare"], file: RouteFile) -> Preview:
     if role == "planning":
         try:
-            title, uploads = template_upload(file.filename, file.decode())
+            title, uploads, _ = template_upload(file.filename, file.decode())
             from knut_vandrar_backend.tracks.gpx import parse_gpx
 
             return Preview(
@@ -363,8 +336,9 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
     db.add(hike)
     db.flush()
     try:
-        if body.template:
-            assign_template(db, hike, body.template, recordings)
+        planning_title = (
+            assign_template(db, hike, body.template, recordings) if body.template else None
+        )
     except RouteScopeError as error:
         raise hike_field_error(error.field, str(error)) from error
     except ValueError as error:
@@ -384,10 +358,7 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
     template = (
         db.get(TrackCollection, hike.track_collection_id) if hike.track_collection_id else None
     )
-    custom = (
-        template.name if body.template and body.template.mode == "custom" and template else None
-    )
-    title = custom or next((part.name for part in recordings if part.name.strip()), None)
+    title = planning_title or next((part.name for part in recordings if part.name.strip()), None)
     if not title:
         title = (template.name if template else location_title) or "Hike"
         if hike.actual_start_at and (zone := hike_zone(hike)):

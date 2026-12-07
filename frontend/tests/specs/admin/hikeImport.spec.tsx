@@ -30,8 +30,15 @@ test('previews a custom route, requires relative direction, and creates a planne
   render(<HikeImport onSaved={onSaved} />)
   const labels = messages.hikeImport
   expect(screen.queryByRole('textbox', { name: labels.timeZone })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: labels.required })).toHaveAccessibleDescription(
+    messages.editor.readiness.missing,
+  )
+  expect(screen.getByText(labels.locationMissing)).toBeVisible()
   fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.locationMode }))
   fireEvent.click(await screen.findByRole('option', { name: 'Forest area' }))
+  expect(screen.getByRole('button', { name: labels.required })).toHaveAccessibleDescription(
+    messages.editor.readiness.ready,
+  )
   fireEvent.click(screen.getByRole('button', { name: labels.optional }))
   fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.routeMode }))
   fireEvent.click(screen.getByRole('option', { name: labels.stageless }))

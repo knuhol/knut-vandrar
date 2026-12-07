@@ -24,7 +24,11 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.location import check_location
 from knut_vandrar_backend.overnights.poi import nearby_pois
-from knut_vandrar_backend.overnights.service import read_stays, source_dates
+from knut_vandrar_backend.overnights.service import (
+    read_stays,
+    reconcile_stay_accommodation,
+    source_dates,
+)
 
 STAY_GROUPS = ("accommodation", "overnight_coordinates", "overnight_dates", "arrival", "departure")
 
@@ -59,7 +63,12 @@ def _stay_read(row: OvernightStay, *, admin: bool = False) -> OvernightStayRead:
 
 
 def _save(
-    payload: OvernightStayWrite, hike: Hike, row: OvernightStay, db: DatabaseSession
+    payload: OvernightStayWrite,
+    hike: Hike,
+    row: OvernightStay,
+    db: DatabaseSession,
+    *,
+    asserted: frozenset[str] = frozenset(),
 ) -> OvernightStay:
     dates = {day.isoformat() for day in payload.overnight_dates}
     for other in read_stays(db, hike.id):
@@ -67,10 +76,8 @@ def _save(
             continue
         raise HTTPException(409, "Dates overlap another overnight stay")
     now = datetime.now(UTC)
-    if (row.latitude, row.longitude) != (
-        payload.latitude,
-        payload.longitude,
-    ) or row.location_status != "land":
+    position_changed = (row.latitude, row.longitude) != (payload.latitude, payload.longitude)
+    if position_changed or row.location_status != "land":
         location_status = check_location(payload.latitude, payload.longitude, now)
         if location_status == "water":
             raise HTTPException(422, "Select overnight coordinates on land")
@@ -80,7 +87,10 @@ def _save(
     values = {**payload.model_dump(exclude={"overnight_dates"}), "overnight_dates": sorted(dates)}
     if hike.status in TERMINAL:
         for group in STAY_GROUPS:
-            if any(getattr(row, field) != values[field] for field in GROUPS[group].fields):
+            if any(
+                field in asserted or getattr(row, field) != values[field]
+                for field in GROUPS[group].fields
+            ):
                 protect(row, group)
     else:
         row.suppressed_dates = sorted(set(row.suppressed_dates or []) | set(current_dates))
@@ -90,7 +100,8 @@ def _save(
         setattr(row, key, value)
     row.provisional_date = None
     row.stationary_since = None
-    row.enrichment_key = None
+    if position_changed or row.location_status != "land":
+        row.enrichment_key = None
     kept = {
         day: evidence.copy() for day, evidence in (row.field_nights or {}).items() if day in dates
     }
@@ -200,7 +211,8 @@ def patch_overnight(
         mode="json", include=set(OvernightStayWrite.model_fields)
     )
     payload = patch.validate_values(OvernightStayWrite, patch.apply(current))
-    return _save(payload, hike, row, db)
+    asserted = frozenset(change.path[0] for change in patch.changes if len(change.path) == 1)
+    return _save(payload, hike, row, db, asserted=asserted)
 
 
 @router.put("/{stay_id}", response_model=OvernightStayRead)
@@ -225,7 +237,10 @@ def set_stay_automation(
     row = _stay(db, hike_id, stay_id)
     try:
         apply_choice(row, group, payload.enabled, payload.source)
-        reconcile_hike(db, hike, datetime.now(UTC))
+        now = datetime.now(UTC)
+        reconcile_hike(db, hike, now)
+        if group == "accommodation" and not row.field_nights and row.provisional_date is None:
+            reconcile_stay_accommodation(db, row, now)
         validate_final_publication(db, hike)
     except PublicationError as exc:
         raise HTTPException(422, exc.issues) from exc

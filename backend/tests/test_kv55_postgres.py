@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, func, make_url, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -22,6 +23,7 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.models.tracking import GarminPoint
+from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.tracking.ingest import ingest_fixes
 from knut_vandrar_backend.tracks.selection import change_template, validate_selection
@@ -126,3 +128,230 @@ def test_raw_polling_fix_survives_editorial_rollback(postgres: Engine) -> None:
     with Session(postgres) as db:
         assert db.scalar(select(func.count()).select_from(GarminPoint)) == 1
         assert db.get_one(Hike, key).status == HikeStatus.ONGOING
+
+
+def test_background_overnight_enrichment_keeps_protected_values(
+    postgres: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy.orm import sessionmaker
+
+    from knut_vandrar_backend.hikes.automation import protect
+    from knut_vandrar_backend.models.overnight import OvernightStay
+    from knut_vandrar_backend.overnights import osm
+
+    monkeypatch.setattr(osm, "SessionLocal", sessionmaker(bind=postgres))
+    monkeypatch.setattr(osm, "check_location", lambda *_: "water")
+    monkeypatch.setattr(osm, "project_stay_to_land", lambda *_: [15.01, 59.01])
+    key = uuid4()
+    hike_id = uuid4()
+    with Session(postgres) as db, db.begin():
+        db.add(Hike(id=hike_id, status=HikeStatus.COMPLETED, initial_status=HikeStatus.COMPLETED))
+        db.flush()
+        stay = OvernightStay(
+            id=key,
+            hike_id=hike_id,
+            latitude=59,
+            longitude=15,
+            accommodation_type="shelter",
+            name="Manual shelter name",
+            overnight_dates=["2026-06-01"],
+        )
+        protect(stay, "overnight_coordinates")
+        protect(stay, "accommodation")
+        db.add(stay)
+
+    osm.enrich_next()
+
+    with Session(postgres) as db:
+        stay = db.get_one(OvernightStay, key)
+        assert stay.location_status == "water"
+        assert (stay.latitude, stay.longitude) == (59, 15)
+        assert (stay.accommodation_type, stay.name) == ("shelter", "Manual shelter name")
+
+
+@pytest.fixture
+def native_client(
+    client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
+) -> TestClient:
+    from dataclasses import replace
+
+    from sqlalchemy.orm import sessionmaker
+
+    from knut_vandrar_backend.api import field
+    from knut_vandrar_backend.database.dependencies import get_db
+    from knut_vandrar_backend.main import app
+    from knut_vandrar_backend.models.tracking import GarminSettings
+    from knut_vandrar_backend.tracking import discovery, worker
+
+    local = sessionmaker(bind=postgres, autoflush=False)
+
+    def isolated_db() -> Iterator[Session]:
+        with local() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, isolated_db)
+    monkeypatch.setattr(worker, "SessionLocal", local)
+    for module in (field, discovery, worker):
+        monkeypatch.setattr(
+            module, "settings", replace(module.settings, garmin_mapshare_username="audit-fixture")
+        )
+    with local.begin() as db:
+        config = db.get(GarminSettings, 1)
+        if config is None:
+            db.add(GarminSettings(id=1, password="audit-fixture"))
+        else:
+            config.password = "audit-fixture"
+    return client
+
+
+def test_field_and_full_editor_cannot_start_the_same_hike_twice(native_client: TestClient) -> None:
+    from tests.test_kv55_domain import publishable_plan
+
+    hike_id, _, _ = publishable_plan(native_client)
+    barrier = Barrier(2, timeout=5)
+
+    def field() -> int:
+        barrier.wait()
+        return native_client.post(f"/api/admin/field/{hike_id}/start").status_code
+
+    def editor() -> int:
+        barrier.wait()
+        return native_client.patch(
+            f"/api/hikes/{hike_id}",
+            json={
+                "context": {"published": True, "status": "planned"},
+                "changes": [{"path": ["status"], "before": "planned", "value": "ongoing"}],
+            },
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as threads:
+        a = threads.submit(field)
+        b = threads.submit(editor)
+        results = a.result(timeout=12), b.result(timeout=12)
+    assert results in {(204, 412), (409, 200)}, results
+    result = native_client.get(f"/api/hikes/{hike_id}").json()
+    assert result["status"] == "ongoing" and result["tracking_start_at"] is not None
+    assert result["actual_start_at"] is None
+
+
+def test_poll_boundary_finish_and_retry_are_serialized(
+    native_client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.api import hikes
+    from knut_vandrar_backend.models.tracking import GarminSync
+    from knut_vandrar_backend.tracking import worker
+    from tests.test_kv55_domain import GPX, file, publishable_plan
+
+    hike_id, _, _ = publishable_plan(native_client)
+    key = UUID(hike_id)
+    path = f"/api/hikes/{hike_id}"
+    imports = f"/api/hike-imports/{hike_id}/datasets/recorded"
+    field_path = f"/api/admin/field/{hike_id}"
+    now = datetime.now(UTC)
+    start = now - timedelta(hours=2)
+    boundary = now - timedelta(minutes=5)
+    configured = native_client.patch(
+        path,
+        json={
+            "context": {"published": True, "status": "planned"},
+            "confirm_calendar_reset": True,
+            "changes": [
+                {"path": ["tracking_start_at"], "before": None, "value": start.isoformat()}
+            ],
+        },
+    )
+    assert configured.is_success, configured.text
+    assert native_client.post(field_path + "/start").status_code == 204
+    fixes = [
+        Fix(identity, at, now, {"valid": True, "event": "", "coordinates": [15, lat]})
+        for identity, at, lat in (
+            ("first", start + timedelta(minutes=10), 59),
+            ("eligible-end", start + timedelta(minutes=30), 59.005),
+            ("after-cutoff", now - timedelta(minutes=1), 59.01),
+        )
+    ]
+    feed_entered, release_feed, edit_entered = Event(), Event(), Event()
+
+    def edit_lock(db: Session) -> None:
+        edit_entered.set()
+        lock_tracking(db)
+
+    def feed(*_args: object) -> list[Fix]:
+        feed_entered.set()
+        assert release_feed.wait(8)
+        return fixes
+
+    monkeypatch.setattr(hikes, "lock_tracking", edit_lock)
+    monkeypatch.setattr(worker, "fetch_fixes", feed)
+    with ThreadPoolExecutor(max_workers=2) as threads:
+        poll = threads.submit(worker.poll)
+        assert feed_entered.wait(8)
+        edit = threads.submit(
+            native_client.patch,
+            path,
+            json={
+                "context": {"published": True, "status": "ongoing"},
+                "confirm_calendar_reset": True,
+                "changes": [
+                    {"path": ["tracking_end_at"], "before": None, "value": boundary.isoformat()}
+                ],
+            },
+        )
+        try:
+            assert edit_entered.wait(8)
+            assert not edit.done()
+        finally:
+            release_feed.set()
+        poll.result(timeout=12)
+        response = edit.result(timeout=12)
+    assert response.is_success, response.text
+    assert datetime.fromisoformat(response.json()["actual_end_at"]) == fixes[1].recorded_at
+    assert native_client.get(path).json()["status"] == "ongoing"
+    with Session(postgres) as db:
+        assert db.scalar(select(func.count()).select_from(GarminPoint)) == 3
+        assert db.get_one(GarminSync, key).covered_until is not None
+
+    finish_entered, release_finish, import_entered = Event(), Event(), Event()
+    from knut_vandrar_backend.api import hike_imports
+
+    def final_feed(*_args: object) -> list[Fix]:
+        finish_entered.set()
+        assert release_finish.wait(8)
+        return fixes
+
+    def import_lock(db: Session) -> None:
+        import_entered.set()
+        lock_tracking(db)
+
+    monkeypatch.setattr(worker, "fetch_fixes", final_feed)
+    monkeypatch.setattr(hike_imports, "lock_tracking", import_lock)
+    receipt = str(uuid4())
+    attempt = {
+        "request_id": receipt,
+        "expected": response.json()["publication_revision"],
+        "file": file(GPX),
+    }
+    with ThreadPoolExecutor(max_workers=2) as threads:
+        finish = threads.submit(
+            native_client.post, field_path + "/finish", json={"status": "completed"}
+        )
+        assert finish_entered.wait(8)
+        stale = threads.submit(native_client.put, imports, json=attempt)
+        try:
+            assert import_entered.wait(8)
+            assert not stale.done()
+        finally:
+            release_finish.set()
+        ended = finish.result(timeout=12)
+        assert stale.result(timeout=12).status_code == 412
+    assert ended.is_success, ended.text
+    assert ended.json()["final_mapshare_error"] is None
+    saved = native_client.get(path).json()
+    assert saved["status"] == "completed"
+    assert datetime.fromisoformat(saved["tracking_end_at"]) == boundary
+    retry = {**attempt, "expected": saved["publication_revision"]}
+    applied = native_client.put(imports, json=retry)
+    assert applied.is_success, applied.text
+    assert native_client.put(imports, json=retry).json() == applied.json()
+    with Session(postgres) as db:
+        assert db.scalar(select(func.count()).select_from(GarminPoint)) == 5

@@ -232,6 +232,7 @@ export function EditorFieldRow({
       <Box
         sx={{
           position: 'relative',
+          isolation: labelAdornment ? 'isolate' : undefined,
           minWidth: 0,
           '--admin-field-label-end-padding': labelAdornment ? '24px' : '0px',
           ...(vertical
@@ -269,7 +270,7 @@ export function EditorFieldRow({
               alignItems: 'center',
               minHeight: 'var(--admin-field-label-height)',
               pointerEvents: 'none',
-              zIndex: 1,
+              zIndex: 2,
               '& > *': { gridColumn: 1, justifySelf: 'end', pointerEvents: 'auto' },
             }}
           >

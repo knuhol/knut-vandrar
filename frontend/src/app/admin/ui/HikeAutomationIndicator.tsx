@@ -2,7 +2,7 @@ import { createContext, useContext, useId, useState } from 'react'
 import { Alert, Box, Button, IconButton, Popover, Stack, Tooltip, Typography } from '@mui/material'
 import { Slash, WandSparkles } from 'lucide-react'
 import { adminFieldLabel, record, text, type Json } from '@/admin/resources'
-import { canPopulateHikeField } from '@/admin/hikeAutomation'
+import { automationForField, canPopulateHikeField } from '@/admin/hikeAutomation'
 import messages from '@/admin/messages/en.json'
 
 type Section = Parameters<typeof canPopulateHikeField>[0]
@@ -45,15 +45,7 @@ export function HikeAutomationIndicator({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const alias: Record<string, string> = {
-    accommodation: 'accommodation_type',
-    firstDate: 'overnight_dates',
-    nights: 'overnight_dates',
-  }
-  const group = Object.entries(state?.groups ?? {}).find(([, candidate]) => {
-    const fields = record(candidate).fields
-    return Array.isArray(fields) && fields.includes(alias[field] ?? field)
-  })
+  const group = automationForField(state?.groups ?? {}, field)
   if (!group || !canPopulateHikeField(section, field) || !state) {
     return null
   }

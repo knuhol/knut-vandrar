@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from sqlalchemy.orm import Session, sessionmaker
 
+from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tags.service import assignments, write_assignments
@@ -254,7 +255,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         db.add(collection)
         db.flush()
         entry.track_collection_id = collection.id
-        entry.route_direction = "forward"
+        entry.route_direction = RouteDirection.FORWARD
         for position, (start, end) in enumerate(((15, 15.003), (15.003, 15.006))):
             gpx = f"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk>
                 <trkseg><trkpt lat="59" lon="{start}"/><trkpt lat="59" lon="{end}"/></trkseg>

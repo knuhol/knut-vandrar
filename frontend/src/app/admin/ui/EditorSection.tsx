@@ -2,6 +2,7 @@
 
 import { createContext, useEffect, useId } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
+import { WandSparkles } from 'lucide-react'
 
 import {
   editorSectionInset,
@@ -23,7 +24,7 @@ export function EditorSection({
   disabled: detailDisabled,
   dirty,
   nestedDirty,
-  canFillFromImport = false,
+  automationEnabled = false,
   validationError = false,
   sectionId,
   summary: detailSummary,
@@ -36,7 +37,7 @@ export function EditorSection({
   children?: React.ReactNode
   nestedDirty?: boolean
   dirty?: boolean
-  canFillFromImport?: boolean
+  automationEnabled?: boolean
   validationError?: boolean
   sectionId?: string
   summary?: string
@@ -129,13 +130,13 @@ export function EditorSection({
         id={`${id}-heading`}
         aria-controls={`${id}-content`}
         aria-labelledby={
-          canFillFromImport || sections.numbered || indexed
+          automationEnabled || sections.numbered || indexed
             ? `${id}-title${marked ? ` ${id}-dirty` : ''}`
             : undefined
         }
         aria-describedby={
           [
-            canFillFromImport ? `${id}-import` : '',
+            automationEnabled ? `${id}-automation` : '',
             status ? `${id}-status` : '',
             validationError ? `${id}-validation` : '',
             (indexed || sections.numbered) && progress && !status && !validationError
@@ -197,14 +198,9 @@ export function EditorSection({
             {summary}
           </Typography>
         )}
-        {canFillFromImport && (
-          <span id={`${id}-import`}>
-            <Chip
-              size="small"
-              color="info"
-              variant="outlined"
-              label={messages.hikeImport.fieldBadge}
-            />
+        {automationEnabled && (
+          <span id={`${id}-automation`} title={messages.wand.sectionEnabled}>
+            <WandSparkles size={14} role="img" aria-label={messages.wand.sectionEnabled} />
           </span>
         )}
         {(dirty !== undefined || nestedDirty !== undefined) && (

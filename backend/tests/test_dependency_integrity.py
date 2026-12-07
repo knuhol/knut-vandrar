@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from alembic import command
 from knut_vandrar_backend import settings as config
 from knut_vandrar_backend.api import locations, tracks
+from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.track import TrackCollection
@@ -95,7 +96,7 @@ def test_delete_and_assignment_lock_orders(
         assert hike is not None
         if dependency == "selection":
             hike.track_collection_id = template_id
-            hike.route_direction = "forward"
+            hike.route_direction = RouteDirection.FORWARD
         else:
             hike.location_id = location_id
         db.flush()

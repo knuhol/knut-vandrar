@@ -27,7 +27,7 @@ from knut_vandrar_backend.maps.geometry import distance, segments, track_bytes
 from knut_vandrar_backend.maps.progress import project_stop
 
 SOURCE_REVISION = "056_unified_photo_storage"
-DESTINATION_REVISION = "057_kv55_domain"
+DESTINATION_REVISION = "058_kv55_featured_gallery"
 SEED_TABLES = frozenset(
     {
         "info_card_types",

@@ -1,11 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HikeAutomation } from '@/app/admin/ui/HikeAutomationIndicator'
+import { EditorSection } from '@/app/admin/ui/EditorSection'
+import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { HikeDates } from '@/app/admin/ui/HikeDates'
-import {
-  canPopulateHikeField,
-  canPopulateHikeSection,
-  overnightStayEntryFields,
-} from '@/admin/hikeAutomation'
+import { canPopulateHikeField, sectionAutomationEnabled } from '@/admin/hikeAutomation'
 import messages from '@/admin/messages/en.json'
 import { schemaFor } from '@/admin/resources'
 
@@ -59,17 +57,49 @@ test('actual date wands remain available when manual date entry is read-only', a
   })
 })
 
-test('section badges require at least one entry field and no applicable manual fields', () => {
-  expect(canPopulateHikeSection('overnight-stays', [])).toBe(false)
-  expect(canPopulateHikeSection('overnight-stays', overnightStayEntryFields)).toBe(true)
-  expect(canPopulateHikeSection('route', ['location_id', 'track_collection_id'])).toBe(false)
-  expect(canPopulateHikeSection('geography', ['start_point', 'stop_latitude'])).toBe(true)
+test('section wand reflects every applicable group and hides when a value is protected', () => {
+  const groups = {
+    start_coordinates: { fields: ['start_latitude', 'start_longitude'], enabled: true },
+    stopping_coordinates: { fields: ['stop_latitude', 'stop_longitude'], enabled: false },
+  }
+  const ordinary = ['location_id', 'start_latitude', 'start_longitude']
+  function section(fields: string[]) {
+    return (
+      <EditorSections>
+        {() => (
+          <EditorSection
+            title="Geography"
+            automationEnabled={sectionAutomationEnabled(groups, fields)}
+          />
+        )}
+      </EditorSections>
+    )
+  }
+  const { rerender } = render(section(ordinary))
+  const indicator = () => screen.queryByRole('img', { name: messages.wand.sectionEnabled })
+  expect(indicator()).toBeVisible()
+  rerender(section([...ordinary, 'stop_latitude', 'stop_longitude']))
+  expect(indicator()).not.toBeInTheDocument()
+  rerender(section(['location_id']))
+  expect(indicator()).not.toBeInTheDocument()
 })
 
-test('stage completion qualifies while hike title and location stay unmarked', () => {
+test('manual hike title and location never have field wands', () => {
   expect(canPopulateHikeField('journey', 'english.title')).toBe(false)
   expect(canPopulateHikeField('route', 'location_id')).toBe(false)
-  expect(canPopulateHikeSection('stage-completion', ['status'])).toBe(true)
-  expect(canPopulateHikeSection('stage-completion', ['status', 'completion_at'])).toBe(true)
-  expect(canPopulateHikeSection('stage-completion', ['status', 'completion_date'])).toBe(true)
+})
+
+test('an unresolved hike timezone keeps existing instants visible and defers local editing', () => {
+  const value = { status: 'completed', time_zone: null, actual_start_at: '2026-06-01T10:00:00Z' }
+  const { container } = render(
+    <HikeDates
+      schema={schemaFor('HikeWrite')}
+      root={{ schema: 'HikeWrite', value }}
+      value={value}
+      onChange={jest.fn()}
+    />,
+  )
+  expect(screen.getByText(messages.hikeImport.resolveTimeZone)).toBeVisible()
+  expect(screen.getByText(value.actual_start_at)).toBeVisible()
+  expect(container.querySelector('input[type="datetime-local"]')).toBeNull()
 })

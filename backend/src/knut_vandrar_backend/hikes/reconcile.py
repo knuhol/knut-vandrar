@@ -53,20 +53,41 @@ def _values(**values: Any) -> dict[str, tuple[Any, ...]]:
     return {key: (value,) for key, value in values.items() if value is not None}
 
 
+def validate_actual_dates(hike: Hike) -> None:
+    if (
+        hike.actual_start_at
+        and hike.actual_end_at
+        and instant(hike.actual_end_at) <= instant(hike.actual_start_at)
+    ):
+        raise PublicationError(
+            [{"loc": ["actual_end_at"], "msg": "Actual end must be after actual start."}]
+        )
+
+
 def reconcile_route_names(
     hike: Hike, route: CompiledRoute | None, now: datetime, *, resolve_place: bool = True
 ) -> None:
+    previous = (hike.automation or {}).get("place_candidates", {})
+    places = {}
     for key, route_label in (("start", "start"), ("end", "finish")):
         name = route.labels[route_label] if route else None
         candidates = _values(planned=name)
-        if not name and resolve_place:
-            longitude = getattr(hike, f"{key}_longitude")
-            latitude = getattr(hike, f"{key}_latitude")
-            if longitude is not None and latitude is not None:
-                place = nearby_place(float(longitude), float(latitude), now)
-                if place and place.get("name"):
-                    candidates["reverse_geocoding"] = (place["name"][:300],)
+        longitude = getattr(hike, f"{key}_longitude")
+        latitude = getattr(hike, f"{key}_latitude")
+        if longitude is not None and latitude is not None:
+            pin = [round(float(longitude), 5), round(float(latitude), 5)]
+            remembered = previous.get(key, {})
+            place_name = None
+            if resolve_place:
+                place = nearby_place(pin[0], pin[1], now)
+                place_name = place.get("name") if place else None
+            elif remembered.get("pin") == pin:
+                place_name = remembered.get("name")
+            if place_name:
+                candidates["reverse_geocoding"] = (place_name[:300],)
+                places[key] = {"pin": pin, "name": place_name[:300]}
         reconcile_group(hike, f"{key}_name", candidates)
+    hike.automation = {**(hike.automation or {}), "place_candidates": places}
 
 
 def reconcile_hike(
@@ -95,27 +116,21 @@ def reconcile_hike(
         "actual_start",
         {key: (fixes[0].recorded_at,) for key, fixes in observations.items() if fixes},
     )
+    observed_ends: dict[str, tuple[Any, ...]] = {
+        key: (fixes[-1].recorded_at,) for key, fixes in observations.items() if fixes
+    }
+    start_at = instant(hike.actual_start_at) if hike.actual_start_at is not None else None
     reconcile_group(
         hike,
         "actual_end",
         {
-            key: (fixes[-1].recorded_at,)
-            for key, fixes in observations.items()
-            if fixes
-            and (
-                hike.actual_start_at is None
-                or fixes[-1].recorded_at > instant(hike.actual_start_at)
-            )
+            source: value
+            for source, value in observed_ends.items()
+            if start_at is None or value[0] > start_at
         },
+        alternatives=observed_ends,
     )
-    if (
-        hike.actual_start_at
-        and hike.actual_end_at
-        and instant(hike.actual_end_at) <= instant(hike.actual_start_at)
-    ):
-        raise PublicationError(
-            [{"loc": ["actual_end_at"], "msg": "Actual end must be after actual start."}]
-        )
+    validate_actual_dates(hike)
     route = selected_route(db, hike)
     if route:
         reconcile_stages(db, hike, route, recorded, inreach, source)

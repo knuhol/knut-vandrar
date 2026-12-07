@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, HttpUrl, TypeAdapter
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
@@ -50,7 +50,6 @@ from knut_vandrar_backend.hikes.automation import (
     GROUPS,
     HIKE_GROUPS,
     apply_choice,
-    enable,
     protect,
     view_groups,
 )
@@ -60,6 +59,7 @@ from knut_vandrar_backend.hikes.lifecycle import (
     duration,
     instant,
     requires_full_reset,
+    tracking_boundaries_ordered,
     transition_problem,
 )
 from knut_vandrar_backend.hikes.publication import (
@@ -67,7 +67,13 @@ from knut_vandrar_backend.hikes.publication import (
     publication_issues,
     validate_final_publication,
 )
-from knut_vandrar_backend.hikes.reconcile import reconcile_hike, reset_calendar_results
+from knut_vandrar_backend.hikes.reconcile import (
+    reconcile_hike,
+    reconcile_route_names,
+    reset_calendar_results,
+    selected_route,
+    validate_actual_dates,
+)
 from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES
 from knut_vandrar_backend.media.storage import file_key, media_path
 from knut_vandrar_backend.media.transactions import protect_transaction
@@ -89,7 +95,6 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import InfoCardType
-from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.tracking import GarminSettings, HikeReplay
 from knut_vandrar_backend.overnights.service import read_stays
 from knut_vandrar_backend.settings import settings
@@ -105,7 +110,11 @@ from knut_vandrar_backend.tracking.replay import (
 from knut_vandrar_backend.tracking.store import awaiting_departure
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.tracks.itinerary import RouteScopeError, select_itinerary
-from knut_vandrar_backend.tracks.selection import change_template, validate_selection
+from knut_vandrar_backend.tracks.selection import (
+    apply_route_scope,
+    change_template,
+    validate_selection,
+)
 from knut_vandrar_backend.tracks.service import stage_fields, stages_for
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.core import (
@@ -478,7 +487,7 @@ def save_hike(
             raise hike_field_error(field, "This date is read-only for the selected lifecycle.")
     start_boundary = payload.tracking_start_at
     end_boundary = payload.tracking_end_at
-    if start_boundary and end_boundary and end_boundary < start_boundary:
+    if not tracking_boundaries_ordered(start_boundary, end_boundary):
         raise hike_field_error("tracking_end_at", "Tracking end must follow tracking start.")
     reset = requires_full_reset(hike, start_boundary, end_boundary, payload.time_zone)
     if reset and not confirm_reset:
@@ -517,16 +526,12 @@ def save_hike(
     except ValueError as error:
         raise hike_field_error("track_collection_id", str(error)) from error
 
-    selected_stage_ids = {stage.id for stage in itinerary.stages} if itinerary else set()
-    if replacement:
-        payload.stop_stage = None
-        enable(hike, "stopping_stage")
-    elif payload.stop_stage and payload.stop_stage not in selected_stage_ids:
-        if "stop_stage" in changed:
+    if not replacement and "stop_stage" in changed:
+        selected_stage_ids = {stage.id for stage in itinerary.stages} if itinerary else set()
+        if payload.stop_stage is not None and payload.stop_stage not in selected_stage_ids:
             raise hike_field_error("stop_stage", "Choose a stage in the selected itinerary.")
-        hike.stop_stage = None
-        enable(hike, "stopping_stage")
-    hike.route_direction = itinerary.direction if itinerary else None
+        hike.stop_stage = payload.stop_stage
+    apply_route_scope(db, hike, itinerary, payload.start_stage, payload.end_stage)
     trail = location is not None and location.kind == "trail"
     if trail:
         for field in set(NAMED_ROUTE_FIELDS) & changed:
@@ -579,13 +584,6 @@ def save_hike(
     if "cards" in changed:
         _replace_cards(db, hike, payload)
     translations = finish_translations() if finish_translations else None
-    if not replacement and changed & {"start_stage", "end_stage", "route_direction"}:
-        db.execute(
-            delete(StageCompletion).where(
-                StageCompletion.hike_id == hike.id,
-                StageCompletion.track_id.not_in(selected_stage_ids),
-            )
-        )
     if reset:
         reset_calendar_results(db, hike)
     final_error = None
@@ -625,6 +623,10 @@ def save_hike(
             }
         ):
             reconcile_hike(db, hike, now, rebuild_calendar=reset)
+        elif changed.intersection(
+            (*GROUPS["start_coordinates"].fields, *GROUPS["end_coordinates"].fields)
+        ):
+            reconcile_route_names(hike, selected_route(db, hike), now)
         db.flush()
         validate_final_publication(db, hike)
     except PublicationError as exc:
@@ -664,6 +666,7 @@ def set_hike_automation(
             reconcile_hike(db, hike, datetime.now(UTC), register_source=payload.source)
         else:
             apply_choice(hike, group, payload.enabled, payload.source)
+            validate_actual_dates(hike)
             reconcile_hike(db, hike, datetime.now(UTC))
         validate_final_publication(db, hike)
     except PublicationError as exc:
@@ -680,8 +683,8 @@ def set_hike_automation(
 
 @router.delete("/{hike_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_hike(hike_id: UUID, db: DatabaseSession) -> Response:
-    protect_transaction(db, settings.media_root)
     lock_tracking(db)
+    protect_transaction(db, settings.media_root)
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(status_code=404, detail="Hike not found")
@@ -802,7 +805,7 @@ def _detail(
             type="live_position", state="active" if mapshare_url else "inactive"
         )
     first_stage = last_stage = None
-    if hike.track_collection_id and hike.start_stage != hike.end_stage:
+    if hike.track_collection_id and hike.route_direction:
         selected_stages = select_itinerary(
             stages_for(db, hike.track_collection_id),
             hike.start_stage,
@@ -812,12 +815,24 @@ def _detail(
         if len(selected_stages) > 1:
             first_stage = stage_fields(selected_stages[0])["stage"]
             last_stage = stage_fields(selected_stages[-1])["stage"]
+    automation_groups = tuple(
+        group
+        for group in HIKE_GROUPS
+        if (
+            group != "overnight_register"
+            or (hike.status in TERMINAL and hike.time_zone is not None)
+        )
+        and (
+            group not in {"stopping_stage", "stopping_coordinates"}
+            or hike.status == HikeStatus.ABORTED
+        )
+    )
     return HikeRead(
         awaiting_departure=awaiting_departure(db, hike),
         initial_status=hike.initial_status if admin else None,
         first_stage_number=first_stage,
         last_stage_number=last_stage,
-        automation=view_groups(hike, HIKE_GROUPS) if admin else {},
+        automation=view_groups(hike, automation_groups) if admin else {},
         automation_conflicts=(hike.automation or {}).get("conflict", {}).get("issues", [])
         if admin
         else [],
@@ -1060,6 +1075,8 @@ def _replace_extra(
     hike: Hike, payload: HikeWrite, changed: set[str] | None, *, retain_named_route: bool
 ) -> None:
     for key in EXTRA_FIELDS:
+        if key in {"start_stage", "end_stage", "stop_stage"}:
+            continue
         if retain_named_route and key in NAMED_ROUTE_FIELDS:
             continue
         if changed is not None and key not in changed:

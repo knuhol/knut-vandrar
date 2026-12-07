@@ -5,10 +5,12 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.hikes.automation import enable
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.track import TrackCollection
+from knut_vandrar_backend.tracks.itinerary import Itinerary
 
 
 def template_usage(*, published_only: bool = False) -> ColumnElement[bool]:
@@ -59,21 +61,72 @@ def change_template(
         if hike.status == HikeStatus.ONGOING and hike.initial_status != HikeStatus.ONGOING:
             raise ValueError("Only a discovered ongoing hike can receive its first template.")
         hike.track_collection_id = selected_id
+        hike.stop_stage = None
+        enable(hike, "stopping_stage")
         return
     if selected is None:
         raise ValueError("Replace the selected route template to change it.")
+    require_template_replacement(hike, published=selected.published, confirmed=confirmed)
+    previous = db.get(TrackCollection, previous_id, with_for_update=True)
+    reset_stage_results(db, hike)
+    hike.track_collection_id = selected_id
+    if previous and previous.hike_id == hike.id:
+        db.delete(previous)
+
+
+def require_template_replacement(hike: Hike, *, published: bool, confirmed: bool) -> None:
     if hike.status == HikeStatus.ONGOING:
         raise ValueError("The route template cannot be replaced while the hike is ongoing.")
-    if hike.published and not selected.published:
+    if hike.published and not published:
         raise ValueError("A published hike requires a published replacement template.")
     if not confirmed:
         raise ValueError(
             "Confirm that replacing the template resets every stage result and stopping stage."
         )
 
-    previous = db.get(TrackCollection, previous_id, with_for_update=True)
+
+def reset_stage_results(db: Session, hike: Hike) -> None:
     db.execute(delete(StageCompletion).where(StageCompletion.hike_id == hike.id))
     hike.stop_stage = None
-    hike.track_collection_id = selected_id
-    if previous and previous.hike_id == hike.id:
-        db.delete(previous)
+    enable(hike, "stopping_stage")
+
+
+def release_owned_template(db: Session, hike: Hike) -> None:
+    """Free the unique owner slot within the atomic replacement transaction."""
+    previous = db.get(TrackCollection, hike.track_collection_id, with_for_update=True)
+    if previous is None or previous.hike_id != hike.id:
+        return
+    reset_stage_results(db, hike)
+    hike.start_stage = hike.end_stage = hike.track_collection_id = None
+    hike.route_direction = None
+    db.flush()
+    db.delete(previous)
+    db.flush()
+
+
+def apply_route_scope(
+    db: Session,
+    hike: Hike,
+    itinerary: Itinerary | None,
+    start_stage: UUID | None,
+    end_stage: UUID | None,
+) -> None:
+    direction = itinerary.direction if itinerary else None
+    stage_ids = {stage.id for stage in itinerary.stages} if itinerary else set()
+    if hike.stop_stage is not None and hike.stop_stage not in stage_ids:
+        hike.stop_stage = None
+        enable(hike, "stopping_stage")
+    if (hike.start_stage, hike.end_stage, hike.route_direction) != (
+        start_stage,
+        end_stage,
+        direction,
+    ):
+        db.execute(
+            delete(StageCompletion).where(
+                StageCompletion.hike_id == hike.id,
+                StageCompletion.track_id.not_in(stage_ids),
+            )
+        )
+    hike.start_stage = start_stage
+    hike.end_stage = end_stage
+    hike.route_direction = direction

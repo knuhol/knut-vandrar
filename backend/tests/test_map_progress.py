@@ -49,3 +49,18 @@ def test_stop_clips_distance_and_ascent_without_counting_segment_gaps() -> None:
     )
     assert ascent == pytest.approx(40)
     assert project_stop(itinerary, 59, 15.03) is None
+
+
+def test_clipped_ascent_does_not_depend_on_elevation_beyond_the_stop() -> None:
+    itinerary = features()
+    itinerary[1]["geometry"]["coordinates"] = [
+        [[15.03, 59, 40], [15.04, 59, 50]],
+        [[15.05, 59, 70], [15.06, 59]],
+    ]
+    lines = [line for stage in itinerary for line in stage["geometry"]["coordinates"]]
+    boundary = project_stop(itinerary, 59, 15.05, STAGES[1])
+    assert boundary and boundary.fraction == 0
+    assert route_metrics(lines, boundary)[1] == pytest.approx(30)
+    missing = project_stop(itinerary, 59, 15.055, STAGES[1])
+    assert missing and missing.fraction > 0
+    assert route_metrics(lines, missing)[1] is None

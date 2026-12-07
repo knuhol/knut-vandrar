@@ -15,14 +15,15 @@ from knut_vandrar_backend.hikes.automation import (
     reconcile_group,
 )
 from knut_vandrar_backend.hikes.lifecycle import hike_zone
-from knut_vandrar_backend.models.enums import AccommodationType
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.models.tracking import ObservationSource
 from knut_vandrar_backend.overnights.detect import Stay, candidates, group
 from knut_vandrar_backend.overnights.location import check_location
-from knut_vandrar_backend.overnights.poi import DEFAULT, resolve_accommodation
-from knut_vandrar_backend.overnights.service import project_stay_to_land
+from knut_vandrar_backend.overnights.service import (
+    project_stay_to_land,
+    reconcile_stay_accommodation,
+)
 from knut_vandrar_backend.tracking.garmin import Fix
 
 
@@ -65,15 +66,7 @@ def _apply(
         {key: (stay.departure,) for key, stay in choices.items() if stay.departure is not None},
     )
 
-    accommodation: dict[str, tuple[AccommodationType, str | None]] = {"tent": DEFAULT}
-    if row.latitude is not None and row.longitude is not None:
-        row.location_status = check_location(row.latitude, row.longitude, now)
-        row.location_checked_at = now
-        if row.location_status == "land":
-            match = resolve_accommodation(row.latitude, row.longitude, int(now.timestamp() // 60))
-            if match and match != DEFAULT:
-                accommodation["osm"] = match
-    reconcile_group(row, "accommodation", accommodation)
+    reconcile_stay_accommodation(db, row, now)
 
 
 def reconcile_finished_stays(
@@ -115,23 +108,36 @@ def reconcile_finished_stays(
     unclaimed_sources: dict[str, list[Stay]] = {
         key: _without_dates(stays, reserved) for key, stays in sources.items()
     }
+    # When a replacement merges evidence across two existing stays, each stay
+    # retains its supported nights and any independent per-stay corrections.
+    date_owners = {day: row.id for row in rows if not row.deleted for day in row.overnight_dates}
     for row in rows:
         if row.deleted or row.field_nights or row.provisional_date:
             continue
+        current = set(row.overnight_dates)
         anchor = set(row.retrospective_dates or row.overnight_dates)
-        options = sources if protected(row, "overnight_dates") else unclaimed_sources
-        choices = {
-            key: stay
-            for key, stays in options.items()
-            if (stay := next((item for item in stays if anchor.intersection(_dates(item))), None))
-        }
+        date_protected = protected(row, "overnight_dates")
+        choices = {}
+        for role, source_stays in sources.items():
+            candidate_stays = group(
+                candidate
+                for stay in source_stays
+                for day, candidate in stay.nights.items()
+                if date_owners.get(day, row.id) == row.id
+                and (day not in claimed or (date_protected and day in current))
+            )
+            if match := next(
+                (item for item in candidate_stays if anchor.intersection(_dates(item))), None
+            ):
+                choices[role] = match
         if choices:
             row.retrospective_dates = list(
                 dict.fromkeys(day for stay in choices.values() for day in _dates(stay))
             )
             _apply(db, hike, row, choices, now)
-        elif row.retrospective_dates and not protected(row, "overnight_dates"):
-            row.overnight_dates = []
+        elif row.retrospective_dates:
+            if not date_protected:
+                row.overnight_dates = []
             for name in ("overnight_dates", "overnight_coordinates", "arrival", "departure"):
                 reconcile_group(row, name, {})
         claimed.update(row.overnight_dates)

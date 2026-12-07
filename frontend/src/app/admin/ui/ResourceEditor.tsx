@@ -78,13 +78,8 @@ import messages from '@/admin/messages/en.json'
 import { pageLocaleIdentity } from '@/admin/pageLocale'
 import { api, ApiError } from '@/admin/client'
 import { changes, fieldAt, withField, type Change } from '@/admin/persistence'
-import { canPopulateHikeSection } from '@/admin/hikeAutomation'
-import {
-  fieldApplies,
-  prepareDraft,
-  prepareWrite,
-  sectionSubmission,
-} from '@/admin/fieldConditions'
+import { sectionAutomationEnabled } from '@/admin/hikeAutomation'
+import { prepareDraft, prepareWrite, sectionSubmission } from '@/admin/fieldConditions'
 import {
   text,
   initialValue,
@@ -455,8 +450,6 @@ function Editor({
       ? scoped.reduce((base, edit) => withField(base, edit.path, edit.value), savedValue)
       : prepareWrite(schema, rawSnapshot)
     lock.current = true
-    setSavingScope(scope)
-    setFailures((previous) => ({ ...previous, [scope]: '' }))
     try {
       const data = record(submitted)
       if (
@@ -520,6 +513,8 @@ function Editor({
       if (resource.kind === 'hike') {
         context.status = hikeStatus
       }
+      setSavingScope(scope)
+      setFailures((previous) => ({ ...previous, [scope]: '' }))
       const translationChanges = await targetEdits.prepare()
       const saved = record(
         id
@@ -1287,6 +1282,7 @@ function Editor({
           >
             <StableOvernights
               hikeId={id}
+              hikeZone={text(source.time_zone) || null}
               importVersion={overnightImportVersion}
               onWriteChange={trackRelatedWrite}
               onDirtyChange={setOvernightsDirty}
@@ -1297,6 +1293,7 @@ function Editor({
         return hikeTemplate || stagesDirty ? (
           <StableStageCompletions
             snapshot={stageEditorVersion}
+            hikeZone={text(source.time_zone) || null}
             path={`${resource.name}/${id}/stages`}
             onWriteChange={trackRelatedWrite}
             onDirtyChange={setStagesDirty}
@@ -1643,18 +1640,9 @@ function Editor({
                 return (
                   <EditorSection
                     key={scope}
-                    canFillFromImport={canPopulateHikeSection(
-                      sectionId,
-                      scopes[scope].filter((name) => {
-                        const [key] = name.split('.')
-                        return (
-                          schema.properties?.[key] &&
-                          fieldApplies(schema, key, value, {
-                            schema: schema.title ?? '',
-                            value,
-                          })
-                        )
-                      }),
+                    automationEnabled={sectionAutomationEnabled(
+                      record(source.automation),
+                      scopes[scope],
                     )}
                     sectionId={scope}
                     title={title}

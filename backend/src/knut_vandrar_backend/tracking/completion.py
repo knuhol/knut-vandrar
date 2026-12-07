@@ -8,8 +8,10 @@ from knut_vandrar_backend.hikes.lifecycle import (
     TERMINAL,
     apply_transition,
     instant,
+    tracking_boundaries_ordered,
     tracking_window,
 )
+from knut_vandrar_backend.hikes.publication import PublicationError
 from knut_vandrar_backend.hikes.reconcile import reconcile_hike
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
@@ -35,6 +37,10 @@ def transition_hike(
 ) -> str | None:
     previous = hike.status
     apply_transition(hike, target, now)
+    if not tracking_boundaries_ordered(hike.tracking_start_at, hike.tracking_end_at):
+        raise PublicationError(
+            [{"loc": ["tracking_end_at"], "msg": "Tracking end must follow tracking start."}]
+        )
     warning = None
     finishing = previous == HikeStatus.ONGOING and target in TERMINAL
     if finishing and not replay:

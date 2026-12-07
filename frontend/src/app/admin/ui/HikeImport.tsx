@@ -227,7 +227,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
       numbered
       initialSection="required"
       structure={[
-        { id: 'required', title: labels.required, progress: 'optional' },
+        { id: 'required', title: labels.required, progress: locationId ? 'ready' : 'missing' },
         { id: 'preparation', title: labels.optional, progress: 'optional' },
       ]}
     >
@@ -250,7 +250,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
           </Button>
         ))}
       </EditorActionRow>
-      <EditorSection sectionId="required" title={labels.required} progress="optional">
+      <EditorSection sectionId="required" title={labels.required}>
         <Panel formWidth="wide">
           <EditorFieldRow>
             <ReferenceField
@@ -261,7 +261,9 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
               required
               disabled={busy}
               error={Boolean(issues.location_id)}
-              helperText={issues.location_id}
+              helperText={
+                issues.location_id || (!locationId && labels.locationMissing) || undefined
+              }
               onChange={(value) => {
                 request.current = null
                 setLocation(value)

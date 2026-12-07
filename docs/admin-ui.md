@@ -170,7 +170,7 @@ Require explicit paid submission by model. The translation model catalog combine
 
 Use the shared panel layouts for a 12 px gap between adjacent content panels, including when columns stack. Use the same subtle entity tint for semantic panels and linked entity cards. Keep the entity accent on panel headings, icons and leading borders. Use the existing entity token for hike-owned panels, including creation and nested editors. Keep specialised upload actions and staged filenames outside ordinary input width constraints.
 
-Find unfinished imports from the route template listing. The selection dialog opens existing review URLs. Create starts a new import.
+Use Route templates for reusable and hike-owned routes. Create a hike with the minimal form or the assisted import, then continue in the shared hike editor. Recover unfinished hikes from the Hikes listing.
 
 ## Entity editor sections
 
@@ -192,7 +192,7 @@ Keep field layout in `EditorFieldRow`, section state and fragment navigation in 
 
 ### Section saves and concurrent edits
 
-Existing draft hikes, draft page locales and route-template review checkpoints autosave after 800 ms of inactivity. Creating a page draft requires its page identity and language. An incomplete draft may be saved and reopened. Use explicit section saves for published content, settings and resources whose visibility is derived, including locations. Use explicit actions for imports, stage acceptance, publication, paid translation and consequential lifecycle changes.
+Existing draft hikes and draft page locales autosave after 800 ms of inactivity. Creating a page draft requires its page identity and language. An incomplete draft may be saved and reopened. Use explicit section saves for published content, settings and resources whose visibility is derived, including locations. Use explicit actions for imports, stage acceptance, publication, paid translation and consequential lifecycle changes.
 
 Keep a canonical server baseline, working input and the submitted snapshot separately. The owner of a write compares editable field paths under the database lock. Objects merge by field. Ordered arrays are atomic unless their entries have an independent record identity. A late acknowledgement can normalize submitted values while newer typing remains pending. Preserve both sides of an overlapping change and identify the conflicting field. Keep a failed write retryable in its scope. Guard navigation for dirty inputs and outstanding writes, including child records and invalid working input.
 

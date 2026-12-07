@@ -201,7 +201,7 @@
     "includeTime": "Include time",
     "statuses": {
       "automatic": "Use automatic result ({status})",
-      "pending": "Incomplete",
+      "pending": "Pending",
       "completed": "Completed"
     },
     "loadFailed": "Stage completion could not be loaded.",
@@ -710,6 +710,7 @@
     "reviewOrder": "Review file order",
     "timestampOrderConflict": "Recorded timestamps overlap or disagree with the filename order. The tracks will follow the filename order.",
     "locationMode": "Hiking location",
+    "locationMissing": "Select an existing hiking location.",
     "existingLocation": "Select existing location",
     "createArea": "Create hiking area",
     "areaName": "Hiking area name",
@@ -717,7 +718,7 @@
     "multipleTimeZones": "The route crosses time zones. Choose one for the hike.",
     "suggestedTimeZone": "Suggested from the route coordinates.",
     "chooseTimeZone": "You can enter an IANA time zone, such as Europe/Stockholm.",
-    "fieldBadge": "Can be filled from import",
+    "resolveTimeZone": "Set a valid hike time zone to edit local dates.",
     "km": "km",
     "metres": "m",
     "chooseFiles": "Choose route sections (default: entire template)",
@@ -876,6 +877,7 @@
       "ascent_m": "Ascent (m)",
       "country_codes": "Country codes",
       "kind": "Location type",
+      "stop_stage": "Stopping stage",
       "hike_id": "Owning hike"
     },
     "stoppingReason": "Used when a hike is aborted.",
@@ -1259,7 +1261,7 @@
     "title": "Field workspace",
     "fieldTest": "Field test",
     "settings": "Garmin inReach settings",
-    "testRequired": "Run a successful field test before starting a hike or arming discovery.",
+    "testRequired": "Run a successful field test before arming discovery.",
     "testExpired": "Field test expired. Test again to start a hike or arm discovery.",
     "testRemaining": "Valid for {minutes} min",
     "discovery": "Automatic hike discovery",
@@ -1570,6 +1572,7 @@
   },
   "wand": {
     "title": "Field automation",
+    "sectionEnabled": "All applicable field automation enabled",
     "current": "Current source",
     "potential": "Source priority",
     "retained": "Retained value or blank",

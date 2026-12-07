@@ -10,6 +10,7 @@ from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.hikes.automation import reconcile_group
 from knut_vandrar_backend.hikes.lifecycle import hike_zone
 from knut_vandrar_backend.maps.geometry import distance
 from knut_vandrar_backend.models.enums import AccommodationType
@@ -39,6 +40,8 @@ from knut_vandrar_backend.overnights.poi import (
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.routes import compiled_route
 
+ACCOMMODATION_LOOKUP_BACKOFF = timedelta(minutes=30)
+
 
 def read_stays(
     db: Session, hike_id: UUID, *, verified_only: bool = False, for_update: bool = False
@@ -64,7 +67,11 @@ def read_stays(
             OvernightStay.location_status == "land",
             or_(OvernightStay.provisional_date.is_(None), OvernightStay.manual.is_(True), matched),
         )
-    return list(db.scalars(query.with_for_update() if for_update else query))
+    rows = db.scalars(query.with_for_update() if for_update else query)
+    if verified_only:
+        # Keep retrospective anchors available to the editor for future reconciliation.
+        return [row for row in rows if not row.retrospective_dates or source_dates(row)]
+    return list(rows)
 
 
 def source_dates(row: OvernightStay) -> set[str]:
@@ -200,6 +207,40 @@ def save_accommodation_lookup(
     )
 
 
+def reconcile_stay_accommodation(db: Session, row: OvernightStay, now: datetime) -> None:
+    """Apply the retrospective group with the same durable POI cache used by Field."""
+    row.enrichment_key = None
+    alternatives: dict[str, AccommodationMatch] = {"tent": DEFAULT}
+    if row.latitude is not None and row.longitude is not None:
+        row.location_status = check_location(row.latitude, row.longitude, now)
+        row.location_checked_at = now
+        if row.location_status == "land":
+            key = location_key(row.longitude, row.latitude)
+            row.enrichment_key = key
+            cached = db.get(OvernightLookup, key)
+            if cached is None or (
+                cached.failed and now - utc(cached.checked_at) >= ACCOMMODATION_LOOKUP_BACKOFF
+            ):
+                match = resolve_accommodation(
+                    row.latitude, row.longitude, int(now.timestamp() // 60)
+                )
+                save_accommodation_lookup(db, key, match, now)
+                cached = db.get(OvernightLookup, key, populate_existing=True)
+            match = accommodation_match(cached)
+            if match is not None and match != DEFAULT:
+                alternatives["osm"] = match
+    reconcile_group(row, "accommodation", alternatives)
+
+
+def accommodation_match(cached: OvernightLookup | None) -> AccommodationMatch | None:
+    if cached is None or cached.failed:
+        return None
+    kind = AccommodationType(cached.accommodation_type)
+    if kind == AccommodationType.RENTAL_WILDERNESS_HUT:
+        kind = AccommodationType.SHELTER
+    return kind, cached.name
+
+
 def refresh_accommodation(db: Session, row: OvernightStay, now: datetime) -> None:
     if reviewed_nights(row):
         return
@@ -220,15 +261,7 @@ def refresh_accommodation(db: Session, row: OvernightStay, now: datetime) -> Non
             cached = db.get(OvernightLookup, key, populate_existing=True)
 
     row.enrichment_key = key
-    if cached is None or cached.failed:
-        row.accommodation_type, row.name = DEFAULT
-        return
-    row.accommodation_type = (
-        AccommodationType.SHELTER
-        if cached.accommodation_type == AccommodationType.RENTAL_WILDERNESS_HUT
-        else cached.accommodation_type
-    )
-    row.name = cached.name
+    row.accommodation_type, row.name = accommodation_match(cached) or DEFAULT
 
 
 def _extend_manual_stays(

@@ -14,7 +14,6 @@ import { HikeAutomation, HikeAutomationIndicator, type WandAction } from './Hike
 import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
-import { canPopulateHikeSection } from '@/admin/hikeAutomation'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -41,9 +40,11 @@ export function StageCompletionsEditor({
   snapshot,
   onDirtyChange,
   onWriteChange,
+  hikeZone,
 }: {
   path: string
   snapshot?: unknown
+  hikeZone?: string | null
   onWriteChange?: (pending: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
@@ -245,12 +246,7 @@ export function StageCompletionsEditor({
         title={labels.title}
         {...hikeCountState('stages', stages.length)}
         nestedDirty={dirty}
-        canFillFromImport={canPopulateHikeSection(
-          'stage-completion',
-          draft.status === 'completed'
-            ? ['status', draft.includeTime ? 'completion_at' : 'completion_date']
-            : ['status'],
-        )}
+        automationEnabled={stages.length > 0 && stages.every((stage) => !stage.override.status)}
       >
         <Stack
           component="form"
@@ -381,6 +377,9 @@ export function StageCompletionsEditor({
                       }
                     >
                       <DateTimeField
+                        hikeZone={hikeZone ?? undefined}
+                        disabled={hikeZone === null}
+                        hint={hikeZone === null ? messages.hikeImport.resolveTimeZone : undefined}
                         compact
                         message={validation.issues.completion_at}
                         key={trackId}

@@ -85,6 +85,8 @@ def route_metrics(
             clipped = stop is not None and (line_index, edge) == (stop.line, stop.edge)
             if clipped:
                 assert stop is not None
+                if stop.fraction == 0:
+                    return metres, ascent if has_elevation and traversed else None
                 metres += distance(a, stop.coordinates)
             else:
                 metres += distance(a, b)

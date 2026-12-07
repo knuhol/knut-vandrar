@@ -117,15 +117,15 @@ test('status changes update fields across sections and preserve hidden stopping 
   render(<Editor schemaName="HikeWrite" initial={initial} />)
   fireEvent.click(screen.getByRole('button', { name: /Stopping point/ }))
   expect(screen.getByRole('spinbutton', { name: 'Stop latitude' })).toHaveValue(59)
-  expect(screen.getByRole('textbox', { name: 'Stop stage' })).toHaveValue('11')
+  expect(screen.getByRole('textbox', { name: 'Stopping stage' })).toHaveValue('11')
   fireEvent.click(screen.getByRole('button', { name: /Hike details/ }))
   select('Hike status', 'completed')
   expect(screen.getByRole('button', { name: /Stopping point/ })).toBeDisabled()
   expect(screen.queryByRole('spinbutton', { name: 'Stop latitude' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('textbox', { name: 'Stop stage' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Stopping stage' })).not.toBeInTheDocument()
   select('Hike status', 'aborted')
   fireEvent.click(screen.getByRole('button', { name: /Stopping point/ }))
-  expect(screen.getByRole('textbox', { name: 'Stop stage' })).toHaveValue('11')
+  expect(screen.getByRole('textbox', { name: 'Stopping stage' })).toHaveValue('11')
 })
 
 test('named route fields remain available without a tag or route template', () => {

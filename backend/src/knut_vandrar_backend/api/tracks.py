@@ -192,7 +192,7 @@ def create_collection(body: CreateTemplate, db: DatabaseSession) -> TrackCollect
     stages: list[StageUpload] = []
     try:
         if body.file:
-            suggested, stages = template_upload(body.file.filename, body.file.decode())
+            suggested, stages, _ = template_upload(body.file.filename, body.file.decode())
         lock_location(db, body.location_id)
         template = new_template(
             db,

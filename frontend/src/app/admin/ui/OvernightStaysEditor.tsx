@@ -28,7 +28,6 @@ import { useExplicitFieldErrors } from './SectionSave'
 import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
-import { canPopulateHikeSection, overnightStayEntryFields } from '@/admin/hikeAutomation'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -68,9 +67,11 @@ export function OvernightStaysEditor({
   importVersion,
   onDirtyChange,
   onWriteChange,
+  hikeZone,
 }: {
   hikeId: string
   importVersion?: number
+  hikeZone?: string | null
   onWriteChange?: (pending: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
@@ -109,20 +110,25 @@ export function OvernightStaysEditor({
   const hasResults = Boolean(pois && pois.length > 0)
   const snappedSearch = useRef<{ results: OvernightPoi[]; selectedIndex?: number }>(null)
   const [poiError, setPoiError] = useState(false)
+  const [snapPending, setSnapPending] = useState(false)
   const baseline = draftFor(selection ?? undefined)
   const awaitingInput =
     selection === null && (!draft.latitude || !draft.longitude || !draft.firstDate || !draft.nights)
-  const dirty = selection !== undefined && JSON.stringify(draft) !== JSON.stringify(baseline)
+  const dirty =
+    selection !== undefined && (snapPending || JSON.stringify(draft) !== JSON.stringify(baseline))
 
   const accommodationDirty =
     dirty &&
-    (draft.name !== baseline.name || draft.accommodation_type !== baseline.accommodation_type)
+    (snapPending ||
+      draft.name !== baseline.name ||
+      draft.accommodation_type !== baseline.accommodation_type)
   const detailsDirty =
     dirty &&
-    Object.entries(draft).some(
-      ([key, value]) =>
-        key !== 'name' && key !== 'accommodation_type' && value !== baseline[key as keyof Draft],
-    )
+    (snapPending ||
+      Object.entries(draft).some(
+        ([key, value]) =>
+          key !== 'name' && key !== 'accommodation_type' && value !== baseline[key as keyof Draft],
+      ))
 
   useEffect(() => {
     onDirtyChange(dirty)
@@ -220,6 +226,7 @@ export function OvernightStaysEditor({
       creationId.current = crypto.randomUUID()
     }
     snappedSearch.current = null
+    setSnapPending(false)
     resetPoiSearch()
     setSelection(stay)
     setDraft(draftFor(stay ?? undefined))
@@ -245,16 +252,12 @@ export function OvernightStaysEditor({
       longitude: String(candidate.longitude),
       accommodation_type: candidate.accommodation_type,
     }
-    const changed =
-      accommodation.latitude !== baseline.latitude ||
-      accommodation.longitude !== baseline.longitude ||
-      accommodation.accommodation_type !== baseline.accommodation_type ||
-      (candidate.name ?? draft.name) !== baseline.name
-    snappedSearch.current = changed ? { results: pois, selectedIndex: candidateIndex } : null
+    snappedSearch.current = { results: pois, selectedIndex: candidateIndex }
+    setSnapPending(true)
     setDraft((previous) => ({
       ...previous,
       ...accommodation,
-      name: candidate.name ?? previous.name,
+      name: candidate.name ?? '',
     }))
     resetPoiSearch()
   }
@@ -303,12 +306,15 @@ export function OvernightStaysEditor({
               payload,
               explicit,
               selection,
+              [],
+              snapPending ? ['latitude', 'longitude', 'accommodation_type', 'name'] : [],
             )
           : await api(draftPath(path + '?request_id=' + creationId.current, owner), 'POST', payload)
       ) as OvernightStay
       setStays((previous) => [...previous.filter((stay) => stay.id !== result.id), result])
       setSelection(result)
       setDraft((current) => acknowledgedFields(draft, current, draftFor(result)))
+      setSnapPending(false)
       snappedSearch.current = null
     } catch (error_) {
       restoreSnappedSearch()
@@ -387,10 +393,15 @@ export function OvernightStaysEditor({
         title={messages.overnightStays}
         {...(countKnown ? hikeCountState('overnights', stays.length) : { progress: 'unknown' })}
         nestedDirty={dirty}
-        canFillFromImport={canPopulateHikeSection(
-          'overnight-stays',
-          selection === undefined ? [] : overnightStayEntryFields,
-        )}
+        automationEnabled={
+          record(hikeAutomation?.groups.overnight_register).enabled === true &&
+          countKnown &&
+          stays.every((stay) =>
+            Object.values(record(stay.automation as Json)).every(
+              (group) => record(group).enabled === true,
+            ),
+          )
+        }
       >
         <Stack spacing={2}>
           <MasterDetail detailWidth="medium">
@@ -729,6 +740,11 @@ export function OvernightStaysEditor({
                             labelAdornment={stayAutomation('arrival_at', messages.overnightArrival)}
                           >
                             <DateTimeField
+                              hikeZone={hikeZone ?? undefined}
+                              disabled={hikeZone === null}
+                              hint={
+                                hikeZone === null ? messages.hikeImport.resolveTimeZone : undefined
+                              }
                               compact
                               message={validation.issues.arrival_at}
 
@@ -752,6 +768,11 @@ export function OvernightStaysEditor({
                             )}
                           >
                             <DateTimeField
+                              hikeZone={hikeZone ?? undefined}
+                              disabled={hikeZone === null}
+                              hint={
+                                hikeZone === null ? messages.hikeImport.resolveTimeZone : undefined
+                              }
                               compact
                               message={validation.issues.departure_at}
 

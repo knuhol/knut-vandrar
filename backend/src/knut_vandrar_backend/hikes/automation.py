@@ -6,6 +6,8 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from knut_vandrar_backend.models.enums import HikeStatus
+
 
 @dataclass(frozen=True)
 class Group:
@@ -71,19 +73,34 @@ def enable(owner: Any, group: str) -> None:
     owner.automation = automation
 
 
-def reconcile_group(owner: Any, name: str, candidates: dict[str, tuple[Any, ...]]) -> None:
+def source_priority(owner: Any, name: str) -> tuple[str, ...]:
+    if name == "end_coordinates" and owner.status == HikeStatus.ABORTED:
+        return ("planned",)
+    return GROUPS[name].sources
+
+
+def reconcile_group(
+    owner: Any,
+    name: str,
+    candidates: dict[str, tuple[Any, ...]],
+    *,
+    alternatives: dict[str, tuple[Any, ...]] | None = None,
+) -> None:
     group = GROUPS[name]
     automation = dict(owner.automation or {})
     enabled = not protected(owner, name)
-    available = {source: candidates[source] for source in group.sources if source in candidates}
-    selected = next(iter(available), None)
+    priority = source_priority(owner, name)
+    selected = next((source for source in priority if source in candidates), None)
     if enabled and selected is not None:
-        for field, value in zip(group.fields, available[selected], strict=True):
+        for field, value in zip(group.fields, candidates[selected], strict=True):
             setattr(owner, field, value)
+    available = candidates if alternatives is None else alternatives
     automation[name] = {
         "enabled": enabled,
         "source": selected if enabled else "manual",
-        "alternatives": {source: json_value(values) for source, values in available.items()},
+        "alternatives": {
+            source: json_value(available[source]) for source in priority if source in available
+        },
     }
     owner.automation = automation
 
@@ -91,17 +108,22 @@ def reconcile_group(owner: Any, name: str, candidates: dict[str, tuple[Any, ...]
 def view_groups(owner: Any, names: tuple[str, ...]) -> dict[str, dict[str, Any]]:
     current = owner.automation or {}
     attempted = current.get("conflict", {}).get("candidates", {})
-    return {
-        name: {
+    groups = {}
+    for name in names:
+        saved = current.get(name, {})
+        claimed = saved.get("source")
+        priority = source_priority(owner, name)
+        alternatives = attempted.get(name, saved).get("alternatives", {})
+        groups[name] = {
             "fields": list(GROUPS[name].fields),
-            "potential_sources": list(GROUPS[name].sources),
+            "potential_sources": list(priority),
             "enabled": not protected(owner, name),
-            "source": None,
-            **current.get(name, {}),
-            "alternatives": attempted.get(name, current.get(name, {})).get("alternatives", {}),
+            "source": claimed if claimed in (*priority, "manual") else None,
+            "alternatives": {
+                source: alternatives[source] for source in priority if source in alternatives
+            },
         }
-        for name in names
-    }
+    return groups
 
 
 def apply_choice(owner: Any, group: str, enabled: bool | None, source: str | None) -> None:

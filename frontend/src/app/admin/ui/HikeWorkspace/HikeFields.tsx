@@ -447,13 +447,13 @@ export const HikeFields = memo(function HikeFields({
                     key="start"
                     section="geography"
                     field={'start_' + key}
-                    fieldLabel={fieldLabels['start_' + key]}
+                    fieldLabel={adminFieldLabel('start_' + key)}
                   />,
                   <HikeAutomationIndicator
                     key="end"
                     section="geography"
                     field={'end_' + key}
-                    fieldLabel={fieldLabels['end_' + key]}
+                    fieldLabel={adminFieldLabel('end_' + key)}
                   />,
                 ],
                 values: [

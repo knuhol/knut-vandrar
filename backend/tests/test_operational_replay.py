@@ -27,7 +27,7 @@ from knut_vandrar_backend.api import (
 from knut_vandrar_backend.api import replay as replay_api
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.models.enums import AccommodationType, HikeStatus
+from knut_vandrar_backend.models.enums import AccommodationType, HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.models.stage import StageCompletion
@@ -82,6 +82,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
 
     fixture_hike_id, _, tag_id = publishable_plan(client)
     with _db_session(client) as db, db.begin():
+        fixture_hike = db.get_one(Hike, UUID(fixture_hike_id))
         source = Hike(
             id=SOURCE,
             status=HikeStatus.COMPLETED,
@@ -90,7 +91,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
             time_zone="Europe/Stockholm",
             distance_km=90,
             ascent_m=900,
-            location_id=db.get(Hike, UUID(fixture_hike_id)).location_id,
+            location_id=fixture_hike.location_id,
             initial_status=HikeStatus.COMPLETED,
             tracking_end_at=recording.end,
             start_longitude=fixes[0].data["coordinates"][0],
@@ -118,7 +119,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         db.add(original)
         db.flush()
         source.track_collection_id = original.id
-        source.route_direction = "forward"
+        source.route_direction = RouteDirection.FORWARD
         db.add(HikeTag(hike_id=SOURCE, tag_id=UUID(tag_id)))
         source_id = original.id
         for number, (a, b) in enumerate(((0, 3), (3, 10)), start=1):

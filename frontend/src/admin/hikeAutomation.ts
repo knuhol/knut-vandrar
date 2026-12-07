@@ -1,8 +1,9 @@
 import type { hikeWorkspaceSections } from './hikeWorkspace'
+import { record, type Json } from './resources'
 
 type Section = (typeof hikeWorkspaceSections)[number][0]
 
-export const overnightStayEntryFields = [
+const overnightStayEntryFields = [
   'accommodation',
   'latitude',
   'longitude',
@@ -35,9 +36,26 @@ export function canPopulateHikeField(section: Section, field: string) {
   return automaticFields[section]?.has(field) ?? false
 }
 
-export function canPopulateHikeSection(section: Section, applicableFields: readonly string[]) {
-  return (
-    applicableFields.length > 0 &&
-    applicableFields.every((field) => canPopulateHikeField(section, field))
-  )
+const fieldAliases: Readonly<Record<string, string>> = {
+  accommodation: 'accommodation_type',
+  firstDate: 'overnight_dates',
+  nights: 'overnight_dates',
+}
+
+export function automationForField(groups: Record<string, Json>, field: string) {
+  return Object.entries(groups).find(([, candidate]) => {
+    const { fields } = record(candidate)
+    return Array.isArray(fields) && fields.includes(fieldAliases[field] ?? field)
+  })
+}
+
+export function sectionAutomationEnabled(
+  groups: Record<string, Json>,
+  applicableFields: readonly string[],
+) {
+  const members = applicableFields.flatMap((field) => {
+    const group = automationForField(groups, field)
+    return group ? [group[1]] : []
+  })
+  return members.length > 0 && members.every((member) => record(member).enabled === true)
 }

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from knut_vandrar_backend.api.admin_listings import ListingResource, listings
-from knut_vandrar_backend.models.enums import HikeStatus
+from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.page import PageLocale
@@ -135,7 +135,7 @@ def test_tracks_include_every_attachment_and_filter_hike_use(client: TestClient)
         )
         db.flush()
         hike.track_collection_id = used.id
-        hike.route_direction = "backward"
+        hike.route_direction = RouteDirection.BACKWARD
     path = f"{LISTINGS}/track-collections"
     rows = client.get(path).json()["items"]
     assert [row["status"] for row in rows] == ["hike", "trail"]
@@ -255,7 +255,7 @@ def test_named_relationships_are_reciprocal(client: TestClient) -> None:
         db.add(current)
         db.flush()
         hike.track_collection_id = current.id
-        hike.route_direction = "forward"
+        hike.route_direction = RouteDirection.FORWARD
         hike_id = str(hike.id)
     row = client.get(f"{LISTINGS}/hikes").json()["items"][0]
     assert {(link["name"], link["role"]) for link in row["relations"]} == {
