@@ -325,12 +325,12 @@ function AchievementEditor({
 
 export function AchievementsEditor({
   hikeId,
-  translationReadiness,
+  translationMissing,
   onDirtyChange,
   onWriteChange,
 }: {
   hikeId: string
-  translationReadiness?: React.ReactNode
+  translationMissing?: boolean
   onWriteChange?: (started: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
@@ -427,12 +427,11 @@ export function AchievementsEditor({
       sectionId={achievementSection.title}
       title={messages[achievementSection.title]}
       {...(countKnown ? hikeCountState('achievements', total) : { progress: 'unknown' })}
-      {...(translationReadiness && { progress: 'missing' as const })}
+      {...(translationMissing && { progress: 'missing' as const })}
       nestedDirty={dirty}
     >
       {initialError && <ReadError message={initialError} retry={retryRead} />}
       <Stack spacing={2}>
-        {translationReadiness}
         <MasterDetail>
           <Panel title={messages.hikeEditor.milestones} icon={Award}>
             <Button

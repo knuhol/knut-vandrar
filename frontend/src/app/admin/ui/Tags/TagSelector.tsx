@@ -4,6 +4,7 @@ import { Tag, X } from 'lucide-react'
 
 import { useInitialAdminRead } from '../AdminPage'
 import { EditorSectionOpen } from '../EditorSection'
+import { FieldHelp } from '../FieldHelp'
 import { Panel } from '../EditorPanels'
 import { SearchInput } from '../SearchInput'
 import { useEditorRead } from '../useEditorRead'
@@ -385,9 +386,9 @@ export function EntityTagsPanel({
       )}
       {readError && <ReadError message={readError} retry={refresh} />}
       {error && (
-        <Alert id={errorId} severity="error">
+        <FieldHelp id={errorId} error>
           {error}
-        </Alert>
+        </FieldHelp>
       )}
     </Panel>
   )

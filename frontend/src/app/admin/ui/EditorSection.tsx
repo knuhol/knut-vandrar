@@ -1,7 +1,14 @@
 'use client'
 
 import { createContext, useEffect, useId } from 'react'
-import { Accordion, AccordionDetails, AccordionSummary, Chip, Typography } from '@mui/material'
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Chip,
+  Stack,
+  Typography,
+} from '@mui/material'
 import { WandSparkles } from 'lucide-react'
 
 import {
@@ -166,26 +173,53 @@ export function EditorSection({
         <Typography variant="h6" component="span" id={`${id}-title`}>
           {title}
         </Typography>
-        {status && <span id={`${id}-status`}>{status}</span>}
-        {(indexed || sections.numbered) && progress && !status && !validationError && (
-          <Chip
-            id={`${id}-progress`}
-            size="small"
-            variant="outlined"
-            sx={readinessChipSx(
-              progress === 'action' || progress === 'unknown' ? 'optional' : progress,
-            )}
-            label={messages.editor.readiness[progress]}
-          />
+        {automationEnabled && (
+          <span
+            style={{ color: 'var(--mui-palette-primary-main)', display: 'inline-flex' }}
+            id={`${id}-automation`}
+            title={messages.wand.sectionEnabled}
+          >
+            <WandSparkles size={14} role="img" aria-label={messages.wand.sectionEnabled} />
+          </span>
         )}
-        {validationError && (
-          <Chip
-            id={`${id}-validation`}
-            size="small"
-            variant="outlined"
-            color="error"
-            label={messages.editor.validationError}
-          />
+        {(status ||
+          progress ||
+          validationError ||
+          dirty !== undefined ||
+          nestedDirty !== undefined) && (
+          <Stack
+            component="span"
+            direction="row"
+            useFlexGap
+            flexWrap="wrap"
+            gap={1}
+            alignItems="center"
+          >
+            {status && <span id={`${id}-status`}>{status}</span>}
+            {(indexed || sections.numbered) && progress && !status && !validationError && (
+              <Chip
+                id={`${id}-progress`}
+                size="small"
+                variant="outlined"
+                sx={readinessChipSx(
+                  progress === 'action' || progress === 'unknown' ? 'optional' : progress,
+                )}
+                label={messages.editor.readiness[progress]}
+              />
+            )}
+            {validationError && (
+              <Chip
+                id={`${id}-validation`}
+                size="small"
+                variant="outlined"
+                color="error"
+                label={messages.editor.validationError}
+              />
+            )}
+            {(dirty !== undefined || nestedDirty !== undefined) && (
+              <UnsavedBadge reserved={!marked} id={`${id}-dirty`} label={messages.unsavedChanges} />
+            )}
+          </Stack>
         )}
         {(indexed || sections.numbered) && summary && !expanded && (
           <Typography
@@ -197,14 +231,6 @@ export function EditorSection({
           >
             {summary}
           </Typography>
-        )}
-        {automationEnabled && (
-          <span id={`${id}-automation`} title={messages.wand.sectionEnabled}>
-            <WandSparkles size={14} role="img" aria-label={messages.wand.sectionEnabled} />
-          </span>
-        )}
-        {(dirty !== undefined || nestedDirty !== undefined) && (
-          <UnsavedBadge reserved={!marked} id={`${id}-dirty`} label={messages.unsavedChanges} />
         )}
       </AccordionSummary>
       <AccordionDetails

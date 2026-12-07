@@ -29,7 +29,8 @@ import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
-import { acknowledgedFields } from '@/admin/persistence'
+import { sectionAutomationEnabled } from '@/admin/hikeAutomation'
+import { acknowledgedFields, fieldChange } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
@@ -394,19 +395,29 @@ export function OvernightStaysEditor({
         {...(countKnown ? hikeCountState('overnights', stays.length) : { progress: 'unknown' })}
         nestedDirty={dirty}
         automationEnabled={
-          record(hikeAutomation?.groups.overnight_register).enabled === true &&
+          !dirty &&
           countKnown &&
+          sectionAutomationEnabled(hikeAutomation?.groups ?? {}, ['stays']) &&
           stays.every((stay) =>
-            Object.values(record(stay.automation as Json)).every(
-              (group) => record(group).enabled === true,
-            ),
+            sectionAutomationEnabled(record(stay.automation as Json), [
+              'accommodation',
+              'latitude',
+              'longitude',
+              'firstDate',
+              'nights',
+              'arrival_at',
+              'departure_at',
+            ]),
           )
         }
       >
         <Stack spacing={2}>
           <MasterDetail detailWidth="medium">
-            <Panel title={messages.hikeEditor.stayList} icon={Tent}>
-              {stayAutomation('stays', messages.hikeEditor.stayList)}
+            <Panel
+              title={messages.hikeEditor.stayList}
+              icon={Tent}
+              headingAdornment={stayAutomation('stays', messages.hikeEditor.stayList)}
+            >
               <Button
                 variant="outlined"
                 disabled={busy || (!countKnown && !error)}
@@ -481,6 +492,10 @@ export function OvernightStaysEditor({
                   >
                     <EditingTextField
                       {...validation.field('name')}
+                      {...fieldChange(
+                        [draft.name ?? null, draft.accommodation_type],
+                        [baseline.name ?? null, baseline.accommodation_type],
+                      )}
                       error={Boolean(
                         validation.issues.name || validation.issues.accommodation_type,
                       )}
@@ -672,7 +687,11 @@ export function OvernightStaysEditor({
                               ? messages.overnightLatitude
                               : messages.overnightLongitude
                           return (
-                            <div key={field} data-field={field}>
+                            <div
+                              key={field}
+                              data-field={field}
+                              {...fieldChange(draft[field], baseline[field])}
+                            >
                               <EditorFieldRow labelAdornment={stayAutomation(field, label)}>
                                 <NumberField
                                   error={validation.issues[field]}
@@ -702,6 +721,7 @@ export function OvernightStaysEditor({
                           <TextField
                             type="date"
                             {...validation.field('overnight_dates')}
+                            {...fieldChange(draft.firstDate, baseline.firstDate)}
                             label={messages.overnightFirstDate}
                             required
                             value={draft.firstDate}
@@ -720,6 +740,7 @@ export function OvernightStaysEditor({
                           <TextField
                             type="number"
                             {...validation.field('nights')}
+                            {...fieldChange(draft.nights, baseline.nights)}
                             label={messages.overnightCount}
                             required
                             value={draft.nights}
@@ -735,7 +756,10 @@ export function OvernightStaysEditor({
                             }}
                           />
                         </EditorFieldRow>
-                        <div data-field="arrival_at">
+                        <div
+                          data-field="arrival_at"
+                          {...fieldChange(draft.arrival_at, baseline.arrival_at)}
+                        >
                           <EditorFieldRow
                             labelAdornment={stayAutomation('arrival_at', messages.overnightArrival)}
                           >
@@ -760,7 +784,10 @@ export function OvernightStaysEditor({
                             />
                           </EditorFieldRow>
                         </div>
-                        <div data-field="departure_at">
+                        <div
+                          data-field="departure_at"
+                          {...fieldChange(draft.departure_at, baseline.departure_at)}
+                        >
                           <EditorFieldRow
                             labelAdornment={stayAutomation(
                               'departure_at',

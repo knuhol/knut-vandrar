@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from knut_vandrar_backend.api import tracking
 from knut_vandrar_backend.main import app
@@ -18,7 +19,8 @@ from knut_vandrar_backend.models.tracking import GarminPoint
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import reconcile
 from knut_vandrar_backend.tracking import routes
-from knut_vandrar_backend.tracks.gpx import store
+from knut_vandrar_backend.tracks.gpx import store, track_path
+from scripts.transfer_kv55 import protect_archived_stage_result
 from tests.test_garmin_tracking import START, _fix, _kml
 
 
@@ -55,6 +57,165 @@ def seed(root: Path, *, single: bool = False) -> UUID:
                 )
             )
         return UUID(str(hike.id))
+
+
+def test_stage_results_survive_missing_and_restored_route_media(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    hike_id = seed(tmp_path)
+    monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
+    date_only = START.date()
+    manual_time = START + timedelta(minutes=45)
+    retained_time = START + timedelta(minutes=90)
+    with app.state.testing_session_local.begin() as db:
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        tracks = db.scalars(
+            select(TrackRoute)
+            .where(TrackRoute.collection_id == hike.track_collection_id)
+            .order_by(TrackRoute.position)
+        ).all()
+        first, second, third = track_ids = [track.id for track in tracks]
+        missing_asset = track_path(tmp_path, tracks[0].digest)
+        db.add_all(
+            [
+                StageCompletion(
+                    hike_id=hike_id,
+                    track_id=first,
+                    override_status="completed",
+                    override_date=date_only,
+                ),
+                StageCompletion(
+                    hike_id=hike_id,
+                    track_id=second,
+                    override_status="completed",
+                    override_at=manual_time,
+                ),
+                StageCompletion(hike_id=hike_id, track_id=third, automatic_at=retained_time),
+            ]
+        )
+
+    contents = missing_asset.read_bytes()
+    missing_asset.unlink()
+    path = f"/api/hikes/{hike_id}/stages"
+    missing = client.get(path)
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "Planned route unavailable"
+    missing_asset.write_bytes(contents)
+
+    response = client.get(path)
+    assert response.status_code == 200
+    stages = response.json()
+    assert [stage["track_id"] for stage in stages] == [str(track_id) for track_id in track_ids]
+    assert all(stage["status"] == "completed" for stage in stages)
+    assert stages[0]["override"] == {
+        "status": "completed",
+        "completion_date": date_only.isoformat(),
+        "completion_at": None,
+    }
+    assert stages[0]["completion_date"] == date_only.isoformat()
+    assert stages[0]["completion_at"] is None
+    assert stages[1]["override"]["status"] == "completed"
+    assert stages[1]["override"]["completion_date"] is None
+    assert datetime.fromisoformat(stages[1]["override"]["completion_at"]) == manual_time
+    assert datetime.fromisoformat(stages[1]["completion_at"]) == manual_time
+    assert stages[2]["override"]["status"] is None
+    assert stages[2]["automatic_source"] is None
+    assert datetime.fromisoformat(stages[2]["completion_at"]) == retained_time
+
+
+@pytest.mark.parametrize(
+    ("hike_status", "expected_status"),
+    [("aborted", "pending"), ("completed", "completed")],
+)
+def test_archived_stage_without_time_preserves_legacy_status(
+    hike_status: str, expected_status: str
+) -> None:
+    stage = {
+        "automatic_at": None,
+        "override_status": None,
+        "override_date": None,
+        "override_at": None,
+    }
+    protect_archived_stage_result(stage, hike_status)
+    assert stage == {
+        "automatic_at": None,
+        "override_status": expected_status,
+        "override_date": None,
+        "override_at": None,
+    }
+
+
+def test_archived_stage_protection_survives_recalculation_until_reenabled(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    hike_id = seed(tmp_path)
+    monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
+    path = f"/api/hikes/{hike_id}/stages"
+    first, second, third = client.get(path).json()
+    historical_time = START + timedelta(minutes=45)
+    historical_date = START.date() - timedelta(days=1)
+    legacy = [
+        {
+            "hike_id": hike_id,
+            "track_id": UUID(first["track_id"]),
+            "automatic_at": historical_time,
+            "override_status": None,
+            "override_date": None,
+            "override_at": None,
+        },
+        {
+            "hike_id": hike_id,
+            "track_id": UUID(second["track_id"]),
+            "automatic_at": None,
+            "override_status": "completed",
+            "override_date": historical_date,
+            "override_at": None,
+        },
+    ]
+    explicit_override = legacy[1].copy()
+    with app.state.testing_session_local.begin() as db:
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        hike.status = HikeStatus.COMPLETED
+        for row in legacy:
+            protect_archived_stage_result(row, "completed")
+            db.add(StageCompletion(**row))
+    assert legacy[1] == explicit_override
+    initial = client.get(path).json()
+    assert initial[0]["automatic_at"] is None
+    assert datetime.fromisoformat(initial[0]["completion_at"]) == historical_time
+    assert initial[1]["completion_date"] == historical_date.isoformat()
+    assert initial[2]["track_id"] == third["track_id"]
+    assert initial[2]["override"]["status"] is None
+
+    with app.state.testing_session_local.begin() as db:
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        route = routes.compiled_route(db, hike)
+        reconcile(db, hike, route, [_fix(0, 15), _fix(15, 15.014)], [], "live")
+    recalculated = client.get(path).json()
+    assert [stage["override"] for stage in recalculated] == [stage["override"] for stage in initial]
+    assert datetime.fromisoformat(recalculated[0]["completion_at"]) == historical_time
+    assert recalculated[1]["completion_date"] == historical_date.isoformat()
+    assert recalculated[0]["automatic_source"] == "recorded"
+
+    stage_path = f"{path}/{first['track_id']}"
+    reenabled = client.patch(
+        stage_path,
+        json={
+            "changes": [
+                {"path": ["status"], "before": "completed", "value": None},
+                {"path": ["completion_at"], "before": initial[0]["completion_at"], "value": None},
+            ]
+        },
+    )
+    assert reenabled.status_code == 200
+    assert reenabled.json()["override"]["status"] is None
+    assert reenabled.json()["automatic_source"] == "recorded"
+    assert datetime.fromisoformat(reenabled.json()["completion_at"]) == START + timedelta(
+        minutes=15
+    )
 
 
 def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(

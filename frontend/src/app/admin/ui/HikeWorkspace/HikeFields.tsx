@@ -339,6 +339,7 @@ export const HikeFields = memo(function HikeFields({
                 issues={issues}
                 root={context}
                 value={value}
+                baseline={baseline}
                 onChange={(next) => {
                   onChange(next, value)
                 }}

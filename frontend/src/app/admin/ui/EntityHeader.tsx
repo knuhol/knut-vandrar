@@ -47,7 +47,7 @@ export function EntityHeader({
       >
         <Stack
           direction="row"
-          alignItems={relationships ? 'flex-end' : 'flex-start'}
+          alignItems="flex-start"
           justifyContent="space-between"
           gap={1}
           flexWrap={compact ? 'nowrap' : 'wrap'}
@@ -89,7 +89,9 @@ export function EntityHeader({
           </Stack>
           {actions && (
             <Box sx={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
-              <EditorActionRow inline>{actions}</EditorActionRow>
+              <EditorActionRow inline alignItems="flex-start">
+                {actions}
+              </EditorActionRow>
             </Box>
           )}
         </Stack>

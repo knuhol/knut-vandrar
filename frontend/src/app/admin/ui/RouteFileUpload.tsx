@@ -1,0 +1,107 @@
+import { useCallback } from 'react'
+import { Button, Stack } from '@mui/material'
+import { FieldHelp } from './FieldHelp'
+import { UploadButton } from './UploadButton'
+import { useEditorRead } from './useEditorRead'
+import { api } from '@/admin/client'
+import { encodeRouteFile } from '@/admin/routeUploads'
+import { record, text } from '@/admin/resources'
+import messages from '@/admin/messages/en.json'
+
+const labels = messages.hikeImport
+export type RouteUploadRole = 'planning' | 'recorded' | 'mapshare'
+
+export function RouteFileUpload({
+  source,
+  file,
+  onChange,
+  disabled,
+  error,
+  label = labels[source],
+}: {
+  source: RouteUploadRole
+  file?: File
+  onChange: (file?: File) => void
+  disabled: boolean
+  error?: string
+  label?: string
+}) {
+  const read = useCallback(
+    async (signal: AbortSignal) =>
+      file
+        ? record(
+            await api(
+              `hike-imports/preview/${source}`,
+              'POST',
+              await encodeRouteFile(file),
+              signal,
+            ),
+          )
+        : undefined,
+    [file, source],
+  )
+  const preview = useEditorRead(file ? read : undefined)
+  const parts =
+    file?.name.toLowerCase().endsWith('.zip') && Array.isArray(preview.data?.parts)
+      ? preview.data.parts.map((part) => text(part))
+      : []
+  const title = text(preview.data?.title)
+  const first = text(preview.data?.first)
+  const last = text(preview.data?.last)
+  return (
+    <UploadButton
+      field={source}
+      label={label}
+      help={labels.sourceHelp[source]}
+      error={error || preview.error || undefined}
+      accept={source === 'mapshare' ? '.kml' : '.gpx,.zip'}
+      disabled={disabled}
+      onFiles={([file]) => {
+        onChange(file)
+      }}
+    >
+      {file && (
+        <Stack direction="row" gap={1} useFlexGap flexWrap="wrap" alignItems="center">
+          <FieldHelp component="div">
+            {file.name}
+            {parts.length > 0
+              ? ' · ' +
+                (parts.length === 1
+                  ? labels.gpxFile
+                  : labels.gpxFiles.replace('{count}', String(parts.length)))
+              : typeof preview.data?.point_count === 'number' &&
+                ' · ' + labels.previewPoints.replace('{count}', String(preview.data.point_count))}
+          </FieldHelp>
+          <Button
+            size="small"
+            disabled={disabled}
+            onClick={() => {
+              onChange()
+            }}
+          >
+            {labels.remove}
+          </Button>
+        </Stack>
+      )}
+      {parts.length > 0 && (
+        <FieldHelp component="ol" aria-label={labels.reviewOrder}>
+          {parts.map((part) => (
+            <li key={part}>{part}</li>
+          ))}
+        </FieldHelp>
+      )}
+      {title && <FieldHelp>{title}</FieldHelp>}
+      {first && (
+        <FieldHelp>
+          <time dateTime={first}>{first}</time>
+          {last && last !== first && (
+            <>
+              {' '}
+              → <time dateTime={last}>{last}</time>
+            </>
+          )}
+        </FieldHelp>
+      )}
+    </UploadButton>
+  )
+}

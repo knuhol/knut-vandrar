@@ -234,10 +234,7 @@ const theme = createTheme({
     MuiTextField: {
       defaultProps: { fullWidth: true, size: 'small', variant: 'outlined' },
       styleOverrides: {
-        root: ({ theme }) => ({
-          minWidth: 0,
-          rowGap: theme.spacing(0.5),
-        }),
+        root: { minWidth: 0, rowGap: 'var(--admin-field-helper-gap)' },
       },
     },
     MuiSelect: {
@@ -296,7 +293,11 @@ const theme = createTheme({
     },
     MuiFormHelperText: {
       styleOverrides: {
-        root: ({ theme }) => ({ ...theme.typography.body2 }),
+        root: ({ theme }) => ({
+          ...theme.typography.body2,
+          fontWeight: theme.typography.fontWeightRegular,
+          overflowWrap: 'anywhere',
+        }),
         contained: { marginInline: 0, marginTop: 0 },
       },
     },

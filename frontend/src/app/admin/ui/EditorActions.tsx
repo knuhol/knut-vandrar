@@ -1,16 +1,20 @@
-import { Button, Stack } from '@mui/material'
+import { Button, Stack, type ButtonProps } from '@mui/material'
 import type { ReactNode } from 'react'
+import { FieldHelp } from './FieldHelp'
+import messages from '@/admin/messages/en.json'
 
 export function EditorActionRow({
   children,
   inline = false,
   align = 'panel',
   distribute = false,
+  alignItems = 'center',
 }: {
   children: ReactNode
   inline?: boolean
   align?: 'panel' | 'input'
   distribute?: boolean
+  alignItems?: 'center' | 'flex-start'
 }) {
   return (
     <Stack
@@ -18,7 +22,7 @@ export function EditorActionRow({
       direction="row"
       useFlexGap
       flexWrap="wrap"
-      alignItems="center"
+      alignItems={alignItems}
       justifyContent={distribute ? 'space-between' : undefined}
       gap={1.5}
       sx={{ pt: inline ? 0 : 2 }}
@@ -33,18 +37,46 @@ export function EditorDeleteAction({
   disabled,
   onDelete,
   children,
+  explanation,
 }: {
   label: string
   disabled: boolean
   onDelete: () => void
   children?: ReactNode
+  explanation?: string
 }) {
   return (
-    <Stack id="danger" gap={0.5} alignItems="flex-start">
-      <Button color="error" variant="outlined" disabled={disabled} onClick={onDelete}>
+    <Stack id="danger" gap={1} alignItems="flex-start">
+      <EntityAction
+        color="error"
+        variant="outlined"
+        disabled={disabled}
+        onClick={onDelete}
+        explanation={explanation}
+      >
         {label}
-      </Button>
+      </EntityAction>
       {children}
     </Stack>
   )
+}
+
+export function EntityAction({
+  explanation,
+  children,
+  ...button
+}: Pick<ButtonProps, 'disabled' | 'variant' | 'color' | 'onClick'> & {
+  explanation?: string
+  children: ReactNode
+}) {
+  return (
+    <Stack gap={1} alignItems="flex-start" sx={{ minWidth: 0, maxWidth: 'min(100%, 16rem)' }}>
+      <Button {...button}>{children}</Button>
+      {explanation && <FieldHelp>{explanation}</FieldHelp>}
+    </Stack>
+  )
+}
+
+export function entityActionLabel(action: keyof typeof messages.entityActions, entity: string) {
+  return messages.entityActions[action].replace('{entity}', entity)
 }

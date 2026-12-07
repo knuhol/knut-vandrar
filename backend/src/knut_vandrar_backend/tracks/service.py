@@ -21,6 +21,7 @@ class StageUpload:
     number: str | None = None
     start: str | None = None
     end: str | None = None
+    filename: str | None = None
 
 
 def stages_for(db: Session, template_id: UUID) -> list[TrackRoute]:

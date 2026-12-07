@@ -111,6 +111,18 @@ test('opens the first unfinished section when reopening a hike draft', () => {
   expect(
     initialHikeSection(hike, {
       ...draft,
+      translation_blockers: [{ locale: 'sv', field_type: 'location.name' }],
+    }),
+  ).toBe('route')
+  expect(
+    initialHikeSection(hike, {
+      ...draft,
+      translation_blockers: [{ locale: 'sv', field_type: 'hike.geographic_label' }],
+    }),
+  ).toBe('geography')
+  expect(
+    initialHikeSection(hike, {
+      ...draft,
       available_translations: [
         { locale: 'sv', slug: 'skogsvandring' },
         { locale: 'cs', slug: 'lesni-tura' },

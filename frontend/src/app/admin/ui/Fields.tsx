@@ -24,6 +24,7 @@ import { DateTimeField } from './DateTimeField'
 import { ReferenceField } from './ReferenceField'
 import { editorFieldSections } from '@/admin/editorStructure'
 import { adminColor } from '@/admin/palette'
+import { fieldChange } from '@/admin/persistence'
 import { isMarkdownField } from '@/admin/managedTranslations'
 import messages from '@/admin/messages/en.json'
 import { fieldApplies, variantApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -148,36 +149,38 @@ export function Fields({
   const scopedReference = references?.[label]
   const relation = reference || scopedReference?.resource || referenceResources[label]
   const scalar = (
-    <ScalarField
-      schema={schema}
-      disabled={disabled}
-      label={label}
-      path={path}
-      labelText={labelText}
-      hint={hint}
-      issue={issue}
-      readiness={readiness}
-      readinessHint={readinessHint}
-      rootSchema={root.schema}
-      ongoingUnavailable={root.ongoingUnavailable || root.published === false}
-      initialHikeStatus={root.initialStatus}
-      hikeZone={
-        typeof record(root.value).time_zone === 'string'
-          ? text(record(root.value).time_zone)
-          : undefined
-      }
-      referenceLabel={displayLabel || scopedReference?.label || labelText}
-      scopedReference={scopedReference}
-      relation={relation}
-      value={value}
-      required={required}
-      mandatory={mandatory}
-      compact={compact}
-      bare={bare}
-      multilineText={multilineText}
-      showManagedLabel={showManagedLabel}
-      onChange={changeScalar}
-    />
+    <Box sx={{ display: 'contents' }} {...fieldChange(value, baseline)}>
+      <ScalarField
+        schema={schema}
+        disabled={disabled}
+        label={label}
+        path={path}
+        labelText={labelText}
+        hint={hint}
+        issue={issue}
+        readiness={readiness}
+        readinessHint={readinessHint}
+        rootSchema={root.schema}
+        ongoingUnavailable={root.ongoingUnavailable || root.published === false}
+        initialHikeStatus={root.initialStatus}
+        hikeZone={
+          typeof record(root.value).time_zone === 'string'
+            ? text(record(root.value).time_zone)
+            : undefined
+        }
+        referenceLabel={displayLabel || scopedReference?.label || labelText}
+        scopedReference={scopedReference}
+        relation={relation}
+        value={value}
+        required={required}
+        mandatory={mandatory}
+        compact={compact}
+        bare={bare}
+        multilineText={multilineText}
+        showManagedLabel={showManagedLabel}
+        onChange={changeScalar}
+      />
+    </Box>
   )
   if (label === 'tag_ids') {
     const entity =
@@ -672,7 +675,6 @@ function ScalarFieldControl({
     return (
       <ReferenceField
         key={`${relation}:${JSON.stringify(scopedReference?.filters || {})}`}
-        compact={compact}
         resource={relation}
         filters={scopedReference?.filters}
         disabled={scopedReference?.disabled}

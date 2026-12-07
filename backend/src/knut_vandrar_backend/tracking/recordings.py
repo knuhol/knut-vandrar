@@ -44,6 +44,13 @@ class RecordingPart:
         return hashlib.sha256(self.data).hexdigest()
 
 
+@dataclass(frozen=True)
+class RecordingRead:
+    parts: list[RecordingPart]
+    duplicates: int
+    filenames: list[str]
+
+
 def read_part(filename: str, data: bytes) -> RecordingPart:
     root, _ = parse_gpx(data)
     segments = []
@@ -62,7 +69,7 @@ def read_part(filename: str, data: bytes) -> RecordingPart:
     return RecordingPart(name or "", filename, data, segments)
 
 
-def read_recording(filename: str, data: bytes) -> tuple[list[RecordingPart], int]:
+def read_recording(filename: str, data: bytes) -> RecordingRead:
     parts = ordered_gpx(data) if filename.lower().endswith(".zip") else [(filename, data)]
     if not filename.lower().endswith((".zip", ".gpx")):
         raise ValueError("Upload an actual GPX file or a ZIP of GPX files.")
@@ -75,7 +82,7 @@ def read_recording(filename: str, data: bytes) -> tuple[list[RecordingPart], int
             duplicates += sum(map(len, part.segments))
         else:
             result[digest] = part
-    return list(result.values()), duplicates
+    return RecordingRead(list(result.values()), duplicates, [name for name, _ in parts])
 
 
 def recorded_fixes(parts: list[RecordingPart]) -> list[Fix]:

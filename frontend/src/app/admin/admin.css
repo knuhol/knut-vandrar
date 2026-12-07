@@ -96,7 +96,7 @@ body.admin-theme
   .MuiOutlinedInput-root:has(:is(input, select, textarea, [role='combobox']):focus-visible)
   .MuiOutlinedInput-notchedOutline {
   border-width: var(--admin-focus-width);
-  border-color: var(--admin-focus-color);
+  border-color: var(--admin-dirty-outline, var(--admin-focus-color));
 }
 
 body.admin-theme :is(.MuiFormLabel-root, .MuiFormHelperText-root).Mui-error {
@@ -154,12 +154,12 @@ body.admin-theme {
     & > .MuiOutlinedInput-notchedOutline {
       inset-inline-start: calc(-1 * var(--admin-required-field-padding));
       border-inline-start-width: var(--admin-required-field-width);
-      border-inline-start-color: var(--admin-resting-field-accent);
+      border-inline-start-color: var(--admin-dirty-outline, var(--admin-resting-field-accent));
     }
 
     @media (hover: hover) {
       &:hover:not(.Mui-focused, .Mui-error, .Mui-disabled) > .MuiOutlinedInput-notchedOutline {
-        border-color: var(--mui-palette-text-primary);
+        border-color: var(--admin-dirty-outline, var(--mui-palette-text-primary));
       }
     }
 
@@ -169,7 +169,7 @@ body.admin-theme {
         .Mui-disabled
       )
       > .MuiOutlinedInput-notchedOutline {
-      border-color: var(--admin-focus-color);
+      border-color: var(--admin-dirty-outline, var(--admin-focus-color));
     }
 
     &.Mui-error.MuiOutlinedInput-root > .MuiOutlinedInput-notchedOutline {
@@ -177,10 +177,13 @@ body.admin-theme {
     }
 
     &.Mui-disabled:not(.Mui-error) > .MuiOutlinedInput-notchedOutline {
-      border-inline-start-color: color-mix(
-        in srgb,
-        var(--admin-resting-field-accent) 50%,
-        var(--mui-palette-action-disabled)
+      border-inline-start-color: var(
+        --admin-dirty-outline,
+        color-mix(
+          in srgb,
+          var(--admin-resting-field-accent) 50%,
+          var(--mui-palette-action-disabled)
+        )
       );
     }
   }
@@ -216,6 +219,10 @@ body.admin-theme {
   body.admin-theme a[data-section-link]:hover {
     background-color: var(--admin-row-hover);
   }
+}
+
+body.admin-theme {
+  --admin-field-helper-gap: 8px;
 }
 
 body.admin-theme [data-admin-page-loading] {
@@ -291,4 +298,25 @@ body.admin-theme
   :is([data-editor-field-row], [data-comparison-cell]):has([data-automation-backed='true'])
   :is(.MuiInputBase-input, [data-comparison-read-only] .MuiTypography-root) {
   color: var(--mui-palette-primary-main);
+}
+
+body.admin-theme [data-admin-field-dirty='true'] {
+  --admin-dirty-outline: var(--mui-admin-persistence-unsaved);
+}
+
+body.admin-theme
+  [data-admin-field-dirty='true']
+  .MuiOutlinedInput-root:not(.Mui-error)
+  > .MuiOutlinedInput-notchedOutline {
+  border-color: var(--mui-admin-persistence-unsaved);
+}
+
+body.admin-theme
+  [data-admin-field-dirty='true']
+  :is([data-admin-compound-control], .MuiCheckbox-root):not([aria-invalid='true']) {
+  outline: 1px solid var(--mui-admin-persistence-unsaved);
+}
+
+body.admin-theme [data-admin-field-dirty='true'] .MuiInputBase-input {
+  color: var(--mui-palette-text-primary);
 }

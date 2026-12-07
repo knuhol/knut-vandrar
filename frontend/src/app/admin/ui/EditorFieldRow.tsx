@@ -3,6 +3,8 @@ import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 
 import {
   editorFieldGap,
+  fieldIndicatorGap,
+  fieldIndicatorSize,
   fieldLayoutQueries,
   formColumnGap,
   formInputWidth,
@@ -23,6 +25,9 @@ const stackedLayout = {
   '--admin-field-input-column': '1',
   '--admin-field-input-offset': '0px',
   '--admin-field-label-height': '1.5em',
+  '--admin-wand-column': '1',
+  '--admin-wand-inset': '0px',
+  '--admin-wand-top': 'calc(1.5em + var(--admin-field-helper-gap))',
   '--admin-field-label-inset': '0px',
   '--admin-field-label-row': '1',
   '--admin-field-control-row': '2',
@@ -44,6 +49,11 @@ function rowLayout(minimum: number) {
       '--admin-field-input-column': '3',
       '--admin-field-input-offset': inputOffset,
       '--admin-field-label-height': 'var(--admin-field-height)',
+      '--admin-wand-column': '3',
+      '--admin-wand-inset': `calc(-1 * (${pixels(fieldIndicatorSize)} + ${pixels(fieldIndicatorGap)}))`,
+      '--admin-wand-top': '0px',
+      '--admin-field-control-inset': '0px',
+      '--admin-field-label-end-padding': `var(--admin-wand-label-clearance, 0px)`,
       '--admin-field-label-inset': 'max(0px, calc((var(--admin-field-height) - 1lh) / 2))',
       '--admin-field-label-row': '1 / 3',
       '--admin-field-control-row': '1',
@@ -206,12 +216,17 @@ export function EditorFieldRow({
           '& > :is(.MuiInputBase-root, [data-editor-input])': {
             gridColumn: 'var(--admin-field-input-column)',
             gridRow: 'var(--admin-field-control-row)',
+            marginInlineStart: 'var(--admin-field-control-inset, 0px)',
+            ...(labelAdornment && {
+              maxWidth: 'calc(100% - var(--admin-field-control-inset, 0px))',
+            }),
             minWidth: 0,
             overflowWrap: 'anywhere',
           },
           '& > .MuiFormHelperText-root': {
             gridColumn: 'var(--admin-field-input-column) / -1',
             gridRow: 'var(--admin-field-helper-row)',
+            marginInlineStart: 'var(--admin-field-control-inset, 0px)',
             minWidth: 0,
             overflowWrap: 'anywhere',
           },
@@ -234,7 +249,11 @@ export function EditorFieldRow({
           position: 'relative',
           isolation: labelAdornment ? 'isolate' : undefined,
           minWidth: 0,
-          '--admin-field-label-end-padding': labelAdornment ? '24px' : '0px',
+          '--admin-field-control-inset': labelAdornment
+            ? pixels(fieldIndicatorSize + fieldIndicatorGap)
+            : '0px',
+          '--admin-wand-label-clearance': labelAdornment ? pixels(fieldIndicatorSize) : '0px',
+          '--admin-field-label-end-padding': '0px',
           ...(vertical
             ? {
                 ...stackedLayout,
@@ -264,14 +283,19 @@ export function EditorFieldRow({
             sx={{
               position: 'absolute',
               insetInline: 0,
-              top: 0,
+              top: 'var(--admin-wand-top)',
               display: 'grid',
               gridTemplateColumns: 'var(--admin-field-columns)',
               alignItems: 'center',
-              minHeight: 'var(--admin-field-label-height)',
+              minHeight: 'var(--admin-field-height)',
               pointerEvents: 'none',
               zIndex: 2,
-              '& > *': { gridColumn: 1, justifySelf: 'end', pointerEvents: 'auto' },
+              '& > *': {
+                gridColumn: 'var(--admin-wand-column)',
+                marginInlineStart: 'var(--admin-wand-inset)',
+                justifySelf: 'start',
+                pointerEvents: 'auto',
+              },
             }}
           >
             {labelAdornment}

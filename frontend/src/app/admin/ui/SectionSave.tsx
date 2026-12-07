@@ -171,6 +171,7 @@ export function SectionSave({
   blocked,
   isLocked,
   failure,
+  contextualFailure = false,
   save,
   report,
   conflicts,
@@ -187,6 +188,7 @@ export function SectionSave({
   isLocked: () => boolean
   blocked: boolean
   failure?: string
+  contextualFailure?: boolean
   save: (explicit: boolean) => Promise<void>
   report: (issues: FieldIssue[]) => void
   conflicts?: ReactNode
@@ -199,7 +201,9 @@ export function SectionSave({
     }
     const issues = invalidFields(form.current)
     setInvalid(issues.length > 0 ? signature : undefined)
-    report(issues)
+    if (issues.length > 0 || !signature) {
+      report(issues)
+    }
     if (issues.length > 0) {
       if (explicit) {
         revealIssues(issues, form.current?.closest('[data-admin-section]')?.id)
@@ -223,7 +227,8 @@ export function SectionSave({
         failure === labels.invalid
       }
       reason={blocked ? failure || labels.reviewFirst : undefined}
-      failure={blocked || failure === labels.invalid ? undefined : failure}
+      failed={contextualFailure}
+      failure={blocked || failure === labels.invalid || contextualFailure ? undefined : failure}
       action={labels.saveSection.replace('{section}', title.toLowerCase())}
       submit={!embedded}
       onSave={attempt}

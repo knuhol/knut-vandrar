@@ -250,7 +250,13 @@ export function savedTranslationBlockers(data: Json | undefined) {
 export function hikeTranslationBlockerSection(field: string) {
   const [owner, label] = field.split('.')
   if (owner === 'hike') {
-    return label === 'title' ? 'journey' : 'englishContent'
+    if (label === 'title') {
+      return 'journey'
+    }
+    return label === 'geographic_label' ? 'geography' : 'englishContent'
+  }
+  if (owner === 'location') {
+    return 'route'
   }
   if (owner === 'photo') {
     return 'gallery'

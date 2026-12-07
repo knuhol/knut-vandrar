@@ -32,8 +32,7 @@ export function ReferenceField({
   helperText,
   error: invalid,
   optionLabel,
-  resolveSelected = false,
-  compact = false,
+  resolveSelected = true,
   selectedName,
   value,
   onChange,
@@ -42,7 +41,6 @@ export function ReferenceField({
   label,
 }: {
   resource: string
-  compact?: boolean
   filters?: Record<string, string>
   disabled?: boolean
   error?: boolean
@@ -138,7 +136,12 @@ export function ReferenceField({
     },
     [optionLabel, resource, selectedId],
   )
-  const needsName = Boolean(resolveSelected && !selectedName && selectedId && !selectedFromPage)
+  const needsName = Boolean(
+    resolveSelected &&
+    selectedId &&
+    !selectedFromPage &&
+    (!selectedName || resource === 'locations'),
+  )
   const {
     data: resolvedOption,
     refreshing,
@@ -156,7 +159,11 @@ export function ReferenceField({
     selectedFromPage ||
     (resolvedOption?.id === selectedId ? resolvedOption : undefined) ||
     (selectedId
-      ? { id: selectedId, label: selectedName || messages.editor.selectedNameUnavailable }
+      ? {
+          id: selectedId,
+          label: selectedName || messages.editor.selectedNameUnavailable,
+          entity: resourceIdentity(resource),
+        }
       : null)
   return (
     <Stack spacing={1}>
@@ -225,18 +232,17 @@ export function ReferenceField({
                 ...params.inputProps,
                 'aria-required': mandatory || required || undefined,
               },
-              ...(compact &&
-                selected?.entity && {
-                  input: {
-                    ...params.InputProps,
-                    startAdornment: (
-                      <>
-                        <EntityIcon entity={selected.entity} />
-                        {params.InputProps.startAdornment}
-                      </>
-                    ),
-                  },
-                }),
+              ...(selected?.entity && {
+                input: {
+                  ...params.InputProps,
+                  startAdornment: (
+                    <>
+                      <EntityIcon entity={selected.entity} />
+                      {params.InputProps.startAdornment}
+                    </>
+                  ),
+                },
+              }),
             }}
             label={adminFieldLabel(label)}
             error={invalid}

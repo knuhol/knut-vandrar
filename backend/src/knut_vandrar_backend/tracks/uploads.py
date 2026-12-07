@@ -15,7 +15,7 @@ def _read_stage(filename: str, data: bytes) -> tuple[StageUpload, str | None]:
     name = root.findtext(f"{NS}metadata/{NS}name") or root.findtext(f"{NS}trk/{NS}name")
     title = clean_name(name)[:300] if name else None
     fallback = clean_name(PurePosixPath(filename).stem)[:300]
-    return StageUpload(data, title or fallback), title or None
+    return StageUpload(data, title or fallback, filename=filename), title or None
 
 
 def stage_from_gpx(filename: str, data: bytes) -> StageUpload:

@@ -22,7 +22,7 @@ import { useExplicitFieldErrors } from './SectionSave'
 import { FieldConflicts } from './FieldConflicts'
 import { saveFormShortcut } from '@/admin/shortcuts'
 import { api } from '@/admin/client'
-import { changes } from '@/admin/persistence'
+import { fieldChange, changes } from '@/admin/persistence'
 import messages from '@/admin/messages/en.json'
 import { mapsharePath } from '@/admin/mapshare'
 import { record, text, schemaFor, type Json } from '@/admin/resources'
@@ -122,6 +122,7 @@ export function MapShareSettings({
               sx={{ '& .MuiInputBase-input': { fontFamily: 'monospace' } }}
               label={messages.mapsharePassword}
               {...validation.field('password')}
+              {...fieldChange(value.password, record(state.baseline).password)}
               value={text(value.password)}
               slotProps={{
                 htmlInput: {

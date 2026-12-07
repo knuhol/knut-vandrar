@@ -49,6 +49,7 @@ import {
   type MembershipAvailability,
 } from '@/admin/tags'
 import { pluralCount } from '@/admin/plural'
+import { fieldChange } from '@/admin/persistence'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
@@ -643,6 +644,7 @@ export function TagGroupEditor({
                 <TextField
                   label={labels.name}
                   {...validation.field('name')}
+                  {...fieldChange(name, saved?.name ?? '')}
                   value={name}
                   required
                   onChange={(event) => {

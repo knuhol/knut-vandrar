@@ -67,14 +67,14 @@ async function fetchPage(hikeId: string, offset: number, limit: number, signal?:
 
 export function GalleryEditor({
   hikeId,
-  translationReadiness,
+  translationMissing,
   onDirtyChange,
   onWriteChange,
   savedCover,
   onCoverSaved,
 }: {
   hikeId: string
-  translationReadiness?: React.ReactNode
+  translationMissing?: boolean
   savedCover: string | null
   onCoverSaved?: () => void
   onWriteChange?: (started: boolean) => void
@@ -554,13 +554,12 @@ export function GalleryEditor({
       sectionId={gallerySection.title}
       title={messages[gallerySection.title]}
       {...(countKnown ? hikeCountState('photos', total) : { progress: 'unknown' })}
-      {...(translationReadiness && { progress: 'missing' as const })}
+      {...(translationMissing && { progress: 'missing' as const })}
       summary={countKnown ? hikeCountState('photos', total).summary : undefined}
       nestedDirty={dirty}
     >
       {initialError && <ReadError message={initialError} retry={retryRead} />}
       <PanelStack>
-        {translationReadiness}
         <MasterDetail>
           <Panel
             dirty={collectionDirty}

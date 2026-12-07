@@ -26,7 +26,7 @@ from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.maps.geometry import distance, segments, track_bytes
 from knut_vandrar_backend.maps.progress import project_stop
 
-SOURCE_REVISION = "056_unified_photo_storage"
+SOURCE_REVISIONS = frozenset({"056_unified_photo_storage", "057_featured_gallery"})
 DESTINATION_REVISION = "058_kv55_featured_gallery"
 SEED_TABLES = frozenset(
     {
@@ -49,6 +49,7 @@ HIKES = "hikes"
 TEMPLATES = "track_collections"
 STAGES = "track_routes"
 ASSOCIATION = ("track_collection_id", "route_direction", "start_stage", "end_stage", "stop_stage")
+ARCHIVED_BERGSLAGSLEDEN_NOBO = UUID("726473cd-c127-435a-87d3-f9e0622fb7a7")
 
 
 def read(db: Connection, table: Table) -> list[dict[str, Any]]:
@@ -199,6 +200,32 @@ def route_scope(
     return result
 
 
+def protect_archived_stage_result(stage: dict[str, Any], hike_status: str) -> None:
+    if stage["override_status"] == "skipped":
+        raise ValueError(
+            f"Confirm the saved Skipped result for {stage['hike_id']} / {stage['track_id']}."
+        )
+    if stage["override_status"] is not None:
+        return
+    completion_at = stage["automatic_at"]
+    # Preserve the legacy effective result without claiming it as eligible crossing evidence.
+    stage["override_status"] = (
+        "completed" if completion_at is not None or hike_status == "completed" else "pending"
+    )
+    stage["override_at"] = completion_at
+    stage["automatic_at"] = None
+
+
+def normalize_archived_endpoint_labels(stage: dict[str, Any]) -> None:
+    if stage["collection_id"] != ARCHIVED_BERGSLAGSLEDEN_NOBO or not stage["reverse_geometry"]:
+        return
+    # This reviewed archive stores the names in GPX order. The editor expects canonical order.
+    endpoints = {"start": "end", "end": "start"}
+    for field in ("details", "overrides"):
+        if metadata := stage.get(field):
+            stage[field] = {endpoints.get(key, key): value for key, value in metadata.items()}
+
+
 def map_content(
     rows: dict[str, list[dict[str, Any]]],
     root: Path,
@@ -261,6 +288,7 @@ def map_content(
         for stage, position, reverse in zip(stages, range(len(stages)), orientation, strict=True):
             stage["position"] = position
             stage["reverse_geometry"] = reverse
+            normalize_archived_endpoint_labels(stage)
         for hike in linked:
             if template["hike_id"] != hike["id"] and template["location_id"] != hike["location_id"]:
                 raise ValueError(
@@ -306,11 +334,9 @@ def map_content(
     for point in rows["garmin_points"]:
         role = point["source_id"].split(":", 1)[0]
         point["source"] = role if role in {"recorded", "mapshare"} else "live"
+    hike_status_by_id = {hike["id"]: hike["status"] for hike in rows[HIKES]}
     for stage in rows["stage_completions"]:
-        if stage["override_status"] == "skipped":
-            raise ValueError(
-                f"Confirm the saved Skipped result for {stage['hike_id']} / {stage['track_id']}."
-            )
+        protect_archived_stage_result(stage, hike_status_by_id[stage["hike_id"]])
     for stay in rows["overnight_stays"]:
         if not stay["field_nights"]:
             stay["manual"] = False
@@ -325,9 +351,12 @@ def transfer(
     media_root: Path,
     overrides: dict[str, str],
 ) -> dict[str, Any]:
-    if source.scalar(text("select version_num from alembic_version")) != SOURCE_REVISION:
-        raise ValueError("Restore the Alpha snapshot with its matching schema revision first.")
-    if target.scalar(text("select version_num from alembic_version")) != DESTINATION_REVISION:
+    source_revisions = source.scalars(text("select version_num from alembic_version")).all()
+    if len(source_revisions) != 1 or source_revisions[0] not in SOURCE_REVISIONS:
+        raise ValueError("Restore a matching unified-photo or featured-gallery source snapshot.")
+    if target.scalars(text("select version_num from alembic_version")).all() != [
+        DESTINATION_REVISION
+    ]:
         raise ValueError("Initialize the empty KV-55 destination first.")
     source_meta = MetaData()
     source_meta.reflect(source)

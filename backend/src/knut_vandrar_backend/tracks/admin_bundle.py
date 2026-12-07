@@ -64,6 +64,7 @@ def read_bundle(raw: bytes) -> tuple[str, list[StageUpload]]:
                         metadata.get("StageNumber") or None,
                         start,
                         end,
+                        filename=Path(item["path"]).name,
                     )
                 )
             return header["collection_name"], stages

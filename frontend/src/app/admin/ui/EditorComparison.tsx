@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import {
   comparisonIndicatorSlot,
   editorFieldGap,
+  fieldIndicatorGap,
   fieldLayoutQueries,
   formColumnGap,
   formDimensions,
@@ -144,6 +145,8 @@ export function EditorComparison({
                         gridRow: 1,
                         display: 'flex',
                         alignItems: 'center',
+                        justifyContent: 'flex-end',
+                        paddingInlineEnd: pixels(fieldIndicatorGap),
                         minHeight: 'var(--admin-field-height)',
                       }}
                     >

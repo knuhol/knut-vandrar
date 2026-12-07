@@ -11,10 +11,15 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Alert, Box, Button, Stack, Typography } from '@mui/material'
+import { Alert, Box, Button, Stack } from '@mui/material'
 import { useAdminNavigate } from './useAdminNavigate'
 import { EditorFieldset } from './EditorFieldset'
-import { EditorActionRow, EditorDeleteAction } from './EditorActions'
+import {
+  EditorActionRow,
+  EditorDeleteAction,
+  EntityAction,
+  entityActionLabel,
+} from './EditorActions'
 import { editorPanelLayout } from './EntityEditorPanels'
 import { PageLocaleIdentity } from './PageLocaleIdentity'
 import { UploadButton } from './UploadButton'
@@ -72,7 +77,6 @@ import { editorStructure, editorFieldSections, isFieldSection } from '@/admin/ed
 import { saveFormShortcut } from '@/admin/shortcuts'
 import { initialHikeSection, isHikePublicationField } from '@/admin/hikeWorkflow'
 import { resourceIdentity } from '@/admin/entities'
-import { adminLocaleRank } from '@/admin/locales'
 import { adminHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 import { pageLocaleIdentity } from '@/admin/pageLocale'
@@ -227,6 +231,33 @@ function Editor({
     ? pageLocaleIdentity(source.page_key, source.locale)
     : undefined
   const [published, setPublished] = useState(source.published !== false)
+  const [publicationAttempted, setPublicationAttempted] = useState(false)
+  const translationBlockers = useMemo(
+    () =>
+      published
+        ? noBlockers
+        : (readiness.data ?? savedTranslationBlockers(source.translation_blockers)),
+    [published, readiness.data, source.translation_blockers],
+  )
+  const publicationTranslationError = useCallback(
+    (owner: string, field: string, locale: string) => {
+      if (!publicationAttempted) {
+        return undefined
+      }
+      const blocker = translationBlockers.find(
+        (item) =>
+          (item.owner_id ?? item.owner.id) === owner &&
+          item.field_type === field &&
+          item.locale === locale,
+      )
+      return blocker
+        ? blocker.reason === 'invalid_slug'
+          ? translationMessages.invalidSlug
+          : translationMessages.requiredMissing
+        : undefined
+    },
+    [publicationAttempted, translationBlockers],
+  )
   const schema = useMemo(() => editorSchema(resource), [resource])
   const scopes = useMemo(() => hikeFieldScopes(schema), [schema])
   const edits = useEditableRecord(() => (id ? writeValue(schema, saved) : initialValue(schema)))
@@ -340,21 +371,28 @@ function Editor({
       return missing ? [...current, field] : current.filter((key) => key !== field)
     })
   }, [])
+  const refreshPublicationReadiness = readiness.refresh
+  const refreshAfterTranslation = useCallback(() => {
+    refresh?.()
+    refreshPublicationReadiness()
+  }, [refresh, refreshPublicationReadiness])
   const translationScope = useMemo(
     () => ({
       id,
       onDirty: reportTranslationDirty,
       onWrite: trackRelatedWrite,
-      onSaved: refresh,
+      onSaved: refreshAfterTranslation,
       onRequired: reportRequiredTranslation,
+      publicationError: publicationTranslationError,
       register: registerTranslation,
     }),
     [
       id,
       reportTranslationDirty,
       trackRelatedWrite,
-      refresh,
+      refreshAfterTranslation,
       reportRequiredTranslation,
+      publicationTranslationError,
       registerTranslation,
     ],
   )
@@ -363,7 +401,7 @@ function Editor({
   const [imageVersion, setImageVersion] = useState(Date.now)
   const [hasImage, setHasImage] = useState(Boolean(source.logo_url))
   const [failedImagePreview, setFailedImagePreview] = useState<number>()
-  const [command, setCommand] = useState<'' | 'publish' | 'delete'>('')
+  const [command, setCommand] = useState<'' | 'publish' | 'unpublish' | 'delete'>('')
   const writing = Boolean(command)
   const busy = imagePending || writing || refreshing || relatedWrites > 0
   const { feedback, show: setMessage } = useAdminFeedback()
@@ -602,7 +640,7 @@ function Editor({
         )
         setFailures((previous) => ({
           ...previous,
-          [scope]: resource.kind !== 'hike' || currentIssues.length > 0 ? error.message : '',
+          [scope]: currentIssues.length > 0 ? messages.persistence.invalid : '',
         }))
         showValidation(scope, currentIssues, explicit && latestInput.current === value)
       } else {
@@ -633,12 +671,14 @@ function Editor({
           ? messages.persistence.confirmUnpublish
           : messages.persistence.confirmPublish
         : published
-          ? messages.persistence.confirmUnpublish
-          : messages.hikeWorkflow.confirmPublish
+          ? messages.entityActions.confirmUnpublish.replace('{entity}', resource.kind)
+          : isLocation
+            ? messages.entityActions.confirmPublish.replace('{entity}', resource.kind)
+            : messages.hikeWorkflow.confirmPublish
     if (!(await confirmAdmin(published ? 'unpublish' : 'publish', confirmation))) {
       return
     }
-    setCommand('publish')
+    setCommand(published ? 'unpublish' : 'publish')
     report('publish', [])
     setMessage('', 'publish')
     try {
@@ -662,6 +702,7 @@ function Editor({
         )
         setPublished(!published)
       }
+      setPublicationAttempted(false)
       refresh?.()
     } catch (error) {
       if (
@@ -672,6 +713,7 @@ function Editor({
       ) {
         const found = error.issues.map((issue) => editorIssue(issue))
         if (hikeEditor) {
+          setPublicationAttempted(true)
           readiness.refresh()
           const actionable = found.filter((issue) => isHikePublicationField(issue.path, hikeStatus))
           if (actionable.length > 0) {
@@ -682,10 +724,26 @@ function Editor({
             return
           }
           if (found.some((issue) => issue.path[0] === 'translation_blockers')) {
+            const translated = found.flatMap((issue) => {
+              if (issue.path[0] !== 'translation_blockers') {
+                return []
+              }
+              const [owner, field] = issue.path[2]?.split('.') ?? []
+              if (owner === 'location') {
+                return [{ ...issue, path: ['location_id'] }]
+              }
+              return owner === 'hike' && field ? [{ ...issue, path: ['english', field] }] : []
+            })
+            requestAnimationFrame(() => {
+              revealIssues(translated)
+            })
             return
           }
         } else {
-          showValidation('publish', found, true)
+          if (found.length > 0) {
+            showValidation('publish', found, true)
+            return
+          }
         }
       }
       if (
@@ -700,11 +758,7 @@ function Editor({
           return
         }
       }
-      setMessage(
-        error instanceof Error ? error.message : messages.saveFailed,
-        'publish',
-        hikeEditor ? 'warning' : 'error',
-      )
+      setMessage(error instanceof Error ? error.message : messages.saveFailed, 'publish', 'error')
     } finally {
       setCommand('')
     }
@@ -848,15 +902,29 @@ function Editor({
       window.removeEventListener('admin-draft-owner-changed', staleOwner)
     }
   }, [refresh])
-  const fieldIssues = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.values(issues)
-          .flat()
-          .map((issue) => [issue.path.join('.'), issue.message]),
-      ),
-    [issues],
-  )
+  const fieldIssues = useMemo(() => {
+    const errors = Object.fromEntries(
+      Object.values(issues)
+        .flat()
+        .map((issue) => [issue.path.join('.'), issue.message]),
+    )
+    if (!publicationAttempted || !locationId || errors.location_id) {
+      return errors
+    }
+    const locationErrors = translationBlockers
+      .filter(
+        (blocker) => blocker.field_type.startsWith('location.') && blocker.owner.id === locationId,
+      )
+      .map((blocker) =>
+        messages.hikeWorkflow.locationTranslationRequired
+          .replace('{field}', blocker.field_label)
+          .replace('{language}', messages.galleryLanguages[blocker.locale]),
+      )
+    if (locationErrors.length > 0) {
+      errors.location_id = locationErrors.join(' ')
+    }
+    return errors
+  }, [issues, locationId, publicationAttempted, translationBlockers])
   const hikeEditor = Boolean(id && resource.kind === 'hike')
   const globalFeedback = useRef<HTMLDivElement>(null)
   const showPublicationError = hikeEditor && issues.publish.length > 0
@@ -979,7 +1047,8 @@ function Editor({
     )
     return (
       <SectionSave
-        reportedIssues={hikeEditor && scope === 'cards' ? (issues[scope] ?? []) : undefined}
+        reportedIssues={issues[scope]}
+        contextualFailure={failures[scope] === messages.persistence.invalid}
         waiting={waitingForCard ? messages.persistence.waitCardUrl : undefined}
         isLocked={() => lock.current}
         title={title}
@@ -1313,7 +1382,7 @@ function Editor({
             savedCover={text(source.cover_photo_id) || null}
             onCoverSaved={refresh}
             hikeId={id}
-            translationReadiness={readinessMessages.get('gallery')}
+            translationMissing={blockerSections.has('gallery')}
             onDirtyChange={setGalleryDirty}
             onWriteChange={trackRelatedWrite}
           />
@@ -1322,7 +1391,7 @@ function Editor({
         return (
           <StableAchievements
             hikeId={id}
-            translationReadiness={readinessMessages.get('achievements')}
+            translationMissing={blockerSections.has('achievements')}
             onDirtyChange={setAchievementsDirty}
             onWriteChange={trackRelatedWrite}
           />
@@ -1343,60 +1412,31 @@ function Editor({
         )
       case 'publish':
         return (
-          <Stack
-            id="publish"
-            gap={0.5}
-            alignItems="flex-start"
-            title={guardChanges ? messages.persistence.saveFirst : undefined}
+          <EntityAction
+            variant="contained"
+            disabled={busy || guardChanges || (hikeEditor && published && hikeStatus === 'ongoing')}
+            onClick={() => void publish()}
+            explanation={
+              hikeEditor && published && hikeStatus === 'ongoing'
+                ? messages.hikeImport.unpublishOngoing
+                : guardChanges && !busy
+                  ? messages.persistence.saveFirst
+                  : undefined
+            }
           >
-            <Button
-              variant="contained"
-              disabled={
-                busy || guardChanges || (hikeEditor && published && hikeStatus === 'ongoing')
-              }
-              onClick={() => {
-                void publish()
-              }}
-            >
-              {published
-                ? messages.persistence.unpublish
-                : hikeEditor
-                  ? messages.hikeImport.publish
-                  : messages.persistence.publish}
-            </Button>
-            {hikeEditor && published && hikeStatus === 'ongoing' && (
-              <Typography variant="body2">{messages.hikeImport.unpublishOngoing}</Typography>
-            )}
-            {!hikeEditor && command === 'publish' && (
-              <OperationStatus label={messages.persistence.processing} />
-            )}
-            {!hikeEditor && guardChanges && !busy && (
-              <Typography variant="caption" color="text.secondary">
-                {messages.persistence.saveFirst}
-              </Typography>
-            )}
-            {!hikeEditor && feedbackAt('publish')}
-          </Stack>
+            {entityActionLabel(published ? 'unpublish' : 'publish', resource.kind)}
+          </EntityAction>
         )
       case 'danger':
         return (
           <EditorDeleteAction
-            label={messages.delete + resource.kind}
+            label={entityActionLabel('delete', resource.kind)}
             disabled={busy || Boolean(savingScope) || (isLocation && linkedLocation !== false)}
-            onDelete={() => {
-              void remove()
-            }}
-          >
-            {!hikeEditor && command === 'delete' && (
-              <OperationStatus label={messages.persistence.deleting} />
-            )}
-            {feedbackAt('delete')}
-            {isLocation && linkedLocation && (
-              <Typography variant="caption" color="text.secondary">
-                {messages.entityEditor.locationDependencies}
-              </Typography>
-            )}
-          </EditorDeleteAction>
+            onDelete={() => void remove()}
+            explanation={
+              isLocation && linkedLocation ? messages.entityEditor.locationDependencies : undefined
+            }
+          />
         )
       default:
         return null
@@ -1477,7 +1517,6 @@ function Editor({
             initialStatus: source.initial_status,
             published,
             durationMinutes: source.duration_minutes,
-            readinessFields: missingFields,
           }}
           issues={fieldIssues}
           namedRouteDisabled={namedRouteDisabled}
@@ -1505,41 +1544,9 @@ function Editor({
       </Stack>
     )
   }
-  const translationBlockers = useMemo(
-    () =>
-      published
-        ? noBlockers
-        : (readiness.data ?? savedTranslationBlockers(source.translation_blockers)),
-    [published, readiness.data, source.translation_blockers],
-  )
   const blockerSections = new Set<string>(
     translationBlockers.map((item) => hikeTranslationBlockerSection(item.field_type)),
   )
-  const readinessMessages = useMemo(() => {
-    const ordered = translationBlockers.toSorted(
-      (a, b) => adminLocaleRank(a.locale) - adminLocaleRank(b.locale),
-    )
-    const groups = Map.groupBy(ordered, (item) => hikeTranslationBlockerSection(item.field_type))
-    return new Map(
-      Array.from(groups, ([section, items]) => [
-        section,
-        items.map((item) => (
-          <Typography
-            key={`${item.field_type}:${item.owner_id ?? item.owner.id}:${item.locale}:${item.reason}`}
-            variant="body2"
-            color="warning.main"
-          >
-            {item.nested_title && `${item.nested_title} · `}
-            {item.field_label} · {messages.galleryLanguages[item.locale]} ·{' '}
-            {item.reason === 'invalid_slug'
-              ? translationMessages.invalidSlug
-              : translationMessages.requiredMissing}
-            {item.owner.id !== id && <Button href={item.owner.path}>{item.owner.title}</Button>}
-          </Typography>
-        )),
-      ]),
-    )
-  }, [id, translationBlockers])
   const workspace = hikeWorkspaceSections.map(([sectionId, title]) => {
     const owned = Object.hasOwn(scopes, sectionId) ? scopes[sectionId as HikeFieldScope] : []
     const incomplete = Object.keys(fieldIssues).some((path) => ownsField(owned, path.split('.')))
@@ -1562,6 +1569,17 @@ function Editor({
     }
   })
   const publication = isLocation || hikeEditor || resource.manualLocales ? { published } : undefined
+  const entityProgress = command ? (
+    <OperationStatus
+      label={
+        {
+          publish: messages.persistence.publishing,
+          unpublish: messages.persistence.unpublishing,
+          delete: messages.persistence.deleting,
+        }[command]
+      }
+    />
+  ) : null
   const workspaceHeader = (
     <EntityHeader
       entity={entity}
@@ -1653,7 +1671,6 @@ function Editor({
                     nestedDirty={scopeDirty(scope) || undefined}
                   >
                     {hikeForm(scope, title)}
-                    {readinessMessages.get(scope)}
                   </EditorSection>
                 )
               })}
@@ -1681,27 +1698,28 @@ function Editor({
             entity="hike"
             backgroundWritePending={Boolean(draftMode && (relatedWrites > 0 || savingScope))}
           >
-            {(showPublicationError || showPublicationFeedback || command) && (
+            {(showPublicationError ||
+              showPublicationFeedback ||
+              command ||
+              feedback.target === 'delete') && (
               <Box ref={globalFeedback} tabIndex={-1} sx={{ px: { xs: 2, md: 0 }, pb: 2 }}>
                 {showPublicationError && (
                   <AdminMessage message={messages.hikeWorkflow.notPublishable} severity="error" />
                 )}
                 {showPublicationFeedback && feedbackAt('publish')}
-                {command && (
-                  <OperationStatus
-                    label={
-                      command === 'publish'
-                        ? messages.persistence.publishing
-                        : messages.persistence.deleting
-                    }
-                  />
-                )}
+                {entityProgress}
+                {feedbackAt('delete')}
               </Box>
             )}
             {editor}
           </EditorWorkspace>
         ) : id ? (
-          <EditorWorkspace entity={entity}>{editor}</EditorWorkspace>
+          <EditorWorkspace entity={entity}>
+            {entityProgress}
+            {feedbackAt('publish')}
+            {feedbackAt('delete')}
+            {editor}
+          </EditorWorkspace>
         ) : (
           <EditorCreation
             entity={entity}

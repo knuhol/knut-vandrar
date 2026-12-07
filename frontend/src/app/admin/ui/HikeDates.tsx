@@ -4,17 +4,19 @@ import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorComparison } from './EditorComparison'
 import { DateTimeField } from './DateTimeField'
 import { usableInputWidth } from './adminFormLayout'
+import { FieldHelp } from './FieldHelp'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { requiredHikeDates } from '@/admin/hikeWorkflow'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
 import { record, text, type Schema, type Json } from '@/admin/resources'
-import { adminColor } from '@/admin/palette'
+import { fieldChange } from '@/admin/persistence'
 import messages from '@/admin/messages/en.json'
 
 export function HikeDates({
   schema,
   issues,
   value,
+  baseline,
   root,
   onChange,
   showAutomation = false,
@@ -23,6 +25,7 @@ export function HikeDates({
   issues?: Record<string, string>
   schema: Schema
   value: Json
+  baseline?: Json
   root: FieldContext
   onChange: (value: Json) => void
 }) {
@@ -41,11 +44,7 @@ export function HikeDates({
   const savedPeriod = (root.savedStatus ?? current.status) === 'planned' ? 'planned' : 'actual'
   return (
     <>
-      {!formatter && (
-        <Typography variant="body2" color="text.secondary">
-          {messages.hikeImport.resolveTimeZone}
-        </Typography>
-      )}
+      {!formatter && <FieldHelp>{messages.hikeImport.resolveTimeZone}</FieldHelp>}
       <EditorComparison
         columns={[messages.editor.planned, messages.editor.actual]}
         width="medium"
@@ -106,7 +105,12 @@ export function HikeDates({
               period === 'actual' &&
               (current.status === 'planned' || current.status === 'ongoing')
             return applies ? (
-              <Box key={key} data-field={key} sx={{ minWidth: 0 }}>
+              <Box
+                key={key}
+                data-field={key}
+                {...fieldChange(current[key], record(baseline)[key])}
+                sx={{ minWidth: 0 }}
+              >
                 <DateTimeField
                   compact
                   label={messages.editor.fieldNames[key]}
@@ -122,11 +126,6 @@ export function HikeDates({
                     onChange({ ...current, [key]: next })
                   }}
                 />
-                {!issues?.[key] && root.readinessFields?.includes(key) && (
-                  <Typography color={adminColor('readiness', 'missing')} variant="body2">
-                    {messages.persistence.missing}
-                  </Typography>
-                )}
               </Box>
             ) : (
               <Box

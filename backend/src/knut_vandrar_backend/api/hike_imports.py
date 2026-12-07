@@ -30,6 +30,7 @@ from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.tracking.garmin import Fix, parse_kml_import
 from knut_vandrar_backend.tracking.recordings import (
     RecordingPart,
+    RecordingRead,
     read_recording,
     replace_imported_points,
     replace_recording,
@@ -144,9 +145,9 @@ def require_hike(db: DatabaseSession, hike_id: UUID, expected: str | None = None
     return hike
 
 
-def recording_input(file: RouteFile | None) -> tuple[list[RecordingPart], int]:
+def recording_input(file: RouteFile | None) -> RecordingRead:
     if not file:
-        return [], 0
+        return RecordingRead([], 0, [])
     try:
         return read_recording(file.filename, file.decode())
     except (ValueError, ET.ParseError) as error:
@@ -287,17 +288,20 @@ def preview_source(role: Literal["planning", "recorded", "mapshare"], file: Rout
             from knut_vandrar_backend.tracks.gpx import parse_gpx
 
             return Preview(
-                title=title, point_count=sum(len(parse_gpx(stage.data)[1]) for stage in uploads)
+                title=title,
+                parts=[stage.filename for stage in uploads if stage.filename is not None],
+                point_count=sum(len(parse_gpx(stage.data)[1]) for stage in uploads),
             )
         except (ValueError, ET.ParseError) as error:
             raise hike_field_error("planning", str(error)) from error
     if role == "recorded":
-        parts, _ = recording_input(file)
+        recording = recording_input(file)
+        parts = recording.parts
         points = [point for part in parts for line in part.segments for point in line]
         dates = [point.recorded_at for point in points if point.recorded_at is not None]
         return Preview(
             title=parts[0].name,
-            parts=[part.filename for part in parts],
+            parts=recording.filenames,
             point_count=len(points),
             first=min(dates, default=None),
             last=max(dates, default=None),
@@ -322,7 +326,7 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
         body.recorded or body.mapshare or (body.template and body.template.mode == "recorded")
     ):
         raise hike_field_error("recorded", "Use the past hike form to import actual observations.")
-    recordings, _ = recording_input(body.recorded)
+    recordings = recording_input(body.recorded).parts
     inreach, _ = kml_input(body.mapshare)
     lock_location(db, body.location_id)
     hike = Hike(
@@ -422,7 +426,8 @@ def change_dataset(
     if role == "mapshare" and body.file and has_raw_live(db, hike):
         raise HTTPException(409, "This hike already collected live inReach observations.")
     if role == "recorded":
-        parts, duplicates = recording_input(body.file)
+        recording = recording_input(body.file)
+        parts, duplicates = recording.parts, recording.duplicates
         fixes = replace_recording(db, hike, parts, settings.media_root)
         untimed = sum(
             point.recorded_at is None for part in parts for line in part.segments for point in line

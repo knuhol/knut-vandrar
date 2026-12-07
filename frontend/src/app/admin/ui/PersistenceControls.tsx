@@ -56,6 +56,7 @@ export function PersistenceControls({
   action = messages.save,
   mobileAction = messages.save,
   failure,
+  failed = false,
   operation,
   onSave,
   submit = false,
@@ -74,6 +75,7 @@ export function PersistenceControls({
   action?: string
   mobileAction?: string
   failure?: string
+  failed?: boolean
   operation?: string
   onSave: (explicit: boolean) => void | Promise<void | false>
   submit?: boolean
@@ -120,7 +122,7 @@ export function PersistenceControls({
   }, [auto, signature, attempted, pending, blocked, waiting])
   const state = pending
     ? 'saving'
-    : failure
+    : failure || failed
       ? 'failed'
       : signature && (persisted || !waiting)
         ? 'unsaved'
@@ -149,7 +151,7 @@ export function PersistenceControls({
           gap={1.5}
           sx={{ minWidth: 0 }}
         >
-          {(!auto || failure) && (
+          {(!auto || failure || failed) && (
             <Button
               variant="contained"
               type={submit ? 'submit' : 'button'}
@@ -171,7 +173,7 @@ export function PersistenceControls({
                 {auto ? labels.autosave : labels.explicit}
               </Typography>
             )}
-            {invalid && !pending && !failure ? (
+            {invalid && !pending && !failure && !failed ? (
               <PersistenceValidation />
             ) : (
               <Typography

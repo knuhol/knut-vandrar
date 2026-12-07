@@ -50,6 +50,15 @@ def test_preview_is_role_specific_and_has_no_persisted_review(client: TestClient
     assert client.get("/api/hikes").json()["total"] == 0
 
 
+@pytest.mark.parametrize("role", ["planning", "recorded"])
+def test_zip_preview_lists_real_filenames_in_import_order(client: TestClient, role: str) -> None:
+    bundle = archive(("002_ridge.gpx", UNTIMED), ("001_forest.gpx", UNTIMED))
+    result = client.post(f"{IMPORTS}/preview/{role}", json=file(bundle, "route.zip"))
+    assert result.status_code == 200, result.text
+    assert result.json()["parts"] == ["001_forest.gpx", "002_ridge.gpx"]
+    assert client.get(TEMPLATES).json()["total"] == 0
+
+
 def test_ordered_zip_preserves_optional_stage_numbers_and_expansion_limit(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

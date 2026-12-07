@@ -62,7 +62,7 @@ test('section wand reflects every applicable group and hides when a value is pro
     start_coordinates: { fields: ['start_latitude', 'start_longitude'], enabled: true },
     stopping_coordinates: { fields: ['stop_latitude', 'stop_longitude'], enabled: false },
   }
-  const ordinary = ['location_id', 'start_latitude', 'start_longitude']
+  const ordinary = ['start_latitude', 'start_longitude']
   function section(fields: string[]) {
     return (
       <EditorSections>
@@ -80,7 +80,7 @@ test('section wand reflects every applicable group and hides when a value is pro
   expect(indicator()).toBeVisible()
   rerender(section([...ordinary, 'stop_latitude', 'stop_longitude']))
   expect(indicator()).not.toBeInTheDocument()
-  rerender(section(['location_id']))
+  rerender(section([...ordinary, 'location_id']))
   expect(indicator()).not.toBeInTheDocument()
 })
 

@@ -15,7 +15,7 @@ import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
-import { acknowledgedFields } from '@/admin/persistence'
+import { acknowledgedFields, fieldChange } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
@@ -246,7 +246,11 @@ export function StageCompletionsEditor({
         title={labels.title}
         {...hikeCountState('stages', stages.length)}
         nestedDirty={dirty}
-        automationEnabled={stages.length > 0 && stages.every((stage) => !stage.override.status)}
+        automationEnabled={
+          draft.status === 'automatic' &&
+          stages.length > 0 &&
+          stages.every((stage) => !stage.override.status)
+        }
       >
         <Stack
           component="form"
@@ -332,6 +336,7 @@ export function StageCompletionsEditor({
                   <TextField
                     select
                     {...validation.field('status')}
+                    {...fieldChange(draft.status, baseline.status)}
                     label={labels.override}
                     value={draft.status}
 
@@ -366,7 +371,10 @@ export function StageCompletionsEditor({
               </EditorFieldStack>
               {draft.status === 'completed' &&
                 (draft.includeTime ? (
-                  <div data-field="completion_at">
+                  <div
+                    data-field="completion_at"
+                    {...fieldChange(draft.timestamp, baseline.timestamp)}
+                  >
                     <EditorFieldRow
                       labelAdornment={
                         <HikeAutomationIndicator
@@ -410,6 +418,7 @@ export function StageCompletionsEditor({
                       type="date"
                       required
                       {...validation.field('completion_date')}
+                      {...fieldChange(draft.date, baseline.date)}
                       label={labels.completionDate}
                       value={draft.date}
 

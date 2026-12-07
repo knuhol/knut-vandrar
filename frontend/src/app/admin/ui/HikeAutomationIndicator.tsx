@@ -1,8 +1,13 @@
 import { createContext, useContext, useId, useState } from 'react'
 import { Alert, Box, Button, IconButton, Popover, Stack, Tooltip, Typography } from '@mui/material'
 import { Slash, WandSparkles } from 'lucide-react'
+import { fieldIndicatorSize, pixels } from './adminFormLayout'
 import { adminFieldLabel, record, text, type Json } from '@/admin/resources'
-import { automationForField, canPopulateHikeField } from '@/admin/hikeAutomation'
+import {
+  automationAppearance,
+  automationForField,
+  canPopulateHikeField,
+} from '@/admin/hikeAutomation'
 import messages from '@/admin/messages/en.json'
 
 type Section = Parameters<typeof canPopulateHikeField>[0]
@@ -51,9 +56,7 @@ export function HikeAutomationIndicator({
   }
   const [groupId, raw] = group
   const wand = record(raw)
-  const enabled = wand.enabled !== false
-  const source = text(wand.source)
-  const backed = enabled && Boolean(source)
+  const { enabled, source, backed } = automationAppearance(raw)
   const alternatives = record(wand.alternatives)
   const potential = Array.isArray(wand.potential_sources) ? wand.potential_sources : []
   const fields = Array.isArray(wand.fields) ? wand.fields : []
@@ -83,7 +86,12 @@ export function HikeAutomationIndicator({
           aria-controls={anchor ? id : undefined}
           aria-haspopup="dialog"
           data-automation-backed={backed ? 'true' : undefined}
-          color={backed ? 'primary' : 'inherit'}
+          color={enabled ? 'primary' : 'inherit'}
+          sx={{
+            width: pixels(fieldIndicatorSize),
+            height: pixels(fieldIndicatorSize),
+            ...(enabled ? {} : { color: 'text.secondary' }),
+          }}
           onClick={(event) => {
             setError('')
             setAnchor(event.currentTarget)

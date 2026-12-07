@@ -21,7 +21,9 @@ export function pixels(value: number) {
 
 export const formColumnGap = pixels(formDimensions.gap)
 export const editorFieldGap = 1
-export const comparisonIndicatorSlot = 24
+export const fieldIndicatorSize = 24
+export const fieldIndicatorGap = 8
+export const comparisonIndicatorSlot = fieldIndicatorSize + fieldIndicatorGap
 export const [firstLabelTrack] = formDimensions.labels
 export const mobileEditorInset = 12
 

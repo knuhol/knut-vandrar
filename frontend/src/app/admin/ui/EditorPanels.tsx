@@ -105,6 +105,7 @@ const DirtyPanel = createContext(false)
 export function Panel({
   title,
   headingBadge,
+  headingAdornment,
   headingActions,
   icon: Icon,
   entity: panelEntity,
@@ -122,6 +123,7 @@ export function Panel({
 }: {
   title?: string
   headingBadge?: ReactNode
+  headingAdornment?: ReactNode
   headingActions?: ReactNode
   dirty?: boolean
   rows?: boolean
@@ -199,8 +201,20 @@ export function Panel({
           <Typography component="h2" variant="subtitle1" fontWeight={elevated ? 500 : 600}>
             {title}
           </Typography>
-          {headingBadge}
-          {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
+          {headingAdornment}
+          {(headingBadge || dirty !== undefined) && (
+            <Stack
+              component="span"
+              direction="row"
+              useFlexGap
+              flexWrap="wrap"
+              alignItems="center"
+              gap={1}
+            >
+              {headingBadge}
+              {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
+            </Stack>
+          )}
           {headingActions && <Box sx={{ ml: 'auto' }}>{headingActions}</Box>}
         </Stack>
       )}

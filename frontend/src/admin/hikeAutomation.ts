@@ -1,5 +1,5 @@
 import type { hikeWorkspaceSections } from './hikeWorkspace'
-import { record, type Json } from './resources'
+import { record, text, type Json } from './resources'
 
 type Section = (typeof hikeWorkspaceSections)[number][0]
 
@@ -53,9 +53,17 @@ export function sectionAutomationEnabled(
   groups: Record<string, Json>,
   applicableFields: readonly string[],
 ) {
-  const members = applicableFields.flatMap((field) => {
-    const group = automationForField(groups, field)
-    return group ? [group[1]] : []
-  })
-  return members.length > 0 && members.every((member) => record(member).enabled === true)
+  return (
+    applicableFields.length > 0 &&
+    applicableFields.every(
+      (field) => record(automationForField(groups, field)?.[1]).enabled === true,
+    )
+  )
+}
+
+export function automationAppearance(group: Json) {
+  const wand = record(group)
+  const enabled = wand.enabled !== false
+  const source = text(wand.source)
+  return { enabled, source, backed: enabled && source !== 'manual' && Boolean(source) }
 }

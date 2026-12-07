@@ -10,11 +10,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database.base import Base
-from knut_vandrar_backend.maps.geometry import route_data, segments
-from knut_vandrar_backend.models.enums import RouteDirection
+from knut_vandrar_backend.maps.geometry import SelectedTracks, route_data, segments, track_bytes
+from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.tracks.gpx import store
+from scripts.transfer_kv55 import ARCHIVED_BERGSLAGSLEDEN_NOBO, map_content
 
 GPX = b"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk>
 <trkseg><trkpt lat="59" lon="15"/><trkpt lat="60" lon="16"/></trkseg>
@@ -88,6 +89,104 @@ def test_order_bounds_and_circular_detection(route_environment: Any) -> None:
         assert result["circular"]
         assert [f["properties"]["sourceId"] for f in result["geojson"]["features"]] == ["1", "2"]
         assert len(result["geojson"]["features"][0]["geometry"]["coordinates"]) == 2
+
+
+@pytest.mark.parametrize("northbound", [True, False], ids=["archived-nobo", "archived-sobo"])
+def test_transfer_preserves_bergslagsleden_labels_in_travel_order(
+    tmp_path: Path, northbound: bool
+) -> None:
+    template_id = ARCHIVED_BERGSLAGSLEDEN_NOBO if northbound else uuid4()
+    hike_id = uuid4()
+    direction = "backward" if northbound else "forward"
+    names = (("Kloten", "Gillersklack"), ("Gillersklack", "Stenkällegården"))
+    coordinates = ((15.0, 15.01), (15.01, 15.02))
+    hikes = [
+        {
+            "id": hike_id,
+            "track_collection_id": template_id,
+            "location_id": None,
+            "status": "completed",
+            "start_stage": 2 if northbound else 1,
+            "end_stage": 1 if northbound else 2,
+            "stop_stage": None,
+            "actual_start_at": None,
+            "actual_end_at": None,
+        }
+    ]
+    templates = [
+        {
+            "id": template_id,
+            "hike_id": hike_id,
+            "location_id": None,
+            "details": {},
+            "source_id": "trail",
+        }
+    ]
+    tracks = []
+    original_bytes = []
+    for position, (places, span) in enumerate(zip(names, coordinates, strict=True)):
+        start, finish = span[::-1] if northbound else span
+        start_label, finish_label = places[::-1] if northbound else places
+        gpx = f"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk>
+        <trkseg><trkpt lat="59" lon="{start}"/><trkpt lat="59" lon="{finish}"/></trkseg></trk></gpx>"""
+        original_bytes.append(gpx.encode())
+        tracks.append(
+            {
+                "id": uuid4(),
+                "collection_id": template_id,
+                "source_id": str(position + 1),
+                "digest": store(tmp_path, original_bytes[-1]),
+                "details": {
+                    "source_order": position,
+                    "stage": str(position + 1),
+                    "start": start_label,
+                    "end": finish_label,
+                    "source": {"About": f"{start_label} to {finish_label}"},
+                },
+                "overrides": {"start": start_label, "name": "Editorial title"}
+                if position == 0
+                else {},
+            }
+        )
+    ids = [row["id"] for row in tracks]
+    sources = [row["details"]["source"] for row in tracks]
+    rows = {
+        "hikes": hikes,
+        "hike_translations": [],
+        "track_collections": templates,
+        "track_routes": tracks,
+        "overnight_stays": [],
+        "location_countries": [],
+        "hiking_locations": [],
+        "garmin_points": [],
+        "stage_completions": [],
+    }
+
+    associations, _ = map_content(rows, tmp_path, {str(hike_id): direction})
+    assert [row["id"] for row in tracks] == ids
+    assert [row["reverse_geometry"] for row in tracks] == [northbound, northbound]
+    assert [row["details"]["source"] for row in tracks] == sources
+    assert [track_bytes(tmp_path, row["digest"]) for row in tracks] == original_bytes
+    assert tracks[0]["overrides"] == {
+        "end" if northbound else "start": "Kloten" if not northbound else "Gillersklack",
+        "name": "Editorial title",
+    }
+    hike = Hike(id=hike_id, status=HikeStatus.COMPLETED, **associations[hike_id])
+    selection = SelectedTracks(
+        TrackCollection(**templates[0]), tuple(TrackRoute(**row) for row in tracks)
+    )
+    with Session() as db:
+        data = route_data(db, hike, tmp_path, 50, selection=selection)
+    features = data["geojson"]["features"]
+    expected_labels = [pair[::-1] for pair in names[::-1]] if northbound else list(names)
+    assert [feature["properties"]["track_id"] for feature in features] == (
+        ids[::-1] if northbound else ids
+    )
+    assert [
+        (feature["properties"]["start"], feature["properties"]["end"]) for feature in features
+    ] == expected_labels
+    assert data["start"] == [15.02 if northbound else 15.0, 59]
+    assert data["finish"] == [15.0 if northbound else 15.02, 59]
 
 
 def route_numbers(result: dict[str, Any]) -> list[str | None]:

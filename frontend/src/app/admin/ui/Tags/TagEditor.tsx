@@ -27,7 +27,7 @@ import { TagUsageLinks, usageLink } from './TagUsage'
 import { confirmTagDeletion } from './TagDeletion'
 import { ApiError } from '@/admin/client'
 import { saveFormShortcut } from '@/admin/shortcuts'
-import { changes } from '@/admin/persistence'
+import { changes, fieldChange } from '@/admin/persistence'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { adminHref, tagGroupBreadcrumb } from '@/admin/routes'
 import {
@@ -437,6 +437,7 @@ export function TagEditor({
                   select
                   label={labels.group}
                   {...validation.field('group_id')}
+                  {...fieldChange(draft.group_id, saved?.group_id ?? null)}
                   value={draft.group_id ?? ''}
                   onChange={(event) => {
                     validation.clear('group_id')

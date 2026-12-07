@@ -8,8 +8,8 @@ import {
   RadioGroup,
   Stack,
   TextField,
-  Typography,
 } from '@mui/material'
+import { FieldHelp } from './FieldHelp'
 import { EditorFieldRow } from './EditorFieldRow'
 import { record, text, type Json } from '@/admin/resources'
 import messages from '@/admin/messages/en.json'
@@ -133,7 +133,12 @@ export function RouteScope({
         })}
       {!inferred && (!actualRange || (start >= 0 && end >= 0)) && (
         <EditorFieldRow>
-          <FormControl required disabled={disabled} error={Boolean(issues.route_direction)}>
+          <FormControl
+            required
+            disabled={disabled}
+            data-field="route_direction"
+            error={Boolean(issues.route_direction)}
+          >
             <FormLabel>{labels.direction}</FormLabel>
             <RadioGroup
               row
@@ -165,11 +170,7 @@ export function RouteScope({
                 )
               })}
             </RadioGroup>
-            {issues.route_direction && (
-              <Typography variant="body2" color="error">
-                {issues.route_direction}
-              </Typography>
-            )}
+            {issues.route_direction && <FieldHelp error>{issues.route_direction}</FieldHelp>}
           </FormControl>
         </EditorFieldRow>
       )}
