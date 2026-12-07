@@ -1,10 +1,10 @@
 import { Box, Stack, Typography } from '@mui/material'
-import type { LucideIcon } from 'lucide-react'
+import { type TablerIcon } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 
 import { adminColor } from '@/admin/palette'
 
-type FieldIconProps = { icon: LucideIcon; entity?: 'hike' | 'garmin' }
+type FieldIconProps = { icon: TablerIcon; entity?: 'hike' | 'garmin' }
 
 export function FieldIcon({
   icon: Icon,
@@ -15,7 +15,7 @@ export function FieldIcon({
     <Box
       component={Icon}
       size={18}
-      strokeWidth={2}
+      stroke={2}
       aria-hidden
       sx={{
         color: color ?? `var(--field-information-accent, ${adminColor('entity', entity)})`,

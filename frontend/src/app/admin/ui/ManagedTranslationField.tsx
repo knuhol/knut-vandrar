@@ -25,7 +25,7 @@ import {
   Typography,
 } from '@mui/material'
 import { mergeSlotProps } from '@mui/material/utils'
-import { Eye, EyeOff } from 'lucide-react'
+import { IconEye, IconEyeOff } from '@tabler/icons-react'
 import {
   EditingTextField,
   sameEditingTextField,
@@ -696,7 +696,7 @@ function ManagedFieldContent({
                   size="small"
                   sx={{ visibility: language === 'en' ? 'hidden' : 'visible' }}
                 >
-                  {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+                  {visible ? <IconEyeOff size={17} /> : <IconEye size={17} />}
                 </IconButton>
               </Tooltip>
               <TranslationFlag

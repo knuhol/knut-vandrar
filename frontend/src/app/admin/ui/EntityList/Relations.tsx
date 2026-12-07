@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
-import { ChevronRight } from 'lucide-react'
+import { IconChevronRight } from '@tabler/icons-react'
 
 import { EntityIcon } from './DirectoryParts'
 import { LocalRelationshipCollection, relationshipNeedsSearch } from './RelationshipCollection'
@@ -114,7 +114,7 @@ export function RelationshipDisclosure({
           </Typography>
         </Stack>
         <Box
-          component={ChevronRight}
+          component={IconChevronRight}
           aria-hidden
           size={15}
           sx={{ color: 'text.secondary', flexShrink: 0, ...(padded && { alignSelf: 'center' }) }}

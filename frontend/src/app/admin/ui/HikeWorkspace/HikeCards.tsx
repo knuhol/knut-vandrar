@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Stack, Typography } from '@mui/material'
 import {
-  Backpack,
-  FileDown,
-  Link as LinkIcon,
-  LayoutList,
-  Map as MapIcon,
-  Route,
-  Video,
-} from 'lucide-react'
+  IconBackpack,
+  IconFileDownload,
+  IconLink,
+  IconLayoutList,
+  IconMap2,
+  IconRoute,
+  IconVideo,
+  type TablerIcon,
+} from '@tabler/icons-react'
 import { Fields } from '../Fields'
 import { EditorFieldStack } from '../EditorFieldRow'
 import { Panel, MasterDetail, RecordEntry, RecordList } from '../EditorPanels'
@@ -25,13 +26,13 @@ import {
 import type { FieldContext } from '@/admin/fieldConditions'
 import messages from '@/admin/messages/en.json'
 
-const icons: Partial<Record<string, typeof LinkIcon>> = {
-  equipment: Backpack,
-  gpx_collection: FileDown,
-  route: MapIcon,
-  progress: Route,
-  youtube_video: Video,
-  social_feed: LinkIcon,
+const icons: Partial<Record<string, TablerIcon>> = {
+  equipment: IconBackpack,
+  gpx_collection: IconFileDownload,
+  route: IconMap2,
+  progress: IconRoute,
+  youtube_video: IconVideo,
+  social_feed: IconLink,
 }
 
 export function HikeCards({
@@ -77,7 +78,7 @@ export function HikeCards({
   return (
     <div ref={container} data-field="cards">
       <MasterDetail>
-        <Panel dirty={collectionChanged} title={messages.hikeEditor.cardList} icon={LayoutList}>
+        <Panel dirty={collectionChanged} title={messages.hikeEditor.cardList} icon={IconLayoutList}>
           <Button
             variant="outlined"
             disabled={!addition.oneOf?.length}
@@ -97,7 +98,7 @@ export function HikeCards({
               const invalid = Object.keys(issues).some((path) =>
                 path.startsWith('cards.' + String(index) + '.'),
               )
-              const Icon = icons[kind] ?? LinkIcon
+              const Icon = icons[kind] ?? IconLink
               return (
                 <RecordEntry
                   key={index}
@@ -128,7 +129,7 @@ export function HikeCards({
           dirty={selected >= 0 && modified(cards[selected])}
           formWidth="wide"
           title={messages.hikeEditor.cardSettings}
-          icon={LinkIcon}
+          icon={IconLink}
         >
           {issues.cards && <Typography color="error">{issues.cards}</Typography>}
           {cards.map((entry, index) => (

@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react'
 import { Box, Typography } from '@mui/material'
-import { CalendarDays, CircleCheck, Clock, ListChecks, LogIn, LogOut, Tent } from 'lucide-react'
+import {
+  IconCalendarMonth,
+  IconCircleCheck,
+  IconClock,
+  IconListCheck,
+  IconLogin,
+  IconLogout,
+  IconTent,
+} from '@tabler/icons-react'
 
 import { AccommodationOption } from '../ui/AccommodationOption'
 import { Panel } from '../ui/EditorPanels'
@@ -51,25 +59,25 @@ export function NightTimes({
   return (
     <FieldGroup spaced separated={separated}>
       <FieldIconText
-        icon={CalendarDays}
+        icon={IconCalendarMonth}
         secondary={arrival ? relativeNightDate(arrival, now, timeZone) : undefined}
       >
         <Typography>{date}</Typography>
       </FieldIconText>
       <FieldMetrics>
         <FieldMetric
-          icon={LogIn}
+          icon={IconLogin}
           label={labels.arrival}
           value={arrival ? time.format(Date.parse(arrival)) : labels.unknown}
         />
         {(!night.ongoing || departure) && (
           <FieldMetric
-            icon={LogOut}
+            icon={IconLogout}
             label={labels.departure}
             value={departure ? time.format(Date.parse(departure)) : labels.unknown}
           />
         )}
-        <FieldMetric icon={Clock} label={labels.duration} value={duration} />
+        <FieldMetric icon={IconClock} label={labels.duration} value={duration} />
       </FieldMetrics>
       {night.ongoing && (
         <Typography variant="body2" color="text.secondary">
@@ -93,17 +101,21 @@ export function OvernightOverview({
 }) {
   const last = hike.last_night
   return (
-    <Panel title={labels.overnights} headingBadge={headingBadge} icon={Tent} entity="hike">
+    <Panel title={labels.overnights} headingBadge={headingBadge} icon={IconTent} entity="hike">
       <Box sx={{ color: adminColor('readiness', 'ready') }}>
-        <FieldIconText icon={CircleCheck} color="inherit">
+        <FieldIconText icon={IconCircleCheck} color="inherit">
           <Typography>{labels.allReviewed}</Typography>
         </FieldIconText>
       </Box>
       <FieldMetrics>
-        <FieldMetric icon={ListChecks} label={labels.recordedNights} value={hike.recorded_nights} />
+        <FieldMetric
+          icon={IconListCheck}
+          label={labels.recordedNights}
+          value={hike.recorded_nights}
+        />
         {!last?.ongoing && (
           <FieldMetric
-            icon={Clock}
+            icon={IconClock}
             label={labels.sinceDeparture}
             value={
               hike.last_departure_at

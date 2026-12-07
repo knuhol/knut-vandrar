@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Copy, Link2, SlidersHorizontal } from 'lucide-react'
+import { IconCopy, IconLink, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import { PersistenceControls } from './PersistenceControls'
 import type { useEditableRecord } from './useEditableRecord'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
@@ -107,7 +107,7 @@ export function MapShareSettings({
   const settingsPanel = (
     <Panel
       title={connection ? labels.setup : labels.deviceSettings}
-      icon={connection ? Link2 : SlidersHorizontal}
+      icon={connection ? IconLink : IconAdjustmentsHorizontal}
       entity="garmin"
       dirty={dirty}
       formWidth={connection ? 'medium' : 'compact'}
@@ -140,7 +140,7 @@ export function MapShareSettings({
                         onClick={() => void copyPassword()}
                         edge="end"
                       >
-                        <Copy size={18} aria-hidden />
+                        <IconCopy size={18} aria-hidden />
                       </IconButton>
                     </InputAdornment>
                   ),

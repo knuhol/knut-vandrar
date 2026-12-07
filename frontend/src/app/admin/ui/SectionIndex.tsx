@@ -1,4 +1,4 @@
-import { ChevronDown, List, Pencil } from 'lucide-react'
+import { IconChevronDown, IconList, IconPencil } from '@tabler/icons-react'
 import { memo, useId, useRef, useState } from 'react'
 import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 
@@ -64,8 +64,8 @@ export const SectionIndex = memo(function SectionIndex({
         ref={toggle}
         aria-expanded={open}
         aria-controls={linksId}
-        startIcon={<List size={17} aria-hidden />}
-        endIcon={<ChevronDown size={17} aria-hidden />}
+        startIcon={<IconList size={17} aria-hidden />}
+        endIcon={<IconChevronDown size={17} aria-hidden />}
         onClick={() => {
           setOpen(!open)
         }}
@@ -181,7 +181,7 @@ export const SectionIndex = memo(function SectionIndex({
                   {section.title}
                 </Typography>
                 {section.dirty && (
-                  <Pencil
+                  <IconPencil
                     aria-hidden
                     size={14}
                     color={disabled ? 'currentColor' : adminColor('persistence', 'unsaved')}

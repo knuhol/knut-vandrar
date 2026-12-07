@@ -1,6 +1,11 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Box, ButtonBase, Paper, Stack, Typography } from '@mui/material'
-import { ChevronRight, Languages, Search, SlidersHorizontal } from 'lucide-react'
+import {
+  IconChevronRight,
+  IconLanguage,
+  IconSearch,
+  IconAdjustmentsHorizontal,
+} from '@tabler/icons-react'
 
 import { recordEntrySx } from '../listingPresentation'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
@@ -196,7 +201,7 @@ export function DirectoryLink({
         )}
       </Typography>
       <Box
-        component={ChevronRight}
+        component={IconChevronRight}
         aria-hidden
         size={15}
         sx={{
@@ -262,13 +267,13 @@ export function WorkspaceIcon({ resource }: { resource: string }) {
     return <replayIcons.developer size={17} aria-hidden />
   }
   if (resource === 'search') {
-    return <Search size={17} aria-hidden />
+    return <IconSearch size={17} aria-hidden />
   }
   if (resource === 'translations') {
-    return <Languages size={17} aria-hidden />
+    return <IconLanguage size={17} aria-hidden />
   }
   if (resource === 'translation-configurations') {
-    return <SlidersHorizontal size={17} aria-hidden />
+    return <IconAdjustmentsHorizontal size={17} aria-hidden />
   }
   if (resource === 'locations') {
     return (

@@ -27,10 +27,15 @@ test('actual date wands remain available when manual date entry is read-only', a
       potential_sources: ['recorded', 'live'],
     },
   }
-  function dates(status: string) {
+  function dates(status: string, enabled = true) {
     const value = { status, time_zone: 'Europe/Stockholm' }
     return (
-      <HikeAutomation.Provider value={{ groups, onAction }}>
+      <HikeAutomation.Provider
+        value={{
+          groups: { ...groups, actual_start: { ...groups.actual_start, enabled } },
+          onAction,
+        }}
+      >
         <HikeDates
           showAutomation
           schema={schema}
@@ -44,13 +49,19 @@ test('actual date wands remain available when manual date entry is read-only', a
   const { rerender, container } = render(dates('planned'))
   const start = () => screen.getByRole('button', { name: /Actual start.*Field automation/ })
   expect(start()).toHaveAttribute('data-automation-backed', 'true')
+  expect(start().querySelector('svg')).toHaveClass('tabler-icon-wand')
   expect(screen.queryByLabelText('Actual start', { selector: 'input' })).not.toBeInTheDocument()
   fireEvent.click(start())
   expect(screen.getByText(messages.hikeImport.dateReadOnly)).toBeVisible()
   expect(screen.getByRole('button', { name: /Recorded GPX.*2026/ })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: messages.wand.disable }))
   expect(onAction).toHaveBeenLastCalledWith('actual_start', { enabled: false })
-  rerender(dates('ongoing'))
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  rerender(dates('ongoing', false))
+  expect(start().querySelectorAll('svg')).toHaveLength(1)
+  expect(start().querySelector('svg')).toHaveClass('tabler-icon-wand-off')
   expect(container.querySelector('[data-field="actual_start_at"] input')).toBeInTheDocument()
   await waitFor(() => {
     expect(screen.getByRole('button', { name: /Actual end.*Field automation/ })).toBeEnabled()
@@ -78,6 +89,7 @@ test('section wand reflects every applicable group and hides when a value is pro
   const { rerender } = render(section(ordinary))
   const indicator = () => screen.queryByRole('img', { name: messages.wand.sectionEnabled })
   expect(indicator()).toBeVisible()
+  expect(indicator()).toHaveClass('tabler-icon-wand')
   rerender(section([...ordinary, 'stop_latitude', 'stop_longitude']))
   expect(indicator()).not.toBeInTheDocument()
   rerender(section([...ordinary, 'location_id']))

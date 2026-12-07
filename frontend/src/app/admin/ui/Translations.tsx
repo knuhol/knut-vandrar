@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from 'react'
 import { Alert, Box, Button, Stack, Tab, Tabs, Typography } from '@mui/material'
-import { CircleAlert, Eye, EyeOff, TriangleAlert } from 'lucide-react'
+import { IconAlertCircle, IconEye, IconEyeOff, IconAlertTriangle } from '@tabler/icons-react'
 import type { FromSchema } from 'fets'
 
 import { ShortcutButton } from './ShortcutButton'
@@ -151,7 +151,7 @@ export function TranslationRequest({
                   )}
                   {signal && (
                     <Box
-                      component={signal === 'error' ? CircleAlert : TriangleAlert}
+                      component={signal === 'error' ? IconAlertCircle : IconAlertTriangle}
                       size={16}
                       sx={{ color: signal === 'error' ? 'error.main' : 'warning.main' }}
                       aria-label={signal === 'error' ? m.needsAttention : m.scheduledRetries}
@@ -869,7 +869,7 @@ function HumanTranslationItem({
             {item.long && (
               <Button
                 color="inherit"
-                startIcon={visible ? <EyeOff size={16} /> : <Eye size={16} />}
+                startIcon={visible ? <IconEyeOff size={16} /> : <IconEye size={16} />}
                 disabled={frozen}
                 onClick={toggle}
               >

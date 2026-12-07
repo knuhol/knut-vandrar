@@ -1,6 +1,6 @@
 import { createContext, useContext, useId, useState } from 'react'
-import { Alert, Box, Button, IconButton, Popover, Stack, Tooltip, Typography } from '@mui/material'
-import { Slash, WandSparkles } from 'lucide-react'
+import { Alert, Button, IconButton, Popover, Stack, Tooltip, Typography } from '@mui/material'
+import { IconWandOff, IconWand } from '@tabler/icons-react'
 import { fieldIndicatorSize, pixels } from './adminFormLayout'
 import { adminFieldLabel, record, text, type Json } from '@/admin/resources'
 import {
@@ -57,6 +57,7 @@ export function HikeAutomationIndicator({
   const [groupId, raw] = group
   const wand = record(raw)
   const { enabled, source, backed } = automationAppearance(raw)
+  const WandIcon = enabled ? IconWand : IconWandOff
   const alternatives = record(wand.alternatives)
   const potential = Array.isArray(wand.potential_sources) ? wand.potential_sources : []
   const fields = Array.isArray(wand.fields) ? wand.fields : []
@@ -97,10 +98,7 @@ export function HikeAutomationIndicator({
             setAnchor(event.currentTarget)
           }}
         >
-          <Box sx={{ position: 'relative', display: 'flex' }}>
-            <WandSparkles size={14} aria-hidden />
-            {!enabled && <Slash size={14} aria-hidden style={{ position: 'absolute' }} />}
-          </Box>
+          <WandIcon size={14} aria-hidden />
         </IconButton>
       </Tooltip>
       <Popover

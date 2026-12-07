@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Box, Drawer, IconButton, Stack, useMediaQuery, useTheme } from '@mui/material'
-import { Menu } from 'lucide-react'
+import { IconMenu2 } from '@tabler/icons-react'
 
 import { AdminBranding } from './AdminBranding'
 import { AdminBreadcrumbProvider } from './AdminBreadcrumbs'
@@ -164,7 +164,7 @@ export function AdminShell({
             '&:active': { bgcolor: 'action.selected', boxShadow: 0 },
           }}
         >
-          <Menu size={22} aria-hidden />
+          <IconMenu2 size={22} aria-hidden />
         </IconButton>
         <AdminBranding surface="compact" />
       </Stack>

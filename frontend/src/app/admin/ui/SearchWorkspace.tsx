@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { IconButton, Button, InputAdornment, Stack, TextField, Typography } from '@mui/material'
-import { Keyboard, X } from 'lucide-react'
+import { IconKeyboard, IconX } from '@tabler/icons-react'
 import { hasLocale } from 'next-intl'
 import type { FromSchema, NormalizeOAS } from 'fets'
 
@@ -190,7 +190,7 @@ export function SearchWorkspace() {
             setHelpOpen(true)
           }}
         >
-          <Keyboard aria-hidden />
+          <IconKeyboard aria-hidden />
         </IconButton>
       </Stack>
       <Stack
@@ -231,7 +231,7 @@ export function SearchWorkspace() {
                           input.current?.focus()
                         }}
                       >
-                        <X aria-hidden />
+                        <IconX aria-hidden />
                       </IconButton>
                     </InputAdornment>
                   ) : undefined,

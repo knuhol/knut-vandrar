@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import { Box, Stack } from '@mui/material'
-import { ImageIcon } from 'lucide-react'
+import { IconPhoto } from '@tabler/icons-react'
 
 import { DraftBadge } from '../DraftBadge'
 import { LifecycleStatus } from '../LifecycleStatus'
@@ -41,7 +41,7 @@ function Cover({ url }: { url?: string | null }) {
           }}
         />
       ) : (
-        <ImageIcon size={20} aria-hidden />
+        <IconPhoto size={20} aria-hidden />
       )}
     </Box>
   )

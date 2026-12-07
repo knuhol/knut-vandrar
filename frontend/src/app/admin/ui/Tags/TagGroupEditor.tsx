@@ -1,6 +1,13 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Box, Button, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material'
-import { ChevronRight, Layers, Pencil, Tag as TagIcon, Unlink, X } from 'lucide-react'
+import {
+  IconChevronRight,
+  IconStack2,
+  IconPencil,
+  IconTag,
+  IconUnlink,
+  IconX,
+} from '@tabler/icons-react'
 import { useAdminNavigate } from '../useAdminNavigate'
 
 import { EntityHeader } from '../EntityHeader'
@@ -554,7 +561,7 @@ export function TagGroupEditor({
                   edit(member)
                 }}
               >
-                <Pencil size={18} />
+                <IconPencil size={18} />
               </IconButton>
             </Tooltip>
             <Tooltip title={labels.removeMember}>
@@ -566,7 +573,7 @@ export function TagGroupEditor({
                   removeMember(member)
                 }}
               >
-                <Unlink size={18} />
+                <IconUnlink size={18} />
               </IconButton>
             </Tooltip>
             {member.tag && (
@@ -578,7 +585,7 @@ export function TagGroupEditor({
                   aria-label={labels.openTag + ' ' + tagName}
                   href={adminHref('tags', member.id)}
                 >
-                  <ChevronRight size={18} />
+                  <IconChevronRight size={18} />
                 </IconButton>
               </Tooltip>
             )}
@@ -635,7 +642,7 @@ export function TagGroupEditor({
           <PanelStack>
             <Panel
               title={labels.groupDetails}
-              icon={Layers}
+              icon={IconStack2}
               entity="tag"
               formWidth="wide"
               dirty={detailsDirty}
@@ -669,7 +676,7 @@ export function TagGroupEditor({
             <Panel
               title={labels.membersTitle}
               dirty={memberDirty}
-              icon={TagIcon}
+              icon={IconTag}
               entity="tag"
               headingActions={
                 <Stack direction="row" flexWrap="wrap" gap={1}>
@@ -771,7 +778,7 @@ export function TagGroupEditor({
                           aria-label={labels.closeSearch}
                           onClick={closeSelection}
                         >
-                          <X size={17} />
+                          <IconX size={17} />
                         </IconButton>
                       }
                     >
@@ -807,7 +814,7 @@ export function TagGroupEditor({
                               aria-label={labels.closeMemberPanel}
                               onClick={closeMember}
                             >
-                              <X size={17} />
+                              <IconX size={17} />
                             </IconButton>
                           }
                         >

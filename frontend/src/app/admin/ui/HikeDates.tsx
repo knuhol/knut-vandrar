@@ -1,5 +1,5 @@
 import { Box, Stack, Typography } from '@mui/material'
-import { Calculator, Clock } from 'lucide-react'
+import { IconCalculator, IconClock } from '@tabler/icons-react'
 import { HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorComparison } from './EditorComparison'
 import { DateTimeField } from './DateTimeField'
@@ -56,7 +56,7 @@ export function HikeDates({
                 column: savedPeriod === 'planned' ? 0 : 1,
                 content: (
                   <Stack direction="row" gap={0.75} alignItems="center">
-                    <Calculator size={15} aria-label={messages.editor.savedDuration} />
+                    <IconCalculator size={15} aria-label={messages.editor.savedDuration} />
                     <Typography fontWeight={600}>
                       {typeof root.durationDays === 'number'
                         ? messages.hikeEditor.days.replace('{count}', String(root.durationDays))
@@ -143,7 +143,7 @@ export function HikeDates({
                 }}
               >
                 {future && (
-                  <Clock size={15} aria-hidden style={{ marginInlineEnd: 6, flexShrink: 0 }} />
+                  <IconClock size={15} aria-hidden style={{ marginInlineEnd: 6, flexShrink: 0 }} />
                 )}
                 <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
                   <span

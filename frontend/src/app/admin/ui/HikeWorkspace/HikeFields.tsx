@@ -1,17 +1,16 @@
 import { memo, useCallback } from 'react'
 import { Box, MenuItem, TextField, Typography } from '@mui/material'
 import {
-  BookOpen,
-  CalendarClock,
-  Compass,
-  FileText,
-  Fingerprint,
-  FlagTriangleRight,
-  MapPin,
-  Mountain,
-  Signpost,
-  Waypoints,
-} from 'lucide-react'
+  IconBook,
+  IconCalendarClock,
+  IconCompass,
+  IconFileText,
+  IconFingerprint,
+  IconPennant,
+  IconMapPin,
+  IconMountain,
+  IconDirections,
+} from '@tabler/icons-react'
 import { useEditorRead } from '../useEditorRead'
 import { RouteScope, readRouteScope, templateStages } from '../RouteScope'
 import { HikeAutomationIndicator } from '../HikeAutomationIndicator'
@@ -22,6 +21,7 @@ import { EditorFieldRow } from '../EditorFieldRow'
 import { Panel, Panels, PanelStack } from '../EditorPanels'
 import { minimumComparisonWidth, usableInputWidth } from '../adminFormLayout'
 import { HikeCards } from './HikeCards'
+import { entityIcons } from '@/admin/entities'
 import { api } from '@/admin/client'
 import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import { fieldAt, withField } from '@/admin/persistence'
@@ -314,7 +314,7 @@ export const HikeFields = memo(function HikeFields({
               )}
               title={c.identity}
               formWidth="wide"
-              icon={Fingerprint}
+              icon={IconFingerprint}
             >
               {field('english.title')}
               {field('status')}
@@ -331,7 +331,7 @@ export const HikeFields = memo(function HikeFields({
             <Panel
               dirty={modified(hikePanelFields.timeline)}
               title={c.timeline}
-              icon={CalendarClock}
+              icon={IconCalendarClock}
             >
               <HikeDates
                 showAutomation
@@ -359,7 +359,7 @@ export const HikeFields = memo(function HikeFields({
               dirty={modified(hikePanelFields.selectedRoute)}
               title={c.selectedRoute}
               formWidth="wide"
-              icon={Waypoints}
+              icon={entityIcons.trackCollection}
             >
               {field('location_id')}
               {field('track_collection_id')}
@@ -386,7 +386,7 @@ export const HikeFields = memo(function HikeFields({
             <Panel
               dirty={modified(hikePanelFields.metrics)}
               title={c.routeMetrics}
-              icon={Mountain}
+              icon={IconMountain}
               formWidth="compact"
             >
               {hikePanelFields.metrics.map((name) => field(name))}
@@ -398,7 +398,7 @@ export const HikeFields = memo(function HikeFields({
             disabled={namedRouteDisabled}
             unavailableReason={trailLocation ? messages.tags.namedRouteTrail : undefined}
             formWidth="standard"
-            icon={Signpost}
+            icon={IconDirections}
           >
             {hikePanelFields.namedRoute.map((name) => field(name))}
           </Panel>
@@ -411,7 +411,7 @@ export const HikeFields = memo(function HikeFields({
           <Panels>
             <Panel
               title={c.placeNames}
-              icon={Compass}
+              icon={IconCompass}
               formWidth="full"
               dirty={modified(['english.geographic_label'])}
             >
@@ -423,7 +423,7 @@ export const HikeFields = memo(function HikeFields({
               unavailableReason={c.stopReason}
               title={c.stoppingPoint}
               formWidth="medium"
-              icon={FlagTriangleRight}
+              icon={IconPennant}
             >
               {stoppingPointApplies ? (
                 hikePanelFields.stoppingPoint.map((name) => field(name))
@@ -435,7 +435,7 @@ export const HikeFields = memo(function HikeFields({
           <Panel
             dirty={modified(paths.filter((path) => !hikePanelFields.stoppingPoint.includes(path)))}
             title={c.endpoints}
-            icon={MapPin}
+            icon={IconMapPin}
           >
             <EditorComparison
               columns={[messages.editor.start, messages.editor.end]}
@@ -473,7 +473,7 @@ export const HikeFields = memo(function HikeFields({
           <Panel
             dirty={modified(hikePanelFields.introduction)}
             title={c.editorial}
-            icon={BookOpen}
+            icon={IconBook}
             formWidth="wide"
           >
             {hikePanelFields.introduction.map((name) => field(name))}
@@ -482,7 +482,7 @@ export const HikeFields = memo(function HikeFields({
             dirty={modified([hikePanelFields.manuscript])}
             title={c.manuscript}
             formWidth="full"
-            icon={FileText}
+            icon={IconFileText}
           >
             {field(hikePanelFields.manuscript, { showManagedLabel: false })}
           </Panel>

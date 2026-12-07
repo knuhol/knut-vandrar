@@ -9,7 +9,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Tag as TagIcon } from 'lucide-react'
+import { IconTag } from '@tabler/icons-react'
 import { useAdminNavigate } from '../useAdminNavigate'
 
 import { useAdminDirty } from '../useAdminDirty'
@@ -397,7 +397,7 @@ export function TagEditor({
         <Panel
           title={labels.tagDetails}
           entity="tag"
-          icon={TagIcon}
+          icon={IconTag}
           dirty={dirty}
           formWidth="medium"
         >

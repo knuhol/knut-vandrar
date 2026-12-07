@@ -9,7 +9,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
-import { WandSparkles } from 'lucide-react'
+import { IconWand } from '@tabler/icons-react'
 
 import {
   editorSectionInset,
@@ -179,7 +179,7 @@ export function EditorSection({
             id={`${id}-automation`}
             title={messages.wand.sectionEnabled}
           >
-            <WandSparkles size={14} role="img" aria-label={messages.wand.sectionEnabled} />
+            <IconWand size={14} role="img" aria-label={messages.wand.sectionEnabled} />
           </span>
         )}
         {(status ||

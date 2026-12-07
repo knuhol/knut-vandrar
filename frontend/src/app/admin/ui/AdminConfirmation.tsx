@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, DialogContentText, TextField } from '@mui/material'
-import { Info, TriangleAlert } from 'lucide-react'
+import { IconInfoCircle, IconAlertTriangle } from '@tabler/icons-react'
 
 import { AdminDialog } from './AdminDialog'
 import type { Confirmation, ConfirmationText, Decision } from '@/admin/confirm'
@@ -109,9 +109,9 @@ function ConfirmationDialog({
       title={title}
       leading={
         destructive ? (
-          <TriangleAlert aria-hidden size={22} color="var(--mui-palette-error-light)" />
+          <IconAlertTriangle aria-hidden size={22} color="var(--mui-palette-error-light)" />
         ) : informational ? (
-          <Info aria-hidden size={22} color="var(--mui-palette-primary-main)" />
+          <IconInfoCircle aria-hidden size={22} color="var(--mui-palette-primary-main)" />
         ) : undefined
       }
       describedBy={id}

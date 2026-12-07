@@ -17,7 +17,12 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { ChevronDown, ChevronUp, GripVertical, MoveVertical } from 'lucide-react'
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconGripVertical,
+  IconArrowsVertical,
+} from '@tabler/icons-react'
 
 import { DirectoryRow, EntityDirectoryPresentation } from '../EntityList/DirectoryParts'
 import { Panel, Panels, panelPairQuery } from '../EditorPanels'
@@ -229,7 +234,7 @@ export function TagOrderList<T extends { id: string }>({
                     selectMatch(-1)
                   }}
                 >
-                  <ChevronUp size={18} />
+                  <IconChevronUp size={18} />
                 </IconButton>
                 <IconButton
                   size="small"
@@ -239,7 +244,7 @@ export function TagOrderList<T extends { id: string }>({
                     selectMatch(1)
                   }}
                 >
-                  <ChevronDown size={18} />
+                  <IconChevronDown size={18} />
                 </IconButton>
               </Stack>
             </>
@@ -427,7 +432,7 @@ export function TagOrderList<T extends { id: string }>({
                             }
                           }}
                         >
-                          <GripVertical size={18} />
+                          <IconGripVertical size={18} />
                         </IconButton>
                       </Tooltip>
                       {positions && (
@@ -462,7 +467,7 @@ export function TagOrderList<T extends { id: string }>({
                               setTarget(String(position + 1))
                             }}
                           >
-                            <MoveVertical size={18} />
+                            <IconArrowsVertical size={18} />
                           </IconButton>
                         </Tooltip>
                       )}

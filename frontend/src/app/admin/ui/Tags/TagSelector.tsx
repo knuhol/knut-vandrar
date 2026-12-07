@@ -1,6 +1,6 @@
 import { useCallback, useContext, useId, useRef, useState } from 'react'
 import { Alert, Box, Button, IconButton, Stack, Typography } from '@mui/material'
-import { Tag, X } from 'lucide-react'
+import { IconTag, IconX } from '@tabler/icons-react'
 
 import { useInitialAdminRead } from '../AdminPage'
 import { EditorSectionOpen } from '../EditorSection'
@@ -305,7 +305,7 @@ export function EntityTagsPanel({
   return (
     <Panel
       title={labels.title}
-      icon={Tag}
+      icon={IconTag}
       entity="tag"
       dirty={dirty}
       retainEntitySurface
@@ -343,7 +343,7 @@ export function EntityTagsPanel({
                     onChange(value.filter((current) => current !== tag.id))
                   }}
                 >
-                  <X size={14} />
+                  <IconX size={14} />
                 </IconButton>
               </Stack>
             ),

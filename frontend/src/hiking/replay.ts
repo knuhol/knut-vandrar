@@ -1,4 +1,11 @@
-import { ChevronsLeft, ChevronsRight, FlaskConical, Pause, Play, Square } from 'lucide-react'
+import {
+  IconChevronsLeft,
+  IconChevronsRight,
+  IconFlask,
+  IconPlayerPause,
+  IconPlayerPlay,
+  IconPlayerStop,
+} from '@tabler/icons-react'
 import type { FromSchema, NormalizeOAS } from 'fets'
 import type { openapi } from '@/generated/openapi'
 
@@ -8,12 +15,12 @@ export type ReplaySource = FromSchema<Schemas['ReplaySource']>
 export type ReplayAction = FromSchema<Schemas['ReplayControl']>['action']
 
 export const replayIcons = {
-  pause: Pause,
-  resume: Play,
-  slower: ChevronsLeft,
-  faster: ChevronsRight,
-  stop: Square,
-  developer: FlaskConical,
+  pause: IconPlayerPause,
+  resume: IconPlayerPlay,
+  slower: IconChevronsLeft,
+  faster: IconChevronsRight,
+  stop: IconPlayerStop,
+  developer: IconFlask,
 }
 export const replaySpeeds = [5, 15, 30, 60, 120, 360] as const
 export const defaultReplaySpeed = 60

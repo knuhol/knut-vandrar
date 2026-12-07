@@ -1,5 +1,5 @@
 import { Button, Stack, Typography } from '@mui/material'
-import { Clock, Gauge } from 'lucide-react'
+import { IconClock, IconGauge } from '@tabler/icons-react'
 
 import { DeveloperPanel } from '../ui/DeveloperPanel'
 import { FieldIcon, FieldIconText } from './FieldInformation'
@@ -39,12 +39,12 @@ export function FieldReplayControls({
         <FieldIconText icon={statusIcons[state.status]}>
           <Typography>{labels[state.status]}</Typography>
         </FieldIconText>
-        <FieldIconText icon={Clock}>
+        <FieldIconText icon={IconClock}>
           <Typography component="time" dateTime={state.time}>
             {adminDateTimeFormatter({ timeZone: zone }).format(Date.parse(state.time))}
           </Typography>
         </FieldIconText>
-        <FieldIconText icon={Gauge}>
+        <FieldIconText icon={IconGauge}>
           <Typography sx={{ color: 'var(--developer-accent)' }}>
             {fill(labels.speed, { speed: state.speed })}
           </Typography>

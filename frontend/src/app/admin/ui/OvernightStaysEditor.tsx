@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Tent, MapPin } from 'lucide-react'
+import { IconTent, IconMapPin } from '@tabler/icons-react'
 import { EditingTextField } from './EditingTextField'
 import { editorPanelGap } from './adminFormLayout'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
@@ -415,7 +415,7 @@ export function OvernightStaysEditor({
           <MasterDetail detailWidth="medium">
             <Panel
               title={messages.hikeEditor.stayList}
-              icon={Tent}
+              icon={IconTent}
               headingAdornment={stayAutomation('stays', messages.hikeEditor.stayList)}
             >
               <Button
@@ -482,7 +482,7 @@ export function OvernightStaysEditor({
                   dirty={accommodationDirty}
                   formWidth="medium"
                   title={messages.overnightAccommodation}
-                  icon={Tent}
+                  icon={IconTent}
                 >
                   <EditorFieldRow
                     labelAdornment={stayAutomation(
@@ -665,7 +665,7 @@ export function OvernightStaysEditor({
               <Panel
                 dirty={detailsDirty}
                 title={messages.hikeEditor.stayDetail}
-                icon={MapPin}
+                icon={IconMapPin}
                 formWidth="medium"
               >
                 {selection === undefined ? (

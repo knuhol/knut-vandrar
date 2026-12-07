@@ -1,13 +1,18 @@
 import { Box, Typography } from '@mui/material'
-import { CalendarDays, CircleCheck, CircleStop, Navigation } from 'lucide-react'
+import {
+  IconCalendarMonth,
+  IconCircleCheck,
+  IconCircleStop,
+  IconNavigation,
+} from '@tabler/icons-react'
 import { adminColor } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 const statusIcons = {
-  planned: CalendarDays,
-  ongoing: Navigation,
-  completed: CircleCheck,
-  aborted: CircleStop,
+  planned: IconCalendarMonth,
+  ongoing: IconNavigation,
+  completed: IconCircleCheck,
+  aborted: IconCircleStop,
 }
 type Lifecycle = keyof typeof statusIcons
 const statusLabels = (Object.keys(statusIcons) as Lifecycle[])

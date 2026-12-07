@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Camera, Images, ArrowUp, ArrowDown } from 'lucide-react'
+import { IconCamera, IconLibraryPhoto, IconArrowUp, IconArrowDown } from '@tabler/icons-react'
 import { UploadButton } from './UploadButton'
 import { CoverAction, CoverBadge, type CoverState } from './GalleryCover'
 import { PendingImageOperation } from './PendingImageOperation'
@@ -564,7 +564,7 @@ export function GalleryEditor({
           <Panel
             dirty={collectionDirty}
             title={messages.hikeEditor.gallery}
-            icon={Images}
+            icon={IconLibraryPhoto}
             headingActions={
               countKnown && (
                 <Typography variant="caption" color="text.secondary" role="status">
@@ -683,7 +683,7 @@ export function GalleryEditor({
             formWidth="full"
             title={messages.hikeEditor.photoDetail}
             headingBadge={selectedCoverState && <CoverBadge state={selectedCoverState} />}
-            icon={Camera}
+            icon={IconCamera}
             dirty={Boolean(
               selectedRecord && (changed(selectedRecord) || hasTargetEdits(selectedRecord.id)),
             )}
@@ -825,7 +825,7 @@ export function GalleryEditor({
                                   move(selectedIndex, -1)
                                 }}
                               >
-                                <ArrowUp size={18} />
+                                <IconArrowUp size={18} />
                               </IconButton>
                             </span>
                           </Tooltip>
@@ -842,7 +842,7 @@ export function GalleryEditor({
                                   move(selectedIndex, 1)
                                 }}
                               >
-                                <ArrowDown size={18} />
+                                <IconArrowDown size={18} />
                               </IconButton>
                             </span>
                           </Tooltip>

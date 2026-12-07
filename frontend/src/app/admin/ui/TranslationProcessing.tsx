@@ -10,7 +10,12 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
-import { ChevronDown, CircleAlert, History, TriangleAlert } from 'lucide-react'
+import {
+  IconChevronDown,
+  IconAlertCircle,
+  IconHistory,
+  IconAlertTriangle,
+} from '@tabler/icons-react'
 import type { FromSchema } from 'fets'
 
 import { PanelStack } from './EditorPanels'
@@ -168,7 +173,7 @@ export function TranslationProcessing({
           </Typography>
           <Button
             variant="outlined"
-            startIcon={<History size={16} />}
+            startIcon={<IconHistory size={16} />}
             disabled={pending}
             onClick={() => {
               setHistory(!history)
@@ -337,7 +342,8 @@ function JobRow({
     stage === 'retry'
       ? m.retryAt.replace('{reason}', reason ?? m.retry).replace('{time}', dated(job.available_at))
       : reason
-  const Icon = stage === 'failed' ? CircleAlert : stage === 'retry' ? TriangleAlert : undefined
+  const Icon =
+    stage === 'failed' ? IconAlertCircle : stage === 'retry' ? IconAlertTriangle : undefined
   return (
     <Box
       sx={{
@@ -443,7 +449,7 @@ function HistoryBatch({
       elevation={0}
       sx={{ '&::before': { display: 'none' } }}
     >
-      <AccordionSummary expandIcon={<ChevronDown size={16} />}>
+      <AccordionSummary expandIcon={<IconChevronDown size={16} />}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           gap={{ xs: 0.25, sm: 3 }}

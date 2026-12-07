@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField } from '@mui/material'
-import { Waypoints } from 'lucide-react'
 
 import { EditorActionRow, EditorDeleteAction, EntityAction } from './EditorActions'
 import { EditorCreation } from './EditorCreation'
@@ -24,6 +23,7 @@ import { templateStages } from './RouteScope'
 import { UploadButton, UploadGroups } from './UploadButton'
 import { useAdminNavigate } from './useAdminNavigate'
 import { useEditableRecord } from './useEditableRecord'
+import { entityIcons } from '@/admin/entities'
 import { encodeRouteFile } from '@/admin/routeUploads'
 import { adminHref, type TrackSelection } from '@/admin/routes'
 import { record, text, type Json } from '@/admin/resources'
@@ -125,7 +125,12 @@ function CreateTemplate({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => 
 
   return (
     <EditorCreation entity="trackCollection" title={labels.create} dirty={dirty}>
-      <Panel title={labels.metadata} icon={Waypoints} formWidth="wide" dirty={dirty}>
+      <Panel
+        title={labels.metadata}
+        icon={entityIcons.trackCollection}
+        formWidth="wide"
+        dirty={dirty}
+      >
         <EditorFieldRow>
           <ReferenceField
             resource="locations"
@@ -392,7 +397,7 @@ function TrackEditor({
         >
           <PanelStack>
             {duplicating && (
-              <Panel title={labels.duplicate} icon={Waypoints} formWidth="wide">
+              <Panel title={labels.duplicate} icon={entityIcons.trackCollection} formWidth="wide">
                 <EditorFieldRow>
                   <ReferenceField
                     resource="locations"

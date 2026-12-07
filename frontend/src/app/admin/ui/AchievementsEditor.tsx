@@ -3,7 +3,7 @@
 import { useContext, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
-import { Award, Trophy } from 'lucide-react'
+import { IconAward, IconTrophy } from '@tabler/icons-react'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
 import { EditorActionRow } from './EditorActions'
@@ -433,7 +433,7 @@ export function AchievementsEditor({
       {initialError && <ReadError message={initialError} retry={retryRead} />}
       <Stack spacing={2}>
         <MasterDetail>
-          <Panel title={messages.hikeEditor.milestones} icon={Award}>
+          <Panel title={messages.hikeEditor.milestones} icon={IconAward}>
             <Button
               variant="outlined"
               disabled={busy || creating || loaded < total}
@@ -477,7 +477,7 @@ export function AchievementsEditor({
             rows
             formWidth="wide"
             title={messages.hikeEditor.achievementDetails}
-            icon={Trophy}
+            icon={IconTrophy}
           >
             <TextField
               select

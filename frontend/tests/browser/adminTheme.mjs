@@ -13,21 +13,26 @@ async function appearance(page, path) {
   await page.locator(path === adminPath ? 'input[type=password]' : 'main h1').waitFor()
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(() => Boolean(window.next?.router))
-  return page.evaluate(() => {
+  const iconSelector =
+    path === adminPath ? '[aria-label="Show password"] svg' : 'main svg.tabler-icon'
+  await page.locator(iconSelector).first().waitFor()
+  return page.evaluate((selector) => {
     const body = getComputedStyle(document.body)
+    const icon = document.querySelector(selector)
     const css = [...document.styleSheets]
       .filter((sheet) => !sheet.href || new URL(sheet.href).origin === window.location.origin)
       .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
       .join('\n')
     return {
       font: body.fontFamily,
+      iconScale: getComputedStyle(icon).scale,
       size: body.fontSize,
       background: body.backgroundColor,
       scrollPadding: getComputedStyle(document.documentElement).scrollPaddingTop,
       publicStyles: css.includes('--color-forest:'),
       adminStyles: css.includes('--admin-focus-color:'),
     }
-  })
+  }, iconSelector)
 }
 
 async function push(page, path) {
@@ -73,6 +78,7 @@ try {
   const publicAppearance = await appearance(page, publicPath)
   assert.equal(publicAppearance.publicStyles, true)
   assert.equal(publicAppearance.adminStyles, false)
+  assert.equal(publicAppearance.iconScale, 'none')
 
   await page.goto(new URL(adminPath, origin).href)
   const adminAppearance = await appearance(page, adminPath)
@@ -86,6 +92,7 @@ try {
   assert.ok(Math.abs(bar.x + bar.width / 2 - page.viewportSize().width / 2) <= 1)
   assert.equal(adminAppearance.adminStyles, true)
   assert.equal(adminAppearance.publicStyles, false)
+  assert.equal(adminAppearance.iconScale, '1.08')
   assert.equal(adminAppearance.scrollPadding, 'auto')
   assert.match(adminAppearance.font, /Roboto/)
 

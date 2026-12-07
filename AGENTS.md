@@ -13,6 +13,7 @@
 - Preserve persistent database data. Back up and migrate before PostgreSQL major upgrades; never remove volumes without explicit authorization.
 - Keep `docker compose up --build` working, with frontend/backend reload and health checks.
 - Verify changes with checks relevant to the task. Do not start, restart, or check running Docker containers automatically at task completion. Run Docker container verification only when the user explicitly requests it; if task scope suggests it is needed, ask first. Avoid redundant test runs after checks pass unless something changes.
+- Use Tabler as the sole general-purpose icon library. Reuse shared semantic icon definitions and prefer native variants. Follow the design conventions for size, colour and stroke weight. Obtain explicit owner approval before adding a competing dependency for functionality already covered.
 - Do not commit, push, publish, or send messages to others without explicit authorization.
 - Inspect existing work and preserve unrelated changes. Use `rg` for searches and report changes, verification, and remaining limitations clearly.
 

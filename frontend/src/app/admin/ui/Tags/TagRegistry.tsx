@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Box, Button, Stack, Typography } from '@mui/material'
-import { Layers, ListOrdered, Plus } from 'lucide-react'
+import { IconStack2, IconListNumbers, IconPlus } from '@tabler/icons-react'
 
 import { EntityHeader } from '../EntityHeader'
 import { useInitialAdminRead } from '../AdminPage'
@@ -106,7 +106,7 @@ export function TagRegistry({
     return (
       <Box sx={{ color: adminColor('entity', 'tag'), display: 'flex' }}>
         {item.kind === 'group' ? (
-          <Layers size={20} />
+          <IconStack2 size={20} />
         ) : (
           <AdminSupportedIcon icon={item.icon ?? 'tag'} size={20} />
         )}
@@ -205,7 +205,7 @@ export function TagRegistry({
               </Button>
               <Button
                 variant="contained"
-                startIcon={<Plus size={18} />}
+                startIcon={<IconPlus size={18} />}
                 href={adminHref('tags', 'new')}
               >
                 {labels.addTag}
@@ -250,7 +250,7 @@ export function TagRegistry({
           <Box>
             <Button
               variant="outlined"
-              startIcon={<ListOrdered size={18} />}
+              startIcon={<IconListNumbers size={18} />}
               href={adminHref('tags', 'reorder')}
             >
               {labels.reorder}

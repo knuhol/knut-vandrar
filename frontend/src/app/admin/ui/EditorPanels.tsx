@@ -7,7 +7,7 @@ import {
   Typography,
 } from '@mui/material'
 import { createContext, useContext, type ReactNode } from 'react'
-import type { LucideIcon } from 'lucide-react'
+import { type TablerIcon } from '@tabler/icons-react'
 import { EditorFieldGrid, EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
 import {
   editorPanelChrome,
@@ -135,7 +135,7 @@ export function Panel({
   retainEntitySurface?: boolean
   fieldPath?: string
   unavailableReason?: ReactNode
-  icon?: LucideIcon
+  icon?: TablerIcon
   entity?: Identity | null
   children: ReactNode
 }) {
@@ -255,7 +255,7 @@ export function RecordList({ children }: { children: ReactNode }) {
   return <Stack sx={listingScrollSx}>{children}</Stack>
 }
 
-export function RecordIcon({ icon: Icon, entity }: { icon: LucideIcon; entity: Identity }) {
+export function RecordIcon({ icon: Icon, entity }: { icon: TablerIcon; entity: Identity }) {
   return (
     <Box
       component={Icon}
@@ -295,7 +295,7 @@ export function CollectionList({
   children,
 }: {
   title: string
-  icon: LucideIcon
+  icon: TablerIcon
   entity?: Identity
   action?: ReactNode
   children: ReactNode

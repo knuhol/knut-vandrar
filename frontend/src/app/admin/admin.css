@@ -23,6 +23,7 @@ body.admin-theme {
   --admin-touch-target: 44px;
   --admin-small-button-height: 30px;
   --admin-field-height: 40px;
+  --admin-icon-scale: 1.08;
   --admin-section-footer-gap: 16px;
   --admin-relationship-width: 18rem;
   --admin-entity-tint: 5%;
@@ -46,6 +47,11 @@ body.admin-theme {
   --admin-destination-color: var(--mui-palette-primary-main);
   --admin-destination-base: 66%;
   --admin-focus-width: 2px;
+}
+
+/* Enlarge the artwork within the existing icon slots and control targets. */
+body.admin-theme :where(svg.tabler-icon, svg.MuiSvgIcon-root) {
+  scale: var(--admin-icon-scale);
 }
 
 body.admin-theme :where(details > ul, details > ol) {

@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { ListChecks, Waypoints } from 'lucide-react'
+import { IconListCheck } from '@tabler/icons-react'
 import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
 
@@ -14,6 +14,7 @@ import { HikeAutomation, HikeAutomationIndicator, type WandAction } from './Hike
 import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
+import { entityIcons } from '@/admin/entities'
 import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields, fieldChange } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
@@ -264,7 +265,7 @@ export function StageCompletionsEditor({
           }}
         >
           <MasterDetail detailWidth="standard">
-            <Panel title={messages.hikeEditor.itinerary} icon={Waypoints}>
+            <Panel title={messages.hikeEditor.itinerary} icon={entityIcons.trackCollection}>
               <RecordList>
                 {stages.map((stage, index) => (
                   <RecordEntry
@@ -294,7 +295,7 @@ export function StageCompletionsEditor({
               dirty={Boolean(dirty)}
               formWidth="standard"
               title={messages.hikeEditor.stageDetail}
-              icon={ListChecks}
+              icon={IconListCheck}
             >
               <Typography>
                 {selected.name || [selected.start, selected.end].filter(Boolean).join(' → ')}

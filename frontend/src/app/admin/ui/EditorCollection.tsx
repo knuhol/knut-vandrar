@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material'
-import { List, Pencil, X } from 'lucide-react'
+import { IconList, IconPencil, IconX } from '@tabler/icons-react'
 
 import { EditorFieldRow, EditorFieldStack, sharedInputWidth } from './EditorFieldRow'
 import { CollectionList, MasterDetail, Panel, RecordEntry, RecordText } from './EditorPanels'
@@ -79,7 +79,7 @@ export function EditorCollection({
     <Box ref={root} data-editor-collection>
       {complex ? (
         <MasterDetail>
-          <CollectionList title={title} icon={List} action={add}>
+          <CollectionList title={title} icon={IconList} action={add}>
             {entries.map((entry) => (
               <RecordEntry
                 key={entry.index}
@@ -95,7 +95,7 @@ export function EditorCollection({
             {limit}
           </CollectionList>
           {selection && (
-            <Panel title={selection.name} icon={Pencil} dirty={selection.dirty}>
+            <Panel title={selection.name} icon={IconPencil} dirty={selection.dirty}>
               {entries.map((entry) => (
                 <Stack
                   key={entry.index}
@@ -156,7 +156,7 @@ export function EditorCollection({
                         remove(entry)
                       }}
                     >
-                      <X size={18} aria-hidden />
+                      <IconX size={18} aria-hidden />
                     </IconButton>
                   </Tooltip>
                 </Stack>

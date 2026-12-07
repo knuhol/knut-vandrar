@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Button, Chip, IconButton, Menu, MenuItem, Typography } from '@mui/material'
-import { Ellipsis } from 'lucide-react'
+import { IconDots } from '@tabler/icons-react'
 
 import { AdminMessage } from '../ui/AdminMessage'
 import { EditorActionRow } from '../ui/EditorActions'
@@ -222,7 +222,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
                   }}
                   disabled={Boolean(pending) || live?.id !== hike.id}
                 >
-                  <Ellipsis aria-hidden />
+                  <IconDots aria-hidden />
                 </IconButton>
                 <Menu
                   id={actionMenu}
