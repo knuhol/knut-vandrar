@@ -21,6 +21,13 @@ from knut_vandrar_backend.api.editing import (
     editable_fields,
 )
 from knut_vandrar_backend.api.hike_categories import long_distance_condition
+from knut_vandrar_backend.api.hike_datasets import (
+    AppliedDatasetEdits,
+    DatasetEdits,
+    DatasetReceipt,
+    apply_datasets,
+)
+from knut_vandrar_backend.api.hike_operations import fingerprint, saved_operation
 from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE, require_visible_hike
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
@@ -403,6 +410,7 @@ def completion_preview(
 class HikeSectionPatch(TranslatedSectionPatch):
     confirm_route_replacement: bool = False
     confirm_calendar_reset: bool = False
+    datasets: DatasetEdits | None = None
 
 
 @router.patch("/{hike_id}", response_model=HikeRead)
@@ -414,6 +422,18 @@ def patch_hike(
     if hike is None:
         raise HTTPException(404, "Hike not found")
     changed = {item.path[0] for item in patch.changes}
+    datasets = patch.datasets
+    digest = None
+    if datasets is not None:
+        if changed - {"tracking_start_at", "tracking_end_at"} or patch.translation_changes:
+            raise HTTPException(422, "Save actual route files with their tracking fields only.")
+        digest = fingerprint(patch, f"{hike_id}:actual-route-files", exclude_unset=True)
+        if saved := saved_operation(db, datasets.request_id, digest):
+            result = get_hike(hike_id, request, db, True)
+            result.dataset_outcomes = DatasetReceipt.model_validate(saved.outcome).dataset_outcomes
+            return result
+        if datasets.expected != publication_revision(hike):
+            raise HTTPException(412, {"code": "context_changed"})
     detail = get_hike(hike_id, request, db, True).model_dump(mode="json")
     current = editable_fields(DraftHikeWrite, detail)
     values = patch.apply(
@@ -421,6 +441,13 @@ def patch_hike(
     )
     payload = patch.validate_values(DraftHikeWrite, values)
     finish_translations = patch.prepare_translations(db, hike_id, "hike", "hike_geographic_label")
+    dataset_edits = None
+    if datasets is not None and digest is not None:
+        try:
+            applied = apply_datasets(db, hike, datasets.files(), settings.media_root)
+        except (ValueError, OSError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        dataset_edits = AppliedDatasetEdits(datasets.request_id, digest, applied)
     return save_hike(
         hike,
         payload,
@@ -431,6 +458,7 @@ def patch_hike(
         finish_translations,
         confirm_replacement=patch.confirm_route_replacement,
         confirm_reset=patch.confirm_calendar_reset,
+        dataset_edits=dataset_edits,
     )
 
 
@@ -472,6 +500,7 @@ def save_hike(
     *,
     confirm_replacement: bool = False,
     confirm_reset: bool = False,
+    dataset_edits: AppliedDatasetEdits | None = None,
 ) -> HikeRead:
     require_field_replay_lifecycle(db, hike, payload.status)
     if problem := transition_problem(hike, payload.status):
@@ -550,12 +579,11 @@ def save_hike(
         for field in FIELDS_BY_OWNER["hike"]
     }
     if any(getattr(english, field) != value for field, value in english_fields.items()):
-        title_changed = english.title != payload.english.title
+        if english.title != payload.english.title and present(payload.english.title):
+            update_slug(db, english, payload.english.title)
         track_source_changes(db, "hike", hike.id, english, english_fields, confirmed)
         for field, value in english_fields.items():
             setattr(english, field, value)
-        if title_changed and present(payload.english.title):
-            update_slug(db, english, payload.english.title)
 
     for name in HIKE_GROUPS:
         if set(GROUPS[name].fields) & changed and not (name == "stopping_stage" and replacement):
@@ -608,6 +636,7 @@ def save_hike(
             )
         elif (
             reset
+            or dataset_edits is not None
             or replacement
             or changed
             & {
@@ -634,6 +663,8 @@ def save_hike(
     result = _detail(db, hike, english, request, admin=True)
     result.section_translations = translations or None
     result.final_mapshare_error = final_error
+    if dataset_edits is not None:
+        result.dataset_outcomes = dataset_edits.acknowledge(db, hike)
     db.commit()
     return result
 

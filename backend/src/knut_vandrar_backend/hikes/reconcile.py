@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.hikes.automation import reconcile_group
+from knut_vandrar_backend.hikes.automation import reconcile_group, set_retained_stage_results
 from knut_vandrar_backend.hikes.lifecycle import TERMINAL, instant
 from knut_vandrar_backend.hikes.publication import PublicationError
 from knut_vandrar_backend.maps.place_names import nearby_place
@@ -17,7 +17,7 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.stages.service import read_stages
+from knut_vandrar_backend.stages.service import read_stages, resolve_completed_status
 from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
 from knut_vandrar_backend.tracking.recordings import recording_geometry
 from knut_vandrar_backend.tracking.routes import CompiledRoute, compiled_route
@@ -28,6 +28,7 @@ from knut_vandrar_backend.tracking.store import inreach_source, source_fixes
 def reset_calendar_results(db: Session, hike: Hike) -> None:
     db.execute(delete(OvernightStay).where(OvernightStay.hike_id == hike.id))
     db.execute(delete(StageCompletion).where(StageCompletion.hike_id == hike.id))
+    set_retained_stage_results(hike, {})
 
 
 def selected_route(db: Session, hike: Hike) -> CompiledRoute | None:
@@ -131,6 +132,7 @@ def reconcile_hike(
         alternatives=observed_ends,
     )
     validate_actual_dates(hike)
+    resolve_completed_status(db, hike)
     route = selected_route(db, hike)
     if route:
         reconcile_stages(db, hike, route, recorded, inreach, source)

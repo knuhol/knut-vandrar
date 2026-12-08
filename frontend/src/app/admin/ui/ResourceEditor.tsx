@@ -19,7 +19,7 @@ import { editorPanelLayout } from './EntityEditorPanels'
 import { PageLocaleIdentity } from './PageLocaleIdentity'
 import { UploadButton } from './UploadButton'
 
-import { Panel } from './EditorPanels'
+import { Panel, PanelStack } from './EditorPanels'
 import { EditorWorkspace } from './EditorWorkspace'
 import { PendingUploadRow } from './PendingUploadRow'
 import { PendingImageOperation } from './PendingImageOperation'
@@ -36,6 +36,7 @@ import { ReadError } from './ReadError'
 import { EditorRelationships } from './EditorRelationships'
 import { EntityHeader } from './EntityHeader'
 import { HikeImport, HikeTemplateUpload } from './HikeImport'
+import { HikeDatasets, useHikeDatasets } from './HikeDatasets'
 import { OvernightStaysEditor } from './OvernightStaysEditor'
 import { StageCompletionsEditor } from './StageCompletionsEditor'
 import { GalleryEditor } from './GalleryEditor'
@@ -317,7 +318,11 @@ function Editor({
       targetSaves.current.delete(field)
     }
   }, [])
-  const [importDirty, setImportDirty] = useState(false)
+  const datasets = useHikeDatasets(
+    resource.kind === 'hike' ? id : undefined,
+    text(source.publication_revision),
+  )
+  const importDirty = Boolean(datasets.key)
   const [templateDirty, setTemplateDirty] = useState(false)
 
   const [imageEdit, setImageEdit] = useState<{
@@ -343,7 +348,6 @@ function Editor({
   const [overnightsDirty, setOvernightsDirty] = useState(false)
   const [stagesDirty, setStagesDirty] = useState(false)
   const [stageEditorVersion, setStageEditorVersion] = useState(0)
-  const [awaitingImportedSnapshot, setAwaitingImportedSnapshot] = useState(false)
   const [overnightImportVersion, setOvernightImportVersion] = useState(0)
   const dirty =
     !valuesEqual(value, savedValue) ||
@@ -407,10 +411,6 @@ function Editor({
   if (saved !== previousSnapshot) {
     setPreviousSnapshot(saved)
     if (!savingScope) {
-      if (awaitingImportedSnapshot) {
-        setAwaitingImportedSnapshot(false)
-        setOvernightImportVersion((version) => version + 1)
-      }
       const next = record(saved)
       const baseline = writeValue(schema, next)
       setSource(next)
@@ -477,7 +477,8 @@ function Editor({
       return
     }
     const targetEdits = captureSectionTranslations(fields)
-    if (id && scoped.length === 0 && !targetEdits.count) {
+    const hasDatasets = scope === 'supplementary' && importDirty
+    if (id && scoped.length === 0 && !targetEdits.count && !hasDatasets) {
       edits.acceptEquivalent(changes(savedValue, rawSnapshot))
       report(scope, [])
       return savedValue
@@ -557,12 +558,17 @@ function Editor({
       }
       setSavingScope(scope)
       setFailures((previous) => ({ ...previous, [scope]: '' }))
+      const datasetEdits = hasDatasets ? await datasets.prepare(scoped) : undefined
+      if (hasDatasets && !datasetEdits) {
+        return
+      }
       const translationChanges = await targetEdits.prepare()
       const saved = record(
         id
           ? await patchWithTranslationConfirmation(`${resource.name}/${id}`, {
               changes: scoped,
               context,
+              ...(datasetEdits ? { datasets: datasetEdits } : {}),
               ...(confirmRouteReplacement ? { confirm_route_replacement: true } : {}),
               ...(confirmCalendarReset ? { confirm_calendar_reset: true } : {}),
               ...(translationChanges.length > 0 ? { translation_changes: translationChanges } : {}),
@@ -596,6 +602,10 @@ function Editor({
         return
       }
       acknowledge(saved)
+      if (datasetEdits) {
+        datasets.accept(saved.dataset_outcomes)
+        setOvernightImportVersion((version) => version + 1)
+      }
       if (saved.final_mapshare_error) {
         setFinishWarning(
           messages.field.finalMapshareFailed.replace('{reason}', text(saved.final_mapshare_error)),
@@ -607,7 +617,7 @@ function Editor({
       const previous = record(savedValue)
       if (
         resource.stageCompletions &&
-        stageRouteFields.some((field) => next[field] !== previous[field])
+        (datasetEdits || stageRouteFields.some((field) => next[field] !== previous[field]))
       ) {
         setStageEditorVersion((version) => version + 1)
       }
@@ -622,6 +632,9 @@ function Editor({
         error instanceof ApiError &&
         error.status === 412
       ) {
+        if (hasDatasets) {
+          datasets.rejectStale()
+        }
         refresh?.()
         setFailures((previous) => ({ ...previous, [scope]: messages.persistence.changed }))
       } else if (
@@ -1035,7 +1048,9 @@ function Editor({
     const overlap = edits.conflicts.filter((path) => ownsField(fields, path))
     const routeBlocked =
       stagesDirty && raw.some((change) => stageRouteFields.some((key) => key === change.path[0]))
+    const datasetSignature = scope === 'supplementary' ? datasets.key : ''
     const automatic = Boolean(
+      scope !== 'supplementary' &&
       draftMode &&
       !raw.some((change) =>
         [
@@ -1060,7 +1075,9 @@ function Editor({
         isLocked={() => lock.current}
         title={title}
         signature={
-          raw.length > 0 || targetSignature.length > 0 ? JSON.stringify([raw, targetSignature]) : ''
+          raw.length > 0 || targetSignature.length > 0 || datasetSignature
+            ? JSON.stringify([raw, targetSignature, datasetSignature])
+            : ''
         }
         autosave={automatic}
         pending={savingScope === scope}
@@ -1069,7 +1086,7 @@ function Editor({
         failure={
           routeBlocked
             ? messages.persistence.stageGuard
-            : raw.length > 0 || targetSignature.length > 0
+            : raw.length > 0 || targetSignature.length > 0 || datasetSignature
               ? failures[scope]
               : undefined
         }
@@ -1310,35 +1327,26 @@ function Editor({
     saveImage,
     entity,
   ])
-  function importControls() {
-    return (
-      <HikeImport
-        ongoing={source.status === 'ongoing'}
-        revision={text(source.publication_revision)}
-        onStale={refresh}
-        onWriteChange={trackRelatedWrite}
-        id={id || undefined}
-        onDirtyChange={setImportDirty}
-        disabled={dirty || busy || relatedWrites > 0 || Boolean(savingScope)}
-        refreshingImport={awaitingImportedSnapshot && refreshing}
-        onSaved={() => {
-          setAwaitingImportedSnapshot(true)
-          refresh?.()
-        }}
-      />
-    )
-  }
   function specialist(sectionId: string) {
     if (sectionId === 'supplementary') {
       return (
         <EditorSection
           sectionId="supplementary"
           title={messages.hikeEditor.sections.tracking}
-          progress={scopeDirty('supplementary') ? 'ready' : 'optional'}
+          progress={scopeDirty('supplementary') || importDirty ? 'ready' : 'optional'}
           nestedDirty={importDirty}
           summary={messages.hikeEditor.recordingsSummary}
         >
-          {hikeForm('supplementary', messages.hikeEditor.sections.tracking, importControls())}
+          {hikeForm(
+            'supplementary',
+            messages.hikeEditor.sections.tracking,
+            <HikeDatasets
+              datasets={datasets}
+              disabled={busy || Boolean(savingScope)}
+              ongoing={source.status === 'ongoing'}
+              issues={issues.supplementary}
+            />,
+          )}
         </EditorSection>
       )
     }
@@ -1542,7 +1550,14 @@ function Editor({
       scope,
       title,
       scopes[scope],
-      hikeFields(scope),
+      scope === 'supplementary' ? (
+        <PanelStack>
+          {hikeFields(scope)}
+          {supportingControls}
+        </PanelStack>
+      ) : (
+        hikeFields(scope)
+      ),
       scope === 'route' && id ? (
         <HikeTemplateUpload
           id={id}
@@ -1552,9 +1567,7 @@ function Editor({
           onDirtyChange={setTemplateDirty}
           disabled={dirty || busy || relatedWrites > 0 || Boolean(savingScope)}
         />
-      ) : (
-        supportingControls
-      ),
+      ) : undefined,
     )
   }
   const blockerSections = new Set<string>(

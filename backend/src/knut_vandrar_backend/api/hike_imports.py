@@ -1,6 +1,5 @@
 """Creation, dataset and route-import adapters for the shared hike editor."""
 
-import hashlib
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
@@ -8,8 +7,20 @@ from xml.etree import ElementTree as ET
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 
+from knut_vandrar_backend.api.hike_datasets import (
+    apply_datasets,
+    dataset_outcome,
+    kml_input,
+    recording_input,
+)
+from knut_vandrar_backend.api.hike_operations import (
+    ImportedHike,
+    commit_operation,
+    fingerprint,
+    receipt,
+)
 from knut_vandrar_backend.api.hikes import DatabaseSession, hike_field_error, publication_revision
 from knut_vandrar_backend.api.tracks import RouteFile, lock_location
 from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone
@@ -24,19 +35,17 @@ from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import LocationTranslation
 from knut_vandrar_backend.models.track import TrackCollection
-from knut_vandrar_backend.models.tracking import GarminPoint, HikeImportOperation, HikeRecordedFile
+from knut_vandrar_backend.models.tracking import GarminPoint, HikeRecordedFile
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE, settings
 from knut_vandrar_backend.tracking.discovery import lock_tracking
-from knut_vandrar_backend.tracking.garmin import Fix, parse_kml_import
+from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.tracking.recordings import (
     RecordingPart,
-    RecordingRead,
-    read_recording,
     recording_order,
     replace_imported_points,
     replace_recording,
 )
-from knut_vandrar_backend.tracking.store import eligible_points, has_raw_live
+from knut_vandrar_backend.tracking.store import has_raw_live
 from knut_vandrar_backend.tracks.gpx import NS
 from knut_vandrar_backend.tracks.itinerary import RouteScopeError, select_itinerary
 from knut_vandrar_backend.tracks.metadata import stage_label, template_title
@@ -56,6 +65,7 @@ from knut_vandrar_backend.tracks.service import (
 )
 from knut_vandrar_backend.tracks.uploads import Orientation, PreparedTemplate, prepare_template
 from knut_vandrar_backend.translations.core import unique_slug
+from knut_vandrar_backend.translations.lifecycle import preserve_public_slug
 
 router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"])
 
@@ -97,14 +107,6 @@ class TemplateImport(BaseModel):
     expected: str
 
 
-class ImportedHike(BaseModel):
-    id: UUID
-    template_id: UUID | None = None
-    points: int | None = None
-    duplicates: int | None = None
-    excluded: int | None = None
-
-
 class DatasetState(BaseModel):
     recorded: bool
     mapshare: bool
@@ -120,34 +122,6 @@ class Preview(BaseModel):
     overlapping_recordings: bool = False
 
 
-def fingerprint(body: BaseModel, operation: str) -> str:
-    return hashlib.sha256(f"{operation}:{body.model_dump_json()}".encode()).hexdigest()
-
-
-def receipt(db: DatabaseSession, request_id: UUID, digest: str) -> ImportedHike | None:
-    saved = db.get(HikeImportOperation, request_id)
-    if saved is None:
-        return None
-    if saved.fingerprint != digest:
-        raise HTTPException(409, "This operation ID was already used with different inputs.")
-    return ImportedHike.model_validate(saved.outcome)
-
-
-def commit_operation(
-    db: DatabaseSession, request_id: UUID, digest: str, result: ImportedHike
-) -> ImportedHike:
-    db.add(
-        HikeImportOperation(
-            id=request_id,
-            hike_id=result.id,
-            fingerprint=digest,
-            outcome=result.model_dump(mode="json"),
-        )
-    )
-    db.commit()
-    return result
-
-
 def require_hike(db: DatabaseSession, hike_id: UUID, expected: str | None = None) -> Hike:
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
@@ -155,29 +129,6 @@ def require_hike(db: DatabaseSession, hike_id: UUID, expected: str | None = None
     if expected is not None and publication_revision(hike) != expected:
         raise HTTPException(412, {"code": "context_changed"})
     return hike
-
-
-def recording_input(file: RouteFile | None) -> RecordingRead:
-    if not file:
-        return RecordingRead([], 0, [])
-    try:
-        return read_recording(file.filename, file.decode())
-    except (ValueError, ET.ParseError) as error:
-        raise hike_field_error("recorded", str(error)) from error
-
-
-def kml_input(file: RouteFile | None) -> tuple[list[Fix], int]:
-    if not file:
-        return [], 0
-    try:
-        if not file.filename.lower().endswith(".kml"):
-            raise ValueError("Upload an inReach KML file.")
-        fixes, duplicates = parse_kml_import(file.decode(), datetime.now(UTC))
-        if not any(fix.data.get("valid") for fix in fixes):
-            raise ValueError("The inReach export contains no valid observations.")
-        return fixes, duplicates
-    except (ValueError, ET.ParseError) as error:
-        raise hike_field_error("mapshare", str(error)) from error
 
 
 def finish_operation(db: DatabaseSession, hike: Hike, *, initialize_stop: bool = False) -> None:
@@ -565,40 +516,18 @@ def change_dataset(
     if prior := receipt(db, body.request_id, digest):
         return prior
     hike = require_hike(db, hike_id, body.expected)
-    if hike.status == HikeStatus.ONGOING:
-        raise HTTPException(409, "Recorded datasets cannot be changed while the hike is ongoing.")
-    if role == "mapshare" and body.file and has_raw_live(db, hike):
-        raise HTTPException(409, "This hike already collected live inReach observations.")
-    if role == "recorded":
-        recording = recording_input(body.file)
-        parts, duplicates = recording.parts, recording.duplicates
-        fixes = replace_recording(db, hike, parts, settings.media_root)
-        untimed = sum(
-            point.recorded_at is None for part in parts for line in part.segments for point in line
-        )
-        duplicates += (
-            sum(len(line) for part in parts for line in part.segments) - untimed - len(fixes)
-        )
-    else:
-        fixes, duplicates = kml_input(body.file)
-        replace_imported_points(db, hike, role, fixes)
-        untimed = 0
+    result = apply_datasets(db, hike, {role: body.file}, settings.media_root)[role]
     finish_operation(db, hike)
-    eligible = (
-        db.scalar(
-            select(func.count()).select_from(eligible_points(hike, role).order_by(None).subquery())
-        )
-        or 0
-    )
+    outcome = dataset_outcome(db, hike, role, result)
     return commit_operation(
         db,
         body.request_id,
         digest,
         ImportedHike(
             id=hike.id,
-            points=eligible + untimed,
-            duplicates=duplicates,
-            excluded=len(fixes) - eligible,
+            points=outcome.points,
+            duplicates=outcome.duplicates,
+            excluded=outcome.excluded,
         ),
     )
 
@@ -643,6 +572,9 @@ def unpublish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -
     hike = require_hike(db, hike_id, expected)
     if hike.status == HikeStatus.ONGOING:
         raise HTTPException(409, "Change the lifecycle before unpublishing an ongoing hike.")
-    hike.published = False
-    db.commit()
+    if hike.published:
+        for translation in hike.translations:
+            preserve_public_slug(db, translation)
+        hike.published = False
+        db.commit()
     return ImportedHike(id=hike.id, template_id=hike.track_collection_id)

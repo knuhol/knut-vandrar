@@ -307,11 +307,12 @@ def test_ambiguous_stopping_stage_and_retained_scope_results(client: TestClient)
     )
     completed = patch_fields(client, path, status="completed")
     assert completed["status"] == "completed"
-    enabled = client.put(path + f"/stages/{stage_b}", json={"status": None})
+    enabled = client.put(path + f"/stages/{stage_b}", json={"completion_documented": False})
     assert enabled.is_success, enabled.text
     (remaining,) = client.get(path + "/stages").json()
-    assert remaining["status"] == "completed" and remaining["automatic_source"] == "completed_hike"
-    assert remaining["completion_at"] is None and remaining["completion_date"] is None
+    assert remaining["status"] == "completed" and remaining["automatic_source"] is None
+    assert "stage_status" not in remaining["automation"]
+    assert remaining["completion_at"] is None and remaining["completion_date"] == "2026-09-17"
 
 
 @pytest.mark.parametrize("initially_disabled", [(), ("arrival",), ("all",)])

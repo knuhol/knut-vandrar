@@ -178,19 +178,25 @@ export function DirectoryLink({
             : undefined
         }
         noWrap
-        sx={{ flex: 1, minWidth: 0 }}
+        sx={{ flex: 1, minWidth: 0, ...(metadata && { display: 'flex', alignItems: 'baseline' }) }}
       >
-        {children}
-        {metadata && (
-          <Typography
-            component="span"
-            variant={entityDirectory ? 'listingMetadata' : 'body2'}
-            color="text.secondary"
-            sx={{ ml: 0.75 }}
-          >
-            {' '}
-            {metadata}
-          </Typography>
+        {metadata ? (
+          <>
+            <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {children}
+            </Box>
+            <Typography
+              component="span"
+              variant={entityDirectory ? 'listingMetadata' : 'body2'}
+              color="text.secondary"
+              sx={{ ml: 0.75, flexShrink: 0 }}
+            >
+              {' '}
+              {metadata}
+            </Typography>
+          </>
+        ) : (
+          children
         )}
       </Typography>
       <Box

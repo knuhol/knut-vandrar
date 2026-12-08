@@ -9,6 +9,8 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
+    JSON,
+    Column,
     Connection,
     MetaData,
     Table,
@@ -20,9 +22,9 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.engine import make_url
+from sqlalchemy.schema import sort_tables
 
 import knut_vandrar_backend.models  # noqa: F401
-from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.maps.geometry import distance, segments, track_bytes
 from knut_vandrar_backend.maps.progress import project_stop
 
@@ -364,7 +366,15 @@ def transfer(
         raise ValueError(
             "Review any unfinished Alpha template imports before transferring content."
         )
-    active_names = Base.metadata.tables.keys()
+    # The transfer target is pinned to 058. Later application models may have different
+    # columns or defaults and must not change the transfer into that revision.
+    target_meta = MetaData()
+    target_meta.reflect(target, only=lambda name, _: name not in RETIRED_TABLES)
+    for table in target_meta.tables.values():
+        for column in table.columns:
+            if column.nullable and isinstance(column.type, JSON):
+                column.type.none_as_null = True
+    active_names = target_meta.tables.keys()
     unrecognized = source_meta.tables.keys() - active_names - RETIRED_TABLES
     if unrecognized:
         raise ValueError(f"Review unmapped source tables: {', '.join(sorted(unrecognized))}.")
@@ -374,7 +384,14 @@ def transfer(
         if table in active_names
     }
     associations, needs_country = map_content(rows, media_root, overrides)
-    tables = Base.metadata.sorted_tables
+    tables = sort_tables(
+        target_meta.tables.values(),
+        skip_fn=lambda foreign: (
+            isinstance(foreign.parent, Column)
+            and foreign.parent.table.name == HIKES
+            and foreign.parent.name in ASSOCIATION
+        ),
+    )
     for table in tables:
         if table.name not in SEED_TABLES and target.scalar(select(func.count()).select_from(table)):
             raise ValueError(f"The destination {table.name} table is not empty.")
@@ -391,7 +408,7 @@ def transfer(
             ]
             if records:
                 target.execute(table.insert(), records)
-    hikes = Base.metadata.tables[HIKES]
+    hikes = target_meta.tables[HIKES]
     for key, fields in associations.items():
         target.execute(
             update(hikes).where(hikes.c.id == key).values(**fields, updated_at=hikes.c.updated_at)

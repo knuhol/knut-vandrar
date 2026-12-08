@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { api } from '@/admin/client'
 import { initialHikeSection } from '@/admin/hikeWorkflow'
 import messages from '@/admin/messages/en.json'
-import type { Json } from '@/admin/resources'
+import { record, type Json } from '@/admin/resources'
+import { HikeDatasets, useHikeDatasets } from '@/app/admin/ui/HikeDatasets'
+import { SectionSave } from '@/app/admin/ui/SectionSave'
 import { HikeImport, HikeTemplateUpload } from '@/app/admin/ui/HikeImport'
 import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
 
@@ -93,11 +95,40 @@ test('previews a custom route, requires relative direction, and creates a planne
   })
 })
 
-test('shows actual route and inReach tracking independently of the route template on an existing hike', () => {
-  render(<HikeImport id="hike-id" onSaved={jest.fn()} />)
+function DatasetForm() {
+  const datasets = useHikeDatasets('hike-id', 'saved')
+  return (
+    <SectionSave
+      title="Actual route files"
+      signature={datasets.key}
+      isLocked={() => false}
+      busy={false}
+      pending={false}
+      blocked={false}
+      autosave={false}
+      report={jest.fn()}
+      save={async () => {
+        const body = await datasets.prepare([])
+        if (body) {
+          await api('hikes/hike-id', 'PATCH', { changes: [], datasets: body })
+          datasets.accept()
+        }
+      }}
+    >
+      <HikeDatasets datasets={datasets} disabled={false} ongoing={false} />
+    </SectionSave>
+  )
+}
+
+test('shows actual route and inReach tracking independently of the route template on an existing hike', async () => {
+  jest.mocked(api).mockReset().mockResolvedValue({})
+  render(<DatasetForm />)
   const labels = messages.hikeImport
   expect(screen.queryByRole('combobox', { name: labels.routeMode })).not.toBeInTheDocument()
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  await waitFor(() => {
+    expect(screen.getByLabelText(labels.recorded)).toBeEnabled()
+  })
   expect(screen.getByLabelText(labels.recorded)).toHaveAttribute('accept', '.gpx,.zip')
   expect(screen.getByLabelText(labels.mapshare)).toHaveAttribute('accept', '.kml')
   expect(screen.getByRole('region', { name: labels.actualRoute })).toContainElement(
@@ -154,67 +185,73 @@ test('opens the first unfinished section when reopening a hike draft', () => {
   expect(initialHikeSection(hike, { published: true })).toBeUndefined()
 })
 
-test('removing a historical recording also clears the dirty state when its preview names the hike', async () => {
-  const changed = jest.fn()
+test('reverting a file selection clears the pending import and its preview', async () => {
   jest
     .mocked(api)
     .mockReset()
     .mockImplementation((path) =>
       Promise.resolve<Json>(path.endsWith('/datasets') ? {} : { title: 'Expedition recording' }),
     )
-  render(<HikeImport id="hike-id" onDirtyChange={changed} onSaved={jest.fn()} />)
-  fireEvent.change(screen.getByLabelText(messages.hikeImport.recorded), {
-    target: { files: [new File(['<gpx/>'], 'recording.gpx')] },
-  })
-  fireEvent.click(await screen.findByRole('button', { name: messages.hikeImport.remove }))
+  render(<DatasetForm />)
+  const recorded = screen.getByLabelText(messages.hikeImport.recorded)
   await waitFor(() => {
-    expect(changed).toHaveBeenLastCalledWith(false)
+    expect(recorded).toBeEnabled()
   })
+  fireEvent.change(recorded, { target: { files: [new File(['<gpx/>'], 'recording.gpx')] } })
+  fireEvent.click(await screen.findByRole('button', { name: messages.hikeImport.remove }))
   expect(screen.queryByText('recording.gpx')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Save actual route files' }))
+  expect(jest.mocked(api).mock.calls.filter(([, method]) => method === 'PATCH')).toHaveLength(0)
 })
 
-test('shows import processing followed by the editor refresh after the files are saved', async () => {
-  const acknowledgement = Promise.withResolvers<{ id: string }>()
-  const onSaved = jest.fn()
-  const file = new File(['<gpx/>'], 'actual.gpx')
-  Object.defineProperty(file, 'text', { value: () => Promise.resolve('<gpx/>') })
-  jest
-    .mocked(api)
-    .mockReset()
-    .mockImplementation((path, method) =>
-      method === 'PUT'
-        ? acknowledgement.promise
-        : Promise.resolve(path.endsWith('/datasets') ? {} : {}),
-    )
-  const props = { id: 'hike-id', revision: 'saved', onSaved }
-  const { rerender } = render(<HikeImport {...props} />)
-  fireEvent.change(screen.getByLabelText(messages.hikeImport.recorded), {
-    target: { files: [file] },
-  })
-  await screen.findByText('actual.gpx')
-  fireEvent.click(
-    within(screen.getByRole('region', { name: messages.hikeImport.actualRoute })).getByRole(
-      'button',
-      { name: messages.hikeImport.add },
-    ),
-  )
-  expect(
-    screen.getByRole('progressbar', { name: messages.hikeImport.applyingSources }),
-  ).toBeVisible()
-  expect(onSaved).not.toHaveBeenCalled()
-
-  acknowledgement.resolve({ id: 'hike-id' })
+test('previews both files and saves them in the same scoped PATCH', async () => {
+  const request = jest.mocked(api).mockReset().mockResolvedValue({ point_count: 2 })
+  render(<DatasetForm />)
+  const recorded = screen.getByLabelText(messages.hikeImport.recorded)
   await waitFor(() => {
-    expect(onSaved).toHaveBeenCalledWith('hike-id')
+    expect(recorded).toBeEnabled()
   })
-  rerender(<HikeImport {...props} refreshingImport />)
+  const gpx = new File(['<gpx/>'], 'actual.gpx')
+  const kml = new File(['<kml/>'], 'tracking.kml')
+  for (const [input, file, content] of [
+    [recorded, gpx, '<gpx/>'],
+    [screen.getByLabelText(messages.hikeImport.mapshare), kml, '<kml/>'],
+  ] as const) {
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve(content) })
+    fireEvent.change(input, { target: { files: [file] } })
+  }
+  await screen.findByText(/actual.gpx/)
+  await screen.findByText(/tracking.kml/)
   expect(
-    screen.getByRole('progressbar', { name: messages.hikeImport.refreshingPrefilled }),
-  ).toBeVisible()
-  expect(screen.queryByText('actual.gpx')).not.toBeInTheDocument()
-
-  rerender(<HikeImport {...props} />)
-  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    request.mock.calls.filter(([, method]) => method === 'PUT' || method === 'PATCH'),
+  ).toHaveLength(0)
+  expect(screen.queryByRole('button', { name: /add to this hike/i })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Save actual route files' }))
+  await waitFor(() => {
+    const saved = request.mock.calls.find(
+      ([path, method]) => path === 'hikes/hike-id' && method === 'PATCH',
+    )
+    const payload = saved?.[2]
+    const requestId =
+      payload instanceof File ? undefined : record(record(payload).datasets).request_id
+    expect(typeof requestId).toBe('string')
+    expect(saved).toEqual([
+      'hikes/hike-id',
+      'PATCH',
+      {
+        changes: [],
+        datasets: {
+          request_id: requestId,
+          expected: 'saved',
+          recorded: { filename: 'actual.gpx', content: 'PGdweC8+' },
+          mapshare: { filename: 'tracking.kml', content: 'PGttbC8+' },
+        },
+      },
+    ])
+  })
+  await waitFor(() => {
+    expect(screen.queryByText(/actual.gpx/)).not.toBeInTheDocument()
+  })
 })
 
 test('keeps a locked custom route explanation readable and retains the selector when unlocked', () => {

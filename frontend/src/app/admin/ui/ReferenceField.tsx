@@ -8,6 +8,7 @@ import { ReadError } from './ReadError'
 import { useEditorRead } from './useEditorRead'
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { DraftBadge } from './DraftBadge'
+import { editorFieldGap } from './adminFormLayout'
 import { AdminMessage } from './AdminMessage'
 import { resourceIdentity, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
@@ -185,7 +186,7 @@ export function ReferenceField({
         loadingText={messages.loading}
         noOptionsText={shouldSearchNextPage && hasMore && !error ? messages.loading : undefined}
         renderOption={({ key, ...props }, option) => (
-          <Box key={String(key)} component="li" {...props} sx={{ gap: 1 }}>
+          <Box key={String(key)} component="li" {...props} sx={{ gap: editorFieldGap }}>
             {option.entity && <EntityIcon entity={option.entity} />}
             {option.draft && <DraftBadge />}
             {option.label}
@@ -245,8 +246,15 @@ export function ReferenceField({
                   ...params.InputProps,
                   startAdornment: (
                     <>
-                      <EntityIcon entity={selected.entity} />
-                      {selected.draft && <DraftBadge />}
+                      <Stack
+                        component="span"
+                        direction="row"
+                        alignItems="center"
+                        gap={editorFieldGap}
+                      >
+                        <EntityIcon entity={selected.entity} />
+                        {selected.draft && <DraftBadge />}
+                      </Stack>
                       {params.InputProps.startAdornment}
                     </>
                   ),

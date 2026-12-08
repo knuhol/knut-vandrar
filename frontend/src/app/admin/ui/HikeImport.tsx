@@ -1,14 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Button, MenuItem, TextField, Typography } from '@mui/material'
+import { Button, MenuItem, TextField, Typography } from '@mui/material'
 
 import { EditorActionRow } from './EditorActions'
 import { EditorFieldRow } from './EditorFieldRow'
 import { Panel, PanelStack } from './EditorPanels'
 import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
-import { OperationStatus, PersistenceControls } from './PersistenceControls'
+import { PersistenceControls } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { emptyRouteScope, RouteScope, templateStages } from './RouteScope'
 import { TemplatePreparation, endpointNames, useTemplatePreparation } from './TemplatePreparation'
@@ -33,17 +33,10 @@ type TemplateMode = 'none' | 'existing' | 'custom' | 'recorded'
 type ImportProps = {
   onDirtyChange?: (dirty: boolean) => void
   onSaved: (id: string) => void | Promise<void>
-  id?: string
-  revision?: string
-  ongoing?: boolean
-  onStale?: () => void
-  onWriteChange?: (started: boolean) => void
-  refreshingImport?: boolean
-  disabled?: boolean
 }
 
-export function HikeImport({ id, ...props }: ImportProps) {
-  return id ? <HikeDatasets {...props} id={id} /> : <CreateHike {...props} />
+export function HikeImport(props: ImportProps) {
+  return <CreateHike {...props} />
 }
 
 function uploadScopeSelection(scope: typeof emptyRouteScope) {
@@ -448,154 +441,6 @@ function PreparedTraversal({
         />
       )}
     </Panel>
-  )
-}
-
-function HikeDatasets({
-  id,
-  revision,
-  onDirtyChange,
-  onWriteChange,
-  onSaved,
-  onStale,
-  disabled,
-  ongoing,
-  refreshingImport,
-}: ImportProps & { id: string }) {
-  const [files, setFiles] = useState<Partial<Record<Role, File>>>({})
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState('')
-  const [fileIssues, setFileIssues] = useState<Partial<Record<'recorded' | 'mapshare', string>>>({})
-  const [outcome, setOutcome] = useState('')
-  const request = useRef<{ key: string; id: string } | null>(null)
-  const read = useCallback(
-    async (signal: AbortSignal) =>
-      record(await api(`hike-imports/${id}/datasets`, 'GET', undefined, signal)),
-    [id],
-  )
-  const { data, refresh } = useEditorRead(read)
-  const dirty = Boolean(files.recorded || files.mapshare)
-  useEffect(() => {
-    onDirtyChange?.(dirty)
-    return () => onDirtyChange?.(false)
-  }, [dirty, onDirtyChange])
-
-  async function apply(role: 'recorded' | 'mapshare', remove: boolean) {
-    const file = remove ? null : files[role]
-    if ((!remove && !file) || !revision) {
-      return
-    }
-    const exists = Boolean(data?.[role])
-    if (
-      (remove || exists) &&
-      !(await confirmAdmin(
-        'replace',
-        labels[remove ? 'removeSource' : 'replaceSource'].replace('{source}', labels[role]),
-      ))
-    ) {
-      return
-    }
-    setBusy(true)
-    onWriteChange?.(true)
-    setFailure('')
-    setOutcome('')
-    const key = role + ':' + (file?.name ?? 'remove')
-    if (request.current?.key !== key) {
-      request.current = { key, id: crypto.randomUUID() }
-    }
-    try {
-      const applied = record(
-        await api(`hike-imports/${id}/datasets/${role}`, 'PUT', {
-          request_id: request.current.id,
-          expected: revision,
-          file: file ? await encodeRouteFile(file) : null,
-        }),
-      )
-      if (remove) {
-        setOutcome(labels.datasetRemoved)
-      } else if (typeof applied.points === 'number') {
-        setOutcome(
-          labels.datasetOutcome
-            .replace('{applied}', String(applied.points))
-            .replace(
-              '{duplicates}',
-              String(typeof applied.duplicates === 'number' ? applied.duplicates : 0),
-            )
-            .replace(
-              '{excluded}',
-              String(typeof applied.excluded === 'number' ? applied.excluded : 0),
-            ),
-        )
-      }
-      request.current = null
-      setFiles((previous) => ({ ...previous, [role]: undefined }))
-      refresh()
-      await onSaved(id)
-    } catch (error) {
-      if (error instanceof ApiError && error.issues.length > 0) {
-        setFileIssues((previous) => ({ ...previous, [role]: error.issues[0].message }))
-      } else {
-        setFailure(error instanceof Error ? error.message : messages.saveFailed)
-      }
-      if (error instanceof ApiError && error.status === 412) {
-        onStale?.()
-      }
-    } finally {
-      onWriteChange?.(false)
-      setBusy(false)
-    }
-  }
-
-  return (
-    <UploadGroups>
-      {ongoing && <Alert severity="info">{labels.noSourcesOngoing}</Alert>}
-      {(['recorded', 'mapshare'] as const).map((role) => {
-        const blocked = Boolean(disabled || busy || ongoing || refreshingImport)
-        const locked = role === 'mapshare' && data?.mapshare_locked === true
-        return (
-          <Panel
-            key={role}
-            title={role === 'recorded' ? labels.actualRoute : messages.garmin.title}
-            entity={role === 'recorded' ? 'hike' : 'garmin'}
-          >
-            <RouteFileUpload
-              source={role}
-              file={files[role]}
-              error={fileIssues[role]}
-              disabled={blocked || locked}
-              onChange={(file) => {
-                request.current = null
-                setFileIssues((previous) => ({ ...previous, [role]: undefined }))
-                setFiles((previous) => ({ ...previous, [role]: file }))
-              }}
-            />
-            {locked && <FieldHelp>{labels.lockedKml}</FieldHelp>}
-            <EditorActionRow>
-              <Button
-                variant="contained"
-                disabled={blocked || locked || !files[role] || !revision}
-                onClick={() => void apply(role, false)}
-              >
-                {labels.add}
-              </Button>
-              {data?.[role] === true && (
-                <Button disabled={blocked} onClick={() => void apply(role, true)}>
-                  {labels.remove}
-                </Button>
-              )}
-            </EditorActionRow>
-          </Panel>
-        )
-      })}
-      {busy && <OperationStatus label={labels.applyingSources} />}
-      {refreshingImport && !busy && <OperationStatus label={labels.refreshingPrefilled} />}
-      {outcome && (
-        <Typography role="status" variant="body2">
-          {outcome}
-        </Typography>
-      )}
-      {failure && <Alert severity="error">{failure}</Alert>}
-    </UploadGroups>
   )
 }
 

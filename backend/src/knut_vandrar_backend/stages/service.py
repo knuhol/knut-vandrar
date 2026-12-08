@@ -2,14 +2,22 @@
 
 from collections.abc import Iterable
 from datetime import date, datetime
+from types import SimpleNamespace
+from typing import Any
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.hikes.automation import retained_stage_results, set_retained_stage_results
+from knut_vandrar_backend.hikes.automation import (
+    GROUPS,
+    STAGE_GROUPS,
+    retained_stage_results,
+    set_retained_stage_results,
+    view_groups,
+)
 from knut_vandrar_backend.hikes.lifecycle import hike_zone
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
@@ -18,12 +26,15 @@ from knut_vandrar_backend.models.tracking import ObservationSource
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.match import Projection, match
 from knut_vandrar_backend.tracking.routes import CompiledRoute, finish_offset
+from knut_vandrar_backend.tracks.itinerary import RouteScopeError, select_itinerary
+from knut_vandrar_backend.tracks.service import stages_for
 
 
 class StageOverride(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: StageState | None = None
+    completion_documented: bool = False
     completion_date: date | None = None
     completion_at: AwareDatetime | None = None
 
@@ -33,8 +44,10 @@ class StageOverride(BaseModel):
             raise ValueError("Provide either a completion date or a timestamp")
         if (
             self.completion_date is not None or self.completion_at is not None
-        ) and self.status != "completed":
-            raise ValueError("Only a completed stage can have a completion date or timestamp")
+        ) and not self.completion_documented:
+            if "completion_documented" in self.model_fields_set:
+                raise ValueError("A manual date or time requires manual documentation")
+            self.completion_documented = True
         if self.completion_at is not None:
             try:
                 self.completion_at = utc(self.completion_at)
@@ -63,9 +76,18 @@ class StageRead(StageStatus):
     last_line: int
 
 
+class StageWand(BaseModel):
+    fields: list[str]
+    potential_sources: list[str]
+    enabled: bool
+    source: str | None
+    alternatives: dict[str, list[str | None]]
+
+
 class AdminStageRead(StageRead):
     automatic_date: date | None = None
     override: StageOverride
+    automation: dict[str, StageWand]
     automatic_status: StageState
     automatic_at: datetime | None = None
     automatic_source: str | None = None
@@ -120,7 +142,7 @@ def reconcile(
         row = rows.get(track_id)
         automatic_at = gpx.get(track_id) or tracker.get(track_id)
         if row is None:
-            if automatic_at is None and hike.status != HikeStatus.COMPLETED:
+            if automatic_at is None:
                 continue
             row = StageCompletion(hike_id=hike.id, track_id=track_id)
             db.add(row)
@@ -128,13 +150,7 @@ def reconcile(
         row.inreach_crossing_at = tracker.get(track_id)
         row.inreach_source = source if row.inreach_crossing_at is not None else None
         row.automatic_at = automatic_at
-        if (
-            hike.status == HikeStatus.COMPLETED
-            and automatic_at is None
-            and row.override_status is None
-        ):
-            row.completed_without_crossing = True
-        if automatic_at is not None or hike.status == HikeStatus.COMPLETED:
+        if automatic_at is not None:
             retained.pop(str(track_id), None)
     set_retained_stage_results(hike, retained)
 
@@ -152,10 +168,12 @@ def read_stages(
         {
             row.track_id: row
             for row in db.scalars(
-                select(StageCompletion).where(
+                select(StageCompletion)
+                .where(
                     StageCompletion.hike_id == hike.id,
                     StageCompletion.track_id.in_(stage.track_id for stage in route.stages),
                 )
+                .execution_options(populate_existing=True)
             )
         }
         if replay_crossings is None
@@ -173,44 +191,76 @@ def read_stages(
         if automatic_at is not None:
             automatic_at = utc(automatic_at)
         automatic_date = automatic_at.astimezone(zone).date() if automatic_at and zone else None
-        fallback = replay_crossings is None and (
-            hike_completed or bool(row and row.completed_without_crossing)
-        )
-        automatic_status = "completed" if automatic_at is not None or fallback else "pending"
-        automatic_source = None
-        if row and row.recorded_crossing_at is not None:
-            automatic_source = "recorded"
-        elif row and row.inreach_crossing_at is not None:
-            automatic_source = row.inreach_source
-        elif fallback and automatic_at is None:
-            automatic_source = "completed_hike"
+        automatic_status = "completed" if automatic_at is not None else "pending"
+        recorded = utc(row.recorded_crossing_at) if row and row.recorded_crossing_at else None
+        inreach = utc(row.inreach_crossing_at) if row and row.inreach_crossing_at else None
+        source = "recorded" if recorded else row.inreach_source if row and inreach else None
+        candidates = {}
+        if recorded is not None:
+            candidates["recorded"] = recorded
+        if inreach is not None and row and row.inreach_source:
+            candidates[row.inreach_source] = inreach
 
         override = (
             StageOverride(
                 status=row.override_status,
+                completion_documented=row.completion_documented,
                 completion_date=row.override_date,
                 completion_at=utc(row.override_at) if row.override_at is not None else None,
             )
             if row
             else StageOverride()
         )
-        effective = override
-        if override.status is None and automatic_source is None and str(stage.track_id) in retained:
-            effective = StageOverride.model_validate(retained[str(stage.track_id)])
-        completion_at = effective.completion_at if effective.status is not None else automatic_at
-        completion_date = (
-            completion_at.astimezone(zone).date()
-            if completion_at is not None and zone is not None
-            else effective.completion_date
+        retained_result = StageOverride.model_validate(retained.get(str(stage.track_id), {}))
+        status = (
+            "completed"
+            if hike_completed
+            else (
+                override.status
+                or (retained_result.status if automatic_at is None else None)
+                or automatic_status
+            )
+        )
+        if override.completion_documented:
+            completion_at, completion_date = override.completion_at, override.completion_date
+        elif automatic_at is not None:
+            completion_at, completion_date = automatic_at, automatic_date
+        else:
+            completion_at, completion_date = (
+                retained_result.completion_at,
+                retained_result.completion_date,
+            )
+        if completion_at and zone:
+            completion_date = completion_at.astimezone(zone).date()
+        automation = view_groups(
+            SimpleNamespace(
+                automation={
+                    "stage_status": {
+                        "enabled": override.status is None,
+                        "source": "manual" if override.status else source,
+                        "alternatives": {name: ["completed"] for name in candidates},
+                    },
+                    "stage_completion": {
+                        "enabled": not override.completion_documented,
+                        "source": "manual" if override.completion_documented else source,
+                        "alternatives": {
+                            name: [None, timestamp.isoformat()]
+                            for name, timestamp in candidates.items()
+                        },
+                    },
+                }
+            ),
+            ("stage_completion",) if hike_completed else STAGE_GROUPS,
         )
         results.append(
             AdminStageRead.model_validate(
                 {
                     **vars(stage),
-                    "status": effective.status or automatic_status,
+                    "status": status,
+                    "automation": automation,
                     "automatic_status": automatic_status,
                     "automatic_at": automatic_at,
-                    "automatic_source": automatic_source,
+                    "automatic_source": source,
                     "recorded_crossing_at": utc(row.recorded_crossing_at)
                     if row and row.recorded_crossing_at
                     else None,
@@ -231,9 +281,57 @@ def read_stages(
 def current_result(stage: AdminStageRead) -> StageOverride:
     return StageOverride(
         status=stage.status,
+        completion_documented=True,
         completion_at=stage.completion_at,
         completion_date=stage.completion_date if stage.completion_at is None else None,
     )
+
+
+def bulk_override(stage: AdminStageRead, enabled: bool) -> StageOverride:
+    current = current_result(stage)
+    changes: dict[str, Any] = {}
+    for group, state in stage.automation.items():
+        if enabled == state.enabled:
+            continue
+        for field in GROUPS[group].fields:
+            changes[field] = None if enabled else getattr(current, field)
+        if group == "stage_completion":
+            changes["completion_documented"] = not enabled
+    return stage.override.model_copy(update=changes)
+
+
+def resolve_completed_status(db: Session, hike: Hike) -> None:
+    if hike.status != HikeStatus.COMPLETED or hike.track_collection_id is None:
+        return
+    try:
+        route = select_itinerary(
+            stages_for(db, hike.track_collection_id),
+            hike.start_stage,
+            hike.end_stage,
+            hike.route_direction,
+        )
+    except RouteScopeError:
+        return  # An incomplete draft can lack a selected itinerary.
+
+    selected = tuple(stage.id for stage in route.stages)
+    db.execute(
+        update(StageCompletion)
+        .where(
+            StageCompletion.hike_id == hike.id,
+            StageCompletion.track_id.in_(selected),
+            StageCompletion.override_status == "pending",
+        )
+        .values(override_status="completed")
+    )
+    retained = retained_stage_results(hike)
+    for track_id in selected:
+        if entry := retained.get(str(track_id)):
+            entry = {key: value for key, value in entry.items() if key != "status"}
+            if any(value is not None for value in entry.values()):
+                retained[str(track_id)] = entry
+            else:
+                retained.pop(str(track_id), None)
+    set_retained_stage_results(hike, retained)
 
 
 def apply_stage_overrides(
@@ -244,41 +342,47 @@ def apply_stage_overrides(
     retained = retained_stage_results(hike)
     for stage, override in updates:
         track_id = str(stage.track_id)
-        if (
-            override.status is None
-            and stage.automatic_source is None
-            and stage.override.status is not None
-        ):
-            retained[track_id] = current_result(stage).model_dump(mode="json")
-        elif override.status is not None or stage.automatic_source is not None:
+        previous = stage.override
+        entry = dict(retained.get(track_id, {}))
+        result = current_result(stage)
+        if override.status is not None or stage.automatic_source:
+            entry.pop("status", None)
+        elif previous.status is not None:
+            entry["status"] = result.status
+        if override.completion_documented or stage.automatic_source:
+            entry.pop("completion_date", None)
+            entry.pop("completion_at", None)
+        elif previous.completion_documented:
+            effective = result.model_dump(mode="json")
+            entry.update({field: effective[field] for field in GROUPS["stage_completion"].fields})
+        if entry:
+            retained[track_id] = entry
+        else:
             retained.pop(track_id, None)
     set_retained_stage_results(hike, retained)
-    save_overrides(db, hike.id, [(stage.track_id, override) for stage, override in updates])
-
-
-def save_overrides(db: Session, hike_id: UUID, updates: list[tuple[UUID, StageOverride]]) -> None:
-    statement = insert(StageCompletion).values(
-        [
-            {
-                "hike_id": hike_id,
-                "track_id": track_id,
-                "override_status": override.status,
-                "override_date": override.completion_date,
-                "override_at": override.completion_at,
-            }
-            for track_id, override in updates
-        ]
-    )
+    values = [
+        {
+            "hike_id": hike.id,
+            "track_id": stage.track_id,
+            "override_status": override.status,
+            "completion_documented": override.completion_documented,
+            "override_date": override.completion_date,
+            "override_at": override.completion_at,
+        }
+        for stage, override in updates
+    ]
+    statement = insert(StageCompletion).values(values)
     db.execute(
         statement.on_conflict_do_update(
             index_elements=[StageCompletion.hike_id, StageCompletion.track_id],
             set_={
                 key: statement.excluded[key]
-                for key in ("override_status", "override_date", "override_at")
+                for key in (
+                    "override_status",
+                    "completion_documented",
+                    "override_date",
+                    "override_at",
+                )
             },
         )
     )
-
-
-def set_override(db: Session, hike_id: UUID, track_id: UUID, override: StageOverride) -> None:
-    save_overrides(db, hike_id, [(track_id, override)])

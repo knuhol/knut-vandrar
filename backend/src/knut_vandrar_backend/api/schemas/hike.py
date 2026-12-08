@@ -295,9 +295,17 @@ class WandChange(BaseModel):
     expected: str | None = None
 
 
+class DatasetOutcome(BaseModel):
+    points: int
+    duplicates: int
+    excluded: int
+    removed: bool
+
+
 class HikeRead(HikeExtra, TranslatedSectionRead):
     awaiting_departure: bool = False
     final_mapshare_error: str | None = None
+    dataset_outcomes: dict[str, DatasetOutcome] | None = None
     initial_status: HikeStatus | None = None
     provisional: bool = False
     tracking_start_at: datetime | None = None

@@ -29,8 +29,23 @@ from knut_vandrar_backend.tracking.ingest import ingest_fixes
 from knut_vandrar_backend.tracks.selection import change_template, validate_selection
 
 
+def upgrade_native(engine: Engine, revision: str) -> None:
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", revision],
+        cwd=Path(__file__).resolve().parents[1],
+        env={
+            **os.environ,
+            "DATABASE_URL": engine.url.render_as_string(hide_password=False),
+            "POSTGRES_PORT": str(engine.url.port or 5432),
+            "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+        },
+        check=True,
+        timeout=60,
+    )
+
+
 @pytest.fixture
-def postgres() -> Iterator[Engine]:
+def postgres(request: pytest.FixtureRequest) -> Iterator[Engine]:
     raw = os.getenv("KV55_TEST_POSTGRES_URL")
     if raw is None:
         pytest.skip("Set KV55_TEST_POSTGRES_URL to a disposable PostgreSQL cluster.")
@@ -41,18 +56,7 @@ def postgres() -> Iterator[Engine]:
     with driver.connect().execution_options(isolation_level="AUTOCOMMIT") as admin:
         admin.exec_driver_sql(f"CREATE DATABASE {name}")
         try:
-            subprocess.run(
-                [sys.executable, "-m", "alembic", "upgrade", "head"],
-                cwd=Path(__file__).resolve().parents[1],
-                env={
-                    **os.environ,
-                    "DATABASE_URL": engine.url.render_as_string(hide_password=False),
-                    "POSTGRES_PORT": str(url.port or 5432),
-                    "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
-                },
-                check=True,
-                timeout=60,
-            )
+            upgrade_native(engine, getattr(request, "param", "head"))
             yield engine
         finally:
             engine.dispose()
@@ -355,3 +359,218 @@ def test_poll_boundary_finish_and_retry_are_serialized(
     assert native_client.put(imports, json=retry).json() == applied.json()
     with Session(postgres) as db:
         assert db.scalar(select(func.count()).select_from(GarminPoint)) == 5
+
+
+def test_stage_lifecycle_rolls_back_both_stage_groups_on_postgres(
+    native_client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.api import hikes
+    from knut_vandrar_backend.hikes.publication import PublicationError
+    from knut_vandrar_backend.models.stage import StageCompletion
+    from tests.test_kv55_domain import publishable_plan
+
+    hike_id, _, _ = publishable_plan(native_client, publish=False)
+    editor = f"/api/hikes/{hike_id}"
+    stages = editor + "/stages"
+    (stage,) = native_client.get(stages).json()
+    stage_id = stage["track_id"]
+    row_path = f"{stages}/{stage_id}"
+    date = "2026-06-01T10:43:17Z"
+    status = native_client.put(row_path, json={"status": "pending"})
+    assert status.is_success and status.json()["automation"]["stage_completion"]["enabled"]
+    documentation = native_client.put(row_path, json={"completion_at": date})
+    assert documentation.is_success and documentation.json()["status"] == "pending"
+    completion = {
+        "context": {"published": False, "status": "planned"},
+        "changes": [{"path": ["status"], "before": "planned", "value": "completed"}],
+    }
+
+    def reject(*_: object) -> None:
+        raise PublicationError([{"loc": ["status"], "msg": "Fixture validation failed"}])
+
+    with monkeypatch.context() as failure:
+        failure.setattr(hikes, "validate_final_publication", reject)
+        assert native_client.patch(editor, json=completion).status_code == 422
+    with Session(postgres) as db:
+        assert db.get_one(Hike, UUID(hike_id)).status == HikeStatus.PLANNED
+        assert (
+            db.get_one(StageCompletion, (UUID(hike_id), UUID(stage_id))).override_status
+            == "pending"
+        )
+    advanced = native_client.patch(editor, json=completion)
+    assert advanced.is_success, advanced.text
+    (stage,) = native_client.get(stages).json()
+    assert stage["status"] == "completed" and stage["completion_at"] == date
+    assert set(stage["automation"]) == {"stage_completion"}
+    assert native_client.put(row_path, json={"status": "pending"}).status_code == 422
+    with Session(postgres) as db:
+        row = db.get_one(StageCompletion, (UUID(hike_id), UUID(stage_id)))
+        assert row.override_status == "completed" and row.completion_documented
+        assert row.override_at == datetime.fromisoformat(date)
+
+
+def test_scoped_actual_route_save_is_atomic_and_retryable_on_postgres(
+    native_client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.api import hikes
+    from knut_vandrar_backend.hikes.publication import PublicationError
+    from knut_vandrar_backend.models.tracking import HikeImportOperation, HikeRecordedFile
+    from tests.test_garmin_tracking import _fix, _kml
+    from tests.test_hike_imports import draft
+    from tests.test_kv55_domain import GPX, file, location
+
+    kml = file(_kml(_fix(0, 15), _fix(30, 15.01)), "first.kml")
+    created = draft(native_client, location(native_client), status="completed", mapshare=kml)
+    key = UUID(created["id"])
+    editor = f"/api/hikes/{key}"
+    imports = f"/api/hike-imports/{key}/datasets"
+    before = native_client.get(editor).json()
+    receipt_id = uuid4()
+    payload = {
+        "context": {"published": False, "status": "completed"},
+        "changes": [],
+        "datasets": {
+            "request_id": str(receipt_id),
+            "expected": before["publication_revision"],
+            "recorded": file(GPX, "new.gpx"),
+            "mapshare": None,
+        },
+    }
+    assert native_client.post("/api/hike-imports/preview/recorded", json=file()).is_success
+    assert native_client.post("/api/hike-imports/preview/mapshare", json=kml).is_success
+    assert native_client.get(imports).json() == {
+        "recorded": False,
+        "mapshare": True,
+        "mapshare_locked": False,
+    }
+
+    def reject(*_: object) -> None:
+        raise PublicationError([{"loc": ["recorded"], "msg": "Fixture rejects the final state"}])
+
+    with monkeypatch.context() as failure:
+        failure.setattr(hikes, "validate_final_publication", reject)
+        refused = native_client.patch(editor, json=payload)
+    assert refused.status_code == 422
+    assert native_client.get(editor).json() == before
+    with Session(postgres) as db:
+        assert db.get(HikeImportOperation, receipt_id) is None
+        assert db.scalar(select(HikeRecordedFile).where(HikeRecordedFile.hike_id == key)) is None
+        assert set(db.scalars(select(GarminPoint.source).where(GarminPoint.hike_id == key))) == {
+            "mapshare"
+        }
+
+    approved = native_client.patch(editor, json=payload)
+    assert approved.is_success, approved.text
+    assert native_client.get(imports).json() == {
+        "recorded": True,
+        "mapshare": False,
+        "mapshare_locked": False,
+    }
+    assert approved.json()["automation"]["actual_end"]["source"] == "recorded"
+    replay = native_client.patch(editor, json=payload)
+    assert (
+        replay.is_success
+        and replay.json()["publication_revision"] == approved.json()["publication_revision"]
+    )
+    invalid = native_client.patch(
+        editor,
+        json={
+            **payload,
+            "datasets": {
+                "request_id": str(uuid4()),
+                "expected": approved.json()["publication_revision"],
+                "recorded": None,
+                "mapshare": file(b"not kml", "invalid.kml"),
+            },
+        },
+    )
+    assert invalid.status_code == 422
+    assert native_client.get(imports).json()["recorded"] is True
+    with Session(postgres) as db:
+        assert db.get_one(HikeImportOperation, receipt_id).hike_id == key
+        assert db.get_one(HikeRecordedFile, (key, 0)).filename == "new.gpx"
+        assert set(db.scalars(select(GarminPoint.source).where(GarminPoint.hike_id == key))) == {
+            "recorded"
+        }
+
+
+@pytest.mark.parametrize("postgres", ["059_v39_stage_metadata"], indirect=True)
+def test_v50_migrates_only_selected_pending_and_preserves_crossing_evidence(
+    postgres: Engine,
+) -> None:
+    from sqlalchemy import text
+
+    from knut_vandrar_backend.models.stage import StageCompletion
+    from knut_vandrar_backend.models.track import TrackRoute
+
+    hike_id, location, collection, outside, pending, documented = (uuid4() for _ in range(6))
+    stamp = datetime(2026, 6, 2, 9, 43, 17, tzinfo=UTC)
+    crossing = stamp + timedelta(minutes=6)
+    with Session(postgres) as db, db.begin():
+        db.add(HikingLocation(id=location))
+        db.add(TrackCollection(id=collection, location_id=location, source_id="v50", name="Scope"))
+        db.flush()
+        for position, ident in enumerate((outside, pending, documented)):
+            db.add(
+                TrackRoute(
+                    id=ident,
+                    details={},
+                    collection_id=collection,
+                    position=position,
+                    source_id=str(position),
+                    digest="b" * 64,
+                )
+            )
+        db.flush()
+        db.add(
+            Hike(
+                id=hike_id,
+                location_id=location,
+                status=HikeStatus.COMPLETED,
+                initial_status=HikeStatus.PLANNED,
+                track_collection_id=collection,
+                start_stage=documented,
+                end_stage=pending,
+                route_direction=RouteDirection.BACKWARD,
+            )
+        )
+        db.flush()
+        db.execute(
+            text("""
+            INSERT INTO stage_completions (hike_id, track_id, override_status, override_at,
+                automatic_at, recorded_crossing_at)
+            VALUES (:hike, :track, :status, :stamp, :crossing, :crossing)
+        """),
+            [
+                {
+                    "hike": hike_id,
+                    "track": outside,
+                    "status": "pending",
+                    "stamp": None,
+                    "crossing": None,
+                },
+                {
+                    "hike": hike_id,
+                    "track": pending,
+                    "status": "pending",
+                    "stamp": None,
+                    "crossing": None,
+                },
+                {
+                    "hike": hike_id,
+                    "track": documented,
+                    "status": "completed",
+                    "stamp": stamp,
+                    "crossing": crossing,
+                },
+            ],
+        )
+    upgrade_native(postgres, "head")
+    with Session(postgres) as db:
+        saved = {row.track_id: row for row in db.scalars(select(StageCompletion))}
+        assert set(saved) == {outside, pending, documented}
+        assert saved[outside].override_status == "pending"
+        assert saved[pending].override_status == "completed" and saved[pending].override_at is None
+        assert all(row.completion_documented for row in saved.values())
+        assert saved[documented].override_at == stamp
+        assert saved[documented].automatic_at == saved[documented].recorded_crossing_at == crossing

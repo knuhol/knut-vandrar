@@ -9,7 +9,7 @@ import {
   type RelationshipPageRequest,
 } from '../EntityList/RelationshipCollection'
 import { formatCountries, RelationshipDisclosure } from '../EntityList/Relations'
-import type { NamedRelation } from '../EntityList/RelationshipLink'
+import { RelationLink, type NamedRelation } from '../EntityList/RelationshipLink'
 import { api } from '@/admin/client'
 import { adminHref } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
@@ -25,6 +25,7 @@ function NamedLinks({
   relation: Relation
   count: number
 }) {
+  const entity: NamedRelation['entity'] = relation === 'hikes' ? 'hike' : 'trackCollection'
   const load = useCallback(
     async ({ query, offset, limit }: RelationshipPageRequest, signal: AbortSignal) => {
       const params = new URLSearchParams({ query, offset: String(offset), limit: String(limit) })
@@ -34,10 +35,9 @@ function NamedLinks({
         undefined,
         signal,
       )) as { items: NamedLink[]; total: number }
-      const entity: NamedRelation['entity'] = relation === 'hikes' ? 'hike' : 'trackCollection'
       return { ...data, items: data.items.map((item) => ({ ...item, entity })) }
     },
-    [locationId, relation],
+    [entity, locationId, relation],
   )
   return <RelationshipCollection count={count} load={load} inset={false} />
 }
@@ -58,6 +58,11 @@ export function LocationDisclosures({
           count={location.hike_count ?? 0}
           owner={owner}
           padded={padded}
+          single={
+            location.single_hike && (
+              <RelationLink link={{ ...location.single_hike, entity: 'hike' }} />
+            )
+          }
         >
           <NamedLinks locationId={location.id} relation="hikes" count={location.hike_count ?? 0} />
         </RelationshipDisclosure>
@@ -68,6 +73,13 @@ export function LocationDisclosures({
           count={location.track_collection_count ?? 0}
           owner={owner}
           padded={padded}
+          single={
+            location.single_track_collection && (
+              <RelationLink
+                link={{ ...location.single_track_collection, entity: 'trackCollection' }}
+              />
+            )
+          }
         >
           <NamedLinks
             locationId={location.id}

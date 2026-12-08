@@ -170,7 +170,7 @@ export const messages = {
       journey: {
         title: 'Rutt och övernattningar',
         route: 'Vandringens karaktär',
-        stages: 'Etapper {from, number}–{to, number}',
+        stages: 'Etapper {from}–{to}',
         plannedNights: 'Planerade övernattningar',
         overnights: 'Övernattningar',
       },
@@ -509,7 +509,7 @@ export const messages = {
       journey: {
         title: 'Route and overnight stays',
         route: 'Hike characteristics',
-        stages: 'Stages {from, number}–{to, number}',
+        stages: 'Stages {from}–{to}',
         plannedNights: 'Planned overnight stays',
         overnights: 'Overnight stays',
       },
@@ -853,7 +853,7 @@ export const messages = {
       journey: {
         title: 'Trasa a noclehy',
         route: 'Charakteristika hiku',
-        stages: 'Etapy {from, number}–{to, number}',
+        stages: 'Etapy {from}–{to}',
         plannedNights: 'Plánované noclehy',
         overnights: 'Noclehy',
       },

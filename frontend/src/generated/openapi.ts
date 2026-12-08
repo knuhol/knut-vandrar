@@ -10540,6 +10540,26 @@ export const openapi = {
             "type": "integer",
             "title": "Track Collection Count",
             "default": 0
+          },
+          "single_hike": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedLocationLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "single_track_collection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedLocationLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -10687,6 +10707,13 @@ export const openapi = {
           "override": {
             "$ref": "#/components/schemas/StageOverride"
           },
+          "automation": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageWand"
+            },
+            "type": "object",
+            "title": "Automation"
+          },
           "automatic_status": {
             "type": "string",
             "enum": [
@@ -10767,6 +10794,7 @@ export const openapi = {
           "first_line",
           "last_line",
           "override",
+          "automation",
           "automatic_status"
         ],
         "title": "AdminStageRead"
@@ -11101,6 +11129,74 @@ export const openapi = {
           "expected"
         ],
         "title": "DatasetChange"
+      },
+      "DatasetEdits": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "expected": {
+            "type": "string",
+            "title": "Expected"
+          },
+          "recorded": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteFile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mapshare": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteFile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "expected"
+        ],
+        "title": "DatasetEdits"
+      },
+      "DatasetOutcome": {
+        "properties": {
+          "points": {
+            "type": "integer",
+            "title": "Points"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "excluded": {
+            "type": "integer",
+            "title": "Excluded"
+          },
+          "removed": {
+            "type": "boolean",
+            "title": "Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "points",
+          "duplicates",
+          "excluded",
+          "removed"
+        ],
+        "title": "DatasetOutcome"
       },
       "DatasetState": {
         "properties": {
@@ -13416,6 +13512,20 @@ export const openapi = {
             ],
             "title": "Final Mapshare Error"
           },
+          "dataset_outcomes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/DatasetOutcome"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Outcomes"
+          },
           "initial_status": {
             "anyOf": [
               {
@@ -13913,6 +14023,16 @@ export const openapi = {
             "type": "boolean",
             "title": "Confirm Calendar Reset",
             "default": false
+          },
+          "datasets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatasetEdits"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -19108,6 +19228,11 @@ export const openapi = {
             ],
             "title": "Status"
           },
+          "completion_documented": {
+            "type": "boolean",
+            "title": "Completion Documented",
+            "default": false
+          },
           "completion_date": {
             "anyOf": [
               {
@@ -19314,6 +19439,65 @@ export const openapi = {
           "status"
         ],
         "title": "StageStatus"
+      },
+      "StageWand": {
+        "properties": {
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "potential_sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Potential Sources"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "alternatives": {
+            "additionalProperties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Alternatives"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fields",
+          "potential_sources",
+          "enabled",
+          "source",
+          "alternatives"
+        ],
+        "title": "StageWand"
       },
       "StandardDraftPageContent": {
         "properties": {

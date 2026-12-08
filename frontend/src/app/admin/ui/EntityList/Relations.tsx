@@ -38,12 +38,14 @@ export function RelationshipDisclosure({
   count,
   owner,
   padded = false,
+  single,
   children,
 }: {
   entity: Relation['entity']
   count: number
   owner: string
   padded?: boolean
+  single?: ReactNode
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -57,6 +59,13 @@ export function RelationshipDisclosure({
       <Typography variant="listingMetadata" color="text.secondary" sx={{ px: 1 }}>
         {text}
       </Typography>
+    )
+  }
+  if (count === 1) {
+    return (
+      <RelationshipCard entity={entity} padded={padded} heading={labels.one}>
+        {single ?? children}
+      </RelationshipCard>
     )
   }
   return (
@@ -141,11 +150,36 @@ export function RelationshipPanel({
     return null
   }
   const label = messages.directories.linked[first.entity]
+  const heading = links.length === 1 ? label.one : label.many
+  return (
+    <RelationshipCard
+      entity={first.entity}
+      padded={padded}
+      heading={
+        relationshipNeedsSearch(links.length) ? `${heading} · ${String(links.length)}` : heading
+      }
+    >
+      <LocalRelationshipCollection links={links} renderLink={renderLink} hasActions={hasActions} />
+    </RelationshipCard>
+  )
+}
+
+function RelationshipCard({
+  entity,
+  padded,
+  heading,
+  children,
+}: {
+  entity: NamedRelation['entity']
+  padded: boolean
+  heading: string
+  children: ReactNode
+}) {
   return (
     <Stack
       spacing={0.25}
       sx={{
-        ...panelSurface(first.entity),
+        ...panelSurface(entity),
         ...(padded && { py: 0.75 }),
         justifyContent: 'center',
       }}
@@ -155,16 +189,15 @@ export function RelationshipPanel({
         color="text.secondary"
         sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 0.75 }}
       >
-        <EntityIcon entity={first.entity} />
+        <EntityIcon entity={entity} />
         <Box
           component="span"
           sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
         >
-          {links.length === 1 ? label.one : label.many}
-          {relationshipNeedsSearch(links.length) && ` · ${String(links.length)}`}
+          {heading}
         </Box>
       </Typography>
-      <LocalRelationshipCollection links={links} renderLink={renderLink} hasActions={hasActions} />
+      {children}
     </Stack>
   )
 }

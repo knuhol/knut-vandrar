@@ -1,7 +1,7 @@
 """Registry and priority rules for editor wands."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -37,12 +37,12 @@ GROUPS = {
     "overnight_dates": Group(("overnight_dates",), DATES),
     "arrival": Group(("arrival_at",), DATES),
     "departure": Group(("departure_at",), DATES),
-    "stage_result": Group(
-        ("status", "completion_date", "completion_at"), (*DATES, "completed_hike")
-    ),
+    "stage_status": Group(("status",), DATES),
+    "stage_completion": Group(("completion_date", "completion_at"), DATES),
 }
 
 HIKE_GROUPS = tuple(GROUPS)[:11]
+STAGE_GROUPS = ("stage_status", "stage_completion")
 
 
 def json_value(value: Any) -> Any:
@@ -50,7 +50,7 @@ def json_value(value: Any) -> Any:
         return float(value)
     if isinstance(value, UUID):
         return str(value)
-    if isinstance(value, datetime):
+    if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, tuple | list):
         return [json_value(member) for member in value]

@@ -8,11 +8,12 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 from sqlalchemy import Select, func
+from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
-from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
+from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner, validation_response
 from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.schemas.hike import BulkWandChange
@@ -41,7 +42,7 @@ from knut_vandrar_backend.stages.service import (
     StageRead,
     StageStatus,
     apply_stage_overrides,
-    current_result,
+    bulk_override,
     project_crossings,
     read_stages,
 )
@@ -155,7 +156,7 @@ def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> 
         style=style,
         overlay=MapOverlay.model_validate(config["overlay"]),
         tokens=tokens,
-        stages=list(stages) if len(stages) > 1 else [],
+        stages=[public_stage_result(stage) for stage in stages] if len(stages) > 1 else [],
     )
 
 
@@ -318,6 +319,12 @@ def _progress(
     )
 
 
+def public_stage_result(stage: AdminStageRead) -> AdminStageRead:
+    if stage.status == "pending":
+        return stage.model_copy(update={"completion_date": None, "completion_at": None})
+    return stage
+
+
 def _stage_statuses(stages: list[AdminStageRead]) -> dict[str, StageStatus]:
     return {
         str(stage.track_id): StageStatus(
@@ -325,7 +332,7 @@ def _stage_statuses(stages: list[AdminStageRead]) -> dict[str, StageStatus]:
             completion_date=stage.completion_date,
             completion_at=stage.completion_at,
         )
-        for stage in stages
+        for stage in map(public_stage_result, stages)
     }
 
 
@@ -388,15 +395,12 @@ def set_itinerary_automation(
     if hike.track_collection_id is None:
         return []
     route = _route(db, hike)
-    apply_stage_overrides(
-        db,
-        hike,
-        [
-            (stage, StageOverride() if body.enabled else current_result(stage))
-            for stage in read_stages(db, hike, route)
-            if body.enabled != (stage.override.status is None)
-        ],
-    )
+    updates = []
+    for stage in read_stages(db, hike, route):
+        override = bulk_override(stage, body.enabled)
+        if override != stage.override:
+            updates.append((stage, override))
+    apply_stage_overrides(db, hike, updates)
     db.flush()
     try:
         validate_final_publication(db, hike)
@@ -419,18 +423,19 @@ def patch_stage_override(
     db: DatabaseSession,
     draft_owner: UUID | None = None,
 ) -> AdminStageRead:
+    lock_tracking(db)
     hike = _hike(db, hike_id, for_update=True)
     require_draft_owner(db, draft_owner, hike_id)
-    stage = next(
-        (stage for stage in read_stages(db, hike, _route(db, hike)) if stage.track_id == track_id),
-        None,
-    )
-    if stage is None:
-        raise HTTPException(404, "Stage unavailable")
-    payload = patch.validate_values(
-        StageOverride, patch.apply(stage.override.model_dump(mode="json"))
-    )
-    return put_stage_override(hike_id, track_id, payload, db)
+    route = _route(db, hike)
+    stage = stage_to_edit(db, hike, route, track_id)
+    values = patch.apply(stage.override.model_dump(mode="json"))
+    fields = {change.path[0] for change in patch.changes}
+    if "completion_documented" not in fields and any(
+        name in fields and values[name] is not None for name in ("completion_date", "completion_at")
+    ):
+        values["completion_documented"] = True
+    override = patch.validate_values(StageOverride, values)
+    return save_stage_override(db, hike, route, stage, override)
 
 
 @router.put(
@@ -441,18 +446,48 @@ def patch_stage_override(
 def put_stage_override(
     hike_id: UUID, track_id: UUID, body: StageOverride, db: DatabaseSession
 ) -> AdminStageRead:
+    lock_tracking(db)
     hike = _hike(db, hike_id, for_update=True)
     route = _route(db, hike)
-    result_before = next(
+    stage = stage_to_edit(db, hike, route, track_id)
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("completion_at") is not None:
+        changes.setdefault("completion_date", None)
+    if changes.get("completion_date") is not None:
+        changes.setdefault("completion_at", None)
+    if changes.get("completion_documented") is False:
+        changes.setdefault("completion_at", None)
+        changes.setdefault("completion_date", None)
+    try:
+        override = StageOverride.model_validate({**stage.override.model_dump(), **changes})
+    except ValidationError as exc:
+        raise validation_response(exc) from exc
+    return save_stage_override(db, hike, route, stage, override)
+
+
+def stage_to_edit(db: Session, hike: Hike, route: CompiledRoute, track_id: UUID) -> AdminStageRead:
+    stage = next(
         (stage for stage in read_stages(db, hike, route) if stage.track_id == track_id), None
     )
-    if result_before is None:
+    if stage is None:
         raise HTTPException(404, "Stage unavailable")
-    if body.completion_at is not None:
+    return stage
+
+
+def save_stage_override(
+    db: Session, hike: Hike, route: CompiledRoute, stage: AdminStageRead, override: StageOverride
+) -> AdminStageRead:
+    if "stage_status" not in stage.automation and (
+        override.status == "pending" or override.status != stage.override.status
+    ):
+        raise HTTPException(
+            422, [{"loc": ["status"], "msg": "Completion status is fixed on a completed hike."}]
+        )
+    if override.completion_at is not None:
         try:
             zone = hike_zone(hike)
             if zone:
-                body.completion_at.astimezone(zone)
+                override.completion_at.astimezone(zone)
         except OverflowError as exc:
             raise HTTPException(
                 422,
@@ -463,8 +498,8 @@ def put_stage_override(
                     }
                 ],
             ) from exc
-    apply_stage_overrides(db, hike, [(result_before, body)])
-    result = next(stage for stage in read_stages(db, hike, route) if stage.track_id == track_id)
+    apply_stage_overrides(db, hike, [(stage, override)])
+    result = stage_to_edit(db, hike, route, stage.track_id)
     db.commit()
     return result
 

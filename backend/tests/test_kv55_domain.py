@@ -161,7 +161,7 @@ def test_actual_dates_do_not_filter_tracking_and_duration_uses_lifecycle() -> No
     assert duration(hike, now) == timedelta(hours=25)
 
 
-def publishable_plan(client: TestClient) -> tuple[str, str, str]:
+def publishable_plan(client: TestClient, *, publish: bool = True) -> tuple[str, str, str]:
     from tests.helpers import _save_translation
     from tests.test_tags import create_tag
 
@@ -221,8 +221,9 @@ def publishable_plan(client: TestClient) -> tuple[str, str, str]:
         },
     )
     assert edits.is_success, edits.text
-    publication = client.post(f"/api/hike-imports/{hike_id}/publish")
-    assert publication.is_success, publication.text
+    if publish:
+        publication = client.post(f"/api/hike-imports/{hike_id}/publish")
+        assert publication.is_success, publication.text
     return hike_id, str(template["id"]), tag
 
 
@@ -281,6 +282,26 @@ def test_discovery_normalizes_with_ready_dependencies_and_finishes_after_correct
     initial = client.get(path).json()
     assert initial["published"] and initial["provisional"]
     context = {"published": True, "status": "ongoing"}
+    original_slug = initial["translation"]["slug"]
+    renamed = client.patch(
+        path,
+        json={
+            "context": context,
+            "changes": [
+                {
+                    "path": ["english", "title"],
+                    "before": initial["translation"]["title"],
+                    "value": "Renamed live hike",
+                }
+            ],
+        },
+    )
+    assert renamed.is_success, renamed.text
+    redirect = client.get(
+        f"/api/hikes/en/{original_slug}", headers={"Authorization": ""}, follow_redirects=False
+    )
+    assert redirect.status_code == 308, redirect.text
+    assert redirect.headers["location"].endswith("/en/renamed-live-hike")
     route = client.patch(
         path,
         json={
@@ -806,3 +827,123 @@ def test_conflicting_recorded_end_is_inspectable_without_replacing_manual_dates(
     rejected = client.put(wand, json={"source": "recorded"})
     assert rejected.status_code == 422, rejected.text
     assert client.get(path).json()["actual_end_at"] == "2026-06-01T11:00:00Z"
+
+
+def test_slug_history_only_reserves_public_localized_urls(client: TestClient) -> None:
+    from sqlalchemy import select
+
+    from knut_vandrar_backend.models.hike import HikeSlugAlias
+    from tests.helpers import _db_session, _save_translation
+
+    hike_id, _, _ = publishable_plan(client, publish=False)
+    editor = f"/api/hikes/{hike_id}"
+    publication = f"/api/hike-imports/{hike_id}"
+    anonymous = {"Authorization": ""}
+
+    def rename_english(value: str, target: str = editor) -> str:
+        saved = client.get(target).json()
+        changed = client.patch(
+            target,
+            json={
+                "context": {"published": saved["published"], "status": saved["status"]},
+                "changes": [
+                    {
+                        "path": ["english", "title"],
+                        "before": saved["translation"]["title"],
+                        "value": value,
+                    }
+                ],
+            },
+        )
+        assert changed.is_success, changed.text
+        return str(changed.json()["translation"]["slug"])
+
+    def rename_swedish(value: str | None) -> None:
+        response = _save_translation(
+            client, "hike", "title", hike_id, "sv", value, confirm=value is None
+        )
+        assert response.is_success, response.text
+
+    def aliases() -> set[tuple[str, str]]:
+        with _db_session(client) as db:
+            return {
+                (locale, slug)
+                for locale, slug in db.execute(
+                    select(HikeSlugAlias.locale_code, HikeSlugAlias.slug).where(
+                        HikeSlugAlias.hike_id == UUID(hike_id)
+                    )
+                )
+            }
+
+    def public_url(locale: str, slug: str, canonical: str | None = None) -> None:
+        response = client.get(
+            f"/api/hikes/{locale}/{slug}", headers=anonymous, follow_redirects=False
+        )
+        if canonical is None:
+            assert response.status_code == 404
+        elif canonical == slug:
+            assert response.is_success, response.text
+        else:
+            assert response.status_code == 308, response.text
+            assert response.headers["location"].endswith(f"/{locale}/{canonical}")
+
+    other = client.post(
+        "/api/hike-imports",
+        json={
+            "request_id": str(uuid4()),
+            "location_id": client.get(editor).json()["location"]["id"],
+        },
+    )
+    assert other.is_success, other.text
+    other_path = f"/api/hikes/{other.json()['id']}"
+    assert rename_english("Working title") == "working-title"
+    assert rename_english("Working title", other_path) == "working-title-2"
+    rename_swedish("Arbetsnamn")
+    assert rename_english("First public hike") == "first-public-hike"
+    rename_swedish("Första publika vandring")
+    assert aliases() == set()
+    rename_english("Another draft title", other_path)
+    assert rename_english("Working title", other_path) == "working-title"
+    assert client.post(publication + "/publish").is_success
+    assert aliases() == set()
+    public_url("en", "first-public-hike", "first-public-hike")
+    public_url("sv", "forsta-publika-vandring", "forsta-publika-vandring")
+    public_url("sv", "arbetsnamn")
+
+    assert rename_english("Renamed public hike") == "renamed-public-hike"
+    rename_swedish("Nytt publikt namn")
+    assert aliases() == {("en", "first-public-hike"), ("sv", "forsta-publika-vandring")}
+    public_url("en", "first-public-hike", "renamed-public-hike")
+    public_url("sv", "forsta-publika-vandring", "nytt-publikt-namn")
+    rename_swedish(None)
+    public_url("sv", "nytt-publikt-namn")
+    public_url("en", "first-public-hike", "renamed-public-hike")
+    rename_swedish("Helgens vandring")
+    public_url("sv", "nytt-publikt-namn", "helgens-vandring")
+    assert client.post(publication + "/unpublish").is_success
+    assert client.post(publication + "/unpublish").is_success
+    for title in ["Hidden one", "Hidden two", "Republished hike"]:
+        rename_english(title)
+    rename_swedish("Dolt namn")
+    rename_swedish("Återpublicerad vandring")
+    protected = {
+        ("en", "first-public-hike"),
+        ("en", "renamed-public-hike"),
+        ("sv", "forsta-publika-vandring"),
+        ("sv", "nytt-publikt-namn"),
+        ("sv", "helgens-vandring"),
+        ("cs", "test-route"),
+    }
+    assert aliases() == protected
+    assert rename_english("Renamed public hike", other_path) == "renamed-public-hike-2"
+    public_url("en", "first-public-hike")
+    assert client.post(publication + "/publish").is_success
+    assert aliases() == protected
+    for old in ("first-public-hike", "renamed-public-hike"):
+        public_url("en", old, "republished-hike")
+    for old in ("forsta-publika-vandring", "nytt-publikt-namn", "helgens-vandring"):
+        public_url("sv", old, "aterpublicerad-vandring")
+    public_url("cs", "test-route", "test-route")
+    public_url("en", "hidden-one")
+    public_url("en", "hidden-two")
+    public_url("sv", "dolt-namn")

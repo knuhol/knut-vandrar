@@ -18,8 +18,9 @@ test('shows every location across API pages and loads only the relationships ope
     name: `Location ${String(index)}`,
     kind: index < 100 ? 'trail' : 'area',
     country_codes: ['SE'],
-    hike_count: index === 0 ? 1 : 0,
+    hike_count: index === 0 ? 2 : 0,
     track_collection_count: index === 0 ? 1 : 0,
+    single_track_collection: index === 0 ? { id: 'related', name: 'Named collection' } : null,
   }))
   globalThis.fetch = jest.fn((input) => {
     const url = new URL(
@@ -38,12 +39,13 @@ test('shows every location across API pages and loads only the relationships ope
       : [
           {
             id: 'related',
-            name: url.pathname.endsWith('/hikes') ? 'Named hike' : 'Named collection',
+            name: 'Named hike',
           },
+          { id: 'another', name: 'Another hike' },
         ]
     return Promise.resolve({
       ok: true,
-      json: () => Promise.resolve({ items, total: directory ? 101 : 1 }),
+      json: () => Promise.resolve({ items, total: directory ? 101 : 2 }),
     } as Response)
   })
   const resource = resources.find((item) => item.name === 'locations')
@@ -70,17 +72,17 @@ test('shows every location across API pages and loads only the relationships ope
     details.open = open
     fireEvent(details, new Event('toggle'))
   }
-  toggle('1 hike for Location 0', true)
+  expect(screen.getByRole('link', { name: 'Named collection' })).toHaveAttribute(
+    'href',
+    '/admin/track-collections/related',
+  )
+  expect(screen.queryByLabelText('1 route template for Location 0')).toBeNull()
+  toggle('2 hikes for Location 0', true)
   expect(await screen.findByRole('link', { name: 'Named hike' })).toHaveAttribute(
     'href',
     '/admin/hikes/related',
   )
-  toggle('1 route template for Location 0', true)
-  expect(await screen.findByRole('link', { name: 'Named collection' })).toHaveAttribute(
-    'href',
-    '/admin/track-collections/related',
-  )
-  toggle('1 hike for Location 0', false)
+  toggle('2 hikes for Location 0', false)
   expect(screen.queryByText('Named hike')).toBeNull()
   expect(screen.getByText('Named collection')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Location list options' }))

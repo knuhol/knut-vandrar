@@ -8,6 +8,11 @@ import { StageCompletionsEditor } from '@/app/admin/ui/StageCompletionsEditor'
 
 jest.mock('@/admin/client')
 
+const automatic = {
+  stage_status: { fields: ['status'], enabled: true },
+  stage_completion: { fields: ['completion_date', 'completion_at'], enabled: true },
+}
+
 test('upgrades a date-only completion to a full timestamp', async () => {
   const request = jest.mocked(api)
   const stage = {
@@ -17,18 +22,28 @@ test('upgrades a date-only completion to a full timestamp', async () => {
     end: 'Sylarna',
     status: 'completed',
     completion_date: '2025-06-26',
-    override: { status: 'completed', completion_date: '2025-06-26' },
+    automation: { stage_completion: { ...automatic.stage_completion, enabled: false } },
+    override: {
+      status: 'completed',
+      completion_documented: true,
+      completion_date: '2025-06-26',
+      completion_at: null,
+    },
   }
   const timestamp = '2025-06-26T12:07:48.000Z'
   request.mockResolvedValueOnce([stage]).mockResolvedValueOnce({
     ...stage,
     completion_at: timestamp,
-    override: { status: 'completed', completion_date: null, completion_at: timestamp },
+    override: { ...stage.override, completion_date: null, completion_at: timestamp },
   })
 
   render(
     <EditorSections>
-      <StageCompletionsEditor path="hikes/hike-id/stages" onDirtyChange={jest.fn()} />
+      <StageCompletionsEditor
+        hikeZone="Europe/Stockholm"
+        path="hikes/hike-id/stages"
+        onDirtyChange={jest.fn()}
+      />
     </EditorSections>,
   )
 
@@ -38,6 +53,8 @@ test('upgrades a date-only completion to a full timestamp', async () => {
     return button
   })
   fireEvent.click(section)
+  expect(screen.queryByRole('combobox', { name: messages.stageCompletions.override })).toBeNull()
+  expect(screen.getByText('Completed', { selector: 'dd' })).toBeVisible()
   expect(screen.getByLabelText(/^Completion date/, { selector: 'input' })).toHaveValue('2025-06-26')
   fireEvent.click(screen.getByRole('checkbox', { name: 'Include time' }))
   const input = screen.getByLabelText(/Completion date and time/, { selector: 'input' })
@@ -55,15 +72,28 @@ test('upgrades a date-only completion to a full timestamp', async () => {
   expect(await screen.findByText('Saved')).toBeVisible()
 })
 
-test('completion waits for a date before draft autosave', async () => {
+test('draft autosave can complete a stage without documenting a date', async () => {
   const request = jest.mocked(api)
-  const stage = { track_id: 'track', number: '1', status: 'pending', override: {} }
+  const stage = {
+    track_id: 'track',
+    number: '1',
+    status: 'pending',
+    automatic_status: 'pending',
+    automation: automatic,
+    override: {
+      status: null,
+      completion_documented: false,
+      completion_date: null,
+      completion_at: null,
+    },
+  }
   request
     .mockReset()
     .mockResolvedValueOnce([stage])
     .mockResolvedValueOnce({
       ...stage,
-      override: { status: 'completed', completion_date: '2025-06-26' },
+      status: 'completed',
+      override: { ...stage.override, status: 'completed' },
     })
   render(
     <DraftOwner.Provider value="h">
@@ -78,20 +108,16 @@ test('completion waits for a date before draft autosave', async () => {
     return button
   })
   fireEvent.click(section)
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.stageCompletions.override }))
-  fireEvent.click(
-    screen.getByRole('option', { name: messages.stageCompletions.statuses.completed }),
-  )
-  expect(screen.getByText(messages.persistence.waitStage)).toBeVisible()
   jest.useFakeTimers()
   try {
-    await act(() => jest.advanceTimersByTimeAsync(1000))
-    expect(request).toHaveBeenCalledTimes(1)
-    fireEvent.change(screen.getByLabelText(/^Completion date/, { selector: 'input' }), {
-      target: { value: '2025-06-26' },
-    })
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.stageCompletions.override }))
+    fireEvent.click(
+      screen.getByRole('option', { name: messages.stageCompletions.statuses.completed }),
+    )
     await act(() => jest.advanceTimersByTimeAsync(800))
-    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenLastCalledWith('hikes/h/stages/track?draft_owner=h', 'PATCH', {
+      changes: [{ path: ['status'], before: null, value: 'completed' }],
+    })
   } finally {
     jest.useRealTimers()
   }
@@ -103,8 +129,14 @@ test('protecting an undated automatic completion retains its result', async () =
     number: '1',
     status: 'completed',
     automatic_status: 'completed',
-    automatic_source: 'completed_hike',
-    override: { status: null, completion_date: null, completion_at: null },
+    automatic_source: null,
+    automation: automatic,
+    override: {
+      status: null,
+      completion_documented: false,
+      completion_date: null,
+      completion_at: null,
+    },
   }
   const request = jest.mocked(api).mockReset()
   request.mockResolvedValueOnce([stage]).mockResolvedValueOnce({
@@ -122,7 +154,7 @@ test('protecting an undated automatic completion retains its result', async () =
     return button
   })
   fireEvent.click(section)
-  fireEvent.click(screen.getByRole('button', { name: /Field automation/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Completion status.*Field automation/ }))
   fireEvent.click(screen.getByRole('switch', { name: messages.wand.switch }))
   await waitFor(() => {
     expect(request).toHaveBeenLastCalledWith('hikes/hike-id/stages/track-id', 'PATCH', {
@@ -148,6 +180,7 @@ test.each([
           status: 'completed',
           automatic_at,
           automatic_date,
+          automation: automatic,
           override: {},
         },
       ])

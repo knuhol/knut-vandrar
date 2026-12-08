@@ -42,7 +42,6 @@ const sourceIcons = {
   coordinate_match: [IconCurrentLocation, adminColor('entity', 'trail')],
   osm: [IconMapPin, adminColor('entity', 'hikingArea')],
   tent: [IconTent, adminColor('entity', 'hikingArea')],
-  completed_hike: [entityIcons.hike, adminColor('entity', 'hike')],
 } as const
 
 function sourceName(source: string) {
@@ -272,10 +271,7 @@ export function WandSourcePopover({
             const inUse = backed && source === candidate
             const available = Object.hasOwn(alternatives, candidate)
             const value =
-              format(alternatives[candidate], timeZone, resolveLabel) ||
-              (candidate === 'completed_hike'
-                ? messages.hikeWorkflow.completed
-                : messages.notSpecified)
+              format(alternatives[candidate], timeZone, resolveLabel) || messages.notSpecified
             const [SourceIcon, color] = Object.hasOwn(sourceIcons, candidate)
               ? sourceIcons[candidate as keyof typeof sourceIcons]
               : [IconDatabase, 'currentColor']

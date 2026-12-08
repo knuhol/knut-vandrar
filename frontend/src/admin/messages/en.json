@@ -756,7 +756,6 @@
       "totals": "Updated hike totals or timestamps."
     },
     "applyingSources": "Importing files and prefilling hike data…",
-    "refreshingPrefilled": "Refreshing the editor with imported data…",
     "noTemplate": "No route template",
     "routeMode": "Route template source",
     "stageless": "Upload a route template",
@@ -798,7 +797,6 @@
     "status": "Hike status",
     "planned": "Planned",
     "completed": "Completed",
-    "add": "Add to this hike",
     "publish": "Publish hike",
     "plan": "Plan a hike",
     "past": "Document a past hike",
@@ -819,6 +817,10 @@
     "previewPoints": "{count} points",
     "datasetOutcome": "{applied} points applied · {duplicates} duplicates · {excluded} excluded",
     "datasetRemoved": "Dataset removed.",
+    "pendingRemoval": "Removal pending. Save actual route files to apply it.",
+    "undoRemoval": "Undo removal",
+    "removeDataset": "Remove saved dataset",
+    "datasetsChanged": "The saved hike changed while these files were pending. Apply the pending changes to the latest saved data?",
     "unpublishToReplace": "Unpublish the hike before attaching a new draft template.",
     "addTemplate": "Attach route template",
     "elapsed": "{hours} h {minutes} min"
@@ -1003,7 +1005,6 @@
     "saveOrder": "Save photo order",
     "waitCardUrl": "Enter a URL for each new card to begin autosaving.",
     "waitTitle": "Enter the achievement title to begin autosaving.",
-    "waitStage": "Enter the completion date or time to autosave.",
     "waitStay": "Enter coordinates, the first date and the number of nights to autosave.",
     "finishNew": "Save or remove the new achievement first.",
     "loadAll": "Load all records first.",
@@ -1701,7 +1702,6 @@
       "coordinate_match": "Stopping coordinates",
       "osm": "OpenStreetMap accommodation",
       "tent": "Tent fallback",
-      "completed_hike": "Completed-hike result",
       "manual": "Manual"
     }
   }
