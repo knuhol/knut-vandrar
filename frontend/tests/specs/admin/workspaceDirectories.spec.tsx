@@ -77,6 +77,7 @@ test('locations render one direct entity and retain zero-count cards', () => {
         name: 'Forest trail',
         kind: 'trail',
         published: true,
+        has_published_hikes: true,
         hike_count: 1,
         track_collection_count: 0,
         single_hike: { id: 'h', name: 'Forest crossing' },

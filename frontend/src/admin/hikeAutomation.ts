@@ -51,6 +51,18 @@ export function automationForField(groups: Record<string, Json>, field: string) 
   })
 }
 
+export function protectEditedAutomation(groups: Record<string, Json>, fields: Iterable<string>) {
+  const pending = { ...groups }
+  for (const field of fields) {
+    const group = automationForField(groups, field)
+    if (group) {
+      const [name, saved] = group
+      pending[name] = { ...record(saved), enabled: false, source: 'manual' }
+    }
+  }
+  return pending
+}
+
 export function sectionAutomationEnabled(
   groups: Record<string, Json>,
   applicableFields: readonly string[],

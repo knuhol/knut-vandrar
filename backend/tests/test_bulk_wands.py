@@ -69,7 +69,17 @@ def test_stage_wands_protect_reactivate_retain_and_roll_back(
         assert client.put(path + "/automation", json={"enabled": True}).status_code == 422
     assert client.get(path).json() == initial
 
-    response = client.put(path + "/automation", json={"enabled": True})
+    request = {
+        "enabled": True,
+        "expected": {stage["track_id"]: stage["override"] for stage in initial},
+    }
+    preview = client.post(path + "/automation/preview", json=request)
+    assert preview.is_success, preview.text
+    assert preview.json()[0]["completion_at"] == "2026-06-03T11:00:00Z"
+    assert client.get(path).json() == initial
+    stale = client.put(path + "/automation", json={**request, "expected": {}})
+    assert stale.status_code == 412
+    response = client.put(path + "/automation", json=request)
     assert response.is_success, response.text
     enabled = response.json()
     assert [row["override"]["status"] for row in enabled] == [None, None]
@@ -107,7 +117,18 @@ def test_overnight_wands_add_missing_stays_protect_and_roll_back(
     assert client.get(path + "/review").json() == []
     assert client.get(hike_path).json()["automation"] == previous
 
-    response = client.put(path + "/automation", json={"enabled": True})
+    revision = client.get(hike_path).json()["publication_revision"]
+    request = {"enabled": True, "expected_revision": revision, "expected_stays": []}
+    preview = client.post(path + "/automation/preview", json=request)
+    assert preview.is_success, preview.text
+    assert preview.json()["stays"]
+    assert client.get(path + "/review").json() == []
+    assert client.get(hike_path).json()["automation"] == previous
+    with monkeypatch.context() as rollback:
+        rollback.setattr(overnights, "validate_final_publication", deny_publication)
+        assert client.patch(path + "/automation", json=request).status_code == 422
+    assert client.get(path + "/review").json() == []
+    response = client.patch(path + "/automation", json=request)
     assert response.is_success, response.text
     automatic = response.json()
     assert automatic["overnight_register"]["enabled"] is True

@@ -91,12 +91,15 @@ export function DirectoryRow({
         ...(relationshipColumns && {
           '@container directory (min-width: 32rem)': {
             gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
-            '& > :first-child, & > :nth-child(2):last-child': { gridColumn: '1 / -1' },
+            '--admin-directory-first-relation': '1',
+            '--admin-directory-second-relation': '2',
+            '& > :first-child': { gridColumn: '1 / -1' },
           },
           '@container directory (min-width: 52rem)': {
             gridTemplateColumns: 'minmax(0,1.8fr) repeat(2,minmax(0,1fr))',
-            '& > :first-child': { gridColumn: 'auto' },
-            '& > :nth-child(2):last-child': { gridColumn: '2 / -1' },
+            '--admin-directory-first-relation': '2',
+            '--admin-directory-second-relation': '3',
+            '& > :first-child': { gridColumn: '1' },
           },
         }),
         ...(reorderable && {
@@ -123,6 +126,16 @@ export function DirectoryRow({
       {children}
     </Paper>
   )
+}
+
+export function DirectoryRelationship({
+  column,
+  children,
+}: {
+  column: 'first' | 'second'
+  children: ReactNode
+}) {
+  return <Box sx={{ gridColumn: `var(--admin-directory-${column}-relation, 1)` }}>{children}</Box>
 }
 
 export function DirectoryLink({

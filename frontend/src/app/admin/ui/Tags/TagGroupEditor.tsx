@@ -10,6 +10,7 @@ import {
 } from '@tabler/icons-react'
 import { useAdminNavigate } from '../useAdminNavigate'
 
+import { EntityAction } from '../EditorActions'
 import { EntityHeader } from '../EntityHeader'
 import { useEditorRead } from '../useEditorRead'
 import { ReadError } from '../ReadError'
@@ -57,7 +58,7 @@ import {
 } from '@/admin/tags'
 import { pluralCount } from '@/admin/plural'
 import { fieldChange } from '@/admin/persistence'
-import { entityActionLabel } from '@/admin/entityActions'
+import { entityActionErrors, entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
@@ -165,6 +166,8 @@ export function TagGroupEditor({
   )
   const [failed, setFailed] = useState<TagFailure>()
   const [pending, setPending] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteErrors, setDeleteErrors] = useState<string[]>([])
   const [removed, setRemoved] = useState<Member[]>([])
   const ids = members.map(({ id }) => id)
   const memberIds = members.flatMap((member) => (member.tag ? [member.id] : [])).join(',')
@@ -491,15 +494,18 @@ export function TagGroupEditor({
       return
     }
     setPending(true)
+    setDeleting(true)
+    setDeleteErrors([])
     try {
       if (await confirmTagDeletion('/groups/' + saved.id, true)) {
         onDirtyChange(false)
         navigate(adminHref('tags'), { persisted: true })
       }
     } catch (error) {
-      setFailed(tagFailure(error))
+      setDeleteErrors(entityActionErrors(error, messages.deleteFailed))
     } finally {
       setPending(false)
+      setDeleting(false)
     }
   }
 
@@ -604,18 +610,20 @@ export function TagGroupEditor({
         name={saved?.name ?? labels.newGroup}
         breadcrumbName={saved?.name}
         dirty={dirty}
+        actionErrors={deleteErrors}
+        actionProgress={deleting ? messages.persistence.deleting : undefined}
         actions={
           saved && (
-            <Button
+            <EntityAction
               variant="outlined"
               color="error"
-              aria-disabled={pending || translating}
+              disabled={pending || translating}
               onClick={() => {
                 void removeGroup()
               }}
             >
               {labels.deleteGroup}
-            </Button>
+            </EntityAction>
           )
         }
         relationships={

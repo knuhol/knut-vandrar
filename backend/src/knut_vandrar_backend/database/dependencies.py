@@ -37,6 +37,10 @@ def location_is_public(location_id: UUID | InstrumentedAttribute[UUID]) -> Colum
     return HikingLocation.published.is_(True)
 
 
+def has_published_hikes(location_id: UUID | InstrumentedAttribute[UUID]) -> ColumnElement[bool]:
+    return select(Hike.id).where(Hike.location_id == location_id, Hike.published).exists()
+
+
 @cache
 def visibility_options() -> tuple[LoaderCriteriaOption, ...]:
     hikes = Hike.__table__

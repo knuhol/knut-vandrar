@@ -1,10 +1,12 @@
 """Derive stage boundaries and statistics from the oriented map geometry."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
+from knut_vandrar_backend.maps.progress import StopProjection, geometry_metrics
 from knut_vandrar_backend.tracking.match import Route
+from knut_vandrar_backend.tracks.source_metrics import SuppliedStageMetrics
 
 
 @dataclass(frozen=True)
@@ -21,37 +23,89 @@ class Stage:
     endpoint_metres: float
     label: str | None = None
     route_name: str | None = None
+    complete_ascent: bool = True
+    complete_descent: bool = True
 
 
-def route_stages(features: list[dict[str, Any]], index: Route) -> tuple[Stage, ...]:
+def route_stages(
+    features: list[dict[str, Any]], index: Route, supplied: dict[UUID, SuppliedStageMetrics]
+) -> tuple[Stage, ...]:
     stages = []
     first = 0
     for feature in features:
         lines = feature["geometry"]["coordinates"]
         last = first + len(lines) - 1
         end = index.line_ends[last]
-        changes = [
-            b[2] - a[2]
-            for line in lines
-            for a, b in zip(line, line[1:], strict=False)
-            if len(a) > 2 and len(b) > 2
-        ]
         metadata = feature["properties"]
+        stage_id = metadata["track_id"]
+        original = supplied[stage_id]
+        measured = geometry_metrics(lines)
         stages.append(
             Stage(
-                track_id=metadata["track_id"],
+                track_id=stage_id,
                 number=str(metadata.get("stage") or "").strip(),
                 start=metadata.get("start"),
                 end=metadata.get("end"),
-                distance_metres=end - (index.line_ends[first - 1] if first else 0),
-                ascent_metres=sum(max(change, 0) for change in changes) if changes else None,
-                descent_metres=sum(max(-change, 0) for change in changes) if changes else None,
+                distance_metres=(
+                    original.distance
+                    if original.distance is not None
+                    else end - (index.line_ends[first - 1] if first else 0)
+                ),
+                ascent_metres=original.ascent
+                if original.ascent is not None
+                else (measured.elevation.ascent if measured.elevation.pairs else None),
+                descent_metres=original.descent
+                if original.descent is not None
+                else (measured.elevation.descent if measured.elevation.pairs else None),
                 first_line=first,
                 last_line=last,
                 endpoint_metres=end,
                 label=metadata.get("label"),
                 route_name=metadata.get("route_name"),
+                complete_ascent=original.ascent is not None or measured.complete_elevation,
+                complete_descent=original.descent is not None or measured.complete_elevation,
             )
         )
         first = last + 1
     return tuple(stages)
+
+
+def planned_metrics(
+    stages: tuple[Stage, ...], lines: list[list[list[float]]], stop: StopProjection | None
+) -> tuple[float, float | None, float | None]:
+    distance = 0.0
+    ascent: float | None = None
+    descent: float | None = None
+    missing_ascent = missing_descent = False
+    for stage in stages:
+        stage_stop = stop if stop is not None and stop.stage_id == stage.track_id else None
+        complete = stage_stop is None or (
+            stage_stop.line == stage.last_line
+            and stage_stop.edge == len(lines[stage.last_line]) - 2
+            and stage_stop.fraction == 1
+        )
+        if stage_stop is not None and not complete:
+            clipped = geometry_metrics(
+                lines[stage.first_line : stage.last_line + 1],
+                replace(stage_stop, line=stage_stop.line - stage.first_line),
+            )
+            if clipped.edges:
+                distance += clipped.distance
+                if clipped.complete_elevation:
+                    ascent = (ascent or 0) + clipped.elevation.ascent
+                    descent = (descent or 0) + clipped.elevation.descent
+                else:
+                    missing_ascent = missing_descent = True
+            break
+        distance += stage.distance_metres
+        if stage.complete_ascent and stage.ascent_metres is not None:
+            ascent = (ascent or 0) + stage.ascent_metres
+        else:
+            missing_ascent = True
+        if stage.complete_descent and stage.descent_metres is not None:
+            descent = (descent or 0) + stage.descent_metres
+        else:
+            missing_descent = True
+        if stage_stop is not None:
+            break
+    return distance, None if missing_ascent else ascent, None if missing_descent else descent

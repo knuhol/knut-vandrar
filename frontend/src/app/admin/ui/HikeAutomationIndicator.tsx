@@ -16,6 +16,7 @@ type Section = Parameters<typeof canPopulateHikeField>[0]
 export const HikeAutomation = createContext<{
   groups: Record<string, Json>
   blocked?: boolean
+  dirtyFields?: ReadonlySet<string>
   timeZone?: string
   onAction: (group: string, action: WandAction) => void | Promise<void>
 } | null>(null)

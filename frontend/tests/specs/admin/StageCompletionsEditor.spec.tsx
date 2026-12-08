@@ -31,11 +31,13 @@ test('upgrades a date-only completion to a full timestamp', async () => {
     },
   }
   const timestamp = '2025-06-26T12:07:48.000Z'
-  request.mockResolvedValueOnce([stage]).mockResolvedValueOnce({
-    ...stage,
-    completion_at: timestamp,
-    override: { ...stage.override, completion_date: null, completion_at: timestamp },
-  })
+  request
+    .mockResolvedValueOnce([stage, { ...stage, track_id: 'other', number: '2' }])
+    .mockResolvedValueOnce({
+      ...stage,
+      completion_at: timestamp,
+      override: { ...stage.override, completion_date: null, completion_at: timestamp },
+    })
 
   render(
     <EditorSections>
@@ -89,7 +91,7 @@ test('draft autosave can complete a stage without documenting a date', async () 
   }
   request
     .mockReset()
-    .mockResolvedValueOnce([stage])
+    .mockResolvedValueOnce([stage, { ...stage, track_id: 'other', number: '2' }])
     .mockResolvedValueOnce({
       ...stage,
       status: 'completed',
@@ -139,10 +141,18 @@ test('protecting an undated automatic completion retains its result', async () =
     },
   }
   const request = jest.mocked(api).mockReset()
-  request.mockResolvedValueOnce([stage]).mockResolvedValueOnce({
+  const protectedStage = {
     ...stage,
+    automation: {
+      ...automatic,
+      stage_status: { ...automatic.stage_status, enabled: false, source: 'manual' },
+    },
     override: { ...stage.override, status: 'completed' },
-  })
+  }
+  request
+    .mockResolvedValueOnce([stage, { ...stage, track_id: 'other', number: '2' }])
+    .mockResolvedValueOnce(protectedStage)
+    .mockResolvedValueOnce(protectedStage)
   render(
     <EditorSections>
       <StageCompletionsEditor path="hikes/hike-id/stages" onDirtyChange={jest.fn()} />
@@ -156,6 +166,11 @@ test('protecting an undated automatic completion retains its result', async () =
   fireEvent.click(section)
   fireEvent.click(screen.getByRole('button', { name: /Completion status.*Field automation/ }))
   fireEvent.click(screen.getByRole('switch', { name: messages.wand.switch }))
+  await screen.findByRole('button', { name: messages.persistence.revertWands })
+  expect(request).toHaveBeenLastCalledWith('hikes/hike-id/stages/track-id/preview', 'POST', {
+    changes: [{ path: ['status'], before: null, value: 'completed' }],
+  })
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStage }))
   await waitFor(() => {
     expect(request).toHaveBeenLastCalledWith('hikes/hike-id/stages/track-id', 'PATCH', {
       changes: [{ path: ['status'], before: null, value: 'completed' }],
@@ -183,6 +198,7 @@ test.each([
           automation: automatic,
           override: {},
         },
+        { track_id: 'other', number: '2', automation: automatic, override: {} },
       ])
     render(
       <EditorSections>
@@ -202,3 +218,28 @@ test.each([
     expect(await screen.findByText(expected, { selector: 'dd' })).toBeVisible()
   },
 )
+
+test('one selected stage keeps management inapplicable without writing the result', async () => {
+  const request = jest
+    .mocked(api)
+    .mockReset()
+    .mockResolvedValueOnce([
+      {
+        track_id: 'single',
+        status: 'completed',
+        completion_date: '2022-07-14',
+        override: { status: 'completed', completion_documented: true },
+        automation: automatic,
+      },
+    ])
+  const { container } = render(
+    <EditorSections numbered>
+      <StageCompletionsEditor path="hikes/hike-id/stages" onDirtyChange={jest.fn()} />
+    </EditorSections>,
+  )
+  expect(await screen.findByText(messages.editor.singleStageCompletion)).toBeVisible()
+  expect(screen.getByText(messages.editor.readiness.inapplicable)).toBeVisible()
+  expect(container.querySelector('#stage-completion')).toHaveAttribute('data-unavailable', 'true')
+  expect(screen.queryByRole('button', { name: messages.persistence.saveStage })).toBeNull()
+  expect(request).toHaveBeenCalledTimes(1)
+})

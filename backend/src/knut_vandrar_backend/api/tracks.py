@@ -44,6 +44,10 @@ from knut_vandrar_backend.tracks.service import (
     stages_for,
     used_by_hike,
 )
+from knut_vandrar_backend.tracks.source_metrics import (
+    SOURCE_GEOMETRY_DIGEST,
+    source_geometry_digest,
+)
 from knut_vandrar_backend.tracks.uploads import Orientation, prepare_template, stage_from_gpx
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -74,6 +78,7 @@ class CollectionStage(BaseModel):
 
 class TrackCollectionDetail(TrackCollectionRead):
     can_delete: bool
+    can_unpublish: bool
     can_edit_structure: bool
     can_promote: bool
     relations: list[ListingRelation]
@@ -161,6 +166,7 @@ def collection_detail(db: Session, template: TrackCollection) -> TrackCollection
     return TrackCollectionDetail(
         **TrackCollectionRead.model_validate(template).model_dump(),
         can_delete=not used_by_hike(db, template),
+        can_unpublish=not used_by_hike(db, template, published_only=True),
         can_edit_structure=can_edit_structure(db, template),
         can_promote=bool(hike and hike.location_id and hike.track_collection_id == template.id),
         relations=listing_relations(db, "track-collections", [template.id]).get(template.id, []),
@@ -434,6 +440,8 @@ def replace_stage_geometry(
         raise HTTPException(422, str(exc)) from exc
     template = structural_template(db, collection_id, writes_media=True)
     stage = require_stage(db, collection_id, stage_id)
+    if "source" in stage.details and SOURCE_GEOMETRY_DIGEST not in stage.details:
+        stage.details = {**stage.details, SOURCE_GEOMETRY_DIGEST: source_geometry_digest(stage)}
     stage.digest = store(settings.media_root, raw)
     stage.reverse_geometry = False
     db.commit()

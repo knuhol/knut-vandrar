@@ -12,9 +12,8 @@ import { PersistenceControls } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { emptyRouteScope, RouteScope, templateStages } from './RouteScope'
 import { TemplatePreparation, endpointNames, useTemplatePreparation } from './TemplatePreparation'
-import { RouteFileUpload, type RouteUploadRole } from './RouteFileUpload'
+import { ActualRoutePanels, RouteFileUpload, type RouteUploadRole } from './RouteFileUpload'
 import { FieldHelp } from './FieldHelp'
-import { UploadGroups } from './UploadButton'
 import { revealIssues } from './SectionSave'
 import { useEditorRead } from './useEditorRead'
 import { encodeRouteFile } from '@/admin/routeUploads'
@@ -297,22 +296,28 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
               </EditorFieldRow>
             )}
           </Panel>
-          {mode === 'recorded' && (
-            <Panel formWidth="wide">
-              <RouteFileUpload
-                source="recorded"
-                file={files.recorded}
-                showPreview={false}
-                error={issues.recorded}
-                disabled={busy}
-                onChange={(file) => {
-                  request.current = null
-                  preparation.reset()
-                  setFiles((previous) => ({ ...previous, recorded: file }))
-                  setIssues({})
-                }}
-              />
-            </Panel>
+          {workflow === 'past' && (
+            <ActualRoutePanels
+              renderSource={(role) => (
+                <RouteFileUpload
+                  source={role}
+                  file={files[role]}
+                  showPreview={role !== 'recorded' || mode !== 'recorded'}
+                  error={issues[role]}
+                  disabled={busy}
+                  onChange={(file) => {
+                    request.current = null
+                    setFiles((previous) => ({ ...previous, [role]: file }))
+                    if (mode === 'recorded' && role === 'recorded') {
+                      preparation.reset()
+                      setIssues({})
+                    } else {
+                      setIssues((previous) => ({ ...previous, [role]: '' }))
+                    }
+                  }}
+                />
+              )}
+            />
           )}
           {(mode === 'custom' || (mode === 'recorded' && files.recorded)) && (
             <TemplatePreparation
@@ -341,29 +346,6 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
               setScope(value)
             }}
           />
-          {workflow === 'past' && (
-            <Panel formWidth="wide">
-              <UploadGroups>
-                {(mode === 'recorded'
-                  ? (['mapshare'] as const)
-                  : (['recorded', 'mapshare'] as const)
-                ).map((role) => (
-                  <RouteFileUpload
-                    key={role}
-                    source={role}
-                    file={files[role]}
-                    error={issues[role]}
-                    disabled={busy}
-                    onChange={(file) => {
-                      request.current = null
-                      setFiles((previous) => ({ ...previous, [role]: file }))
-                      setIssues((previous) => ({ ...previous, [role]: '' }))
-                    }}
-                  />
-                ))}
-              </UploadGroups>
-            </Panel>
-          )}
         </PanelStack>
       </EditorSection>
       <PersistenceControls

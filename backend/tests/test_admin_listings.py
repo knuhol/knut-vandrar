@@ -180,7 +180,7 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
         json={"kind": "area", "english": {"name": "Area"}, "country_codes": ["FI"]},
     ).json()
     with _db_session(client) as db, db.begin():
-        hike = Hike(location_id=UUID(trail["id"]))
+        hike = Hike(location_id=UUID(trail["id"]), published=False)
         db.add(hike)
         db.flush()
         db.add_all(
@@ -208,6 +208,7 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
     assert first["items"][0]["hike_count"] == 0
     second = client.get(directory, params={"limit": 1, "offset": 1}).json()["items"][0]
     assert (second["hike_count"], second["track_collection_count"]) == (1, 1)
+    assert second["has_published_hikes"] is False
     assert second["country_codes"] == ["SE"]
     path = f"{LISTINGS}/locations/{trail['id']}"
     assert client.get(f"{path}/hikes", headers={"Authorization": ""}).status_code == 401

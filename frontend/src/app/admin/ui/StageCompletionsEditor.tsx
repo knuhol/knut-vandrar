@@ -1,7 +1,7 @@
 'use client'
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { IconListCheck } from '@tabler/icons-react'
 import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -16,10 +16,10 @@ import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
-import type { WandAction } from '@/admin/hikeAutomation'
+import { protectEditedAutomation, type WandAction } from '@/admin/hikeAutomation'
 import { entityIcons } from '@/admin/entities'
 import { confirmAdmin } from '@/admin/confirm'
-import { acknowledgedFields, fieldChange } from '@/admin/persistence'
+import { acknowledgedFields, changes } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
@@ -30,6 +30,11 @@ import type { AdminStage, StageOverride } from '@/api/tracking'
 
 const labels = messages.stageCompletions
 type Choice = keyof typeof labels.statuses
+type BulkEdit = {
+  enabled: boolean
+  expected: Record<string, AdminStage['override']>
+  preview: AdminStage[]
+}
 
 function draftFor(stage?: AdminStage) {
   return {
@@ -43,6 +48,8 @@ function draftFor(stage?: AdminStage) {
 export function StageCompletionsEditor({
   path,
   snapshot,
+  onSnapshotSettled,
+  onSaved,
   blocked = false,
   onDirtyChange,
   onWriteChange,
@@ -50,6 +57,8 @@ export function StageCompletionsEditor({
 }: {
   path: string
   snapshot?: unknown
+  onSnapshotSettled?: (section: 'stages', snapshot: unknown, failure?: string) => void
+  onSaved?: () => void
   blocked?: boolean
   hikeZone?: string | null
   onWriteChange?: (pending: boolean) => void
@@ -69,7 +78,10 @@ export function StageCompletionsEditor({
   const [stages, setStages] = useState<AdminStage[]>([])
   const [trackId, setTrackId] = useState('')
   const [draft, setDraft] = useState<ReturnType<typeof draftFor>>(draftFor)
-  const [mutation, setMutation] = useState<'save' | 'bulk'>()
+  const [mutation, setMutation] = useState<'save' | 'bulk' | 'preview'>()
+  const [preview, setPreview] = useState<AdminStage>()
+  const [bulk, setBulk] = useState<BulkEdit>()
+  const [pendingFields, setPendingFields] = useState<string[]>([])
   const busy = Boolean(mutation)
   useEffect(() => {
     if (!busy) {
@@ -80,11 +92,16 @@ export function StageCompletionsEditor({
   }, [busy, onWriteChange])
   const [feedback, setFeedback] = useState<{ error?: boolean; text: string }>()
   const selected = stages.find((stage) => stage.track_id === trackId)
-  const baseline = draftFor(selected)
+  const displayedStages = bulk?.preview ?? stages
+  const working = preview ?? displayedStages.find((stage) => stage.track_id === trackId)
+  const proposed = draftFor(working)
   const dateChanged =
-    draft.includeTime !== baseline.includeTime ||
-    (draft.includeTime ? draft.timestamp !== baseline.timestamp : draft.date !== baseline.date)
-  const dirty = draft.status !== baseline.status || dateChanged
+    draft.includeTime !== proposed.includeTime ||
+    (draft.includeTime ? draft.timestamp !== proposed.timestamp : draft.date !== proposed.date)
+  const statusChanged = draft.status !== proposed.status
+  const dirty = Boolean(preview || bulk || statusChanged || dateChanged)
+  const datePending = Boolean(bulk || pendingFields.includes('stage_completion') || dateChanged)
+  const statusPending = Boolean(bulk || pendingFields.includes('stage_status') || statusChanged)
 
   useEffect(() => {
     onDirtyChange(dirty)
@@ -113,6 +130,7 @@ export function StageCompletionsEditor({
     const generation = writeGeneration.current
     let active = true
     async function load() {
+      let failure: string | undefined
       try {
         const response = await api(path)
         if (!Array.isArray(response)) {
@@ -125,7 +143,12 @@ export function StageCompletionsEditor({
         }
       } catch {
         if (active && generation === writeGeneration.current) {
-          setInitialError(labels.loadFailed)
+          failure = labels.loadFailed
+          setInitialError(failure)
+        }
+      } finally {
+        if (active && generation === writeGeneration.current) {
+          onSnapshotSettled?.('stages', snapshot, failure)
         }
       }
     }
@@ -133,22 +156,40 @@ export function StageCompletionsEditor({
     return () => {
       active = false
     }
-  }, [path, snapshot, readRevision, setInitialError])
+  }, [path, snapshot, readRevision, setInitialError, onSnapshotSettled])
 
-  async function save(explicit: boolean, automationOverride?: StageOverride) {
-    if (
-      !selected ||
-      (!automationOverride && (!dirty || !validation.validate(form.current, explicit)))
-    ) {
+  async function save(explicit: boolean) {
+    if (busy) {
+      return
+    }
+    if (bulk) {
+      setMutation('save')
+      setFeedback(undefined)
+      try {
+        const { expected, enabled } = bulk
+        acceptBulk((await api(path + '/automation', 'PUT', { expected, enabled })) as AdminStage[])
+        setBulk(undefined)
+        onSaved?.()
+      } catch (error) {
+        setFeedback({
+          error: true,
+          text: error instanceof Error ? error.message : labels.saveFailed,
+        })
+      } finally {
+        setMutation(undefined)
+      }
+      return
+    }
+    if (!selected || !dirty || !validation.validate(form.current, explicit)) {
       return
     }
     validation.clear()
     ++writeGeneration.current
     setMutation('save')
     setFeedback(undefined)
-    const override: StageOverride = automationOverride ?? {
-      ...selected.override,
-      completion_documented: selected.override.completion_documented ?? false,
+    const override: StageOverride = {
+      ...(working ?? selected).override,
+      completion_documented: (working ?? selected).override.completion_documented ?? false,
       status: draft.status === 'automatic' ? null : draft.status,
       ...(dateChanged && {
         completion_documented: true,
@@ -162,15 +203,16 @@ export function StageCompletionsEditor({
         selected.override,
         override,
         explicit,
+        selected,
       )) as AdminStage
       setStages((current) =>
         current.map((stage) => (stage.track_id === saved.track_id ? saved : stage)),
       )
       setDraft((current) => acknowledgedFields(draft, current, draftFor(saved)))
+      setPreview(undefined)
+      setPendingFields([])
+      onSaved?.()
     } catch (error) {
-      if (automationOverride) {
-        throw error
-      }
       if (!validation.report(error, explicit)) {
         setFeedback({
           error: true,
@@ -182,20 +224,57 @@ export function StageCompletionsEditor({
     }
   }
 
+  function acceptBulk(confirmed: AdminStage[]) {
+    const next = confirmed.find((stage) => stage.track_id === trackId) ?? confirmed.at(0)
+    setStages(confirmed)
+    setTrackId(next?.track_id ?? '')
+    setDraft(draftFor(next))
+    validation.clear()
+  }
+
   async function changeAllStageWands(enabled: boolean) {
     ++writeGeneration.current
     setMutation('bulk')
     setFeedback(undefined)
     try {
-      const confirmed = (await api(path + '/automation', 'PUT', { enabled })) as AdminStage[]
-      const next = confirmed.find((stage) => stage.track_id === trackId) ?? confirmed.at(0)
-      setStages(confirmed)
-      setTrackId(next?.track_id ?? '')
-      setDraft(draftFor(next))
-      validation.clear()
+      const expected = Object.fromEntries(
+        stages.map(({ track_id, override }) => [track_id, override]),
+      )
+      if (owner) {
+        acceptBulk((await api(path + '/automation', 'PUT', { enabled, expected })) as AdminStage[])
+        onSaved?.()
+      } else {
+        const preview = (await api(path + '/automation/preview', 'POST', {
+          enabled,
+          expected,
+        })) as AdminStage[]
+        setBulk({ enabled, expected, preview })
+        setDraft(draftFor(preview.find((stage) => stage.track_id === trackId)))
+      }
     } finally {
       setMutation(undefined)
     }
+  }
+
+  function discardWandChanges() {
+    setPreview(undefined)
+    setBulk(undefined)
+    setPendingFields([])
+    setDraft(draftFor(selected))
+    setFeedback(undefined)
+    validation.clear()
+  }
+
+  if (loaded && stages.length === 1 && !dirty && !busy) {
+    return (
+      <EditorSection
+        sectionId="stage-completion"
+        title={labels.title}
+        disabled
+        progress="inapplicable"
+        summary={messages.editor.singleStageCompletion}
+      />
+    )
   }
 
   if (!selected) {
@@ -217,49 +296,72 @@ export function StageCompletionsEditor({
     if (!dirty || (await confirmAdmin('discard', messages.discardUnsavedChanges))) {
       setTrackId(nextId)
       setDraft(draftFor(stages.find((stage) => stage.track_id === nextId)))
+      setPreview(undefined)
+      setPendingFields([])
       setFeedback(undefined)
     }
   }
-  const statusEditable = Object.hasOwn(selected.automation, 'stage_status')
-  const availableResult = selected.automatic_source ? selected.automatic_status : selected.status
-  const applicableStates = stages.flatMap((stage) =>
-    Object.values(record(stage.automation)).map((group) => record(group).enabled === true),
+  const shown = working ?? selected
+  const statusEditable = Object.hasOwn(shown.automation, 'stage_status')
+  const availableResult = shown.automatic_source ? shown.automatic_status : shown.status
+  const applicableStates = displayedStages.flatMap((stage) =>
+    Object.values(record(stage.track_id === trackId ? shown.automation : stage.automation)).map(
+      (group) => record(group).enabled === true,
+    ),
   )
   async function changeStageAutomation(group: string, action: WandAction) {
-    if (!selected) {
+    if (!selected || bulk) {
       return
     }
     const override = {
-      ...selected.override,
-      completion_documented: selected.override.completion_documented ?? false,
+      ...shown.override,
+      completion_documented: shown.override.completion_documented ?? false,
     }
     if (group === 'stage_status') {
-      const status = 'enabled' in action ? (action.enabled ? null : selected.status) : 'completed'
-      await save(true, { ...override, status })
+      override.status = 'enabled' in action ? (action.enabled ? null : shown.status) : 'completed'
+    } else {
+      const enabled = 'enabled' in action && action.enabled
+      const alternatives = record(record(record(shown.automation).stage_completion).alternatives)
+      const values = 'source' in action ? alternatives[action.source] : undefined
+      const completionAt =
+        Array.isArray(values) && typeof values[1] === 'string'
+          ? values[1]
+          : (shown.completion_at ?? null)
+      override.completion_documented = !enabled
+      override.completion_at = enabled ? null : completionAt
+      override.completion_date = enabled || completionAt ? null : (shown.completion_date ?? null)
+    }
+    const edits = changes(selected.override, override)
+    if (edits.length === 0) {
+      discardWandChanges()
       return
     }
-    const enabled = 'enabled' in action && action.enabled
-    const alternatives = record(record(record(selected.automation).stage_completion).alternatives)
-    const values = 'source' in action ? alternatives[action.source] : undefined
-    const completionAt =
-      Array.isArray(values) && typeof values[1] === 'string'
-        ? values[1]
-        : (selected.completion_at ?? null)
-    await save(true, {
-      ...override,
-      completion_documented: !enabled,
-      completion_at: enabled ? null : completionAt,
-      completion_date: enabled || completionAt ? null : (selected.completion_date ?? null),
-    })
+    setMutation('preview')
+    setPendingFields((current) => [...new Set([...current, group])])
+    try {
+      const result = (await api(`${path}/${selected.track_id}/preview`, 'POST', {
+        changes: edits,
+      })) as AdminStage
+      setPreview(result)
+      setDraft(draftFor(result))
+    } catch (error) {
+      setPendingFields((current) => current.filter((field) => field !== group))
+      throw error
+    } finally {
+      setMutation(undefined)
+    }
   }
 
   return (
     <HikeAutomation.Provider
       value={{
         timeZone: hikeZone ?? undefined,
-        blocked: busy || dirty,
+        blocked: busy || Boolean(bulk) || statusChanged || dateChanged,
         onAction: changeStageAutomation,
-        groups: record(selected.automation),
+        groups: protectEditedAutomation(record(shown.automation), [
+          ...(statusChanged && draft.status !== 'automatic' ? ['status'] : []),
+          ...(dateChanged ? ['completion_date'] : []),
+        ]),
       }}
     >
       <EditorSection
@@ -291,12 +393,12 @@ export function StageCompletionsEditor({
             <MasterDetail detailWidth="standard">
               <Panel title={messages.hikeEditor.itinerary} icon={entityIcons.trackCollection}>
                 <RecordList>
-                  {stages.map((stage, index) => (
+                  {displayedStages.map((stage, index) => (
                     <RecordEntry
-                      dirty={Boolean(dirty && stage.track_id === trackId)}
+                      dirty={Boolean(bulk || (dirty && stage.track_id === trackId))}
                       key={stage.track_id}
                       selected={stage.track_id === trackId}
-                      disabled={busy}
+                      disabled={busy || Boolean(bulk)}
                       aria-label={labels.stage + ' ' + (stage.number || String(index + 1))}
                       onClick={() => {
                         if (stage.track_id !== trackId) {
@@ -316,7 +418,7 @@ export function StageCompletionsEditor({
                 </RecordList>
               </Panel>
               <Panel
-                dirty={Boolean(dirty)}
+                dirty={dirty || pendingFields.length > 0 || mutation === 'bulk'}
                 formWidth="standard"
                 title={messages.hikeEditor.stageDetail}
                 icon={IconListCheck}
@@ -375,10 +477,10 @@ export function StageCompletionsEditor({
                       <TextField
                         select
                         {...validation.field('status')}
-                        {...fieldChange(draft.status, baseline.status)}
+                        data-admin-field-dirty={statusPending || undefined}
                         label={labels.override}
                         value={draft.status}
-                        disabled={busy}
+                        disabled={busy || Boolean(bulk)}
 
                         onChange={(event) => {
                           setDraft({ ...draft, status: event.target.value as Choice })
@@ -401,17 +503,14 @@ export function StageCompletionsEditor({
                   <EditorCheckbox
                     label={labels.includeTime}
                     checked={draft.includeTime}
-                    disabled={busy}
+                    disabled={busy || Boolean(bulk)}
                     onChange={(_, includeTime) => {
                       setDraft({ ...draft, includeTime })
                     }}
                   />
                 </EditorFieldStack>
                 {draft.includeTime ? (
-                  <div
-                    data-field="completion_at"
-                    {...fieldChange(draft.timestamp, baseline.timestamp)}
-                  >
+                  <div data-field="completion_at" data-admin-field-dirty={datePending || undefined}>
                     <EditorFieldRow
                       labelAdornment={
                         <HikeAutomationIndicator
@@ -423,7 +522,7 @@ export function StageCompletionsEditor({
                     >
                       <DateTimeField
                         hikeZone={hikeZone ?? undefined}
-                        disabled={busy || hikeZone === null}
+                        disabled={busy || Boolean(bulk) || hikeZone === null}
                         hint={hikeZone === null ? messages.hikeImport.resolveTimeZone : undefined}
                         compact
                         required={false}
@@ -454,10 +553,10 @@ export function StageCompletionsEditor({
                     <TextField
                       type="date"
                       {...validation.field('completion_date')}
-                      {...fieldChange(draft.date, baseline.date)}
+                      data-admin-field-dirty={datePending || undefined}
                       label={labels.completionDate}
                       value={draft.date}
-                      disabled={busy}
+                      disabled={busy || Boolean(bulk)}
 
                       onChange={(event) => {
                         setDraft({ ...draft, date: event.target.value })
@@ -470,12 +569,21 @@ export function StageCompletionsEditor({
                   persisted={Boolean(selected)}
                   action={messages.persistence.saveStage}
 
-                  signature={dirty ? JSON.stringify([trackId, draft]) : ''}
+                  signature={
+                    dirty ? JSON.stringify([trackId, draft, shown.override, bulk?.enabled]) : ''
+                  }
                   pending={mutation === 'save'}
-                  blocked={mutation === 'bulk'}
+                  blocked={mutation === 'bulk' || mutation === 'preview'}
                   failure={feedback?.error ? feedback.text : undefined}
                   invalid={Object.keys(validation.issues).length > 0}
                   onSave={save}
+                  secondaryActions={
+                    Boolean(preview || bulk) && (
+                      <Button disabled={busy} onClick={discardWandChanges}>
+                        {messages.persistence.revertWands}
+                      </Button>
+                    )
+                  }
                   submit
                 />{' '}
               </Panel>

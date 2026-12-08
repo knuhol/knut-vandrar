@@ -151,16 +151,16 @@ test.each(['enabled', 'disabled', 'mixed'] as const)(
     expect(screen.queryByRole('button', { name: messages.overnightSnap })).not.toBeInTheDocument()
     expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
     expect(request).toHaveBeenCalledTimes(2)
-    assertWands(automation)
+    assertWands(savedAutomation)
 
     const save = screen.getByRole('button', { name: messages.persistence.saveStay })
     fireEvent.click(save)
     expect(await screen.findByText('Save unavailable')).toBeVisible()
     expect(screen.getByRole('radio', { name: /West shelter/ })).toBeChecked()
     expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
-    assertWands(automation)
+    assertWands(savedAutomation)
     fireEvent.click(save)
-    assertWands(automation)
+    assertWands(savedAutomation)
     await waitFor(() => {
       expect(request).toHaveBeenLastCalledWith('hikes/hike-id/overnight-stays/stay-id', 'PATCH', {
         changes: [
@@ -314,7 +314,7 @@ test('reloads imported stays without replacing unsaved edits in the detail panel
   const onDirtyChange = jest.fn()
   const editor = (version: number) => (
     <EditorSections>
-      <OvernightStaysEditor hikeId="h" importVersion={version} onDirtyChange={onDirtyChange} />
+      <OvernightStaysEditor hikeId="h" snapshot={version} onDirtyChange={onDirtyChange} />
     </EditorSections>
   )
   const { rerender } = render(editor(0))

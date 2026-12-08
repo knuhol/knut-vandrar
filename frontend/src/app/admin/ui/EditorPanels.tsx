@@ -61,6 +61,7 @@ export function Panels({
   minWidth = panelPairMinWidth,
   formWidths,
   minContentWidths,
+  weights = [1, 1],
   align = 'stretch',
 }: {
   children: ReactNode
@@ -69,6 +70,7 @@ export function Panels({
   formWidths?: readonly [FormWidth, FormWidth]
   align?: 'start' | 'stretch'
   minContentWidths?: readonly [number | undefined, number | undefined]
+  weights?: readonly [number, number]
 }) {
   const [left, right] = formWidths ?? []
   const preferred =
@@ -77,7 +79,9 @@ export function Panels({
       : undefined
   const pairWidth = preferred ? pixels(preferred[0] + preferred[1] + editorPanels.gap) : minWidth
   const tracks = preferred
-    ? preferred.map((width) => `minmax(${pixels(width)}, 1fr)`).join(' ')
+    ? preferred
+        .map((width, index) => `minmax(${pixels(width)}, ${String(weights[index])}fr)`)
+        .join(' ')
     : columns
   return (
     <Box sx={{ containerType: 'inline-size', containerName: 'panelPair', minWidth: 0 }}>

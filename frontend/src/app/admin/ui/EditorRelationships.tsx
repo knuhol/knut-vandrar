@@ -21,7 +21,14 @@ export function EditorRelationships({
 }: {
   resource: string
   saved: Record<string, Json>
-  onLocationDependencies?: (linked: boolean | undefined) => void
+  onLocationDependencies?: (
+    dependencies:
+      | {
+          linked: boolean
+          publishedHikes: boolean
+        }
+      | undefined,
+  ) => void
 }) {
   const entityId = text(saved.id)
   const path = resource === 'locations' ? 'locations/directory' : resource
@@ -57,7 +64,10 @@ export function EditorRelationships({
   useEffect(() => {
     onLocationDependencies?.(
       row?.id === entityId && 'kind' in row
-        ? Boolean(row.hike_count || row.track_collection_count)
+        ? {
+            linked: Boolean(row.hike_count || row.track_collection_count),
+            publishedHikes: row.has_published_hikes,
+          }
         : undefined,
     )
   }, [entityId, onLocationDependencies, row])

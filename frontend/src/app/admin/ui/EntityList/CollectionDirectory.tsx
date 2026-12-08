@@ -2,7 +2,12 @@ import { Stack } from '@mui/material'
 
 import { DraftBadge } from '../DraftBadge'
 import { PanelStack } from '../EditorPanels'
-import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
+import {
+  DirectoryGroup,
+  DirectoryLink,
+  DirectoryRelationship,
+  DirectoryRow,
+} from './DirectoryParts'
 import { LocalRelationshipCollection } from './RelationshipCollection'
 import { RelationshipDisclosure, RelationshipPanel } from './Relations'
 import { RelationLink, type NamedRelation } from './RelationshipLink'
@@ -24,37 +29,36 @@ export function CollectionRelationships({
   }
   const groups = Map.groupBy(links, (link) => link.entity)
   const roleLabels = messages.trackCollections.roles
-  const panels = Array.from(groups, ([entity, group]) => {
-    const byId = Map.groupBy(group, (link) => link.id)
-    const entities = Array.from(byId.values(), ([link]) => link)
-    function renderLink(link: NamedRelation) {
+  const panels = [...groups]
+    .sort(([left], [right]) => Number(left === 'hike') - Number(right === 'hike'))
+    .map(([entity, group]) => {
+      const byId = Map.groupBy(group, (link) => link.id)
+      const entities = Array.from(byId.values(), ([link]) => link)
+      function renderLink(link: NamedRelation) {
+        return (
+          <RelationLink
+            link={link}
+            metadata={byId
+              .get(link.id)
+              ?.map(({ role }) => roleLabels[role as keyof typeof roleLabels])
+              .filter(Boolean)
+              .join(' · ')}
+          />
+        )
+      }
+      if (directoryOwner) {
+        return (
+          <DirectoryRelationship key={entity} column={entity === 'hike' ? 'second' : 'first'}>
+            <RelationshipDisclosure entity={entity} count={entities.length} owner={directoryOwner}>
+              <LocalRelationshipCollection links={entities} renderLink={renderLink} />
+            </RelationshipDisclosure>
+          </DirectoryRelationship>
+        )
+      }
       return (
-        <RelationLink
-          link={link}
-          metadata={byId
-            .get(link.id)
-            ?.map(({ role }) => roleLabels[role as keyof typeof roleLabels])
-            .filter(Boolean)
-            .join(' · ')}
-        />
+        <RelationshipPanel key={entity} padded={padded} links={entities} renderLink={renderLink} />
       )
-    }
-    if (directoryOwner) {
-      return (
-        <RelationshipDisclosure
-          key={entity}
-          entity={entity}
-          count={entities.length}
-          owner={directoryOwner}
-        >
-          <LocalRelationshipCollection links={entities} renderLink={renderLink} />
-        </RelationshipDisclosure>
-      )
-    }
-    return (
-      <RelationshipPanel key={entity} padded={padded} links={entities} renderLink={renderLink} />
-    )
-  })
+    })
   return directoryOwner ? <>{panels}</> : <PanelStack>{panels}</PanelStack>
 }
 

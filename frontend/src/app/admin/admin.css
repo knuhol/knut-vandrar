@@ -327,10 +327,21 @@ body.admin-theme [data-admin-field-dirty='true'] .MuiInputBase-input {
   color: var(--mui-palette-text-primary);
 }
 
+body.admin-theme
+  :is([data-editor-field-row], [data-comparison-cell]):has([data-automation-backed='true'])
+  [data-admin-field-dirty='true']
+  .MuiInputBase-input,
+body.admin-theme
+  :is([data-editor-field-row], [data-comparison-cell]):has([data-automation-backed='true'])
+  .MuiInputBase-input.Mui-disabled {
+  --admin-pending-value-color: var(--mui-palette-primary-main);
+  color: var(--admin-pending-value-color);
+}
+
 /* A pending write locks controls without muting values that are still unsaved. */
 body.admin-theme
   [data-admin-save-pending]
   [data-admin-field-dirty='true']
   .MuiInputBase-input.Mui-disabled {
-  -webkit-text-fill-color: var(--mui-palette-text-primary);
+  -webkit-text-fill-color: var(--admin-pending-value-color, var(--mui-palette-text-primary));
 }

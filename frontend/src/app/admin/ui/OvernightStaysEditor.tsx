@@ -32,10 +32,12 @@ import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
 import {
   automationAppearance,
+  automationForField,
+  protectEditedAutomation,
   sectionAutomationEnabled,
   type WandAction,
 } from '@/admin/hikeAutomation'
-import { acknowledgedFields, fieldChange } from '@/admin/persistence'
+import { acknowledgedFields, changes, fieldAt, fieldChange, type Change } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
@@ -43,6 +45,18 @@ import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
 import { overnightEditor, record, type Json } from '@/admin/resources'
 import type { OvernightPoi, OvernightStay, OvernightStayWrite } from '@/api/tracking'
+
+type AutomationRead = { stays: OvernightStay[]; overnight_register: Json }
+type AutomationScope =
+  | { enabled: boolean }
+  | { register_choice: WandAction }
+  | { stay_id: string; choices: Record<string, WandAction> }
+type PendingAutomation = {
+  scope: AutomationScope
+  expected_revision: string
+  expected_stays: OvernightStay[]
+  preview: AutomationRead
+}
 
 type Draft = Omit<OvernightStayWrite, 'latitude' | 'longitude' | 'overnight_dates'> & {
   latitude: string
@@ -70,17 +84,21 @@ function stayAutomation(field: string, label: string) {
 
 export function OvernightStaysEditor({
   hikeId,
-  importVersion,
+  snapshot,
+  onSnapshotSettled,
+  revision = '',
   onDirtyChange,
   onWriteChange,
-  onAutomationSaved,
+  onSaved,
   hikeZone,
 }: {
   hikeId: string
-  importVersion?: number
+  snapshot?: unknown
+  onSnapshotSettled?: (section: 'stays', snapshot: unknown, failure?: string) => void
+  revision?: string
   hikeZone?: string | null
   onWriteChange?: (pending: boolean) => void
-  onAutomationSaved?: () => void
+  onSaved?: () => void
   onDirtyChange: (dirty: boolean) => void
 }) {
   const owner = useContext(DraftOwner)
@@ -91,6 +109,8 @@ export function OvernightStaysEditor({
   const validation = useExplicitFieldErrors('overnight-stays')
   const path = overnightEditor.path(hikeId)
   const [countKnown, setCountKnown] = useState(false)
+  const [reviewed, setReviewed] = useState<unknown>()
+  const reviewCurrent = countKnown && reviewed === snapshot
   const {
     error: initialError,
     setError: setInitialError,
@@ -99,14 +119,17 @@ export function OvernightStaysEditor({
   } = useAdminSectionRead('overnight-stays', countKnown)
   const [registerSnapshot, setRegisterSnapshot] = useState<{ group: Json; baseline: Json }>()
   const registerFromHike = hikeAutomation?.groups.overnight_register
+  const [pendingAutomation, setPendingAutomation] = useState<PendingAutomation>()
+  const [pendingGroup, setPendingGroup] = useState('')
   const register =
-    registerSnapshot && registerSnapshot.baseline === registerFromHike
+    pendingAutomation?.preview.overnight_register ??
+    (registerSnapshot && registerSnapshot.baseline === registerFromHike
       ? registerSnapshot.group
-      : registerFromHike
+      : registerFromHike)
   const [stays, setStays] = useState<OvernightStay[]>([])
   const [selection, setSelection] = useState<OvernightStay | null>()
   const [draft, setDraft] = useState<Draft>(draftFor)
-  const [mutation, setMutation] = useState<'' | 'save' | 'delete' | 'bulk'>('')
+  const [mutation, setMutation] = useState<'' | 'save' | 'delete' | 'bulk' | 'preview'>('')
   const busy = Boolean(mutation)
   useEffect(() => {
     if (!busy) {
@@ -125,24 +148,40 @@ export function OvernightStaysEditor({
   const snappedSearch = useRef<{ results: OvernightPoi[]; selectedIndex?: number }>(null)
   const [poiError, setPoiError] = useState(false)
   const [snapPending, setSnapPending] = useState(false)
+  const selectionCurrent = reviewCurrent && stays.some((stay) => stay.id === selection?.id)
+  const displayedStays = pendingAutomation?.preview.stays ?? stays
+  const working =
+    pendingAutomation?.preview.stays.find((stay) => stay.id === selection?.id) ?? selection
   const baseline = draftFor(selection ?? undefined)
+  const editedFields = changes(draftFor(working ?? undefined), draft).map(({ path }) => path[0])
+  const scopePending = Boolean(pendingAutomation && !('stay_id' in pendingAutomation.scope))
+  const dirty =
+    Boolean(pendingAutomation) ||
+    (selection !== undefined && (snapPending || editedFields.length > 0))
   const awaitingInput =
     selection === null && (!draft.latitude || !draft.longitude || !draft.firstDate || !draft.nights)
-  const dirty =
-    selection !== undefined && (snapPending || JSON.stringify(draft) !== JSON.stringify(baseline))
 
+  const selectedGroups = record(selection?.automation as Json | undefined)
+  const pendingChoices =
+    pendingAutomation?.scope && 'stay_id' in pendingAutomation.scope
+      ? pendingAutomation.scope.choices
+      : {}
+  function wandPending(field: string) {
+    const group = automationForField(selectedGroups, field)?.[0]
+    return group !== undefined && (pendingGroup === group || Object.hasOwn(pendingChoices, group))
+  }
+  function fieldPending(field: keyof Draft) {
+    return (
+      wandPending(field) || fieldChange(draft[field], baseline[field])['data-admin-field-dirty']
+    )
+  }
   const accommodationDirty =
-    dirty &&
-    (snapPending ||
-      draft.name !== baseline.name ||
-      draft.accommodation_type !== baseline.accommodation_type)
+    snapPending || fieldPending('name') || fieldPending('accommodation_type')
   const detailsDirty =
-    dirty &&
-    (snapPending ||
-      Object.entries(draft).some(
-        ([key, value]) =>
-          key !== 'name' && key !== 'accommodation_type' && value !== baseline[key as keyof Draft],
-      ))
+    snapPending ||
+    (['latitude', 'longitude', 'firstDate', 'nights', 'arrival_at', 'departure_at'] as const).some(
+      (field) => fieldPending(field),
+    )
 
   useEffect(() => {
     onDirtyChange(dirty)
@@ -150,16 +189,20 @@ export function OvernightStaysEditor({
 
   const acceptStays = useEffectEvent((loaded: OvernightStay[]) => {
     setCountKnown(true)
-    if (dirty || busy) {
-      // Retain the selected record's baseline for a conditional save.
-      setStays(
-        selection ? [...loaded.filter((stay) => stay.id !== selection.id), selection] : loaded,
-      )
-      return
-    }
-
+    setReviewed(snapshot)
     setStays(loaded)
     const previous = loaded.find((stay) => stay.id === selection?.id)
+    if (
+      !selection ||
+      !previous ||
+      previous.latitude !== selection.latitude ||
+      previous.longitude !== selection.longitude
+    ) {
+      resetPoiSearch()
+    }
+    if (dirty || busy) {
+      return
+    }
     const next = previous ?? loaded.find((stay) => stay.provisional_date) ?? loaded.at(0)
     if (selection?.id === next?.id && next) {
       setSelection(next)
@@ -173,6 +216,7 @@ export function OvernightStaysEditor({
     let active = true
     const generation = writeGeneration.current
     async function load() {
+      let failure: string | undefined
       try {
         const result = await api(`${path}/review`)
         if (!Array.isArray(result)) {
@@ -184,7 +228,12 @@ export function OvernightStaysEditor({
         }
       } catch {
         if (active && generation === writeGeneration.current) {
-          setInitialError(messages.loadFailed)
+          failure = messages.loadFailed
+          setInitialError(failure)
+        }
+      } finally {
+        if (active && generation === writeGeneration.current) {
+          onSnapshotSettled?.('stays', snapshot, failure)
         }
       }
     }
@@ -192,7 +241,7 @@ export function OvernightStaysEditor({
     return () => {
       active = false
     }
-  }, [path, importVersion, readRevision, setInitialError])
+  }, [path, snapshot, readRevision, setInitialError, onSnapshotSettled])
 
   useEffect(() => {
     if (!poiRequest) {
@@ -236,6 +285,8 @@ export function OvernightStaysEditor({
 
   function resetSelection(stay: OvernightStay | null | undefined) {
     validation.clear()
+    setPendingAutomation(undefined)
+    setPendingGroup('')
     if (stay === null) {
       creationId.current = crypto.randomUUID()
     }
@@ -258,7 +309,12 @@ export function OvernightStaysEditor({
   }
 
   async function snapToCandidate() {
-    if (!candidate || !pois || !(await confirmAdmin('snap', messages.overnightSnapConfirmation))) {
+    if (
+      !selectionCurrent ||
+      !candidate ||
+      !pois ||
+      !(await confirmAdmin('snap', messages.overnightSnapConfirmation))
+    ) {
       return
     }
     const accommodation = {
@@ -276,7 +332,26 @@ export function OvernightStaysEditor({
     resetPoiSearch()
   }
 
+  function stayValue(stay: OvernightStay): OvernightStayWrite {
+    return {
+      name: stay.name ?? null,
+      latitude: stay.latitude,
+      longitude: stay.longitude,
+      accommodation_type: stay.accommodation_type,
+      arrival_at: stay.arrival_at ?? null,
+      departure_at: stay.departure_at ?? null,
+      overnight_dates: stay.overnight_dates,
+    }
+  }
+
   async function save(explicit: boolean) {
+    if (busy) {
+      return
+    }
+    if (pendingAutomation && (scopePending || editedFields.length === 0)) {
+      await saveAutomation(pendingAutomation)
+      return
+    }
     if (!validation.validate(form.current, explicit)) {
       restoreSnappedSearch()
       return
@@ -299,6 +374,53 @@ export function OvernightStaysEditor({
       longitude: Number(longitude),
       overnight_dates: dates,
     }
+    if (pendingAutomation && 'stay_id' in pendingAutomation.scope && selection?.id && working) {
+      const saved = stayValue(selection)
+      const previewed = stayValue(working)
+      const known = record(selection.automation as Json)
+      const touched = new Set(
+        editedFields.flatMap((field) => {
+          const group = automationForField(known, field)?.[0]
+          return group ? [group] : []
+        }),
+      )
+      const choices = Object.fromEntries(
+        Object.entries(pendingAutomation.scope.choices).filter(([group]) => !touched.has(group)),
+      )
+      const fields = new Map(
+        changes(previewed, payload).map(({ path }) => [
+          path[0],
+          {
+            path,
+            before: fieldAt(saved, path),
+            value: fieldAt(payload, path),
+          },
+        ]),
+      )
+      for (const group of touched) {
+        const members = record(known[group]).fields
+        if (Array.isArray(members)) {
+          for (const field of members) {
+            if (typeof field === 'string') {
+              const path = [field]
+              fields.set(field, {
+                path,
+                before: fieldAt(saved, path),
+                value: fieldAt(payload, path),
+              })
+            }
+          }
+        }
+      }
+      await saveAutomation(
+        {
+          ...pendingAutomation,
+          scope: { stay_id: selection.id, choices },
+        },
+        [...fields.values()],
+      )
+      return
+    }
     ++writeGeneration.current
     setMutation('save')
     setError('')
@@ -308,15 +430,7 @@ export function OvernightStaysEditor({
         id
           ? await saveFields(
               draftPath(`${path}/${id}`, owner),
-              {
-                name: selection.name ?? null,
-                latitude: selection.latitude,
-                longitude: selection.longitude,
-                accommodation_type: selection.accommodation_type,
-                arrival_at: selection.arrival_at ?? null,
-                departure_at: selection.departure_at ?? null,
-                overnight_dates: selection.overnight_dates,
-              },
+              stayValue(selection),
               payload,
               explicit,
               selection,
@@ -369,48 +483,107 @@ export function OvernightStaysEditor({
     }
   }
 
-  async function changeStayAutomation(group: string, action: WandAction) {
-    if (group === 'overnight_register') {
-      await hikeAutomation?.onAction(group, action)
-      setRegisterSnapshot(undefined)
-      return
+  function acceptAutomation(result: AutomationRead, submitted?: Draft) {
+    setStays(result.stays)
+    const next = result.stays.find((stay) => stay.id === selection?.id) ?? result.stays.at(0)
+    if (next && submitted && next.id === selection?.id) {
+      setSelection(next)
+      setDraft((current) => acknowledgedFields(submitted, current, draftFor(next)))
+      resetPoiSearch()
+      setSnapPending(false)
+      validation.clear()
+    } else if (selection !== null) {
+      resetSelection(next)
     }
-    if (!selection?.id) {
-      return
+    if (result.overnight_register && registerFromHike) {
+      setRegisterSnapshot({ group: result.overnight_register, baseline: registerFromHike })
     }
-    setMutation('save')
+    setPendingAutomation(undefined)
+    onSaved?.()
+  }
+
+  async function previewAutomation(scope: AutomationScope) {
+    ++writeGeneration.current
+    setMutation('preview')
+    setError('')
     try {
-      const updated = (await api(
-        `${path}/${selection.id}/automation/${group}`,
-        'PUT',
-        action,
-      )) as OvernightStay
-      setStays((current) => current.map((item) => (item.id === updated.id ? updated : item)))
-      resetSelection(updated)
+      const expected_revision = pendingAutomation?.expected_revision ?? revision
+      const expected_stays = pendingAutomation?.expected_stays ?? stays
+      const preview = (await api(path + '/automation/preview', 'POST', {
+        ...scope,
+        expected_revision,
+        expected_stays: expected_stays as unknown as Json,
+      })) as unknown as AutomationRead
+      setPendingAutomation({ scope, expected_revision, expected_stays, preview })
+      const stay = preview.stays.find((row) => row.id === selection?.id)
+      if (stay) {
+        setDraft((current) => acknowledgedFields(draft, current, draftFor(stay)))
+      }
+    } finally {
+      setPendingGroup('')
+      setMutation('')
+    }
+  }
+
+  async function saveAutomation(edit: PendingAutomation, changes: Change[] = []) {
+    ++writeGeneration.current
+    setMutation('save')
+    setError('')
+    try {
+      const { scope, expected_revision, expected_stays } = edit
+      const result = (await api(path + '/automation', 'PATCH', {
+        ...scope,
+        expected_revision,
+        expected_stays: expected_stays as unknown as Json,
+        ...(changes.length > 0 ? { fields: { changes } } : {}),
+      })) as unknown as AutomationRead
+      acceptAutomation(result, 'stay_id' in scope ? draft : undefined)
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : messages.overnightSaveError)
     } finally {
       setMutation('')
     }
   }
 
+  async function changeStayAutomation(group: string, action: WandAction) {
+    setPendingGroup(group)
+    if (group === 'overnight_register') {
+      if (!owner || pendingAutomation) {
+        await previewAutomation({ register_choice: action })
+      } else {
+        try {
+          await hikeAutomation?.onAction(group, action)
+          setRegisterSnapshot(undefined)
+        } finally {
+          setPendingGroup('')
+        }
+      }
+      return
+    }
+    if (!selection?.id) {
+      setPendingGroup('')
+      return
+    }
+    const choices =
+      pendingAutomation && 'stay_id' in pendingAutomation.scope
+        ? pendingAutomation.scope.choices
+        : {}
+    await previewAutomation({ stay_id: selection.id, choices: { ...choices, [group]: action } })
+  }
+
   async function changeAllStayWands(enabled: boolean) {
+    if (!owner) {
+      await previewAutomation({ enabled })
+      return
+    }
     ++writeGeneration.current
     setMutation('bulk')
     setError('')
     try {
-      const confirmed = (await api(path + '/automation', 'PUT', { enabled })) as unknown as {
-        stays: OvernightStay[]
-        overnight_register: Json
-      }
-      setStays(confirmed.stays)
-      const next =
-        confirmed.stays.find((stay) => stay.id === selection?.id) ?? confirmed.stays.at(0)
-      if (selection !== null) {
-        resetSelection(next)
-      }
-      if (confirmed.overnight_register && registerFromHike) {
-        setRegisterSnapshot({ group: confirmed.overnight_register, baseline: registerFromHike })
-      }
-      onAutomationSaved?.()
+      const result = (await api(path + '/automation', 'PUT', {
+        enabled,
+      })) as unknown as AutomationRead
+      acceptAutomation(result)
     } finally {
       setMutation('')
     }
@@ -418,7 +591,7 @@ export function OvernightStaysEditor({
 
   const bulkStates = [
     ...(register ? [automationAppearance(register).enabled] : []),
-    ...stays.flatMap((stay) =>
+    ...displayedStays.flatMap((stay) =>
       Object.values(record(stay.automation as Json)).map(
         (group) => automationAppearance(group).enabled,
       ),
@@ -429,12 +602,15 @@ export function OvernightStaysEditor({
     <HikeAutomation.Provider
       value={{
         timeZone: hikeZone ?? undefined,
-        blocked: busy || dirty,
+        blocked: busy || scopePending || editedFields.length > 0 || snapPending,
         onAction: changeStayAutomation,
         groups: {
           ...hikeAutomation?.groups,
           ...(register ? { overnight_register: register } : {}),
-          ...record(selection?.automation as Json | undefined),
+          ...protectEditedAutomation(record(working?.automation as Json | undefined), [
+            ...editedFields,
+            ...(snapPending ? ['accommodation', 'latitude', 'longitude'] : []),
+          ]),
         },
       }}
     >
@@ -470,13 +646,19 @@ export function OvernightStaysEditor({
           />
           <MasterDetail detailWidth="medium">
             <Panel
+              dirty={
+                scopePending ||
+                pendingGroup === 'overnight_register' ||
+                mutation === 'bulk' ||
+                undefined
+              }
               title={messages.hikeEditor.stayList}
               icon={IconTent}
               headingAdornment={stayAutomation('stays', messages.hikeEditor.stayList)}
             >
               <Button
                 variant="outlined"
-                disabled={busy || (!countKnown && !error)}
+                disabled={busy || scopePending || (!countKnown && !error)}
                 onClick={() => {
                   void select(null)
                 }}
@@ -485,11 +667,11 @@ export function OvernightStaysEditor({
               </Button>
               {initialError && <ReadError message={initialError} retry={retryRead} />}
               {error && selection === undefined && <Alert severity="error">{error}</Alert>}
-              {countKnown && stays.length === 0 && (
+              {countKnown && displayedStays.length === 0 && (
                 <Typography>{messages.overnightEmpty}</Typography>
               )}
               <RecordList>
-                {[...stays]
+                {[...displayedStays]
                   .sort((a, b) =>
                     (a.overnight_dates.at(0) ?? a.provisional_date ?? '').localeCompare(
                       b.overnight_dates.at(0) ?? b.provisional_date ?? '',
@@ -497,11 +679,11 @@ export function OvernightStaysEditor({
                   )
                   .map((stay) => (
                     <RecordEntry
-                      dirty={Boolean(dirty && selection?.id === stay.id)}
+                      dirty={scopePending || Boolean(dirty && selection?.id === stay.id)}
                       key={stay.id}
                       wrap
                       selected={selection?.id === stay.id}
-                      disabled={busy}
+                      disabled={busy || scopePending}
                       onClick={() => {
                         void select(stay)
                       }}
@@ -515,10 +697,34 @@ export function OvernightStaysEditor({
                     </RecordEntry>
                   ))}
               </RecordList>
+              {scopePending && pendingAutomation && (
+                <PersistenceControls
+                  automatic={Boolean(owner)}
+                  signature={JSON.stringify(pendingAutomation.scope)}
+                  pending={mutation === 'save'}
+                  failure={error}
+                  action={messages.persistence.saveSection.replace(
+                    '{section}',
+                    messages.hikeEditor.sections.overnights.toLowerCase(),
+                  )}
+                  onSave={() => saveAutomation(pendingAutomation)}
+                  secondaryActions={
+                    <Button
+                      disabled={busy}
+                      onClick={() => {
+                        resetSelection(selection)
+                      }}
+                    >
+                      {messages.persistence.revertWands}
+                    </Button>
+                  }
+                />
+              )}
             </Panel>
             <Stack
               component="form"
-              data-admin-save-pending={mutation === 'save' || undefined}
+              inert={scopePending || undefined}
+              data-admin-save-pending={busy || undefined}
               ref={form}
               onBlurCapture={
                 awaitingInput
@@ -549,10 +755,7 @@ export function OvernightStaysEditor({
                   >
                     <EditingTextField
                       {...validation.field('name')}
-                      {...fieldChange(
-                        [draft.name ?? null, draft.accommodation_type],
-                        [baseline.name ?? null, baseline.accommodation_type],
-                      )}
+                      data-admin-field-dirty={accommodationDirty || undefined}
                       error={Boolean(
                         validation.issues.name || validation.issues.accommodation_type,
                       )}
@@ -692,7 +895,9 @@ export function OvernightStaysEditor({
                     <Button
                       type="button"
                       variant="outlined"
-                      disabled={busy || (Boolean(poiRequest) && !pois && !poiError)}
+                      disabled={
+                        busy || !selectionCurrent || (Boolean(poiRequest) && !pois && !poiError)
+                      }
                       onClick={() => {
                         if (selection.id) {
                           snappedSearch.current = null
@@ -709,7 +914,12 @@ export function OvernightStaysEditor({
                       type="button"
                       variant="contained"
                       color="error"
-                      disabled={busy || candidate?.location_status !== 'land'}
+                      disabled={
+                        busy ||
+                        scopePending ||
+                        !selectionCurrent ||
+                        candidate?.location_status !== 'land'
+                      }
                       onClick={() => {
                         void snapToCandidate()
                       }}
@@ -747,7 +957,7 @@ export function OvernightStaysEditor({
                             <div
                               key={field}
                               data-field={field}
-                              {...fieldChange(draft[field], baseline[field])}
+                              data-admin-field-dirty={fieldPending(field) || undefined}
                             >
                               <EditorFieldRow labelAdornment={stayAutomation(field, label)}>
                                 <NumberField
@@ -778,7 +988,7 @@ export function OvernightStaysEditor({
                           <TextField
                             type="date"
                             {...validation.field('overnight_dates')}
-                            {...fieldChange(draft.firstDate, baseline.firstDate)}
+                            data-admin-field-dirty={fieldPending('firstDate') || undefined}
                             label={messages.overnightFirstDate}
                             required
                             value={draft.firstDate}
@@ -797,7 +1007,7 @@ export function OvernightStaysEditor({
                           <TextField
                             type="number"
                             {...validation.field('nights')}
-                            {...fieldChange(draft.nights, baseline.nights)}
+                            data-admin-field-dirty={fieldPending('nights') || undefined}
                             label={messages.overnightCount}
                             required
                             value={draft.nights}
@@ -815,7 +1025,7 @@ export function OvernightStaysEditor({
                         </EditorFieldRow>
                         <div
                           data-field="arrival_at"
-                          {...fieldChange(draft.arrival_at, baseline.arrival_at)}
+                          data-admin-field-dirty={fieldPending('arrival_at') || undefined}
                         >
                           <EditorFieldRow
                             labelAdornment={stayAutomation('arrival_at', messages.overnightArrival)}
@@ -843,7 +1053,7 @@ export function OvernightStaysEditor({
                         </div>
                         <div
                           data-field="departure_at"
-                          {...fieldChange(draft.departure_at, baseline.departure_at)}
+                          data-admin-field-dirty={fieldPending('departure_at') || undefined}
                         >
                           <EditorFieldRow
                             labelAdornment={stayAutomation(
@@ -879,9 +1089,13 @@ export function OvernightStaysEditor({
                       persisted={Boolean(selection?.id)}
                       waiting={awaitingInput ? messages.persistence.waitStay : undefined}
                       automatic={Boolean(owner && !selection?.provisional_date)}
-                      signature={dirty ? JSON.stringify(draft) : ''}
+                      signature={
+                        !scopePending && dirty
+                          ? JSON.stringify([draft, pendingAutomation?.scope])
+                          : ''
+                      }
                       pending={busy && mutation !== 'bulk'}
-                      blocked={mutation === 'bulk'}
+                      blocked={scopePending || mutation === 'bulk' || mutation === 'preview'}
                       operation={mutation === 'delete' ? messages.persistence.deleting : undefined}
                       failure={error}
                       invalid={Object.keys(validation.issues).length > 0}
@@ -891,6 +1105,18 @@ export function OvernightStaysEditor({
                           : messages.persistence.saveStay
                       }
                       onSave={save}
+                      secondaryActions={
+                        Boolean(pendingAutomation && !scopePending) && (
+                          <Button
+                            disabled={busy}
+                            onClick={() => {
+                              resetSelection(selection)
+                            }}
+                          >
+                            {messages.persistence.revertWands}
+                          </Button>
+                        )
+                      }
                       submit
                     />
                     {selection?.id && (
@@ -898,7 +1124,7 @@ export function OvernightStaysEditor({
                         <Button
                           color="error"
                           variant="outlined"
-                          disabled={busy}
+                          disabled={busy || dirty}
                           onClick={() => {
                             void remove()
                           }}

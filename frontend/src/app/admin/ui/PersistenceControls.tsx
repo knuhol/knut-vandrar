@@ -30,7 +30,16 @@ export function draftPath(path: string, owner: string | null) {
 
 const labels = messages.persistence
 
-export function OperationStatus({ label }: { label: string }) {
+export function OperationStatus({ label, top = false }: { label: string; top?: boolean }) {
+  if (top) {
+    return (
+      <LinearProgress
+        data-entity-action-progress
+        aria-label={label}
+        sx={{ position: 'absolute', insetInline: 0, top: 0 }}
+      />
+    )
+  }
   return (
     <Stack spacing={1} role="status" sx={{ width: '100%' }}>
       <Typography variant="body2">{label}</Typography>

@@ -309,16 +309,27 @@ test('a stale publication revision refreshes the hike and a retry reveals field 
     await confirmPublish()
     const notice = await screen.findByText(messages.hikeWorkflow.publicationChanged)
     expect(notice.closest('#publish')).toBeNull()
-    expect(notice.closest('[role="alert"]')).toHaveClass('MuiAlert-colorInfo')
+    expect(notice.closest('[data-entity-action-messages]')).toHaveAttribute(
+      'data-entity-action-messages',
+      'information',
+    )
     expect(screen.queryByText(messages.hikeWorkflow.notPublishable)).not.toBeInTheDocument()
     await waitFor(() => {
       expect(publish).toBeEnabled()
     })
 
     await confirmPublish()
-    expect(await screen.findByText(messages.hikeWorkflow.notPublishable)).toBeVisible()
-    expect(await screen.findByText('Enter the actual end date.')).toBeVisible()
-    expect(document.querySelector('#journey')).toHaveTextContent(messages.editor.validationError)
+    const failure = await screen.findByText(messages.hikeWorkflow.notPublishable)
+    expect(failure.closest('[data-entity-action-messages]')).toHaveAttribute(
+      'data-entity-action-messages',
+      'error',
+    )
+    expect(failure.parentElement).toHaveTextContent('Enter the actual end date.')
+    await waitFor(() => {
+      const journey = document.querySelector('#journey')
+      expect(journey).toHaveTextContent('Enter the actual end date.')
+      expect(journey).toHaveTextContent(messages.editor.validationError)
+    })
     expect(screen.queryByText(messages.hikeWorkflow.publicationChanged)).not.toBeInTheDocument()
   } finally {
     jest.useRealTimers()

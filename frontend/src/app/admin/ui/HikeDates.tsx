@@ -1,6 +1,7 @@
+import { useContext } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 import { IconCalculator, IconClock } from '@tabler/icons-react'
-import { HikeAutomationIndicator } from './HikeAutomationIndicator'
+import { HikeAutomation, HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { EditorComparison } from './EditorComparison'
 import { DateTimeField } from './DateTimeField'
 import { usableInputWidth } from './adminFormLayout'
@@ -30,6 +31,7 @@ export function HikeDates({
   onChange: (value: Json) => void
 }) {
   const current = record(value)
+  const pendingWands = useContext(HikeAutomation)?.dirtyFields
   const zone = text(current.time_zone)
   let formatter: Intl.DateTimeFormat | undefined
   try {
@@ -108,7 +110,10 @@ export function HikeDates({
               <Box
                 key={key}
                 data-field={key}
-                {...fieldChange(current[key], record(baseline)[key])}
+                data-admin-field-dirty={
+                  pendingWands?.has(key) ||
+                  fieldChange(current[key], record(baseline)[key])['data-admin-field-dirty']
+                }
                 sx={{ minWidth: 0 }}
               >
                 <DateTimeField

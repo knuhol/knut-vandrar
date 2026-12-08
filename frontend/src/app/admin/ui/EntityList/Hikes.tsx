@@ -5,7 +5,12 @@ import { IconPhoto } from '@tabler/icons-react'
 
 import { DraftBadge } from '../DraftBadge'
 import { LifecycleStatus } from '../LifecycleStatus'
-import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
+import {
+  DirectoryGroup,
+  DirectoryLink,
+  DirectoryRelationship,
+  DirectoryRow,
+} from './DirectoryParts'
 import { HikeTracks, RelationshipPanel } from './Relations'
 import type { AdminListItem } from '@/admin/listings'
 import { adminHref } from '@/admin/routes'
@@ -65,8 +70,16 @@ export function HikeRelationships({ item }: { item: AdminListItem }) {
   const tracks = item.relations.filter((link) => link.entity === 'trackCollection')
   return (
     <>
-      {location && <RelationshipPanel links={[location]} />}
-      {tracks.length > 0 && <HikeTracks links={tracks} />}
+      {location && (
+        <DirectoryRelationship column="first">
+          <RelationshipPanel links={[location]} />
+        </DirectoryRelationship>
+      )}
+      {tracks.length > 0 && (
+        <DirectoryRelationship column="second">
+          <HikeTracks links={tracks} />
+        </DirectoryRelationship>
+      )}
     </>
   )
 }

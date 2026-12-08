@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
-import { EditorActionRow, EditorDeleteAction, EntityAction } from './EditorActions'
+import { EditorActionRow, EntityAction } from './EditorActions'
 import { EditorCreation } from './EditorCreation'
 import { EditorFieldRow } from './EditorFieldRow'
 import { Panel, PanelStack } from './EditorPanels'
@@ -19,7 +19,7 @@ import { EditorSection } from './EditorSection'
 import { EditorSections } from './EditorSections'
 import { EntityHeader } from './EntityHeader'
 import { EntityList } from './EntityList/EntityList'
-import { OperationStatus, PersistenceControls } from './PersistenceControls'
+import { PersistenceControls } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { templateStageLabel, templateStages } from './RouteScope'
 import { StageManagement, type StageWrite } from './StageManagement'
@@ -30,7 +30,7 @@ import { adminHref, type TrackSelection } from '@/admin/routes'
 import { record, text, type Json } from '@/admin/resources'
 import { changes, fieldChange, withField } from '@/admin/persistence'
 import { commandEnterShortcut, commandShiftEnterShortcut, isCommandEnter } from '@/admin/shortcuts'
-import { entityActionLabel } from '@/admin/entityActions'
+import { entityActionErrors, entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 import { confirmAdmin } from '@/admin/confirm'
 import { api, ApiError } from '@/admin/client'
@@ -258,6 +258,7 @@ function TrackEditor({
   const busy = Boolean(operation)
   const metadataLocked = busy || orderDirty
   const [failure, setFailure] = useState('')
+  const [actionFailure, setActionFailure] = useState<string[]>([])
   const [failedSave, setFailedSave] = useState(false)
   const [issues, setIssues] = useState<Record<string, string>>({})
   const savedFields = record(savedValue)
@@ -314,6 +315,7 @@ function TrackEditor({
     }
     setOperation(feedback)
     setFailure('')
+    setActionFailure([])
     if (saving) {
       setFailedSave(false)
     }
@@ -335,6 +337,9 @@ function TrackEditor({
       if (feedback === 'stage' || feedback === 'stage-order') {
         throw error instanceof Error ? error : new Error(messages.saveFailed)
       }
+      if (!saving) {
+        setActionFailure(entityActionErrors(error, messages.saveFailed))
+      }
       const contextual = error instanceof ApiError ? error.issues : []
       if (contextual.length > 0) {
         setIssues(
@@ -347,8 +352,17 @@ function TrackEditor({
         requestAnimationFrame(() => {
           revealIssues(contextual, 'metadata')
         })
-      } else {
+      } else if (saving) {
         setFailure(error instanceof Error ? error.message : messages.saveFailed)
+      }
+      if (feedback === 'unpublish' && error instanceof ApiError && error.status === 409) {
+        try {
+          const saved = record(await api(path))
+          setSource(saved)
+          submission.acknowledge(editable(saved))
+        } catch {
+          // Keep the rejection from the attempted operation visible.
+        }
       }
       if (saving) {
         setFailedSave(true)
@@ -445,58 +459,74 @@ function TrackEditor({
     <EditorWorkspace entity="trackCollection">
       <EditorSections
         header={
-          <Stack gap={1.5}>
-            {operation &&
+          <EntityHeader
+            entity="trackCollection"
+            name={text(source.name) || messages.entityList.untitled}
+            breadcrumbName={text(source.name)}
+            dirty={dirty || orderDirty}
+            publication={{ published: source.published === true }}
+            relationships={<EditorRelationships resource="track-collections" saved={source} />}
+            actionErrors={actionFailure}
+            actionInformation={[
+              source.published === true &&
+                source.can_unpublish === false &&
+                labels.unpublishDependencies,
+              source.can_delete === false && labels.deleteDependencies,
+            ]}
+            actionProgress={
+              operation &&
               operation !== 'save' &&
               operation !== 'stage' &&
-              operation !== 'stage-order' && <OperationStatus label={entityFeedback[operation]} />}
-            <EntityHeader
-              entity="trackCollection"
-              name={text(source.name) || messages.entityList.untitled}
-              breadcrumbName={text(source.name)}
-              dirty={dirty || orderDirty}
-              publication={{ published: source.published === true }}
-              relationships={<EditorRelationships resource="track-collections" saved={source} />}
-              actions={
-                <>
-                  <EntityAction
-                    disabled={metadataLocked || dirty}
-                    onClick={() => void changePublication()}
-                  >
-                    {source.published ? labels.unpublish : labels.publish}
-                  </EntityAction>
+              operation !== 'stage-order'
+                ? entityFeedback[operation]
+                : undefined
+            }
+            actions={
+              <>
+                <EntityAction
+                  disabled={
+                    metadataLocked ||
+                    dirty ||
+                    (source.published === true && source.can_unpublish !== true)
+                  }
+                  onClick={() => void changePublication()}
+                >
+                  {source.published ? labels.unpublish : labels.publish}
+                </EntityAction>
+                <Button
+                  disabled={metadataLocked || dirty}
+                  onClick={() => {
+                    setDuplicating(!duplicating)
+                  }}
+                >
+                  {labels.duplicate}
+                </Button>
+                {source.can_promote === true && (
                   <Button
                     disabled={metadataLocked || dirty}
-                    onClick={() => {
-                      setDuplicating(!duplicating)
-                    }}
+                    onClick={() => void write('update', '/promote', 'POST')}
                   >
-                    {labels.duplicate}
+                    {labels.promote}
                   </Button>
-                  {source.can_promote === true && (
-                    <Button
-                      disabled={metadataLocked || dirty}
-                      onClick={() => void write('update', '/promote', 'POST')}
-                    >
-                      {labels.promote}
-                    </Button>
-                  )}
-                  <EditorDeleteAction
-                    label={labels.deleteCollection}
-                    disabled={metadataLocked || dirty || source.can_delete !== true}
-                    onDelete={() => {
-                      void remove(
-                        '',
-                        labels.templateName,
-                        labels.confirmDelete.replace('{name}', text(source.name)),
-                      )
-                    }}
-                    explanation={source.can_delete === true ? undefined : labels.deleteDependencies}
-                  />
-                </>
-              }
-            />
-          </Stack>
+                )}
+                <EntityAction
+                  id="danger"
+                  variant="outlined"
+                  color="error"
+                  disabled={metadataLocked || dirty || source.can_delete !== true}
+                  onClick={() => {
+                    void remove(
+                      '',
+                      labels.templateName,
+                      labels.confirmDelete.replace('{name}', text(source.name)),
+                    )
+                  }}
+                >
+                  {labels.deleteCollection}
+                </EntityAction>
+              </>
+            }
+          />
         }
         linked
         sequentialNavigation

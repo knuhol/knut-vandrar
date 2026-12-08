@@ -382,33 +382,82 @@ def get_admin_stages(hike_id: UUID, db: DatabaseSession) -> list[AdminStageRead]
     return read_stages(db, hike, _route(db, hike))
 
 
+class StageBulkWandChange(BulkWandChange):
+    expected: dict[UUID, StageOverride] | None = None
+
+
+@router.post(
+    "/{hike_id:uuid}/stages/automation/preview",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def preview_itinerary_automation(
+    hike_id: UUID, body: StageBulkWandChange, db: DatabaseSession
+) -> list[AdminStageRead]:
+    return itinerary_automation(hike_id, body, db, preview=True)
+
+
 @router.put(
     "/{hike_id:uuid}/stages/automation",
     response_model=list[AdminStageRead],
     dependencies=[Depends(require_admin_auth)],
 )
 def set_itinerary_automation(
-    hike_id: UUID, body: BulkWandChange, db: DatabaseSession
+    hike_id: UUID, body: StageBulkWandChange, db: DatabaseSession
+) -> list[AdminStageRead]:
+    return itinerary_automation(hike_id, body, db)
+
+
+def itinerary_automation(
+    hike_id: UUID, body: StageBulkWandChange, db: DatabaseSession, *, preview: bool = False
 ) -> list[AdminStageRead]:
     lock_tracking(db)
     hike = _hike(db, hike_id, for_update=True)
     if hike.track_collection_id is None:
+        if body.expected:
+            raise HTTPException(412, {"code": "context_changed"})
         return []
     route = _route(db, hike)
+    stages = read_stages(db, hike, route)
+    if body.expected is not None and body.expected != {
+        stage.track_id: stage.override for stage in stages
+    }:
+        raise HTTPException(412, {"code": "context_changed"})
     updates = []
-    for stage in read_stages(db, hike, route):
+    for stage in stages:
         override = bulk_override(stage, body.enabled)
         if override != stage.override:
             updates.append((stage, override))
-    apply_stage_overrides(db, hike, updates)
-    db.flush()
+    savepoint = db.begin_nested() if preview else None
     try:
-        validate_final_publication(db, hike)
+        apply_stage_overrides(db, hike, updates)
+        db.flush()
+        if not preview:
+            validate_final_publication(db, hike)
+        result = read_stages(db, hike, route)
+        if not preview:
+            db.commit()
+        return result
     except PublicationError as exc:
         raise HTTPException(422, exc.issues) from exc
-    result = read_stages(db, hike, route)
-    db.commit()
-    return result
+    finally:
+        if savepoint is not None:
+            savepoint.rollback()
+
+
+@router.post(
+    "/{hike_id:uuid}/stages/{track_id:uuid}/preview",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def preview_stage_override(
+    hike_id: UUID, track_id: UUID, patch: SectionPatch, db: DatabaseSession
+) -> AdminStageRead:
+    savepoint = db.begin_nested()
+    try:
+        return apply_stage_patch(hike_id, track_id, patch, db)
+    finally:
+        savepoint.rollback()
 
 
 @router.patch(
@@ -417,6 +466,18 @@ def set_itinerary_automation(
     dependencies=[Depends(require_admin_auth)],
 )
 def patch_stage_override(
+    hike_id: UUID,
+    track_id: UUID,
+    patch: SectionPatch,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
+) -> AdminStageRead:
+    result = apply_stage_patch(hike_id, track_id, patch, db, draft_owner)
+    db.commit()
+    return result
+
+
+def apply_stage_patch(
     hike_id: UUID,
     track_id: UUID,
     patch: SectionPatch,
@@ -435,7 +496,7 @@ def patch_stage_override(
     ):
         values["completion_documented"] = True
     override = patch.validate_values(StageOverride, values)
-    return save_stage_override(db, hike, route, stage, override)
+    return apply_stage_override(db, hike, route, stage, override)
 
 
 @router.put(
@@ -462,7 +523,9 @@ def put_stage_override(
         override = StageOverride.model_validate({**stage.override.model_dump(), **changes})
     except ValidationError as exc:
         raise validation_response(exc) from exc
-    return save_stage_override(db, hike, route, stage, override)
+    result = apply_stage_override(db, hike, route, stage, override)
+    db.commit()
+    return result
 
 
 def stage_to_edit(db: Session, hike: Hike, route: CompiledRoute, track_id: UUID) -> AdminStageRead:
@@ -474,7 +537,7 @@ def stage_to_edit(db: Session, hike: Hike, route: CompiledRoute, track_id: UUID)
     return stage
 
 
-def save_stage_override(
+def apply_stage_override(
     db: Session, hike: Hike, route: CompiledRoute, stage: AdminStageRead, override: StageOverride
 ) -> AdminStageRead:
     if "stage_status" not in stage.automation and (
@@ -499,9 +562,7 @@ def save_stage_override(
                 ],
             ) from exc
     apply_stage_overrides(db, hike, [(stage, override)])
-    result = stage_to_edit(db, hike, route, stage.track_id)
-    db.commit()
-    return result
+    return stage_to_edit(db, hike, route, stage.track_id)
 
 
 @router.get(

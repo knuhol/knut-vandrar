@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
-from pydantic import AwareDatetime, BaseModel, HttpUrl, TypeAdapter
+from pydantic import AwareDatetime, BaseModel, Field, HttpUrl, TypeAdapter
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -113,6 +113,7 @@ from knut_vandrar_backend.tracking.replay import (
     finish_replay,
     local_replay_available,
     require_field_replay_lifecycle,
+    require_local,
 )
 from knut_vandrar_backend.tracking.store import awaiting_departure
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
@@ -407,10 +408,16 @@ def completion_preview(
     )
 
 
+class HikeAutomationEdits(BaseModel):
+    expected: str
+    choices: dict[str, WandChange] = Field(min_length=1, max_length=len(HIKE_GROUPS))
+
+
 class HikeSectionPatch(TranslatedSectionPatch):
     confirm_route_replacement: bool = False
     confirm_calendar_reset: bool = False
     datasets: DatasetEdits | None = None
+    automation: HikeAutomationEdits | None = None
 
 
 @router.patch("/{hike_id}", response_model=HikeRead)
@@ -423,6 +430,14 @@ def patch_hike(
         raise HTTPException(404, "Hike not found")
     changed = {item.path[0] for item in patch.changes}
     datasets = patch.datasets
+    if patch.automation:
+        if datasets is not None or any(
+            group not in HIKE_GROUPS or group == "overnight_register"
+            for group in patch.automation.choices
+        ):
+            raise HTTPException(422, "Automation changes are outside this editor scope.")
+        if patch.automation.expected != publication_revision(hike):
+            raise HTTPException(412, {"code": "context_changed"})
     digest = None
     if datasets is not None:
         if changed - {"tracking_start_at", "tracking_end_at"} or patch.translation_changes:
@@ -459,6 +474,7 @@ def patch_hike(
         confirm_replacement=patch.confirm_route_replacement,
         confirm_reset=patch.confirm_calendar_reset,
         dataset_edits=dataset_edits,
+        automation=patch.automation,
     )
 
 
@@ -501,6 +517,7 @@ def save_hike(
     confirm_replacement: bool = False,
     confirm_reset: bool = False,
     dataset_edits: AppliedDatasetEdits | None = None,
+    automation: HikeAutomationEdits | None = None,
 ) -> HikeRead:
     require_field_replay_lifecycle(db, hike, payload.status)
     if problem := transition_problem(hike, payload.status):
@@ -634,28 +651,31 @@ def save_hike(
                 replay=session is not None,
                 rebuild_calendar=reset,
             )
-        elif (
-            reset
-            or dataset_edits is not None
-            or replacement
-            or changed
-            & {
-                "location_id",
-                "start_stage",
-                "end_stage",
-                "route_direction",
-                "tracking_end_at",
-                "planned_start_at",
-                "stop_stage",
-                "stop_latitude",
-                "stop_longitude",
-            }
-        ):
-            reconcile_hike(db, hike, now, rebuild_calendar=reset)
-        elif changed.intersection(
-            (*GROUPS["start_coordinates"].fields, *GROUPS["end_coordinates"].fields)
-        ):
-            reconcile_route_names(hike, selected_route(db, hike), now)
+        elif not automation:
+            if (
+                reset
+                or dataset_edits is not None
+                or replacement
+                or changed
+                & {
+                    "location_id",
+                    "start_stage",
+                    "end_stage",
+                    "route_direction",
+                    "tracking_end_at",
+                    "planned_start_at",
+                    "stop_stage",
+                    "stop_latitude",
+                    "stop_longitude",
+                }
+            ):
+                reconcile_hike(db, hike, now, rebuild_calendar=reset)
+            elif changed.intersection(
+                (*GROUPS["start_coordinates"].fields, *GROUPS["end_coordinates"].fields)
+            ):
+                reconcile_route_names(hike, selected_route(db, hike), now)
+        if automation:
+            apply_hike_automation(db, hike, automation.choices, now, rebuild_calendar=reset)
         db.flush()
         validate_final_publication(db, hike)
     except PublicationError as exc:
@@ -669,45 +689,122 @@ def save_hike(
     return result
 
 
-@router.put("/{hike_id}/automation/{group}", response_model=HikeRead)
-def set_hike_automation(
-    hike_id: UUID, group: str, payload: WandChange, request: Request, db: DatabaseSession
-) -> HikeRead:
+def apply_hike_automation(
+    db: Session,
+    hike: Hike,
+    choices: dict[str, WandChange],
+    now: datetime,
+    *,
+    rebuild_calendar: bool = False,
+) -> None:
+    register_source = None
+    for group, payload in choices.items():
+        if group not in HIKE_GROUPS:
+            raise HTTPException(404, "Automation group not found.")
+        if (
+            group in {"stopping_stage", "stopping_coordinates"}
+            and hike.status != HikeStatus.ABORTED
+        ):
+            raise HTTPException(409, "Stopping information is available for aborted hikes.")
+        if group == "overnight_register" and (
+            hike.status not in TERMINAL or hike.time_zone is None
+        ):
+            raise HTTPException(409, "Set a time zone on a finished hike to automate its stays.")
+        field = GROUPS[group].fields[0]
+        if (
+            payload.source is not None
+            and field in DATE_EDITABILITY
+            and hike.status not in DATE_EDITABILITY[field]
+        ):
+            raise hike_field_error(field, "This date cannot be edited in the current lifecycle.")
+        try:
+            if (
+                group == "overnight_register"
+                and payload.source is not None
+                and payload.enabled is None
+            ):
+                register_source = payload.source
+            else:
+                apply_choice(hike, group, payload.enabled, payload.source)
+        except ValueError as exc:
+            raise hike_field_error(field, str(exc)) from exc
+    validate_actual_dates(hike)
+    reconcile_hike(
+        db, hike, now, register_source=register_source, rebuild_calendar=rebuild_calendar
+    )
+
+
+def automation_hike(db: Session, hike_id: UUID, expected: str | None) -> Hike:
     lock_tracking(db)
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HTTPException(404, "Hike not found.")
-    if group not in HIKE_GROUPS:
-        raise HTTPException(404, "Automation group not found.")
-    if payload.expected is not None and payload.expected != publication_revision(hike):
+    if expected is not None and expected != publication_revision(hike):
         raise HTTPException(412, {"code": "context_changed"})
-    if group in {"stopping_stage", "stopping_coordinates"} and hike.status != HikeStatus.ABORTED:
-        raise HTTPException(409, "Stopping information is available for aborted hikes.")
-    if group == "overnight_register" and (hike.status not in TERMINAL or hike.time_zone is None):
-        raise HTTPException(409, "Set a time zone on a finished hike to automate its stays.")
-    field = GROUPS[group].fields[0]
-    if (
-        payload.source is not None
-        and field in DATE_EDITABILITY
-        and hike.status not in DATE_EDITABILITY[field]
-    ):
-        raise hike_field_error(field, "This date cannot be edited in the current lifecycle.")
-    try:
-        if group == "overnight_register" and payload.source is not None and payload.enabled is None:
-            reconcile_hike(db, hike, datetime.now(UTC), register_source=payload.source)
-        else:
-            apply_choice(hike, group, payload.enabled, payload.source)
-            validate_actual_dates(hike)
-            reconcile_hike(db, hike, datetime.now(UTC))
-        validate_final_publication(db, hike)
-    except PublicationError as exc:
-        raise HTTPException(422, exc.issues) from exc
-    except ValueError as exc:
-        raise hike_field_error(GROUPS[group].fields[0], str(exc)) from exc
+    return hike
+
+
+def automation_snapshot(db: Session, hike: Hike, request: Request) -> HikeRead:
     english = _translation(db, hike.id, SOURCE_LOCALE)
     if english is None:
         raise HTTPException(409, "English source translation is missing.")
-    result = _detail(db, hike, english, request, admin=True)
+    return _detail(db, hike, english, request, admin=True)
+
+
+@router.post(
+    "/{hike_id}/automation/preview",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def preview_hike_automation(
+    hike_id: UUID, payload: HikeAutomationEdits, request: Request, db: DatabaseSession
+) -> HikeRead:
+    hike = automation_hike(db, hike_id, payload.expected)
+    preview = db.begin_nested()
+    try:
+        apply_hike_automation(db, hike, payload.choices, datetime.now(UTC))
+        return automation_snapshot(db, hike, request)
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
+    finally:
+        preview.rollback()
+
+
+@router.put("/{hike_id}/automation/{group}", response_model=HikeRead)
+def set_hike_automation(
+    hike_id: UUID, group: str, payload: WandChange, request: Request, db: DatabaseSession
+) -> HikeRead:
+    hike = automation_hike(db, hike_id, payload.expected)
+    try:
+        apply_hike_automation(db, hike, {group: payload}, datetime.now(UTC))
+        validate_final_publication(db, hike)
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
+    result = automation_snapshot(db, hike, request)
+    db.commit()
+    return result
+
+
+@router.post(
+    "/{hike_id}/recalculate",
+    dependencies=[Depends(require_admin_auth), Depends(require_local)],
+    openapi_extra={"x-admin-only": True},
+)
+def recalculate(hike_id: UUID, expected: str, request: Request, db: DatabaseSession) -> HikeRead:
+    hike = automation_hike(db, hike_id, expected)
+    try:
+        reset_calendar_results(db, hike)
+        replay = db.get(HikeReplay, hike.id) if hike.status == HikeStatus.ONGOING else None
+        reconcile_hike(
+            db,
+            hike,
+            (replay.position if replay else None) or datetime.now(UTC),
+            rebuild_calendar=True,
+        )
+        validate_final_publication(db, hike)
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
+    result = automation_snapshot(db, hike, request)
     db.commit()
     return result
 

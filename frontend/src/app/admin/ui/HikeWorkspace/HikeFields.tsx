@@ -1,4 +1,4 @@
-import { memo, useCallback } from 'react'
+import { memo, useContext, useCallback } from 'react'
 import { Box, MenuItem, TextField } from '@mui/material'
 import {
   IconBook,
@@ -13,14 +13,13 @@ import {
 } from '@tabler/icons-react'
 import { useEditorRead } from '../useEditorRead'
 import { RouteScope, readRouteScope, templateStageLabel, templateStages } from '../RouteScope'
-import { HikeAutomationIndicator } from '../HikeAutomationIndicator'
+import { HikeAutomation, HikeAutomationIndicator } from '../HikeAutomationIndicator'
 import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
 import { FieldHelp } from '../FieldHelp'
 import { Panel, Panels, PanelStack } from '../EditorPanels'
-import { minimumComparisonWidth, usableInputWidth } from '../adminFormLayout'
 import { HikeCards } from './HikeCards'
 import { entityIcons } from '@/admin/entities'
 import { api } from '@/admin/client'
@@ -128,10 +127,11 @@ export const HikeFields = memo(function HikeFields({
 }: HikeFieldsProps) {
   const context = { ...editorContext, schema: schema.title || '', value }
   const references = referencesFor(resource, value, recordId)
+  const pendingWands = useContext(HikeAutomation)?.dirtyFields
   function modified(names: string[]) {
     return names.some((name) => {
       const path = name.split('.')
-      return !valuesEqual(fieldAt(value, path), fieldAt(baseline, path))
+      return pendingWands?.has(name) || !valuesEqual(fieldAt(value, path), fieldAt(baseline, path))
     })
   }
   const current = record(value)
@@ -222,6 +222,11 @@ export const HikeFields = memo(function HikeFields({
             select
             label={label}
             value={text(current.stop_stage)}
+            data-admin-field-dirty={
+              pendingWands?.has(key) ||
+              !valuesEqual(current.stop_stage, record(baseline).stop_stage) ||
+              undefined
+            }
             disabled={!templateId}
             error={Boolean(issues[key])}
             helperText={issues[key]}
@@ -282,6 +287,7 @@ export const HikeFields = memo(function HikeFields({
       <Box
         key={name}
         data-field={name}
+        data-admin-field-dirty={pendingWands?.has(name) || undefined}
         sx={{
           minWidth: 0,
           position: 'relative',
@@ -301,13 +307,7 @@ export const HikeFields = memo(function HikeFields({
     case 'journey':
       return (
         <PanelStack>
-          <Panels
-            formWidths={['wide', 'medium']}
-            minContentWidths={[
-              undefined,
-              minimumComparisonWidth(usableInputWidth.dateTime, true, true),
-            ]}
-          >
+          <Panels formWidths={['medium', 'compact']} weights={[2, 1]}>
             <Panel
               dirty={modified(
                 paths.filter(
@@ -330,57 +330,57 @@ export const HikeFields = memo(function HikeFields({
                 )
                 .map((name) => field(name))}
             </Panel>
-            <Panel
-              dirty={modified(hikePanelFields.timeline)}
-              title={c.timeline}
-              icon={IconCalendarClock}
-            >
-              <HikeDates
-                showAutomation
-                schema={schema}
-                issues={issues}
-                root={context}
-                value={value}
-                baseline={baseline}
-                onChange={(next) => {
-                  onChange(next, value)
-                }}
-              />
-            </Panel>
+            {field('tag_ids')}
           </Panels>
-          {field('tag_ids')}
+          <Panel
+            dirty={modified(hikePanelFields.timeline)}
+            title={c.timeline}
+            icon={IconCalendarClock}
+          >
+            <HikeDates
+              showAutomation
+              schema={schema}
+              issues={issues}
+              root={context}
+              value={value}
+              baseline={baseline}
+              onChange={(next) => {
+                onChange(next, value)
+              }}
+            />
+          </Panel>
         </PanelStack>
       )
     case 'supplementary':
       return <Panel formWidth="medium">{paths.map((name) => field(name))}</Panel>
     case 'route':
       return (
-        <>
-          <Panels formWidths={['wide', 'compact']}>
-            <Panel
-              dirty={modified(hikePanelFields.selectedRoute)}
-              title={c.selectedRoute}
-              formWidth="wide"
-              icon={entityIcons.trackCollection}
-            >
-              {field('location_id')}
-              {field('track_collection_id')}
-              {replacementLocked && <FieldHelp>{messages.routeScope.replacementOngoing}</FieldHelp>}
-              {templateId && (
-                <RouteScope
-                  key={templateId}
-                  value={readRouteScope(current)}
-                  stages={templateStages(template.data)}
-                  issues={{ ...stageRangeIssue, ...issues }}
-                  onChange={({ direction, start_stage, end_stage }) => {
-                    onChange(
-                      { ...current, route_direction: direction, start_stage, end_stage },
-                      value,
-                    )
-                  }}
-                />
-              )}
-            </Panel>
+        <PanelStack>
+          <Panel
+            dirty={modified(hikePanelFields.selectedRoute)}
+            title={c.selectedRoute}
+            formWidth="wide"
+            icon={entityIcons.trackCollection}
+          >
+            {field('location_id')}
+            {field('track_collection_id')}
+            {replacementLocked && <FieldHelp>{messages.routeScope.replacementOngoing}</FieldHelp>}
+            {templateId && (
+              <RouteScope
+                key={templateId}
+                value={readRouteScope(current)}
+                stages={templateStages(template.data)}
+                issues={{ ...stageRangeIssue, ...issues }}
+                onChange={({ direction, start_stage, end_stage }) => {
+                  onChange(
+                    { ...current, route_direction: direction, start_stage, end_stage },
+                    value,
+                  )
+                }}
+              />
+            )}
+          </Panel>
+          <Panels formWidths={['compact', 'standard']}>
             <Panel
               dirty={modified(hikePanelFields.metrics)}
               title={c.routeMetrics}
@@ -389,18 +389,18 @@ export const HikeFields = memo(function HikeFields({
             >
               {hikePanelFields.metrics.map((name) => field(name))}
             </Panel>
+            <Panel
+              dirty={modified(hikePanelFields.namedRoute)}
+              title={messages.tags.namedRoute}
+              disabled={namedRouteDisabled}
+              unavailableReason={trailLocation ? messages.tags.namedRouteTrail : null}
+              formWidth="standard"
+              icon={IconDirections}
+            >
+              {hikePanelFields.namedRoute.map((name) => field(name))}
+            </Panel>
           </Panels>
-          <Panel
-            dirty={modified(hikePanelFields.namedRoute)}
-            title={messages.tags.namedRoute}
-            disabled={namedRouteDisabled}
-            unavailableReason={trailLocation ? messages.tags.namedRouteTrail : null}
-            formWidth="standard"
-            icon={IconDirections}
-          >
-            {hikePanelFields.namedRoute.map((name) => field(name))}
-          </Panel>
-        </>
+        </PanelStack>
       )
     case 'geography': {
       const stoppingPointApplies = current.status === 'aborted'

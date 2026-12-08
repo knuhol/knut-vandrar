@@ -13,12 +13,13 @@ from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.maps.config import load_config
 from knut_vandrar_backend.maps.geometry import distance, route_data, selected_tracks
-from knut_vandrar_backend.maps.progress import project_stop, route_metrics
+from knut_vandrar_backend.maps.progress import project_stop
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.stages.route import Stage, route_stages
+from knut_vandrar_backend.stages.route import Stage, planned_metrics, route_stages
 from knut_vandrar_backend.tracking.match import Projection, Route
+from knut_vandrar_backend.tracks.source_metrics import supplied_stage_metrics
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class CompiledRoute:
     matched_stop_stage: UUID | None = None
     planned_distance_metres: float | None = None
     planned_ascent_metres: float | None = None
+    planned_descent_metres: float | None = None
     optimized_recording: bool = False
 
 
@@ -138,7 +140,17 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
             if hike.stop_stage
             else matched
         )
-    metrics = (None, None) if aborted and stop is None else route_metrics(lines, stop)
+    ordered = {row.id: row for row in selection.routes}
+    supplied = {
+        feature["properties"]["track_id"]: supplied_stage_metrics(
+            ordered[feature["properties"]["track_id"]], reversed_file=reverse
+        )
+        for feature, (_, reverse) in zip(features, data["files"], strict=True)
+    }
+    stages = route_stages(features, index, supplied)
+    metrics = (
+        (None, None, None) if aborted and stop is None else planned_metrics(stages, lines, stop)
+    )
     result = CompiledRoute(
         revision,
         lines,
@@ -149,11 +161,12 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
         data["circular"],
         index,
         stop.marker() if stop else None,
-        route_stages(features, index),
+        stages,
         data["files"],
         matched.stage_id if matched else None,
         planned_distance_metres=metrics[0],
         planned_ascent_metres=metrics[1],
+        planned_descent_metres=metrics[2],
         optimized_recording=bool(collection.details.get("optimized_recording")),
     )
     with _cache_lock:

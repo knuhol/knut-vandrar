@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from knut_vandrar_backend.maps.elevation import ElevationTotals
 from knut_vandrar_backend.maps.geometry import distance
 
 
@@ -74,27 +75,43 @@ def project_stop(
     return candidates[0]
 
 
+@dataclass(frozen=True)
+class GeometryMetrics:
+    distance: float
+    elevation: ElevationTotals
+    edges: int
+
+    @property
+    def complete_elevation(self) -> bool:
+        return self.edges > 0 and self.elevation.pairs == self.edges
+
+
+def geometry_metrics(
+    lines: list[list[list[float]]], stop: StopProjection | None = None
+) -> GeometryMetrics:
+    metres = 0.0
+    edges = 0
+    elevation = ElevationTotals()
+    for line_index, line in enumerate(lines):
+        measured = line
+        if stop is not None and stop.line == line_index:
+            measured = line[: stop.edge + 1]
+            if stop.fraction > 0:
+                a, b = line[stop.edge : stop.edge + 2]
+                endpoint = stop.coordinates[:2]
+                if len(a) > 2 and len(b) > 2:
+                    endpoint.append(a[2] + (b[2] - a[2]) * stop.fraction)
+                measured.append(endpoint)
+        edges += max(0, len(measured) - 1)
+        metres += sum(distance(a, b) for a, b in zip(measured, measured[1:], strict=False))
+        elevation.add_samples(point[2] if len(point) > 2 else None for point in measured)
+        if stop is not None and stop.line == line_index:
+            break
+    return GeometryMetrics(metres, elevation, edges)
+
+
 def route_metrics(
     lines: list[list[list[float]]], stop: StopProjection | None = None
 ) -> tuple[float, float | None]:
-    metres = ascent = 0.0
-    has_elevation = True
-    traversed = False
-    for line_index, line in enumerate(lines):
-        for edge, (a, b) in enumerate(zip(line, line[1:], strict=False)):
-            clipped = stop is not None and (line_index, edge) == (stop.line, stop.edge)
-            if clipped:
-                assert stop is not None
-                if stop.fraction == 0:
-                    return metres, ascent if has_elevation and traversed else None
-                metres += distance(a, stop.coordinates)
-            else:
-                metres += distance(a, b)
-            traversed = True
-            if len(a) > 2 and len(b) > 2:
-                ascent += max(b[2] - a[2], 0) * (stop.fraction if clipped and stop else 1)
-            else:
-                has_elevation = False
-            if clipped:
-                return metres, ascent if has_elevation and traversed else None
-    return metres, ascent if has_elevation and traversed else None
+    measured = geometry_metrics(lines, stop)
+    return measured.distance, measured.elevation.ascent if measured.complete_elevation else None

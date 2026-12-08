@@ -126,6 +126,7 @@ export function AdminApp({
                   key={route.resource.name + '/' + route.recordId}
                   resource={route.resource}
                   recordId={route.recordId}
+                  developer={environment === 'local'}
                   onDirtyChange={onDirtyChange}
                 />
               ) : (

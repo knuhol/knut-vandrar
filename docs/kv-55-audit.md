@@ -479,3 +479,90 @@ All 185 field dispositions passed. The follow-up closed the 25 dispositions stil
 | 183 | Field progress estimate | [tracking.py](../backend/src/knut_vandrar_backend/api/tracking.py), [field.py](../backend/src/knut_vandrar_backend/api/field.py) | **PASS** | Forecast stays in response projection. Planned and actual dates are separate lifecycle fields. |
 | 184 | Replay fixture/verification | [replay.py](../backend/src/knut_vandrar_backend/tracking/replay.py), [field.py](../backend/src/knut_vandrar_backend/api/field.py) | **PASS** | Local-only fixture flow and native replay recovery tested. |
 | 185 | Replay clock/bounds/speed | [replay.py](../backend/src/knut_vandrar_backend/tracking/replay.py), [field.py](../backend/src/knut_vandrar_backend/api/field.py) | **PASS** | Independent replay clock/range and speed controls exercised. |
+
+## Batch 11 owner acceptance audit
+
+### V50 · Historical stage results
+
+**Batch 11 checkpoint.** The local snapshot at the time contains 119 result rows. Only 100 use the archived UUID pairs. The effective stage information in the surviving 75 protected rows matches the pre-V50 acceptance snapshot. The 25 other surviving UUID pairs have lost their timestamp and date/time protection in storage. The new automatic evidence consists of 17 recorded-GPX crossings for *Bergslagsleden: my first thru-hike* and eight inReach crossings for *Bruksleden: more route-finding than I came for*. The API was reflecting these stored results.
+
+| Historical hike | Archived results | Current acceptance comparison |
+| --- | ---: | --- |
+| Sörmlandsleden: 600 km on my own terms | 62 | All 62 protected and unchanged |
+| Jämtland: taking the long way back to familiar mountains | 7 | All seven protected and unchanged |
+| Jämtlandstriangeln: perhaps I wasn't a beginner anymore | 3 | All three protected and unchanged |
+| Treparksmötet: not usually one for views | 3 | All three protected and unchanged |
+| Bruksleden: more route-finding than I came for | 8 | Eight surviving stage UUIDs have unprotected automatic results |
+| Bergslagsleden: my first thru-hike | 17 | Seventeen surviving stage UUIDs have unprotected automatic results |
+| Bergslagsleden: back to a quieter routine | 17 | All 17 original stage UUIDs are absent from this hike’s current assignments. A different template contributes 17 new stage UUIDs. |
+| A shakedown hike on Rövarleden and Järnsjöleden | 2 | Both original stage UUIDs are absent from this hike’s current assignments. A different template contributes two new stage UUIDs. |
+| Lemmenjoki: a sauna I hadn't planned on | 0 | No archived stage result |
+| Muddus: looking experienced, learning otherwise | 0 | No archived stage result |
+| Syöte: our first Finnish national park | 0 | No archived stage result |
+
+The offline replay upgraded the exact local pre-V50 archive at revision 058 through 059 and 060. It matched all 119 hike and stage UUID pairs, both override fields, automatic evidence and status data. The pre-V50 archive already contained one cleared stage 17 override on the quieter-routine Bergslagsleden hike. The original archive independently supplied its timestamp. The clean original-archive rehearsal matched all 119 effective timestamps, including the six explicit legacy overrides, and protected all 119. Its approved traversal matched the acceptance baseline. The legacy archive had no direction column. Canonical migration used the original GPX orientation and approved Bergslagsleden correction.
+
+The missing IDs coincide with later template replacements. Runtime template replacement clears the old associations and calendar recalculation can replace individual result rows, producing the patterns found. Explicit later automation activation can also clear protection. The available logs did not identify which request or owner action caused each transition. V50’s migration does not replace route UUIDs or clear stored timestamp/date columns. The earlier audit proved migration on disposable snapshots. Its passing row count and migration comparison did not cover later data changes on the owner’s running database.
+
+The pre-migration archive, current recoverable snapshot, exact CSV/JSON comparison and a rolled-back recovery test provide the recovery evidence. The test restored only the 25 same-UUID results using exact persisted-value, template and hike guards. A simulated subsequent protected date-only edit failed the guard. The batch 11 evidence left the cause and editorial intent of those changes open. The 19 replacement stages have different GPX digests, so their original results cannot be mapped confidently by position or name. There was no recovery write to the owner’s database.
+
+Relevant code [V50 migration](../backend/alembic/versions/v50_stage_automation.py) · [Template replacement](../backend/src/knut_vandrar_backend/tracks/selection.py) · [Calendar reset](../backend/src/knut_vandrar_backend/hikes/reconcile.py)
+
+### V48 and V52–V57 · Implementation and verification
+
+- V48 fixes the shared row grid. Named relationship categories occupy explicit grid columns with no artificial card. The bug was the shared only-child column span. Locations retain their existing empty text, and Route templates can leave a grid slot vacant.
+- V52 uses one acknowledged hike snapshot for derived values and dependent record reads. Previously the overnight read changed only after dataset edits. A separate stage trigger omitted some recalculation routes. The observed accommodation failure follows from requesting an obsolete stay UUID after regeneration. Lookup and snap use the new ID when the refreshed review list confirms it.
+- V53 and V54 use the save scope and the existing automation rules for staged and autosaved wand changes. Preview routes reuse the mutation calculation inside a rolled-back transaction. Stage and overnight bulk saves use guarded baselines. Existing dirty feedback covers typed values and scoped wand previews. Acknowledgements keep any later edits in the mounted form. The pending dirty state and source colours remain independent.
+- V55 uses the local developer entitlement and existing reset, recalculation and publication validation. The revision is checked while holding the same tracking and hike locks as editor mutations.
+- V56 associates dependency state with the shared entity actions. Locations and Route templates display a contextual reason for unavailable unpublishing. The backend checks published dependencies again under the existing lock. Hikes retain their lifecycle restriction.
+- V57 uses the shared content-width panel grid and source upload component. The Named route disabled presentation and the Actual route files save boundary remain shared.
+
+### V58 · Read-only methodology
+
+The 16 stored GPX recordings reproduce 7,651 m from 7,650.6 m of raw positive change, compared with the owner’s Garmin aggregate of 5,902 m. The [technical report](kv-55-metrics-investigation.md) contains each file, source calculations, exact Plotaroute metadata keys, filtering diagnostics and unresolved methodology decisions.
+
+### Batch 11 verification evidence
+
+Chromium verified linked-entity column positions with present and absent categories at 1440, 820 and 390 px. The panel pairs were inspected at 1440, 1000 and 390 px, including a 672 px editor content area after the sidebar. The Named route panel used the accepted disabled treatment. Past-hike creation and editing shared the separately styled uploads.
+
+On disposable data, Chromium saved, replaced and removed GPX and KML with both dependent reads refreshed inside the mounted editor. An injected write failure left both staged uploads ready for retry. Template attachment and replacement, reverse traversal, partial stage scope, time-zone and tracking-boundary resets, and a change of lifecycle were also exercised in the mounted editor. A confirmed developer reset recreated a stay under a new UUID, cleared a disposable protected stage date, and allowed nearby lookup and POI snapping without a reload. Chromium also verified dirty blocking and cancellation on a published copy, then confirmed recalculation preserved independently protected ascent. Published manual route, stage-bulk and overnight-bulk previews left the saved values unchanged until Save. The delayed mobile replay retained the yellow local state during preview, save and a controlled failure. An edit made before the prior acknowledgement persisted separately.
+
+The full backend run passed 381 tests with 53 environment-dependent skips. A separate native PostgreSQL run passed six dependency checks, including the two new concurrent unpublish cases. The final targeted backend suite also verified guarded previews and transactional rollback for stage and overnight bulk operations. The full frontend suite passed 510 tests, followed by 16 focused checks. Backend and frontend types, formatting, generated OpenAPI reproduction and the frontend production build passed. Full frontend lint reports two pre-existing empty Tags modules. The changed code passed lint.
+
+The browser evidence covered representative scoped wand changes. The batch 12 owner decision and acceptance sequence below govern the remaining work.
+
+## Batch 12 owner acceptance audit
+
+### V50 · Single-stage presentation
+
+The Stages editor was treating a one-stage itinerary as a management workspace. The loaded selection now uses the same unavailable section and Not applicable badge as other inapplicable sections, with an explanation and no management controls. Multi-stage status and completion date/time groups retain their approved behaviour.
+
+Chromium opened one-stage and 17-stage itineraries in both directions. The one-stage fixtures displayed the badge and explanation with their saved date-only value and protection unchanged in the API before and after the read. The multi-stage fixtures displayed both independent groups. The owner no longer observes the batch 11 data loss. No restoration or public presentation change was made. Compare the 119 historical results independently during the future authorised import.
+
+### V56 · Entity actions
+
+Per-button explanations contributed to intrinsic button-container width and allowed a row to move away from the heading. The shared header now owns one action row, one muted information area below it and one red error area above. Both areas share helper typography and derive their width from the layout. The shared top progress indicator covers persistence and dependent stage and overnight readbacks. Publication field validation remains visible at its controls. Entity eligibility, backend enforcement and scoped persistence retain their existing mechanisms.
+
+Chromium inspected Hikes, Locations, Route templates, Page locales, Tags and Tag groups in the running editor. It exercised an unrestricted row, short and long restrictions, multiple restrictions, a standalone failure, multiple errors, errors with restrictions, a delayed operation, success, failure and a 390 px responsive layout. Native PostgreSQL checks exercised the transactional Location and Route template publication dependency guards. Field's active hike header shares the action component. Field start-to-finish operational acceptance remains in the targeted follow-up.
+
+For the desktop Location, the two buttons stayed at x=1097.30 and 1274.36 CSS px, with widths 165.06 and 141.08 px, height 44 px and gap 12 px. Adding, removing or combining messages left these measurements unchanged. Both message areas started at x=1097.30 px. At a 390 px viewport they used the available 366 px with no horizontal scrolling. An intercepted delayed Hike operation kept one indicator through a delayed overnight review read, then cleared it on acknowledgement.
+
+### V57 · General panels
+
+The shared layout had required two equal wide form columns for Identity and Tags. It now supports unequal preferred column weights and uses the existing medium and compact width presets for this pair. Identity keeps its own field width and takes the wider column. At 1,112 px of content the panels measured 704 px and 396 px, with a 12 px gap. At 932 px the columns measured 524 px and 396 px. They stacked at 672 and 342 px. Chromium verified all four actual content widths. The other V57 panel pairings retain their approved layouts.
+
+### V58 · Metric calculation and persistence
+
+The old methodology summed every positive elevation step and treated stored Plotaroute figures as reference metadata. The shared 3 m hysteresis detector now handles eligible GPX and inReach elevation runs and their boundaries. Complete stages consume valid source measurements if their geometry matches. Partial stopping stages use the clipped geometry. Metric selection and manual protection still run through the existing wand registry.
+
+The original 16 GPX files reproduce 7,650.6 m raw ascent and 5,898.2 m with hysteresis. The independent Garmin reference is 5,902 m. The original source reports for the 17 selected Plotaroute stages total 286.168 km, 4,981 m ascent and 4,819 m descent in the effective geometry direction. The earlier reference omitted stage 1. The source regression, direction, boundary, protection and persistence details are recorded in the [methodology report](kv-55-metrics-investigation.md).
+
+The isolated refresh reconciled 14 hikes from an acceptance restore and 11 hikes in the archive rehearsal. Both comparisons preserved all 119 stage rows, protected distance/ascent, overnight rows, recorded and inReach evidence and route rows. A repeat preview found zero changes in both. The owner’s local acceptance database and media were not reset or migrated. The future authorised migration requires a matched archive and complete media and a fresh independent comparison.
+
+### Automated verification
+
+The full frontend suite passed 511 tests across 92 suites. The full backend run passed 445 tests, including native PostgreSQL, migration, concurrency, media recovery and original archive fixtures. The focused V58 regressions cover noise, solid climbs and descents, reversals, discontinuities, missing elevation, partial stops and stops at a stage endpoint, metadata validity and protection. Type checks, backend lint and formatting, frontend formatting, generated OpenAPI reproduction, the frontend production build and the backend package build passed. ESLint passed on the changed frontend files. Full frontend lint reports only two pre-existing empty Tags modules.
+
+### Acceptance and release
+
+KV-55 remains In Progress. The 103-scenario checklist remains available with its owner results. Batch 12 owner acceptance precedes the separately authorised data and media migration, independent integrity review, real-world hike documentation and targeted live tracking, automatic discovery and Field checks. Final technical verification and explicit release approval follow those steps.

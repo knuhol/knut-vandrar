@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 
 import { DraftBadge } from '../DraftBadge'
-import { DirectoryLink, DirectoryRow } from '../EntityList/DirectoryParts'
+import { DirectoryLink, DirectoryRelationship, DirectoryRow } from '../EntityList/DirectoryParts'
 import type { Location, NamedLink } from '../EntityList/DirectoryRead'
 import {
   RelationshipCollection,
@@ -50,44 +50,47 @@ export function LocationDisclosures({
   padded?: boolean
 }) {
   const owner = location.name || messages.entityList.untitled
-  return (
+  const hikes = (!padded || Boolean(location.hike_count)) && (
+    <RelationshipDisclosure
+      entity="hike"
+      count={location.hike_count ?? 0}
+      owner={owner}
+      padded={padded}
+      single={
+        location.single_hike && <RelationLink link={{ ...location.single_hike, entity: 'hike' }} />
+      }
+    >
+      <NamedLinks locationId={location.id} relation="hikes" count={location.hike_count ?? 0} />
+    </RelationshipDisclosure>
+  )
+  const templates = (!padded || Boolean(location.track_collection_count)) && (
+    <RelationshipDisclosure
+      entity="trackCollection"
+      count={location.track_collection_count ?? 0}
+      owner={owner}
+      padded={padded}
+      single={
+        location.single_track_collection && (
+          <RelationLink link={{ ...location.single_track_collection, entity: 'trackCollection' }} />
+        )
+      }
+    >
+      <NamedLinks
+        locationId={location.id}
+        relation="track-collections"
+        count={location.track_collection_count ?? 0}
+      />
+    </RelationshipDisclosure>
+  )
+  return padded ? (
     <>
-      {(!padded || Boolean(location.hike_count)) && (
-        <RelationshipDisclosure
-          entity="hike"
-          count={location.hike_count ?? 0}
-          owner={owner}
-          padded={padded}
-          single={
-            location.single_hike && (
-              <RelationLink link={{ ...location.single_hike, entity: 'hike' }} />
-            )
-          }
-        >
-          <NamedLinks locationId={location.id} relation="hikes" count={location.hike_count ?? 0} />
-        </RelationshipDisclosure>
-      )}
-      {(!padded || Boolean(location.track_collection_count)) && (
-        <RelationshipDisclosure
-          entity="trackCollection"
-          count={location.track_collection_count ?? 0}
-          owner={owner}
-          padded={padded}
-          single={
-            location.single_track_collection && (
-              <RelationLink
-                link={{ ...location.single_track_collection, entity: 'trackCollection' }}
-              />
-            )
-          }
-        >
-          <NamedLinks
-            locationId={location.id}
-            relation="track-collections"
-            count={location.track_collection_count ?? 0}
-          />
-        </RelationshipDisclosure>
-      )}
+      {hikes}
+      {templates}
+    </>
+  ) : (
+    <>
+      <DirectoryRelationship column="first">{hikes}</DirectoryRelationship>
+      <DirectoryRelationship column="second">{templates}</DirectoryRelationship>
     </>
   )
 }

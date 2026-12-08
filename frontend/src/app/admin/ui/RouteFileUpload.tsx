@@ -1,6 +1,7 @@
-import { useCallback } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { Button, Stack } from '@mui/material'
 import { FieldHelp } from './FieldHelp'
+import { Panel, Panels } from './EditorPanels'
 import { UploadButton } from './UploadButton'
 import { useEditorRead } from './useEditorRead'
 import { api } from '@/admin/client'
@@ -10,6 +11,32 @@ import messages from '@/admin/messages/en.json'
 
 const labels = messages.hikeImport
 export type RouteUploadRole = 'planning' | 'recorded' | 'mapshare'
+
+export const actualRouteRoles = ['recorded', 'mapshare'] as const
+export type ActualRouteRole = (typeof actualRouteRoles)[number]
+
+export function ActualRoutePanels({
+  renderSource,
+  dirty,
+}: {
+  renderSource: (source: ActualRouteRole) => ReactNode
+  dirty?: (source: ActualRouteRole) => boolean
+}) {
+  return (
+    <Panels formWidths={['standard', 'standard']}>
+      {actualRouteRoles.map((source) => (
+        <Panel
+          key={source}
+          title={source === 'recorded' ? labels.actualRoute : messages.garmin.title}
+          entity={source === 'recorded' ? 'hike' : 'garmin'}
+          dirty={dirty?.(source)}
+        >
+          {renderSource(source)}
+        </Panel>
+      ))}
+    </Panels>
+  )
+}
 
 export function RouteFileUpload({
   source,

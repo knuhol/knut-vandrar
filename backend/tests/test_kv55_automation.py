@@ -466,3 +466,56 @@ def test_overlapping_stay_automation_reconciles_arrival_departure_and_dates(
     for group in ("arrival", "departure"):
         assert retained["automation"][group]["source"] is None
         assert retained["automation"][group]["alternatives"] == {}
+
+
+def test_scoped_wand_preview_is_read_only_and_save_is_atomic(client: TestClient) -> None:
+    created = draft(client, location(client), status="completed", recorded=file())
+    path = f"/api/hikes/{created['id']}"
+    original = read(client, path)
+    assert original["automation"]["distance"]["source"] == "recorded"
+    edit = {
+        "expected": original["publication_revision"],
+        "choices": {"distance": {"enabled": False}, "ascent": {"enabled": False}},
+    }
+    preview = client.post(path + "/automation/preview", json=edit)
+    assert preview.is_success, preview.text
+    for group in ("distance", "ascent"):
+        assert preview.json()["automation"][group]["source"] == "manual"
+        assert read(client, path)["automation"][group] == original["automation"][group]
+    scope = {
+        "context": {key: original[key] for key in ("published", "status")},
+        "changes": [],
+        "automation": edit,
+    }
+    stale = client.patch(path, json={**scope, "automation": {**edit, "expected": "stale"}})
+    assert stale.status_code == 412
+    save = client.patch(path, json=scope)
+    assert save.is_success, save.text
+    after = read(client, path)
+    assert after["automation"]["distance"]["source"] == "manual"
+    assert after["automation"]["ascent"]["source"] == "manual"
+    assert after["distance_km"] == original["distance_km"]
+    assert after["ascent_m"] == original["ascent_m"]
+
+
+def test_recalculate_is_local_revision_guarded_and_preserves_protected_hike_fields(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from knut_vandrar_backend.settings import settings
+    from knut_vandrar_backend.tracking import replay
+
+    created = draft(client, location(client), status="completed", recorded=file())
+    path = f"/api/hikes/{created['id']}"
+    original = patch_fields(client, path, distance_km=42)
+    query = {"expected": original["publication_revision"]}
+    monkeypatch.setattr(replay, "settings", replace(settings, deployment_environment="prod"))
+    assert client.post(path + "/recalculate", params=query).status_code == 404
+    monkeypatch.setattr(replay, "settings", replace(settings, deployment_environment="local"))
+    assert client.post(path + "/recalculate", params={"expected": "stale"}).status_code == 412
+    result = client.post(path + "/recalculate", params=query)
+    assert result.is_success, result.text
+    assert result.json()["distance_km"] == 42
+    assert result.json()["automation"]["distance"]["source"] == "manual"
+    assert result.json()["automation"]["ascent"] == original["automation"]["ascent"]

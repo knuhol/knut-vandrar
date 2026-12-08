@@ -14,6 +14,7 @@ from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.tracks.gpx import store
 from knut_vandrar_backend.tracks.selection import template_usage
+from knut_vandrar_backend.tracks.source_metrics import SOURCE_GEOMETRY_DIGEST
 
 
 @dataclass(frozen=True)
@@ -97,12 +98,13 @@ def add_stage(
 ) -> TrackRoute:
     segments(upload.data)
     protect_transaction(db, root)
+    digest = store(root, upload.data)
     stage = TrackRoute(
         collection_id=template.id,
         source_id=upload.source_id or uuid4().hex,
         position=position,
         reverse_geometry=upload.reverse_geometry,
-        digest=store(root, upload.data),
+        digest=digest,
         details={
             "route_name": None,
             "stage": upload.number,
@@ -113,6 +115,7 @@ def add_stage(
                     "source_order": upload.source_order,
                     "filename": upload.filename,
                     "source": upload.source_metadata,
+                    SOURCE_GEOMETRY_DIGEST: digest,
                 }
                 if upload.source_metadata is not None
                 else {}

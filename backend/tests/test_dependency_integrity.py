@@ -166,3 +166,74 @@ def test_delete_and_assignment_lock_orders(
         assert saved_hike.track_collection_id == (
             template_id if not delete_first and dependency == "selection" else None
         )
+
+
+@pytest.mark.parametrize("dependency", ["location", "template"])
+def test_unpublish_rechecks_a_concurrently_published_hike(
+    migrated_postgres: sessionmaker[Session], postgres_editor_client: TestClient, dependency: str
+) -> None:
+    from knut_vandrar_backend.tracking.discovery import lock_tracking
+
+    with migrated_postgres.begin() as db:
+        location = HikingLocation(published=True)
+        db.add(location)
+        db.flush()
+        template = TrackCollection(
+            location_id=location.id,
+            name="Concurrent publication",
+            source_id="concurrent-publication",
+            published=True,
+        )
+        db.add(template)
+        db.flush()
+        hike = Hike(
+            location_id=location.id,
+            track_collection_id=template.id,
+            route_direction=RouteDirection.FORWARD,
+            published=False,
+        )
+        db.add(hike)
+        db.flush()
+        location_id, template_id, hike_id = location.id, template.id, hike.id
+
+    def unpublish() -> int:
+        client = postgres_editor_client
+        if dependency == "location":
+            return client.post(
+                f"/api/locations/{location_id}/publication", json={"published": False}
+            ).status_code
+        return client.put(
+            f"/api/track-collections/{template_id}/publication", json={"published": False}
+        ).status_code
+
+    if dependency == "location":
+        result = postgres_editor_client.get(
+            "/api/admin-listings/locations/directory", params={"entity_id": str(location_id)}
+        ).json()
+        assert result["items"][0]["has_published_hikes"] is False
+    else:
+        assert postgres_editor_client.get(f"/api/track-collections/{template_id}").json()[
+            "can_unpublish"
+        ]
+
+    with ThreadPoolExecutor(max_workers=1) as pool, migrated_postgres() as db:
+        lock_tracking(db)
+        db.get_one(Hike, hike_id).published = True
+        db.flush()
+        pid = db.scalar(text("select pg_backend_pid()"))
+        pending = pool.submit(unpublish)
+        try:
+            deadline = monotonic() + 5
+            blocked = text(
+                "select exists (select 1 from pg_stat_activity where :pid = any(pg_blocking_pids(pid)))"
+            )
+            while True:
+                db.execute(text("select pg_stat_clear_snapshot()"))
+                if db.scalar(blocked, {"pid": pid}):
+                    break
+                assert monotonic() < deadline and not pending.done()
+                sleep(0.01)
+            db.commit()
+        finally:
+            db.rollback()
+        assert pending.result(timeout=5) == 409

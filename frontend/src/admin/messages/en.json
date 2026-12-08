@@ -566,6 +566,7 @@
     "publishLocale": "Publish the {language} version of {page} at {pathname}?",
     "unpublishLocale": "Remove the {language} version of {page} from {pathname}? Its content remains available as a draft.",
     "deleteLocation": "Permanently delete “{name}”, including its logo and descriptions?",
+    "locationUnpublishDependencies": "Unpublish or reassign linked hikes before unpublishing this location.",
     "locationDependencies": "Resolve the linked hikes and route templates before deleting this location.",
     "pageCaptions": {
       "page_key": "Page",
@@ -668,6 +669,7 @@
     },
     "deleteCollection": "Delete route template",
     "confirmDelete": "Permanently delete the route template “{name}”?",
+    "unpublishDependencies": "Replace this template on published hikes before unpublishing it.",
     "deleteDependencies": "Replace this template on the hikes that use it before deleting it.",
     "roles": {
       "owner": "Owner",
@@ -923,6 +925,7 @@
     },
     "templateFirst": "Select and save a route template to manage stage completion.",
     "noStages": "This route template has no stages.",
+    "singleStageCompletion": "Stage completion is only applicable to hikes with more than one stage.",
     "noFields": "This section does not apply to the current selection.",
     "afterSaving": "Save changes to edit translations.",
     "linkedHikes": "Linked hikes",
@@ -1022,6 +1025,7 @@
     "saveAchievement": "Save achievement",
     "savePhoto": "Save photo text",
     "saveStay": "Save stay",
+    "revertWands": "Revert wand changes",
     "saveStage": "Save stage completion",
     "waitOperation": "Wait for the current operation to finish."
   },
@@ -1341,6 +1345,9 @@
     "hidePassword": "Hide password"
   },
   "developer": {
+    "recalculate": "Recalculate hike",
+    "recalculating": "Recalculating hike",
+    "recalculated": "Hike recalculated.",
     "title": "Dev tools",
     "duplicateTitle": "Create hike duplicate for replay",
     "source": "Completed source hike",

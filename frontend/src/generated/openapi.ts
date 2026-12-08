@@ -2816,6 +2816,75 @@ export const openapi = {
         "x-admin-only": true
       }
     },
+    "/api/hikes/{hike_id}/stages/automation/preview": {
+      "post": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Preview Itinerary Automation",
+        "operationId": "preview_itinerary_automation_api_hikes__hike_id__stages_automation_preview_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageBulkWandChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminStageRead"
+                  },
+                  "title": "Response Preview Itinerary Automation Api Hikes  Hike Id  Stages Automation Preview Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
     "/api/hikes/{hike_id}/stages/automation": {
       "put": {
         "tags": [
@@ -2845,7 +2914,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BulkWandChange"
+                "$ref": "#/components/schemas/StageBulkWandChange"
               }
             }
           }
@@ -2882,6 +2951,81 @@ export const openapi = {
             "description": "API write access is not configured"
           }
         }
+      }
+    },
+    "/api/hikes/{hike_id}/stages/{track_id}/preview": {
+      "post": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Preview Stage Override",
+        "operationId": "preview_stage_override_api_hikes__hike_id__stages__track_id__preview_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Track Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SectionPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStageRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
       }
     },
     "/api/hikes/{hike_id}/stages/{track_id}": {
@@ -3496,6 +3640,134 @@ export const openapi = {
             "description": "API write access is not configured"
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "overnights"
+        ],
+        "summary": "Save Automation Edit",
+        "operationId": "save_automation_edit_api_hikes__hike_id__overnight_stays_automation_patch",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OvernightAutomationEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OvernightAutomationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/hikes/{hike_id}/overnight-stays/automation/preview": {
+      "post": {
+        "tags": [
+          "overnights"
+        ],
+        "summary": "Preview Automation Edit",
+        "operationId": "preview_automation_edit_api_hikes__hike_id__overnight_stays_automation_preview_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OvernightAutomationEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OvernightAutomationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
       }
     },
     "/api/hikes/{hike_id}/overnight-stays/{stay_id}/nearby-pois": {
@@ -5682,6 +5954,71 @@ export const openapi = {
         }
       }
     },
+    "/api/hikes/{hike_id}/automation/preview": {
+      "post": {
+        "tags": [
+          "hikes"
+        ],
+        "summary": "Preview Hike Automation",
+        "operationId": "preview_hike_automation_api_hikes__hike_id__automation_preview_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HikeAutomationEdits"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HikeRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
     "/api/hikes/{hike_id}/automation/{group}": {
       "put": {
         "tags": [
@@ -5753,6 +6090,70 @@ export const openapi = {
             "description": "API write access is not configured"
           }
         }
+      }
+    },
+    "/api/hikes/{hike_id}/recalculate": {
+      "post": {
+        "tags": [
+          "hikes"
+        ],
+        "summary": "Recalculate",
+        "operationId": "recalculate_api_hikes__hike_id__recalculate_post",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Expected"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HikeRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
       }
     },
     "/api/track-collections": {
@@ -10531,6 +10932,10 @@ export const openapi = {
             "type": "array",
             "title": "Country Codes"
           },
+          "has_published_hikes": {
+            "type": "boolean",
+            "title": "Has Published Hikes"
+          },
           "hike_count": {
             "type": "integer",
             "title": "Hike Count",
@@ -10567,7 +10972,8 @@ export const openapi = {
           "id",
           "name",
           "kind",
-          "published"
+          "published",
+          "has_published_hikes"
         ],
         "title": "AdminLocationRow"
       },
@@ -12968,6 +13374,29 @@ export const openapi = {
         "title": "HealthUnavailable",
         "description": "Error response when the database cannot be reached."
       },
+      "HikeAutomationEdits": {
+        "properties": {
+          "expected": {
+            "type": "string",
+            "title": "Expected"
+          },
+          "choices": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WandChange"
+            },
+            "type": "object",
+            "maxProperties": 11,
+            "minProperties": 1,
+            "title": "Choices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected",
+          "choices"
+        ],
+        "title": "HikeAutomationEdits"
+      },
       "HikeCoverSources": {
         "properties": {
           "full": {
@@ -14028,6 +14457,16 @@ export const openapi = {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/DatasetEdits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "automation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HikeAutomationEdits"
               },
               {
                 "type": "null"
@@ -16301,6 +16740,78 @@ export const openapi = {
           "id"
         ],
         "title": "OngoingHikeRead"
+      },
+      "OvernightAutomationEdit": {
+        "properties": {
+          "expected_revision": {
+            "type": "string",
+            "title": "Expected Revision"
+          },
+          "expected_stays": {
+            "items": {
+              "$ref": "#/components/schemas/OvernightStayRead"
+            },
+            "type": "array",
+            "title": "Expected Stays"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "register_choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WandChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stay_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stay Id"
+          },
+          "choices": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WandChange"
+            },
+            "type": "object",
+            "maxProperties": 5,
+            "title": "Choices"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SectionPatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_revision",
+          "expected_stays"
+        ],
+        "title": "OvernightAutomationEdit"
       },
       "OvernightAutomationRead": {
         "properties": {
@@ -19185,6 +19696,37 @@ export const openapi = {
         ],
         "title": "SocialFeedCard"
       },
+      "StageBulkWandChange": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/StageOverride"
+                },
+                "propertyNames": {
+                  "format": "uuid"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "StageBulkWandChange"
+      },
       "StageOrder": {
         "properties": {
           "before": {
@@ -20723,6 +21265,10 @@ export const openapi = {
             "type": "boolean",
             "title": "Can Delete"
           },
+          "can_unpublish": {
+            "type": "boolean",
+            "title": "Can Unpublish"
+          },
           "can_edit_structure": {
             "type": "boolean",
             "title": "Can Edit Structure"
@@ -20758,6 +21304,7 @@ export const openapi = {
           "location_id",
           "hike_id",
           "can_delete",
+          "can_unpublish",
           "can_edit_structure",
           "can_promote",
           "relations",

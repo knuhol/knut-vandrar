@@ -19,6 +19,7 @@ import { fieldHikingStatistics, fill } from './fieldPresentation'
 import { FieldReplayControls } from './FieldReplayControls'
 import { useFieldWorkspace } from './useFieldWorkspace'
 import { api } from '@/admin/client'
+import { entityActionErrors } from '@/admin/entityActions'
 import { confirmAdmin, confirmAdminWithText } from '@/admin/confirm'
 import {
   fieldPath,
@@ -41,7 +42,7 @@ type HeldReview = { hike: OngoingFieldHike; night: FieldNight }
 export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const { snapshot, readError, pending, run, refresh } = useFieldWorkspace()
   const [now, setNow] = useState(Date.now)
-  const [commandError, setCommandError] = useState('')
+  const [commandErrors, setCommandErrors] = useState<string[]>([])
   const [finishWarning, setFinishWarning] = useState('')
   const [testError, setTestError] = useState<{ target?: string; message: string }>()
   const [savedReview, setSavedReview] = useState(false)
@@ -70,11 +71,11 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
   }, [dirty, onDirtyChange])
 
   async function action(write: () => Promise<unknown>) {
-    setCommandError('')
+    setCommandErrors([])
     try {
       return await run('action', write)
     } catch (error) {
-      setCommandError(error instanceof Error ? error.message : messages.garmin.saveFailed)
+      setCommandErrors(entityActionErrors(error, messages.garmin.saveFailed))
       return false
     }
   }
@@ -199,9 +200,11 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
   return (
     <>
       {readError && <ReadError message={readError} retry={refresh} />}
-      {commandError && <AdminMessage severity="error" message={commandError} />}
+      {!hike && commandErrors.length > 0 && (
+        <AdminMessage severity="error" message={commandErrors.join(' ')} />
+      )}
       {finishWarning && <AdminMessage severity="warning" message={finishWarning} />}
-      {pending === 'action' && <OperationStatus label={labels.writing} />}
+      {!hike && pending === 'action' && <OperationStatus label={labels.writing} />}
       {hike ? (
         <>
           <EntityHeader
@@ -209,6 +212,8 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
             name={hike.name || labels.untitled}
             dirty={Boolean(held)}
             compact
+            actionErrors={commandErrors}
+            actionProgress={pending === 'action' ? labels.writing : undefined}
             metadata={<LifecycleStatus status="ongoing" />}
             actions={
               <>

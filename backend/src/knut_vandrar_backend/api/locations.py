@@ -29,7 +29,7 @@ from knut_vandrar_backend.api.schemas.location import (
     TranslationMetadata,
 )
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
 from knut_vandrar_backend.hikes.publication import normalize_discoveries
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import (
@@ -251,9 +251,7 @@ def set_location_publication(
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
         raise HTTPException(404, "Location not found")
-    if not payload.published and db.scalar(
-        select(Hike.id).where(Hike.location_id == entity.id, Hike.published).limit(1)
-    ):
+    if not payload.published and db.scalar(select(has_published_hikes(entity.id))):
         raise HTTPException(
             409, "Unpublish or reassign linked hikes before reverting this location to draft."
         )
