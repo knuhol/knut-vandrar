@@ -63,6 +63,25 @@ def source_fixes(
     ]
 
 
+def source_boundary(
+    db: Session,
+    hike: Hike,
+    source: ObservationSource,
+    *,
+    last: bool,
+    until: datetime | None = None,
+) -> Fix | None:
+    query = eligible_points(hike, source, until=until)
+    if last:
+        query = query.order_by(None).order_by(
+            GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()
+        )
+    row = db.scalar(query.limit(1))
+    return (
+        Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data) if row else None
+    )
+
+
 def awaiting_departure(db: Session, hike: Hike) -> bool:
     if hike.status != HikeStatus.ONGOING:
         return False

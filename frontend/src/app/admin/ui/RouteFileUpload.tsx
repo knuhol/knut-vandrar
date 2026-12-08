@@ -74,8 +74,9 @@ export function RouteFileUpload({
     file?.name.toLowerCase().endsWith('.zip') && Array.isArray(preview.data?.parts)
       ? preview.data.parts.map((part) => text(part))
       : []
-  const title = text(preview.data?.title)
-  const first = text(preview.data?.first)
+  const showOverview = source !== 'recorded' || parts.length < 2
+  const title = showOverview && text(preview.data?.title)
+  const first = showOverview && text(preview.data?.first)
   const last = text(preview.data?.last)
   return (
     <UploadButton

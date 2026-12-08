@@ -79,7 +79,7 @@ function EntityActionMessagesArea({
     <Stack
       data-entity-action-messages={error ? 'error' : 'information'}
       role={error ? 'alert' : 'status'}
-      gap={0.25}
+      gap={0.75}
       sx={{
         // Message text must not contribute to flex sizing of the action group.
         inlineSize: 0,

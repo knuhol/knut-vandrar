@@ -2,6 +2,7 @@
 
 from collections.abc import Set
 from datetime import datetime
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -44,29 +45,48 @@ def _dates(stay: Stay) -> list[str]:
     return [day.isoformat() for day in stay.dates]
 
 
-def _apply(
-    db: Session, hike: Hike, row: OvernightStay, choices: dict[str, Stay], now: datetime
-) -> None:
-    reconcile_group(row, "overnight_dates", {key: (_dates(stay),) for key, stay in choices.items()})
-    coordinates = {}
-    for key, stay in choices.items():
-        lon, lat = stay.coordinates[:2]
-        status = check_location(lat, lon, now)
-        if status == "water":
-            corrected = project_stay_to_land(db, hike, stay.coordinates, now)
-            if corrected is None:
-                continue
-            lon, lat = corrected[:2]
-        coordinates[key] = (lat, lon)
-    reconcile_group(row, "overnight_coordinates", coordinates)
-    reconcile_group(row, "arrival", {key: (stay.arrival,) for key, stay in choices.items()})
-    reconcile_group(
-        row,
-        "departure",
-        {key: (stay.departure,) for key, stay in choices.items() if stay.departure is not None},
-    )
+STAY_EVIDENCE_GROUPS = frozenset(
+    {"overnight_dates", "overnight_coordinates", "arrival", "departure"}
+)
 
-    reconcile_stay_accommodation(db, row, now)
+
+def _apply(
+    db: Session,
+    hike: Hike,
+    row: OvernightStay,
+    choices: dict[str, Stay],
+    now: datetime,
+    groups: frozenset[str] = STAY_EVIDENCE_GROUPS,
+    *,
+    adjust_accommodation: bool = True,
+) -> None:
+    if "overnight_dates" in groups:
+        reconcile_group(
+            row, "overnight_dates", {key: (_dates(stay),) for key, stay in choices.items()}
+        )
+    if "overnight_coordinates" in groups:
+        coordinates = {}
+        for key, stay in choices.items():
+            lon, lat = stay.coordinates[:2]
+            status = check_location(lat, lon, now)
+            if status == "water":
+                corrected = project_stay_to_land(db, hike, stay.coordinates, now)
+                if corrected is None:
+                    continue
+                lon, lat = corrected[:2]
+            coordinates[key] = (lat, lon)
+        reconcile_group(row, "overnight_coordinates", coordinates)
+    if "arrival" in groups:
+        reconcile_group(row, "arrival", {key: (stay.arrival,) for key, stay in choices.items()})
+    if "departure" in groups:
+        reconcile_group(
+            row,
+            "departure",
+            {key: (stay.departure,) for key, stay in choices.items() if stay.departure is not None},
+        )
+
+    if adjust_accommodation:
+        reconcile_stay_accommodation(db, row, now)
 
 
 def reconcile_finished_stays(
@@ -79,6 +99,8 @@ def reconcile_finished_stays(
     *,
     register_source: str | None = None,
     keep_unmatched_dates: bool = False,
+    stay_id: UUID | None = None,
+    groups: frozenset[str] = STAY_EVIDENCE_GROUPS,
 ) -> None:
     zone = hike_zone(hike)
     if zone is None:
@@ -115,6 +137,9 @@ def reconcile_finished_stays(
     for row in rows:
         if row.deleted or row.field_nights or row.provisional_date:
             continue
+        if stay_id is not None and row.id != stay_id:
+            claimed.update(row.overnight_dates)
+            continue
         current = set(row.overnight_dates)
         anchor = set(row.retrospective_dates or row.overnight_dates)
         date_protected = protected(row, "overnight_dates")
@@ -132,16 +157,19 @@ def reconcile_finished_stays(
             ):
                 choices[role] = match
         if choices:
-            row.retrospective_dates = list(
-                dict.fromkeys(day for stay in choices.values() for day in _dates(stay))
-            )
-            _apply(db, hike, row, choices, now)
+            if "overnight_dates" in groups:
+                row.retrospective_dates = list(
+                    dict.fromkeys(day for stay in choices.values() for day in _dates(stay))
+                )
+            _apply(db, hike, row, choices, now, groups, adjust_accommodation=stay_id is None)
         elif row.retrospective_dates:
-            if not date_protected and not keep_unmatched_dates:
+            if "overnight_dates" in groups and not date_protected and not keep_unmatched_dates:
                 row.overnight_dates = []
-            for name in ("overnight_dates", "overnight_coordinates", "arrival", "departure"):
+            for name in STAY_EVIDENCE_GROUPS & groups:
                 reconcile_group(row, name, {})
         claimed.update(row.overnight_dates)
+    if stay_id is not None:
+        return
     name = "overnight_register"
     enabled = not protected(hike, name)
     alternatives = {

@@ -8,6 +8,7 @@ import { HikeDatasets, useHikeDatasets } from '@/app/admin/ui/HikeDatasets'
 import { SectionSave } from '@/app/admin/ui/SectionSave'
 import { HikeImport, HikeTemplateUpload } from '@/app/admin/ui/HikeImport'
 import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 
@@ -108,6 +109,9 @@ function DatasetForm() {
       autosave={false}
       report={jest.fn()}
       save={async () => {
+        if (!(await datasets.confirm([]))) {
+          return
+        }
         const body = await datasets.prepare([])
         if (body) {
           await api('hikes/hike-id', 'PATCH', { changes: [], datasets: body })
@@ -304,4 +308,61 @@ test('attaching a template to a draft keeps an explicit attach action', () => {
   fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.routeMode }))
   fireEvent.click(screen.getByRole('option', { name: labels.stageless }))
   expect(screen.getByRole('button', { name: labels.addTemplate })).toBeVisible()
+})
+
+test('recorded archives show filenames without the first track overview', async () => {
+  jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation((path) =>
+      Promise.resolve<Json>(
+        path.endsWith('/datasets')
+          ? {}
+          : {
+              parts: ['day-one.gpx', 'day-two.gpx'],
+              title: 'Day one',
+              first: '2026-06-01',
+              last: '2026-06-02',
+            },
+      ),
+    )
+  render(<DatasetForm />)
+  const recorded = screen.getByLabelText(messages.hikeImport.recorded)
+  const zip = new File(['archive'], 'hike.zip')
+  await waitFor(() => {
+    expect(recorded).toBeEnabled()
+  })
+  fireEvent.change(recorded, { target: { files: [zip] } })
+  expect(await screen.findByText('day-two.gpx')).toBeVisible()
+  expect(screen.getByText('hike.zip · 2 GPX files')).toBeVisible()
+  expect(screen.queryByText('Day one')).not.toBeInTheDocument()
+  expect(screen.queryByText('2026-06-01')).not.toBeInTheDocument()
+})
+
+test('dataset removal can be cancelled and confirmed without an early write', async () => {
+  const request = jest.mocked(api).mockReset().mockResolvedValue({ recorded: true })
+  render(
+    <>
+      <DatasetForm />
+      <AdminConfirmation />
+    </>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: messages.hikeImport.removeDataset }))
+  const save = screen.getByRole('button', { name: 'Save actual route files' })
+  const writes = () => request.mock.calls.filter(([, method]) => method === 'PATCH')
+  fireEvent.click(save)
+  const dialog = await screen.findByRole('dialog')
+  expect(writes()).toHaveLength(0)
+  expect(screen.queryByRole('progressbar', { hidden: true })).not.toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('button', { name: messages.cancel }))
+  expect(writes()).toHaveLength(0)
+  expect(await screen.findByText(messages.hikeImport.pendingRemoval)).toBeVisible()
+  fireEvent.click(save)
+  const confirm = await screen.findByRole('dialog')
+  fireEvent.click(
+    within(confirm).getByRole('button', { name: messages.confirmActions.replace.button }),
+  )
+  await waitFor(() => {
+    expect(writes()).toHaveLength(1)
+  })
 })

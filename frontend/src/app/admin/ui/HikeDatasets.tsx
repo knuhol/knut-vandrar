@@ -49,13 +49,12 @@ export function useHikeDatasets(id: string | undefined, revision: string) {
         : undefined
     })
   }
-  async function prepare(sectionFields: unknown): Promise<Record<string, Json> | undefined> {
-    if (!pending) {
-      return
-    }
-    const signature = JSON.stringify([pending.key, sectionFields])
-    if (attempt.current?.signature === signature) {
-      return attempt.current.body
+  function editSignature(sectionFields: unknown) {
+    return JSON.stringify([pending?.key, revision, sectionFields])
+  }
+  async function confirm(sectionFields: unknown) {
+    if (!pending || attempt.current?.signature === editSignature(sectionFields)) {
+      return true
     }
     const changed = pending.expected !== revision
     const confirmations = actualRouteRoles.flatMap((role) => {
@@ -72,8 +71,15 @@ export function useHikeDatasets(id: string | undefined, revision: string) {
     if (changed) {
       confirmations.unshift(labels.datasetsChanged)
     }
-    if (confirmations.length > 0 && !(await confirmAdmin('replace', confirmations.join('\n')))) {
+    return confirmations.length === 0 || (await confirmAdmin('replace', confirmations.join('\n')))
+  }
+  async function prepare(sectionFields: unknown): Promise<Record<string, Json> | undefined> {
+    if (!pending) {
       return
+    }
+    const signature = editSignature(sectionFields)
+    if (attempt.current?.signature === signature) {
+      return attempt.current.body
     }
     const files = Object.fromEntries(
       await Promise.all(
@@ -111,6 +117,7 @@ export function useHikeDatasets(id: string | undefined, revision: string) {
     outcomes,
     files: pending?.files ?? {},
     key: pending?.key ?? '',
+    confirm,
     prepare,
     accept,
     stage,

@@ -5994,7 +5994,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HikeRead"
+                  "$ref": "#/components/schemas/HikeAutomationPreview"
                 }
               }
             }
@@ -13396,6 +13396,29 @@ export const openapi = {
           "choices"
         ],
         "title": "HikeAutomationEdits"
+      },
+      "HikeAutomationPreview": {
+        "properties": {
+          "automation": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Automation"
+          },
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "automation",
+          "values"
+        ],
+        "title": "HikeAutomationPreview"
       },
       "HikeCoverSources": {
         "properties": {

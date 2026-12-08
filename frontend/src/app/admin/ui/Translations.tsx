@@ -219,7 +219,6 @@ function AiTranslations({
       return
     }
     running.current = true
-    onBusy(true)
     setFeedback(undefined)
     let authorized = count
     let before: number | undefined
@@ -240,6 +239,7 @@ function AiTranslations({
           break
         }
         try {
+          onBusy(true)
           const result = (await api('translations/models/submit', 'POST', {
             model,
             confirm_paid: true,
@@ -261,6 +261,8 @@ function AiTranslations({
           before = authorized
           authorized = revised
           refresh()
+        } finally {
+          onBusy(false)
         }
       }
     } catch (error) {
@@ -271,7 +273,6 @@ function AiTranslations({
       refresh()
     } finally {
       running.current = false
-      onBusy(false)
     }
   }
   return (

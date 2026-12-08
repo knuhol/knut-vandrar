@@ -392,6 +392,12 @@ def preview_source(role: Literal["planning", "recorded", "mapshare"], file: Rout
         recording = recording_input(file)
         parts = recording.parts
         points = [point for part in parts for line in part.segments for point in line]
+        if len(recording.filenames) > 1:
+            return Preview(
+                parts=recording.filenames,
+                point_count=len(points),
+                overlapping_recordings=recording.overlapping_recordings,
+            )
         dates = [point.recorded_at for point in points if point.recorded_at is not None]
         return Preview(
             title=parts[0].name,

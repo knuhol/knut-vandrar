@@ -283,6 +283,9 @@ export const HikeFields = memo(function HikeFields({
         }}
       />
     )
+    if (key === 'tag_ids') {
+      return control
+    }
     return (
       <Box
         key={name}
@@ -293,7 +296,7 @@ export const HikeFields = memo(function HikeFields({
           position: 'relative',
         }}
       >
-        {comparison || key === 'tag_ids' ? (
+        {comparison ? (
           control
         ) : (
           <EditorFieldRow editorial={longText} labelAdornment={labelAdornment}>

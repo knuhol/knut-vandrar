@@ -205,6 +205,7 @@ function Editor({
 }) {
   const navigate = useAdminNavigate()
   const [source, setSource] = useState(() => record(saved))
+  const [dependentSnapshot, setDependentSnapshot] = useState(source)
   const savedName = text(
     source.english_title ||
       source.name ||
@@ -306,7 +307,16 @@ function Editor({
     latestInput.current = value
   }, [value])
   const lock = useRef(false)
-  const [savingScope, setSavingScope] = useState('')
+  const [writingScope, setWritingScope] = useState('')
+  const [pendingReads, setPendingReads] = useState<{
+    command?: EntityCommand
+    scope?: string
+    snapshot: Record<string, Json>
+    sections: ReadSection[]
+    errors: string[]
+  }>()
+  const savingScope =
+    writingScope || (pendingReads?.sections.length ? pendingReads.scope : '') || ''
   const [issues, setIssues] = useState<Record<string, FieldIssue[]>>({ publish: [], create: [] })
   const [failures, setFailures] = useState<Record<string, string>>({})
   const [finishWarning, setFinishWarning] = useState('')
@@ -423,12 +433,6 @@ function Editor({
   const [command, setCommand] = useState<EntityCommand | ''>('')
   const [actionErrors, setActionErrors] = useState<string[]>([])
   const [actionNotice, setActionNotice] = useState('')
-  const [pendingReads, setPendingReads] = useState<{
-    command: EntityCommand
-    snapshot: Record<string, Json>
-    sections: ReadSection[]
-    errors: string[]
-  }>()
   const writing = Boolean(command || pendingReads?.sections.length)
   const busy =
     imagePending ||
@@ -437,20 +441,33 @@ function Editor({
     relatedWrites > 0 ||
     Boolean(automationEdits.previewing)
   const { status: hikeStatus, track_collection_id: hikeTemplate } = record(savedValue)
-  function acceptHikeSnapshot(next: Record<string, Json>, acceptBaseline = edits.accept) {
+  function acceptHikeSnapshot(
+    next: Record<string, Json>,
+    acceptBaseline = edits.accept,
+    refreshDependents = true,
+  ) {
     acknowledge(next)
     setSource(next)
+    if (refreshDependents) {
+      setDependentSnapshot(next)
+    }
     setPublished(next.published !== false)
     acceptBaseline(writeValue(schema, next))
   }
-  function acknowledgeEntityWrite(next: Record<string, Json>, active: EntityCommand) {
-    acceptHikeSnapshot(next)
+  function reconcileDependentReads(
+    snapshot: Record<string, Json>,
+    operation: { command: EntityCommand } | { scope: string },
+  ) {
     setPendingReads({
-      command: active,
-      snapshot: next,
-      sections: next.track_collection_id ? ['stages', 'stays'] : ['stays'],
+      ...operation,
+      snapshot,
+      sections: snapshot.track_collection_id ? ['stages', 'stays'] : ['stays'],
       errors: [],
     })
+  }
+  function acknowledgeEntityWrite(next: Record<string, Json>, active: EntityCommand) {
+    acceptHikeSnapshot(next)
+    reconcileDependentReads(next, { command: active })
   }
   const actionReadSettled = useCallback(
     (section: ReadSection, snapshot: unknown, error?: string) => {
@@ -472,6 +489,7 @@ function Editor({
       const next = record(saved)
       const baseline = writeValue(schema, next)
       setSource(next)
+      setDependentSnapshot(next)
       const nextRevision = text(next.image_revision) || 'none'
       if (nextRevision !== imageRevision) {
         setImageVersion(Date.now())
@@ -546,13 +564,8 @@ function Editor({
     const submitted = id
       ? scoped.reduce((base, edit) => withField(base, edit.path, edit.value), savedValue)
       : prepareWrite(schema, rawSnapshot)
-    const submission = edits.begin(
-      scoped.map((change) => ({ ...change, value: fieldAt(rawSnapshot, change.path) })),
-    )
-    if (!submission) {
-      return
-    }
     lock.current = true
+    let submission: ReturnType<typeof edits.begin>
     try {
       const data = record(submitted)
       if (
@@ -616,24 +629,39 @@ function Editor({
       if (resource.kind === 'hike') {
         context.status = hikeStatus
       }
-      setSavingScope(scope)
-      setFailures((previous) => ({ ...previous, [scope]: '' }))
-      const datasetEdits = hasDatasets ? await datasets.prepare(scoped) : undefined
-      if (hasDatasets && !datasetEdits) {
+      if (hasDatasets && !(await datasets.confirm(scoped))) {
         return
       }
       const translationChanges = await targetEdits.prepare()
+      submission = edits.begin(
+        scoped.map((change) => ({ ...change, value: fieldAt(rawSnapshot, change.path) })),
+      )
+      if (!submission) {
+        return
+      }
+      setWritingScope(scope)
+      setPendingReads(undefined)
+      setFailures((previous) => ({ ...previous, [scope]: '' }))
+      const datasetEdits = hasDatasets ? await datasets.prepare(scoped) : undefined
       const saved = record(
         id
-          ? await patchWithTranslationConfirmation(`${resource.name}/${id}`, {
-              changes: automationEdits.ignorePreviewFields(scoped, pendingWands),
-              context,
-              ...(hasWands ? { automation: automationEdits.command(pendingWands) } : {}),
-              ...(datasetEdits ? { datasets: datasetEdits } : {}),
-              ...(confirmRouteReplacement ? { confirm_route_replacement: true } : {}),
-              ...(confirmCalendarReset ? { confirm_calendar_reset: true } : {}),
-              ...(translationChanges.length > 0 ? { translation_changes: translationChanges } : {}),
-            })
+          ? await patchWithTranslationConfirmation(
+              `${resource.name}/${id}`,
+              {
+                changes: automationEdits.ignorePreviewFields(scoped, pendingWands),
+                context,
+                ...(hasWands ? { automation: automationEdits.command(pendingWands) } : {}),
+                ...(datasetEdits ? { datasets: datasetEdits } : {}),
+                ...(confirmRouteReplacement ? { confirm_route_replacement: true } : {}),
+                ...(confirmCalendarReset ? { confirm_calendar_reset: true } : {}),
+                ...(translationChanges.length > 0
+                  ? { translation_changes: translationChanges }
+                  : {}),
+              },
+              (writing) => {
+                setWritingScope(writing ? scope : '')
+              },
+            )
           : await api(
               resource.name + (resource.manualLocales ? '/drafts' : ''),
               'POST',
@@ -672,10 +700,28 @@ function Editor({
       }
       const persisted = writeValue(schema, saved)
       if (resource.kind === 'hike') {
-        acceptHikeSnapshot(saved, (snapshot) => {
-          submission.acknowledge(snapshot)
-        })
+        const metricsOnly =
+          !datasetEdits &&
+          translationChanges.length === 0 &&
+          scoped.every(({ path: [field] }) => field === 'distance_km' || field === 'ascent_m') &&
+          Object.keys(pendingWands).every((group) => group === 'distance' || group === 'ascent')
+        const persistence = submission
+        acceptHikeSnapshot(
+          saved,
+          (snapshot) => {
+            persistence.acknowledge(snapshot)
+          },
+          !metricsOnly,
+        )
         automationEdits.acknowledge(pendingWands)
+        if (
+          datasetEdits ||
+          confirmRouteReplacement ||
+          confirmCalendarReset ||
+          data.status !== baseline.status
+        ) {
+          reconcileDependentReads(saved, { scope })
+        }
       } else {
         acknowledge(saved)
         setSource((previous) => ({ ...previous, ...saved }))
@@ -727,9 +773,9 @@ function Editor({
         }))
       }
     } finally {
-      submission.finish()
+      submission?.finish()
       lock.current = false
-      setSavingScope('')
+      setWritingScope('')
     }
   }
   async function publish() {
@@ -1183,7 +1229,13 @@ function Editor({
         busy={busy || Boolean(savingScope)}
         blocked={overlap.length > 0 || routeBlocked}
         failure={
-          routeBlocked ? messages.persistence.stageGuard : hasChanges ? failures[scope] : undefined
+          routeBlocked
+            ? messages.persistence.stageGuard
+            : pendingReads?.scope === scope && pendingReads.errors.length > 0
+              ? pendingReads.errors.join(' ')
+              : hasChanges
+                ? failures[scope]
+                : undefined
         }
         save={async (explicit) => {
           const targets = [...targetSaves.current].flatMap(([field, capture]) =>
@@ -1462,7 +1514,7 @@ function Editor({
             <StableOvernights
               hikeId={id}
               hikeZone={text(source.time_zone) || null}
-              snapshot={source}
+              snapshot={dependentSnapshot}
               onSnapshotSettled={actionReadSettled}
               revision={text(source.publication_revision)}
               onSaved={refresh}
@@ -1474,7 +1526,7 @@ function Editor({
       case 'stage-completion':
         return hikeTemplate || stagesDirty ? (
           <StableStageCompletions
-            snapshot={source}
+            snapshot={dependentSnapshot}
             onSnapshotSettled={actionReadSettled}
             onSaved={refresh}
             blocked={busy || guardChanges}
@@ -1591,7 +1643,7 @@ function Editor({
       return
     }
     lock.current = true
-    setSavingScope('automation')
+    setWritingScope('automation')
     try {
       const updated = record(
         await api(`hikes/${id}/automation/${group}`, 'PUT', {
@@ -1602,7 +1654,7 @@ function Editor({
       acceptHikeSnapshot(updated)
     } finally {
       lock.current = false
-      setSavingScope('')
+      setWritingScope('')
     }
   }
   function editHikeFields(next: Json, shown?: Json) {
@@ -1770,7 +1822,7 @@ function Editor({
       actionErrors={[
         ...(hikeEditor && issues.publish.length > 0 ? [messages.hikeWorkflow.notPublishable] : []),
         ...actionErrors,
-        ...(pendingReads?.errors ?? []),
+        ...(pendingReads?.command ? pendingReads.errors : []),
       ]}
       actionInformation={[
         publicationRestriction,
@@ -1783,7 +1835,7 @@ function Editor({
           <>
             <StableRelationships
               resource={resource.name}
-              saved={source}
+              saved={hikeEditor ? dependentSnapshot : source}
               onLocationDependencies={isLocation ? setLocationDependencies : undefined}
             />
             {finishWarning && <Alert severity="warning">{finishWarning}</Alert>}

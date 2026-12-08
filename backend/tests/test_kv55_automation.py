@@ -235,6 +235,13 @@ def test_retrospective_lookup_failure_no_match_and_recovery_use_shared_cache(
                     datetime.now(UTC) - service.ACCOMMODATION_LOOKUP_BACKOFF - timedelta(seconds=1)
                 )
 
+    from knut_vandrar_backend.hikes import reconcile
+
+    def unexpected_hike_reconciliation(*args: object, **kwargs: object) -> None:
+        pytest.fail("An accommodation choice started unrelated hike reconciliation.")
+
+    monkeypatch.setattr(reconcile, "reconcile_stages", unexpected_hike_reconciliation)
+    monkeypatch.setattr(reconcile, "reconcile_route_names", unexpected_hike_reconciliation)
     recovered = True
     manual_blank = choose(client, path + "/" + failed["id"], "accommodation", source="tent")
     assert manual_blank["name"] is None and manual_blank["accommodation_type"] == "tent"
@@ -496,6 +503,44 @@ def test_scoped_wand_preview_is_read_only_and_save_is_atomic(client: TestClient)
     assert after["automation"]["ascent"]["source"] == "manual"
     assert after["distance_km"] == original["distance_km"]
     assert after["ascent_m"] == original["ascent_m"]
+
+
+def test_metric_wands_do_not_reconcile_calendar_and_reuse_unchanged_gpx(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.hikes import reconcile
+    from knut_vandrar_backend.tracking import recordings
+
+    created = draft(client, location(client), status="completed", recorded=file())
+    path = f"/api/hikes/{created['id']}"
+    original = read(client, path)
+    recordings._measurements.cache_clear()
+    original_reader = recordings.read_part
+    filenames = []
+
+    def read_part(name: str, data: bytes) -> recordings.RecordingPart:
+        filenames.append(name)
+        return original_reader(name, data)
+
+    def rejected(*args: object, **kwargs: object) -> None:
+        pytest.fail("A metric wand ran unrelated hike reconciliation")
+
+    monkeypatch.setattr(recordings, "read_part", read_part)
+    monkeypatch.setattr(reconcile, "reconcile_stages", rejected)
+    monkeypatch.setattr(reconcile, "reconcile_route_names", rejected)
+    for enabled in (False, True, True):
+        response = client.post(
+            path + "/automation/preview",
+            json={
+                "expected": original["publication_revision"],
+                "choices": {"ascent": {"enabled": enabled}},
+            },
+        )
+        assert response.is_success, response.text
+        assert response.json()["values"] == {"ascent_m": original["ascent_m"]}
+        assert set(response.json()["automation"]) == {"ascent"}
+    assert len(filenames) == 1
+    assert read(client, path)["publication_revision"] == original["publication_revision"]
 
 
 def test_recalculate_is_local_revision_guarded_and_preserves_protected_hike_fields(

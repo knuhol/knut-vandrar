@@ -172,17 +172,29 @@ export async function writeEditorialTranslations(
   return result
 }
 
-export async function patchWithTranslationConfirmation(path: string, body: Record<string, Json>) {
+export async function patchWithTranslationConfirmation(
+  path: string,
+  body: Record<string, Json>,
+  onWriting?: (writing: boolean) => void,
+) {
   const protectedRemovals: Record<string, Json> = {}
-  async function submit(): Promise<Json> {
+  async function write() {
+    onWriting?.(true)
     try {
-      const result = await api(
+      return await api(
         path,
         'PATCH',
         Object.keys(protectedRemovals).length > 0
           ? { ...body, protected_translation_removals: protectedRemovals }
           : body,
       )
+    } finally {
+      onWriting?.(false)
+    }
+  }
+  async function submit(): Promise<Json> {
+    try {
+      const result = await write()
       if (
         Array.isArray(body.changes) &&
         body.changes.some((change) => {

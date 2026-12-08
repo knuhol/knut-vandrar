@@ -25,12 +25,14 @@ from knut_vandrar_backend.api.schemas.overnight import (
 from knut_vandrar_backend.hikes.automation import GROUPS, apply_choice, protect, view_groups
 from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone, instant
 from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
-from knut_vandrar_backend.hikes.reconcile import reconcile_hike
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.location import check_location
 from knut_vandrar_backend.overnights.poi import nearby_pois
-from knut_vandrar_backend.overnights.retrospective import reconcile_finished_stays
+from knut_vandrar_backend.overnights.retrospective import (
+    STAY_EVIDENCE_GROUPS,
+    reconcile_finished_stays,
+)
 from knut_vandrar_backend.overnights.service import (
     read_stays,
     reconcile_stay_accommodation,
@@ -433,11 +435,27 @@ def _apply_stay_wands(
 ) -> None:
     if any(group not in STAY_GROUPS for group in choices) or hike.status not in TERMINAL:
         raise HTTPException(409, "Retrospective automation is available for finished hikes.")
+    before = row.latitude, row.longitude
     for group, payload in choices.items():
         apply_choice(row, group, payload.enabled, payload.source)
+    if row.field_nights or row.provisional_date is not None:
+        return
     now = datetime.now(UTC)
-    reconcile_hike(db, hike, now)
-    if "accommodation" in choices and not row.field_nights and row.provisional_date is None:
+    enabled = frozenset(group for group, choice in choices.items() if choice.enabled)
+    evidence = enabled & STAY_EVIDENCE_GROUPS
+    if evidence and hike_zone(hike) is not None:
+        source = inreach_source(db, hike)
+        reconcile_finished_stays(
+            db,
+            hike,
+            source_fixes(db, hike, "recorded"),
+            source_fixes(db, hike, source),
+            source,
+            now,
+            stay_id=row.id,
+            groups=enabled,
+        )
+    if "accommodation" in choices or before != (row.latitude, row.longitude):
         reconcile_stay_accommodation(db, row, now)
 
 

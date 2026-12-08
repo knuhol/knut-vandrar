@@ -57,6 +57,7 @@ from knut_vandrar_backend.hikes.automation import (
     GROUPS,
     HIKE_GROUPS,
     apply_choice,
+    json_value,
     protect,
     view_groups,
 )
@@ -633,8 +634,26 @@ def save_hike(
         reset_calendar_results(db, hike)
     final_error = None
     now = datetime.now(UTC)
+    lifecycle_change = hike.status != payload.status
+    needs_full_reconciliation = bool(
+        reset
+        or dataset_edits is not None
+        or replacement
+        or changed
+        & {
+            "location_id",
+            "start_stage",
+            "end_stage",
+            "route_direction",
+            "tracking_end_at",
+            "planned_start_at",
+            "stop_stage",
+            "stop_latitude",
+            "stop_longitude",
+        }
+    )
     try:
-        if hike.status != payload.status:
+        if lifecycle_change:
             session = db.get(HikeReplay, hike.id) if finishing else None
             config = (
                 db.get(GarminSettings, 1, with_for_update=True)
@@ -652,30 +671,22 @@ def save_hike(
                 rebuild_calendar=reset,
             )
         elif not automation:
-            if (
-                reset
-                or dataset_edits is not None
-                or replacement
-                or changed
-                & {
-                    "location_id",
-                    "start_stage",
-                    "end_stage",
-                    "route_direction",
-                    "tracking_end_at",
-                    "planned_start_at",
-                    "stop_stage",
-                    "stop_latitude",
-                    "stop_longitude",
-                }
-            ):
+            if needs_full_reconciliation:
                 reconcile_hike(db, hike, now, rebuild_calendar=reset)
             elif changed.intersection(
                 (*GROUPS["start_coordinates"].fields, *GROUPS["end_coordinates"].fields)
             ):
                 reconcile_route_names(hike, selected_route(db, hike), now)
         if automation:
-            apply_hike_automation(db, hike, automation.choices, now, rebuild_calendar=reset)
+            apply_hike_automation(
+                db,
+                hike,
+                automation.choices,
+                now,
+                full_reconcile=needs_full_reconciliation and not lifecycle_change,
+                rebuild_calendar=reset,
+                changed_fields=frozenset(changed),
+            )
         db.flush()
         validate_final_publication(db, hike)
     except PublicationError as exc:
@@ -689,15 +700,33 @@ def save_hike(
     return result
 
 
+# Changing a value can change the eligibility or measurement of these other groups.
+AUTOMATION_DEPENDENCIES = {
+    "actual_start": ("actual_end",),
+    "start_coordinates": ("start_name",),
+    "end_coordinates": ("end_name",),
+    "stopping_stage": ("distance", "ascent"),
+    "stopping_coordinates": ("stopping_stage", "distance", "ascent"),
+}
+
+
 def apply_hike_automation(
     db: Session,
     hike: Hike,
     choices: dict[str, WandChange],
     now: datetime,
     *,
+    full_reconcile: bool = False,
     rebuild_calendar: bool = False,
+    changed_fields: frozenset[str] = frozenset(),
 ) -> None:
     register_source = None
+    groups = {
+        dependent
+        for group, dependents in AUTOMATION_DEPENDENCIES.items()
+        if changed_fields.intersection(GROUPS[group].fields)
+        for dependent in dependents
+    }
     for group, payload in choices.items():
         if group not in HIKE_GROUPS:
             raise HTTPException(404, "Automation group not found.")
@@ -718,20 +747,31 @@ def apply_hike_automation(
         ):
             raise hike_field_error(field, "This date cannot be edited in the current lifecycle.")
         try:
-            if (
-                group == "overnight_register"
-                and payload.source is not None
-                and payload.enabled is None
-            ):
+            if group == "overnight_register" and payload.source is not None:
                 register_source = payload.source
+                groups.add(group)
             else:
+                touched = GROUPS[group].fields
+                before = tuple(getattr(hike, field) for field in touched if field != "stays")
                 apply_choice(hike, group, payload.enabled, payload.source)
+                if payload.enabled:
+                    groups.add(group)
+                if payload.enabled or before != tuple(
+                    getattr(hike, field) for field in touched if field != "stays"
+                ):
+                    groups.update(AUTOMATION_DEPENDENCIES.get(group, ()))
         except ValueError as exc:
             raise hike_field_error(field, str(exc)) from exc
     validate_actual_dates(hike)
-    reconcile_hike(
-        db, hike, now, register_source=register_source, rebuild_calendar=rebuild_calendar
-    )
+    if full_reconcile or groups:
+        reconcile_hike(
+            db,
+            hike,
+            now,
+            register_source=register_source,
+            rebuild_calendar=rebuild_calendar,
+            groups=None if full_reconcile else frozenset(groups),
+        )
 
 
 def automation_hike(db: Session, hike_id: UUID, expected: str | None) -> Hike:
@@ -751,19 +791,34 @@ def automation_snapshot(db: Session, hike: Hike, request: Request) -> HikeRead:
     return _detail(db, hike, english, request, admin=True)
 
 
+class HikeAutomationPreview(BaseModel):
+    automation: dict[str, dict[str, object]]
+    values: dict[str, object]
+
+
 @router.post(
     "/{hike_id}/automation/preview",
     dependencies=[Depends(require_admin_auth)],
     openapi_extra={"x-admin-only": True},
 )
 def preview_hike_automation(
-    hike_id: UUID, payload: HikeAutomationEdits, request: Request, db: DatabaseSession
-) -> HikeRead:
+    hike_id: UUID, payload: HikeAutomationEdits, db: DatabaseSession
+) -> HikeAutomationPreview:
     hike = automation_hike(db, hike_id, payload.expected)
     preview = db.begin_nested()
     try:
         apply_hike_automation(db, hike, payload.choices, datetime.now(UTC))
-        return automation_snapshot(db, hike, request)
+        values = {}
+        for group in payload.choices:
+            for field in GROUPS[group].fields:
+                if field != "stays":
+                    value = getattr(hike, field)
+                    values[field] = json_value(
+                        instant(value) if isinstance(value, datetime) else value
+                    )
+        return HikeAutomationPreview(
+            automation=view_groups(hike, tuple(payload.choices)), values=values
+        )
     except PublicationError as exc:
         raise HTTPException(422, exc.issues) from exc
     finally:

@@ -566,3 +566,46 @@ The full frontend suite passed 511 tests across 92 suites. The full backend run 
 ### Acceptance and release
 
 KV-55 remains In Progress. The 103-scenario checklist remains available with its owner results. Batch 12 owner acceptance precedes the separately authorised data and media migration, independent integrity review, real-world hike documentation and targeted live tracking, automatic discovery and Field checks. Final technical verification and explicit release approval follow those steps.
+
+## Batch 13 owner acceptance audit
+
+V58 is owner-approved. A fresh read of the original Bergslagsleden sources reproduced the V58 recorded ascent and distance and all 17 planned stage metrics. The accepted calculation rules and historical records govern the remaining work. Batch 13 is pending owner review.
+
+### Presentation and confirmation
+
+- **V50.** The shared accordion disabled its summary but lacked the disabled panel marker. The accordion now uses the same marker and opacity token as the unavailable panel in main. Chromium measured 0.6 on both the single-stage Stages accordion and the disabled Named route panel. The summary itself used 1.0, so the opacity applied once. The Not applicable badge and explanation remained visible.
+- **V56.** Separate messages previously had a 2 px gap. The shared action message stack now uses a 6 px theme gap above and below the action row. Chromium measured two error lines and two restrictions. Toggling the rendered messages preserved the two Location button x coordinates, 44 px heights and horizontal widths.
+- **V57.** The tag field's outer wrapper stretched but its inner panel stayed at content height. The Tags panel already owns its field marker and can participate directly in the existing responsive grid. The grid retains the unequal column proportions. Chromium measured equal heights of 303 px with empty Tags and 837 px when Tags was taller. At 390 px the panels stacked at their natural 383 px and 886 px heights.
+- **V59.** The section write began and set Saving before dataset preparation opened its confirmation. The caller now reserves the attempt, gathers confirmations, then starts the write. The shared dialog resolves a decision and guards against overlapping prompts. Dataset removal and replacement share the same confirmation step. Acknowledged dataset, confirmed route and lifecycle changes hold scoped progress through the relevant stage and overnight readback. A rendered cancellation preserved the pending removal and independently staged KML. Confirmation sent one PATCH and retained progress through a delayed overnight review read. The confirmation review also covered lifecycle actions, route/template changes, deletion, bulk wands, image and photo updates, and translation work. For a server-rejected protected translation change, progress stops before renewed approval. Paid translation submissions mark busy only during a confirmed request.
+- **V60.** Recorded ZIP previews were pairing the first member title with dates aggregated across the archive. A multi-file recorded archive now keeps its filename, GPX count, ordered member names and applicable overlap warning. The per-track overview remains available for an individual GPX.
+
+### V61 · Method and findings
+
+The loopback Chromium workload used a disposable restore of *Bergslagsleden: back to a quieter routine*, with 16 original GPX files, 46,477 recorded points, 496 imported inReach points and 17 planned stages. The comparison used the same archived hike and planned route with its recorded files and recorded observations removed in a separate disposable copy. Each measured session included one warm-up, four early save cycles, 20 repeated cycles and four late cycles. It alternated enabling and disabling Distance and Ascent and saved each local edit. The loopback setup used fixed external geocoding and POI responses, with the same archived media availability for both versions. Wall-clock values include browser interaction and the existing display transitions. Each result below is a median in milliseconds.
+
+| Operation | Recorded before | Recorded after | Without recorded GPX before | Without recorded GPX after |
+| --- | ---: | ---: | ---: | ---: |
+| Enable a wand | 5,648 | 374 | 356 | 385 |
+| Disable a wand | 5,606 | 388 | 397 | 383 |
+| Save after a wand change | 6,042 | 790 | 845 | 792 |
+| Save during the repeated edits | 5,968 | 789 | 838 | 790 |
+| Save in the early session | 6,488 | 835 | 839 | 844 |
+| Save in the late session | 6,553 | 787 | 863 | 794 |
+
+The original direct API profile spent 15.65 of 21.74 instrumented seconds matching stage crossings. It parsed all 16 recording files and materialized the recorded and imported observations on a metric-only preview. PostgreSQL's separate recorded-point query finished in 79 ms. In the direct request samples, the original preview made 70 to 71 SQL statements. The new preview makes three when protecting ascent and 12 when enabling it, with median server times of about 3 ms and 13 ms on the warm copy. In Chromium, the large-hike preview's median time to first byte fell from 5,241 to 23 ms. The body fell from about 19.8 KB to 253 bytes. Full cProfile timings carry profiling overhead and identify relative hotspots. Browser and direct API timings measure separate layers.
+
+After warm-up, each version made 28 preview requests and 28 saves in each workload. Before the fix each save also reread stages, the overnight review and linked entities, for 84 dependent reads. There were zero of those reads after the same metric-only saves. The original translation polling also continued in closed sections. The shared field polling now stops its repeating timer while the section is closed, with initial reads, explicit invalidation and mounted drafts preserved.
+
+The recorded-route browser retained 40.6 MiB on the fresh editor, 45.9 MiB after the early cycles and 47.4 MiB at the final sample after forced garbage collection. The corresponding corrected values were 39.6, 43.1 and 44.3 MiB. From the middle through the final sample, listener counts stayed around 1,353 before and 1,342 after. The no-GPX comparison retained 43.6 → 44.9 MiB after the early cycles before the fix and 42.9 → 44.0 MiB after. The separate corrected run used 45 edit/save cycles and a 65-second idle period. Retained heap was 43.4–44.9 MiB after the early sample, with 1,343 listeners at the late and final samples. Median save time was 826 ms early and 798 ms late. The observed heap and listener counts levelled off over the measured sessions.
+
+Hike and stay wand operations now use the existing registry and reconcile the changed groups and their dependencies. Stage-specific wands use the stored crossing evidence. The first read of a recording or a new tracking window still parses source geometry for an exact measurement. The process retains only bounded endpoint and metric summaries keyed by ordered source identity and window. Recording changes, route or lifecycle changes and explicit full recalculation still require their applicable stage, location and overnight work. A metric preview keeps its revision guard and rollback, evaluates current eligible alternatives, and returns only the edited groups and values. Persisted edits still validate and return the canonical saved hike. A specific accommodation choice retains its original cached-lookup recovery behavior without matcher work on unrelated stages.
+
+The archived source, stage and overnight fingerprints matched the corrected large recording copy after the metric-wand workload. The accepted V58 evidence again measured 5,898.2 m recorded ascent and 286.168 km for the selected 17 planned stages.
+
+### Automated verification
+
+The frontend suite passed 513 tests in 92 suites. The backend suite passed 446 tests, including the native PostgreSQL, migration, concurrency, media and archive fixtures. Frontend and backend type checks, formatting, generated OpenAPI reproduction, changed-file frontend lint and the frontend production build passed. Full frontend lint reports the same two pre-existing empty Tags modules.
+
+### Acceptance and release
+
+KV-55 remains In Progress. Owner review of these corrections and their verification precedes the independently authorised migration with a matched database and media archive. The 103-scenario checklist remains available with its recorded owner outcomes. Continue the agreed archive verification, actual hike documentation, targeted live tracking and Field checks, and final release approval after that migration.

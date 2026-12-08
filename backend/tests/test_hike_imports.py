@@ -40,6 +40,7 @@ def test_preview_is_role_specific_and_has_no_persisted_review(client: TestClient
     planned = client.post(IMPORTS + "/preview/planning", json=file())
     assert planned.status_code == 200 and planned.json()["title"] == "Test route"
     actual = client.post(IMPORTS + "/preview/recorded", json=file())
+    assert actual.json()["title"] == "Test route"
     assert actual.json()["point_count"] == 2
     assert actual.json()["first"] == "2026-06-01T08:00:00Z"
     assert actual.json()["last"] == "2026-06-01T09:00:00Z"
@@ -57,6 +58,11 @@ def test_zip_preview_lists_real_filenames_in_import_order(client: TestClient, ro
     assert result.status_code == 200, result.text
     supplied = ["002_ridge.gpx", "001_forest.gpx"]
     assert result.json()["parts"] == (supplied if role == "planning" else supplied[::-1])
+    if role == "recorded":
+        assert {key: result.json()[key] for key in ("title", "first", "last")} == dict.fromkeys(
+            ("title", "first", "last")
+        )
+
     assert client.get(TEMPLATES).json()["total"] == 0
 
 

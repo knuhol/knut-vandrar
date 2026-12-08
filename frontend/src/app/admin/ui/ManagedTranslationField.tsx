@@ -395,8 +395,8 @@ function ManagedFieldContent({
   const [pending, setPending] = useState(false)
   const lock = useRef(false)
   const read = useCallback((signal: AbortSignal) => readTranslation(field, id, signal), [field, id])
-  const loaded = useTranslationPoll(id ? read : undefined, id)
   const openSection = useContext(EditorSectionOpen)
+  const loaded = useTranslationPoll(id ? read : undefined, id, openSection)
   const { refresh, acknowledge } = loaded
   useInitialAdminRead({
     pending: openSection && Boolean(id) && !loaded.data && !loaded.error,

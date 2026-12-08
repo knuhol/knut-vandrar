@@ -108,6 +108,7 @@ export function useHikeAutomationEdits(
         }),
       )
       const previewGroups = record(response.automation)
+      const previewValues = record(response.values)
       const names = [...new Set([...Object.keys(selected), name])]
       const preview = Object.fromEntries(
         names.map((key) => [
@@ -120,7 +121,7 @@ export function useHikeAutomationEdits(
             ),
             group: previewGroups[key],
             fields: Object.fromEntries(
-              groupFields(savedGroups[key]).map((field) => [field, response[field] ?? null]),
+              groupFields(savedGroups[key]).map((field) => [field, previewValues[field] ?? null]),
             ),
           },
         ]),

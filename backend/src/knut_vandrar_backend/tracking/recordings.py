@@ -5,7 +5,7 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from functools import cached_property
+from functools import cached_property, lru_cache
 from pathlib import Path, PurePosixPath
 
 from sqlalchemy import delete, select
@@ -13,11 +13,12 @@ from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.hikes.lifecycle import tracking_window
 from knut_vandrar_backend.maps.geometry import track_bytes
+from knut_vandrar_backend.maps.progress import route_metrics
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminPoint, HikeRecordedFile, ObservationSource
 from knut_vandrar_backend.tracking.garmin import Fix
-from knut_vandrar_backend.tracks.gpx import NS, parse_gpx, recording_time, store
+from knut_vandrar_backend.tracks.gpx import NS, parse_gpx, recording_time, store, track_path
 from knut_vandrar_backend.tracks.import_zip import read_gpx_archive
 
 
@@ -197,16 +198,15 @@ def replace_recording(db: Session, hike: Hike, parts: list[RecordingPart], root:
     return fixes
 
 
-def recording_geometry(db: Session, hike: Hike, root: Path) -> list[list[list[float]]]:
-    start, end = tracking_window(hike)
-    rows = db.scalars(
-        select(HikeRecordedFile)
-        .where(HikeRecordedFile.hike_id == hike.id)
-        .order_by(HikeRecordedFile.position)
-    )
+def _geometry(
+    root: Path,
+    digests: tuple[str, ...],
+    start: datetime | None,
+    end: datetime | None,
+) -> list[list[list[float]]]:
     lines = []
-    for stored in rows:
-        part = read_part(stored.filename, track_bytes(root, stored.digest))
+    for digest in digests:
+        part = read_part("", track_bytes(root, digest))
         for segment in part.segments:
             current = []
             for point in segment:
@@ -218,3 +218,50 @@ def recording_geometry(db: Session, hike: Hike, root: Path) -> list[list[list[fl
             if current:
                 lines.append(current)
     return lines
+
+
+def _recorded_digests(db: Session, hike: Hike) -> tuple[str, ...]:
+    return tuple(
+        db.scalars(
+            select(HikeRecordedFile.digest)
+            .where(HikeRecordedFile.hike_id == hike.id)
+            .order_by(HikeRecordedFile.position)
+        )
+    )
+
+
+def recording_geometry(db: Session, hike: Hike, root: Path) -> list[list[list[float]]]:
+    return _geometry(root, _recorded_digests(db, hike), *tracking_window(hike))
+
+
+@dataclass(frozen=True)
+class RecordingMeasurements:
+    endpoints: tuple[tuple[float, ...], tuple[float, ...]] | None
+    metrics: tuple[float, float | None] | None
+
+
+@lru_cache(maxsize=32)
+def _measurements(
+    root: Path,
+    files: tuple[tuple[str, int, int, int], ...],
+    start: datetime | None,
+    end: datetime | None,
+) -> RecordingMeasurements:
+    # Cache only the small summary. The parsed points are released after measurement.
+    lines = _geometry(root, tuple(digest for digest, *_ in files), start, end)
+    endpoints = (tuple(lines[0][0]), tuple(lines[-1][-1])) if lines else None
+    return RecordingMeasurements(
+        endpoints,
+        route_metrics(lines) if any(len(line) > 1 for line in lines) else None,
+    )
+
+
+def recording_measurements(db: Session, hike: Hike, root: Path) -> RecordingMeasurements:
+    files = []
+    for digest in _recorded_digests(db, hike):
+        try:
+            asset = track_path(root, digest).stat()
+        except FileNotFoundError as error:
+            raise ValueError(f"Missing GPX asset {digest}") from error
+        files.append((digest, asset.st_ino, asset.st_size, asset.st_mtime_ns))
+    return _measurements(root, tuple(files), *tracking_window(hike))
