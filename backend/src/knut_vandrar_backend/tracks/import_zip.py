@@ -13,7 +13,11 @@ MAX_ARCHIVE_FILES = 500
 
 
 def ordered_gpx(
-    data: bytes, *, max_files: int = MAX_ARCHIVE_FILES, max_bytes: int = MAX_EXPANDED_BYTES
+    data: bytes,
+    *,
+    max_files: int = MAX_ARCHIVE_FILES,
+    max_bytes: int = MAX_EXPANDED_BYTES,
+    archive_order: bool = False,
 ) -> list[tuple[str, bytes]]:
     if len(data) > MAX_ARCHIVE_BYTES:
         raise ValueError("GPX ZIP exceeds 35 MB")
@@ -43,9 +47,9 @@ def ordered_gpx(
                 entries[number] = entry
             if not entries:
                 raise ValueError("GPX ZIP contains no GPX files")
-            return [
-                (PurePosixPath(entry.filename).name, archive.read(entry))
-                for _, entry in sorted(entries.items())
-            ]
+            ordered = (
+                entries.values() if archive_order else [entries[key] for key in sorted(entries)]
+            )
+            return [(PurePosixPath(entry.filename).name, archive.read(entry)) for entry in ordered]
     except (BadZipFile, RuntimeError, NotImplementedError) as error:
         raise ValueError("Invalid or unsupported GPX ZIP") from error

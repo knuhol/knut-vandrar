@@ -33,6 +33,7 @@ import {
 import { adminHref } from '@/admin/routes'
 import { adminColor } from '@/admin/palette'
 import { pluralCount } from '@/admin/plural'
+import { entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
@@ -208,7 +209,7 @@ export function TagRegistry({
                 startIcon={<IconPlus size={18} />}
                 href={adminHref('tags', 'new')}
               >
-                {labels.addTag}
+                {entityActionLabel('create', 'tag')}
               </Button>
             </>
           )

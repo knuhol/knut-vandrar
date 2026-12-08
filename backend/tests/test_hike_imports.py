@@ -55,7 +55,8 @@ def test_zip_preview_lists_real_filenames_in_import_order(client: TestClient, ro
     bundle = archive(("002_ridge.gpx", UNTIMED), ("001_forest.gpx", UNTIMED))
     result = client.post(f"{IMPORTS}/preview/{role}", json=file(bundle, "route.zip"))
     assert result.status_code == 200, result.text
-    assert result.json()["parts"] == ["001_forest.gpx", "002_ridge.gpx"]
+    supplied = ["002_ridge.gpx", "001_forest.gpx"]
+    assert result.json()["parts"] == (supplied if role == "planning" else supplied[::-1])
     assert client.get(TEMPLATES).json()["total"] == 0
 
 
@@ -78,8 +79,9 @@ def test_ordered_zip_preserves_optional_stage_numbers_and_expansion_limit(
         limited.setattr(
             uploads,
             "ordered_gpx",
-            lambda raw: ordered_gpx(
+            lambda raw, *, archive_order: ordered_gpx(
                 raw,
+                archive_order=archive_order,
                 max_bytes=len(GPX) + len(UNTIMED) - 1,
             ),
         )
@@ -92,8 +94,8 @@ def test_ordered_zip_preserves_optional_stage_numbers_and_expansion_limit(
     assert client.post(TEMPLATES, json={**payload, "name": "Another route"}).status_code == 409
     stages = response.json()["stages"]
     assert [(stage["position"], stage["name"], stage["stage"]) for stage in stages] == [
-        (0, "Test route", None),
-        (1, "002_east", None),
+        (0, "002_east", None),
+        (1, "Test route", None),
     ]
 
 

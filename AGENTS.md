@@ -56,7 +56,7 @@ The admin design system is authoritative. Reuse shared components, theme tokens 
 
 Use the shared page loading boundary for every admin workspace, including Field admin. Keep navigation and the shell visible and use the shared neutral spinner after a 150 ms delay while the initial presentation data is loading. Reveal the page together. Keep background and on-demand reads independent of the initial page, preserve mounted content and drafts during refresh, and give initial failures the shared error with Retry.
 
-Keep visible content and the established interaction lock during a save. Use the horizontal save-progress bar and the shared section footer spacing. Use the shared 60% opacity state for unavailable panels and keep their explanations readable.
+Keep visible content and the established interaction lock during a save. Use the horizontal save-progress bar and the shared section footer spacing. Keep unavailable panels at their normal surface and accent colours. Disable only unavailable controls and show the reason in shared helper text.
 
 All admin editors use the shared validation, dirty-state and save-state infrastructure. Highlight invalid controls and show a specific error beside each field with Check highlighted fields next to the corresponding save action. Reflect pending changes at the affected panel, page and save controls. Derive changes from the last acknowledged baseline and preserve the draft after failed validation or saving. New editors inherit these behaviors. Alternative presentation or persistence behavior requires explicit owner approval and a centrally implemented reusable solution.
 

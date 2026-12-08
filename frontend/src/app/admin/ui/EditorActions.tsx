@@ -1,7 +1,6 @@
 import { Button, Stack, type ButtonProps } from '@mui/material'
 import type { ReactNode } from 'react'
 import { FieldHelp } from './FieldHelp'
-import messages from '@/admin/messages/en.json'
 
 export function EditorActionRow({
   children,
@@ -9,14 +8,16 @@ export function EditorActionRow({
   align = 'panel',
   distribute = false,
   alignItems = 'center',
+  explanation,
 }: {
   children: ReactNode
   inline?: boolean
   align?: 'panel' | 'input'
   distribute?: boolean
   alignItems?: 'center' | 'flex-start'
+  explanation?: ReactNode
 }) {
-  return (
+  const row = (
     <Stack
       data-editor-field-actions={align === 'input' || undefined}
       direction="row"
@@ -29,6 +30,14 @@ export function EditorActionRow({
     >
       {children}
     </Stack>
+  )
+  return explanation ? (
+    <Stack gap={1}>
+      {row}
+      <FieldHelp component="div">{explanation}</FieldHelp>
+    </Stack>
+  ) : (
+    row
   )
 }
 
@@ -75,8 +84,4 @@ export function EntityAction({
       {explanation && <FieldHelp>{explanation}</FieldHelp>}
     </Stack>
   )
-}
-
-export function entityActionLabel(action: keyof typeof messages.entityActions, entity: string) {
-  return messages.entityActions[action].replace('{entity}', entity)
 }

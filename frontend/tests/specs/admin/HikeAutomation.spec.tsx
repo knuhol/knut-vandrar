@@ -16,7 +16,7 @@ test('actual date wands remain available when manual date entry is read-only', a
       enabled: true,
       source: 'recorded',
       fields: ['actual_start_at'],
-      alternatives: { recorded: [timestamp] },
+      alternatives: { recorded: [timestamp], live: [timestamp] },
       potential_sources: ['recorded', 'live'],
     },
     actual_end: {
@@ -53,8 +53,9 @@ test('actual date wands remain available when manual date entry is read-only', a
   expect(screen.queryByLabelText('Actual start', { selector: 'input' })).not.toBeInTheDocument()
   fireEvent.click(start())
   expect(screen.getByText(messages.hikeImport.dateReadOnly)).toBeVisible()
-  expect(screen.getByRole('button', { name: /Recorded GPX.*2026/ })).toBeDisabled()
-  fireEvent.click(screen.getByRole('button', { name: messages.wand.disable }))
+  expect(screen.getByText(messages.wand.inUse)).toBeVisible()
+  expect(screen.getByRole('button', { name: /Live inReach.*2026/ })).toBeDisabled()
+  fireEvent.click(screen.getByRole('switch', { name: messages.wand.switch }))
   expect(onAction).toHaveBeenLastCalledWith('actual_start', { enabled: false })
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

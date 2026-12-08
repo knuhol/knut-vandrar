@@ -1,5 +1,5 @@
-import { useId, type ReactNode } from 'react'
-import { Button, Stack } from '@mui/material'
+import { useId, type ReactNode, type Ref } from 'react'
+import { Button, Stack, type ButtonProps } from '@mui/material'
 import { FieldHelp } from './FieldHelp'
 
 export function UploadGroups({
@@ -21,6 +21,8 @@ export function UploadGroups({
 export function UploadButton({
   label,
   inputLabel = label,
+  inputRef,
+  variant,
   accept,
   disabled,
   multiple = false,
@@ -32,6 +34,8 @@ export function UploadButton({
 }: {
   label: string
   inputLabel?: string
+  inputRef?: Ref<HTMLInputElement>
+  variant?: ButtonProps['variant']
   accept: string
   disabled: boolean
   multiple?: boolean
@@ -51,7 +55,7 @@ export function UploadButton({
         disabled={disabled}
         data-admin-validation-action={error ? true : undefined}
         aria-invalid={Boolean(error) || undefined}
-        variant={error ? 'outlined' : undefined}
+        variant={error ? 'outlined' : variant}
         sx={{
           '&:has(input:focus-visible)': {
             outline: 'var(--admin-focus-width) solid var(--admin-focus-color)',
@@ -61,6 +65,7 @@ export function UploadButton({
       >
         {label}
         <input
+          ref={inputRef}
           type="file"
           aria-label={inputLabel}
           aria-invalid={Boolean(error) || undefined}

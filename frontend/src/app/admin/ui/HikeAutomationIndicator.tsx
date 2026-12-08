@@ -1,49 +1,39 @@
 import { createContext, useContext, useId, useState } from 'react'
-import { Alert, Button, IconButton, Popover, Stack, Tooltip, Typography } from '@mui/material'
+import { IconButton, Tooltip } from '@mui/material'
 import { IconWandOff, IconWand } from '@tabler/icons-react'
 import { fieldIndicatorSize, pixels } from './adminFormLayout'
-import { adminFieldLabel, record, text, type Json } from '@/admin/resources'
+import { WandSourcePopover } from './WandSourcePopover'
+import type { Json } from '@/admin/resources'
 import {
   automationAppearance,
   automationForField,
   canPopulateHikeField,
+  type WandAction,
 } from '@/admin/hikeAutomation'
 import messages from '@/admin/messages/en.json'
 
 type Section = Parameters<typeof canPopulateHikeField>[0]
-export type WandAction = { enabled: boolean } | { source: string }
 export const HikeAutomation = createContext<{
   groups: Record<string, Json>
   blocked?: boolean
+  timeZone?: string
   onAction: (group: string, action: WandAction) => void | Promise<void>
 } | null>(null)
 
 const labels = messages.wand
-
-function name(source: string) {
-  const sources: Partial<Record<string, string>> = labels.sources
-  return sources[source] ?? source
-}
-
-function format(values: Json): string {
-  return Array.isArray(values)
-    ? values
-        .map((value) => format(value))
-        .filter(Boolean)
-        .join(' · ')
-    : text(values)
-}
 
 export function HikeAutomationIndicator({
   section,
   field,
   fieldLabel,
   readOnlyReason,
+  resolveLabel,
 }: {
   section: Section
   field: string
   fieldLabel?: string
   readOnlyReason?: string
+  resolveLabel?: (id: string) => string | undefined
 }) {
   const state = useContext(HikeAutomation)
   const id = useId()
@@ -55,16 +45,14 @@ export function HikeAutomationIndicator({
     return null
   }
   const [groupId, raw] = group
-  const wand = record(raw)
-  const { enabled, source, backed } = automationAppearance(raw)
+  const { enabled, backed } = automationAppearance(raw)
   const WandIcon = enabled ? IconWand : IconWandOff
-  const alternatives = record(wand.alternatives)
-  const potential = Array.isArray(wand.potential_sources) ? wand.potential_sources : []
-  const fields = Array.isArray(wand.fields) ? wand.fields : []
-  const disabled = busy || state.blocked
   const caption = [fieldLabel, labels.title].filter(Boolean).join(' · ')
 
   async function apply(action: WandAction) {
+    if (busy || state?.blocked) {
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -101,56 +89,24 @@ export function HikeAutomationIndicator({
           <WandIcon size={14} aria-hidden />
         </IconButton>
       </Tooltip>
-      <Popover
-        open={Boolean(anchor)}
-        anchorEl={anchor}
-        onClose={() => {
+      <WandSourcePopover
+        id={id}
+        caption={caption}
+        anchor={anchor}
+        group={raw}
+        pending={busy}
+        blocked={state.blocked}
+        error={error}
+        readOnlyReason={readOnlyReason}
+        timeZone={state.timeZone}
+        resolveLabel={resolveLabel}
+        close={() => {
           setAnchor(null)
         }}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-      >
-        <Stack
-          id={id}
-          role="dialog"
-          aria-label={caption}
-          gap={1}
-          sx={{ p: 2, maxWidth: 'min(28rem, 95vw)' }}
-        >
-          <Typography variant="subtitle1">{caption}</Typography>
-          <Typography variant="body2">
-            {labels.group.replace(
-              '{fields}',
-              fields.map((item) => adminFieldLabel(text(item))).join(', '),
-            )}
-          </Typography>
-          <Typography variant="body2">
-            {labels.current} · {source ? name(source) : labels.retained}
-          </Typography>
-          <Typography variant="body2">
-            {labels.potential} · {potential.map((item) => name(text(item))).join(' → ')}
-          </Typography>
-          {Object.entries(alternatives).map(([candidate, value]) => (
-            <Button
-              key={candidate}
-              size="small"
-              disabled={disabled || Boolean(readOnlyReason)}
-              onClick={() => void apply({ source: candidate })}
-            >
-              {name(candidate)} · {labels.useValue.replace('{value}', format(value))}
-            </Button>
-          ))}
-          <Button
-            size="small"
-            disabled={disabled}
-            onClick={() => void apply({ enabled: !enabled })}
-          >
-            {enabled ? labels.disable : labels.enable}
-          </Button>
-          {state.blocked && <Typography variant="body2">{labels.saveFirst}</Typography>}
-          {readOnlyReason && <Typography variant="body2">{readOnlyReason}</Typography>}
-          {error && <Alert severity="error">{error}</Alert>}
-        </Stack>
-      </Popover>
+        apply={(action) => {
+          void apply(action)
+        }}
+      />
     </>
   )
 }

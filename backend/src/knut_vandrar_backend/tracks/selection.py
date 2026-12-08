@@ -5,7 +5,11 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.hikes.automation import enable
+from knut_vandrar_backend.hikes.automation import (
+    enable,
+    retained_stage_results,
+    set_retained_stage_results,
+)
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.stage import StageCompletion
@@ -87,6 +91,7 @@ def require_template_replacement(hike: Hike, *, published: bool, confirmed: bool
 
 def reset_stage_results(db: Session, hike: Hike) -> None:
     db.execute(delete(StageCompletion).where(StageCompletion.hike_id == hike.id))
+    set_retained_stage_results(hike, {})
     hike.stop_stage = None
     enable(hike, "stopping_stage")
 
@@ -130,3 +135,8 @@ def apply_route_scope(
     hike.start_stage = start_stage
     hike.end_stage = end_stage
     hike.route_direction = direction
+    identities = {str(stage_id) for stage_id in stage_ids}
+    set_retained_stage_results(
+        hike,
+        {key: value for key, value in retained_stage_results(hike).items() if key in identities},
+    )

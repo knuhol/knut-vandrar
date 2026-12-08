@@ -16,7 +16,7 @@ import { IconTent, IconMapPin } from '@tabler/icons-react'
 import { EditingTextField } from './EditingTextField'
 import { editorPanelGap } from './adminFormLayout'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
-import { HikeAutomation, HikeAutomationIndicator, type WandAction } from './HikeAutomationIndicator'
+import { HikeAutomation, HikeAutomationIndicator } from './HikeAutomationIndicator'
 import { Panel, MasterDetail, RecordEntry, RecordList } from './EditorPanels'
 import { EditorActionRow } from './EditorActions'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -24,12 +24,17 @@ import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControl
 import { AccommodationOption } from './AccommodationOption'
 import { NumberField } from './NumberField'
 import { DateTimeField } from './DateTimeField'
+import { BulkWandActions } from './BulkWandActions'
 import { useExplicitFieldErrors } from './SectionSave'
 import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
 import { confirmAdmin } from '@/admin/confirm'
-import { sectionAutomationEnabled } from '@/admin/hikeAutomation'
+import {
+  automationAppearance,
+  sectionAutomationEnabled,
+  type WandAction,
+} from '@/admin/hikeAutomation'
 import { acknowledgedFields, fieldChange } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
@@ -68,12 +73,14 @@ export function OvernightStaysEditor({
   importVersion,
   onDirtyChange,
   onWriteChange,
+  onAutomationSaved,
   hikeZone,
 }: {
   hikeId: string
   importVersion?: number
   hikeZone?: string | null
   onWriteChange?: (pending: boolean) => void
+  onAutomationSaved?: () => void
   onDirtyChange: (dirty: boolean) => void
 }) {
   const owner = useContext(DraftOwner)
@@ -90,10 +97,16 @@ export function OvernightStaysEditor({
     retry: retryRead,
     revision: readRevision,
   } = useAdminSectionRead('overnight-stays', countKnown)
+  const [registerSnapshot, setRegisterSnapshot] = useState<{ group: Json; baseline: Json }>()
+  const registerFromHike = hikeAutomation?.groups.overnight_register
+  const register =
+    registerSnapshot && registerSnapshot.baseline === registerFromHike
+      ? registerSnapshot.group
+      : registerFromHike
   const [stays, setStays] = useState<OvernightStay[]>([])
   const [selection, setSelection] = useState<OvernightStay | null>()
   const [draft, setDraft] = useState<Draft>(draftFor)
-  const [mutation, setMutation] = useState<'' | 'save' | 'delete'>('')
+  const [mutation, setMutation] = useState<'' | 'save' | 'delete' | 'bulk'>('')
   const busy = Boolean(mutation)
   useEffect(() => {
     if (!busy) {
@@ -359,6 +372,7 @@ export function OvernightStaysEditor({
   async function changeStayAutomation(group: string, action: WandAction) {
     if (group === 'overnight_register') {
       await hikeAutomation?.onAction(group, action)
+      setRegisterSnapshot(undefined)
       return
     }
     if (!selection?.id) {
@@ -378,13 +392,48 @@ export function OvernightStaysEditor({
     }
   }
 
+  async function changeAllStayWands(enabled: boolean) {
+    ++writeGeneration.current
+    setMutation('bulk')
+    setError('')
+    try {
+      const confirmed = (await api(path + '/automation', 'PUT', { enabled })) as unknown as {
+        stays: OvernightStay[]
+        overnight_register: Json
+      }
+      setStays(confirmed.stays)
+      const next =
+        confirmed.stays.find((stay) => stay.id === selection?.id) ?? confirmed.stays.at(0)
+      if (selection !== null) {
+        resetSelection(next)
+      }
+      if (confirmed.overnight_register && registerFromHike) {
+        setRegisterSnapshot({ group: confirmed.overnight_register, baseline: registerFromHike })
+      }
+      onAutomationSaved?.()
+    } finally {
+      setMutation('')
+    }
+  }
+
+  const bulkStates = [
+    ...(register ? [automationAppearance(register).enabled] : []),
+    ...stays.flatMap((stay) =>
+      Object.values(record(stay.automation as Json)).map(
+        (group) => automationAppearance(group).enabled,
+      ),
+    ),
+  ]
+
   return (
     <HikeAutomation.Provider
       value={{
+        timeZone: hikeZone ?? undefined,
         blocked: busy || dirty,
         onAction: changeStayAutomation,
         groups: {
           ...hikeAutomation?.groups,
+          ...(register ? { overnight_register: register } : {}),
           ...record(selection?.automation as Json | undefined),
         },
       }}
@@ -397,7 +446,7 @@ export function OvernightStaysEditor({
         automationEnabled={
           !dirty &&
           countKnown &&
-          sectionAutomationEnabled(hikeAutomation?.groups ?? {}, ['stays']) &&
+          Boolean(register && automationAppearance(register).enabled) &&
           stays.every((stay) =>
             sectionAutomationEnabled(record(stay.automation as Json), [
               'accommodation',
@@ -412,6 +461,13 @@ export function OvernightStaysEditor({
         }
       >
         <Stack spacing={2}>
+          <BulkWandActions
+            scope="overnightStays"
+            states={bulkStates}
+            blocked={dirty || busy || Boolean(hikeAutomation?.blocked)}
+            dirty={dirty}
+            apply={changeAllStayWands}
+          />
           <MasterDetail detailWidth="medium">
             <Panel
               title={messages.hikeEditor.stayList}
@@ -462,6 +518,7 @@ export function OvernightStaysEditor({
             </Panel>
             <Stack
               component="form"
+              data-admin-save-pending={mutation === 'save' || undefined}
               ref={form}
               onBlurCapture={
                 awaitingInput
@@ -823,7 +880,8 @@ export function OvernightStaysEditor({
                       waiting={awaitingInput ? messages.persistence.waitStay : undefined}
                       automatic={Boolean(owner && !selection?.provisional_date)}
                       signature={dirty ? JSON.stringify(draft) : ''}
-                      pending={busy}
+                      pending={busy && mutation !== 'bulk'}
+                      blocked={mutation === 'bulk'}
                       operation={mutation === 'delete' ? messages.persistence.deleting : undefined}
                       failure={error}
                       invalid={Object.keys(validation.issues).length > 0}

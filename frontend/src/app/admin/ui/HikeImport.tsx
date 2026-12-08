@@ -17,12 +17,15 @@ import { UploadGroups } from './UploadButton'
 import { revealIssues } from './SectionSave'
 import { useEditorRead } from './useEditorRead'
 import { encodeRouteFile } from '@/admin/routeUploads'
+import { entityIcons } from '@/admin/entities'
 import { record, text, type Json } from '@/admin/resources'
+import { entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 import { confirmAdmin } from '@/admin/confirm'
 import { api, ApiError } from '@/admin/client'
 
 const labels = messages.hikeImport
+const createHike = entityActionLabel('create', 'hike')
 type Role = RouteUploadRole
 type TemplateMode = 'none' | 'existing' | 'custom' | 'recorded'
 
@@ -340,7 +343,8 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
         persisted={false}
         signature={changed ? 'draft' : ''}
         pending={busy}
-        action={labels.create}
+        action={createHike}
+        mobileAction={createHike}
         showMode={false}
         failure={failure}
         invalid={Object.keys(issues).length > 0}
@@ -521,6 +525,7 @@ export function HikeTemplateUpload({
   const [failure, setFailure] = useState('')
   const [issues, setIssues] = useState<Record<string, string>>({})
   const operation = useRef<string | null>(null)
+  const uploadScope = useRef<HTMLDivElement>(null)
   const selectedTemplate = Boolean(source.track_collection_id)
   const locked = selectedTemplate && (source.status === 'ongoing' || source.published === true)
   const finished = source.status === 'completed' || source.status === 'aborted'
@@ -551,7 +556,9 @@ export function HikeTemplateUpload({
     if (issue) {
       setIssues({ [issue.path[0]]: issue.message })
       requestAnimationFrame(() => {
-        revealIssues([issue], 'route')
+        if (uploadScope.current) {
+          revealIssues([issue], uploadScope.current)
+        }
       })
       return
     }
@@ -598,79 +605,83 @@ export function HikeTemplateUpload({
   }
 
   return (
-    <Panel title={labels.uploadRoute} entity="trackCollection" formWidth="wide" disabled={locked}>
-      {locked ? (
-        <FieldHelp>
-          {source.status === 'ongoing'
-            ? messages.routeScope.replacementOngoing
-            : labels.unpublishToReplace}
-        </FieldHelp>
-      ) : (
-        <>
-          <EditorFieldRow>
-            <TextField
-              select
-              label={labels.routeMode}
-              value={mode}
+    <div ref={uploadScope}>
+      <Panel
+        title={labels.uploadRoute}
+        entity="trackCollection"
+        icon={entityIcons.trackCollection}
+        formWidth="wide"
+      >
+        <EditorFieldRow>
+          <TextField
+            select
+            label={labels.routeMode}
+            value={mode}
+            disabled={locked || disabled || pending}
+            onChange={(event) => {
+              operation.current = null
+              setMode(event.target.value as typeof mode)
+              setIssues({})
+              setScope(emptyRouteScope)
+            }}
+          >
+            <MenuItem value="">{messages.notSpecified}</MenuItem>
+            <MenuItem value="custom">{labels.stageless}</MenuItem>
+            {finished && (
+              <MenuItem value="recorded" disabled={datasets.data?.recorded !== true}>
+                {labels.derive}
+              </MenuItem>
+            )}
+          </TextField>
+        </EditorFieldRow>
+        {locked && (
+          <FieldHelp>
+            {source.status === 'ongoing'
+              ? messages.routeScope.replacementOngoing
+              : labels.unpublishToReplace}
+          </FieldHelp>
+        )}
+        {!locked && mode && (
+          <>
+            <RouteScope
+              value={scope}
+              issues={issues}
               disabled={disabled || pending}
-              onChange={(event) => {
+              onChange={(value) => {
                 operation.current = null
-                setMode(event.target.value as typeof mode)
+                setScope(value)
                 setIssues({})
-                setScope(emptyRouteScope)
               }}
-            >
-              <MenuItem value="">{messages.notSpecified}</MenuItem>
-              <MenuItem value="custom">{labels.stageless}</MenuItem>
-              {finished && (
-                <MenuItem value="recorded" disabled={datasets.data?.recorded !== true}>
-                  {labels.derive}
-                </MenuItem>
-              )}
-            </TextField>
-          </EditorFieldRow>
-          {mode && (
-            <>
-              <RouteScope
-                value={scope}
-                issues={issues}
-                disabled={disabled || pending}
-                onChange={(value) => {
-                  operation.current = null
-                  setScope(value)
-                  setIssues({})
-                }}
-              />
-              {mode === 'custom' && (
-                <UploadGroups afterFields>
-                  <RouteFileUpload
-                    source="planning"
-                    file={file}
-                    error={issues.planning}
-                    disabled={disabled || pending}
-                    onChange={(next) => {
-                      operation.current = null
-                      setFile(next)
-                      setIssues({})
-                    }}
-                  />
-                </UploadGroups>
-              )}
-              <PersistenceControls
-                action={labels.addTemplate}
-                showMode={false}
-                signature={mode}
-                blocked={disabled}
-                invalid={Object.keys(issues).length > 0}
-                pending={pending}
-                failure={failure}
-                onSave={save}
-                operation={labels.applyingSources}
-              />
-            </>
-          )}
-        </>
-      )}
-    </Panel>
+            />
+            {mode === 'custom' && (
+              <UploadGroups afterFields>
+                <RouteFileUpload
+                  source="planning"
+                  file={file}
+                  error={issues.planning}
+                  disabled={disabled || pending}
+                  onChange={(next) => {
+                    operation.current = null
+                    setFile(next)
+                    setIssues({})
+                  }}
+                />
+              </UploadGroups>
+            )}
+            <PersistenceControls
+              action={labels.addTemplate}
+              showMode={false}
+              signature={mode}
+              blocked={disabled}
+              invalid={Object.keys(issues).length > 0}
+              pending={pending}
+              failure={failure}
+              onSave={save}
+              operation={labels.applyingSources}
+            />
+          </>
+        )}
+      </Panel>
+    </div>
   )
 }

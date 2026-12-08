@@ -3,7 +3,7 @@ import { Button, Stack, Typography } from '@mui/material'
 
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { resourceIdentity, type Identity } from '@/admin/entities'
-import messages from '@/admin/messages/en.json'
+import { entityActionLabel } from '@/admin/entityActions'
 import type { EntityListingResource } from '@/admin/listings'
 
 export function ResourceListHeader({
@@ -11,14 +11,14 @@ export function ResourceListHeader({
   label,
   identities,
   accent,
-  createHref,
+  create,
   children,
 }: {
   resource: EntityListingResource
   label: string
   identities?: readonly Identity[]
   accent?: Identity
-  createHref?: string
+  create?: { href: string; entity: string }
   children?: ReactNode
 }) {
   const entity = resourceIdentity(resource)
@@ -41,7 +41,7 @@ export function ResourceListHeader({
       </Typography>
       <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
         {children}
-        {createHref && <Button href={createHref}>{messages.create}</Button>}
+        {create && <Button href={create.href}>{entityActionLabel('create', create.entity)}</Button>}
       </Stack>
     </Stack>
   )

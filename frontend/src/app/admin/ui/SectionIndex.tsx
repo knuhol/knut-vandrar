@@ -1,11 +1,26 @@
 import { IconChevronDown, IconList, IconPencil } from '@tabler/icons-react'
-import { memo, useId, useRef, useState } from 'react'
+import { memo, useEffect, useId, useRef, useState } from 'react'
 import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 
-import { sideIndexLayout } from './adminFormLayout'
+import { compactSectionBarHeight, pixels, sideIndexLayout } from './adminFormLayout'
 import type { NumberedSection } from '@/admin/editorStructure'
 import messages from '@/admin/messages/en.json'
 import { adminColor } from '@/admin/palette'
+
+function readinessColor(section: NumberedSection) {
+  return adminColor(
+    'readiness',
+    section.progress === 'action' || section.progress === 'unknown' ? 'optional' : section.progress,
+  )
+}
+
+const readinessDot = {
+  width: 7,
+  height: 7,
+  borderRadius: '50%',
+  flexShrink: 0,
+  outline: '1px solid transparent',
+} as const
 
 export const SectionIndex = memo(function SectionIndex({
   disableUnavailableLinks,
@@ -21,7 +36,35 @@ export const SectionIndex = memo(function SectionIndex({
   const [open, setOpen] = useState(false)
   const linksId = useId()
   const toggle = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const active = sections.find(({ id }) => id === expandedId)
   const count = sections.length
+  useEffect(() => {
+    if (!open || !toggle.current?.getClientRects().length) {
+      return
+    }
+    const container = list.current
+    const focused =
+      container?.querySelector<HTMLElement>('[aria-current]') ??
+      container?.querySelector<HTMLElement>('a[data-section-link]')
+    focused?.focus({ preventScroll: true })
+    if (focused && container) {
+      const row = focused.getBoundingClientRect()
+      const bounds = container.getBoundingClientRect()
+      if (row.top < bounds.top || row.bottom > bounds.bottom) {
+        container.scrollTop += row.top - bounds.top
+      }
+    }
+    function dismiss(event: PointerEvent) {
+      if (event.target instanceof Node && !list.current?.parentElement?.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+    }
+  }, [open])
   return (
     <Box
       component="nav"
@@ -39,18 +82,18 @@ export const SectionIndex = memo(function SectionIndex({
         alignSelf: 'stretch',
         position: 'sticky',
         zIndex: (theme) => theme.zIndex.appBar,
-        top: 'env(safe-area-inset-top)',
-        bgcolor: 'background.paper',
-        borderRadius: 1,
-        p: 0.5,
-        boxShadow: 1,
+        top: 'var(--admin-editor-sticky-top, 0px)',
+        bgcolor: 'background.default',
+        borderBlockEnd: 1,
+        borderColor: 'divider',
         [sideIndexLayout]: {
           alignSelf: 'start',
           top: 1,
           maxHeight: 'calc(100dvh - 16px)',
           overflowY: 'auto',
-          p: 1,
-          boxShadow: 0,
+          pt: 1,
+          bgcolor: 'background.paper',
+          borderBlockEnd: 0,
         },
       }}
     >
@@ -64,8 +107,20 @@ export const SectionIndex = memo(function SectionIndex({
         ref={toggle}
         aria-expanded={open}
         aria-controls={linksId}
+        aria-label={
+          active
+            ? messages.editor.sections + ' · ' + String(active.number) + '. ' + active.title
+            : undefined
+        }
         startIcon={<IconList size={17} aria-hidden />}
-        endIcon={<IconChevronDown size={17} aria-hidden />}
+        endIcon={
+          <>
+            {active && (
+              <Box aria-hidden sx={{ ...readinessDot, bgcolor: readinessColor(active) }} />
+            )}
+            <IconChevronDown size={17} aria-hidden />
+          </>
+        }
         onClick={() => {
           setOpen(!open)
         }}
@@ -74,31 +129,50 @@ export const SectionIndex = memo(function SectionIndex({
         sx={{
           [sideIndexLayout]: { display: 'none' },
           width: '100%',
+          height: compactSectionBarHeight,
           justifyContent: 'flex-start',
+          borderRadius: 0,
+          px: 2,
+          '&[aria-expanded=true], &:focus-visible': { bgcolor: 'action.selected' },
+          '&:focus-visible': { outlineOffset: 'calc(-1 * var(--admin-focus-width))' },
           '& .MuiButton-endIcon': {
             ml: 'auto',
-            transition: (theme) => theme.transitions.create('transform'),
-            transform: open ? 'rotate(180deg)' : 'none',
+            gap: 0.75,
+            alignItems: 'center',
+            '& svg:last-child': {
+              transition: (theme) => theme.transitions.create('transform'),
+              transform: open ? 'rotate(180deg)' : 'none',
+            },
           },
         }}
       >
-        {messages.editor.sections}
+        <Typography noWrap component="span" variant="inherit">
+          {active ? String(active.number) + '. ' + active.title : messages.editor.sections}
+        </Typography>
       </Button>
       <Stack
         id={linksId}
+        ref={list}
         sx={{
           position: 'absolute',
           top: '100%',
           insetInline: 0,
-          bgcolor: 'background.paper',
+          bgcolor: 'background.default',
+          borderBlockEnd: 1,
+          borderColor: 'divider',
           boxShadow: 4,
-          borderRadius: 1,
-          maxHeight: '65dvh',
+          maxHeight: `min(65dvh, calc(100dvh - var(--admin-editor-sticky-top, 0px) - ${pixels(
+            compactSectionBarHeight,
+          )}))`,
           overflowY: 'auto',
+          overscrollBehaviorY: 'contain',
           display: open ? 'flex' : 'none',
           [sideIndexLayout]: {
             position: 'static',
             boxShadow: 0,
+            borderBlockEnd: 0,
+            bgcolor: 'transparent',
+            p: 0,
             maxHeight: 'none',
             overflowY: 'visible',
             display: 'flex',
@@ -111,12 +185,6 @@ export const SectionIndex = memo(function SectionIndex({
           const description = [state, section.dirty && messages.unsavedChanges, section.summary]
             .filter(Boolean)
             .join(' · ')
-          const color = adminColor(
-            'readiness',
-            section.progress === 'action' || section.progress === 'unknown'
-              ? 'optional'
-              : section.progress,
-          )
           return (
             <Tooltip
               key={section.id}
@@ -161,10 +229,10 @@ export const SectionIndex = memo(function SectionIndex({
                   typography: 'listingRelationship',
                   minHeight: 'var(--admin-touch-target)',
                   [sideIndexLayout]: { minHeight: 32 },
-                  px: 1,
+                  px: 2,
                   py: 0.375,
-                  borderRadius: 1,
-                  '&[aria-current]': { bgcolor: 'action.selected' },
+                  '&[aria-current], &:focus-visible': { bgcolor: 'action.selected' },
+                  '&:focus-visible': { outlineOffset: 'calc(-1 * var(--admin-focus-width))' },
                 }}
               >
                 <Box
@@ -191,12 +259,8 @@ export const SectionIndex = memo(function SectionIndex({
                   aria-hidden
                   component="span"
                   sx={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: '50%',
-                    flexShrink: 0,
-                    bgcolor: disabled ? 'text.disabled' : color,
-                    outline: '1px solid transparent',
+                    ...readinessDot,
+                    bgcolor: disabled ? 'text.disabled' : readinessColor(section),
                   }}
                 />
               </Box>

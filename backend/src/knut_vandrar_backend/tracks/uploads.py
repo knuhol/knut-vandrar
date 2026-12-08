@@ -40,7 +40,7 @@ def template_upload(filename: str, data: bytes) -> tuple[str, list[StageUpload],
     if has_manifest:
         name, stages = read_bundle(data)
         return name, stages, name
-    parts = [_read_stage(name, raw) for name, raw in ordered_gpx(data)]
+    parts = [_read_stage(name, raw) for name, raw in ordered_gpx(data, archive_order=True)]
     stages = [stage for stage, _ in parts]
     title = parts[0][1] if len(parts) == 1 else None
     return PurePosixPath(filename).stem[:300], stages, title

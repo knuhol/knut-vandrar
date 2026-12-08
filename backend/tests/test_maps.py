@@ -100,7 +100,7 @@ def test_transfer_preserves_bergslagsleden_labels_in_travel_order(
     direction = "backward" if northbound else "forward"
     names = (("Kloten", "Gillersklack"), ("Gillersklack", "Stenkällegården"))
     coordinates = ((15.0, 15.01), (15.01, 15.02))
-    hikes = [
+    hikes: list[dict[str, Any]] = [
         {
             "id": hike_id,
             "track_collection_id": template_id,
@@ -113,7 +113,7 @@ def test_transfer_preserves_bergslagsleden_labels_in_travel_order(
             "actual_end_at": None,
         }
     ]
-    templates = [
+    templates: list[dict[str, Any]] = [
         {
             "id": template_id,
             "hike_id": hike_id,
@@ -122,7 +122,7 @@ def test_transfer_preserves_bergslagsleden_labels_in_travel_order(
             "source_id": "trail",
         }
     ]
-    tracks = []
+    tracks: list[dict[str, Any]] = []
     original_bytes = []
     for position, (places, span) in enumerate(zip(names, coordinates, strict=True)):
         start, finish = span[::-1] if northbound else span
@@ -150,7 +150,7 @@ def test_transfer_preserves_bergslagsleden_labels_in_travel_order(
         )
     ids = [row["id"] for row in tracks]
     sources = [row["details"]["source"] for row in tracks]
-    rows = {
+    rows: dict[str, list[dict[str, Any]]] = {
         "hikes": hikes,
         "hike_translations": [],
         "track_collections": templates,

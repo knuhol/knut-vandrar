@@ -13,15 +13,20 @@ different purposes. The position establishes the canonical itinerary. The ID
 identifies the stage across metadata edits and both directions. The number is
 optional display text.
 
-A plain GPX is one stage. A numbered ZIP establishes file order by unsigned
-numeric prefix. A Plotaroute ZIP uses the extension's manifest
-`source_order` and any explicit endpoint or stage-number metadata. Imports
-write directly to a draft template. Publication is an explicit template action
+A plain GPX is one stage. A plain template ZIP uses the archive's member
+sequence. A Plotaroute ZIP uses the extension's explicit manifest
+`source_order` and any supplied endpoint or stage-number metadata. Template
+imports keep the geometry orientation and write directly to a draft.
+Recorded GPX ZIPs retain their numeric-prefix sequencing. Publication is an explicit template action
 that checks the owner, name, geometry, itinerary, and stage endpoint names.
 
 Published or associated templates permit descriptive changes. Only an unused,
-location-owned draft permits geometry replacement, addition, deletion, or
-reordering of stages. An associated template can be changed through explicit
+location-owned draft permits geometry replacement, addition, deletion,
+reordering, or reversal. Stage management shows canonical position alongside
+the official number. Moving a stage directly shifts intervening stages.
+Reverse itinerary previews and then reverses the order, geometry orientation
+and endpoint names in one transaction. The original GPX bytes, stage IDs and
+official numbers stay with their stages. An associated template can be changed through explicit
 replacement on the hike. Replacing it resets stage results and the stopping
 stage. A reusable template remains available after replacement, while an
 exclusively owned template is removed.

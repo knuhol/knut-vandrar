@@ -87,9 +87,13 @@ export function MapShareSettings({
     }
     setFeedback('')
     await runSave(async () => {
+      const submission = state.begin(sent)
+      if (!submission) {
+        return
+      }
       try {
         const result = await api(mapsharePath, 'PATCH', { changes: sent })
-        state.accept(result, sent)
+        submission.acknowledge(result)
         if (connection) {
           onConnectionSaved?.()
         }
@@ -101,6 +105,8 @@ export function MapShareSettings({
         ) {
           setFeedback(error instanceof Error ? error.message : labels.saveFailed)
         }
+      } finally {
+        submission.finish()
       }
     })
   }

@@ -3,6 +3,7 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -155,7 +156,7 @@ def test_archived_stage_protection_survives_recalculation_until_reenabled(
     first, second, third = client.get(path).json()
     historical_time = START + timedelta(minutes=45)
     historical_date = START.date() - timedelta(days=1)
-    legacy = [
+    legacy: list[dict[str, Any]] = [
         {
             "hike_id": hike_id,
             "track_id": UUID(first["track_id"]),

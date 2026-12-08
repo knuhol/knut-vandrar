@@ -334,7 +334,7 @@ test('Hikes exposes a stable link to each editor and every admin workspace', asy
     'href',
     '/admin/hikes/hike-id',
   )
-  expect(screen.getByRole('link', { name: messages.create })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Create hike' })).toHaveAttribute(
     'href',
     '/admin/hikes/new',
   )
@@ -347,6 +347,13 @@ test('Hikes exposes a stable link to each editor and every admin workspace', asy
   }
   expect(adminRoute(['settings'])).toEqual({ workspace: 'garmin-inreach' })
   const navigation = screen.getByRole('navigation', { name: messages.adminSections })
+  const content = within(navigation).getByRole('region', { name: messages.adminNavigation.content })
+  expect(
+    within(content)
+      .getAllByRole('link')
+      .slice(0, 3)
+      .map((link) => link.textContent),
+  ).toEqual(['Hikes', 'Locations', 'Route templates'])
   expect(
     within(navigation)
       .getAllByRole('heading')
@@ -693,7 +700,11 @@ test('Garmin saves each panel independently and ties the connection result to th
   })
   await act(() => Promise.resolve(renderGarmin()))
   const index = screen.getByRole('navigation', { name: messages.editor.sections })
-  fireEvent.click(within(index).getByRole('button', { name: messages.editor.sections }))
+  fireEvent.click(
+    within(index).getByRole('button', {
+      name: `${messages.editor.sections} · 1. ${messages.garmin.status}`,
+    }),
+  )
   expect(within(index).getAllByRole('link')).toHaveLength(3)
   expect(within(index).getByRole('link', { name: /^Tracking status/ })).toHaveAttribute(
     'aria-current',

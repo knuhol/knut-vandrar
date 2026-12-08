@@ -84,11 +84,12 @@ export function RouteScope({
     <Stack gap={1}>
       {stages.length > 1 && (
         <EditorFieldRow>
-          <FormControl disabled={disabled}>
+          <FormControl disabled={disabled} required>
             <FormLabel>{labels.scope}</FormLabel>
             <RadioGroup
               row
               aria-label={labels.scope}
+              aria-required
               value={actualRange ? 'range' : 'whole'}
               onChange={(_, next) => {
                 setRange(next === 'range')
@@ -143,6 +144,7 @@ export function RouteScope({
             <RadioGroup
               row
               aria-label={labels.direction}
+              aria-required
               value={value.direction ?? ''}
               onChange={(_, direction) => {
                 onChange({ ...value, direction: direction === 'backward' ? 'backward' : 'forward' })

@@ -32,8 +32,11 @@ from knut_vandrar_backend.tracks.service import (
     StageUpload,
     add_stage,
     can_edit_structure,
+    itinerary_version,
     new_template,
     readiness_issues,
+    reverse_itinerary,
+    set_itinerary_order,
     stage_fields,
     stages_for,
     used_by_hike,
@@ -70,6 +73,7 @@ class TrackCollectionDetail(TrackCollectionRead):
     can_promote: bool
     relations: list[ListingRelation]
     stages: list[CollectionStage]
+    itinerary_version: str
 
 
 class RouteFile(BaseModel):
@@ -108,8 +112,12 @@ class TemplateOwner(BaseModel):
     name: str | None = Field(default=None, max_length=300)
 
 
-class StageOrder(BaseModel):
-    stage_ids: list[UUID]
+class ItineraryRevision(BaseModel):
+    version: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class StagePosition(ItineraryRevision):
+    position: int = Field(ge=1, strict=True)
 
 
 class TemplatePublication(BaseModel):
@@ -131,13 +139,15 @@ def show_stage(stage: TrackRoute) -> CollectionStage:
 
 def collection_detail(db: Session, template: TrackCollection) -> TrackCollectionDetail:
     hike = db.get(Hike, template.hike_id) if template.hike_id else None
+    stages = stages_for(db, template.id)
     return TrackCollectionDetail(
         **TrackCollectionRead.model_validate(template).model_dump(),
         can_delete=not used_by_hike(db, template),
         can_edit_structure=can_edit_structure(db, template),
         can_promote=bool(hike and hike.location_id and hike.track_collection_id == template.id),
         relations=listing_relations(db, "track-collections", [template.id]).get(template.id, []),
-        stages=[show_stage(stage) for stage in stages_for(db, template.id)],
+        stages=[show_stage(stage) for stage in stages],
+        itinerary_version=itinerary_version(stages),
     )
 
 
@@ -343,7 +353,12 @@ def promote_collection(collection_id: UUID, db: DatabaseSession) -> TrackCollect
     return collection_detail(db, template)
 
 
-def structural_template(db: Session, collection_id: UUID) -> TrackCollection:
+def structural_template(
+    db: Session, collection_id: UUID, *, writes_media: bool = False
+) -> TrackCollection:
+    lock_tracking(db)
+    if writes_media:
+        protect_transaction(db, settings.media_root)
     template = get_template(db, collection_id, lock=True)
     if not can_edit_structure(db, template):
         raise HTTPException(409, "Only unused location-owned drafts support structural changes.")
@@ -356,7 +371,7 @@ def add_template_stage(
 ) -> TrackCollectionDetail:
     try:
         upload = stage_from_gpx(file.filename, file.decode())
-        template = structural_template(db, collection_id)
+        template = structural_template(db, collection_id, writes_media=True)
         rows = stages_for(db, collection_id)
         add_stage(db, template, upload, rows[-1].position + 1 if rows else 0, settings.media_root)
     except ValueError as exc:
@@ -381,8 +396,7 @@ def replace_stage_geometry(
         segments(raw)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    protect_transaction(db, settings.media_root)
-    template = structural_template(db, collection_id)
+    template = structural_template(db, collection_id, writes_media=True)
     stage = require_stage(db, collection_id, stage_id)
     stage.digest = store(settings.media_root, raw)
     stage.reverse_geometry = False
@@ -395,26 +409,48 @@ def remove_template_stage(
     collection_id: UUID, stage_id: UUID, db: DatabaseSession
 ) -> TrackCollectionDetail:
     template = structural_template(db, collection_id)
-    db.delete(require_stage(db, collection_id, stage_id))
+    stage = require_stage(db, collection_id, stage_id)
+    db.delete(stage)
+    db.flush()
+    set_itinerary_order(db, stages_for(db, collection_id))
     db.commit()
     return collection_detail(db, template)
 
 
-@router.put("/{collection_id}/itinerary")
-def reorder_template(
-    collection_id: UUID, body: StageOrder, db: DatabaseSession
+def checked_itinerary(db: Session, collection_id: UUID, version: str) -> list[TrackRoute]:
+    stages = stages_for(db, collection_id)
+    if itinerary_version(stages) != version:
+        raise HTTPException(412, "The itinerary changed. Reload it before trying again.")
+    return stages
+
+
+@router.put("/{collection_id}/stages/{stage_id}/position")
+def move_template_stage(
+    collection_id: UUID, stage_id: UUID, body: StagePosition, db: DatabaseSession
 ) -> TrackCollectionDetail:
     template = structural_template(db, collection_id)
-    rows = {row.id: row for row in stages_for(db, collection_id)}
-    if len(body.stage_ids) != len(rows) or set(body.stage_ids) != rows.keys():
-        raise HTTPException(422, "Specify each stage in the template exactly once.")
-    # Move existing positions out of the target range before applying the permutation.
-    offset = max((row.position for row in rows.values()), default=0) + len(rows) + 1
-    for row in rows.values():
-        row.position += offset
-    db.flush()
-    for index, key in enumerate(body.stage_ids):
-        rows[key].position = index
+    stage = require_stage(db, collection_id, stage_id)
+    stages = checked_itinerary(db, collection_id, body.version)
+    if body.position > len(stages):
+        raise HTTPException(
+            422, [{"loc": ["position"], "msg": f"Enter a position from 1 to {len(stages)}."}]
+        )
+    stages.remove(stage)
+    stages.insert(body.position - 1, stage)
+    set_itinerary_order(db, stages)
+    db.commit()
+    return collection_detail(db, template)
+
+
+@router.post("/{collection_id}/itinerary/reverse")
+def reverse_template_itinerary(
+    collection_id: UUID, body: ItineraryRevision, db: DatabaseSession
+) -> TrackCollectionDetail:
+    template = structural_template(db, collection_id)
+    stages = checked_itinerary(db, collection_id, body.version)
+    if len(stages) < 2:
+        raise HTTPException(422, "Add at least two stages before reversing the itinerary.")
+    reverse_itinerary(db, stages)
     db.commit()
     return collection_detail(db, template)
 

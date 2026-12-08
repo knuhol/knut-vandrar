@@ -115,6 +115,14 @@ export function AdminShell({
         display: { xs: 'flex', md: 'grid' },
         flexDirection: 'column',
         gridTemplateColumns: 'var(--admin-desktop-sidebar-width) minmax(0, 1fr)',
+        '--admin-compact-header-height':
+          'calc(max(6px, env(safe-area-inset-top)) + var(--admin-touch-target) + 7px)',
+        '--admin-editor-sticky-top': { xs: 'var(--admin-compact-header-height)', md: '0px' },
+        '&:has(main [data-section-index]) > [data-admin-compact-header]': {
+          position: 'sticky',
+          top: 0,
+          zIndex: theme.zIndex.appBar + 1,
+        },
       }}
     >
       <Box
@@ -133,10 +141,13 @@ export function AdminShell({
         </Box>
       </Box>
       <Stack
+        data-admin-compact-header
         component="header"
         direction="row"
         sx={{
           display: { md: 'none' },
+          minHeight: 'var(--admin-compact-header-height)',
+          boxSizing: 'border-box',
           alignItems: 'center',
           gap: 1,
           px: 1.5,
@@ -219,6 +230,7 @@ export function AdminShell({
           [theme.breakpoints.down('md')]: {
             '&:has(> [data-admin-page]:not([hidden]) > [data-editor-workspace])': {
               px: 0,
+              '&:has([data-section-index])': { pt: 0 },
               '& > :not([data-admin-page]), & > [data-admin-page] > :not([data-editor-workspace])':
                 {
                   mx: 2,

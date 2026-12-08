@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.hikes.automation import retained_stage_results, set_retained_stage_results
 from knut_vandrar_backend.hikes.lifecycle import hike_zone
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
@@ -112,6 +113,7 @@ def reconcile(
         row.track_id: row
         for row in db.scalars(select(StageCompletion).where(StageCompletion.hike_id == hike.id))
     }
+    retained = retained_stage_results(hike)
     for stage in route.stages:
         track_id = stage.track_id
         row = rows.get(track_id)
@@ -131,6 +133,9 @@ def reconcile(
             and row.override_status is None
         ):
             row.completed_without_crossing = True
+        if automatic_at is not None or hike.status == HikeStatus.COMPLETED:
+            retained.pop(str(track_id), None)
+    set_retained_stage_results(hike, retained)
 
 
 def read_stages(
@@ -158,6 +163,7 @@ def read_stages(
     hike_completed = replay_crossings is None and hike.status == HikeStatus.COMPLETED
     zone = hike_zone(hike)
     results = []
+    retained = retained_stage_results(hike) if replay_crossings is None else {}
     for stage in route.stages:
         row = rows.get(stage.track_id)
         automatic_at = row.automatic_at if row else None
@@ -187,17 +193,20 @@ def read_stages(
             if row
             else StageOverride()
         )
-        completion_at = override.completion_at if override.status is not None else automatic_at
+        effective = override
+        if override.status is None and automatic_source is None and str(stage.track_id) in retained:
+            effective = StageOverride.model_validate(retained[str(stage.track_id)])
+        completion_at = effective.completion_at if effective.status is not None else automatic_at
         completion_date = (
             completion_at.astimezone(zone).date()
             if completion_at is not None and zone is not None
-            else override.completion_date
+            else effective.completion_date
         )
         results.append(
             AdminStageRead.model_validate(
                 {
                     **vars(stage),
-                    "status": override.status or automatic_status,
+                    "status": effective.status or automatic_status,
                     "automatic_status": automatic_status,
                     "automatic_at": automatic_at,
                     "automatic_source": automatic_source,
@@ -218,17 +227,57 @@ def read_stages(
     return results
 
 
-def set_override(db: Session, hike_id: UUID, track_id: UUID, override: StageOverride) -> None:
-    values = {
-        "override_status": override.status,
-        "override_date": override.completion_date,
-        "override_at": override.completion_at,
-    }
+def current_result(stage: AdminStageRead) -> StageOverride:
+    return StageOverride(
+        status=stage.status,
+        completion_at=stage.completion_at,
+        completion_date=stage.completion_date if stage.completion_at is None else None,
+    )
+
+
+def apply_stage_overrides(
+    db: Session, hike: Hike, updates: list[tuple[AdminStageRead, StageOverride]]
+) -> None:
+    if not updates:
+        return
+    retained = retained_stage_results(hike)
+    for stage, override in updates:
+        track_id = str(stage.track_id)
+        if (
+            override.status is None
+            and stage.automatic_source is None
+            and stage.override.status is not None
+        ):
+            retained[track_id] = current_result(stage).model_dump(mode="json")
+        elif override.status is not None or stage.automatic_source is not None:
+            retained.pop(track_id, None)
+    set_retained_stage_results(hike, retained)
+    save_overrides(db, hike.id, [(stage.track_id, override) for stage, override in updates])
+
+
+def save_overrides(db: Session, hike_id: UUID, updates: list[tuple[UUID, StageOverride]]) -> None:
+    statement = insert(StageCompletion).values(
+        [
+            {
+                "hike_id": hike_id,
+                "track_id": track_id,
+                "override_status": override.status,
+                "override_date": override.completion_date,
+                "override_at": override.completion_at,
+            }
+            for track_id, override in updates
+        ]
+    )
     db.execute(
-        insert(StageCompletion)
-        .values(hike_id=hike_id, track_id=track_id, **values)
-        .on_conflict_do_update(
+        statement.on_conflict_do_update(
             index_elements=[StageCompletion.hike_id, StageCompletion.track_id],
-            set_=values,
+            set_={
+                key: statement.excluded[key]
+                for key in ("override_status", "override_date", "override_at")
+            },
         )
     )
+
+
+def set_override(db: Session, hike_id: UUID, track_id: UUID, override: StageOverride) -> None:
+    save_overrides(db, hike_id, [(track_id, override)])

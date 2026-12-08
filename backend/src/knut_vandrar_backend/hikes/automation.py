@@ -73,6 +73,20 @@ def enable(owner: Any, group: str) -> None:
     owner.automation = automation
 
 
+def retained_stage_results(hike: Any) -> dict[str, Any]:
+    return dict((hike.automation or {}).get("retained_stage_results", {}))
+
+
+def set_retained_stage_results(hike: Any, retained: dict[str, Any]) -> None:
+    automation = dict(hike.automation or {})
+    if retained:
+        automation["retained_stage_results"] = retained
+    else:
+        automation.pop("retained_stage_results", None)
+    if automation != (hike.automation or {}):
+        hike.automation = automation
+
+
 def source_priority(owner: Any, name: str) -> tuple[str, ...]:
     if name == "end_coordinates" and owner.status == HikeStatus.ABORTED:
         return ("planned",)

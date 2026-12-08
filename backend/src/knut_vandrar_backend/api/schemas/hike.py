@@ -284,6 +284,11 @@ class HikeCoverSources(BaseModel):
     card: str
 
 
+class BulkWandChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
 class WandChange(BaseModel):
     enabled: bool | None = None
     source: str | None = None

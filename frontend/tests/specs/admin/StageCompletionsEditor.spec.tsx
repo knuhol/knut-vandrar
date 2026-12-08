@@ -123,7 +123,7 @@ test('protecting an undated automatic completion retains its result', async () =
   })
   fireEvent.click(section)
   fireEvent.click(screen.getByRole('button', { name: /Field automation/ }))
-  fireEvent.click(screen.getByRole('button', { name: messages.wand.disable }))
+  fireEvent.click(screen.getByRole('switch', { name: messages.wand.switch }))
   await waitFor(() => {
     expect(request).toHaveBeenLastCalledWith('hikes/hike-id/stages/track-id', 'PATCH', {
       changes: [{ path: ['status'], before: null, value: 'completed' }],

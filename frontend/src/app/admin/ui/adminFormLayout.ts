@@ -67,8 +67,10 @@ export const editorPanels = { gap: 12, desktopPadding: 16, borders: 4 } as const
 export const editorPanelGap = pixels(editorPanels.gap)
 export const editorPanelChrome = 2 * editorPanels.desktopPadding + editorPanels.borders
 export const editorSectionInset = 16
-export const stickySectionsScrollMargin =
-  'calc(env(safe-area-inset-top) + var(--admin-touch-target) + 20px)'
+export const compactSectionBarHeight = 48
+export const stickySectionsScrollMargin = `calc(var(--admin-editor-sticky-top, 0px) + ${pixels(
+  compactSectionBarHeight,
+)} + 8px)`
 export const editorIndexWidth = 224
 // Leave room for two 480 px form groups, with their panel insets, beside the index.
 export const sideIndexLayout = `@container editorWorkspace (min-width: ${pixels(

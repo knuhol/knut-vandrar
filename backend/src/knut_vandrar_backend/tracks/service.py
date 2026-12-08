@@ -1,5 +1,7 @@
 """Own the storage and readiness rules for route templates."""
 
+import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -37,6 +39,39 @@ def stages_for(db: Session, template_id: UUID) -> list[TrackRoute]:
 def stage_fields(stage: TrackRoute) -> dict[str, str | None]:
     fields = stage.details | stage.overrides
     return {key: fields.get(key) for key in ("name", "stage", "start", "end")}
+
+
+def itinerary_version(stages: list[TrackRoute]) -> str:
+    snapshot = [
+        (str(stage.id), stage.digest, stage.reverse_geometry, stage_fields(stage))
+        for stage in stages
+    ]
+    return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+
+
+def set_itinerary_order(db: Session, stages: list[TrackRoute]) -> None:
+    if all(stage.position == position for position, stage in enumerate(stages)):
+        return
+    # Free the target position range before assigning positions under the unique constraint.
+    offset = max(stage.position for stage in stages) + len(stages) + 1
+    for stage in stages:
+        stage.position += offset
+    db.flush()
+    for position, stage in enumerate(stages):
+        stage.position = position
+
+
+def reverse_itinerary(db: Session, stages: list[TrackRoute]) -> None:
+    def swap_endpoints(fields: dict[str, str | None]) -> dict[str, str | None]:
+        return {
+            {"start": "end", "end": "start"}.get(key, key): value for key, value in fields.items()
+        }
+
+    set_itinerary_order(db, stages[::-1])
+    for stage in stages:
+        stage.reverse_geometry = not stage.reverse_geometry
+        stage.details = swap_endpoints(stage.details)
+        stage.overrides = swap_endpoints(stage.overrides)
 
 
 def add_stage(

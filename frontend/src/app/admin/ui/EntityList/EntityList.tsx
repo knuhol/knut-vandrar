@@ -13,6 +13,7 @@ import { AppliedOptions, ListOptions, useListOptions } from './ListOptions'
 import { useDirectoryItems } from './DirectoryRead'
 import type { AdminListItem, EntityListingResource } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
+import { resources } from '@/admin/resources'
 import { adminHref } from '@/admin/routes'
 
 export function EntityList({
@@ -41,7 +42,17 @@ export function EntityList({
   useInitialAdminRead({ pending: initialPending, error: error?.message, retry })
   return (
     <Stack spacing={2}>
-      <ResourceListHeader resource={resource} label={label} createHref={adminHref(resource, 'new')}>
+      <ResourceListHeader
+        resource={resource}
+        label={label}
+        create={{
+          href: adminHref(resource, 'new'),
+          entity:
+            resource === 'track-collections'
+              ? messages.trackCollections.entity
+              : (resources.find((option) => option.name === resource)?.kind ?? label),
+        }}
+      >
         <ListOptions options={options} label={label} />
       </ResourceListHeader>
       {children}

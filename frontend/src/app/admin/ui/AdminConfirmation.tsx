@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, DialogContentText, TextField } from '@mui/material'
-import { IconInfoCircle, IconAlertTriangle } from '@tabler/icons-react'
+import { IconInfoCircle, IconAlertTriangle, IconWand, IconWandOff } from '@tabler/icons-react'
 
 import { AdminDialog } from './AdminDialog'
 import type { Confirmation, ConfirmationText, Decision } from '@/admin/confirm'
@@ -38,6 +38,7 @@ export function AdminConfirmation() {
     request?.resolve(ok)
   }
   const action = request && messages.confirmActions[request.action]
+  const icon = action && 'icon' in action ? action.icon : undefined
   return (
     <ConfirmationDialog
       open={Boolean(request)}
@@ -46,8 +47,17 @@ export function AdminConfirmation() {
       label={action?.button
         .replace('{subject}', request?.subject ?? '')
         .replace('{count}', String(request?.requestCount ?? ''))}
+      leading={
+        icon === 'wand' ? (
+          <IconWand aria-hidden size={22} color="var(--mui-palette-primary-main)" />
+        ) : icon === 'wandOff' ? (
+          <IconWandOff aria-hidden size={22} color="var(--mui-palette-text-secondary)" />
+        ) : undefined
+      }
       informational={action && 'informational' in action && action.informational}
-      destructive={Boolean(request?.text) || action?.destructive}
+      destructive={
+        Boolean(request?.text) || (action && 'destructive' in action && action.destructive)
+      }
       actionColor={
         request?.text || (action && 'destructivePrimary' in action && action.destructivePrimary)
           ? 'error'
@@ -71,6 +81,7 @@ function ConfirmationDialog({
   label,
   destructive,
   informational,
+  leading,
   actionColor,
   allowSaved,
   compact,
@@ -86,6 +97,7 @@ function ConfirmationDialog({
   label?: string
   destructive?: boolean
   informational?: boolean
+  leading?: ReactNode
   actionColor?: 'error' | 'primary'
   allowSaved?: boolean
   compact: boolean
@@ -108,11 +120,12 @@ function ConfirmationDialog({
       }}
       title={title}
       leading={
-        destructive ? (
+        leading ??
+        (destructive ? (
           <IconAlertTriangle aria-hidden size={22} color="var(--mui-palette-error-light)" />
         ) : informational ? (
           <IconInfoCircle aria-hidden size={22} color="var(--mui-palette-primary-main)" />
-        ) : undefined
+        ) : undefined)
       }
       describedBy={id}
       actions={

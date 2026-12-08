@@ -1,6 +1,8 @@
 import type { hikeWorkspaceSections } from './hikeWorkspace'
 import { record, text, type Json } from './resources'
 
+export type WandAction = { enabled: boolean } | { source: string }
+
 type Section = (typeof hikeWorkspaceSections)[number][0]
 
 const overnightStayEntryFields = [

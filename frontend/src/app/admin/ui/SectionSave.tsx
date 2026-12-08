@@ -175,6 +175,7 @@ export function SectionSave({
   save,
   report,
   conflicts,
+  supportingControls,
 }: {
   children: ReactNode
   embedded?: boolean
@@ -192,6 +193,7 @@ export function SectionSave({
   save: (explicit: boolean) => Promise<void>
   report: (issues: FieldIssue[]) => void
   conflicts?: ReactNode
+  supportingControls?: ReactNode
 }) {
   const form = useRef<HTMLElement>(null)
   const [invalid, setInvalid] = useState<string>()
@@ -238,6 +240,7 @@ export function SectionSave({
     return (
       <Stack
         data-save-scope
+        data-admin-save-pending={pending || undefined}
         role="group"
         aria-label={title}
         ref={(node) => {
@@ -262,6 +265,7 @@ export function SectionSave({
   return (
     <Stack
       data-save-scope
+      data-admin-save-pending={pending || undefined}
       component="form"
       ref={(node) => {
         form.current = node
@@ -280,7 +284,14 @@ export function SectionSave({
             }
           : undefined
       }
-      onKeyDown={saveFormShortcut}
+      onKeyDown={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[data-save-scope]') === event.currentTarget
+        ) {
+          saveFormShortcut(event)
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         void attempt(true)
@@ -289,6 +300,7 @@ export function SectionSave({
       <Stack spacing={2}>
         {children}
         {conflicts}
+        {supportingControls && <div data-save-scope>{supportingControls}</div>}
       </Stack>
       {controls}
     </Stack>

@@ -14,12 +14,7 @@ import {
 import { Alert, Box, Button, Stack } from '@mui/material'
 import { useAdminNavigate } from './useAdminNavigate'
 import { EditorFieldset } from './EditorFieldset'
-import {
-  EditorActionRow,
-  EditorDeleteAction,
-  EntityAction,
-  entityActionLabel,
-} from './EditorActions'
+import { EditorActionRow, EditorDeleteAction, EntityAction } from './EditorActions'
 import { editorPanelLayout } from './EntityEditorPanels'
 import { PageLocaleIdentity } from './PageLocaleIdentity'
 import { UploadButton } from './UploadButton'
@@ -28,7 +23,7 @@ import { Panel } from './EditorPanels'
 import { EditorWorkspace } from './EditorWorkspace'
 import { PendingUploadRow } from './PendingUploadRow'
 import { PendingImageOperation } from './PendingImageOperation'
-import { HikeAutomation, type WandAction } from './HikeAutomationIndicator'
+import { HikeAutomation } from './HikeAutomationIndicator'
 import { HikeFields } from './HikeWorkspace/HikeFields'
 
 import { DraftOwner, draftPath, PersistenceControls, OperationStatus } from './PersistenceControls'
@@ -78,11 +73,12 @@ import { saveFormShortcut } from '@/admin/shortcuts'
 import { initialHikeSection, isHikePublicationField } from '@/admin/hikeWorkflow'
 import { resourceIdentity } from '@/admin/entities'
 import { adminHref } from '@/admin/routes'
+import { entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 import { pageLocaleIdentity } from '@/admin/pageLocale'
 import { api, ApiError } from '@/admin/client'
 import { changes, fieldAt, withField, type Change } from '@/admin/persistence'
-import { sectionAutomationEnabled } from '@/admin/hikeAutomation'
+import { sectionAutomationEnabled, type WandAction } from '@/admin/hikeAutomation'
 import { prepareDraft, prepareWrite, sectionSubmission } from '@/admin/fieldConditions'
 import {
   text,
@@ -156,7 +152,7 @@ export function ResourceEditor({ resource, recordId, onDirtyChange }: EditorProp
     return (
       <EditorCreation
         entity="hike"
-        title={messages.create + ' ' + resource.kind}
+        title={entityActionLabel('create', resource.kind)}
         dirty={importDirty}
       >
         <HikeImport
@@ -410,22 +406,24 @@ function Editor({
   const [previousSnapshot, setPreviousSnapshot] = useState(saved)
   if (saved !== previousSnapshot) {
     setPreviousSnapshot(saved)
-    if (awaitingImportedSnapshot) {
-      setAwaitingImportedSnapshot(false)
-      setOvernightImportVersion((version) => version + 1)
+    if (!savingScope) {
+      if (awaitingImportedSnapshot) {
+        setAwaitingImportedSnapshot(false)
+        setOvernightImportVersion((version) => version + 1)
+      }
+      const next = record(saved)
+      const baseline = writeValue(schema, next)
+      setSource(next)
+      const nextRevision = text(next.image_revision) || 'none'
+      if (nextRevision !== imageRevision) {
+        setImageVersion(Date.now())
+      }
+      setImageRevision(nextRevision)
+      setStageEditorVersion((version) => version + 1)
+      edits.accept(baseline)
+      setPublished(next.published !== false)
+      setHasImage(Boolean(next.logo_url))
     }
-    const next = record(saved)
-    const baseline = writeValue(schema, next)
-    setSource(next)
-    const nextRevision = text(next.image_revision) || 'none'
-    if (nextRevision !== imageRevision) {
-      setImageVersion(Date.now())
-    }
-    setImageRevision(nextRevision)
-    setStageEditorVersion((version) => version + 1)
-    edits.accept(baseline)
-    setPublished(next.published !== false)
-    setHasImage(Boolean(next.logo_url))
   }
   useEffect(() => {
     onDirtyChange(guardChanges || writing)
@@ -480,13 +478,19 @@ function Editor({
     }
     const targetEdits = captureSectionTranslations(fields)
     if (id && scoped.length === 0 && !targetEdits.count) {
-      edits.accept(savedValue, changes(savedValue, rawSnapshot))
+      edits.acceptEquivalent(changes(savedValue, rawSnapshot))
       report(scope, [])
       return savedValue
     }
     const submitted = id
       ? scoped.reduce((base, edit) => withField(base, edit.path, edit.value), savedValue)
       : prepareWrite(schema, rawSnapshot)
+    const submission = edits.begin(
+      scoped.map((change) => ({ ...change, value: fieldAt(rawSnapshot, change.path) })),
+    )
+    if (!submission) {
+      return
+    }
     lock.current = true
     try {
       const data = record(submitted)
@@ -608,12 +612,7 @@ function Editor({
         setStageEditorVersion((version) => version + 1)
       }
       const persisted = writeValue(schema, saved)
-      // Use the raw submitted input as the acknowledgement point when the wire format was normalized.
-      const captured = scoped.map((change) => ({
-        ...change,
-        value: fieldAt(rawSnapshot, change.path),
-      }))
-      edits.accept(persisted, captured)
+      submission.acknowledge(persisted)
       report(scope, [])
       return persisted
     } catch (error) {
@@ -636,13 +635,13 @@ function Editor({
             ? error.issues.map((issue) => editorIssue(issue))
             : [{ path: scoped[0]?.path ?? [], message: error.message }]
         const currentIssues = found.filter((issue) =>
-          valuesEqual(fieldAt(latestInput.current, issue.path), fieldAt(value, issue.path)),
+          valuesEqual(fieldAt(latestInput.current, issue.path), fieldAt(rawSnapshot, issue.path)),
         )
         setFailures((previous) => ({
           ...previous,
           [scope]: currentIssues.length > 0 ? messages.persistence.invalid : '',
         }))
-        showValidation(scope, currentIssues, explicit && latestInput.current === value)
+        showValidation(scope, currentIssues, explicit)
       } else {
         if (
           error instanceof TypeError ||
@@ -656,6 +655,7 @@ function Editor({
         }))
       }
     } finally {
+      submission.finish()
       lock.current = false
       setSavingScope('')
     }
@@ -1003,7 +1003,13 @@ function Editor({
     },
     [changeValue, hikeTemplate],
   )
-  function renderSave(scope: string, title: string, fields: string[], children: ReactNode) {
+  function renderSave(
+    scope: string,
+    title: string,
+    fields: string[],
+    children: ReactNode,
+    supportingControls?: ReactNode,
+  ) {
     const writable =
       hikeEditor && namedRouteDisabled
         ? fields.filter((field) => !hikePanelFields.namedRoute.includes(field))
@@ -1047,6 +1053,7 @@ function Editor({
     )
     return (
       <SectionSave
+        supportingControls={supportingControls}
         reportedIssues={issues[scope]}
         contextualFailure={failures[scope] === messages.persistence.invalid}
         waiting={waitingForCard ? messages.persistence.waitCardUrl : undefined}
@@ -1184,8 +1191,8 @@ function Editor({
           signature={dirty ? JSON.stringify(value) : ''}
           pending={Boolean(savingScope)}
           invalid={issues.create.length > 0}
-          action={resource.manualLocales ? messages.persistence.createDraft : messages.create}
-          mobileAction={resource.manualLocales ? messages.persistence.createDraft : messages.create}
+          action={entityActionLabel('create', resource.kind)}
+          mobileAction={entityActionLabel('create', resource.kind)}
           failure={failures.create}
           onSave={() => undefined}
           submit
@@ -1331,8 +1338,7 @@ function Editor({
           nestedDirty={importDirty}
           summary={messages.hikeEditor.recordingsSummary}
         >
-          {hikeForm('supplementary', messages.hikeEditor.sections.tracking)}
-          {importControls()}
+          {hikeForm('supplementary', messages.hikeEditor.sections.tracking, importControls())}
         </EditorSection>
       )
     }
@@ -1345,6 +1351,7 @@ function Editor({
           <HikeAutomation.Provider
             value={{
               groups: record(source.automation),
+              timeZone: text(source.time_zone) || undefined,
               blocked: busy || guardChanges,
               onAction: changeAutomation,
             }}
@@ -1353,6 +1360,7 @@ function Editor({
               hikeId={id}
               hikeZone={text(source.time_zone) || null}
               importVersion={overnightImportVersion}
+              onAutomationSaved={refresh}
               onWriteChange={trackRelatedWrite}
               onDirtyChange={setOvernightsDirty}
             />
@@ -1362,6 +1370,7 @@ function Editor({
         return hikeTemplate || stagesDirty ? (
           <StableStageCompletions
             snapshot={stageEditorVersion}
+            blocked={busy || guardChanges}
             hikeZone={text(source.time_zone) || null}
             path={`${resource.name}/${id}/stages`}
             onWriteChange={trackRelatedWrite}
@@ -1497,6 +1506,7 @@ function Editor({
       <HikeAutomation.Provider
         value={{
           groups: record(source.automation),
+          timeZone: text(source.time_zone) || undefined,
           blocked: busy || guardChanges,
           onAction: changeAutomation,
         }}
@@ -1527,21 +1537,24 @@ function Editor({
       </HikeAutomation.Provider>
     )
   }
-  function hikeForm(scope: HikeFieldScope, title: string) {
-    return (
-      <Stack gap={1.5}>
-        {renderSave(scope, title, scopes[scope], hikeFields(scope))}
-        {scope === 'route' && id && (
-          <HikeTemplateUpload
-            id={id}
-            source={source}
-            onSaved={refresh}
-            onWriteChange={trackRelatedWrite}
-            onDirtyChange={setTemplateDirty}
-            disabled={dirty || busy || relatedWrites > 0 || Boolean(savingScope)}
-          />
-        )}
-      </Stack>
+  function hikeForm(scope: HikeFieldScope, title: string, supportingControls?: ReactNode) {
+    return renderSave(
+      scope,
+      title,
+      scopes[scope],
+      hikeFields(scope),
+      scope === 'route' && id ? (
+        <HikeTemplateUpload
+          id={id}
+          source={source}
+          onSaved={refresh}
+          onWriteChange={trackRelatedWrite}
+          onDirtyChange={setTemplateDirty}
+          disabled={dirty || busy || relatedWrites > 0 || Boolean(savingScope)}
+        />
+      ) : (
+        supportingControls
+      ),
     )
   }
   const blockerSections = new Set<string>(
@@ -1723,7 +1736,7 @@ function Editor({
         ) : (
           <EditorCreation
             entity={entity}
-            title={messages.create + ' ' + resource.kind}
+            title={entityActionLabel('create', resource.kind)}
             dirty={dirty}
           >
             <EditorSections linked numbered initialSection={groups[0]?.id}>

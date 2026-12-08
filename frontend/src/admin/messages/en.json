@@ -240,6 +240,7 @@
   "image": "Image",
   "removeImage": "Remove image",
   "entityActions": {
+    "create": "Create {entity}",
     "publish": "Publish {entity}",
     "unpublish": "Unpublish {entity}",
     "delete": "Delete {entity}",
@@ -248,7 +249,6 @@
     "confirmUnpublish": "Unpublish this {entity}? It will be removed from the public site."
   },
   "delete": "Delete ",
-  "create": "Create",
   "loading": "Loading…",
   "edit": "Edit",
   "noRecordsYet": "No records yet.",
@@ -332,7 +332,9 @@
   "hidePreview": "Hide preview",
   "keyboardShortcuts": {
     "commandEnter": "⌘ ↵",
-    "controlEnter": "Ctrl ↵"
+    "controlEnter": "Ctrl ↵",
+    "commandShiftEnter": "⌘ ⇧ ↵",
+    "controlShiftEnter": "Ctrl Shift ↵"
   },
   "previewMarkdown": "Preview Markdown",
   "unableToSignIn": "Unable to sign in",
@@ -626,11 +628,21 @@
   "achievementDeleteConfirmation": "“{name}” and its translations will be permanently deleted.",
   "loadMoreAchievements": "Load more achievements",
   "trackCollections": {
-    "create": "Create route template",
+    "entity": "route template",
     "templateName": "Template name",
     "routeStage": "Selected stage",
-    "source": "Source files",
     "saveTemplate": "Save route template",
+    "review": {
+      "start": "Review stages",
+      "title": "Stage review",
+      "exit": "Exit review",
+      "position": "Stage {position} of {total}",
+      "first": "This is the first stage.",
+      "last": "This is the last stage.",
+      "previous": "Save and previous",
+      "next": "Save and next",
+      "finish": "Save and finish"
+    },
     "deleteCollection": "Delete route template",
     "confirmDelete": "Permanently delete the route template “{name}”?",
     "deleteDependencies": "Replace this template on the hikes that use it before deleting it.",
@@ -644,7 +656,7 @@
     },
     "title": "Route templates",
     "stageName": "Stage name",
-    "stageNumber": "Stage number (optional)",
+    "stageNumber": "Stage number",
     "start": "Start name",
     "end": "End name",
     "upload": "Upload GPX or ZIP",
@@ -655,9 +667,39 @@
     "addStage": "Add stage",
     "replaceGeometry": "Replace GPX",
     "removeStage": "Remove stage",
-    "earlier": "Move stage earlier",
-    "later": "Move stage later",
-    "structureLocked": "Only unused location-owned drafts can change geometry or stage order.",
+    "management": {
+      "title": "Stage management",
+      "count": "{count} stages",
+      "single": "1 stage",
+      "empty": "Add the first stage to this itinerary.",
+      "position": "Position",
+      "official": "Official no.",
+      "start": "Start",
+      "end": "End",
+      "actions": "Actions for position {position} · {name}",
+      "drag": "Drag position {position} · {name}",
+      "move": "Move to position",
+      "moveTitle": "Move stage to position",
+      "moveAction": "Move stage",
+      "newPosition": "New position",
+      "moveContext": "Position {position} of {total} · {endpoints}",
+      "moveHelp": "Enter a position from 1 to {count}. Other stages shift to make room.",
+      "positionError": "Enter a whole number from 1 to {count}.",
+      "removeConfirm": "Remove {name} (position {position}) from this draft route template? The remaining stages move up in order and keep their official stage numbers.",
+      "reverseConfirm": "Reverse the order and direction of all {count} stages. Official numbers stay with their stages.",
+      "current": "Current order",
+      "reversed": "After reversal",
+      "pageSize": "Stages per page",
+      "range": "Positions {first}–{last} of {total}",
+      "saveDetails": "Save or discard changes in Template details before editing the itinerary.",
+      "missingOwner": "This template needs an owning location before its itinerary can be edited.",
+      "missingValue": "—"
+    },
+    "structureRestrictions": {
+      "published": "Unpublish this template to edit its stages.",
+      "used": "This template is used by existing hikes.",
+      "hikeOwned": "The route of a hike-specific template cannot be modified."
+    },
     "publish": "Publish route template",
     "unpublish": "Unpublish route template"
   },
@@ -746,7 +788,6 @@
     "planned": "Planned",
     "completed": "Completed",
     "add": "Add to this hike",
-    "create": "Create draft",
     "publish": "Publish hike",
     "plan": "Plan a hike",
     "past": "Document a past hike",
@@ -914,7 +955,6 @@
     "failed": "Save failed",
     "invalid": "Check highlighted fields",
     "saveSection": "Save {section}",
-    "createDraft": "Create draft",
     "confirmPublish": "Publish this language version on the public site?",
     "confirmUnpublish": "Remove this language version from the public site?",
     "keepMine": "Keep my edit",
@@ -974,7 +1014,51 @@
     "saveStage": "Save stage completion",
     "waitOperation": "Wait for the current operation to finish."
   },
+  "bulkWands": {
+    "enable": "Enable all wands",
+    "disable": "Disable all wands",
+    "saveFirst": "Save or discard your changes before updating all wands.",
+    "stages": {
+      "enable": "Immediately apply the highest-priority eligible source to each stage result in the selected itinerary. Protected manual values, including historical stage completion dates and times, may be replaced. If a stage has no eligible source, its current result is kept.",
+      "disable": "Keep and protect the current results for every applicable stage in the selected itinerary. Automatic updates to these results stay off until their wands are enabled again."
+    },
+    "overnightStays": {
+      "enable": "Enable the stay register and all applicable wands on individual overnight stays. Each wand immediately applies its highest-priority eligible source. This may add missing stays and replace protected manual values. Values with no eligible source are kept.",
+      "disable": "Turn off the stay register and all applicable stay wands. Existing stays and their current values are kept and protected from automatic updates. Automatic additions stop until the register wand is enabled again."
+    }
+  },
   "confirmActions": {
+    "enableStageWands": {
+      "title": "Enable all stage wands?",
+      "button": "Enable all wands",
+      "icon": "wand"
+    },
+    "disableStageWands": {
+      "title": "Disable all stage wands?",
+      "button": "Disable all wands",
+      "icon": "wandOff"
+    },
+    "enableStayWands": {
+      "title": "Enable all overnight stay wands?",
+      "button": "Enable all wands",
+      "icon": "wand"
+    },
+    "disableStayWands": {
+      "title": "Disable all overnight stay wands?",
+      "button": "Disable all wands",
+      "icon": "wandOff"
+    },
+    "reverseItinerary": {
+      "title": "Reverse itinerary?",
+      "button": "Reverse itinerary",
+      "destructive": true
+    },
+    "removeStage": {
+      "title": "Remove this stage?",
+      "button": "Remove stage",
+      "destructive": true,
+      "destructivePrimary": true
+    },
     "detachTrail": {
       "title": "Remove the location assignment?",
       "button": "Remove assignment",
@@ -1434,8 +1518,6 @@
     "appliesTo": "Applies to",
     "newTag": "New tag",
     "newGroup": "New group",
-    "createTag": "Create tag",
-    "createGroup": "Create group",
     "tagDetails": "Tag details",
     "groupDetails": "Group details",
     "standalone": "Standalone tag",
@@ -1465,7 +1547,6 @@
     "previous": "Previous",
     "next": "Next",
     "nextMatch": "Next match",
-    "addTag": "Add tag",
     "addTags": "Add tags",
     "alreadyAssigned": "Already assigned",
     "selectionFailed": "Could not select the tag. Try again.",
@@ -1587,7 +1668,13 @@
     "sectionEnabled": "All applicable field automation enabled",
     "current": "Current source",
     "potential": "Source priority",
-    "retained": "Retained value or blank",
+    "retained": "No eligible source. The existing value is retained.",
+    "protectedValue": "The current value is protected.",
+    "switch": "Wand",
+    "inUse": "In use",
+    "unavailable": "Unavailable",
+    "applyManual": "Apply as manual value",
+    "consequence": "Applying another source turns the wand off.",
     "enable": "Enable automation",
     "disable": "Protect this value",
     "manual": "Manual",

@@ -66,6 +66,7 @@ export function PersistenceControls({
   showMode = true,
   secondaryActions,
   inlineActions,
+  saveActions,
 }: {
   persisted?: boolean
   signature: string
@@ -82,6 +83,7 @@ export function PersistenceControls({
   waiting?: string
   invalid?: boolean
   showMode?: boolean
+  saveActions?: ReactNode
   secondaryActions?: ReactNode
   inlineActions?: ReactNode
   reason?: string
@@ -151,22 +153,23 @@ export function PersistenceControls({
           gap={1.5}
           sx={{ minWidth: 0 }}
         >
-          {(!auto || failure || failed) && (
-            <Button
-              variant="contained"
-              type={submit ? 'submit' : 'button'}
-              disabled={pending || blocked}
-              onClick={
-                submit
-                  ? undefined
-                  : () => {
-                      void attempt(true)
-                    }
-              }
-            >
-              {auto ? messages.retry : mobile ? mobileAction : action}
-            </Button>
-          )}
+          {saveActions ??
+            ((!auto || failure || failed) && (
+              <Button
+                variant="contained"
+                type={submit ? 'submit' : 'button'}
+                disabled={pending || blocked}
+                onClick={
+                  submit
+                    ? undefined
+                    : () => {
+                        void attempt(true)
+                      }
+                }
+              >
+                {auto ? messages.retry : mobile ? mobileAction : action}
+              </Button>
+            ))}
           <Stack>
             {showMode && (
               <Typography variant="caption" color="text.secondary">

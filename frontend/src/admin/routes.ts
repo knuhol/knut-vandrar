@@ -1,3 +1,4 @@
+import { entityActionLabel } from './entityActions'
 import { entityResources, type Identity } from './entities'
 import messages from './messages/en.json'
 import { resources, type Resource } from './resources'
@@ -26,7 +27,7 @@ const destinations = [...resources, ...tools]
 export const adminNavigation = [
   {
     label: messages.adminNavigation.content,
-    names: ['hikes', 'track-collections', 'locations', 'tags', 'page-locales'],
+    names: ['hikes', 'locations', 'track-collections', 'tags', 'page-locales'],
   },
   {
     label: messages.adminNavigation.translations,
@@ -88,7 +89,7 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
         return nestedBreadcrumb(
           resource.name,
           resource.label,
-          recordId === 'new' ? messages.create + ' ' + resource.kind : resource.label,
+          recordId === 'new' ? entityActionLabel('create', resource.kind) : resource.label,
         )
       }
       break
@@ -96,7 +97,7 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
     case 'track-collections': {
       const labels = messages.trackCollections
       if (route.creating) {
-        return nestedBreadcrumb(workspace, labels.title, labels.create)
+        return nestedBreadcrumb(workspace, labels.title, entityActionLabel('create', labels.entity))
       }
       if (route.selection) {
         return nestedBreadcrumb(workspace, labels.title, labels.title)

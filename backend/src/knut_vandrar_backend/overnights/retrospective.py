@@ -78,6 +78,7 @@ def reconcile_finished_stays(
     now: datetime,
     *,
     register_source: str | None = None,
+    keep_unmatched_dates: bool = False,
 ) -> None:
     zone = hike_zone(hike)
     if zone is None:
@@ -136,7 +137,7 @@ def reconcile_finished_stays(
             )
             _apply(db, hike, row, choices, now)
         elif row.retrospective_dates:
-            if not date_protected:
+            if not date_protected and not keep_unmatched_dates:
                 row.overnight_dates = []
             for name in ("overnight_dates", "overnight_coordinates", "arrival", "departure"):
                 reconcile_group(row, name, {})

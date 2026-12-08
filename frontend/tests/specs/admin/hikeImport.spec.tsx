@@ -4,7 +4,7 @@ import { api } from '@/admin/client'
 import { initialHikeSection } from '@/admin/hikeWorkflow'
 import messages from '@/admin/messages/en.json'
 import type { Json } from '@/admin/resources'
-import { HikeImport } from '@/app/admin/ui/HikeImport'
+import { HikeImport, HikeTemplateUpload } from '@/app/admin/ui/HikeImport'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 
@@ -46,11 +46,11 @@ test('previews a custom route, requires relative direction, and creates a planne
     target: { files: [new File(['<gpx/>'], 'route.gpx')] },
   })
   expect(await screen.findByText(/route.gpx.*4/)).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: labels.create }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create hike' }))
   expect(await screen.findByText(messages.routeScope.required)).toBeInTheDocument()
   expect(onSaved).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('radio', { name: messages.routeScope.backward }))
-  fireEvent.click(screen.getByRole('button', { name: labels.create }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create hike' }))
   await waitFor(() => {
     expect(onSaved).toHaveBeenCalledWith('draft-id')
   })
@@ -193,4 +193,23 @@ test('shows import processing followed by the editor refresh after the files are
 
   rerender(<HikeImport {...props} />)
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+})
+
+test('keeps a locked custom route panel readable and disables only its source selector', () => {
+  render(
+    <HikeTemplateUpload
+      id="published-hike"
+      source={{ status: 'completed', published: true, track_collection_id: 'route' }}
+      onWriteChange={jest.fn()}
+      onDirtyChange={jest.fn()}
+      disabled={false}
+    />,
+  )
+  const panel = screen.getByRole('region', { name: messages.hikeImport.uploadRoute })
+  expect(panel).not.toHaveAttribute('data-admin-disabled-panel')
+  expect(panel.querySelector('svg')).toHaveClass('tabler-icon-map-route')
+  expect(within(panel).getByRole('combobox')).toHaveAttribute('aria-disabled', 'true')
+  expect(within(panel).getByText(messages.hikeImport.unpublishToReplace)).toHaveClass(
+    'MuiFormHelperText-root',
+  )
 })

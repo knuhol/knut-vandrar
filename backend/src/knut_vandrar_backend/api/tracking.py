@@ -15,8 +15,10 @@ from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
 from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
+from knut_vandrar_backend.api.schemas.hike import BulkWandChange
 from knut_vandrar_backend.api.schemas.overnight import OvernightStayRead
 from knut_vandrar_backend.hikes.lifecycle import hike_zone, tracking_window
+from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import (
@@ -38,10 +40,12 @@ from knut_vandrar_backend.stages.service import (
     StageOverride,
     StageRead,
     StageStatus,
+    apply_stage_overrides,
+    current_result,
     project_crossings,
     read_stages,
-    set_override,
 )
+from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.tracking.fixtures import load_recording
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.match import Projection, match
@@ -371,6 +375,38 @@ def get_admin_stages(hike_id: UUID, db: DatabaseSession) -> list[AdminStageRead]
     return read_stages(db, hike, _route(db, hike))
 
 
+@router.put(
+    "/{hike_id:uuid}/stages/automation",
+    response_model=list[AdminStageRead],
+    dependencies=[Depends(require_admin_auth)],
+)
+def set_itinerary_automation(
+    hike_id: UUID, body: BulkWandChange, db: DatabaseSession
+) -> list[AdminStageRead]:
+    lock_tracking(db)
+    hike = _hike(db, hike_id, for_update=True)
+    if hike.track_collection_id is None:
+        return []
+    route = _route(db, hike)
+    apply_stage_overrides(
+        db,
+        hike,
+        [
+            (stage, StageOverride() if body.enabled else current_result(stage))
+            for stage in read_stages(db, hike, route)
+            if body.enabled != (stage.override.status is None)
+        ],
+    )
+    db.flush()
+    try:
+        validate_final_publication(db, hike)
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
+    result = read_stages(db, hike, route)
+    db.commit()
+    return result
+
+
 @router.patch(
     "/{hike_id:uuid}/stages/{track_id:uuid}",
     response_model=AdminStageRead,
@@ -407,7 +443,10 @@ def put_stage_override(
 ) -> AdminStageRead:
     hike = _hike(db, hike_id, for_update=True)
     route = _route(db, hike)
-    if not any(stage.track_id == track_id for stage in route.stages):
+    result_before = next(
+        (stage for stage in read_stages(db, hike, route) if stage.track_id == track_id), None
+    )
+    if result_before is None:
         raise HTTPException(404, "Stage unavailable")
     if body.completion_at is not None:
         try:
@@ -424,7 +463,7 @@ def put_stage_override(
                     }
                 ],
             ) from exc
-    set_override(db, hike_id, track_id, body)
+    apply_stage_overrides(db, hike, [(result_before, body)])
     result = next(stage for stage in read_stages(db, hike, route) if stage.track_id == track_id)
     db.commit()
     return result

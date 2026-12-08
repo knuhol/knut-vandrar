@@ -57,9 +57,11 @@ import {
 } from '@/admin/tags'
 import { pluralCount } from '@/admin/plural'
 import { fieldChange } from '@/admin/persistence'
+import { entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
+const createGroup = entityActionLabel('create', 'group')
 type TranslationPlan = ReturnType<typeof captureSectionTranslations>
 
 function MemberFields({
@@ -862,7 +864,8 @@ export function TagGroupEditor({
           pending={pending}
           invalid={validation.invalid}
           blocked={translating}
-          action={saved ? labels.saveGroup : labels.createGroup}
+          action={saved ? labels.saveGroup : createGroup}
+          mobileAction={saved ? undefined : createGroup}
           onSave={save}
           submit
         />

@@ -77,6 +77,9 @@ const theme = createTheme({
   },
   components: {
     MuiAccordion: { defaultProps: { disableGutters: true } },
+    MuiAccordionSummary: {
+      styleOverrides: { root: { '&.Mui-disabled': { opacity: 1 } } },
+    },
     MuiAlert: {
       styleOverrides: {
         root: ({ ownerState, theme }) => {
@@ -297,6 +300,7 @@ const theme = createTheme({
           ...theme.typography.body2,
           fontWeight: theme.typography.fontWeightRegular,
           overflowWrap: 'anywhere',
+          '&.Mui-disabled:not(.Mui-error)': { color: 'var(--mui-palette-text-secondary)' },
         }),
         contained: { marginInline: 0, marginTop: 0 },
       },

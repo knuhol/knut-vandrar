@@ -8,6 +8,7 @@ import {
 } from '@mui/material'
 import { createContext, useContext, type ReactNode } from 'react'
 import { type TablerIcon } from '@tabler/icons-react'
+import { FieldHelp } from './FieldHelp'
 import { EditorFieldGrid, EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
 import {
   editorPanelChrome,
@@ -188,6 +189,7 @@ export function Panel({
     >
       {title && (
         <Stack
+          data-editor-panel-heading
           direction="row"
           gap={1}
           flexWrap={headingBadge || headingActions ? 'wrap' : undefined}
@@ -222,9 +224,7 @@ export function Panel({
         <DirtyPanel.Provider value={parentDirty || Boolean(dirty)}>
           <EditorFieldStack fill>
             {content}
-            {disabled && unavailableReason && (
-              <Typography variant="body2">{unavailableReason}</Typography>
-            )}
+            {disabled && unavailableReason && <FieldHelp>{unavailableReason}</FieldHelp>}
           </EditorFieldStack>
         </DirtyPanel.Provider>
       </EditorEntity.Provider>

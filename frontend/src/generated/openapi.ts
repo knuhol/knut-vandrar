@@ -2816,6 +2816,74 @@ export const openapi = {
         "x-admin-only": true
       }
     },
+    "/api/hikes/{hike_id}/stages/automation": {
+      "put": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Set Itinerary Automation",
+        "operationId": "set_itinerary_automation_api_hikes__hike_id__stages_automation_put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkWandChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminStageRead"
+                  },
+                  "title": "Response Set Itinerary Automation Api Hikes  Hike Id  Stages Automation Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
     "/api/hikes/{hike_id}/stages/{track_id}": {
       "patch": {
         "tags": [
@@ -3364,6 +3432,70 @@ export const openapi = {
           }
         },
         "x-admin-only": true
+      }
+    },
+    "/api/hikes/{hike_id}/overnight-stays/automation": {
+      "put": {
+        "tags": [
+          "overnights"
+        ],
+        "summary": "Set Overnight Automation",
+        "operationId": "set_overnight_automation_api_hikes__hike_id__overnight_stays_automation_put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkWandChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OvernightAutomationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
       }
     },
     "/api/hikes/{hike_id}/overnight-stays/{stay_id}/nearby-pois": {
@@ -6300,13 +6432,87 @@ export const openapi = {
         }
       }
     },
-    "/api/track-collections/{collection_id}/itinerary": {
+    "/api/track-collections/{collection_id}/stages/{stage_id}/position": {
       "put": {
         "tags": [
           "tracks"
         ],
-        "summary": "Reorder Template",
-        "operationId": "reorder_template_api_track_collections__collection_id__itinerary_put",
+        "summary": "Move Template Stage",
+        "operationId": "move_template_stage_api_track_collections__collection_id__stages__stage_id__position_put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Collection Id"
+            }
+          },
+          {
+            "name": "stage_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Stage Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StagePosition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackCollectionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
+    "/api/track-collections/{collection_id}/itinerary/reverse": {
+      "post": {
+        "tags": [
+          "tracks"
+        ],
+        "summary": "Reverse Template Itinerary",
+        "operationId": "reverse_template_itinerary_api_track_collections__collection_id__itinerary_reverse_post",
         "security": [
           {
             "AdminBearer": []
@@ -6329,7 +6535,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StageOrder"
+                "$ref": "#/components/schemas/ItineraryRevision"
               }
             }
           }
@@ -10546,6 +10752,20 @@ export const openapi = {
         ],
         "title": "BatchRequest"
       },
+      "BulkWandChange": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "BulkWandChange"
+      },
       "CollectionStage": {
         "properties": {
           "id": {
@@ -14279,6 +14499,20 @@ export const openapi = {
         ],
         "title": "InformationStatus"
       },
+      "ItineraryRevision": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "ItineraryRevision"
+      },
       "JobRead": {
         "properties": {
           "id": {
@@ -15873,6 +16107,35 @@ export const openapi = {
           "id"
         ],
         "title": "OngoingHikeRead"
+      },
+      "OvernightAutomationRead": {
+        "properties": {
+          "stays": {
+            "items": {
+              "$ref": "#/components/schemas/OvernightStayRead"
+            },
+            "type": "array",
+            "title": "Stays"
+          },
+          "overnight_register": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overnight Register"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stays",
+          "overnight_register"
+        ],
+        "title": "OvernightAutomationRead"
       },
       "OvernightPoiRead": {
         "properties": {
@@ -18597,23 +18860,6 @@ export const openapi = {
         ],
         "title": "SocialFeedCard"
       },
-      "StageOrder": {
-        "properties": {
-          "stage_ids": {
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "type": "array",
-            "title": "Stage Ids"
-          }
-        },
-        "type": "object",
-        "required": [
-          "stage_ids"
-        ],
-        "title": "StageOrder"
-      },
       "StageOverride": {
         "properties": {
           "status": {
@@ -18659,6 +18905,26 @@ export const openapi = {
         "additionalProperties": false,
         "type": "object",
         "title": "StageOverride"
+      },
+      "StagePosition": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Version"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Position"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "position"
+        ],
+        "title": "StagePosition"
       },
       "StageRead": {
         "properties": {
@@ -19972,6 +20238,10 @@ export const openapi = {
             },
             "type": "array",
             "title": "Stages"
+          },
+          "itinerary_version": {
+            "type": "string",
+            "title": "Itinerary Version"
           }
         },
         "type": "object",
@@ -19985,7 +20255,8 @@ export const openapi = {
           "can_edit_structure",
           "can_promote",
           "relations",
-          "stages"
+          "stages",
+          "itinerary_version"
         ],
         "title": "TrackCollectionDetail"
       },

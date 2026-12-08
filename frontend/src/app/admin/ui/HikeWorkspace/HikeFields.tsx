@@ -1,5 +1,5 @@
 import { memo, useCallback } from 'react'
-import { Box, MenuItem, TextField, Typography } from '@mui/material'
+import { Box, MenuItem, TextField } from '@mui/material'
 import {
   IconBook,
   IconCalendarClock,
@@ -18,6 +18,7 @@ import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
+import { FieldHelp } from '../FieldHelp'
 import { Panel, Panels, PanelStack } from '../EditorPanels'
 import { minimumComparisonWidth, usableInputWidth } from '../adminFormLayout'
 import { HikeCards } from './HikeCards'
@@ -199,11 +200,31 @@ export const HikeFields = memo(function HikeFields({
         selected.reverse()
       }
       const label = adminFieldLabel(key)
+      const stageLabels = new Map(
+        selected.map((stage) => [
+          text(stage.id),
+          [
+            text(stage.stage),
+            text(stage.name) || [text(stage.start), text(stage.end)].filter(Boolean).join(' → '),
+          ]
+            .filter(Boolean)
+            .join(' · ') ||
+            messages.routeScope.stagePosition.replace(
+              '{position}',
+              String(Number(stage.position) + 1),
+            ),
+        ]),
+      )
       return (
         <EditorFieldRow
           key={key}
           labelAdornment={
-            <HikeAutomationIndicator section={scope} field={key} fieldLabel={label} />
+            <HikeAutomationIndicator
+              section={scope}
+              field={key}
+              fieldLabel={label}
+              resolveLabel={(id) => stageLabels.get(id)}
+            />
           }
         >
           <TextField
@@ -218,19 +239,9 @@ export const HikeFields = memo(function HikeFields({
             }}
           >
             <MenuItem value="">{messages.notSpecified}</MenuItem>
-            {selected.map((stage) => (
-              <MenuItem key={text(stage.id)} value={text(stage.id)}>
-                {[
-                  text(stage.stage),
-                  text(stage.name) ||
-                    [text(stage.start), text(stage.end)].filter(Boolean).join(' → '),
-                ]
-                  .filter(Boolean)
-                  .join(' · ') ||
-                  messages.routeScope.stagePosition.replace(
-                    '{position}',
-                    String(Number(stage.position) + 1),
-                  )}
+            {Array.from(stageLabels, ([id, stage]) => (
+              <MenuItem key={id} value={id}>
+                {stage}
               </MenuItem>
             ))}
           </TextField>
@@ -363,11 +374,7 @@ export const HikeFields = memo(function HikeFields({
             >
               {field('location_id')}
               {field('track_collection_id')}
-              {replacementLocked && (
-                <Typography variant="body2" color="text.secondary">
-                  {messages.routeScope.replacementOngoing}
-                </Typography>
-              )}
+              {replacementLocked && <FieldHelp>{messages.routeScope.replacementOngoing}</FieldHelp>}
               {templateId && (
                 <RouteScope
                   key={templateId}
@@ -428,7 +435,7 @@ export const HikeFields = memo(function HikeFields({
               {stoppingPointApplies ? (
                 hikePanelFields.stoppingPoint.map((name) => field(name))
               ) : (
-                <Typography>{messages.editor.readiness.inapplicable}</Typography>
+                <FieldHelp>{messages.editor.readiness.inapplicable}</FieldHelp>
               )}
             </Panel>
           </Panels>

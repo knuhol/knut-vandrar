@@ -6,7 +6,6 @@ body.admin-theme {
   background: var(--mui-palette-background-default);
   font: var(--mui-font-body1);
   --admin-sidebar-width: 224px;
-  --admin-disabled-panel-opacity: 0.6;
   --admin-page-spinner-diameter: 112px;
   --admin-page-spinner-ring: 18px;
   --admin-page-spinner-period: 2.4s;
@@ -270,14 +269,6 @@ body.admin-theme [data-admin-page-spinner] {
   }
 }
 
-body.admin-theme [data-admin-disabled-panel] {
-  opacity: var(--admin-disabled-panel-opacity);
-}
-
-body.admin-theme [data-admin-disabled-panel] :is([data-admin-disabled-panel], .Mui-disabled) {
-  opacity: 1;
-}
-
 body.admin-theme [data-admin-page-announcement] {
   position: absolute;
   inline-size: 1px;
@@ -325,4 +316,12 @@ body.admin-theme
 
 body.admin-theme [data-admin-field-dirty='true'] .MuiInputBase-input {
   color: var(--mui-palette-text-primary);
+}
+
+/* A pending write locks controls without muting values that are still unsaved. */
+body.admin-theme
+  [data-admin-save-pending]
+  [data-admin-field-dirty='true']
+  .MuiInputBase-input.Mui-disabled {
+  -webkit-text-fill-color: var(--mui-palette-text-primary);
 }

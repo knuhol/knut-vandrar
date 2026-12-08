@@ -39,9 +39,11 @@ import {
   type TagUsage,
 } from '@/admin/tags'
 import { pluralCount } from '@/admin/plural'
+import { entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
+const createTag = entityActionLabel('create', 'tag')
 const nameField = 'tag.name'
 
 export type TagDetails = {
@@ -483,7 +485,8 @@ export function TagEditor({
               pending={pending}
               blocked={translations.busy}
               invalid={validation.invalid}
-              action={saved ? labels.saveDetails : labels.createTag}
+              action={saved ? labels.saveDetails : createTag}
+              mobileAction={saved ? undefined : createTag}
               onSave={save}
               submit
             />

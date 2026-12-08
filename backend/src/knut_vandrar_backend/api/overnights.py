@@ -4,31 +4,35 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
 from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
-from knut_vandrar_backend.api.schemas.hike import WandChange
+from knut_vandrar_backend.api.schemas.hike import BulkWandChange, WandChange
 from knut_vandrar_backend.api.schemas.overnight import (
     OvernightPoiRead,
     OvernightStayRead,
     OvernightStayWrite,
 )
 from knut_vandrar_backend.hikes.automation import GROUPS, apply_choice, protect, view_groups
-from knut_vandrar_backend.hikes.lifecycle import TERMINAL
+from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone
 from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
 from knut_vandrar_backend.hikes.reconcile import reconcile_hike
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.location import check_location
 from knut_vandrar_backend.overnights.poi import nearby_pois
+from knut_vandrar_backend.overnights.retrospective import reconcile_finished_stays
 from knut_vandrar_backend.overnights.service import (
     read_stays,
     reconcile_stay_accommodation,
     source_dates,
 )
+from knut_vandrar_backend.tracking.discovery import lock_tracking
+from knut_vandrar_backend.tracking.store import inreach_source, source_fixes
 
 STAY_GROUPS = ("accommodation", "overnight_coordinates", "overnight_dates", "arrival", "departure")
 
@@ -136,6 +140,63 @@ def review_overnight_stays(
     hike = _hike(db, hike_id)
     response.headers["Cache-Control"] = "no-store"
     return [_stay_read(row, admin=hike.status in TERMINAL) for row in read_stays(db, hike_id)]
+
+
+class OvernightAutomationRead(BaseModel):
+    stays: list[OvernightStayRead]
+    overnight_register: dict[str, object] | None
+
+
+@router.put(
+    "/automation",
+    response_model=OvernightAutomationRead,
+    dependencies=[Depends(require_admin_auth)],
+)
+def set_overnight_automation(
+    hike_id: UUID, body: BulkWandChange, db: DatabaseSession
+) -> OvernightAutomationRead:
+    lock_tracking(db)
+    hike = _hike(db, hike_id, write=True)
+    if hike.status not in TERMINAL:
+        raise HTTPException(409, "Retrospective automation is available for finished hikes.")
+    rows = read_stays(db, hike.id, for_update=True)
+    register = hike_zone(hike) is not None
+    if register:
+        apply_choice(hike, "overnight_register", body.enabled, None)
+    for row in rows:
+        for name in STAY_GROUPS:
+            apply_choice(row, name, body.enabled, None)
+    try:
+        now = datetime.now(UTC)
+        if body.enabled:
+            if register:
+                source = inreach_source(db, hike)
+                reconcile_finished_stays(
+                    db,
+                    hike,
+                    source_fixes(db, hike, "recorded"),
+                    source_fixes(db, hike, source),
+                    source,
+                    now,
+                    keep_unmatched_dates=True,
+                )
+            for row in rows:
+                if not row.field_nights and row.provisional_date is None:
+                    reconcile_stay_accommodation(db, row, now)
+        db.flush()
+        validate_final_publication(db, hike)
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result = OvernightAutomationRead(
+        stays=[_stay_read(row, admin=True) for row in read_stays(db, hike.id)],
+        overnight_register=view_groups(hike, ("overnight_register",))["overnight_register"]
+        if register
+        else None,
+    )
+    db.commit()
+    return result
 
 
 @router.get(
