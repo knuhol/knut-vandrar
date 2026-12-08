@@ -67,6 +67,22 @@ function format(
   return resolveLabel?.(short) ?? short
 }
 
+const nightCollectionFields = new Set(['stays', 'overnight_dates'])
+
+function sourceSummary(
+  value: Json,
+  fields: string[],
+  timeZone?: string,
+  resolveLabel?: (id: string) => string | undefined,
+) {
+  const nights = Array.isArray(value) && value.length === 1 ? value[0] : undefined
+  if (fields.length === 1 && nightCollectionFields.has(fields[0]) && Array.isArray(nights)) {
+    const count = new Set(nights).size
+    return count === 1 ? labels.oneNight : labels.nights.replace('{count}', String(count))
+  }
+  return format(value, timeZone, resolveLabel)
+}
+
 const sourceRow = {
   display: 'grid',
   boxSizing: 'border-box',
@@ -271,7 +287,8 @@ export function WandSourcePopover({
             const inUse = backed && source === candidate
             const available = Object.hasOwn(alternatives, candidate)
             const value =
-              format(alternatives[candidate], timeZone, resolveLabel) || messages.notSpecified
+              sourceSummary(alternatives[candidate], fields, timeZone, resolveLabel) ||
+              messages.notSpecified
             const [SourceIcon, color] = Object.hasOwn(sourceIcons, candidate)
               ? sourceIcons[candidate as keyof typeof sourceIcons]
               : [IconDatabase, 'currentColor']

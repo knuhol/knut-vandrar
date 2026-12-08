@@ -2,11 +2,13 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
 import messages from '@/admin/messages/en.json'
 
+import { confirmAdmin } from '@/admin/confirm'
 import { api } from '@/admin/client'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { StageCompletionsEditor } from '@/app/admin/ui/StageCompletionsEditor'
 
 jest.mock('@/admin/client')
+jest.mock('@/admin/confirm')
 
 const automatic = {
   stage_status: { fields: ['status'], enabled: true },
@@ -243,3 +245,76 @@ test('one selected stage keeps management inapplicable without writing the resul
   expect(screen.queryByRole('button', { name: messages.persistence.saveStage })).toBeNull()
   expect(request).toHaveBeenCalledTimes(1)
 })
+
+test.each([true, false])(
+  'persists stage bulk action enabled=%s without a manual save',
+  async (enabled) => {
+    const onDirtyChange = jest.fn()
+    const onSaved = jest.fn()
+    jest.mocked(confirmAdmin).mockResolvedValue(true)
+    const initial = ['1', '2'].map((number) => ({
+      track_id: `stage-${number}`,
+      number,
+      label: `Stage label ${number}`,
+      status: 'completed',
+      completion_date: '2025-06-26',
+      automation: { stage_completion: { ...automatic.stage_completion, enabled: !enabled } },
+      override: {
+        status: null,
+        completion_documented: enabled,
+        completion_date: null,
+        completion_at: null,
+      },
+    }))
+    const next = initial.map((stage) => ({
+      ...stage,
+      automation: { stage_completion: { ...automatic.stage_completion, enabled } },
+      override: { ...stage.override, completion_documented: !enabled },
+    }))
+    const request = jest
+      .mocked(api)
+      .mockReset()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce(next)
+    const path = 'hikes/hike-id/stages'
+    render(
+      <EditorSections>
+        <StageCompletionsEditor
+          hikeZone="Europe/Stockholm"
+          path={path}
+          onSaved={onSaved}
+          onDirtyChange={onDirtyChange}
+        />
+      </EditorSections>,
+    )
+    const section = await waitFor(() => {
+      const button = screen.getByRole('button', { name: 'Stage completion' })
+      expect(button).toBeEnabled()
+      return button
+    })
+    fireEvent.click(section)
+    fireEvent.click(screen.getByRole('button', { name: 'Stage 2' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: messages.bulkWands[enabled ? 'enable' : 'disable'] }),
+    )
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalledTimes(1)
+    })
+    expect(request.mock.calls).toEqual([
+      [path],
+      [
+        path + '/automation',
+        'PUT',
+        {
+          enabled,
+          expected: Object.fromEntries(initial.map((stage) => [stage.track_id, stage.override])),
+        },
+      ],
+    ])
+    expect(screen.getByRole('button', { name: 'Stage 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      screen.getByRole('button', { name: messages.bulkWands[enabled ? 'enable' : 'disable'] }),
+    ).toBeDisabled()
+    expect(onDirtyChange.mock.calls).toEqual([[false]])
+  },
+)

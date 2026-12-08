@@ -28,6 +28,18 @@ class HikeRecordedFile(Base):
     digest: Mapped[str] = mapped_column(String(64))
 
 
+class HikeMapShareFile(Base):
+    """The original KML for the current imported inReach dataset."""
+
+    __tablename__ = "hike_mapshare_files"
+
+    hike_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
+    )
+    filename: Mapped[str] = mapped_column(String(255))
+    digest: Mapped[str] = mapped_column(String(64))
+
+
 class HikeImportOperation(Base):
     """Receipts for retrying the same explicit creation or import."""
 

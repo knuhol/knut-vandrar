@@ -12,6 +12,7 @@ from sqlalchemy import Connection, inspect, text
 from knut_vandrar_backend.media.manifest import MAX_MANIFEST_BYTES, Manifest, MediaFile
 from knut_vandrar_backend.media.progress import Meter, ProgressSink
 from knut_vandrar_backend.media.storage import (
+    MEDIA_SUFFIXES,
     STAGING,
     durable_directory,
     file_digest,
@@ -48,6 +49,13 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
                 text("SELECT DISTINCT sha256 FROM hike_photo_derivatives")
             ).scalars()
         )
+    if inspect(db).has_table("hike_mapshare_files"):
+        keys.update(
+            file_key(digest, kind="mapshare")
+            for digest in db.execute(
+                text("SELECT DISTINCT digest FROM hike_mapshare_files")
+            ).scalars()
+        )
     routes = set(db.execute(text("SELECT DISTINCT digest FROM track_routes")).scalars())
     if inspect(db).has_table("hike_recorded_files"):
         routes.update(db.execute(text("SELECT DISTINCT digest FROM hike_recorded_files")).scalars())
@@ -55,7 +63,7 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
         # Alpha backup verification still runs before the offline transfer.
         for data in db.execute(text("SELECT data FROM track_drafts")).scalars():
             routes.update(route["digest"] for route in data.get("routes", {}).values())
-    keys.update(file_key(digest, track=True) for digest in routes)
+    keys.update(file_key(digest, kind="tracks") for digest in routes)
     return schema, keys
 
 
@@ -181,7 +189,7 @@ def cleanup_plan(
     scan = Meter("Scanning for reclaimable files", send)
     obsolete: dict[str, int] = {}
     incomplete: dict[str, int] = {}
-    for kind in ("images", "tracks"):
+    for kind in MEDIA_SUFFIXES:
         directory = root / kind
         if directory.is_symlink():
             raise ValueError(f"Unsafe media directory: {kind}")

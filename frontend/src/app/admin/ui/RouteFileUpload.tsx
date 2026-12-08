@@ -6,6 +6,7 @@ import { UploadButton } from './UploadButton'
 import { useEditorRead } from './useEditorRead'
 import { api } from '@/admin/client'
 import { encodeRouteFile } from '@/admin/routeUploads'
+import { routeFileSizeError } from '@/admin/uploads'
 import { record, text } from '@/admin/resources'
 import messages from '@/admin/messages/en.json'
 
@@ -69,7 +70,8 @@ export function RouteFileUpload({
         : undefined,
     [file, source],
   )
-  const preview = useEditorRead(file && showPreview ? read : undefined)
+  const sizeError = file && routeFileSizeError(file)
+  const preview = useEditorRead(file && showPreview && !sizeError ? read : undefined)
   const parts =
     file?.name.toLowerCase().endsWith('.zip') && Array.isArray(preview.data?.parts)
       ? preview.data.parts.map((part) => text(part))
@@ -83,7 +85,7 @@ export function RouteFileUpload({
       field={source}
       label={label}
       help={labels.sourceHelp[source]}
-      error={error || preview.error || undefined}
+      error={sizeError || error || preview.error || undefined}
       accept={source === 'mapshare' ? '.kml' : '.gpx,.zip'}
       disabled={disabled}
       onFiles={([file]) => {

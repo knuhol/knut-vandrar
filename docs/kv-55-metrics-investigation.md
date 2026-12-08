@@ -66,3 +66,13 @@ All files have one segment, all listed points pass the tracking window, and the 
 | `activity_24555672490.gpx` |       3,234 | 2026-09-30 08:27:44–14:09:11 |        18.492 |                   607.8 |       474.0 |            10.17 |
 | `activity_24568163965.gpx` |       1,944 | 2026-10-01 07:41:20–10:39:04 |        11.712 |                   308.8 |       329.0 |             9.12 |
 | **Total**                  |  **46,477** | **16 segments**              |   **299.280** |             **7,650.6** | **7,557.8** |       **276.65** |
+
+## Additional owner acceptance evidence
+
+| Dataset | Metric | Garmin reference | Knut vandrar | Deviation |
+| --- | --- | ---: | ---: | ---: |
+| Bergslagsleden | Ascent | 5,902 m | 5,898.2 m | −0.064% |
+| Sörmlandsleden | Distance | 639.811 km | 638.480 km | −0.208% |
+| Sörmlandsleden | Ascent | 11,249.93 m | 11,627 m | +3.352% |
+
+Sörmlandsleden uses 34 original Garmin GPX recordings from 30 April to 31 May 2026. A fresh import into a disposable copy reproduced 638.480 km and 11,627 m. The owner independently confirmed Jämtland also meets the ±5% tolerance and supplied no exact reference values. The shared 3 m hysteresis and approved source priorities received continued owner approval.

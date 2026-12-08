@@ -1,6 +1,11 @@
 import type { Json } from './resources'
+import { routeFileSizeError } from './uploads'
 
 export async function encodeRouteFile(file: File): Promise<Record<string, Json>> {
+  const sizeError = routeFileSizeError(file)
+  if (sizeError) {
+    throw new Error(sizeError)
+  }
   const content = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.addEventListener(

@@ -209,7 +209,9 @@ def test_ambiguous_timezone_is_deferred_and_resolved_in_full_editor(
     assert resolved.json()["time_zone"] == "Europe/Helsinki"
 
 
-def test_confirmation_replaces_owned_template_and_retains_shared_bytes(client: TestClient) -> None:
+def test_confirmed_shared_replacement_keeps_the_owned_template_and_bytes(
+    client: TestClient,
+) -> None:
     place = location(client)
     hike = draft(
         client,
@@ -240,7 +242,7 @@ def test_confirmation_replaces_owned_template_and_retains_shared_bytes(client: T
     assert client.get(owner).json()["track_collection_id"] == old
     saved = client.put(path, json={**replacement, "confirmed": True})
     assert saved.is_success, saved.text
-    assert client.get(f"{TEMPLATES}/{old}").status_code == 404
+    assert client.get(f"{TEMPLATES}/{old}").json()["can_delete"] is True
     assert client.get(owner + "/route.gpx").is_success
     assert client.get(f"{TEMPLATES}/{spare['id']}").json()["can_edit_structure"] is False
     assert client.delete(f"/api/locations/{place}").status_code == 409

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { HikeAutomation } from '@/app/admin/ui/HikeAutomationIndicator'
+import { HikeAutomation, HikeAutomationIndicator } from '@/app/admin/ui/HikeAutomationIndicator'
 import { EditorSection } from '@/app/admin/ui/EditorSection'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { HikeDates } from '@/app/admin/ui/HikeDates'
@@ -115,4 +115,40 @@ test('an unresolved hike timezone keeps existing instants visible and defers loc
   expect(screen.getByText(messages.hikeImport.resolveTimeZone)).toBeVisible()
   expect(screen.getByText(value.actual_start_at)).toBeVisible()
   expect(container.querySelector('input[type="datetime-local"]')).toBeNull()
+})
+
+test('summarizes alternative overnight sources using the available nights', async () => {
+  const days = Array.from(
+    { length: 28 },
+    (_, index) => `2026-06-${String(index + 1).padStart(2, '0')}`,
+  )
+  const onAction = jest.fn()
+  render(
+    <HikeAutomation.Provider
+      value={{
+        groups: {
+          overnight_register: {
+            enabled: false,
+            source: 'manual',
+            fields: ['stays'],
+            alternatives: { recorded: [days], live: [[days[0]]] },
+            potential_sources: ['recorded', 'live', 'mapshare'],
+          },
+        },
+        onAction,
+      }}
+    >
+      <HikeAutomationIndicator section="overnight-stays" field="stays" fieldLabel="Stay register" />
+    </HikeAutomation.Provider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: /Stay register.*Field automation/ }))
+  expect(screen.getByText('28 nights')).toBeVisible()
+  expect(screen.getByText('1 night')).toBeVisible()
+  expect(screen.getByText(messages.wand.unavailable)).toBeVisible()
+  expect(screen.queryByText(/2026-06-/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Recorded GPX.*Use 28 nights/ }))
+  expect(onAction).toHaveBeenCalledWith('overnight_register', { source: 'recorded' })
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
 })

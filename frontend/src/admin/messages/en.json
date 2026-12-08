@@ -1681,6 +1681,16 @@
     "stagePosition": "Stage {position}",
     "replacementOngoing": "The current template cannot be replaced while the hike is ongoing."
   },
+  "apiErrors": {
+    "network": "Could not reach the application. Check the connection and try again.",
+    "server": "The server could not complete the request. Please try again.",
+    "unavailable": "The application service is unavailable. Please try again.",
+    "unexpectedResponse": "The server returned an unexpected response. Please refresh to check the saved state.",
+    "oversized": "The request exceeds the upload size limit.",
+    "uploadSize": "The upload is {actual} bytes. The limit is {limit} bytes.",
+    "bodyUnreadable": "Could not read the request. Please try again.",
+    "rejected": "The request could not be completed (HTTP {status})."
+  },
   "wand": {
     "title": "Field automation",
     "sectionEnabled": "All applicable field automation enabled",
@@ -1690,6 +1700,8 @@
     "protectedValue": "The current value is protected.",
     "switch": "Wand",
     "inUse": "In use",
+    "oneNight": "1 night",
+    "nights": "{count} nights",
     "unavailable": "Unavailable",
     "applyManual": "Apply as manual value",
     "consequence": "Applying another source turns the wand off.",

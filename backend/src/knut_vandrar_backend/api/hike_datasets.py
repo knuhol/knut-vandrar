@@ -15,9 +15,12 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.api.hike_operations import ImportedHike, record_operation
 from knut_vandrar_backend.api.schemas.hike import DatasetOutcome
 from knut_vandrar_backend.api.tracks import RouteFile
+from knut_vandrar_backend.media.storage import publish_bytes
+from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.tracking.garmin import Fix, parse_kml_import
+from knut_vandrar_backend.models.tracking import HikeMapShareFile
+from knut_vandrar_backend.tracking.garmin import MAX_KML_BYTES, Fix, parse_kml_import
 from knut_vandrar_backend.tracking.recordings import (
     RecordingRead,
     read_recording,
@@ -25,6 +28,8 @@ from knut_vandrar_backend.tracking.recordings import (
     replace_recording,
 )
 from knut_vandrar_backend.tracking.store import eligible_points, has_raw_live
+from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES
+from knut_vandrar_backend.tracks.import_zip import MAX_ARCHIVE_BYTES
 
 DatasetRole = Literal["recorded", "mapshare"]
 
@@ -63,27 +68,68 @@ def dataset_field_error(field: str, message: str) -> HTTPException:
     return HTTPException(422, [{"loc": [field], "msg": message}])
 
 
+def check_file_size(field: str, actual: int, limit: int) -> None:
+    if actual > limit:
+        raise HTTPException(
+            413,
+            [
+                {
+                    "loc": [field],
+                    "msg": f"The upload is {actual:,} bytes. The limit is {limit:,} bytes.",
+                }
+            ],
+        )
+
+
 def recording_input(file: RouteFile | None) -> RecordingRead:
     if not file:
         return RecordingRead([], 0, [])
     try:
-        return read_recording(file.filename, file.decode())
+        raw = file.decode()
+        limit = MAX_ARCHIVE_BYTES if file.filename.lower().endswith(".zip") else MAX_GPX_BYTES
+        check_file_size("recorded", len(raw), limit)
+        return read_recording(file.filename, raw)
     except (ValueError, ET.ParseError) as error:
         raise dataset_field_error("recorded", str(error)) from error
 
 
-def kml_input(file: RouteFile | None) -> tuple[list[Fix], int]:
+@dataclass(frozen=True)
+class MapShareImport:
+    filename: str
+    data: bytes
+    fixes: list[Fix]
+    duplicates: int
+
+
+def kml_input(file: RouteFile | None) -> MapShareImport | None:
     if not file:
-        return [], 0
+        return None
     try:
         if not file.filename.lower().endswith(".kml"):
             raise ValueError("Upload an inReach KML file.")
-        fixes, duplicates = parse_kml_import(file.decode(), datetime.now(UTC))
+        raw = file.decode()
+        check_file_size("mapshare", len(raw), MAX_KML_BYTES)
+        fixes, duplicates = parse_kml_import(raw, datetime.now(UTC))
         if not any(fix.data.get("valid") for fix in fixes):
             raise ValueError("The inReach export contains no valid observations.")
-        return fixes, duplicates
+        return MapShareImport(file.filename, raw, fixes, duplicates)
     except (ValueError, ET.ParseError) as error:
         raise dataset_field_error("mapshare", str(error)) from error
+
+
+def replace_mapshare(db: Session, hike: Hike, upload: MapShareImport | None, root: Path) -> None:
+    protect_transaction(db, root)
+    replace_imported_points(db, hike, "mapshare", upload.fixes if upload else [])
+    if upload:
+        db.merge(
+            HikeMapShareFile(
+                hike_id=hike.id,
+                filename=upload.filename,
+                digest=publish_bytes(root, upload.data, kind="mapshare"),
+            )
+        )
+    elif previous := db.get(HikeMapShareFile, hike.id):
+        db.delete(previous)
 
 
 def apply_datasets(
@@ -111,10 +157,13 @@ def apply_datasets(
             recording.duplicates + points - untimed - len(fixes),
             edits["recorded"] is None,
         )
-    if kml is not None:
-        fixes, duplicates = kml
-        replace_imported_points(db, hike, "mapshare", fixes)
-        result["mapshare"] = AppliedDataset(len(fixes), 0, duplicates, edits["mapshare"] is None)
+    if "mapshare" in edits:
+        replace_mapshare(db, hike, kml, root)
+        result["mapshare"] = (
+            AppliedDataset(len(kml.fixes), 0, kml.duplicates, False)
+            if kml
+            else AppliedDataset(0, 0, 0, True)
+        )
     # Concurrent writes must observe even replacements with identical derived values.
     hike.updated_at = datetime.now(UTC)
     return result

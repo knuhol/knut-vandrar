@@ -1,7 +1,16 @@
+export class BodySizeError extends Error {
+  constructor(
+    public bytes: number,
+    public limit: number,
+  ) {
+    super('Request body exceeds size limit')
+  }
+}
+
 export async function boundedBody(request: Request, limit: number) {
   const declaredSize = request.headers.get('content-length')
   if (declaredSize !== null && Number(declaredSize) > limit) {
-    throw new Error('Request body exceeds size limit')
+    throw new BodySizeError(Number(declaredSize), limit)
   }
   const reader = request.body?.getReader()
   if (!reader) {
@@ -15,8 +24,8 @@ export async function boundedBody(request: Request, limit: number) {
       const value = part.value
       length += value.byteLength
       if (length > limit) {
-        await reader.cancel()
-        throw new Error('Request body exceeds size limit')
+        await reader.cancel().catch(() => undefined)
+        throw new BodySizeError(length, limit)
       }
       chunks.push(value)
       part = await reader.read()

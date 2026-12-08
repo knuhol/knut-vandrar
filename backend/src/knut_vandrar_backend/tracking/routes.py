@@ -40,6 +40,7 @@ class CompiledRoute:
     planned_ascent_metres: float | None = None
     planned_descent_metres: float | None = None
     optimized_recording: bool = False
+    stop_at_stage_end: bool = False
 
 
 FINISH_TOLERANCE_METRES = 50
@@ -168,6 +169,14 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
         planned_ascent_metres=metrics[1],
         planned_descent_metres=metrics[2],
         optimized_recording=bool(collection.details.get("optimized_recording")),
+        stop_at_stage_end=bool(
+            stop
+            and stop.fraction == 1
+            and stop.edge == len(lines[stop.line]) - 2
+            and any(
+                stage.track_id == stop.stage_id and stage.last_line == stop.line for stage in stages
+            )
+        ),
     )
     with _cache_lock:
         cached = _cache.setdefault(revision, result)

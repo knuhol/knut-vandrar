@@ -569,7 +569,7 @@ KV-55 remains In Progress. The 103-scenario checklist remains available with its
 
 ## Batch 13 owner acceptance audit
 
-V58 is owner-approved. A fresh read of the original Bergslagsleden sources reproduced the V58 recorded ascent and distance and all 17 planned stage metrics. The accepted calculation rules and historical records govern the remaining work. Batch 13 is pending owner review.
+The owner accepted all outstanding Batch 13 findings, including V50–V61, on 8 December 2026. A fresh read of the original Bergslagsleden sources reproduced the V58 recorded ascent and distance and all 17 planned stage metrics. The accepted calculation rules and historical records govern the migration.
 
 ### Presentation and confirmation
 
@@ -608,4 +608,77 @@ The frontend suite passed 513 tests in 92 suites. The backend suite passed 446 t
 
 ### Acceptance and release
 
-KV-55 remains In Progress. Owner review of these corrections and their verification precedes the independently authorised migration with a matched database and media archive. The 103-scenario checklist remains available with its recorded owner outcomes. Continue the agreed archive verification, actual hike documentation, targeted live tracking and Field checks, and final release approval after that migration.
+KV-55 remains In Progress. The 103-scenario checklist and recorded outcomes remain available. Batch 13 owner acceptance is complete. The independently authorised fresh import is verified below. Real hike maintenance on the local import precedes targeted live tracking, automatic discovery and Field checks, final technical verification and explicit owner release approval.
+
+## Fresh production import for local acceptance
+
+The accepted implementation was verified at `da38f6005a2ee76bb3bdaccd3e455e8914ba8034`. The production database and media archives share the 8 December 2026 18:58:31 UTC snapshot and manifest. Verification covered the database dump, manifest and all 947 media asset hashes. The untouched production archives and database and media recovery points for the previous local environment were retained. Production remained read-only throughout the capture.
+
+The offline rehearsal restored production schema `057_featured_gallery` and applied the approved transfer and migrations through `060_v50_stage_automation`. All 11 approved traversal decisions matched the source anchors and stable stage UUIDs. Both Bergslagsleden hikes retained their respective forward and backward directions. The backward traversal retained stages 17 → 1 with the approved endpoint label orientation and unchanged GPX bytes.
+
+| Preserved data | Verified count |
+| --- | ---: |
+| Published hikes | 11 (10 Completed, 1 Aborted) |
+| Locations | 9 |
+| Route templates and stages | 11 and 128 |
+| Overnight stay records | 83 (82 active, 1 deleted) |
+| Protected historical stage results | 119 |
+| Raw tracking observations | 8,525 |
+| Gallery photos and covers | 158 and 11 |
+| Hike translations and historical URL aliases | 33 and 28 |
+| Managed translation records and history | 542 and 2,070 |
+| Physical media assets | 947 |
+
+All 119 stage results retained their exact status, date and time, including the six explicit legacy overrides. Their stable stage UUIDs and direction matched the selected itinerary. Eligible stages without a historical result retained automation. Overnight values and suppression records followed the approved legacy transfer policy. The archive contained 8,525 tracking observations and zero separately stored original recorded GPX files. Ten hikes used eligible planned metric sources and one used eligible recorded observations. V58 refreshed 22 metric groups across 11 hikes. Its second dry run found zero changes, and fingerprints for the historical values and source tables outside the refresh scope matched.
+
+After the local restore, all 50 active table fingerprints matched the verified migration. No duplicate data, unvalidated foreign keys or missing media were found. The running API returned route and stage data for all 11 hikes, all 119 protected stage results and all 82 active stays. It also checked the 33 localized routes and 28 aliases. The acceptance frontend, backend and PostgreSQL reached healthy status. The translation worker and scheduled Garmin processing are disabled in this environment. No synthetic entities were added to the acceptance database. Preserve edits made by the owner from this point forward.
+
+A signed-in browser test used an isolated copy of the migrated data. It opened the Bergslagsleden editor, verified the backward itinerary and protected stage results, loaded Overnight stays, and saved an ascent edit. The editor and database both returned the edited value after reload, with the ascent wand disabled. The original verified migration and the owner's acceptance database were untouched by the edit.
+
+Gallery delivery was checked on the running acceptance service, which has the full media volume. All 790 image responses passed the HTTP read check across 158 originals and their thumbnail, fullscreen and two responsive sizes. The isolated editor had only track media mounted for its save test.
+
+## Batch 14 real-world acceptance corrections
+
+The owner-approved read-only snapshot included edits made after the fresh production import. Reproduction and verification used isolated restores and copied track assets. The existing 103-scenario checklist retains its outcomes. The batch remains pending owner acceptance.
+
+### V58 · Continued metrics approval
+
+Bergslagsleden measured 5,898.2 m ascent against Garmin’s 5,902 m (−0.064%). The 34 original Sörmlandsleden recordings covered 30 April–31 May 2026. The test import reproduced 638.480 km against 639.811 km (−0.208%) and 11,627 m ascent against 11,249.93 m (+3.352%). The owner independently confirmed that Jämtland also met the ±5% tolerance. Exact Jämtland figures were not supplied. The approved 3 m method and calculation rules remain in force. [Methodology and owner evidence](kv-55-metrics-investigation.md#additional-owner-acceptance-evidence)
+
+### V62 · Compact source priorities
+
+The shared source formatter flattened the nested overnight arrays into date strings. It now counts distinct dates for the register and individual stay date groups. Other inventory groups contain scalars or fixed-size tuples such as coordinate pairs. Chromium measured three 44 px rows on both real hikes, including the 31-night Sörmlandsleden and 14-night Bergslagsleden KML alternatives alongside the existing Recorded GPX In use and Live inReach Unavailable states. Regression coverage verifies singular, plural and selecting the alternative source.
+
+### V63 · Public Aborted itinerary
+
+The public hike detail used the last selected template stage and the intended endpoint. Bruksleden now renders Krylbo (27B), stages 27B–11, and the stopping point at 59.84757, 15.946712 linked to its exact map coordinates. The map shows Rocklunda as the planned finish and keeps the remaining route visually distinct. The stage layer consumes only the effective itinerary. A partial stopping stage has no public completion assertion. The admin retains selected bounds, official status data and intended destination. The recorded hike still displayed 83.39 km in the data and 1,363 m ascent. Measurements and the clipped planned alternative continue to use V58. This page has no standalone elevation chart. Verification covered the elevation-bearing map geometry and the saved ascent instead. API regressions covered both directions, all and partial scope, a single-stage itinerary, midpoint and boundary stops and the presence or absence of recorded GPX. Existing planned, ongoing and completed route tests also passed.
+
+### V64 · Immediate stage bulk actions
+
+The published editor previously converted confirmation into a bulk preview and a later individual Save stage completion. Both actions now call the existing transactional bulk endpoint once and use its full canonical itinerary response. The transaction locks the hike, checks the expected itinerary and overrides, batches the mutations and validates the resulting published state. Existing native and API regressions cover protected values, available sources, retention without a source, stale writes and rollback. Chromium disabled then enabled wands on the 62-stage Sörmlandsleden itinerary. Each state persisted through reload without an individual save or pending wand changes. The two API operations took 85 and 78 ms in the loopback test, with 16 SQL statements each. V61 keeps its scoped reconciliation.
+
+### V65 · Upload failures and file preservation
+
+Both original failures returned HTTP 413 with JSON from the Next.js admin proxy. The hike PATCH route had fallen through to the 5 MiB logo limit. The regular Next.js locale proxy excludes the API paths, and the repository’s Traefik routing defines no stricter body-size middleware on these routes. The two original files still use Base64 in the existing atomic JSON save. The 72,000,000-byte cap allows the supported 35 MB ZIP and 16 MiB KML together with encoding and metadata. The separate raw GPX cap is 25 MB. Archive expansion stays capped at 150 MB and 500 GPX members. Browser-side per-file guards and both server-side request guards report size and limit. Invalid XML, invalid ZIP and excess expansion return field validation failures instead of upload size errors.
+
+| Actual dataset or combination | Encoded HTTP bytes | Successful loopback save |
+| --- | ---: | ---: |
+| Sörmlandsleden GPX ZIP | 5,005,263 | 17.93 s |
+| Sörmlandsleden KML | 3,412,550 | 8.42 s |
+| Sörmlandsleden ZIP and KML | 8,417,606 | 18.31 s |
+| Original Syöte GPX | 15,797,595 | 6.98 s |
+| Same Syöte GPX in ZIP | 1,243,108 | 5.70 s |
+
+The 34-file archive contains 34 GPX parts, 37,469,090 expanded GPX bytes and 101,193 timed points. The combined Chromium save acknowledged 101,193 GPX and 1,095 inReach points. The original Syöte file is valid GPX 1.1 at 11,847,994 bytes with 33,499 trackpoints and speed and course extensions. Process peak resident memory through the measured combined save was about 562 MiB. The cold Syöte GPX worker peaked at about 367 MiB. Replacing and removing both datasets worked with one acknowledgement. A 72,000,001-byte request returned 413. Invalid GPX paired with valid KML, invalid ZIP and an archive expanding to 154 MB left the saved state intact. The saved GPX files and original KML matched their source checksums and media backup references.
+
+The owner-approved `061_mapshare_import_file` was rehearsed and applied in place locally. All 49 existing data-table fingerprints matched before and after the migration, and the new table started empty. Legacy parsed observations remain available. Originals from prior KML imports that discarded raw bytes are recoverable only from the source files. A separate verified pre-migration database recovery snapshot was retained. The local stack returned to its prior stopped state after the migration.
+
+### V66 · Template replacement and shared API errors
+
+Both reported replacements failed with a PostgreSQL `fk_hike_track_collection` RESTRICT error. Flushing the attempted deletion of the previous hike-owned template occurred while the hike still referenced it. The shared replacement now retains the former template for an owner decision and updates the relationship, confirmed stage reset and dependent reconciliation in one transaction. The exact migrated Jämtlandstriangeln and Treparksmötet hikes saved their published shared templates in Chromium, using Forward and Backward respectively. The former templates remain available. A draft replacement was rejected with the publication field message. A failure at final publication validation rolled back the attempted change and its dependencies. The accepted replacement preserved protected ascent, recorded and inReach evidence, and effective stay values. Retrospective reconciliation advanced the two stay location-check timestamps in the verification copy.
+
+The shared admin client classifies unstructured HTTP failures, empty bodies, size errors and network failures, and preserves structured validation. Diagnostic logs contain the upstream method, path and status without response bodies or credentials. Regressions verified plain text, HTML, empty responses, network failures, malformed success and structured validation.
+
+### Full verification
+
+The final frontend suite passed 522 tests in 93 suites. The PostgreSQL-enabled backend run passed 452 tests, and the original Unicode archive regression passed separately. TypeScript, mypy, Ruff lint and formatting, OpenAPI reproducibility, changed-file frontend formatting and the optimized frontend build passed. Full ESLint reported only the two pre-existing empty Tags modules, `TagOrderList.tsx` and `tagOrderChanges.ts`. Chromium used disposable acceptance copies for editor writes. The active local database received only the approved additive schema migration. KV-55 remains In Progress.

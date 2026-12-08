@@ -141,6 +141,7 @@ def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> 
     config, style, tokens = presentation()
     from knut_vandrar_backend.tracks.recorded_route import visual_connections
 
+    itinerary = public_itinerary(hike, route, stages)
     return PlannedMap(
         connections=visual_connections(route.lines) if route.optimized_recording else [],
         revision=route.revision,
@@ -156,7 +157,7 @@ def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> 
         style=style,
         overlay=MapOverlay.model_validate(config["overlay"]),
         tokens=tokens,
-        stages=[public_stage_result(stage) for stage in stages] if len(stages) > 1 else [],
+        stages=itinerary if len(stages) > 1 else [],
     )
 
 
@@ -325,6 +326,25 @@ def public_stage_result(stage: AdminStageRead) -> AdminStageRead:
     return stage
 
 
+def public_itinerary(
+    hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]
+) -> list[StageRead]:
+    stop = route.stop if hike.status == HikeStatus.ABORTED else None
+    if stop is None:
+        return [public_stage_result(stage) for stage in stages]
+    result: list[StageRead] = []
+    for stage in stages:
+        if stage.first_line > stop["line"]:
+            break
+        if stage.last_line >= stop["line"]:
+            if not route.stop_at_stage_end:
+                stage = stage.model_copy(update={"status": "pending"})
+            result.append(public_stage_result(stage))
+            break
+        result.append(public_stage_result(stage))
+    return result
+
+
 def _stage_statuses(stages: list[AdminStageRead]) -> dict[str, StageStatus]:
     return {
         str(stage.track_id): StageStatus(
@@ -358,7 +378,10 @@ def get_planned_map(
             bounds=[[min(xs), min(ys)], [max(xs), max(ys)]],
             start=points[0],
             finish=points[-1],
-            labels={"start": hike.start_point, "finish": hike.end_point},
+            labels={
+                "start": hike.start_point,
+                "finish": None if hike.status == HikeStatus.ABORTED else hike.end_point,
+            },
             circular=False,
             total=0,
             style=style,

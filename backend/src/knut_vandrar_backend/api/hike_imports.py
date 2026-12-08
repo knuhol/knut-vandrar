@@ -14,6 +14,7 @@ from knut_vandrar_backend.api.hike_datasets import (
     dataset_outcome,
     kml_input,
     recording_input,
+    replace_mapshare,
 )
 from knut_vandrar_backend.api.hike_operations import (
     ImportedHike,
@@ -23,6 +24,7 @@ from knut_vandrar_backend.api.hike_operations import (
 )
 from knut_vandrar_backend.api.hikes import DatabaseSession, hike_field_error, publication_revision
 from knut_vandrar_backend.api.tracks import RouteFile, lock_location
+from knut_vandrar_backend.api.upload_limits import UploadBoundRoute
 from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone
 from knut_vandrar_backend.hikes.publication import (
     PublicationError,
@@ -42,7 +44,6 @@ from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.tracking.recordings import (
     RecordingPart,
     recording_order,
-    replace_imported_points,
     replace_recording,
 )
 from knut_vandrar_backend.tracking.store import has_raw_live
@@ -67,7 +68,7 @@ from knut_vandrar_backend.tracks.uploads import Orientation, PreparedTemplate, p
 from knut_vandrar_backend.translations.core import unique_slug
 from knut_vandrar_backend.translations.lifecycle import preserve_public_slug
 
-router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"])
+router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"], route_class=UploadBoundRoute)
 
 
 class TemplateSelection(BaseModel):
@@ -407,8 +408,9 @@ def preview_source(role: Literal["planning", "recorded", "mapshare"], file: Rout
             last=max(dates, default=None),
             overlapping_recordings=recording.overlapping_recordings,
         )
-    fixes, _ = kml_input(file)
-    fixes = [fix for fix in fixes if fix.data.get("valid")]
+    imported = kml_input(file)
+    assert imported is not None
+    fixes = [fix for fix in imported.fixes if fix.data.get("valid")]
     return Preview(
         point_count=len(fixes),
         first=min(fix.recorded_at for fix in fixes),
@@ -428,7 +430,7 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
     ):
         raise hike_field_error("recorded", "Use the past hike form to import actual observations.")
     recordings = recording_input(body.recorded).parts
-    inreach, _ = kml_input(body.mapshare)
+    inreach = kml_input(body.mapshare)
     lock_location(db, body.location_id)
     hike = Hike(
         id=uuid4(),
@@ -448,11 +450,11 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
         raise hike_field_error(error.field, str(error)) from error
     except ValueError as error:
         raise hike_field_error("template", str(error)) from error
-    hike.time_zone = determine_time_zone(db, hike, recordings, inreach)
+    hike.time_zone = determine_time_zone(db, hike, recordings, inreach.fixes if inreach else [])
     if recordings:
         replace_recording(db, hike, recordings, settings.media_root)
     if inreach:
-        replace_imported_points(db, hike, "mapshare", inreach)
+        replace_mapshare(db, hike, inreach, settings.media_root)
     finish_operation(db, hike, initialize_stop=status == HikeStatus.ABORTED)
     location_title = db.scalar(
         select(LocationTranslation.name).where(

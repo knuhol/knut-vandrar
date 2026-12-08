@@ -44,7 +44,10 @@ export function HikeJourney({
       ? [
           {
             id: 'stages',
-            label: t('stages', { from: details.stages.start, to: details.stages.end }),
+            label:
+              details.stages.start === details.stages.end
+                ? t('singleStage', { number: details.stages.start })
+                : t('stages', { from: details.stages.start, to: details.stages.end }),
             icon: <IconRoute />,
           },
         ]

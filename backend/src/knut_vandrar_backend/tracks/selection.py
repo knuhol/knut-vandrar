@@ -71,11 +71,8 @@ def change_template(
     if selected is None:
         raise ValueError("Replace the selected route template to change it.")
     require_template_replacement(hike, published=selected.published, confirmed=confirmed)
-    previous = db.get(TrackCollection, previous_id, with_for_update=True)
     reset_stage_results(db, hike)
     hike.track_collection_id = selected_id
-    if previous and previous.hike_id == hike.id:
-        db.delete(previous)
 
 
 def require_template_replacement(hike: Hike, *, published: bool, confirmed: bool) -> None:
@@ -98,9 +95,15 @@ def reset_stage_results(db: Session, hike: Hike) -> None:
 
 def release_owned_template(db: Session, hike: Hike) -> None:
     """Free the unique owner slot within the atomic replacement transaction."""
-    previous = db.get(TrackCollection, hike.track_collection_id, with_for_update=True)
-    if previous is None or previous.hike_id != hike.id:
+    previous = db.scalar(
+        select(TrackCollection).where(TrackCollection.hike_id == hike.id).with_for_update()
+    )
+    if previous is None:
         return
+    if previous.id != hike.track_collection_id:
+        raise ValueError(
+            "Select your existing hike-specific template or delete it before uploading another."
+        )
     reset_stage_results(db, hike)
     hike.start_stage = hike.end_stage = hike.track_collection_id = None
     hike.route_direction = None

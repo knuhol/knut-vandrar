@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from stat import S_ISREG
 from tempfile import NamedTemporaryFile
-from typing import IO
+from typing import IO, Literal
 
 from knut_vandrar_backend.media.progress import BLOCK_SIZE
 
@@ -18,20 +18,23 @@ STAGING = ".media-staging"
 PHOTO_FILES = ("original", "thumbnail", "fullscreen")
 
 
-def file_key(digest: str, *, track: bool = False) -> str:
+MediaKind = Literal["images", "tracks", "mapshare"]
+MEDIA_SUFFIXES: dict[MediaKind, str] = {"images": "", "tracks": ".gpx", "mapshare": ".kml"}
+
+
+def file_key(digest: str, *, kind: MediaKind = "images") -> str:
     if DIGEST.fullmatch(digest) is None:
         raise ValueError("Invalid media checksum")
-    if track:
-        return f"tracks/{digest[:2]}/{digest}.gpx"
-    return f"images/{digest[:2]}/{digest}"
+    return f"{kind}/{digest[:2]}/{digest}{MEDIA_SUFFIXES[kind]}"
 
 
 def key_digest(key: str) -> str:
     parts = key.split("/")
-    if len(parts) != 3:
+    if len(parts) != 3 or parts[0] not in MEDIA_SUFFIXES:
         raise ValueError("Invalid media path")
-    digest = parts[2].removesuffix(".gpx")
-    if key != file_key(digest, track=parts[0] == "tracks"):
+    kind = parts[0]
+    digest = parts[2].removesuffix(MEDIA_SUFFIXES[kind])
+    if key != file_key(digest, kind=kind):
         raise ValueError("Invalid media path")
     return digest
 
@@ -143,9 +146,9 @@ def publish_file(
             path.unlink(missing_ok=True)
 
 
-def publish_bytes(root: Path, content: bytes, *, track: bool = False) -> str:
+def publish_bytes(root: Path, content: bytes, *, kind: MediaKind = "images") -> str:
     from io import BytesIO
 
     digest = hashlib.sha256(content).hexdigest()
-    publish_file(root, file_key(digest, track=track), BytesIO(content), len(content))
+    publish_file(root, file_key(digest, kind=kind), BytesIO(content), len(content))
     return digest

@@ -52,7 +52,7 @@ export function HikeFacts({ hike, endpoints }: { hike: Hike; endpoints?: HikeEnd
             )}
             {(hike.end_point || endpoints?.end) && (
               <div className="col-span-2 grid grid-cols-subgrid items-baseline">
-                <dt>{t('finish')}</dt>
+                <dt>{t(hike.status === 'aborted' ? 'stoppingPoint' : 'finish')}</dt>
                 <dd>
                   <EndpointLocation
                     name={hike.end_point}

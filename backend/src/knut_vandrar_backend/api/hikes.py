@@ -52,6 +52,7 @@ from knut_vandrar_backend.api.schemas.hike import (
 from knut_vandrar_backend.api.schemas.location import AchievementRead
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead, TranslationBlocker
+from knut_vandrar_backend.api.upload_limits import UploadBoundRoute
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.hikes.automation import (
     GROUPS,
@@ -145,7 +146,7 @@ from knut_vandrar_backend.translations.public import (
     publication_translation_blockers,
 )
 
-router = APIRouter(prefix="/api/hikes", tags=["hikes"])
+router = APIRouter(prefix="/api/hikes", tags=["hikes"], route_class=UploadBoundRoute)
 DatabaseSession = Annotated[Session, Depends(get_db)]
 
 
@@ -388,7 +389,7 @@ def get_hike_by_slug(
     if translation is None:
         raise HTTPException(404, "Hike translation not found")
     hike = require_visible_hike(db, translation.hike_id, locale, admin)
-    return _detail(db, hike, translation, request, locale, admin=admin)
+    return _detail(db, hike, translation, request, locale, admin=admin, public_route=True)
 
 
 class CompletionPreview(BaseModel):
@@ -958,6 +959,7 @@ def _detail(
     requested_locale: str = SOURCE_LOCALE,
     *,
     admin: bool = False,
+    public_route: bool = False,
 ) -> HikeRead:
     locale = requested_locale if hike.published else translation.locale_code
     card_adapter = TypeAdapter(InfoCard)
@@ -987,6 +989,7 @@ def _detail(
         live_tracking = LivePositionCard(
             type="live_position", state="active" if mapshare_url else "inactive"
         )
+    actual_stop = (public_route or not admin) and hike.status == HikeStatus.ABORTED
     first_stage = last_stage = None
     if hike.track_collection_id and hike.route_direction:
         selected_stages = select_itinerary(
@@ -995,9 +998,26 @@ def _detail(
             hike.end_stage,
             hike.route_direction,
         ).stages
-        if len(selected_stages) > 1:
+        if selected_stages and actual_stop:
+            first_stage = stage_fields(selected_stages[0])["stage"]
+            stopping_stage = hike.stop_stage
+            if stopping_stage is None and hike.stop_latitude is not None:
+                route = selected_route(db, hike)
+                stopping_stage = route.matched_stop_stage if route else None
+            last_stage = next(
+                (
+                    stage_fields(stage)["stage"]
+                    for stage in selected_stages
+                    if stage.id == stopping_stage
+                ),
+                None,
+            )
+        elif len(selected_stages) > 1:
             first_stage = stage_fields(selected_stages[0])["stage"]
             last_stage = stage_fields(selected_stages[-1])["stage"]
+    extra = _extra_read(db, hike)
+    if actual_stop:
+        extra.update(end_latitude=hike.stop_latitude, end_longitude=hike.stop_longitude)
     automation_groups = tuple(
         group
         for group in HIKE_GROUPS
@@ -1056,7 +1076,7 @@ def _detail(
         distance_km=float(hike.distance_km) if hike.distance_km is not None else None,
         ascent_m=hike.ascent_m,
         start_point=hike.start_point,
-        end_point=hike.end_point,
+        end_point=None if actual_stop else hike.end_point,
         duration_days=_duration_days(hike),
         cover_photo_id=hike.cover_image.photo_id if hike.cover_image else None,
         cover_image_url=(
@@ -1084,7 +1104,7 @@ def _detail(
                 .order_by(HikeAchievement.sort_order, HikeAchievement.id)
             )
         ],
-        **_extra_read(db, hike),
+        **extra,
         created_at=hike.created_at,
         updated_at=hike.updated_at,
     )
@@ -1114,7 +1134,7 @@ def _summary(
         distance_km=float(hike.distance_km) if hike.distance_km is not None else None,
         ascent_m=hike.ascent_m,
         start_point=hike.start_point,
-        end_point=hike.end_point,
+        end_point=None if hike.status == HikeStatus.ABORTED else hike.end_point,
         duration_days=_duration_days(hike),
         cover_image_url=(
             str(request.url_for("get_hike_cover_image", hike_id=str(hike.id)))
