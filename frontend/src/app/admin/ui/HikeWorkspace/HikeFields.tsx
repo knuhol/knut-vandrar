@@ -355,7 +355,7 @@ export const HikeFields = memo(function HikeFields({
       return <Panel formWidth="medium">{paths.map((name) => field(name))}</Panel>
     case 'route':
       return (
-        <PanelStack>
+        <>
           <Panels formWidths={['wide', 'compact']}>
             <Panel
               dirty={modified(hikePanelFields.selectedRoute)}
@@ -400,7 +400,7 @@ export const HikeFields = memo(function HikeFields({
           >
             {hikePanelFields.namedRoute.map((name) => field(name))}
           </Panel>
-        </PanelStack>
+        </>
       )
     case 'geography': {
       const stoppingPointApplies = current.status === 'aborted'

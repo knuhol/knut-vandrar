@@ -2,8 +2,10 @@
 
 import json
 from io import BytesIO
+from os import getenv
 from pathlib import Path
 from typing import Any
+from unicodedata import normalize
 from zipfile import ZipFile
 
 import pytest
@@ -125,3 +127,81 @@ def test_bundle_reads_source_positions_even_when_export_records_are_unordered(
     records = list(BundleSource(manifest).read("20512"))[1:]
     assert [record["source_id"] for record in records] == ["123", "124"]
     assert [record["source_order"] for record in records] == [0, 1]
+
+
+@pytest.mark.parametrize("flagged", [True, False])
+def test_archive_matches_unicode_filenames_and_ignores_apple_metadata(
+    tmp_path: Path, flagged: bool
+) -> None:
+    manifest, data = export(tmp_path)
+    data["collection"]["route_names"] = ["Trail 7A ←"]
+    name = "Rövarleden – Žďár.gpx"
+    data["routes"][0]["filename"] = name
+    decomposed = normalize("NFD", name)
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr(manifest.name, json.dumps(data))
+        archive.writestr(decomposed, GPX)
+        archive.writestr("__MACOSX/._" + decomposed, b"ignored")
+        archive.writestr("._" + decomposed, b"ignored")
+    raw = buffer.getvalue()
+    if not flagged:
+        # Model a writer that stores UTF-8 bytes but omits both filename flags.
+        import struct
+
+        unflagged = bytearray(raw)
+        for signature, offset in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+            start = 0
+            while (index := raw.find(signature, start)) != -1:
+                current = struct.unpack_from("<H", raw, index + offset)[0]
+                struct.pack_into("<H", unflagged, index + offset, current & ~0x800)
+                start = index + len(signature)
+        raw = bytes(unflagged)
+    _, stages = read_bundle(raw)
+    assert [(stage.filename, stage.data) for stage in stages] == [(name, GPX)]
+
+
+def test_archive_reports_normalisation_collisions_and_invalid_members(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from knut_vandrar_backend.tracks import import_zip
+
+    def upload(*entries: tuple[str, bytes]) -> bytes:
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            for name, data in entries:
+                archive.writestr(name, data)
+        return buffer.getvalue()
+
+    name = "Žďár.gpx"
+    with pytest.raises(ValueError, match="Ambiguous ZIP filename"):
+        import_zip.read_gpx_archive(upload((name, GPX), (normalize("NFD", name), GPX)))
+    with pytest.raises(ValueError, match="Unsafe ZIP file path"):
+        import_zip.read_gpx_archive(upload(("../unsafe.gpx", GPX)))
+    monkeypatch.setattr(import_zip, "MAX_GPX_BYTES", len(GPX) - 1)
+    with pytest.raises(ValueError, match="File exceeds the size limit: Žďár.gpx"):
+        import_zip.read_gpx_archive(upload((name, GPX)))
+
+
+def test_supplied_rovarleden_archive_regression() -> None:
+    from hashlib import sha256
+
+    path = getenv("KV55_UNICODE_ARCHIVE")
+    if not path:
+        pytest.skip("Set KV55_UNICODE_ARCHIVE to the original Rövarleden + Järnsjöleden ZIP")
+    title, stages = read_bundle(Path(path).read_bytes())
+    assert title == "Rövarleden + Järnsjöleden"
+    assert [(stage.filename, sha256(stage.data).hexdigest()) for stage in stages] == [
+        ("Rövarleden.gpx", "762e7ff06307984e5e09a909a9823270f31e1f03b21b880ec6102f4f47be5cd6"),
+        ("Järnsjöleden.gpx", "af7c7731ad15c0bd5aa5727ada33b8838d80520c449d827d14ba429f1600cdc9"),
+    ]
+
+
+def test_legacy_cp437_gpx_filename() -> None:
+    from knut_vandrar_backend.tracks.import_zip import read_gpx_archive
+
+    archive = BytesIO()
+    with ZipFile(archive, "w") as output:
+        output.writestr("Rovarleden.gpx", GPX)
+    legacy = archive.getvalue().replace(b"Rovarleden.gpx", "Rövarleden.gpx".encode("cp437"))
+    assert read_gpx_archive(legacy) == {"Rövarleden.gpx": GPX}

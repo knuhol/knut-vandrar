@@ -314,6 +314,65 @@ def test_ambiguous_stopping_stage_and_retained_scope_results(client: TestClient)
     assert remaining["completion_at"] is None and remaining["completion_date"] is None
 
 
+@pytest.mark.parametrize("initially_disabled", [(), ("arrival",), ("all",)])
+def test_overnight_poi_save_returns_canonical_wands(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    initially_disabled: tuple[str, ...],
+) -> None:
+    from knut_vandrar_backend.api import overnights
+    from knut_vandrar_backend.overnights.poi import NearbyPoi
+
+    created = draft(
+        client, location(client), status="completed", recorded=file(overnight_recording())
+    )
+    stays = f"/api/hikes/{created['id']}/overnight-stays"
+    first, *_ = client.get(stays + "/review").json()
+    stay = f"{stays}/{first['id']}"
+    for key in first["automation"] if initially_disabled == ("all",) else initially_disabled:
+        choose(client, stay, key, enabled=False)
+    before = next(
+        item for item in client.get(stays + "/review").json() if item["id"] == first["id"]
+    )
+    monkeypatch.setattr(
+        overnights,
+        "nearby_pois",
+        lambda lat, lon: [
+            NearbyPoi(lat + 0.0001, lon, "Audit shelter", AccommodationType.SHELTER, 11)
+        ],
+    )
+    (poi,) = client.get(stay + "/nearby-pois").json()
+    record = client.patch(
+        stay,
+        json={
+            "changes": [
+                {"path": [key], "before": before[key], "value": poi[key]}
+                for key in ("latitude", "longitude", "name", "accommodation_type")
+            ]
+        },
+    )
+    assert record.is_success, record.text
+    saved = record.json()
+    assert set(saved["automation"]) == set(before["automation"])
+    for key in ("accommodation", "overnight_coordinates"):
+        assert saved["automation"][key]["enabled"] is False
+        assert saved["automation"][key]["source"] == "manual"
+    for group, field in (
+        ("overnight_dates", "overnight_dates"),
+        ("arrival", "arrival_at"),
+        ("departure", "departure_at"),
+    ):
+        assert saved["automation"][group] == before["automation"][group]
+        assert saved[field] == before[field]
+    reloaded = next(
+        item for item in client.get(stays + "/review").json() if item["id"] == first["id"]
+    )
+    assert reloaded == saved
+    restored = choose(client, stay, "overnight_coordinates", enabled=True)
+    assert restored["automation"]["overnight_coordinates"]["source"] == "recorded"
+    assert restored["latitude"] == before["latitude"]
+
+
 def test_overlapping_stay_automation_reconciles_arrival_departure_and_dates(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

@@ -18,7 +18,7 @@ from knut_vandrar_backend.api.schemas.overnight import (
     OvernightStayWrite,
 )
 from knut_vandrar_backend.hikes.automation import GROUPS, apply_choice, protect, view_groups
-from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone
+from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone, instant
 from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
 from knut_vandrar_backend.hikes.reconcile import reconcile_hike
 from knut_vandrar_backend.models.hike import Hike
@@ -73,7 +73,7 @@ def _save(
     db: DatabaseSession,
     *,
     asserted: frozenset[str] = frozenset(),
-) -> OvernightStay:
+) -> OvernightStayRead:
     dates = {day.isoformat() for day in payload.overnight_dates}
     for other in read_stays(db, hike.id):
         if other.id == row.id or not ((dates - source_dates(row)) & source_dates(other)):
@@ -89,19 +89,25 @@ def _save(
         row.location_checked_at = now
     current_dates = list(row.overnight_dates or [])
     values = {**payload.model_dump(exclude={"overnight_dates"}), "overnight_dates": sorted(dates)}
-    if hike.status in TERMINAL:
+    finished = hike.status in TERMINAL
+    changed_fields = set()
+    for field, value in values.items():
+        previous = getattr(row, field)
+        if isinstance(previous, datetime):
+            previous = instant(previous)
+        if previous != value:
+            changed_fields.add(field)
+    if finished:
+        touched_fields = changed_fields | asserted
         for group in STAY_GROUPS:
-            if any(
-                field in asserted or getattr(row, field) != values[field]
-                for field in GROUPS[group].fields
-            ):
+            if touched_fields.intersection(GROUPS[group].fields):
                 protect(row, group)
     else:
         row.suppressed_dates = sorted(set(row.suppressed_dates or []) | set(current_dates))
         row.manual_dates = sorted(dates)
         row.manual = True
-    for key, value in values.items():
-        setattr(row, key, value)
+    for field in changed_fields:
+        setattr(row, field, values[field])
     row.provisional_date = None
     row.stationary_since = None
     if position_changed or row.location_status != "land":
@@ -110,13 +116,15 @@ def _save(
         day: evidence.copy() for day, evidence in (row.field_nights or {}).items() if day in dates
     }
     for evidence in kept.values():
-        evidence.pop("arrival", None)
-        evidence.pop("departure", None)
-        evidence.pop("follow_departure", None)
+        if not finished or "arrival_at" in changed_fields:
+            evidence.pop("arrival", None)
+        if not finished or "departure_at" in changed_fields:
+            evidence.pop("departure", None)
+            evidence.pop("follow_departure", None)
     row.field_nights = kept or None
     db.commit()
     db.refresh(row)
-    return row
+    return _stay_read(row, admin=finished)
 
 
 @router.get("", response_model=list[OvernightStayRead])
@@ -235,7 +243,7 @@ def create_overnight_stay(
     db: DatabaseSession,
     draft_owner: UUID | None = None,
     request_id: UUID | None = None,
-) -> OvernightStay:
+) -> OvernightStayRead:
     hike = _hike(db, hike_id, write=True)
     require_draft_owner(db, draft_owner, hike_id)
     if request_id is not None and (existing := db.get(OvernightStay, request_id)) is not None:
@@ -251,7 +259,7 @@ def create_overnight_stay(
                 409,
                 "This creation request already saved different values. Reopen the saved stay to edit it.",
             )
-        return existing
+        return _stay_read(existing, admin=hike.status in TERMINAL)
     row = OvernightStay(id=request_id, hike_id=hike.id, overnight_dates=[])
     db.add(row)
     return _save(payload, hike, row, db)
@@ -264,7 +272,7 @@ def patch_overnight(
     patch: SectionPatch,
     db: DatabaseSession,
     draft_owner: UUID | None = None,
-) -> OvernightStay:
+) -> OvernightStayRead:
     hike = _hike(db, hike_id, write=True)
     require_draft_owner(db, draft_owner, hike_id)
     row = _stay(db, hike_id, stay_id)
@@ -279,7 +287,7 @@ def patch_overnight(
 @router.put("/{stay_id}", response_model=OvernightStayRead)
 def replace_overnight_stay(
     hike_id: UUID, stay_id: UUID, payload: OvernightStayWrite, db: DatabaseSession
-) -> OvernightStay:
+) -> OvernightStayRead:
     hike = _hike(db, hike_id, write=True)
     return _save(payload, hike, _stay(db, hike.id, stay_id), db)
 

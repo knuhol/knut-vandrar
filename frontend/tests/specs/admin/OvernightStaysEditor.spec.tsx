@@ -8,112 +8,181 @@ import { OvernightStaysEditor } from '@/app/admin/ui/OvernightStaysEditor'
 
 jest.mock('@/admin/client')
 
-test('choosing a nearby POI changes only the draft until Save', async () => {
-  const request = jest.mocked(api)
-  const stay = {
-    id: 'stay-id',
-    name: null,
-    latitude: 59,
-    longitude: 15,
-    accommodation_type: 'tent',
-    overnight_dates: ['2026-09-27'],
-    night_count: 1,
-    location_status: 'water',
-  }
-  const pois = [
-    {
+function openEditor() {
+  return render(
+    <EditorSections>
+      <AdminConfirmation />
+      <OvernightStaysEditor hikeId="hike-id" onDirtyChange={jest.fn()} />
+    </EditorSections>,
+  )
+}
+
+test.each(['enabled', 'disabled', 'mixed'] as const)(
+  'choosing a nearby POI preserves individual wands when initially %s',
+  async (initial) => {
+    const request = jest.mocked(api)
+    const groups = {
+      accommodation: ['accommodation_type', 'name'],
+      overnight_coordinates: ['latitude', 'longitude'],
+      overnight_dates: ['overnight_dates'],
+      arrival: ['arrival_at'],
+      departure: ['departure_at'],
+    }
+    const automation = Object.fromEntries(
+      Object.entries(groups).map(([group, fields]) => {
+        const enabled = initial === 'enabled' || (initial === 'mixed' && group !== 'arrival')
+        return [group, { fields, enabled, source: enabled ? 'recorded' : 'manual' }]
+      }),
+    )
+    const savedAutomation = {
+      ...automation,
+      accommodation: { ...automation.accommodation, enabled: false, source: 'manual' },
+      overnight_coordinates: {
+        ...automation.overnight_coordinates,
+        enabled: false,
+        source: 'manual',
+      },
+    }
+    const stay = {
+      id: 'stay-id',
       name: null,
-      latitude: 59.001,
-      longitude: 15.001,
-      accommodation_type: 'shelter',
-      distance_metres: 28,
-      location_status: 'land',
-    },
-    {
-      name: 'West shelter',
-      latitude: 59.002,
-      longitude: 15.002,
-      accommodation_type: 'shelter',
-      distance_metres: 93,
-      location_status: 'land',
-    },
-  ]
-  request
-    .mockReset()
-    .mockResolvedValueOnce([stay])
-    .mockResolvedValueOnce(pois)
-    .mockRejectedValueOnce(new Error('Save unavailable'))
-    .mockResolvedValueOnce({
+      latitude: 59,
+      longitude: 15,
+      accommodation_type: 'tent',
+      overnight_dates: ['2026-09-27'],
+      night_count: 1,
+      location_status: 'water',
+      automation,
+    }
+    const pois = [
+      {
+        name: null,
+        latitude: 59.001,
+        longitude: 15.001,
+        accommodation_type: 'shelter',
+        distance_metres: 28,
+        location_status: 'land',
+      },
+      {
+        name: 'West shelter',
+        latitude: 59.002,
+        longitude: 15.002,
+        accommodation_type: 'shelter',
+        distance_metres: 93,
+        location_status: 'land',
+      },
+    ]
+    const saved = {
       ...stay,
       name: 'West shelter',
       latitude: 59.002,
       longitude: 15.002,
       location_status: 'land',
       accommodation_type: 'shelter',
-    })
+      automation: savedAutomation,
+    }
+    const pending = Promise.withResolvers<typeof saved>()
+    request
+      .mockReset()
+      .mockResolvedValueOnce([stay])
+      .mockResolvedValueOnce(pois)
+      .mockRejectedValueOnce(new Error('Save unavailable'))
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce([saved])
 
-  render(
-    <EditorSections>
-      <AdminConfirmation />
-      <OvernightStaysEditor hikeId="hike-id" onDirtyChange={jest.fn()} />
-    </EditorSections>,
-  )
-  fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
-  fireEvent.click(await screen.findByRole('button', { name: /2026-09-27 · Tent/ }))
-  expect(screen.getByRole('alert')).toHaveTextContent('mapped water')
-  fireEvent.click(screen.getByRole('button', { name: 'Find nearby accommodation' }))
-  for (const label of await screen.findAllByText('Shelter')) {
-    expect(label.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-  }
-  expect(screen.getByText(/28 m away/)).toBeVisible()
-  expect(screen.getByText(/93 m away/)).toHaveTextContent('West shelter · Shelter · 93 m away')
-  expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15)
+    function assertWands(expected: typeof automation) {
+      const labels = {
+        accommodation: [messages.overnightAccommodation],
+        overnight_coordinates: [messages.overnightLatitude, messages.overnightLongitude],
+        overnight_dates: [messages.overnightFirstDate, messages.overnightCount],
+        arrival: [messages.overnightArrival],
+        departure: [messages.overnightDeparture],
+      } as const
+      const controls = [...document.querySelectorAll('button[aria-haspopup="dialog"]')]
+      for (const [group, names] of Object.entries(labels)) {
+        for (const name of names) {
+          const wand = controls.find(
+            (control) => control.getAttribute('aria-label') === `${name} · ${messages.wand.title}`,
+          )
+          expect(wand?.querySelector('svg')).toHaveClass(
+            expected[group].enabled ? 'tabler-icon-wand' : 'tabler-icon-wand-off',
+          )
+        }
+      }
+    }
 
-  const options = screen.getAllByRole('radio')
-  const snap = screen.getByRole('button', { name: 'Snap to POI' })
-  async function confirmSnap() {
+    const editor = openEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
+    fireEvent.click(await screen.findByRole('button', { name: /2026-09-27 · Tent/ }))
+    expect(screen.getByRole('alert')).toHaveTextContent('mapped water')
+    assertWands(automation)
+    fireEvent.click(screen.getByRole('button', { name: 'Find nearby accommodation' }))
+    for (const label of await screen.findAllByText('Shelter')) {
+      expect(label.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    }
+    expect(screen.getByText(/28 m away/)).toBeVisible()
+    expect(screen.getByText(/93 m away/)).toHaveTextContent('West shelter · Shelter · 93 m away')
+    expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15)
+
+    const options = screen.getAllByRole('radio')
+    const snap = screen.getByRole('button', { name: 'Snap to POI' })
+    async function confirmSnap() {
+      fireEvent.click(snap)
+      const dialog = screen.getByRole('dialog')
+      fireEvent.click(within(dialog).getByRole('button', { name: messages.overnightSnap }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+    }
+    fireEvent.click(options[1])
     fireEvent.click(snap)
-    const dialog = screen.getByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: messages.overnightSnap }))
+    const cancel = within(screen.getByRole('dialog')).getByRole('button', { name: messages.cancel })
+    expect(cancel).toHaveFocus()
+    fireEvent.click(cancel)
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
-  }
-  fireEvent.click(options[1])
-  fireEvent.click(snap)
-  const cancel = within(screen.getByRole('dialog')).getByRole('button', { name: messages.cancel })
-  expect(cancel).toHaveFocus()
-  fireEvent.click(cancel)
-  await waitFor(() => {
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-  expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15)
-  await confirmSnap()
-  const name = screen.getByRole('textbox', { name: 'Accommodation name' })
-  expect(name).toHaveValue('West shelter')
-  const find = screen.getByRole('button', { name: messages.overnightFindPois })
-  expect(find).toBeEnabled()
-  expect(screen.queryByRole('button', { name: messages.overnightSnap })).not.toBeInTheDocument()
-  expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
-  expect(request).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15)
+    await confirmSnap()
+    const name = screen.getByRole('textbox', { name: 'Accommodation name' })
+    expect(name).toHaveValue('West shelter')
+    const find = screen.getByRole('button', { name: messages.overnightFindPois })
+    expect(find).toBeEnabled()
+    expect(screen.queryByRole('button', { name: messages.overnightSnap })).not.toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
+    expect(request).toHaveBeenCalledTimes(2)
+    assertWands(automation)
 
-  const save = screen.getByRole('button', { name: messages.persistence.saveStay })
-  fireEvent.click(save)
-  expect(await screen.findByText('Save unavailable')).toBeVisible()
-  expect(screen.getByRole('radio', { name: /West shelter/ })).toBeChecked()
-  expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
-  fireEvent.click(save)
-  await waitFor(() => {
-    expect(request).toHaveBeenLastCalledWith('hikes/hike-id/overnight-stays/stay-id', 'PATCH', {
-      changes: [
-        { path: ['name'], before: null, value: 'West shelter' },
-        { path: ['latitude'], before: 59, value: 59.002 },
-        { path: ['longitude'], before: 15, value: 15.002 },
-        { path: ['accommodation_type'], before: 'tent', value: 'shelter' },
-      ],
+    const save = screen.getByRole('button', { name: messages.persistence.saveStay })
+    fireEvent.click(save)
+    expect(await screen.findByText('Save unavailable')).toBeVisible()
+    expect(screen.getByRole('radio', { name: /West shelter/ })).toBeChecked()
+    expect(screen.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(15.002)
+    assertWands(automation)
+    fireEvent.click(save)
+    assertWands(automation)
+    await waitFor(() => {
+      expect(request).toHaveBeenLastCalledWith('hikes/hike-id/overnight-stays/stay-id', 'PATCH', {
+        changes: [
+          { path: ['name'], before: null, value: 'West shelter' },
+          { path: ['latitude'], before: 59, value: 59.002 },
+          { path: ['longitude'], before: 15, value: 15.002 },
+          { path: ['accommodation_type'], before: 'tent', value: 'shelter' },
+        ],
+      })
     })
-  })
-})
+    await act(async () => {
+      pending.resolve(saved)
+      await pending.promise
+    })
+    assertWands(savedAutomation)
+    editor.unmount()
+    openEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
+    fireEvent.click(await screen.findByRole('button', { name: /2026-09-27 · West shelter/ }))
+    assertWands(savedAutomation)
+  },
+)
 
 test('a saved stay at the POI can cancel and confirm repeated zero-distance snaps', async () => {
   const stay = {

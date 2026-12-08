@@ -2,9 +2,11 @@
 
 import hashlib
 import math
+import re
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
+from functools import cached_property
+from pathlib import Path, PurePosixPath
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -16,7 +18,7 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminPoint, HikeRecordedFile, ObservationSource
 from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.tracks.gpx import NS, parse_gpx, recording_time, store
-from knut_vandrar_backend.tracks.import_zip import ordered_gpx
+from knut_vandrar_backend.tracks.import_zip import read_gpx_archive
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,7 @@ class RecordingPart:
     data: bytes
     segments: list[list[RecordedPoint]]
 
-    @property
+    @cached_property
     def digest(self) -> str:
         return hashlib.sha256(self.data).hexdigest()
 
@@ -49,6 +51,7 @@ class RecordingRead:
     parts: list[RecordingPart]
     duplicates: int
     filenames: list[str]
+    overlapping_recordings: bool = False
 
 
 def read_part(filename: str, data: bytes) -> RecordingPart:
@@ -69,20 +72,61 @@ def read_part(filename: str, data: bytes) -> RecordingPart:
     return RecordingPart(name or "", filename, data, segments)
 
 
+def recording_order(parts: list[RecordingPart]) -> tuple[list[RecordingPart], bool]:
+    if len(parts) < 2:
+        return parts, False
+    intervals = []
+    for part in parts:
+        times = [point.recorded_at for line in part.segments for point in line if point.recorded_at]
+        if times:
+            intervals.append((min(times), max(times), part))
+    intervals.sort(key=lambda interval: interval[0])
+    distinct_starts: dict[datetime, set[str]] = {}
+    overlaps = False
+    latest_end = None
+    seen: set[str] = set()
+    for start, end, part in intervals:
+        digest = part.digest
+        distinct_starts.setdefault(start, set()).add(digest)
+        if digest in seen:
+            continue
+        seen.add(digest)
+        if latest_end is not None and start < latest_end:
+            overlaps = True
+        latest_end = max(latest_end, end) if latest_end is not None else end
+    if len(intervals) == len(parts) and all(
+        len(digests) == 1 for digests in distinct_starts.values()
+    ):
+        return [part for _, _, part in intervals], overlaps
+
+    numbered: dict[int, RecordingPart] = {}
+    for part in parts:
+        match = re.fullmatch(r"([0-9]{1,9})_.+\.gpx", PurePosixPath(part.filename).name, re.I)
+        if match is None or int(match[1]) in numbered:
+            raise ValueError(
+                "Recording order is ambiguous. Include distinct first trackpoint timestamps "
+                "or give each GPX file a unique numeric prefix, such as 001_route.gpx."
+            )
+        numbered[int(match[1])] = part
+    return [numbered[number] for number in sorted(numbered)], overlaps
+
+
 def read_recording(filename: str, data: bytes) -> RecordingRead:
-    parts = ordered_gpx(data) if filename.lower().endswith(".zip") else [(filename, data)]
     if not filename.lower().endswith((".zip", ".gpx")):
         raise ValueError("Upload an actual GPX file or a ZIP of GPX files.")
+    members = read_gpx_archive(data) if filename.lower().endswith(".zip") else {filename: data}
     result: dict[str, RecordingPart] = {}
+    parts, overlaps = recording_order([read_part(name, raw) for name, raw in members.items()])
     duplicates = 0
-    for name, raw in parts:
-        part = read_part(name, raw)
+    for part in parts:
         digest = part.digest
         if digest in result:
             duplicates += sum(map(len, part.segments))
         else:
             result[digest] = part
-    return RecordingRead(list(result.values()), duplicates, [name for name, _ in parts])
+    return RecordingRead(
+        list(result.values()), duplicates, [part.filename for part in parts], overlaps
+    )
 
 
 def recorded_fixes(parts: list[RecordingPart]) -> list[Fix]:

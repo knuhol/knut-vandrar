@@ -32,6 +32,7 @@ from knut_vandrar_backend.tracking.recordings import (
     RecordingPart,
     RecordingRead,
     read_recording,
+    recording_order,
     replace_imported_points,
     replace_recording,
 )
@@ -116,6 +117,7 @@ class Preview(BaseModel):
     parts: list[str] = []
     first: datetime | None = None
     last: datetime | None = None
+    overlapping_recordings: bool = False
 
 
 def fingerprint(body: BaseModel, operation: str) -> str:
@@ -249,10 +251,12 @@ def prepare_recorded_template(
 ) -> PreparedTemplate:
     if not recordings:
         raise ValueError("Upload an actual recording to derive a template.")
+    ordered, overlaps = recording_order(recordings)
     return PreparedTemplate(
-        filename or recordings[0].filename,
-        template_title(recordings[0].name),
-        derived_stages(recordings),
+        filename or ordered[0].filename,
+        template_title(ordered[0].name),
+        derived_stages(ordered),
+        overlapping_recordings=overlaps,
     )
 
 
@@ -286,6 +290,7 @@ class PreparationPreview(BaseModel):
     total: int
     preserve: list[PreparationStage]
     reverse: list[PreparationStage]
+    overlapping_recordings: bool = False
 
 
 def preparation_preview(template: PreparedTemplate) -> PreparationPreview:
@@ -306,6 +311,7 @@ def preparation_preview(template: PreparedTemplate) -> PreparationPreview:
         total=len(template.stages),
         preserve=projected_stages("preserve"),
         reverse=projected_stages("reverse"),
+        overlapping_recordings=template.overlapping_recordings,
     )
 
 
@@ -442,6 +448,7 @@ def preview_source(role: Literal["planning", "recorded", "mapshare"], file: Rout
             point_count=len(points),
             first=min(dates, default=None),
             last=max(dates, default=None),
+            overlapping_recordings=recording.overlapping_recordings,
         )
     fixes, _ = kml_input(file)
     fixes = [fix for fix in fixes if fix.data.get("valid")]

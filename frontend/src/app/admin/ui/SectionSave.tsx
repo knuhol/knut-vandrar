@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Stack } from '@mui/material'
+import { PanelStack } from './EditorPanels'
 import { PersistenceControls } from './PersistenceControls'
 import { ApiError } from '@/admin/client'
 import { saveFormShortcut } from '@/admin/shortcuts'
@@ -297,11 +298,18 @@ export function SectionSave({
         void attempt(true)
       }}
     >
-      <Stack spacing={2}>
-        {children}
-        {conflicts}
-        {supportingControls && <div data-save-scope>{supportingControls}</div>}
-      </Stack>
+      {supportingControls ? (
+        <PanelStack>
+          {children}
+          {conflicts}
+          <div data-save-scope>{supportingControls}</div>
+        </PanelStack>
+      ) : (
+        <Stack spacing={2}>
+          {children}
+          {conflicts}
+        </Stack>
+      )}
       {controls}
     </Stack>
   )

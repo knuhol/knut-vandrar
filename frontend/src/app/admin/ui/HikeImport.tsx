@@ -30,13 +30,6 @@ const createHike = entityActionLabel('create', 'hike')
 type Role = RouteUploadRole
 type TemplateMode = 'none' | 'existing' | 'custom' | 'recorded'
 
-function displayChoice(item: Json) {
-  const row = record(item)
-  return row.published === false
-    ? labels.draftLabel.replace('{name}', text(row.name))
-    : text(row.name)
-}
-
 type ImportProps = {
   onDirtyChange?: (dirty: boolean) => void
   onSaved: (id: string) => void | Promise<void>
@@ -224,7 +217,6 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
               resource="locations"
               label={labels.locationMode}
               value={location}
-              optionLabel={displayChoice}
               required
               disabled={busy}
               error={Boolean(issues.location_id)}
@@ -289,12 +281,11 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
                   resource="track-collections"
                   filters={{ location_id: locationId }}
                   value={templateId || null}
-                  selectedName={items.length === 1 ? displayChoice(items[0]) : undefined}
+                  selectedName={items.length === 1 ? text(record(items[0]).name) : undefined}
                   required
                   label={labels.collection}
                   resolveSelected
                   disabled={!locationId || busy}
-                  optionLabel={displayChoice}
                   error={Boolean(issues.template)}
                   helperText={
                     issues.template ||

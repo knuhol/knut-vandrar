@@ -17,13 +17,11 @@ def recording_time(point: ET.Element) -> datetime | None:
     value = point.findtext(NS + "time")
     if not value:
         return None
-    stamp = datetime.fromisoformat(value)
-    if stamp.tzinfo is None:
-        return None
     try:
-        return stamp.astimezone(UTC)
-    except OverflowError as error:
-        raise ValueError("GPX timestamp is outside the supported range") from error
+        stamp = datetime.fromisoformat(value)
+        return stamp.astimezone(UTC) if stamp.tzinfo is not None else None
+    except (ValueError, OverflowError):
+        return None
 
 
 def clean_name(value: str) -> str:

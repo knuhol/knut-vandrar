@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.database.dependencies import get_db, location_is_public
 from knut_vandrar_backend.models.enums import LocationKind
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import (
@@ -36,6 +36,7 @@ class NamedLocationLink(BaseModel):
 
 class AdminLocationRow(NamedLocationLink):
     kind: LocationKind
+    published: bool
     country_codes: list[str] = Field(default_factory=list)
     hike_count: int = 0
     track_collection_count: int = 0
@@ -46,7 +47,12 @@ def location_directory(
     db: DatabaseSession, limit: Limit = 100, offset: Offset = 0, entity_id: UUID | None = None
 ) -> Page[AdminLocationRow]:
     query = (
-        select(HikingLocation.id, HikingLocation.kind, LocationTranslation.name)
+        select(
+            HikingLocation.id,
+            HikingLocation.kind,
+            LocationTranslation.name,
+            location_is_public(HikingLocation.id).label("published"),
+        )
         .outerjoin(
             LocationTranslation,
             and_(

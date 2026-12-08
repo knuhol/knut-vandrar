@@ -92,6 +92,9 @@ export function RouteFileUpload({
           ))}
         </FieldHelp>
       )}
+      {preview.data?.overlapping_recordings === true && (
+        <FieldHelp>{labels.overlappingRecordings}</FieldHelp>
+      )}
       {title && <FieldHelp>{title}</FieldHelp>}
       {first && (
         <FieldHelp>

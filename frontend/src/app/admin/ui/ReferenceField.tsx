@@ -7,6 +7,7 @@ import { EditorSectionOpen } from './EditorSection'
 import { ReadError } from './ReadError'
 import { useEditorRead } from './useEditorRead'
 import { EntityIcon } from './EntityList/DirectoryParts'
+import { DraftBadge } from './DraftBadge'
 import { AdminMessage } from './AdminMessage'
 import { resourceIdentity, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
@@ -14,7 +15,7 @@ import messages from '@/admin/messages/en.json'
 import { api, ApiError } from '@/admin/client'
 import { adminFieldLabel, record, text, title, type Json } from '@/admin/resources'
 
-type ReferenceOption = { id: string; label: string; entity?: Identity }
+type ReferenceOption = { id: string; label: string; entity?: Identity; draft?: boolean }
 
 const pageSize = 20
 const filterOptions = createFilterOptions<ReferenceOption>()
@@ -83,6 +84,7 @@ export function ReferenceField({
           id: text(record(item).id),
           entity: resourceIdentity(resource, record(item).kind),
           label: referenceName(item, optionLabel),
+          draft: record(item).published === false,
         })),
       ])
       setHasMore(entries.length > 0 && options.length + entries.length < Number(page.total))
@@ -125,7 +127,12 @@ export function ReferenceField({
         )
         const name = referenceName(item, optionLabel)
         return name
-          ? { id: selectedId, label: name, entity: resourceIdentity(resource, record(item).kind) }
+          ? {
+              id: selectedId,
+              label: name,
+              entity: resourceIdentity(resource, record(item).kind),
+              draft: record(item).published === false,
+            }
           : null
       } catch (error_) {
         if (error_ instanceof ApiError && error_.status === 404) {
@@ -140,7 +147,7 @@ export function ReferenceField({
     resolveSelected &&
     selectedId &&
     !selectedFromPage &&
-    (!selectedName || resource === 'locations'),
+    (!selectedName || resource === 'locations' || resource === 'track-collections'),
   )
   const {
     data: resolvedOption,
@@ -180,6 +187,7 @@ export function ReferenceField({
         renderOption={({ key, ...props }, option) => (
           <Box key={String(key)} component="li" {...props} sx={{ gap: 1 }}>
             {option.entity && <EntityIcon entity={option.entity} />}
+            {option.draft && <DraftBadge />}
             {option.label}
           </Box>
         )}
@@ -238,6 +246,7 @@ export function ReferenceField({
                   startAdornment: (
                     <>
                       <EntityIcon entity={selected.entity} />
+                      {selected.draft && <DraftBadge />}
                       {params.InputProps.startAdornment}
                     </>
                   ),

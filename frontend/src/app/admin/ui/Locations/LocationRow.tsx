@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 
+import { DraftBadge } from '../DraftBadge'
 import { DirectoryLink, DirectoryRow } from '../EntityList/DirectoryParts'
 import type { Location, NamedLink } from '../EntityList/DirectoryRead'
 import {
@@ -85,9 +86,12 @@ export function LocationRow({ location }: { location: Location }) {
   return (
     <DirectoryRow relationshipColumns>
       <Box>
-        <DirectoryLink primary href={adminHref('locations', location.id)}>
-          {owner}
-        </DirectoryLink>
+        <Stack direction="row" alignItems="center" gap={1} minWidth={0}>
+          {!location.published && <DraftBadge />}
+          <DirectoryLink primary href={adminHref('locations', location.id)}>
+            {owner}
+          </DirectoryLink>
+        </Stack>
         <Stack
           direction="row"
           sx={{

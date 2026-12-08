@@ -130,3 +130,42 @@ test('protecting an undated automatic completion retains its result', async () =
     })
   })
 })
+
+test.each([
+  ['2026-06-01T22:43:18Z', '2026-06-02', '2 Jun 2026, 00:43:18'],
+  [null, '2026-06-02', '2026-06-02'],
+  [null, null, messages.stageCompletions.automaticDateUnavailable],
+])(
+  'shows recorded result %s and %s in the hike time zone',
+  async (automatic_at, automatic_date, expected) => {
+    jest
+      .mocked(api)
+      .mockReset()
+      .mockResolvedValueOnce([
+        {
+          track_id: 'recorded',
+          number: '1',
+          status: 'completed',
+          automatic_at,
+          automatic_date,
+          override: {},
+        },
+      ])
+    render(
+      <EditorSections>
+        <StageCompletionsEditor
+          hikeZone="Europe/Stockholm"
+          path="hikes/h/stages"
+          onDirtyChange={jest.fn()}
+        />
+      </EditorSections>,
+    )
+    const section = await waitFor(() => {
+      const button = screen.getByRole('button', { name: 'Stage completion' })
+      expect(button).toBeEnabled()
+      return button
+    })
+    fireEvent.click(section)
+    expect(await screen.findByText(expected, { selector: 'dd' })).toBeVisible()
+  },
+)

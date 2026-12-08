@@ -10520,6 +10520,10 @@ export const openapi = {
           "kind": {
             "$ref": "#/components/schemas/LocationKind"
           },
+          "published": {
+            "type": "boolean",
+            "title": "Published"
+          },
           "country_codes": {
             "items": {
               "type": "string"
@@ -10542,7 +10546,8 @@ export const openapi = {
         "required": [
           "id",
           "name",
-          "kind"
+          "kind",
+          "published"
         ],
         "title": "AdminLocationRow"
       },
@@ -17848,6 +17853,11 @@ export const openapi = {
             },
             "type": "array",
             "title": "Reverse"
+          },
+          "overlapping_recordings": {
+            "type": "boolean",
+            "title": "Overlapping Recordings",
+            "default": false
           }
         },
         "type": "object",
@@ -17957,6 +17967,11 @@ export const openapi = {
               }
             ],
             "title": "Last"
+          },
+          "overlapping_recordings": {
+            "type": "boolean",
+            "title": "Overlapping Recordings",
+            "default": false
           }
         },
         "type": "object",

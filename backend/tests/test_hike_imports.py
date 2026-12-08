@@ -65,7 +65,7 @@ def test_ordered_zip_preserves_optional_stage_numbers_and_expansion_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from knut_vandrar_backend.tracks import uploads
-    from knut_vandrar_backend.tracks.import_zip import ordered_gpx
+    from knut_vandrar_backend.tracks.import_zip import read_gpx_archive
 
     place = location(client)
     data = archive(("002_east.gpx", UNTIMED), ("001_west.gpx", GPX))
@@ -79,10 +79,10 @@ def test_ordered_zip_preserves_optional_stage_numbers_and_expansion_limit(
     with monkeypatch.context() as limited:
         limited.setattr(
             uploads,
-            "ordered_gpx",
-            lambda raw, *, archive_order: ordered_gpx(
+            "read_gpx_archive",
+            lambda raw, *, allow_manifest: read_gpx_archive(
                 raw,
-                archive_order=archive_order,
+                allow_manifest=allow_manifest,
                 max_bytes=len(GPX) + len(UNTIMED) - 1,
             ),
         )
@@ -288,3 +288,80 @@ def test_planning_filename_is_not_a_title_ahead_of_recording_metadata(client: Te
 
     assert title(GPX.replace(b"<name>Test route</name>", b"")) == "Recorded hike"
     assert title(GPX.replace(b"Test route", b"Planned hike")) == "Planned hike"
+
+
+@pytest.mark.parametrize("orientation", ["preserve", "reverse"])
+def test_recorded_garmin_files_share_chronological_preview_and_derivation(
+    client: TestClient, orientation: str
+) -> None:
+    from hashlib import sha256
+    from uuid import UUID
+
+    from sqlalchemy import select
+
+    from knut_vandrar_backend.models.tracking import HikeRecordedFile
+    from tests.helpers import _db_session
+
+    first = GPX
+    second = GPX.replace(b"2026-06-01T08:", b"2026-06-02T08:").replace(
+        b"2026-06-01T09:", b"2026-06-02T09:"
+    )
+    ordered_names = ["activity_19074339365.gpx", "activity_19074344444.gpx"]
+    payload = file(archive((ordered_names[1], second), (ordered_names[0], first)), "Garmin.zip")
+    preview = client.post(IMPORTS + "/preview/recorded", json=payload)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["parts"] == ordered_names
+    assert not preview.json()["overlapping_recordings"]
+    preparation = client.post(
+        IMPORTS + "/template-preview", json={"file": payload, "recording": True}
+    )
+    assert preparation.status_code == 200, preparation.text
+    assert preparation.json()["total"] == 2
+    hike = draft(
+        client,
+        location(client),
+        status="completed",
+        recorded=payload,
+        template={"mode": "recorded", "orientation": orientation},
+    )
+    current = client.get(f"/api/hikes/{hike['id']}").json()
+    assert current["route_direction"] == ("forward" if orientation == "preserve" else "backward")
+    with _db_session(client) as db:
+        rows = list(
+            db.scalars(
+                select(HikeRecordedFile)
+                .where(HikeRecordedFile.hike_id == UUID(hike["id"]))
+                .order_by(HikeRecordedFile.position)
+            )
+        )
+        assert [row.filename for row in rows] == ordered_names
+        assert [row.digest for row in rows] == [sha256(raw).hexdigest() for raw in (first, second)]
+
+
+def test_recording_flags_overlaps_and_rejects_ambiguous_order(client: TestClient) -> None:
+    def preview(*members: tuple[str, bytes]) -> Response:
+        return client.post(
+            IMPORTS + "/preview/recorded", json=file(archive(*members), "recorded.zip")
+        )
+
+    overlap = GPX.replace(b"T08:00", b"T08:30").replace(b"T09:00", b"T09:30")
+    result = preview(("overlap.gpx", overlap), ("early.gpx", GPX))
+    assert result.status_code == 200, result.text
+    assert result.json()["overlapping_recordings"] is True
+    assert result.json()["parts"] == ["early.gpx", "overlap.gpx"]
+    assert result.json()["point_count"] == 4
+    for entries in (
+        (("early.gpx", GPX), ("untimed.gpx", UNTIMED)),
+        (("early.gpx", GPX), ("same-start.gpx", GPX.replace(b"T09:00", b"T10:00"))),
+        (("001_early.gpx", GPX), ("001_untimed.gpx", UNTIMED)),
+    ):
+        response = preview(*entries)
+        assert response.status_code == 422, response.text
+        assert "Recording order is ambiguous" in response.text
+    partial = GPX.replace(b"2026-06-01T08:00:00Z", b"invalid")
+    result = preview(("partial.gpx", partial), ("early.gpx", overlap))
+    assert result.status_code == 200, result.text
+    assert result.json()["parts"] == ["early.gpx", "partial.gpx"]
+    fallback = preview(("002_timed.gpx", GPX), ("001_untimed.gpx", UNTIMED))
+    assert fallback.status_code == 200, fallback.text
+    assert fallback.json()["parts"] == ["001_untimed.gpx", "002_timed.gpx"]

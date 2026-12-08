@@ -37,6 +37,7 @@ type PreparationPreview = {
   total: number
   preserve: Endpoint[]
   reverse: Endpoint[]
+  overlapping_recordings?: boolean
 }
 
 export function endpointNames(start?: string | null, end?: string | null) {
@@ -307,6 +308,9 @@ export function TemplatePreparation({
             component="section"
             aria-label={orientation ? labels.canonical : labels.imported}
           >
+            {preview.overlapping_recordings && (
+              <FieldHelp>{messages.hikeImport.overlappingRecordings}</FieldHelp>
+            )}
             <Typography variant="subtitle2">
               {orientation ? labels.canonical : labels.imported}
             </Typography>

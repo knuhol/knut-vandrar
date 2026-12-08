@@ -1,5 +1,6 @@
 import { Stack } from '@mui/material'
 
+import { DraftBadge } from '../DraftBadge'
 import { PanelStack } from '../EditorPanels'
 import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
 import { RelationshipPanel } from './Relations'
@@ -59,7 +60,8 @@ export function CollectionDirectory({ items }: { items: AdminListItem[] }) {
           <DirectoryGroup key={category} title={labels.categories[category]}>
             {rows.map((item) => (
               <DirectoryRow key={item.id} relationshipColumns>
-                <Stack alignItems="start">
+                <Stack direction="row" alignItems="center" gap={1} minWidth={0}>
+                  {item.published === false && <DraftBadge />}
                   <DirectoryLink primary href={adminHref('track-collections', item.id)}>
                     {item.title || messages.entityList.untitled}
                   </DirectoryLink>

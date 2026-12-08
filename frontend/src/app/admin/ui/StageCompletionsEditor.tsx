@@ -15,6 +15,7 @@ import { HikeAutomation, HikeAutomationIndicator } from './HikeAutomationIndicat
 import { ReadError } from './ReadError'
 import { useAdminSectionRead } from './EditorSections'
 import { EditorSection } from './EditorSection'
+import { adminDateTimeFormatter } from '@/admin/dateTime'
 import type { WandAction } from '@/admin/hikeAutomation'
 import { entityIcons } from '@/admin/entities'
 import { confirmAdmin } from '@/admin/confirm'
@@ -355,7 +356,12 @@ export function StageCompletionsEditor({
                       : []),
                     {
                       label: labels.automaticResult,
-                      value: selected.automatic_date ?? labels.automaticDateUnavailable,
+                      value: selected.automatic_at
+                        ? adminDateTimeFormatter({
+                            timeZone: hikeZone ?? 'UTC',
+                            seconds: true,
+                          }).format(Date.parse(selected.automatic_at))
+                        : (selected.automatic_date ?? labels.automaticDateUnavailable),
                     },
                   ]}
                 />
