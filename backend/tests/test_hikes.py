@@ -564,14 +564,21 @@ def test_hike_selects_only_its_own_or_current_location_template(client: TestClie
 
     place, other = location(client), location(client)
     other_route = client.post(
-        "/api/track-collections", json={"location_id": other, "file": file()}
+        "/api/track-collections",
+        json={"location_id": other, "orientation": "preserve", "file": file()},
     ).json()
     custom = client.post(
         "/api/hike-imports",
         json={
             "request_id": str(uuid4()),
             "location_id": place,
-            "template": {"mode": "custom", "direction": "forward", "planning": file()},
+            "template": {
+                "mode": "custom",
+                "orientation": "preserve",
+                "direction": "forward",
+                "planning": file(),
+                "template_name": "Owned fixture",
+            },
         },
     ).json()
     own = custom["template_id"]
@@ -661,7 +668,8 @@ def test_stopping_point_round_trip_clear_and_validation(client: TestClient) -> N
 
     place = location(client)
     selected = client.post(
-        "/api/track-collections", json={"location_id": place, "file": file()}
+        "/api/track-collections",
+        json={"location_id": place, "orientation": "preserve", "file": file()},
     ).json()
     stage = selected["stages"][0]["id"]
     created = client.post(

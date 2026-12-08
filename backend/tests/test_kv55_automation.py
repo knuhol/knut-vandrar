@@ -83,7 +83,9 @@ def test_aborted_stop_and_intended_end_own_separate_sources(client: TestClient) 
     assert (retained["end_latitude"], retained["end_longitude"]) == (59.3, 15.3)
     assert retained["automation"]["end_coordinates"]["source"] is None
 
-    template = client.post(TEMPLATES, json={"location_id": place, "file": file()}).json()
+    template = client.post(
+        TEMPLATES, json={"location_id": place, "orientation": "preserve", "file": file()}
+    ).json()
     planned = patch_fields(
         client, path, track_collection_id=template["id"], route_direction="backward"
     )
@@ -116,7 +118,9 @@ def test_aborted_stop_and_intended_end_own_separate_sources(client: TestClient) 
 
 def test_metrics_select_the_best_available_evidence_per_field(client: TestClient) -> None:
     place = location(client)
-    template = client.post(TEMPLATES, json={"location_id": place, "file": file()}).json()
+    template = client.post(
+        TEMPLATES, json={"location_id": place, "orientation": "preserve", "file": file()}
+    ).json()
     recording = UNTIMED.replace(b'lat="59.01"', b'lat="59.02"')
     kml = file(_kml(_fix(0, 15), _fix(30, 15.03)).replace(b"102 m", b"12 m", 1), "track.kml")
     hike = draft(
@@ -254,7 +258,15 @@ def test_retrospective_lookup_failure_no_match_and_recovery_use_shared_cache(
 def test_ambiguous_stopping_stage_and_retained_scope_results(client: TestClient) -> None:
     place = location(client)
     first, second = UNTIMED, UNTIMED.replace(b'lat="59"', b'lat="59.02"')
-    created = client.post(TEMPLATES, json={"location_id": place, "file": file(first)})
+    created = client.post(
+        TEMPLATES,
+        json={
+            "location_id": place,
+            "name": "Crossing fixture",
+            "orientation": "preserve",
+            "file": file(first),
+        },
+    )
     assert created.is_success, created.text
     template_id = created.json()["id"]
     expanded = client.post(f"{TEMPLATES}/{template_id}/stages", json=file(second, "second.gpx"))

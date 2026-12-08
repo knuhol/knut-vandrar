@@ -61,7 +61,10 @@ def test_minimal_draft_and_initial_lifecycle_floor(client: TestClient) -> None:
 
 def test_backward_association_keeps_route_stage_and_waypoint(client: TestClient) -> None:
     place = location(client)
-    template = client.post("/api/track-collections", json={"location_id": place, "file": file()})
+    template = client.post(
+        "/api/track-collections",
+        json={"location_id": place, "orientation": "preserve", "file": file()},
+    )
     assert template.status_code == 201, template.text
     template_id = template.json()["id"]
     stage = template.json()["stages"][0]["id"]
@@ -164,7 +167,8 @@ def publishable_plan(client: TestClient) -> tuple[str, str, str]:
 
     place = location(client)
     template = client.post(
-        "/api/track-collections", json={"location_id": place, "file": file()}
+        "/api/track-collections",
+        json={"location_id": place, "orientation": "preserve", "file": file()},
     ).json()
     template_path = f"/api/track-collections/{template['id']}"
     stage = template["stages"][0]["id"]
@@ -626,7 +630,10 @@ def test_replacing_recording_never_counts_one_night_in_two_stays(
 
 def test_full_reverse_itinerary_exposes_official_stage_numbers(client: TestClient) -> None:
     place = location(client)
-    created = client.post("/api/track-collections", json={"location_id": place, "file": file()})
+    created = client.post(
+        "/api/track-collections",
+        json={"location_id": place, "orientation": "preserve", "file": file()},
+    )
     assert created.is_success, created.text
     template_id = created.json()["id"]
     template_path = f"/api/track-collections/{template_id}"

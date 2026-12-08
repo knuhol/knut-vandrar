@@ -289,7 +289,6 @@ export function StageCompletionsEditor({
             data-admin-save-pending={busy || undefined}
             ref={form}
             noValidate
-
             spacing={2}
             onSubmit={(event) => {
               event.preventDefault()
@@ -312,9 +311,9 @@ export function StageCompletionsEditor({
                         }
                       }}
                     >
-                      <Typography>{stage.number || index + 1}</Typography>
+                      <Typography>{index + 1}</Typography>
                       <RecordText
-                        primary={[stage.start, stage.end].filter(Boolean).join(' → ') || stage.name}
+                        primary={stage.label}
                         secondary={
                           labels.statuses[stage.status] + ' ' + (stage.completion_date ?? '')
                         }
@@ -330,7 +329,11 @@ export function StageCompletionsEditor({
                 icon={IconListCheck}
               >
                 <Typography>
-                  {selected.name || [selected.start, selected.end].filter(Boolean).join(' → ')}
+                  {selected.label ||
+                    messages.routeScope.stagePosition.replace(
+                      '{position}',
+                      String(stages.indexOf(selected) + 1),
+                    )}
                 </Typography>
                 <EditorReadOnlyFields
                   rows={[

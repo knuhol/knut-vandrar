@@ -19,6 +19,8 @@ import { EditorFieldRow } from '../EditorFieldRow'
 import { Panel, PanelStack, Panels } from '../EditorPanels'
 import { PersistenceControls } from '../PersistenceControls'
 import { IconPicker } from '../IconPicker'
+import { OrderedTable } from '../OrderedTable'
+import { changedOrderIds } from '../orderChanges'
 import { Applicability } from './Applicability'
 import {
   TagName,
@@ -36,8 +38,6 @@ import {
   type MemberChange,
   type MemberEdits,
 } from './tagGroupChanges'
-import { TagOrderList } from './TagOrderList'
-import { changedOrderIds } from './tagOrderChanges'
 import { TagUsageLinks } from './TagUsage'
 import { TagSelector, useTagOptions, type TagChoice } from './TagSelector'
 import { confirmTagDeletion } from './TagDeletion'
@@ -705,7 +705,7 @@ export function TagGroupEditor({
             >
               <Panels align="start">
                 <Stack gap={1}>
-                  <TagOrderList
+                  <OrderedTable
                     positions={false}
                     items={members}
                     onChange={setMembers}

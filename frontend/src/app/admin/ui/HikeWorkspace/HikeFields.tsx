@@ -12,7 +12,7 @@ import {
   IconDirections,
 } from '@tabler/icons-react'
 import { useEditorRead } from '../useEditorRead'
-import { RouteScope, readRouteScope, templateStages } from '../RouteScope'
+import { RouteScope, readRouteScope, templateStageLabel, templateStages } from '../RouteScope'
 import { HikeAutomationIndicator } from '../HikeAutomationIndicator'
 import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
@@ -203,16 +203,7 @@ export const HikeFields = memo(function HikeFields({
       const stageLabels = new Map(
         selected.map((stage) => [
           text(stage.id),
-          [
-            text(stage.stage),
-            text(stage.name) || [text(stage.start), text(stage.end)].filter(Boolean).join(' → '),
-          ]
-            .filter(Boolean)
-            .join(' · ') ||
-            messages.routeScope.stagePosition.replace(
-              '{position}',
-              String(Number(stage.position) + 1),
-            ),
+          templateStageLabel(stage, current.route_direction === 'backward'),
         ]),
       )
       return (
@@ -403,7 +394,7 @@ export const HikeFields = memo(function HikeFields({
             dirty={modified(hikePanelFields.namedRoute)}
             title={messages.tags.namedRoute}
             disabled={namedRouteDisabled}
-            unavailableReason={trailLocation ? messages.tags.namedRouteTrail : undefined}
+            unavailableReason={trailLocation ? messages.tags.namedRouteTrail : null}
             formWidth="standard"
             icon={IconDirections}
           >

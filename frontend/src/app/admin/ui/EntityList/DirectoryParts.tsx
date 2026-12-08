@@ -6,6 +6,7 @@ import {
   IconSearch,
   IconAdjustmentsHorizontal,
 } from '@tabler/icons-react'
+import { orderedRowHeight, orderedRowSx } from '../OrderedRows'
 
 import { recordEntrySx } from '../listingPresentation'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
@@ -68,6 +69,7 @@ export function DirectoryRow({
     <Paper
       component="li"
       data-directory-row
+      data-order-row={reorderable || undefined}
       data-unsaved={dirty || undefined}
       {...rowEvents}
       variant={reorderable || entityDirectory ? 'elevation' : 'outlined'}
@@ -82,7 +84,7 @@ export function DirectoryRow({
         '& > *': { minWidth: 0 },
         alignItems: 'center',
         alignContent: 'stretch',
-        minHeight: (theme) => theme.spacing(reorderable ? 6.5 : 8),
+        minHeight: (theme) => (reorderable ? `${String(orderedRowHeight)}px` : theme.spacing(8)),
         boxSizing: 'border-box',
         gap: 0.75,
         ...(entityDirectory ? { p: 0.75 } : recordEntrySx(false)),
@@ -98,7 +100,7 @@ export function DirectoryRow({
           },
         }),
         ...(reorderable && {
-          transform: 'var(--admin-order-offset, none)',
+          ...orderedRowSx,
           gap: 1,
           paddingInlineStart: reorderable === 'editor' ? 1.5 : 0.75,
           paddingInlineEnd: reorderable === 'editor' ? 1 : 1.25,
@@ -113,15 +115,6 @@ export function DirectoryRow({
             outlineColor: 'primary.main',
             outlineOffset: '-1px',
           }),
-          transition: (theme) =>
-            theme.transitions.create('transform', {
-              duration: theme.transitions.duration.shortest,
-            }),
-          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
-          '&[data-drag-preview]': {
-            boxShadow: (theme) => theme.shadows[6],
-            bgcolor: dirty ? unsavedSurface : adminRaisedSurface,
-          },
         }),
         // Independent controls sit above the primary anchor's stretched hit area.
         '& :is(a, button, summary):not([data-primary-link])': { position: 'relative', zIndex: 2 },

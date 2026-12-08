@@ -19,7 +19,8 @@ class Stage:
     first_line: int
     last_line: int
     endpoint_metres: float
-    name: str | None = None
+    label: str | None = None
+    route_name: str | None = None
 
 
 def route_stages(features: list[dict[str, Any]], index: Route) -> tuple[Stage, ...]:
@@ -48,7 +49,8 @@ def route_stages(features: list[dict[str, Any]], index: Route) -> tuple[Stage, .
                 first_line=first,
                 last_line=last,
                 endpoint_metres=end,
-                name=metadata.get("name"),
+                label=metadata.get("label"),
+                route_name=metadata.get("route_name"),
             )
         )
         first = last + 1

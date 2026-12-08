@@ -11,6 +11,7 @@ import { EditorSections } from './EditorSections'
 import { OperationStatus, PersistenceControls } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
 import { emptyRouteScope, RouteScope, templateStages } from './RouteScope'
+import { TemplatePreparation, endpointNames, useTemplatePreparation } from './TemplatePreparation'
 import { RouteFileUpload, type RouteUploadRole } from './RouteFileUpload'
 import { FieldHelp } from './FieldHelp'
 import { UploadGroups } from './UploadButton'
@@ -52,6 +53,14 @@ export function HikeImport({ id, ...props }: ImportProps) {
   return id ? <HikeDatasets {...props} id={id} /> : <CreateHike {...props} />
 }
 
+function uploadScopeSelection(scope: typeof emptyRouteScope) {
+  return {
+    direction: scope.direction,
+    start_position: scope.start_stage === null ? null : Number(scope.start_stage),
+    end_position: scope.end_stage === null ? null : Number(scope.end_stage),
+  }
+}
+
 function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
   const [workflow, setWorkflow] = useState<'plan' | 'past'>('plan')
   const [location, setLocation] = useState<Json>(null)
@@ -59,6 +68,10 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
   const [mode, setMode] = useState<TemplateMode>('none')
   const [template, setTemplate] = useState<Json>(null)
   const [files, setFiles] = useState<Partial<Record<Role, File>>>({})
+  const preparation = useTemplatePreparation(
+    mode === 'custom' ? 'upload' : mode === 'recorded' ? 'uploadedRecording' : 'inactive',
+    files.recorded,
+  )
   const [scope, setScope] = useState(emptyRouteScope)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
@@ -96,17 +109,16 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
   }, [busy, changed, onDirtyChange])
 
   async function create() {
+    const newTemplate = mode === 'custom' || mode === 'recorded'
     const problem: Record<string, string> = !location
       ? { location_id: messages.persistence.required }
       : mode === 'existing' && !templateId
         ? { template: messages.persistence.required }
-        : mode === 'custom' && !files.planning
-          ? { planning: labels.planningRequired }
-          : mode === 'recorded' && !files.recorded
-            ? { recorded: labels.recordedRequired }
-            : mode !== 'none' && !scope.direction
-              ? { route_direction: messages.routeScope.required }
-              : {}
+        : newTemplate && Object.keys(preparation.validate()).length > 0
+          ? preparation.validate()
+          : (mode === 'existing' || mode === 'custom') && !scope.direction
+            ? { route_direction: messages.routeScope.required }
+            : {}
     setIssues(problem)
     if (Object.keys(problem).length > 0) {
       const fieldIssues = Object.entries(problem).flatMap(([field, message]) =>
@@ -130,10 +142,17 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
           ? null
           : {
               mode,
-              ...scope,
+              ...(mode === 'existing'
+                ? scope
+                : mode === 'custom'
+                  ? uploadScopeSelection(scope)
+                  : {}),
               template_id: mode === 'existing' ? templateId : null,
-              planning:
-                mode === 'custom' && files.planning ? await encodeRouteFile(files.planning) : null,
+              ...(newTemplate && {
+                orientation: preparation.orientation,
+                template_name: preparation.name,
+                planning: mode === 'custom' ? await preparation.encode() : null,
+              }),
             }
       const result = record(
         await api('hike-imports', 'POST', {
@@ -188,6 +207,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
               request.current = null
               setWorkflow(option)
               if (option === 'plan' && mode === 'recorded') {
+                preparation.reset()
                 setMode('none')
                 setScope(emptyRouteScope)
               }
@@ -251,6 +271,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
                 onChange={(event) => {
                   request.current = null
                   setMode(event.target.value as TemplateMode)
+                  preparation.reset()
                   setTemplate(null)
                   setScope(emptyRouteScope)
                 }}
@@ -291,52 +312,74 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
                 />
               </EditorFieldRow>
             )}
-            {mode !== 'none' && (mode !== 'existing' || templateId) && (
-              <RouteScope
-                key={templateId || mode}
-                value={scope}
-                stages={templateStages(route.data)}
+          </Panel>
+          {mode === 'recorded' && (
+            <Panel formWidth="wide">
+              <RouteFileUpload
+                source="recorded"
+                file={files.recorded}
+                showPreview={false}
+                error={issues.recorded}
                 disabled={busy}
-                issues={issues}
-                onChange={(value) => {
+                onChange={(file) => {
                   request.current = null
-                  setScope(value)
+                  preparation.reset()
+                  setFiles((previous) => ({ ...previous, recorded: file }))
+                  setIssues({})
                 }}
               />
-            )}
-            {(mode === 'custom' || workflow === 'past') && (
-              <UploadGroups afterFields>
-                {mode === 'custom' && (
+            </Panel>
+          )}
+          {(mode === 'custom' || (mode === 'recorded' && files.recorded)) && (
+            <TemplatePreparation
+              preparation={preparation}
+              disabled={busy}
+              issues={issues}
+              onChange={(scopeChanged) => {
+                request.current = null
+                setIssues({})
+                if (scopeChanged) {
+                  setScope(emptyRouteScope)
+                }
+              }}
+            />
+          )}
+          <PreparedTraversal
+            mode={mode}
+            preparation={preparation}
+            templateId={templateId}
+            existingStages={templateStages(route.data)}
+            scope={scope}
+            disabled={busy}
+            issues={issues}
+            onChange={(value) => {
+              request.current = null
+              setScope(value)
+            }}
+          />
+          {workflow === 'past' && (
+            <Panel formWidth="wide">
+              <UploadGroups>
+                {(mode === 'recorded'
+                  ? (['mapshare'] as const)
+                  : (['recorded', 'mapshare'] as const)
+                ).map((role) => (
                   <RouteFileUpload
-                    source="planning"
-                    file={files.planning}
-                    error={issues.planning}
+                    key={role}
+                    source={role}
+                    file={files[role]}
+                    error={issues[role]}
                     disabled={busy}
                     onChange={(file) => {
                       request.current = null
-                      setFiles((previous) => ({ ...previous, planning: file }))
-                      setIssues((previous) => ({ ...previous, planning: '' }))
+                      setFiles((previous) => ({ ...previous, [role]: file }))
+                      setIssues((previous) => ({ ...previous, [role]: '' }))
                     }}
                   />
-                )}
-                {workflow === 'past' &&
-                  (['recorded', 'mapshare'] as const).map((role) => (
-                    <RouteFileUpload
-                      key={role}
-                      source={role}
-                      file={files[role]}
-                      error={issues[role]}
-                      disabled={busy}
-                      onChange={(file) => {
-                        request.current = null
-                        setFiles((previous) => ({ ...previous, [role]: file }))
-                        setIssues((previous) => ({ ...previous, [role]: '' }))
-                      }}
-                    />
-                  ))}
+                ))}
               </UploadGroups>
-            )}
-          </Panel>
+            </Panel>
+          )}
         </PanelStack>
       </EditorSection>
       <PersistenceControls
@@ -352,6 +395,68 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
         onSave={create}
       />
     </EditorSections>
+  )
+}
+
+function PreparedTraversal({
+  mode,
+  preparation,
+  templateId,
+  existingStages,
+  scope,
+  disabled,
+  issues,
+  onChange,
+}: {
+  mode: TemplateMode
+  preparation: ReturnType<typeof useTemplatePreparation>
+  templateId?: string
+  existingStages?: ReturnType<typeof templateStages>
+  scope: typeof emptyRouteScope
+  disabled: boolean
+  issues: Record<string, string>
+  onChange: (scope: typeof emptyRouteScope) => void
+}) {
+  const copy = messages.templatePreparation
+  if (
+    mode === 'none' ||
+    (mode === 'existing' ? !templateId : !preparation.orientation || !preparation.preview)
+  ) {
+    return null
+  }
+  const preparedStages = preparation.stages?.map((stage) => ({
+    ...stage,
+    id: String(stage.position),
+    position: stage.position - 1,
+  }))
+  const recorded = preparation.preview?.preserve
+  return (
+    <Panel title={copy.traversal} entity="hike" formWidth="wide">
+      {mode === 'recorded' ? (
+        <>
+          <Typography>
+            {messages.routeScope.direction} ·{' '}
+            {preparation.orientation === 'reverse'
+              ? messages.routeScope.backward
+              : messages.routeScope.forward}
+          </Typography>
+          {recorded && endpointNames(recorded[0]?.start, recorded.at(-1)?.end) && (
+            <FieldHelp>
+              {copy.recorded} · {endpointNames(recorded[0]?.start, recorded.at(-1)?.end)}
+            </FieldHelp>
+          )}
+        </>
+      ) : (
+        <RouteScope
+          key={mode === 'existing' ? templateId : preparation.orientation}
+          value={scope}
+          stages={mode === 'existing' ? existingStages : preparedStages}
+          disabled={disabled}
+          issues={issues}
+          onChange={onChange}
+        />
+      )}
+    </Panel>
   )
 }
 
@@ -519,7 +624,11 @@ export function HikeTemplateUpload({
   disabled: boolean
 }) {
   const [mode, setMode] = useState<'custom' | 'recorded' | ''>('')
-  const [file, setFile] = useState<File>()
+  const preparation = useTemplatePreparation(
+    mode === 'custom' ? 'upload' : mode === 'recorded' ? 'savedRecording' : 'inactive',
+    undefined,
+    id,
+  )
   const [scope, setScope] = useState(emptyRouteScope)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState('')
@@ -547,17 +656,18 @@ export function HikeTemplateUpload({
     if (!mode) {
       return
     }
-    const issue =
-      mode === 'custom' && !file
-        ? { path: ['planning'], message: labels.planningRequired }
-        : !scope.direction
-          ? { path: ['route_direction'], message: messages.routeScope.required }
-          : undefined
-    if (issue) {
-      setIssues({ [issue.path[0]]: issue.message })
+    const issues = preparation.validate()
+    if (mode === 'custom' && !scope.direction && Object.keys(issues).length === 0) {
+      issues.route_direction = messages.routeScope.required
+    }
+    if (Object.keys(issues).length > 0) {
+      setIssues(issues)
       requestAnimationFrame(() => {
         if (uploadScope.current) {
-          revealIssues([issue], uploadScope.current)
+          revealIssues(
+            Object.entries(issues).map(([field, message]) => ({ path: [field], message })),
+            uploadScope.current,
+          )
         }
       })
       return
@@ -572,16 +682,22 @@ export function HikeTemplateUpload({
     onWriteChange(true)
     try {
       operation.current ??= crypto.randomUUID()
-      const planning = file && mode === 'custom' ? await encodeRouteFile(file) : null
+      const planning = mode === 'custom' ? await preparation.encode() : null
       await api(`hike-imports/${id}/template`, 'PUT', {
         request_id: operation.current,
         expected: source.publication_revision ?? null,
         confirmed,
-        selection: { mode, direction: scope.direction, planning },
+        selection: {
+          mode,
+          ...(mode === 'custom' && uploadScopeSelection(scope)),
+          planning,
+          orientation: preparation.orientation,
+          template_name: preparation.name,
+        },
       })
       operation.current = null
       setMode('')
-      setFile(undefined)
+      preparation.reset()
       setScope(emptyRouteScope)
       setIssues({})
       onSaved?.()
@@ -606,70 +722,73 @@ export function HikeTemplateUpload({
 
   return (
     <div ref={uploadScope}>
-      <Panel
-        title={labels.uploadRoute}
-        entity="trackCollection"
-        icon={entityIcons.trackCollection}
-        formWidth="wide"
-      >
-        <EditorFieldRow>
-          <TextField
-            select
-            label={labels.routeMode}
-            value={mode}
-            disabled={locked || disabled || pending}
-            onChange={(event) => {
-              operation.current = null
-              setMode(event.target.value as typeof mode)
-              setIssues({})
-              setScope(emptyRouteScope)
-            }}
-          >
-            <MenuItem value="">{messages.notSpecified}</MenuItem>
-            <MenuItem value="custom">{labels.stageless}</MenuItem>
-            {finished && (
-              <MenuItem value="recorded" disabled={datasets.data?.recorded !== true}>
-                {labels.derive}
-              </MenuItem>
-            )}
-          </TextField>
-        </EditorFieldRow>
-        {locked && (
-          <FieldHelp>
-            {source.status === 'ongoing'
+      <PanelStack>
+        <Panel
+          title={labels.uploadRoute}
+          entity="trackCollection"
+          icon={entityIcons.trackCollection}
+          formWidth="wide"
+          disabled={locked}
+          unavailableReason={
+            source.status === 'ongoing'
               ? messages.routeScope.replacementOngoing
-              : labels.unpublishToReplace}
-          </FieldHelp>
-        )}
+              : labels.unpublishToReplace
+          }
+        >
+          <EditorFieldRow>
+            <TextField
+              select
+              label={labels.routeMode}
+              value={mode}
+              disabled={locked || disabled || pending}
+              onChange={(event) => {
+                operation.current = null
+                setMode(event.target.value as typeof mode)
+                preparation.reset()
+                setIssues({})
+                setScope(emptyRouteScope)
+              }}
+            >
+              <MenuItem value="">{messages.notSpecified}</MenuItem>
+              <MenuItem value="custom">{labels.stageless}</MenuItem>
+              {finished && (
+                <MenuItem value="recorded" disabled={datasets.data?.recorded !== true}>
+                  {labels.derive}
+                </MenuItem>
+              )}
+            </TextField>
+          </EditorFieldRow>
+        </Panel>
         {!locked && mode && (
           <>
-            <RouteScope
-              value={scope}
-              issues={issues}
+            <TemplatePreparation
+              preparation={preparation}
               disabled={disabled || pending}
+              issues={issues}
+              onChange={(scopeChanged) => {
+                operation.current = null
+                if (scopeChanged) {
+                  setScope(emptyRouteScope)
+                }
+                setIssues({})
+              }}
+            />
+            <PreparedTraversal
+              mode={mode}
+              preparation={preparation}
+              scope={scope}
+              disabled={disabled || pending}
+              issues={issues}
               onChange={(value) => {
                 operation.current = null
                 setScope(value)
                 setIssues({})
               }}
             />
-            {mode === 'custom' && (
-              <UploadGroups afterFields>
-                <RouteFileUpload
-                  source="planning"
-                  file={file}
-                  error={issues.planning}
-                  disabled={disabled || pending}
-                  onChange={(next) => {
-                    operation.current = null
-                    setFile(next)
-                    setIssues({})
-                  }}
-                />
-              </UploadGroups>
-            )}
             <PersistenceControls
               action={labels.addTemplate}
+              mobileAction={labels.addTemplate}
+              automatic={false}
               showMode={false}
               signature={mode}
               blocked={disabled}
@@ -681,7 +800,7 @@ export function HikeTemplateUpload({
             />
           </>
         )}
-      </Panel>
+      </PanelStack>
     </div>
   )
 }

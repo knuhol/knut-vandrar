@@ -89,7 +89,6 @@ export function EditorSection({
       id={sectionId}
       disabled={disabled}
       data-unavailable={disabled || undefined}
-      data-admin-disabled-panel={disabled || undefined}
       tabIndex={disabled ? -1 : undefined}
       aria-label={
         disabled

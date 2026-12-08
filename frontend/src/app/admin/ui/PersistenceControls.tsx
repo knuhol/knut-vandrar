@@ -71,7 +71,7 @@ export function PersistenceControls({
   persisted?: boolean
   signature: string
   pending?: boolean
-  blocked?: boolean
+  blocked?: boolean | 'reported-elsewhere'
   automatic?: boolean
   action?: string
   mobileAction?: string
@@ -137,7 +137,7 @@ export function PersistenceControls({
     failure ||
     reason ||
     (!persisted && eligibilityHint) ||
-    (blocked && !pending && labels.waitOperation)
+    (blocked === true && !pending && labels.waitOperation)
   return (
     <Box
       data-persistence={state}
@@ -158,7 +158,7 @@ export function PersistenceControls({
               <Button
                 variant="contained"
                 type={submit ? 'submit' : 'button'}
-                disabled={pending || blocked}
+                disabled={pending || Boolean(blocked)}
                 onClick={
                   submit
                     ? undefined

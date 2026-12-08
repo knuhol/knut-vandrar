@@ -8,28 +8,40 @@ to a reusable template keeps the identity and the hike's selection. Duplication
 creates an independent draft with new stage IDs that references the same
 content-addressed GPX bytes.
 
-A template's stage position, stage identity, and official stage number serve
-different purposes. The position establishes the canonical itinerary. The ID
-identifies the stage across metadata edits and both directions. The number is
-optional display text.
+A template has a mandatory, unique name. Canonical positions determine order and
+stable stage UUIDs preserve identity across edits and travel directions. An
+official identifier is optional text. It can repeat, descend or use values such
+as `27A` and `30:2`. A stage label combines the optional identifier with its
+oriented endpoints. A separately authored Route name is optional and stored on
+each stage. The common-name checkbox reflects the current names and copies an
+entered value to all stages on save. Replacing different individual names
+requires confirmation.
 
-A plain GPX is one stage. A plain template ZIP uses the archive's member
-sequence. A Plotaroute ZIP uses the extension's explicit manifest
-`source_order` and any supplied endpoint or stage-number metadata. Template
-imports keep the geometry orientation and write directly to a draft.
-Recorded GPX ZIPs retain their numeric-prefix sequencing. Publication is an explicit template action
-that checks the owner, name, geometry, itinerary, and stage endpoint names.
+Template preparation requires a choice between Preserve imported direction and
+Reverse imported direction even for one stage. A plain template ZIP uses member
+order. A Plotaroute collection uses manifest `source_order`. Reverse inverts the
+entire sequence, each stage’s effective geometry, and its endpoint names. The
+import preserves original GPX bytes, identifiers and source metadata. A plain
+GPX can be imported without metadata. For an individual Plotaroute GPX, the
+matching JSON uses the same route-record format as a collection.
 
-Published or associated templates permit descriptive changes. Only an unused,
-location-owned draft permits geometry replacement, addition, deletion,
-reordering, or reversal. Stage management shows canonical position alongside
-the official number. Moving a stage directly shifts intervening stages.
-Reverse itinerary previews and then reverses the order, geometry orientation
-and endpoint names in one transaction. The original GPX bytes, stage IDs and
-official numbers stay with their stages. An associated template can be changed through explicit
-replacement on the hike. Replacing it resets stage results and the stopping
-stage. A reusable template remains available after replacement, while an
-exclusively owned template is removed.
+The preparation feature shows the filename, GPX count, first and last stages and
+omitted count where applicable. Only unambiguous source metadata supplies start
+and end names or suggests an official identifier. A Plotaroute title can suggest
+the template name. An uploaded file never supplies the editorial Route name.
+Recorded GPX ZIPs retain numeric-prefix sequencing. When deriving a template
+from the actual recording, Preserve makes the hike Forward and Reverse makes
+it Backward. The actual recording stays intact.
+
+Publication is explicit and checks the owner, name, geometry, itinerary and
+stage endpoint names. Published or associated templates permit descriptive
+changes. Only an unused location-owned draft permits geometry replacement,
+addition, deletion and reordering. Stage management shows the complete
+canonical itinerary. Reordering builds a draft order by stable UUID. Save order
+persists the complete order in one transaction. Canonical reversal is an
+import choice. The hike editor uses explicit replacement to choose a different
+template. Replacement resets stage results and the stopping stage. A reusable
+template stays available, while an exclusively owned template is removed.
 
 ## Hike route scope
 

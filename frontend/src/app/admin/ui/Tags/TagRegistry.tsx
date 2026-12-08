@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Box, Button, Stack, Typography } from '@mui/material'
+import { Box, Button, Stack, Typography } from '@mui/material'
 import { IconStack2, IconListNumbers, IconPlus } from '@tabler/icons-react'
 
 import { EntityHeader } from '../EntityHeader'
@@ -15,10 +15,8 @@ import {
 import { AppliedOptions, ListFilter } from '../EntityList/ListOptions'
 import { formInputWidth } from '../adminFormLayout'
 import { SearchInput } from '../SearchInput'
-import { PersistenceControls } from '../PersistenceControls'
+import { OrderedTable } from '../OrderedTable'
 import { useTagPages } from './useTagPages'
-import { TagOrderList } from './TagOrderList'
-import { changedOrderIds } from './tagOrderChanges'
 import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import {
   type TagRegistry as Registry,
@@ -61,19 +59,15 @@ export function TagRegistry({
 }) {
   const reorder = Boolean(initial)
   const [registry, setRegistry] = useState(initial ?? emptyRegistry)
-  const [order, setOrder] = useState(registry.order)
   const [search, setSearch] = useState('')
   const [applicability, setApplicability] = useState<TagEntity | ''>('')
-  const [pending, setPending] = useState(false)
-  const [failure, setFailure] = useState('')
-  const changedIds = changedOrderIds(registry.order, order)
-  const signature = changedIds.size > 0 ? order.map((item) => item.id).join(',') : ''
+  const [orderDirty, setOrderDirty] = useState(false)
   useEffect(() => {
-    onDirtyChange(Boolean(signature) || pending)
+    onDirtyChange(orderDirty)
     return () => {
       onDirtyChange(false)
     }
-  }, [onDirtyChange, pending, signature])
+  }, [onDirtyChange, orderDirty])
   const tagById = useMemo(() => new Map(registry.tags.map((tag) => [tag.id, tag])), [registry.tags])
   const groupById = useMemo(
     () => new Map(registry.groups.map((group) => [group.id, group])),
@@ -85,12 +79,14 @@ export function TagRegistry({
   )
   const term = tagNameSearch(search)
   const nameSearch = (name: string) => tagNameSearch(name).includes(term)
-  const matched = term
-    ? order.filter((item) => {
+  const matchItem = term
+    ? (item: RegistryItem) => {
         const name = groupById.get(item.id)?.name ?? tagById.get(item.id)?.name ?? ''
-        return nameSearch(name) || tagsByGroup.get(item.id)?.some((tag) => nameSearch(tag.name))
-      })
-    : order
+        return (
+          nameSearch(name) || Boolean(tagsByGroup.get(item.id)?.some((tag) => nameSearch(tag.name)))
+        )
+      }
+    : undefined
   const listingSearch = new URLSearchParams({
     query: search,
     ...(applicability ? { entity: applicability } : {}),
@@ -176,21 +172,8 @@ export function TagRegistry({
     />
   )
 
-  async function save() {
-    if (!signature) {
-      return
-    }
-    setPending(true)
-    setFailure('')
-    try {
-      const next = await tagApi<Registry>('/order', 'PUT', { before: registry.order, order })
-      setRegistry(next)
-      setOrder(next.order)
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : messages.saveFailed)
-    } finally {
-      setPending(false)
-    }
+  async function save(before: RegistryItem[], order: RegistryItem[]) {
+    setRegistry(await tagApi<Registry>('/order', 'PUT', { before, order }))
   }
 
   return (
@@ -214,7 +197,7 @@ export function TagRegistry({
             </>
           )
         }
-        dirty={reorder && Boolean(signature)}
+        dirty={reorder && orderDirty}
         compact
       />
       {!reorder && (
@@ -260,31 +243,15 @@ export function TagRegistry({
         </Stack>
       )}
       {reorder ? (
-        <>
-          <TagOrderList
-            query={term}
-            items={order}
-            changedIds={changedIds}
-            busy={pending}
-            search={searchInput}
-            itemName={(item) => groupById.get(item.id)?.name ?? tagById.get(item.id)?.name ?? ''}
-            matching={term ? matched.map((item) => item.id) : undefined}
-            onChange={setOrder}
-            render={orderRow}
-            footer={(paging) => (
-              <PersistenceControls
-                signature={signature}
-                automatic={false}
-                pending={pending}
-                action={labels.saveOrder}
-                mobileAction={labels.saveOrder}
-                secondaryActions={paging}
-                onSave={save}
-              />
-            )}
-          />
-          {failure && <Alert severity="error">{failure}</Alert>}
-        </>
+        <OrderedTable
+          query={term}
+          items={registry.order}
+          search={searchInput}
+          itemName={(item) => groupById.get(item.id)?.name ?? tagById.get(item.id)?.name ?? ''}
+          matchItem={matchItem}
+          render={orderRow}
+          manual={{ onSave: save, onDirtyChange: setOrderDirty }}
+        />
       ) : (
         <>
           {applicability && (

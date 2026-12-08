@@ -283,6 +283,7 @@ def worker(phase: str, kind: str) -> None:
             create_collection(
                 CreateTemplate(
                     location_id=LOCATION,
+                    orientation="preserve",
                     file=RouteFile(
                         filename="template.zip",
                         content=base64.b64encode(archive.getvalue()).decode(),

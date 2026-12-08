@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.maps.geometry import segments, track_bytes
@@ -19,11 +19,14 @@ from knut_vandrar_backend.tracks.selection import template_usage
 @dataclass(frozen=True)
 class StageUpload:
     data: bytes
-    name: str | None = None
     number: str | None = None
     start: str | None = None
     end: str | None = None
     filename: str | None = None
+    reverse_geometry: bool = False
+    source_id: str | None = None
+    source_order: int | None = None
+    source_metadata: dict[str, str] | None = None
 
 
 def stages_for(db: Session, template_id: UUID) -> list[TrackRoute]:
@@ -38,7 +41,7 @@ def stages_for(db: Session, template_id: UUID) -> list[TrackRoute]:
 
 def stage_fields(stage: TrackRoute) -> dict[str, str | None]:
     fields = stage.details | stage.overrides
-    return {key: fields.get(key) for key in ("name", "stage", "start", "end")}
+    return {key: fields.get(key) for key in ("route_name", "stage", "start", "end")}
 
 
 def itinerary_version(stages: list[TrackRoute]) -> str:
@@ -61,17 +64,32 @@ def set_itinerary_order(db: Session, stages: list[TrackRoute]) -> None:
         stage.position = position
 
 
-def reverse_itinerary(db: Session, stages: list[TrackRoute]) -> None:
-    def swap_endpoints(fields: dict[str, str | None]) -> dict[str, str | None]:
-        return {
-            {"start": "end", "end": "start"}.get(key, key): value for key, value in fields.items()
-        }
+class TemplateNameError(ValueError):
+    """The owner can correct this error in the template name field."""
 
-    set_itinerary_order(db, stages[::-1])
-    for stage in stages:
-        stage.reverse_geometry = not stage.reverse_geometry
-        stage.details = swap_endpoints(stage.details)
-        stage.overrides = swap_endpoints(stage.overrides)
+
+def check_template_name(db: Session, value: str, template_id: UUID | None = None) -> str:
+    name = value.strip()
+    if not name:
+        raise TemplateNameError("Enter the template name.")
+    duplicate = select(TrackCollection.id).where(
+        func.lower(func.trim(TrackCollection.name)) == name.lower()
+    )
+    if template_id:
+        duplicate = duplicate.where(TrackCollection.id != template_id)
+    if db.scalar(duplicate.limit(1)):
+        raise TemplateNameError("A route template with this name already exists.")
+    return name
+
+
+def duplicate_template_name(db: Session, value: str) -> str:
+    number = 1
+    while True:
+        suffix = " (copy)" if number == 1 else f" (copy {number})"
+        try:
+            return check_template_name(db, value[: 300 - len(suffix)] + suffix)
+        except TemplateNameError:
+            number += 1
 
 
 def add_stage(
@@ -81,14 +99,24 @@ def add_stage(
     protect_transaction(db, root)
     stage = TrackRoute(
         collection_id=template.id,
-        source_id=uuid4().hex,
+        source_id=upload.source_id or uuid4().hex,
         position=position,
+        reverse_geometry=upload.reverse_geometry,
         digest=store(root, upload.data),
         details={
-            "name": upload.name,
+            "route_name": None,
             "stage": upload.number,
             "start": upload.start,
             "end": upload.end,
+            **(
+                {
+                    "source_order": upload.source_order,
+                    "filename": upload.filename,
+                    "source": upload.source_metadata,
+                }
+                if upload.source_metadata is not None
+                else {}
+            ),
         },
     )
     db.add(stage)
@@ -109,7 +137,7 @@ def new_template(
         id=template_id or uuid4(),
         location_id=location_id,
         hike_id=hike_id,
-        name=name.strip(),
+        name=check_template_name(db, name),
         source_id=uuid4().hex,
         published=False,
     )

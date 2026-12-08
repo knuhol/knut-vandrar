@@ -142,7 +142,7 @@ def test_optimised_actual_route_replaces_the_existing_template(
     from tests.test_garmin_tracking import GPX
     from tests.test_kv55_domain import file, location
 
-    planning = {"planning": file(GPX)} if initial_role == "planning" else {}
+    planning = {"planning": file(GPX), "direction": "forward"} if initial_role == "planning" else {}
     created = client.post(
         "/api/hike-imports",
         json={
@@ -152,7 +152,8 @@ def test_optimised_actual_route_replaces_the_existing_template(
             "recorded": file(GPX),
             "template": {
                 "mode": "custom" if planning else "recorded",
-                "direction": "forward",
+                "orientation": "preserve",
+                "template_name": "Actual route fixture",
                 **planning,
             },
         },
@@ -185,7 +186,11 @@ def test_optimised_actual_route_replaces_the_existing_template(
         json={
             "request_id": str(uuid4()),
             "expected": loaded["publication_revision"],
-            "selection": {"mode": "recorded", "direction": "forward"},
+            "selection": {
+                "mode": "recorded",
+                "orientation": "reverse",
+                "template_name": "Derived fixture",
+            },
             "confirmed": True,
         },
     )
@@ -198,6 +203,8 @@ def test_optimised_actual_route_replaces_the_existing_template(
         )
         assert route and route.digest != old_digest
         assert hike.start_stage is None and hike.end_stage is None
+        assert hike.route_direction is not None and hike.route_direction.value == "backward"
+        assert route.reverse_geometry
 
 
 def test_visual_gap_boundary(monkeypatch: pytest.MonkeyPatch) -> None:

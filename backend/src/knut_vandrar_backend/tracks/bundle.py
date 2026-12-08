@@ -10,6 +10,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, clean_name, normalize
+from knut_vandrar_backend.tracks.metadata import template_title
 
 
 def collection_id(value: str) -> str:
@@ -39,7 +40,7 @@ class CollectionReference(BaseModel):
 
 class RouteReference(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    source_id: str = Field(pattern=r"^[1-9][0-9]*$")
+    source_id: str = Field(pattern=r"^[1-9][0-9]*$", max_length=40)
     source_order: int = Field(ge=0, lt=1000)
     filename: str = Field(min_length=1, max_length=255)
     metadata: dict[str, str]
@@ -98,8 +99,7 @@ class BundleSource:
             raise ValueError("Requested collection differs from browser export")
         count = len(self.bundle.collection.route_names)
         name = " ".join(self.bundle.collection.name.split())
-        # Plotaroute puts the route count in the same heading as the title.
-        title = re.sub(rf"^{count} routes?\s+", "", name, flags=re.IGNORECASE)
+        title = template_title(name)
         yield {
             "collection_name": title or name,
             "expected": count,

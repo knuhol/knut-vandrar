@@ -69,7 +69,7 @@ class PlannedFieldHike(FieldHike):
 class FieldStage(BaseModel):
     ordinal: int
     number: str
-    name: str | None
+    label: str | None
     start: str | None
     end: str | None
 
@@ -145,7 +145,7 @@ def stage_summary(
             FieldStage(
                 ordinal=ordinal,
                 number=stage.number,
-                name=stage.name,
+                label=stage.label,
                 start=stage.start,
                 end=stage.end,
             )

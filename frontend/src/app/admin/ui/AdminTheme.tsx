@@ -246,6 +246,14 @@ const theme = createTheme({
       },
     },
     MuiAutocomplete: { defaultProps: { size: 'small' } },
+    MuiRadio: {
+      styleOverrides: {
+        root: {
+          // MUI scales the outgoing and incoming dots independently. Switch both in one frame.
+          '& .MuiSvgIcon-root': { transition: 'none' },
+        },
+      },
+    },
     MuiFormLabel: {
       styleOverrides: {
         root: ({ theme }) => ({

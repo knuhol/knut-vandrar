@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from xml.etree import ElementTree as ET
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from knut_vandrar_backend.api.hikes import DatabaseSession, hike_field_error, publication_revision
@@ -38,6 +38,7 @@ from knut_vandrar_backend.tracking.recordings import (
 from knut_vandrar_backend.tracking.store import eligible_points, has_raw_live
 from knut_vandrar_backend.tracks.gpx import NS
 from knut_vandrar_backend.tracks.itinerary import RouteScopeError, select_itinerary
+from knut_vandrar_backend.tracks.metadata import stage_label, template_title
 from knut_vandrar_backend.tracks.recorded_route import optimise_recording
 from knut_vandrar_backend.tracks.selection import (
     apply_route_scope,
@@ -46,8 +47,13 @@ from knut_vandrar_backend.tracks.selection import (
     require_template_replacement,
     validate_selection,
 )
-from knut_vandrar_backend.tracks.service import StageUpload, new_template, stages_for
-from knut_vandrar_backend.tracks.uploads import template_upload
+from knut_vandrar_backend.tracks.service import (
+    StageUpload,
+    TemplateNameError,
+    new_template,
+    stages_for,
+)
+from knut_vandrar_backend.tracks.uploads import Orientation, PreparedTemplate, prepare_template
 from knut_vandrar_backend.translations.core import unique_slug
 
 router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"])
@@ -60,7 +66,11 @@ class TemplateSelection(BaseModel):
     planning: RouteFile | None = None
     start_stage: UUID | None = None
     end_stage: UUID | None = None
+    start_position: int | None = Field(default=None, ge=1)
+    end_position: int | None = Field(default=None, ge=1)
     direction: RouteDirection | None = None
+    orientation: Orientation | None = None
+    template_name: str | None = Field(default=None, max_length=300)
 
 
 class HikeCreation(BaseModel):
@@ -228,10 +238,102 @@ def derived_stages(parts: list[RecordingPart]) -> list[StageUpload]:
                 point = ET.SubElement(segment, NS + "trkpt", lon=str(lon), lat=str(lat))
                 if elevation:
                     ET.SubElement(point, NS + "ele").text = str(elevation[0])
-        stages.append(StageUpload(ET.tostring(root), name=part.name or part.filename))
+        stages.append(StageUpload(ET.tostring(root), filename=part.filename))
     if not stages:
         raise ValueError("The recording contains no usable route geometry.")
     return stages
+
+
+def prepare_recorded_template(
+    recordings: list[RecordingPart], filename: str | None = None
+) -> PreparedTemplate:
+    if not recordings:
+        raise ValueError("Upload an actual recording to derive a template.")
+    return PreparedTemplate(
+        filename or recordings[0].filename,
+        template_title(recordings[0].name),
+        derived_stages(recordings),
+    )
+
+
+def stored_recordings(db: DatabaseSession, hike_id: UUID) -> list[RecordingPart]:
+    from knut_vandrar_backend.maps.geometry import track_bytes
+    from knut_vandrar_backend.tracking.recordings import read_part
+
+    rows = db.scalars(
+        select(HikeRecordedFile)
+        .where(HikeRecordedFile.hike_id == hike_id)
+        .order_by(HikeRecordedFile.position)
+    )
+    return [read_part(row.filename, track_bytes(settings.media_root, row.digest)) for row in rows]
+
+
+class PreparationInput(BaseModel):
+    file: RouteFile | None = None
+    recording: bool = False
+
+
+class PreparationStage(BaseModel):
+    position: int
+    start: str | None
+    end: str | None
+    label: str | None
+
+
+class PreparationPreview(BaseModel):
+    name: str
+    filename: str
+    total: int
+    preserve: list[PreparationStage]
+    reverse: list[PreparationStage]
+
+
+def preparation_preview(template: PreparedTemplate) -> PreparationPreview:
+    def projected_stages(orientation: Orientation) -> list[PreparationStage]:
+        return [
+            PreparationStage(
+                position=position,
+                start=stage.start,
+                end=stage.end,
+                label=stage_label(stage.number, stage.start, stage.end),
+            )
+            for position, stage in enumerate(template.oriented(orientation), start=1)
+        ]
+
+    return PreparationPreview(
+        name=template.name,
+        filename=template.filename,
+        total=len(template.stages),
+        preserve=projected_stages("preserve"),
+        reverse=projected_stages("reverse"),
+    )
+
+
+@router.post("/template-preview")
+def preview_template(body: PreparationInput) -> PreparationPreview:
+    if body.file is None:
+        raise hike_field_error("file", "Choose a GPX or ZIP file.")
+    try:
+        file = body.file
+        prepared = (
+            prepare_recorded_template(recording_input(file).parts, file.filename)
+            if body.recording
+            else prepare_template(file.filename, file.decode(), file.metadata)
+        )
+        return preparation_preview(prepared)
+    except (ValueError, ET.ParseError) as error:
+        raise hike_field_error("file", str(error)) from error
+
+
+@router.get("/{hike_id}/recording-template-preview", openapi_extra={"x-admin-only": True})
+def preview_recorded_template(hike_id: UUID, db: DatabaseSession) -> PreparationPreview:
+    hike = db.get(Hike, hike_id)
+    if hike is None or hike.status not in TERMINAL:
+        raise HTTPException(404, "Recording unavailable.")
+    try:
+        return preparation_preview(prepare_recorded_template(stored_recordings(db, hike_id)))
+    except ValueError as error:
+        raise hike_field_error("recorded", str(error)) from error
 
 
 def assign_template(
@@ -243,8 +345,17 @@ def assign_template(
     confirmed: bool = False,
 ) -> str | None:
     planning_title = None
+    direction = selection.direction
+    start_stage, end_stage = selection.start_stage, selection.end_stage
     if selection.mode == "existing":
-        if not selection.template_id or selection.planning:
+        if (
+            not selection.template_id
+            or selection.planning
+            or selection.orientation
+            or selection.template_name
+            or selection.start_position is not None
+            or selection.end_position is not None
+        ):
             raise ValueError("Choose an existing route template.")
         template = validate_selection(
             db, hike.id, hike.location_id, selection.template_id, lock=True
@@ -252,31 +363,56 @@ def assign_template(
         assert template is not None
     else:
         if selection.template_id or selection.start_stage or selection.end_stage:
-            raise ValueError("Choose only a direction for the entire new template.")
-        if selection.direction is None:
-            raise RouteScopeError("route_direction", "Choose Forward or Backward.")
+            raise ValueError("Choose positions from the new template.")
+        if selection.orientation is None:
+            raise RouteScopeError("orientation", "Choose a canonical orientation.")
         if selection.mode == "custom":
             if not selection.planning:
-                raise ValueError("Upload the new planning GPX or ZIP.")
-            name, stages, planning_title = template_upload(
-                selection.planning.filename, selection.planning.decode()
-            )
+                raise RouteScopeError("planning", "Upload the new planning GPX or ZIP.")
+            file = selection.planning
+            prepared = prepare_template(file.filename, file.decode(), file.metadata)
+            planning_title = prepared.authored_title
         else:
-            if not recordings or selection.planning:
-                raise ValueError("Upload an actual recording to derive a template.")
-            name, stages = recordings[0].name or "Recorded route", derived_stages(recordings)
+            if (
+                selection.planning
+                or selection.direction
+                or selection.start_position is not None
+                or selection.end_position is not None
+            ):
+                raise ValueError("The recorded traversal establishes hike direction.")
+            prepared = prepare_recorded_template(recordings)
+            direction = (
+                RouteDirection.FORWARD
+                if selection.orientation == "preserve"
+                else RouteDirection.BACKWARD
+            )
+        name = selection.template_name if selection.template_name is not None else prepared.name
+        uploads = prepared.oriented(selection.orientation)
         protect_transaction(db, settings.media_root)
         if hike.track_collection_id:
             require_template_replacement(hike, published=False, confirmed=confirmed)
             release_owned_template(db, hike)
-        template = new_template(db, name[:300], stages, settings.media_root, hike_id=hike.id)
+        try:
+            template = new_template(db, name[:300], uploads, settings.media_root, hike_id=hike.id)
+        except TemplateNameError as error:
+            raise RouteScopeError("template_name", str(error)) from error
         template.details = {"optimized_recording": selection.mode == "recorded"}
         db.flush()
-    scope = select_itinerary(
-        stages_for(db, template.id), selection.start_stage, selection.end_stage, selection.direction
-    )
+    stages = stages_for(db, template.id)
+    if selection.mode == "custom":
+
+        def stage_at(field: str, position: int | None) -> UUID | None:
+            if position is None:
+                return None
+            if position > len(stages):
+                raise RouteScopeError(field, "Choose a stage from the prepared route template.")
+            return stages[position - 1].id
+
+        start_stage = stage_at("start_stage", selection.start_position)
+        end_stage = stage_at("end_stage", selection.end_position)
+    scope = select_itinerary(stages, start_stage, end_stage, direction)
     change_template(db, hike, template, confirmed=confirmed)
-    apply_route_scope(db, hike, scope, selection.start_stage, selection.end_stage)
+    apply_route_scope(db, hike, scope, start_stage, end_stage)
     return planning_title
 
 
@@ -284,7 +420,8 @@ def assign_template(
 def preview_source(role: Literal["planning", "recorded", "mapshare"], file: RouteFile) -> Preview:
     if role == "planning":
         try:
-            title, uploads, _ = template_upload(file.filename, file.decode())
+            prepared = prepare_template(file.filename, file.decode(), file.metadata)
+            title, uploads = prepared.name, prepared.stages
             from knut_vandrar_backend.tracks.gpx import parse_gpx
 
             return Preview(
@@ -461,9 +598,6 @@ def change_dataset(
 
 @router.put("/{hike_id}/template")
 def import_template(hike_id: UUID, body: TemplateImport, db: DatabaseSession) -> ImportedHike:
-    from knut_vandrar_backend.maps.geometry import track_bytes
-    from knut_vandrar_backend.tracking.recordings import read_part
-
     lock_tracking(db)
     digest = fingerprint(body, f"{hike_id}:template")
     if prior := receipt(db, body.request_id, digest):
@@ -471,18 +605,7 @@ def import_template(hike_id: UUID, body: TemplateImport, db: DatabaseSession) ->
     hike = require_hike(db, hike_id, body.expected)
     if body.selection.mode == "recorded" and hike.status not in TERMINAL:
         raise hike_field_error("template", "A recording-derived template requires a finished hike.")
-    recordings = (
-        [
-            read_part(row.filename, track_bytes(settings.media_root, row.digest))
-            for row in db.scalars(
-                select(HikeRecordedFile)
-                .where(HikeRecordedFile.hike_id == hike.id)
-                .order_by(HikeRecordedFile.position)
-            )
-        ]
-        if body.selection.mode == "recorded"
-        else []
-    )
+    recordings = stored_recordings(db, hike.id) if body.selection.mode == "recorded" else []
     try:
         assign_template(db, hike, body.selection, recordings, confirmed=body.confirmed)
     except RouteScopeError as error:

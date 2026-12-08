@@ -52,7 +52,8 @@ class StageStatus(BaseModel):
 class StageRead(StageStatus):
     track_id: UUID
     number: str
-    name: str | None = None
+    label: str | None = None
+    route_name: str | None = None
     start: str | None
     end: str | None
     distance_metres: float

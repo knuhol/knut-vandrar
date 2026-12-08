@@ -22,8 +22,8 @@ const overviewAccent = 'var(--field-information-accent)'
 
 type FieldStages = NonNullable<OngoingFieldHike['stages']>
 
-function stageName({ start, end, name }: NonNullable<FieldStages['current']>) {
-  return start && end ? `${start} – ${end}` : name || labels.unknown
+function stageName(stage: NonNullable<FieldStages['current']>) {
+  return stage.label
 }
 
 export function LiveTracking({

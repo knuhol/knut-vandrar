@@ -43,12 +43,11 @@ export function templateStages(value?: Record<string, Json>) {
   return Array.isArray(value?.stages) ? value.stages.map((stage) => record(stage)) : []
 }
 
-function stageLabel(stage: Record<string, Json>) {
-  const name =
-    text(stage.name) ||
+export function templateStageLabel(stage: Record<string, Json>, reversed = false) {
+  return (
+    text(reversed ? stage.reverse_label : stage.label) ||
     labels.stagePosition.replace('{position}', String(Number(stage.position) + 1))
-  const number = text(stage.stage)
-  return number ? number + ' · ' + name : name
+  )
 }
 
 export function RouteScope({
@@ -109,6 +108,7 @@ export function RouteScope({
             <EditorFieldRow key={field}>
               <TextField
                 select
+                data-field={field}
                 label={label}
                 required
                 disabled={disabled}
@@ -122,16 +122,16 @@ export function RouteScope({
               >
                 {stages.map((stage) => (
                   <MenuItem key={text(stage.id)} value={text(stage.id)}>
-                    {labels.endpoints
-                      .replace('{name}', stageLabel(stage))
-                      .replace('{start}', text(stage.start) || labels.unknownEndpoint)
-                      .replace('{end}', text(stage.end) || labels.unknownEndpoint)}
+                    {templateStageLabel(stage)}
                   </MenuItem>
                 ))}
               </TextField>
             </EditorFieldRow>
           )
         })}
+      {actualRange && (start < 0 || end < 0) && issues.route_direction && (
+        <FieldHelp error>{labels.rangeRequired}</FieldHelp>
+      )}
       {!inferred && (!actualRange || (start >= 0 && end >= 0)) && (
         <EditorFieldRow>
           <FormControl

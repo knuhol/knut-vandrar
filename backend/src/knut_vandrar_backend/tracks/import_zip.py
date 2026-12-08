@@ -25,16 +25,27 @@ def ordered_gpx(
         with ZipFile(BytesIO(data)) as archive:
             entries: dict[int, ZipInfo] = {}
             total = 0
+            names: set[str] = set()
             for entry in archive.infolist():
                 path = PurePosixPath(entry.filename)
                 if entry.is_dir() or "__MACOSX" in path.parts or path.name.startswith("."):
                     continue
                 match = re.fullmatch(r"([0-9]{1,9})_.+\.gpx", path.name, re.IGNORECASE)
-                if path.is_absolute() or ".." in path.parts or not match:
+                if path.is_absolute() or ".." in path.parts or "\\" in entry.filename:
+                    raise ValueError(f"Unsafe GPX path: {path.name}")
+                if archive_order:
+                    if path.suffix.lower() != ".gpx":
+                        raise ValueError(f"Expected a GPX file: {path.name}")
+                    if path.name in names:
+                        raise ValueError(f"Duplicate GPX filename: {path.name}")
+                    names.add(path.name)
+                    number = len(entries)
+                elif match is None:
                     raise ValueError(
                         f"Expected a numbered GPX filename such as 001_route.gpx: {path.name}"
                     )
-                number = int(match[1])
+                else:
+                    number = int(match[1])
                 if number in entries:
                     raise ValueError(f"Duplicate GPX prefix: {number}")
                 total += entry.file_size

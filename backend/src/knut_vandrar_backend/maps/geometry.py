@@ -15,6 +15,7 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, parse_gpx, track_path
 from knut_vandrar_backend.tracks.itinerary import select_itinerary
+from knut_vandrar_backend.tracks.metadata import stage_label
 from knut_vandrar_backend.tracks.selection import validate_selection
 
 
@@ -121,7 +122,8 @@ def route_data(
                 "properties": {
                     "sourceId": stage.source_id,
                     "stage": fields.get("stage"),
-                    "name": fields.get("name"),
+                    "label": stage_label(fields.get("stage"), start_name, end_name),
+                    "route_name": fields.get("route_name"),
                     "track_id": stage.id,
                     "start": start_name,
                     "end": end_name,

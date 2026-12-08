@@ -4194,6 +4194,113 @@ export const openapi = {
         "x-admin-only": true
       }
     },
+    "/api/hike-imports/template-preview": {
+      "post": {
+        "tags": [
+          "hike imports"
+        ],
+        "summary": "Preview Template",
+        "operationId": "preview_template_api_hike_imports_template_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreparationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparationPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ]
+      }
+    },
+    "/api/hike-imports/{hike_id}/recording-template-preview": {
+      "get": {
+        "tags": [
+          "hike imports"
+        ],
+        "summary": "Preview Recorded Template",
+        "operationId": "preview_recorded_template_api_hike_imports__hike_id__recording_template_preview_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparationPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
     "/api/hike-imports/preview/{role}": {
       "post": {
         "tags": [
@@ -5886,7 +5993,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SectionPatch"
+                "$ref": "#/components/schemas/TemplatePatch"
               }
             }
           }
@@ -6432,87 +6539,13 @@ export const openapi = {
         }
       }
     },
-    "/api/track-collections/{collection_id}/stages/{stage_id}/position": {
+    "/api/track-collections/{collection_id}/itinerary-order": {
       "put": {
         "tags": [
           "tracks"
         ],
-        "summary": "Move Template Stage",
-        "operationId": "move_template_stage_api_track_collections__collection_id__stages__stage_id__position_put",
-        "security": [
-          {
-            "AdminBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "collection_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Collection Id"
-            }
-          },
-          {
-            "name": "stage_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Stage Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StagePosition"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TrackCollectionDetail"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid Bearer token"
-          },
-          "503": {
-            "description": "API write access is not configured"
-          }
-        }
-      }
-    },
-    "/api/track-collections/{collection_id}/itinerary/reverse": {
-      "post": {
-        "tags": [
-          "tracks"
-        ],
-        "summary": "Reverse Template Itinerary",
-        "operationId": "reverse_template_itinerary_api_track_collections__collection_id__itinerary_reverse_post",
+        "summary": "Save Stage Order",
+        "operationId": "save_stage_order_api_track_collections__collection_id__itinerary_order_put",
         "security": [
           {
             "AdminBearer": []
@@ -6535,7 +6568,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ItineraryRevision"
+                "$ref": "#/components/schemas/StageOrder"
               }
             }
           }
@@ -10556,7 +10589,7 @@ export const openapi = {
             "type": "string",
             "title": "Number"
           },
-          "name": {
+          "label": {
             "anyOf": [
               {
                 "type": "string"
@@ -10565,7 +10598,18 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Name"
+            "title": "Label"
+          },
+          "route_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Name"
           },
           "start": {
             "anyOf": [
@@ -10777,7 +10821,7 @@ export const openapi = {
             "type": "integer",
             "title": "Position"
           },
-          "name": {
+          "route_name": {
             "anyOf": [
               {
                 "type": "string"
@@ -10786,7 +10830,29 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Name"
+            "title": "Route Name"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "reverse_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverse Label"
           },
           "stage": {
             "anyOf": [
@@ -10826,7 +10892,9 @@ export const openapi = {
         "required": [
           "id",
           "position",
-          "name",
+          "route_name",
+          "label",
+          "reverse_label",
           "stage",
           "start",
           "end"
@@ -10977,6 +11045,21 @@ export const openapi = {
                 "type": "null"
               }
             ]
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "preserve",
+                  "reverse"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orientation"
           }
         },
         "type": "object",
@@ -12066,7 +12149,7 @@ export const openapi = {
             "type": "string",
             "title": "Number"
           },
-          "name": {
+          "label": {
             "anyOf": [
               {
                 "type": "string"
@@ -12075,7 +12158,7 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Name"
+            "title": "Label"
           },
           "start": {
             "anyOf": [
@@ -12104,7 +12187,7 @@ export const openapi = {
         "required": [
           "ordinal",
           "number",
-          "name",
+          "label",
           "start",
           "end"
         ],
@@ -14498,20 +14581,6 @@ export const openapi = {
           "known"
         ],
         "title": "InformationStatus"
-      },
-      "ItineraryRevision": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$",
-            "title": "Version"
-          }
-        },
-        "type": "object",
-        "required": [
-          "version"
-        ],
-        "title": "ItineraryRevision"
       },
       "JobRead": {
         "properties": {
@@ -17731,6 +17800,115 @@ export const openapi = {
         ],
         "title": "Position"
       },
+      "PreparationInput": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteFile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recording": {
+            "type": "boolean",
+            "title": "Recording",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "PreparationInput"
+      },
+      "PreparationPreview": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "preserve": {
+            "items": {
+              "$ref": "#/components/schemas/PreparationStage"
+            },
+            "type": "array",
+            "title": "Preserve"
+          },
+          "reverse": {
+            "items": {
+              "$ref": "#/components/schemas/PreparationStage"
+            },
+            "type": "array",
+            "title": "Reverse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "filename",
+          "total",
+          "preserve",
+          "reverse"
+        ],
+        "title": "PreparationPreview"
+      },
+      "PreparationStage": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "start",
+          "end",
+          "label"
+        ],
+        "title": "PreparationStage"
+      },
       "Preview": {
         "properties": {
           "point_count": {
@@ -18476,6 +18654,18 @@ export const openapi = {
             "maxLength": 47_000_000,
             "minLength": 1,
             "title": "Content"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1_000_000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata"
           }
         },
         "type": "object",
@@ -18860,6 +19050,32 @@ export const openapi = {
         ],
         "title": "SocialFeedCard"
       },
+      "StageOrder": {
+        "properties": {
+          "before": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Before"
+          },
+          "order": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "before",
+          "order"
+        ],
+        "title": "StageOrder"
+      },
       "StageOverride": {
         "properties": {
           "status": {
@@ -18906,26 +19122,6 @@ export const openapi = {
         "type": "object",
         "title": "StageOverride"
       },
-      "StagePosition": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$",
-            "title": "Version"
-          },
-          "position": {
-            "type": "integer",
-            "minimum": 1,
-            "title": "Position"
-          }
-        },
-        "type": "object",
-        "required": [
-          "version",
-          "position"
-        ],
-        "title": "StagePosition"
-      },
       "StageRead": {
         "properties": {
           "status": {
@@ -18969,7 +19165,7 @@ export const openapi = {
             "type": "string",
             "title": "Number"
           },
-          "name": {
+          "label": {
             "anyOf": [
               {
                 "type": "string"
@@ -18978,7 +19174,18 @@ export const openapi = {
                 "type": "null"
               }
             ],
-            "title": "Name"
+            "title": "Label"
+          },
+          "route_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Name"
           },
           "start": {
             "anyOf": [
@@ -20086,6 +20293,55 @@ export const openapi = {
         ],
         "title": "TemplateOwner"
       },
+      "TemplatePatch": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "type": "array",
+            "maxItems": 4001,
+            "minItems": 1,
+            "title": "Changes"
+          },
+          "context": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Context"
+          },
+          "protected_translation_removals": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Protected Translation Removals"
+          },
+          "itinerary_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Itinerary Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "title": "TemplatePatch"
+      },
       "TemplatePublication": {
         "properties": {
           "published": {
@@ -20156,6 +20412,30 @@ export const openapi = {
             ],
             "title": "End Stage"
           },
+          "start_position": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Position"
+          },
+          "end_position": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Position"
+          },
           "direction": {
             "anyOf": [
               {
@@ -20165,6 +20445,33 @@ export const openapi = {
                 "type": "null"
               }
             ]
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "preserve",
+                  "reverse"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orientation"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
           }
         },
         "additionalProperties": false,

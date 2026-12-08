@@ -73,6 +73,7 @@ def test_ordered_zip_preserves_optional_stage_numbers_and_expansion_limit(
         "request_id": str(uuid4()),
         "location_id": place,
         "name": "Crossing",
+        "orientation": "preserve",
         "file": file(data, "routes.zip"),
     }
     with monkeypatch.context() as limited:
@@ -93,9 +94,9 @@ def test_ordered_zip_preserves_optional_stage_numbers_and_expansion_limit(
     assert client.post(TEMPLATES, json=payload).json() == response.json()
     assert client.post(TEMPLATES, json={**payload, "name": "Another route"}).status_code == 409
     stages = response.json()["stages"]
-    assert [(stage["position"], stage["name"], stage["stage"]) for stage in stages] == [
-        (0, "002_east", None),
-        (1, "Test route", None),
+    assert [(stage["position"], stage["route_name"], stage["stage"]) for stage in stages] == [
+        (0, None, None),
+        (1, None, None),
     ]
 
 
@@ -179,7 +180,14 @@ def test_ambiguous_timezone_is_deferred_and_resolved_in_full_editor(
     monkeypatch.setattr(tzfpy, "get_tzs", lambda *_: ["Europe/Helsinki", "Europe/Stockholm"])
     place = location(client)
     hike = draft(
-        client, place, template={"mode": "custom", "direction": "forward", "planning": file()}
+        client,
+        place,
+        template={
+            "mode": "custom",
+            "orientation": "preserve",
+            "direction": "forward",
+            "planning": file(),
+        },
     )
     path = f"/api/hikes/{hike['id']}"
     original = client.get(path).json()
@@ -198,7 +206,14 @@ def test_ambiguous_timezone_is_deferred_and_resolved_in_full_editor(
 def test_confirmation_replaces_owned_template_and_retains_shared_bytes(client: TestClient) -> None:
     place = location(client)
     hike = draft(
-        client, place, template={"mode": "custom", "direction": "forward", "planning": file()}
+        client,
+        place,
+        template={
+            "mode": "custom",
+            "orientation": "preserve",
+            "direction": "forward",
+            "planning": file(),
+        },
     )
     old = hike["template_id"]
     assert client.delete(f"{TEMPLATES}/{old}").status_code == 409
@@ -263,8 +278,10 @@ def test_planning_filename_is_not_a_title_ahead_of_recording_metadata(client: Te
             recorded=file(GPX.replace(b"Test route", b"Recorded hike")),
             template={
                 "mode": "custom",
+                "orientation": "preserve",
                 "direction": "forward",
                 "planning": file(planning, "attachment.gpx"),
+                "template_name": "Editing fixture " + str(uuid4()),
             },
         )
         return str(client.get(f"/api/hikes/{result['id']}").json()["translation"]["title"])

@@ -30,7 +30,8 @@ def test_stage_wands_protect_reactivate_retain_and_roll_back(
 ) -> None:
     place = location(client)
     template = client.post(
-        "/api/track-collections", json={"location_id": place, "file": file()}
+        "/api/track-collections",
+        json={"location_id": place, "orientation": "preserve", "file": file()},
     ).json()
     path = f"/api/track-collections/{template['id']}"
     updated = client.post(path + "/stages", json=file(GPX.replace(b'lat="59.01"', b'lat="59.02"')))

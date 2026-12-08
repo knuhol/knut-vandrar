@@ -6,7 +6,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useId, type ReactNode } from 'react'
 import { type TablerIcon } from '@tabler/icons-react'
 import { FieldHelp } from './FieldHelp'
 import { EditorFieldGrid, EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
@@ -151,31 +151,36 @@ export function Panel({
   ) : (
     children
   )
-  return (
+  const surface = elevated
+    ? adminRaisedSurface
+    : inset && !dirty
+      ? 'var(--mui-palette-background-default)'
+      : entity && retainEntitySurface
+        ? entityTint(entity)
+        : dirty && !parentDirty
+          ? unsavedSurface
+          : parentDirty
+            ? 'transparent'
+            : entity
+              ? entityTint(entity)
+              : 'var(--mui-palette-background-paper)'
+  const reason = disabled ? unavailableReason : undefined
+  const reasonId = useId()
+  const padding = inset || elevated ? 2 : panelPadding
+  const panel = (
     <Paper
       component={title ? 'section' : 'div'}
       aria-label={title}
+      aria-describedby={reason ? reasonId : undefined}
       data-field={fieldPath}
       data-admin-disabled-panel={disabled || undefined}
       aria-disabled={disabled || undefined}
       variant={elevated ? 'elevation' : 'outlined'}
       elevation={elevated ? 0 : undefined}
       sx={{
-        p: inset || elevated ? 2 : panelPadding,
+        p: padding,
         minWidth: 0,
-        bgcolor: elevated
-          ? adminRaisedSurface
-          : inset && !dirty
-            ? 'background.default'
-            : entity && retainEntitySurface
-              ? entityTint(entity)
-              : dirty && !parentDirty
-                ? unsavedSurface
-                : parentDirty
-                  ? 'transparent'
-                  : entity
-                    ? entityTint(entity)
-                    : 'background.paper',
+        bgcolor: surface,
         ...((dirty || parentDirty) && {
           '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {
             color: `color-mix(in srgb, ${adminColor('validation', 'error')} 70%, white)`,
@@ -222,13 +227,23 @@ export function Panel({
       )}
       <EditorEntity.Provider value={entity ?? undefined}>
         <DirtyPanel.Provider value={parentDirty || Boolean(dirty)}>
-          <EditorFieldStack fill>
-            {content}
-            {disabled && unavailableReason && <FieldHelp>{unavailableReason}</FieldHelp>}
-          </EditorFieldStack>
+          <EditorFieldStack fill>{content}</EditorFieldStack>
         </DirtyPanel.Provider>
       </EditorEntity.Provider>
     </Paper>
+  )
+  if (unavailableReason === undefined) {
+    return panel
+  }
+  return (
+    <Stack gap={1} minWidth={0} sx={reason ? undefined : { display: 'contents' }}>
+      {panel}
+      {reason && (
+        <Box sx={{ px: padding }}>
+          <FieldHelp id={reasonId}>{reason}</FieldHelp>
+        </Box>
+      )}
+    </Stack>
   )
 }
 

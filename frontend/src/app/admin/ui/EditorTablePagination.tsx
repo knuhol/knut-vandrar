@@ -1,78 +1,65 @@
 import { Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import messages from '@/admin/messages/en.json'
 
-export function EditorTablePagination({
-  page,
-  pageSize,
+export function OrderPageSize({
+  size,
   choices,
-  sizeLabel,
-  range,
-  total,
+  label,
   disabled,
-  onPage,
-  onPageSize,
+  onChange,
 }: {
-  page: number
-  pageSize: number
+  size: number
   choices: readonly number[]
-  sizeLabel: string
-  range: (first: number, last: number, total: number) => string
-  total: number
+  label: string
   disabled: boolean
-  onPage: (page: number) => void
-  onPageSize: (size: number) => void
+  onChange: (size: number) => void
 }) {
-  const offset = page * pageSize
   return (
-    <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={1.5}>
-      <Stack direction="row" alignItems="center" gap={1}>
-        <Typography variant="caption" color="text.secondary">
-          {sizeLabel}
-        </Typography>
-        <TextField
-          select
-          fullWidth={false}
-          value={pageSize}
-          disabled={disabled}
-          slotProps={{ select: { inputProps: { 'aria-label': sizeLabel } } }}
-          onChange={(event) => {
-            onPageSize(Number(event.target.value))
-          }}
-        >
-          {choices.map((size) => (
-            <MenuItem key={size} value={size}>
-              {size}
-            </MenuItem>
-          ))}
-        </TextField>
-      </Stack>
-      <Typography variant="caption" color="text.secondary" role="status" sx={{ mx: 'auto' }}>
-        {range(offset + 1, Math.min(offset + pageSize, total), total)}
+    <Stack direction="row" alignItems="center" gap={1}>
+      <Typography variant="caption" color="text.secondary">
+        {label}
       </Typography>
-      <Stack direction="row" gap={1}>
-        <Button
-          size="small"
-          variant="outlined"
-          color="inherit"
-          disabled={disabled || page === 0}
-          onClick={() => {
-            onPage(page - 1)
-          }}
-        >
-          {messages.previous}
-        </Button>
-        <Button
-          size="small"
-          variant="outlined"
-          color="inherit"
-          disabled={disabled || offset + pageSize >= total}
-          onClick={() => {
-            onPage(page + 1)
-          }}
-        >
-          {messages.next}
-        </Button>
-      </Stack>
+      <TextField
+        select
+        fullWidth={false}
+        value={size}
+        disabled={disabled}
+        slotProps={{ select: { inputProps: { 'aria-label': label } } }}
+        onChange={(event) => {
+          onChange(Number(event.target.value))
+        }}
+      >
+        {choices.map((size) => (
+          <MenuItem key={size} value={size}>
+            {size}
+          </MenuItem>
+        ))}
+      </TextField>
+    </Stack>
+  )
+}
+
+export function OrderPageButtons({
+  previousDisabled,
+  nextDisabled,
+  onPrevious,
+  onNext,
+  labels = [messages.previous, messages.next],
+}: {
+  previousDisabled: boolean
+  nextDisabled: boolean
+  onPrevious: () => void
+  onNext: () => void
+  labels?: [string, string]
+}) {
+  return (
+    <Stack direction="row" gap={1}>
+      <Button variant="outlined" color="inherit" disabled={previousDisabled} onClick={onPrevious}>
+        {labels[0]}
+      </Button>
+      <Button variant="outlined" color="inherit" disabled={nextDisabled} onClick={onNext}>
+        {labels[1]}
+      </Button>
     </Stack>
   )
 }

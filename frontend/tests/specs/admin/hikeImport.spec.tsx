@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { api } from '@/admin/client'
 import { initialHikeSection } from '@/admin/hikeWorkflow'
 import messages from '@/admin/messages/en.json'
 import type { Json } from '@/admin/resources'
 import { HikeImport, HikeTemplateUpload } from '@/app/admin/ui/HikeImport'
+import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 
@@ -21,8 +22,15 @@ test('previews a custom route, requires relative direction, and creates a planne
           total: 1,
         })
       }
-      if (path === 'hike-imports/preview/planning') {
-        return Promise.resolve({ title: 'Trail walk', point_count: 4 })
+      if (path === 'hike-imports/template-preview') {
+        const stages = [{ position: 1, start: null, end: null, label: null }]
+        return Promise.resolve({
+          name: 'Trail walk',
+          filename: 'route.gpx',
+          total: 1,
+          preserve: stages,
+          reverse: stages,
+        })
       }
       return Promise.resolve({ id: 'draft-id' })
     })
@@ -42,10 +50,22 @@ test('previews a custom route, requires relative direction, and creates a planne
   fireEvent.click(screen.getByRole('button', { name: labels.optional }))
   fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.routeMode }))
   fireEvent.click(screen.getByRole('option', { name: labels.stageless }))
-  fireEvent.change(screen.getByLabelText(labels.planning), {
+  const copy = messages.templatePreparation
+  fireEvent.change(screen.getByLabelText(copy.upload), {
     target: { files: [new File(['<gpx/>'], 'route.gpx')] },
   })
-  expect(await screen.findByText(/route.gpx.*4/)).toBeInTheDocument()
+  expect(await screen.findByText(/route.gpx.*1 GPX file/)).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: copy.preserve })).not.toBeChecked()
+  expect(screen.getByRole('radio', { name: copy.reverse })).not.toBeChecked()
+  expect(
+    screen.queryByRole('radio', { name: messages.routeScope.backward }),
+  ).not.toBeInTheDocument()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Create hike' }))
+    await Promise.resolve()
+  })
+  expect(onSaved).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('radio', { name: copy.reverse }))
   fireEvent.click(screen.getByRole('button', { name: 'Create hike' }))
   expect(await screen.findByText(messages.routeScope.required)).toBeInTheDocument()
   expect(onSaved).not.toHaveBeenCalled()
@@ -62,8 +82,10 @@ test('previews a custom route, requires relative direction, and creates a planne
       mode: 'custom',
       direction: 'backward',
       template_id: null,
-      start_stage: null,
-      end_stage: null,
+      start_position: null,
+      end_position: null,
+      orientation: 'reverse',
+      template_name: 'Trail walk',
       planning: { filename: 'route.gpx', content: 'PGdweC8+' },
     },
     recorded: null,
@@ -195,21 +217,53 @@ test('shows import processing followed by the editor refresh after the files are
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
 })
 
-test('keeps a locked custom route panel readable and disables only its source selector', () => {
-  render(
+test('keeps a locked custom route explanation readable and retains the selector when unlocked', () => {
+  const handlers = { onWriteChange: jest.fn(), onDirtyChange: jest.fn() }
+  const { rerender } = render(
     <HikeTemplateUpload
       id="published-hike"
       source={{ status: 'completed', published: true, track_collection_id: 'route' }}
-      onWriteChange={jest.fn()}
-      onDirtyChange={jest.fn()}
+      {...handlers}
       disabled={false}
     />,
   )
   const panel = screen.getByRole('region', { name: messages.hikeImport.uploadRoute })
-  expect(panel).not.toHaveAttribute('data-admin-disabled-panel')
+  const selector = within(panel).getByRole('combobox')
+  expect(panel).toHaveAttribute('data-admin-disabled-panel')
+  const helper = screen.getByText(messages.hikeImport.unpublishToReplace)
+  expect(helper.closest('[data-admin-disabled-panel]')).toBeNull()
+  expect(panel).toHaveAccessibleDescription(messages.hikeImport.unpublishToReplace)
   expect(panel.querySelector('svg')).toHaveClass('tabler-icon-map-route')
-  expect(within(panel).getByRole('combobox')).toHaveAttribute('aria-disabled', 'true')
-  expect(within(panel).getByText(messages.hikeImport.unpublishToReplace)).toHaveClass(
-    'MuiFormHelperText-root',
+  expect(selector).toHaveAttribute('aria-disabled', 'true')
+  expect(helper).toHaveClass('MuiFormHelperText-root')
+
+  rerender(
+    <HikeTemplateUpload
+      id="published-hike"
+      source={{ status: 'completed', published: false, track_collection_id: 'route' }}
+      {...handlers}
+      disabled={false}
+    />,
   )
+  expect(within(panel).getByRole('combobox')).toBe(selector)
+  expect(selector).not.toHaveAttribute('aria-disabled')
+  expect(helper).not.toBeInTheDocument()
+})
+
+test('attaching a template to a draft keeps an explicit attach action', () => {
+  render(
+    <DraftOwner.Provider value="draft-editor">
+      <HikeTemplateUpload
+        id="planned-hike"
+        source={{ status: 'planned', published: false }}
+        onWriteChange={jest.fn()}
+        onDirtyChange={jest.fn()}
+        disabled={false}
+      />
+    </DraftOwner.Provider>,
+  )
+  const labels = messages.hikeImport
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.routeMode }))
+  fireEvent.click(screen.getByRole('option', { name: labels.stageless }))
+  expect(screen.getByRole('button', { name: labels.addTemplate })).toBeVisible()
 })

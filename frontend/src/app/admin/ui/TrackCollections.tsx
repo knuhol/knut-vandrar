@@ -9,7 +9,8 @@ import { EditorFieldRow } from './EditorFieldRow'
 import { Panel, PanelStack } from './EditorPanels'
 import { EditorRecord } from './EditorRecord'
 import { EditorWorkspace } from './EditorWorkspace'
-import { RouteFileUpload } from './RouteFileUpload'
+import { TemplatePreparation, useTemplatePreparation } from './TemplatePreparation'
+import { EditorCheckbox } from './EditorCheckbox'
 import { FieldHelp } from './FieldHelp'
 import { ShortcutButton } from './ShortcutButton'
 import { revealIssues } from './SectionSave'
@@ -20,13 +21,11 @@ import { EntityHeader } from './EntityHeader'
 import { EntityList } from './EntityList/EntityList'
 import { OperationStatus, PersistenceControls } from './PersistenceControls'
 import { ReferenceField } from './ReferenceField'
-import { templateStages } from './RouteScope'
-import { UploadGroups } from './UploadButton'
+import { templateStageLabel, templateStages } from './RouteScope'
 import { StageManagement, type StageWrite } from './StageManagement'
 import { useAdminNavigate } from './useAdminNavigate'
 import { useEditableRecord } from './useEditableRecord'
 import { entityIcons } from '@/admin/entities'
-import { encodeRouteFile } from '@/admin/routeUploads'
 import { adminHref, type TrackSelection } from '@/admin/routes'
 import { record, text, type Json } from '@/admin/resources'
 import { changes, fieldChange, withField } from '@/admin/persistence'
@@ -39,7 +38,7 @@ import { api, ApiError } from '@/admin/client'
 const labels = messages.trackCollections
 const createTemplate = entityActionLabel('create', labels.entity)
 const stageFields = {
-  name: labels.stageName,
+  route_name: labels.routeName,
   stage: labels.stageNumber,
   start: labels.start,
   end: labels.end,
@@ -56,6 +55,15 @@ function editable(data: Record<string, Json>) {
     ),
   }
 }
+
+const entityFeedback = {
+  publish: messages.persistence.publishing,
+  unpublish: messages.persistence.unpublishing,
+  delete: messages.persistence.deleting,
+  update: messages.persistence.processing,
+} as const
+
+type TemplateOperation = keyof typeof entityFeedback | 'save' | 'stage' | 'stage-order'
 
 export function TrackCollections({
   selection,
@@ -87,14 +95,14 @@ export function TrackCollections({
 
 function CreateTemplate({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const navigate = useAdminNavigate()
-  const [name, setName] = useState('')
+  const preparation = useTemplatePreparation('upload')
+  const name = preparation.name
   const [location, setLocation] = useState<Json>(null)
-  const [file, setFile] = useState<File>()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
-  const [invalid, setInvalid] = useState(false)
+  const [issues, setIssues] = useState<Record<string, string>>({})
   const requestId = useRef<string | null>(null)
-  const dirty = Boolean(name || file || location)
+  const dirty = Boolean(name || preparation.file || location)
   useEffect(() => {
     onDirtyChange(dirty || busy)
     return () => {
@@ -103,8 +111,16 @@ function CreateTemplate({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => 
   }, [busy, dirty, onDirtyChange])
 
   async function save() {
-    setInvalid(!location)
-    if (!location) {
+    const issues = {
+      ...(!location && { location_id: messages.persistence.required }),
+      ...(preparation.file && preparation.validate()),
+      ...(!name.trim() && { name: messages.templatePreparation.nameRequired }),
+    }
+    setIssues(issues)
+    if (Object.keys(issues).length > 0) {
+      requestAnimationFrame(() => {
+        revealIssues(Object.entries(issues).map(([field, message]) => ({ path: [field], message })))
+      })
       return
     }
     setBusy(true)
@@ -116,13 +132,23 @@ function CreateTemplate({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => 
           request_id: requestId.current,
           name,
           location_id: location,
-          file: file ? await encodeRouteFile(file) : null,
+          file: await preparation.encode(),
+          orientation: preparation.orientation || null,
         }),
       )
       onDirtyChange(false)
       navigate(adminHref('track-collections', text(row.id)), { persisted: true, replace: true })
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : messages.saveFailed)
+      if (error instanceof ApiError && error.issues.length > 0) {
+        setIssues(
+          Object.fromEntries(error.issues.map(({ path, message }) => [path.join('.'), message])),
+        )
+        requestAnimationFrame(() => {
+          revealIssues(error.issues)
+        })
+      } else {
+        setFailure(error instanceof Error ? error.message : messages.saveFailed)
+      }
     } finally {
       setBusy(false)
     }
@@ -130,53 +156,58 @@ function CreateTemplate({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => 
 
   return (
     <EditorCreation entity="trackCollection" title={createTemplate} dirty={dirty}>
-      <Panel
-        title={labels.metadata}
-        icon={entityIcons.trackCollection}
-        formWidth="wide"
-        dirty={dirty}
-      >
-        <EditorFieldRow>
-          <ReferenceField
-            resource="locations"
-            label={labels.location}
-            required
-            value={location}
-            disabled={busy}
-            onChange={(value) => {
-              requestId.current = null
-              setLocation(value)
-              setInvalid(false)
-            }}
-            error={invalid}
-            helperText={invalid ? messages.persistence.required : undefined}
-          />
-        </EditorFieldRow>
-        <EditorFieldRow>
-          <TextField
-            label={labels.templateName}
-            {...fieldChange(name, '')}
-            value={name}
-            onChange={(event) => {
-              requestId.current = null
-              setName(event.target.value)
-            }}
-            disabled={busy}
-            slotProps={{ htmlInput: { 'aria-label': labels.templateName } }}
-          />
-        </EditorFieldRow>
-        <UploadGroups afterFields>
-          <RouteFileUpload
-            source="planning"
-            label={labels.upload}
-            file={file}
-            disabled={busy}
-            onChange={(next) => {
-              requestId.current = null
-              setFile(next)
-            }}
-          />
-        </UploadGroups>
+      <PanelStack>
+        <Panel
+          title={labels.metadata}
+          icon={entityIcons.trackCollection}
+          formWidth="wide"
+          dirty={dirty}
+        >
+          <EditorFieldRow>
+            <ReferenceField
+              resource="locations"
+              label={labels.location}
+              required
+              value={location}
+              disabled={busy}
+              onChange={(value) => {
+                requestId.current = null
+                setLocation(value)
+                setIssues({})
+              }}
+              error={Boolean(issues.location_id)}
+              helperText={issues.location_id}
+            />
+          </EditorFieldRow>
+          <EditorFieldRow>
+            <TextField
+              label={labels.templateName}
+              {...fieldChange(name, '')}
+              value={name}
+              required
+              data-field="name"
+              error={Boolean(issues.name || issues.template_name)}
+              helperText={issues.name || issues.template_name}
+              onChange={(event) => {
+                requestId.current = null
+                preparation.setName(event.target.value)
+                setIssues({})
+              }}
+              disabled={busy}
+              slotProps={{ htmlInput: { 'aria-label': labels.templateName } }}
+            />
+          </EditorFieldRow>
+        </Panel>
+        <TemplatePreparation
+          preparation={preparation}
+          disabled={busy}
+          issues={issues}
+          showName={false}
+          onChange={() => {
+            requestId.current = null
+            setIssues({})
+          }}
+        />
         <PersistenceControls
           persisted={false}
           showMode={false}
@@ -185,10 +216,10 @@ function CreateTemplate({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => 
           mobileAction={createTemplate}
           failure={failure}
           pending={busy}
-          invalid={invalid}
+          invalid={Object.keys(issues).length > 0}
           onSave={save}
         />
-      </Panel>
+      </PanelStack>
     </EditorCreation>
   )
 }
@@ -207,16 +238,25 @@ function TrackEditor({
   const edits = useEditableRecord(() => editable(source))
   const { value, baseline: savedValue } = edits
   const working = record(value)
-  const dirty = changes(savedValue, value).length > 0
+  const routeNames = Object.values(record(working.stages)).map((stage) =>
+    text(record(stage).route_name),
+  )
+  const sharedName = new Set(routeNames).size <= 1
+  const [common, setCommon] = useState(sharedName)
+  const [commonInput, setCommonInput] = useState<string>()
+  const commonName = commonInput ?? (sharedName ? (routeNames[0] ?? '') : '')
+  const commonDraft =
+    common && commonInput !== undefined && routeNames.some((name) => name !== commonName)
+  const dirty = changes(savedValue, value).length > 0 || commonDraft
+  const [orderDirty, setOrderDirty] = useState(false)
   const [selected, setSelected] = useState('')
   const [reviewing, setReviewing] = useState(false)
   const reviewTrigger = useRef<HTMLButtonElement>(null)
-  const stageNameInput = useRef<HTMLInputElement>(null)
+  const firstStageInput = useRef<HTMLInputElement>(null)
   const reviewingBefore = useRef(false)
-  const [operation, setOperation] = useState<
-    'save' | 'publish' | 'unpublish' | 'delete' | 'update'
-  >()
+  const [operation, setOperation] = useState<TemplateOperation>()
   const busy = Boolean(operation)
+  const metadataLocked = busy || orderDirty
   const [failure, setFailure] = useState('')
   const [failedSave, setFailedSave] = useState(false)
   const [issues, setIssues] = useState<Record<string, string>>({})
@@ -246,15 +286,15 @@ function TrackEditor({
   ].filter((reason): reason is string => typeof reason === 'string')
 
   useEffect(() => {
-    onDirtyChange(dirty || busy)
+    onDirtyChange(dirty || busy || orderDirty)
     return () => {
       onDirtyChange(false)
     }
-  }, [busy, dirty, onDirtyChange])
+  }, [busy, dirty, onDirtyChange, orderDirty])
 
   useEffect(() => {
     if (reviewing) {
-      stageNameInput.current?.focus()
+      firstStageInput.current?.focus()
     } else if (reviewingBefore.current) {
       reviewTrigger.current?.focus()
     }
@@ -262,27 +302,17 @@ function TrackEditor({
   }, [activeId, reviewing])
 
   async function write(
+    feedback: TemplateOperation,
     suffix: string,
     method: 'PUT' | 'PATCH' | 'POST' | 'DELETE',
     body?: Json | (() => Promise<Json>),
-    feedback: 'editor' | 'stage' = 'editor',
   ) {
-    const saving = method === 'PATCH'
+    const saving = feedback === 'save'
     const submission = edits.begin(saving ? changes(savedValue, value) : [])
     if (!submission) {
       return false
     }
-    setOperation(
-      saving
-        ? 'save'
-        : suffix === '/publication'
-          ? source.published
-            ? 'unpublish'
-            : 'publish'
-          : method === 'DELETE' && !suffix
-            ? 'delete'
-            : 'update',
-    )
+    setOperation(feedback)
     setFailure('')
     if (saving) {
       setFailedSave(false)
@@ -302,7 +332,7 @@ function TrackEditor({
       }
       return updated
     } catch (error) {
-      if (feedback === 'stage') {
+      if (feedback === 'stage' || feedback === 'stage-order') {
         throw error instanceof Error ? error : new Error(messages.saveFailed)
       }
       const contextual = error instanceof ApiError ? error.issues : []
@@ -331,7 +361,36 @@ function TrackEditor({
   }
 
   async function saveMetadata() {
-    return !dirty || (await write('', 'PATCH', { changes: changes(savedValue, value) }))
+    if (orderDirty) {
+      return false
+    }
+    if (!dirty) {
+      return true
+    }
+    if (commonDraft && !sharedName && routeNames.some((name) => name && name !== commonName)) {
+      const copy = messages.templatePreparation
+      const summary = (commonName ? copy.replaceNames : copy.clearNames)
+        .replace('{name}', commonName)
+        .replace('{count}', String(stages.length))
+      if (!(await confirmAdmin('replaceRouteNames', summary))) {
+        return false
+      }
+    }
+    const next = commonDraft
+      ? stages.reduce(
+          (draft, stage) =>
+            withField(draft, ['stages', text(stage.id), 'route_name'], commonName || null),
+          value,
+        )
+      : value
+    const saved = await write('save', '', 'PATCH', {
+      changes: changes(savedValue, next),
+      ...(commonDraft && { itinerary_version: source.itinerary_version }),
+    })
+    if (saved && commonDraft) {
+      setCommonInput(undefined)
+    }
+    return saved
   }
 
   async function reviewMove(delta: -1 | 1) {
@@ -361,50 +420,53 @@ function TrackEditor({
         published ? labels.unpublish : labels.publish,
       )
     ) {
-      await write('/publication', 'PUT', { published: !published })
+      await write(published ? 'unpublish' : 'publish', '/publication', 'PUT', {
+        published: !published,
+      })
     }
   }
 
   async function remove(suffix: string, subject: string, description: string) {
     if (await confirmAdmin('delete', description, subject)) {
-      await write(suffix, 'DELETE')
+      await write('delete', suffix, 'DELETE')
     }
   }
 
   const writeStage: StageWrite = async (suffix, method, body) =>
-    (await write(suffix, method, body, 'stage')) || undefined
+    (await write('stage', suffix, method, body)) || undefined
+
+  async function saveStageOrder(before: string[], order: string[]) {
+    if (!(await write('stage-order', '/itinerary-order', 'PUT', { before, order }))) {
+      throw new Error(messages.saveFailed)
+    }
+  }
 
   return (
     <EditorWorkspace entity="trackCollection">
       <EditorSections
         header={
           <Stack gap={1.5}>
-            {operation && operation !== 'save' && (
-              <OperationStatus
-                label={
-                  {
-                    publish: messages.persistence.publishing,
-                    unpublish: messages.persistence.unpublishing,
-                    delete: messages.persistence.deleting,
-                    update: messages.persistence.processing,
-                  }[operation]
-                }
-              />
-            )}
+            {operation &&
+              operation !== 'save' &&
+              operation !== 'stage' &&
+              operation !== 'stage-order' && <OperationStatus label={entityFeedback[operation]} />}
             <EntityHeader
               entity="trackCollection"
               name={text(source.name) || messages.entityList.untitled}
               breadcrumbName={text(source.name)}
-              dirty={dirty}
+              dirty={dirty || orderDirty}
               publication={{ published: source.published === true }}
               relationships={<EditorRelationships resource="track-collections" saved={source} />}
               actions={
                 <>
-                  <EntityAction disabled={busy || dirty} onClick={() => void changePublication()}>
+                  <EntityAction
+                    disabled={metadataLocked || dirty}
+                    onClick={() => void changePublication()}
+                  >
                     {source.published ? labels.unpublish : labels.publish}
                   </EntityAction>
                   <Button
-                    disabled={busy || dirty}
+                    disabled={metadataLocked || dirty}
                     onClick={() => {
                       setDuplicating(!duplicating)
                     }}
@@ -412,13 +474,16 @@ function TrackEditor({
                     {labels.duplicate}
                   </Button>
                   {source.can_promote === true && (
-                    <Button disabled={busy || dirty} onClick={() => void write('/promote', 'POST')}>
+                    <Button
+                      disabled={metadataLocked || dirty}
+                      onClick={() => void write('update', '/promote', 'POST')}
+                    >
                       {labels.promote}
                     </Button>
                   )}
                   <EditorDeleteAction
                     label={labels.deleteCollection}
-                    disabled={busy || dirty || source.can_delete !== true}
+                    disabled={metadataLocked || dirty || source.can_delete !== true}
                     onDelete={() => {
                       void remove(
                         '',
@@ -469,10 +534,10 @@ function TrackEditor({
               <EditorActionRow>
                 <Button
                   variant="contained"
-                  disabled={!owner || busy}
+                  disabled={!owner || metadataLocked}
                   onClick={() => {
                     duplicateRequest.current ??= crypto.randomUUID()
-                    void write('/duplicate', 'POST', {
+                    void write('update', '/duplicate', 'POST', {
                       location_id: owner,
                       request_id: duplicateRequest.current,
                     })
@@ -504,7 +569,7 @@ function TrackEditor({
                           {labels.review.title}
                         </Typography>
                         <Button
-                          disabled={busy}
+                          disabled={metadataLocked}
                           onClick={() => {
                             setReviewing(false)
                           }}
@@ -515,7 +580,7 @@ function TrackEditor({
                     ) : (
                       <Button
                         ref={reviewTrigger}
-                        disabled={busy}
+                        disabled={metadataLocked}
                         onClick={() => {
                           setReviewing(true)
                         }}
@@ -532,7 +597,7 @@ function TrackEditor({
                     label={labels.templateName}
                     required
                     value={text(working.name)}
-                    disabled={busy}
+                    disabled={metadataLocked}
                     error={Boolean(issues.name)}
                     helperText={issues.name}
                     onChange={(event) => {
@@ -541,6 +606,45 @@ function TrackEditor({
                     slotProps={{ htmlInput: { 'aria-label': labels.templateName } }}
                   />
                 </EditorFieldRow>
+                {activeId && (
+                  <>
+                    <EditorCheckbox
+                      label={messages.templatePreparation.common}
+                      checked={common}
+                      disabled={metadataLocked}
+                      onChange={(_, checked) => {
+                        setCommon(checked)
+                        setCommonInput(undefined)
+                      }}
+                    />
+                    {common && (
+                      <EditorFieldRow>
+                        <TextField
+                          label={labels.routeName}
+                          data-field="common-route-name"
+                          {...fieldChange(
+                            commonName,
+                            routeNames.find((name) => name !== commonName) ?? commonName,
+                          )}
+                          value={commonName}
+                          disabled={metadataLocked}
+                          error={Boolean(
+                            Object.keys(issues).some((field) => field.endsWith('.route_name')),
+                          )}
+                          helperText={
+                            Object.entries(issues).find(([field]) =>
+                              field.endsWith('.route_name'),
+                            )?.[1] ?? messages.templatePreparation.commonHelp
+                          }
+                          slotProps={{ htmlInput: { maxLength: 300 } }}
+                          onChange={(event) => {
+                            setCommonInput(event.target.value)
+                          }}
+                        />
+                      </EditorFieldRow>
+                    )}
+                  </>
+                )}
                 {stages.length > 0 && (
                   <EditorFieldRow>
                     <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="center">
@@ -548,7 +652,7 @@ function TrackEditor({
                         select
                         label={labels.routeStage}
                         value={activeId}
-                        disabled={busy || reviewing}
+                        disabled={metadataLocked || reviewing}
                         sx={reviewing ? { flex: '1 1 11rem', minWidth: 0 } : undefined}
                         onChange={(event) => {
                           setSelected(event.target.value)
@@ -556,8 +660,7 @@ function TrackEditor({
                       >
                         {stages.map((stage) => (
                           <MenuItem key={text(stage.id)} value={text(stage.id)}>
-                            {String(Number(stage.position) + 1)} ·{' '}
-                            {text(stage.name) || labels.stageName}
+                            {templateStageLabel(stage)}
                           </MenuItem>
                         ))}
                       </TextField>
@@ -572,35 +675,42 @@ function TrackEditor({
                   </EditorFieldRow>
                 )}
                 {activeId &&
-                  Object.entries(stageFields).map(([field, label]) => {
-                    const issue = issues[`stages.${activeId}.${field}`]
-                    return (
-                      <EditorFieldRow key={field}>
-                        <TextField
-                          data-field={`stages.${activeId}.${field}`}
-                          {...fieldChange(
-                            stageValues[field],
-                            record(record(savedFields.stages)[activeId])[field],
-                          )}
-                          label={label}
-                          inputRef={field === 'name' ? stageNameInput : undefined}
-                          value={text(stageValues[field])}
-                          disabled={busy}
-                          error={Boolean(issue)}
-                          required={field === 'start' || field === 'end'}
-                          helperText={issue}
-                          onChange={(event) => {
-                            changeField(['stages', activeId, field], event.target.value || null)
-                          }}
-                          slotProps={{ htmlInput: { 'aria-label': label } }}
-                        />
-                      </EditorFieldRow>
-                    )
-                  })}
+                  Object.entries(stageFields)
+                    .filter(([field]) => !common || field !== 'route_name')
+                    .map(([field, label]) => {
+                      const issue = issues[`stages.${activeId}.${field}`]
+                      return (
+                        <EditorFieldRow key={field}>
+                          <TextField
+                            data-field={`stages.${activeId}.${field}`}
+                            {...fieldChange(
+                              stageValues[field],
+                              record(record(savedFields.stages)[activeId])[field],
+                            )}
+                            label={label}
+                            inputRef={
+                              field === (common ? 'stage' : 'route_name')
+                                ? firstStageInput
+                                : undefined
+                            }
+                            value={text(stageValues[field])}
+                            disabled={metadataLocked}
+                            error={Boolean(issue)}
+                            required={field === 'start' || field === 'end'}
+                            helperText={issue}
+                            onChange={(event) => {
+                              changeField(['stages', activeId, field], event.target.value || null)
+                            }}
+                            slotProps={{ htmlInput: { 'aria-label': label } }}
+                          />
+                        </EditorFieldRow>
+                      )
+                    })}
                 <PersistenceControls
-                  signature={dirty ? JSON.stringify(value) : ''}
+                  signature={dirty ? JSON.stringify([value, commonInput]) : ''}
                   pending={operation === 'save'}
-                  blocked={busy && operation !== 'save'}
+                  blocked={metadataLocked && operation !== 'save' ? 'reported-elsewhere' : false}
+                  reason={orderDirty ? labels.management.saveOrderFirst : undefined}
                   failed={failedSave && Object.keys(issues).length === 0}
                   action={labels.saveTemplate}
                   invalid={Object.keys(issues).length > 0}
@@ -609,7 +719,7 @@ function TrackEditor({
                       <>
                         <ShortcutButton
                           shortcut={commandShiftEnterShortcut}
-                          disabled={busy || firstStage}
+                          disabled={metadataLocked || firstStage}
                           onClick={() => {
                             void reviewMove(-1)
                           }}
@@ -619,7 +729,7 @@ function TrackEditor({
                         <ShortcutButton
                           variant="contained"
                           shortcut={commandEnterShortcut}
-                          disabled={busy}
+                          disabled={metadataLocked}
                           onClick={() => {
                             void reviewMove(1)
                           }}
@@ -639,16 +749,19 @@ function TrackEditor({
               </Stack>
             </Panel>
           </EditorSection>
-          <EditorSection sectionId="itinerary" title={labels.management.title}>
+          <EditorSection sectionId="itinerary" title={labels.management.title} dirty={orderDirty}>
             <StageManagement
               stages={stages}
-              version={text(source.itinerary_version)}
               editable={structural}
               restrictions={restrictions}
               busy={busy}
               dirty={dirty}
               issues={issues}
+              orderDirty={orderDirty}
+              onOrderDirtyChange={setOrderDirty}
+              pending={operation === 'stage'}
               write={writeStage}
+              writeOrder={saveStageOrder}
             />
           </EditorSection>
         </PanelStack>

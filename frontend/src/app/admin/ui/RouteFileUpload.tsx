@@ -18,6 +18,7 @@ export function RouteFileUpload({
   disabled,
   error,
   label = labels[source],
+  showPreview = true,
 }: {
   source: RouteUploadRole
   file?: File
@@ -25,6 +26,7 @@ export function RouteFileUpload({
   disabled: boolean
   error?: string
   label?: string
+  showPreview?: boolean
 }) {
   const read = useCallback(
     async (signal: AbortSignal) =>
@@ -40,7 +42,7 @@ export function RouteFileUpload({
         : undefined,
     [file, source],
   )
-  const preview = useEditorRead(file ? read : undefined)
+  const preview = useEditorRead(file && showPreview ? read : undefined)
   const parts =
     file?.name.toLowerCase().endsWith('.zip') && Array.isArray(preview.data?.parts)
       ? preview.data.parts.map((part) => text(part))
@@ -63,7 +65,7 @@ export function RouteFileUpload({
       {file && (
         <Stack direction="row" gap={1} useFlexGap flexWrap="wrap" alignItems="center">
           <FieldHelp component="div">
-            {file.name}
+            {showPreview && file.name}
             {parts.length > 0
               ? ' · ' +
                 (parts.length === 1

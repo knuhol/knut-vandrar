@@ -1,5 +1,6 @@
 """Canonical ordering, effective orientation and transactional template stage actions."""
 
+import json
 from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -10,6 +11,7 @@ from fastapi.testclient import TestClient
 from knut_vandrar_backend.api import tracks
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.tracks.gpx import track_path
+from knut_vandrar_backend.tracks.metadata import migrate_stage_metadata
 from knut_vandrar_backend.tracks.service import stages_for
 from tests.test_hike_imports import archive
 from tests.test_kv55_domain import GPX, file, location
@@ -27,7 +29,15 @@ def create_template(
     client: TestClient, place: str, numbers: list[int]
 ) -> tracks.TrackCollectionDetail:
     data = archive(*((f"{number:03}_route.gpx", gpx(number)) for number in numbers))
-    response = client.post(TEMPLATES, json={"location_id": place, "file": file(data, "route.zip")})
+    response = client.post(
+        TEMPLATES,
+        json={
+            "location_id": place,
+            "name": "Stage management fixture",
+            "orientation": "preserve",
+            "file": file(data, "route.zip"),
+        },
+    )
     assert response.status_code == 201, response.text
     return tracks.TrackCollectionDetail.model_validate(response.json())
 
@@ -44,70 +54,152 @@ def stored_stages(template_id: UUID, media_root: Path) -> dict[UUID, tuple[str, 
         }
 
 
-@pytest.mark.parametrize("numbers", [[1, 2, 3], [3, 2, 1]])
-def test_import_and_atomic_reversal_preserve_bytes_uuids_and_official_numbers(
-    client: TestClient, numbers: list[int], tmp_path: Path
+@pytest.mark.parametrize("numbers", [["1", "2", "3"], ["30:2", "27A", "17", "27A"]])
+@pytest.mark.parametrize("orientation", ["preserve", "reverse"])
+def test_import_orientation_preserves_source_order_bytes_and_official_identifiers(
+    client: TestClient, numbers: list[str], orientation: str, tmp_path: Path
 ) -> None:
     place = location(client)
-    imported = create_template(client, place, numbers)
-    assert [stage.name for stage in imported.stages] == [f"Stage {number}" for number in numbers]
-    before = stored_stages(imported.id, tmp_path / "media")
-    assert [before[stage.id][2] for stage in imported.stages] == [gpx(number) for number in numbers]
-    path = f"{TEMPLATES}/{imported.id}"
-    with app.state.testing_session_local.begin() as db:
-        for index, row in enumerate(stages_for(db, imported.id)):
-            row.details = {**row.details, "start": f"A{index}", "end": f"B{index}"}
-            row.overrides = {"stage": str(numbers[index]), "end": f"Edited B{index}"}
-    template = tracks.TrackCollectionDetail.model_validate(client.get(path).json())
-    reversal = path + "/itinerary/reverse"
-    first = client.post(reversal, json={"version": template.itinerary_version})
-    assert first.is_success, first.text
-    flipped = tracks.TrackCollectionDetail.model_validate(first.json())
-    assert [stage.id for stage in flipped.stages] == [
-        stage.id for stage in reversed(template.stages)
+    names = [f"Test Route {number} ←" for number in numbers]
+    originals = [
+        gpx(i).replace(f"Stage {i}".encode(), name.encode()) for i, name in enumerate(names)
     ]
-    for position, (stage, original) in enumerate(
-        zip(flipped.stages, reversed(template.stages), strict=True)
-    ):
-        assert (stage.position, stage.stage, stage.start, stage.end) == (
+    filenames = [f"Plotaroute stage {i}.gpx" for i in range(len(names))]
+    manifest = {
+        "format": "knut-vandrar-plotaroute",
+        "version": 1,
+        "collection": {
+            "id": "123",
+            "url": "https://www.plotaroute.com/routecollection/123",
+            "name": f"{len(names)} routes Traverse (17 → 1)",
+            "route_names": names,
+        },
+        "routes": [
+            {
+                "source_id": str(index + 1),
+                "source_order": index,
+                "filename": filename,
+                "metadata": {"RouteName": name, "About": f"Trailhead {index} - Summit {index}"},
+            }
+            for index, (filename, name) in enumerate(zip(filenames, names, strict=True))
+        ],
+    }
+    source = file(
+        archive(
+            ("plotaroute-123.json", json.dumps(manifest).encode()),
+            *reversed(list(zip(filenames, originals, strict=True))),
+        ),
+        "Traverse.zip",
+    )
+    preview = client.post("/api/hike-imports/template-preview", json={"file": source})
+    assert preview.is_success, preview.text
+    projected = preview.json()[orientation]
+    form = {"location_id": place, "file": source}
+    assert client.post(TEMPLATES, json=form).status_code == 422
+    created = client.post(TEMPLATES, json={**form, "orientation": orientation})
+    assert created.is_success, created.text
+    template = tracks.TrackCollectionDetail.model_validate(created.json())
+    assert template.name == "Traverse"
+    assert client.post(TEMPLATES, json={**form, "orientation": orientation}).status_code == 422
+    sequence = list(range(len(names)))
+    reverse = orientation == "reverse"
+    if reverse:
+        sequence.reverse()
+    stored = stored_stages(template.id, tmp_path / "media")
+    for position, (stage, source_index) in enumerate(zip(template.stages, sequence, strict=True)):
+        start, end = f"Trailhead {source_index}", f"Summit {source_index}"
+        if reverse:
+            start, end = end, start
+        number = numbers[source_index]
+        assert (stage.position, stage.stage, stage.start, stage.end, stage.route_name) == (
             position,
-            original.stage,
-            original.end,
-            original.start,
+            number,
+            start,
+            end,
+            None,
         )
-    for stage_id, (digest, reverse, raw) in stored_stages(imported.id, tmp_path / "media").items():
-        assert not before[stage_id][1] and reverse
-        assert (digest, raw) == (sha256(raw).hexdigest(), before[stage_id][2])
-    assert client.post(reversal, json={"version": template.itinerary_version}).status_code == 412
-    second = client.post(reversal, json={"version": flipped.itinerary_version})
-    assert second.is_success and second.json() == template.model_dump(mode="json")
-    assert stored_stages(imported.id, tmp_path / "media") == before
+        assert stage.label == f"{number} · {start} → {end}"
+        assert projected[position] == {
+            "position": position + 1,
+            "start": start,
+            "end": end,
+            "label": stage.label,
+        }
+        original = originals[source_index]
+        assert stored[stage.id] == (sha256(original).hexdigest(), reverse, original)
+    assert "name" not in created.json()["stages"][0]
+    assert client.post(f"{TEMPLATES}/{template.id}/itinerary/reverse", json={}).status_code == 404
 
-    # Associate only after the final reversal. The normal hike read derives its
-    # labels, ascent and geometry from the resulting canonical orientation.
-    assert client.post(reversal, json={"version": template.itinerary_version}).is_success
-    association = client.post(
+    hike = client.post(
         "/api/hike-imports",
         json={
             "location_id": place,
             "request_id": str(uuid4()),
             "template": {
                 "mode": "existing",
-                "template_id": str(imported.id),
+                "template_id": str(template.id),
                 "direction": "forward",
             },
         },
     )
-    assert association.is_success, association.text
-    hike = f"/api/hikes/{association.json()['id']}"
-    details = client.get(hike).json()
-    assert details["start_point"] == template.stages[-1].end
-    assert details["end_point"] == template.stages[0].start
-    assert details["start_latitude"] == 59.01 and details["end_latitude"] == 59
-    admin_stages = client.get(hike + "/stages").json()
-    assert [row["track_id"] for row in admin_stages] == [str(stage.id) for stage in flipped.stages]
-    assert [row["descent_metres"] for row in admin_stages] == [10, 10, 10]
-    assert client.post(reversal, json={"version": flipped.itinerary_version}).status_code == 409
+    assert hike.is_success, hike.text
+    path = f"/api/hikes/{hike.json()['id']}"
+    details = client.get(path).json()
+    assert details["start_point"] == template.stages[0].start
+    assert details["end_point"] == template.stages[-1].end
+    assert details["start_latitude"] == (59.01 if reverse else 59)
+    stages = client.get(path + "/stages").json()
+    assert [row["track_id"] for row in stages] == [str(stage.id) for stage in template.stages]
+    assert [row["descent_metres"] for row in stages] == [10 if reverse else 0] * len(stages)
+
+
+@pytest.mark.parametrize(
+    ("title", "existing", "identifier"),
+    [
+        ("Bergslagsleden 17 ←", None, "17"),
+        ("Bruksleden 27B", None, "27B"),
+        ("Sörmlandsleden 30:2", None, "30:2"),
+        ("Sörmlandsleden 30:2", "30:1", "30:1"),
+        ("Trail 17 - 21", None, None),
+        ("Jämtlandstriangeln", None, None),
+    ],
+)
+def test_stage_metadata_migration_preserves_explicit_fields(
+    title: str, existing: str | None, identifier: str | None
+) -> None:
+    raw = {"name": title, "stage": existing, "start": "Kloten", "source": {"About": "Source"}}
+    source, overrides, extracted, old_title = migrate_stage_metadata(raw, {"end": "Gillersklack"})
+    assert old_title == title
+    assert source["stage"] == identifier
+    assert extracted == (identifier if existing is None else None)
+    assert source["route_name"] is None
+    assert source["start"] == "Kloten" and overrides["end"] == "Gillersklack"
+    assert source["source"] == raw["source"]
+    assert "name" not in source and "name" not in overrides
+
+
+def test_single_gpx_metadata_uses_the_export_contract(client: TestClient) -> None:
+    place = location(client)
+    route = {
+        **file(name="Crossing.gpx"),
+        "metadata": json.dumps(
+            {
+                "source_id": "123",
+                "source_order": 0,
+                "filename": "Crossing.gpx",
+                "metadata": {"RouteName": "Path 17 - 21", "About": "This is a route description."},
+            }
+        ),
+    }
+    preview = client.post("/api/hike-imports/template-preview", json={"file": route})
+    assert preview.is_success, preview.text
+    request = {"location_id": place, "file": route, "orientation": "reverse"}
+    rejected = client.post(TEMPLATES, json={**request, "file": {**route, "filename": "Other.gpx"}})
+    assert rejected.status_code == 422
+    response = client.post(TEMPLATES, json=request)
+    assert response.is_success, response.text
+    stage = response.json()["stages"][0]
+    assert stage["stage"] is stage["start"] is stage["end"] is stage["route_name"] is None
 
 
 def test_move_large_itinerary_and_row_scoped_geometry(client: TestClient, tmp_path: Path) -> None:
@@ -116,18 +208,21 @@ def test_move_large_itinerary_and_row_scoped_geometry(client: TestClient, tmp_pa
     stage = template.stages[117]
     stage_path = f"{path}/stages/{stage.id}"
     initial = stored_stages(template.id, tmp_path / "media")
-    assert (
-        client.put(
-            stage_path + "/position", json={"position": 129, "version": template.itinerary_version}
-        ).status_code
-        == 422
-    )
-    response = client.put(
-        stage_path + "/position", json={"position": 9, "version": template.itinerary_version}
-    )
+    before = [str(row.id) for row in template.stages]
+    expected = template.stages[:8] + [stage] + template.stages[8:117] + template.stages[118:]
+    submitted = [str(row.id) for row in expected]
+    reorder = path + "/itinerary-order"
+    for invalid in [before[:-1], [*before[:-1], before[0]], [*before[:-1], str(uuid4())]]:
+        assert client.put(reorder, json={"before": before, "order": invalid}).status_code == 422
+    assert client.get(path).json() == template.model_dump(mode="json")
+    response = client.put(reorder, json={"before": before, "order": submitted})
     assert response.is_success, response.text
     moved = tracks.TrackCollectionDetail.model_validate(response.json())
-    expected = template.stages[:8] + [stage] + template.stages[8:117] + template.stages[118:]
+    retry = client.put(reorder, json={"before": before, "order": submitted})
+    assert retry.json() == response.json()
+    stale = client.put(reorder, json={"before": before, "order": before[::-1]})
+    assert stale.status_code == 412
+    assert client.get(path).json() == response.json()
     assert [row.id for row in moved.stages] == [row.id for row in expected]
     assert [row.position for row in moved.stages] == list(range(128))
     assert stored_stages(template.id, tmp_path / "media") == initial
@@ -149,6 +244,33 @@ def test_move_large_itinerary_and_row_scoped_geometry(client: TestClient, tmp_pa
     assert appended.is_success and appended.json()["stages"][-1]["position"] == 127
 
 
+def test_common_route_names_require_the_reviewed_itinerary_and_save_atomically(
+    client: TestClient,
+) -> None:
+    template = create_template(client, location(client), [1, 2])
+    path = f"{TEMPLATES}/{template.id}"
+    first, second = template.stages
+
+    def change(stage: tracks.CollectionStage, before: str | None, value: str) -> dict[str, object]:
+        return {"path": ["stages", str(stage.id), "route_name"], "before": before, "value": value}
+
+    edited = client.patch(path, json={"changes": [change(first, None, "Separate trail")]})
+    assert edited.is_success, edited.text
+    request = {
+        "itinerary_version": template.itinerary_version,
+        "changes": [
+            change(first, "Separate trail", "Shared trail"),
+            change(second, None, "Shared trail"),
+        ],
+    }
+    assert client.patch(path, json=request).status_code == 412
+    assert client.get(path).json() == edited.json()
+    request["itinerary_version"] = edited.json()["itinerary_version"]
+    saved = client.patch(path, json=request)
+    assert saved.is_success, saved.text
+    assert [stage["route_name"] for stage in saved.json()["stages"]] == ["Shared trail"] * 2
+
+
 @pytest.mark.parametrize("restriction", ["published", "referenced", "hike_owned"])
 def test_all_structure_operations_reject_restricted_templates(
     client: TestClient, restriction: str
@@ -162,7 +284,12 @@ def test_all_structure_operations_reject_restricted_templates(
                 "location_id": place,
                 "request_id": str(uuid4()),
                 "status": "aborted",
-                "template": {"mode": "custom", "direction": "forward", "planning": file()},
+                "template": {
+                    "mode": "custom",
+                    "orientation": "preserve",
+                    "direction": "forward",
+                    "planning": file(),
+                },
             },
         )
         assert created.is_success, created.text
@@ -196,8 +323,10 @@ def test_all_structure_operations_reject_restricted_templates(
     assert client.post(path + "/stages", json=file()).status_code == 409
     assert client.put(stage + "/geometry", json=file()).status_code == 409
     assert client.delete(stage).status_code == 409
+    ids = [str(row.id) for row in template.stages]
     assert (
-        client.put(stage + "/position", json={"version": version, "position": 1}).status_code == 409
+        client.put(path + "/itinerary-order", json={"before": ids, "order": ids[::-1]}).status_code
+        == 409
     )
-    assert client.post(path + "/itinerary/reverse", json={"version": version}).status_code == 409
+    assert client.post(path + "/itinerary/reverse", json={"version": version}).status_code == 404
     assert client.get(path).json() == previous
