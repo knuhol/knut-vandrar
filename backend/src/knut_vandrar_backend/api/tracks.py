@@ -29,6 +29,7 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.tracks.gpx import store
 from knut_vandrar_backend.tracks.metadata import stage_label
+from knut_vandrar_backend.tracks.selection import template_has_dependents
 from knut_vandrar_backend.tracks.service import (
     StageUpload,
     TemplateNameError,
@@ -165,7 +166,7 @@ def collection_detail(db: Session, template: TrackCollection) -> TrackCollection
     stages = stages_for(db, template.id)
     return TrackCollectionDetail(
         **TrackCollectionRead.model_validate(template).model_dump(),
-        can_delete=not used_by_hike(db, template),
+        can_delete=not template_has_dependents(db, template.id),
         can_unpublish=not used_by_hike(db, template, published_only=True),
         can_edit_structure=can_edit_structure(db, template),
         can_promote=bool(hike and hike.location_id and hike.track_collection_id == template.id),
@@ -488,8 +489,10 @@ def save_stage_order(
 @router.delete("/{collection_id}", status_code=204)
 def delete_collection(collection_id: UUID, db: DatabaseSession) -> Response:
     template = get_template(db, collection_id, lock=True)
-    if used_by_hike(db, template):
-        raise HTTPException(409, "Replace this route template on linked hikes before deleting it.")
+    if template_has_dependents(db, template.id, lock_stages=True):
+        raise HTTPException(
+            409, "Resolve linked hikes and stage results before deleting this template."
+        )
     db.delete(template)
     db.commit()
     return Response(status_code=204)

@@ -48,9 +48,7 @@ import type { OvernightPoi, OvernightStay, OvernightStayWrite } from '@/api/trac
 
 type AutomationRead = { stays: OvernightStay[]; overnight_register: Json }
 type AutomationScope =
-  | { enabled: boolean }
-  | { register_choice: WandAction }
-  | { stay_id: string; choices: Record<string, WandAction> }
+  { register_choice: WandAction } | { stay_id: string; choices: Record<string, WandAction> }
 type PendingAutomation = {
   scope: AutomationScope
   expected_revision: string
@@ -90,6 +88,7 @@ export function OvernightStaysEditor({
   onDirtyChange,
   onWriteChange,
   onSaved,
+  onBulkSaved,
   hikeZone,
 }: {
   hikeId: string
@@ -99,6 +98,7 @@ export function OvernightStaysEditor({
   hikeZone?: string | null
   onWriteChange?: (pending: boolean) => void
   onSaved?: () => void
+  onBulkSaved?: () => Promise<void>
   onDirtyChange: (dirty: boolean) => void
 }) {
   const owner = useContext(DraftOwner)
@@ -499,7 +499,6 @@ export function OvernightStaysEditor({
       setRegisterSnapshot({ group: result.overnight_register, baseline: registerFromHike })
     }
     setPendingAutomation(undefined)
-    onSaved?.()
   }
 
   async function previewAutomation(scope: AutomationScope) {
@@ -538,6 +537,7 @@ export function OvernightStaysEditor({
         ...(changes.length > 0 ? { fields: { changes } } : {}),
       })) as unknown as AutomationRead
       acceptAutomation(result, 'stay_id' in scope ? draft : undefined)
+      onSaved?.()
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : messages.overnightSaveError)
     } finally {
@@ -572,18 +572,20 @@ export function OvernightStaysEditor({
   }
 
   async function changeAllStayWands(enabled: boolean) {
-    if (!owner) {
-      await previewAutomation({ enabled })
-      return
-    }
     ++writeGeneration.current
     setMutation('bulk')
     setError('')
     try {
-      const result = (await api(path + '/automation', 'PUT', {
+      const result = await api(path + '/automation', 'PATCH', {
         enabled,
-      })) as unknown as AutomationRead
-      acceptAutomation(result)
+        expected_revision: revision,
+        expected_stays: stays as unknown as Json,
+      })
+      if (!Array.isArray(record(result).stays)) {
+        throw new TypeError(messages.loadFailed)
+      }
+      acceptAutomation(result as unknown as AutomationRead)
+      await onBulkSaved?.()
     } finally {
       setMutation('')
     }
@@ -640,18 +642,15 @@ export function OvernightStaysEditor({
           <BulkWandActions
             scope="overnightStays"
             states={bulkStates}
-            blocked={dirty || busy || Boolean(hikeAutomation?.blocked)}
+            blocked={
+              dirty || busy || !reviewCurrent || !revision || Boolean(hikeAutomation?.blocked)
+            }
             dirty={dirty}
             apply={changeAllStayWands}
           />
           <MasterDetail detailWidth="medium">
             <Panel
-              dirty={
-                scopePending ||
-                pendingGroup === 'overnight_register' ||
-                mutation === 'bulk' ||
-                undefined
-              }
+              dirty={scopePending || pendingGroup === 'overnight_register' || undefined}
               title={messages.hikeEditor.stayList}
               icon={IconTent}
               headingAdornment={stayAutomation('stays', messages.hikeEditor.stayList)}

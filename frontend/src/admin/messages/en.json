@@ -810,7 +810,7 @@
     "noSourcesOngoing": "Actual route files can be changed after the hike ends.",
     "replaceSource": "Replace the current {source} dataset with this upload?",
     "removeSource": "Remove the current {source} dataset and recalculate fields that use it?",
-    "replaceTemplate": "Replace the route template? This resets every stage result, including manual corrections, and the stopping stage.",
+    "replaceTemplate": "Replace the route template? This resets every stage result, including manual corrections, and the stopping stage. If the superseded template belongs to this hike and has no remaining dependencies, it will be deleted.",
     "resetCalendar": "Recalculate overnight stays and stages? This removes their manual corrections and keeps the original observations.",
     "unpublishOngoing": "Change the hike lifecycle before unpublishing it.",
     "dateReadOnly": "This date is read-only for the selected lifecycle.",

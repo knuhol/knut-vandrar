@@ -328,3 +328,82 @@ test('reloads imported stays without replacing unsaved edits in the detail panel
   expect(name).toHaveValue('My shelter name')
   expect(onDirtyChange).toHaveBeenLastCalledWith(true)
 })
+
+test.each([true, false])(
+  'confirms and persists overnight bulk actions enabled=%s, without a manual save',
+  async (enabled) => {
+    const group = { fields: ['name'], enabled: !enabled, source: 'manual' }
+    const stay = {
+      id: 'stay-id',
+      name: 'West shelter',
+      latitude: 59,
+      longitude: 15,
+      accommodation_type: 'shelter',
+      overnight_dates: ['2026-09-27'],
+      night_count: 1,
+      automation: { accommodation: group },
+    }
+    const saved = {
+      stays: [{ ...stay, automation: { accommodation: { ...group, enabled } } }],
+      overnight_register: { ...group, enabled },
+    }
+    const reconciliation = Promise.withResolvers<void>()
+    const onBulkSaved = jest.fn(() => reconciliation.promise)
+    const onDirtyChange = jest.fn()
+    const request = jest.mocked(api).mockReset().mockResolvedValueOnce([stay])
+    render(
+      <EditorSections>
+        <AdminConfirmation />
+        <OvernightStaysEditor
+          hikeId="hike-id"
+          revision="revision"
+          onBulkSaved={onBulkSaved}
+          onDirtyChange={onDirtyChange}
+        />
+      </EditorSections>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Overnight stays on the map' }))
+    const label = messages.bulkWands[enabled ? 'enable' : 'disable']
+    const bulk = screen.getByRole('button', { name: label })
+    await waitFor(() => {
+      expect(bulk).toBeEnabled()
+    })
+    fireEvent.click(bulk)
+    expect(request).toHaveBeenCalledTimes(1)
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: messages.cancel }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(request).toHaveBeenCalledTimes(1)
+
+    request.mockResolvedValueOnce(saved)
+    fireEvent.click(bulk)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label }))
+    await waitFor(() => {
+      expect(onBulkSaved).toHaveBeenCalledTimes(1)
+    })
+    const path = 'hikes/hike-id/overnight-stays'
+    expect(request.mock.calls).toEqual([
+      [`${path}/review`],
+      [
+        `${path}/automation`,
+        'PATCH',
+        { enabled, expected_revision: 'revision', expected_stays: [stay] },
+      ],
+    ])
+    expect(
+      await screen.findByRole('progressbar', { name: messages.persistence.saving }),
+    ).toBeVisible()
+    await act(() => {
+      reconciliation.resolve()
+      return reconciliation.promise
+    })
+    expect(screen.queryByRole('progressbar', { name: messages.persistence.saving })).toBeNull()
+    expect(bulk).toBeDisabled()
+    expect(screen.queryByRole('button', { name: messages.persistence.revertWands })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save overnight stays' })).toBeNull()
+    expect(onDirtyChange.mock.calls).toEqual([[false]])
+  },
+)

@@ -56,6 +56,7 @@ from knut_vandrar_backend.tracks.selection import (
     change_template,
     release_owned_template,
     require_template_replacement,
+    retire_superseded_template,
     validate_selection,
 )
 from knut_vandrar_backend.tracks.service import (
@@ -549,6 +550,9 @@ def import_template(hike_id: UUID, body: TemplateImport, db: DatabaseSession) ->
     hike = require_hike(db, hike_id, body.expected)
     if body.selection.mode == "recorded" and hike.status not in TERMINAL:
         raise hike_field_error("template", "A recording-derived template requires a finished hike.")
+    previous_template_id = hike.track_collection_id
+    if previous_template_id is not None:
+        protect_transaction(db, settings.media_root)
     recordings = stored_recordings(db, hike.id) if body.selection.mode == "recorded" else []
     try:
         assign_template(db, hike, body.selection, recordings, confirmed=body.confirmed)
@@ -557,6 +561,7 @@ def import_template(hike_id: UUID, body: TemplateImport, db: DatabaseSession) ->
     except ValueError as error:
         raise hike_field_error("template", str(error)) from error
     finish_operation(db, hike)
+    retire_superseded_template(db, hike, previous_template_id)
     return commit_operation(
         db, body.request_id, digest, ImportedHike(id=hike.id, template_id=hike.track_collection_id)
     )

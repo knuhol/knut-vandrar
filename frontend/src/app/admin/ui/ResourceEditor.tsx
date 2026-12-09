@@ -454,6 +454,16 @@ function Editor({
     setPublished(next.published !== false)
     acceptBaseline(writeValue(schema, next))
   }
+  async function readAfterBulkWands() {
+    try {
+      const canonical = await read(AbortSignal.timeout(30_000))
+      // Each bulk response owns its complete section. Only the enclosing hike needs a readback.
+      acceptHikeSnapshot(canonical, edits.accept, false)
+    } catch {
+      // The mutation was already acknowledged. Use the existing record retry for the read.
+      refresh?.()
+    }
+  }
   function reconcileDependentReads(
     snapshot: Record<string, Json>,
     operation: { command: EntityCommand } | { scope: string },
@@ -1518,6 +1528,7 @@ function Editor({
               onSnapshotSettled={actionReadSettled}
               revision={text(source.publication_revision)}
               onSaved={refresh}
+              onBulkSaved={readAfterBulkWands}
               onWriteChange={trackRelatedWrite}
               onDirtyChange={setOvernightsDirty}
             />
@@ -1529,6 +1540,7 @@ function Editor({
             snapshot={dependentSnapshot}
             onSnapshotSettled={actionReadSettled}
             onSaved={refresh}
+            onBulkSaved={readAfterBulkWands}
             blocked={busy || guardChanges}
             hikeZone={text(source.time_zone) || null}
             path={`${resource.name}/${id}/stages`}

@@ -250,7 +250,7 @@ test.each([true, false])(
   'persists stage bulk action enabled=%s without a manual save',
   async (enabled) => {
     const onDirtyChange = jest.fn()
-    const onSaved = jest.fn()
+    const onBulkSaved = jest.fn().mockResolvedValue(undefined)
     jest.mocked(confirmAdmin).mockResolvedValue(true)
     const initial = ['1', '2'].map((number) => ({
       track_id: `stage-${number}`,
@@ -282,7 +282,7 @@ test.each([true, false])(
         <StageCompletionsEditor
           hikeZone="Europe/Stockholm"
           path={path}
-          onSaved={onSaved}
+          onBulkSaved={onBulkSaved}
           onDirtyChange={onDirtyChange}
         />
       </EditorSections>,
@@ -298,7 +298,7 @@ test.each([true, false])(
       screen.getByRole('button', { name: messages.bulkWands[enabled ? 'enable' : 'disable'] }),
     )
     await waitFor(() => {
-      expect(onSaved).toHaveBeenCalledTimes(1)
+      expect(onBulkSaved).toHaveBeenCalledTimes(1)
     })
     expect(request.mock.calls).toEqual([
       [path],
@@ -315,6 +315,8 @@ test.each([true, false])(
     expect(
       screen.getByRole('button', { name: messages.bulkWands[enabled ? 'enable' : 'disable'] }),
     ).toBeDisabled()
+    expect(screen.getByRole('button', { name: messages.persistence.saveStage })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: messages.persistence.revertWands })).toBeNull()
     expect(onDirtyChange.mock.calls).toEqual([[false]])
   },
 )

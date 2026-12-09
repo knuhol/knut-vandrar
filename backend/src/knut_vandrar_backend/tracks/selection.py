@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, select
+from sqlalchemy import ColumnElement, delete, or_, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.hikes.automation import (
@@ -13,7 +13,7 @@ from knut_vandrar_backend.hikes.automation import (
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.stage import StageCompletion
-from knut_vandrar_backend.models.track import TrackCollection
+from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.tracks.itinerary import Itinerary
 
 
@@ -93,6 +93,42 @@ def reset_stage_results(db: Session, hike: Hike) -> None:
     enable(hike, "stopping_stage")
 
 
+def template_has_dependents(db: Session, template_id: UUID, *, lock_stages: bool = False) -> bool:
+    stages = select(TrackRoute.id).where(TrackRoute.collection_id == template_id)
+    if lock_stages:
+        # Prevent a new stage reference while the template row is locked for deletion.
+        db.execute(stages.with_for_update()).all()
+    hike_refs = select(Hike.id).where(
+        or_(
+            Hike.track_collection_id == template_id,
+            Hike.start_stage.in_(stages),
+            Hike.end_stage.in_(stages),
+            Hike.stop_stage.in_(stages),
+        )
+    )
+    results = select(StageCompletion.track_id).where(StageCompletion.track_id.in_(stages))
+    return bool(db.scalar(select(or_(hike_refs.exists(), results.exists()))))
+
+
+def retire_superseded_template(db: Session, hike: Hike, previous_id: UUID | None) -> bool:
+    """Retire only the former selection of this hike when its dependencies are gone."""
+    if previous_id is None or hike.track_collection_id == previous_id:
+        return False
+    previous = db.scalar(
+        select(TrackCollection)
+        .where(TrackCollection.id == previous_id, TrackCollection.hike_id == hike.id)
+        .with_for_update()
+    )
+    if previous is None:
+        return False
+    db.flush()
+    if template_has_dependents(db, previous.id, lock_stages=True):
+        return False
+    db.delete(previous)
+    db.flush()
+    return True
+
+
 def release_owned_template(db: Session, hike: Hike) -> None:
     """Free the unique owner slot within the atomic replacement transaction."""
     previous = db.scalar(
@@ -107,9 +143,10 @@ def release_owned_template(db: Session, hike: Hike) -> None:
     reset_stage_results(db, hike)
     hike.start_stage = hike.end_stage = hike.track_collection_id = None
     hike.route_direction = None
-    db.flush()
-    db.delete(previous)
-    db.flush()
+    if not retire_superseded_template(db, hike, previous.id):
+        raise ValueError(
+            "The hike-specific template is still required by another route or stage result."
+        )
 
 
 def apply_route_scope(

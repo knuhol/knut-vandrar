@@ -3,13 +3,17 @@
 from datetime import datetime
 from io import BytesIO
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zipfile import ZipFile
 
 import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
+from knut_vandrar_backend.api import hike_imports
+from knut_vandrar_backend.hikes.publication import PublicationError
+from knut_vandrar_backend.main import app
+from knut_vandrar_backend.models.stage import StageCompletion
 from tests.helpers import _get_jobs
 from tests.test_garmin_tracking import _fix, _kml
 from tests.test_kv55_domain import GPX, file, location
@@ -209,7 +213,7 @@ def test_ambiguous_timezone_is_deferred_and_resolved_in_full_editor(
     assert resolved.json()["time_zone"] == "Europe/Helsinki"
 
 
-def test_confirmed_shared_replacement_keeps_the_owned_template_and_bytes(
+def test_confirmed_shared_replacement_retires_the_owned_template_but_keeps_route_bytes(
     client: TestClient,
 ) -> None:
     place = location(client)
@@ -231,6 +235,15 @@ def test_confirmed_shared_replacement_keeps_the_owned_template_and_bytes(
     assert spare["can_edit_structure"] and not spare["published"]
     assert spare["stages"][0]["id"] != client.get(f"{TEMPLATES}/{old}").json()["stages"][0]["id"]
     owner = f"/api/hikes/{hike['id']}"
+    before_edit = client.get(owner).json()
+    protected = client.patch(
+        owner,
+        json={
+            "context": {"published": False, "status": "planned"},
+            "changes": [{"path": ["ascent_m"], "before": before_edit["ascent_m"], "value": 1234}],
+        },
+    )
+    assert protected.is_success, protected.text
     current = client.get(owner).json()
     replacement = {
         "request_id": str(uuid4()),
@@ -242,10 +255,120 @@ def test_confirmed_shared_replacement_keeps_the_owned_template_and_bytes(
     assert client.get(owner).json()["track_collection_id"] == old
     saved = client.put(path, json={**replacement, "confirmed": True})
     assert saved.is_success, saved.text
-    assert client.get(f"{TEMPLATES}/{old}").json()["can_delete"] is True
+    assert client.get(f"{TEMPLATES}/{old}").status_code == 404
+    assert old not in [row["id"] for row in client.get(TEMPLATES).json()["items"]]
     assert client.get(owner + "/route.gpx").is_success
     assert client.get(f"{TEMPLATES}/{spare['id']}").json()["can_edit_structure"] is False
     assert client.delete(f"/api/locations/{place}").status_code == 409
+
+    after_replacement = client.get(owner).json()
+    assert after_replacement["ascent_m"] == 1234
+    assert after_replacement["automation"]["ascent"]["enabled"] is False
+    other_shared = client.post(f"{TEMPLATES}/{spare['id']}/duplicate", json={"location_id": place})
+    assert other_shared.is_success, other_shared.text
+    switched = client.put(
+        path,
+        json={
+            "request_id": str(uuid4()),
+            "expected": after_replacement["publication_revision"],
+            "confirmed": True,
+            "selection": {
+                "mode": "existing",
+                "template_id": other_shared.json()["id"],
+                "direction": "forward",
+            },
+        },
+    )
+    assert switched.is_success, switched.text
+    assert client.get(f"{TEMPLATES}/{spare['id']}").is_success
+    assert client.get(owner).json()["ascent_m"] == 1234
+
+
+def test_replacement_retains_owned_template_with_a_protected_dependent_result(
+    client: TestClient,
+) -> None:
+    place = location(client)
+    original = draft(
+        client,
+        place,
+        template={
+            "mode": "custom",
+            "orientation": "preserve",
+            "direction": "forward",
+            "planning": file(),
+        },
+    )
+    old = original["template_id"]
+    old_stage = client.get(f"{TEMPLATES}/{old}").json()["stages"][0]["id"]
+    another = draft(client, place)
+    with app.state.testing_session_local.begin() as db:
+        db.add(
+            StageCompletion(
+                hike_id=UUID(another["id"]), track_id=UUID(old_stage), override_status="completed"
+            )
+        )
+    replacement = client.post(f"{TEMPLATES}/{old}/duplicate", json={"location_id": place}).json()
+    current = client.get(f"/api/hikes/{original['id']}").json()
+    saved = client.put(
+        f"{IMPORTS}/{original['id']}/template",
+        json={
+            "request_id": str(uuid4()),
+            "expected": current["publication_revision"],
+            "confirmed": True,
+            "selection": {
+                "mode": "existing",
+                "template_id": replacement["id"],
+                "direction": "forward",
+            },
+        },
+    )
+    assert saved.is_success, saved.text
+    assert client.get(f"{TEMPLATES}/{old}").json()["can_delete"] is False
+    assert client.delete(f"{TEMPLATES}/{old}").status_code == 409
+    with app.state.testing_session_local() as db:
+        result = db.get(StageCompletion, (UUID(another["id"]), UUID(old_stage)))
+        assert result is not None and result.override_status == "completed"
+
+
+def test_replacing_owned_template_rolls_back_until_publication_validation_succeeds(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def reject(*_: object) -> None:
+        raise PublicationError([{"loc": ["publication"], "msg": "Rejected for this test."}])
+
+    def custom(raw: bytes) -> dict[str, object]:
+        return {
+            "mode": "custom",
+            "orientation": "preserve",
+            "direction": "forward",
+            "planning": file(raw),
+        }
+
+    hike = draft(client, location(client), template=custom(GPX))
+    owner = f"/api/hikes/{hike['id']}"
+    old = hike["template_id"]
+    old_snapshot = client.get(f"{TEMPLATES}/{old}").json()
+    current = client.get(owner).json()
+    body = {
+        "request_id": str(uuid4()),
+        "expected": current["publication_revision"],
+        "confirmed": True,
+        "selection": custom(GPX.replace(b'lat="59.01"', b'lat="59.02"')),
+    }
+    path = f"{IMPORTS}/{hike['id']}/template"
+    with monkeypatch.context() as rollback:
+        rollback.setattr(hike_imports, "validate_final_publication", reject)
+        failed = client.put(path, json=body)
+        assert failed.status_code == 422, failed.text
+    assert client.get(owner).json() == current
+    assert client.get(f"{TEMPLATES}/{old}").json() == old_snapshot
+    saved = client.put(path, json=body)
+    assert saved.is_success, saved.text
+    new = saved.json()["template_id"]
+    assert new != old and client.get(owner).json()["track_collection_id"] == new
+    assert client.get(f"{TEMPLATES}/{old}").status_code == 404
+    assert client.get(owner + "/route.gpx").is_success
 
 
 def test_scoped_updates_preserve_other_fields_and_reject_stale_changes(client: TestClient) -> None:

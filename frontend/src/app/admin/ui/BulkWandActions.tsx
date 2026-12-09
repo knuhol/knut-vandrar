@@ -25,6 +25,7 @@ export function BulkWandActions({
   dirty: boolean
   apply: (enabled: boolean) => Promise<void>
 }) {
+  const inFlight = useRef(false)
   const enable = useRef<HTMLButtonElement>(null)
   const disable = useRef<HTMLButtonElement>(null)
   const [pending, setPending] = useState(false)
@@ -49,16 +50,16 @@ export function BulkWandActions({
   async function change(action: 'enable' | 'disable') {
     const isBlocked = () =>
       action === 'enable' ? latest.current.cannotEnable : latest.current.cannotDisable
-    if (
-      isBlocked() ||
-      !(await confirmAdmin(confirmations[scope][action], copy[scope][action])) ||
-      isBlocked()
-    ) {
+    if (inFlight.current || isBlocked()) {
       return
     }
-    setPending(true)
-    setFeedback(undefined)
+    inFlight.current = true
     try {
+      if (!(await confirmAdmin(confirmations[scope][action], copy[scope][action])) || isBlocked()) {
+        return
+      }
+      setPending(true)
+      setFeedback(undefined)
       await apply(action === 'enable')
       setFeedback({ focus: action === 'enable' ? 'disable' : 'enable' })
     } catch (error_) {
@@ -68,6 +69,7 @@ export function BulkWandActions({
       })
     } finally {
       setPending(false)
+      inFlight.current = false
     }
   }
 

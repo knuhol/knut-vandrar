@@ -45,6 +45,7 @@ export function StageCompletionsEditor({
   snapshot,
   onSnapshotSettled,
   onSaved,
+  onBulkSaved,
   blocked = false,
   onDirtyChange,
   onWriteChange,
@@ -54,6 +55,7 @@ export function StageCompletionsEditor({
   snapshot?: unknown
   onSnapshotSettled?: (section: 'stages', snapshot: unknown, failure?: string) => void
   onSaved?: () => void
+  onBulkSaved?: () => Promise<void>
   blocked?: boolean
   hikeZone?: string | null
   onWriteChange?: (pending: boolean) => void
@@ -220,7 +222,7 @@ export function StageCompletionsEditor({
         throw new TypeError(labels.loadFailed)
       }
       acceptBulk(confirmed as AdminStage[])
-      onSaved?.()
+      await onBulkSaved?.()
     } finally {
       setMutation(undefined)
     }
@@ -540,7 +542,7 @@ export function StageCompletionsEditor({
 
                   signature={dirty ? JSON.stringify([trackId, draft, shown.override]) : ''}
                   pending={mutation === 'save'}
-                  blocked={mutation === 'bulk' || mutation === 'preview'}
+                  blocked={!dirty ? 'reported-elsewhere' : mutation === 'preview'}
                   failure={feedback?.error ? feedback.text : undefined}
                   invalid={Object.keys(validation.issues).length > 0}
                   onSave={save}

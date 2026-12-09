@@ -123,6 +123,7 @@ from knut_vandrar_backend.tracks.itinerary import RouteScopeError, select_itiner
 from knut_vandrar_backend.tracks.selection import (
     apply_route_scope,
     change_template,
+    retire_superseded_template,
     validate_selection,
 )
 from knut_vandrar_backend.tracks.service import stage_fields, stages_for
@@ -549,7 +550,8 @@ def save_hike(
         )
 
     location = _validate_location(db, payload.location_id)
-    replacement = hike.track_collection_id != payload.track_collection_id
+    previous_template_id = hike.track_collection_id
+    replacement = previous_template_id != payload.track_collection_id
     itinerary = None
     try:
         collection = validate_selection(
@@ -692,6 +694,8 @@ def save_hike(
         validate_final_publication(db, hike)
     except PublicationError as exc:
         raise HTTPException(422, exc.issues) from exc
+    if replacement:
+        retire_superseded_template(db, hike, previous_template_id)
     result = _detail(db, hike, english, request, admin=True)
     result.section_translations = translations or None
     result.final_mapshare_error = final_error
