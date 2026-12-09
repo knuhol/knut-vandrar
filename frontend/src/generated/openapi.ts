@@ -2741,6 +2741,9 @@ export const openapi = {
               }
             }
           },
+          "204": {
+            "description": "The hike has no live tracking geometry yet"
+          },
           "404": {
             "description": "The planned route is unavailable"
           },
@@ -3303,6 +3306,11 @@ export const openapi = {
         ],
         "summary": "Get Tracking Replay",
         "operationId": "get_tracking_replay_api_hikes__hike_id__tracking_replay_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "hike_id",
@@ -3362,8 +3370,15 @@ export const openapi = {
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
           }
-        }
+        },
+        "x-admin-only": true
       }
     },
     "/api/hikes/{hike_id}/overnight-stays": {
@@ -4153,7 +4168,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MapShareSettings"
+                  "$ref": "#/components/schemas/MapShareConfigurationRead"
                 }
               }
             }
@@ -5127,6 +5142,11 @@ export const openapi = {
         ],
         "summary": "Status",
         "operationId": "status_api_hikes__hike_id__operational_replay_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "hike_id",
@@ -5172,8 +5192,15 @@ export const openapi = {
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
           }
-        }
+        },
+        "x-admin-only": true
       }
     },
     "/api/admin/replay/{hike_id}/control": {
@@ -14361,41 +14388,6 @@ export const openapi = {
             "type": "array",
             "title": "Cards"
           },
-          "live_tracking": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LivePositionCard"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "mapshare_url": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2083,
-                "minLength": 1,
-                "format": "uri"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mapshare Url"
-          },
-          "mapshare_password": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mapshare Password"
-          },
           "achievements": {
             "items": {
               "$ref": "#/components/schemas/AchievementRead"
@@ -15438,32 +15430,6 @@ export const openapi = {
         ],
         "title": "ListingRelation"
       },
-      "LivePositionCard": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "title": "Type",
-            "enum": [
-              "live_position"
-            ]
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "active",
-              "inactive"
-            ],
-            "title": "State"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "type",
-          "state"
-        ],
-        "title": "LivePositionCard"
-      },
       "LocaleTranslationWrite": {
         "properties": {
           "action": {
@@ -16142,6 +16108,33 @@ export const openapi = {
         ],
         "title": "MapOverlay"
       },
+      "MapShareConfigurationRead": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Password"
+          },
+          "tracking_interval_minutes": {
+            "type": "integer",
+            "maximum": 2_147_483_647,
+            "exclusiveMinimum": 0,
+            "title": "Tracking Interval Minutes",
+            "default": 10
+          },
+          "configuration_revision": {
+            "type": "string",
+            "title": "Configuration Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "configuration_revision"
+        ],
+        "title": "MapShareConfigurationRead"
+      },
       "MapShareConnection": {
         "properties": {
           "status": {
@@ -16180,8 +16173,9 @@ export const openapi = {
       },
       "MapShareOperations": {
         "properties": {
-          "configuration": {
-            "$ref": "#/components/schemas/MapShareSettings"
+          "tracking_interval_minutes": {
+            "type": "integer",
+            "title": "Tracking Interval Minutes"
           },
           "configuration_revision": {
             "type": "string",
@@ -16282,7 +16276,7 @@ export const openapi = {
         },
         "type": "object",
         "required": [
-          "configuration",
+          "tracking_interval_minutes",
           "configuration_revision",
           "mapshare_url",
           "polling_interval_seconds",
@@ -16305,10 +16299,6 @@ export const openapi = {
             "maxLength": 256,
             "title": "Password"
           },
-          "active": {
-            "type": "boolean",
-            "title": "Active"
-          },
           "tracking_interval_minutes": {
             "type": "integer",
             "maximum": 2_147_483_647,
@@ -16317,10 +16307,10 @@ export const openapi = {
             "default": 10
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
-          "password",
-          "active"
+          "password"
         ],
         "title": "MapShareSettings"
       },

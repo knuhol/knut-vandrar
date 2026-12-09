@@ -52,11 +52,6 @@ class ProgressCard(StrictCardModel):
     url: HttpUrl
 
 
-class LivePositionCard(StrictCardModel):
-    type: Literal["live_position"]
-    state: Literal["active", "inactive"]
-
-
 class EquipmentCard(StrictCardModel):
     type: Literal["equipment"]
     url: HttpUrl
@@ -343,9 +338,6 @@ class HikeRead(HikeExtra, TranslatedSectionRead):
     translation: HikeLocalizedRead
     available_translations: list[HikeSlugRead]
     cards: list[InfoCard]
-    live_tracking: LivePositionCard | None = None
-    mapshare_url: HttpUrl | None = None
-    mapshare_password: str | None = None
     achievements: list[AchievementRead]
     created_at: datetime
     updated_at: datetime

@@ -5,6 +5,7 @@ import { getTranslations } from 'next-intl/server'
 import { Analytics } from './components/Analytics/Analytics'
 import { HikeActivityProvider } from '@/components/HikeActivityProvider'
 import { getOngoingHike } from '@/api/hikes'
+import { adminApiHeaders } from '@/api/client'
 import { ReadingNavigationProvider } from '@/components/ReadingNavigation'
 import { FocusIndicator } from '@/components/FocusIndicator'
 
@@ -67,7 +68,10 @@ export default async function LocaleLayout({
     notFound()
   }
 
-  const ongoingHike = await getOngoingHike(locale)
+  const [ongoingHike, adminHeaders] = await Promise.all([
+    getOngoingHike(locale),
+    serverConfig.deploymentEnvironment === 'local' ? adminApiHeaders() : undefined,
+  ])
 
   return (
     <html lang={locale}>
@@ -79,7 +83,11 @@ export default async function LocaleLayout({
           <PageMotion />
           <FocusIndicator />
           <ReadingNavigationProvider>
-            <HikeActivityProvider locale={locale} initialHike={ongoingHike}>
+            <HikeActivityProvider
+              locale={locale}
+              initialHike={ongoingHike}
+              adminPreview={Boolean(adminHeaders)}
+            >
               <Header locale={locale} />
               <main id="content" className="flex min-w-0 flex-1 flex-col">
                 {children}

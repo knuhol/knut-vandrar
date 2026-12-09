@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject operational backups in the Git index or in newly reachable commits."""
+"""Reject operational backups and private local data in candidate Git content."""
 
 import argparse
 import gzip
@@ -17,41 +17,74 @@ from zlib import error as ZlibError
 BLOCK = 1024 * 1024
 MAX_MANIFEST = 64 * BLOCK
 DUMP_HEADER = b"-- PostgreSQL database dump"
+# Owner-approved local replay fixtures. The exception applies to these exact blobs and paths.
+APPROVED_REPLAY_BLOBS = {
+    "backend/dev-data/7dc423ea-ea1b-4423-b4d3-afc3cf15eff7/replay.kml": b"77a6a08e6c32e2acba30dbfab031f71a66a78972",
+    "backend/dev-data/80a02d64-eecf-4285-8c54-a6e53d3b561f/replay.kml": b"14c1fcaaccf8764e0b62acdd27a2cad284b8aae0",
+    "backend/dev-data/8275df26-f78b-45bb-8638-afee0da03c7e/replay.kml": b"3fda7ee5a4f7230dbc46a48aa2ca2065e646d917",
+    "backend/dev-data/ccdc51f5-89d8-4eec-bb91-a97cb7813cb6/replay.kml": b"00ea5355535c07aa9a7d348d31dadd5e401c6e01",
+}
 
 
 def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args])
 
 
-def temporary_path(path: str) -> bool:
+def private_path_kind(path: str) -> str | None:
     parts = PurePosixPath(path).parts
-    return parts[-1].startswith(".backup-") or bool({".media-pins", ".media-staging"} & set(parts))
+    name = parts[-1]
+    if name.startswith(".backup-") or {".media-pins", ".media-staging"} & set(parts):
+        return "operational backup temporary file or protection"
+    if parts[:2] in {("backend", ".replay-data"), ("backend", "dev-data")}:
+        return "private Garmin replay data"
+    if {".media", ".admin", ".preview"} & set(parts):
+        return "private local application data"
+    if name == ".env" or (
+        name.startswith(".env.")
+        and path
+        not in {
+            ".env.example",
+            ".env.vps.development.example",
+            ".env.vps.production.example",
+        }
+    ):
+        return "private environment configuration"
+    return None
 
 
-def tracked_blobs(base: str | None) -> tuple[dict[bytes, str], set[str]]:
+def tracked_blobs(base: str | None) -> tuple[dict[bytes, str], dict[str, str]]:
     blobs = {}
-    temporary_files = set()
-    for entry in git("ls-files", "--full-name", "--stage", "-z", "--", ":/").split(b"\0"):
+    private_files = {}
+    for entry in git("ls-files", "--full-name", "--stage", "-z", "--", ":/").split(
+        b"\0"
+    ):
         if entry:
             metadata, path = entry.split(b"\t", 1)
             mode, oid, _ = metadata.split()
-            if mode.startswith(b"100"):
-                name = path.decode(errors="backslashreplace")
+            name = path.decode(errors="backslashreplace")
+            if mode == b"100644" and APPROVED_REPLAY_BLOBS.get(name) == oid:
+                continue
+            if kind := private_path_kind(name):
+                private_files[name] = kind
+            if kind is None and mode.startswith(b"100"):
                 blobs[oid] = name
-                if temporary_path(name):
-                    temporary_files.add(name)
     if base:
         revision = (
-            git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
+            git("rev-parse", "--verify", "--end-of-options", base + "^{commit}")
+            .strip()
+            .decode()
         )
         for entry in git("rev-list", "--objects", "HEAD", "^" + revision).splitlines():
             oid, _, path = entry.partition(b" ")
             if path:
                 name = path.decode(errors="backslashreplace")
-                blobs.setdefault(oid, name)
-                if temporary_path(name):
-                    temporary_files.add(name)
-    return blobs, temporary_files
+                if APPROVED_REPLAY_BLOBS.get(name) == oid:
+                    continue
+                if kind := private_path_kind(name):
+                    private_files[name] = kind
+                else:
+                    blobs.setdefault(oid, name)
+    return blobs, private_files
 
 
 def metadata_kind(raw: bytes) -> str | None:
@@ -89,7 +122,9 @@ def dump_header(prefix: bytes) -> bool:
     return prefix.startswith(b"PGDMP") or DUMP_HEADER in prefix.splitlines()
 
 
-def archive_kind(source: tempfile.SpooledTemporaryFile[bytes], prefix: bytes) -> str | None:
+def archive_kind(
+    source: tempfile.SpooledTemporaryFile[bytes], prefix: bytes
+) -> str | None:
     try:
         if prefix.startswith(b"PK\x03\x04"):
             with zipfile.ZipFile(source) as archive:
@@ -98,7 +133,9 @@ def archive_kind(source: tempfile.SpooledTemporaryFile[bytes], prefix: bytes) ->
                     return "database backup ZIP"
                 if "manifest.json" in names:
                     entry = archive.getinfo("manifest.json")
-                    if entry.file_size <= MAX_MANIFEST and metadata_kind(archive.read(entry)):
+                    if entry.file_size <= MAX_MANIFEST and metadata_kind(
+                        archive.read(entry)
+                    ):
                         return "operational media ZIP"
         else:
             if prefix.startswith(b"\x1f\x8b"):
@@ -110,15 +147,29 @@ def archive_kind(source: tempfile.SpooledTemporaryFile[bytes], prefix: bytes) ->
                 first = archive.next()
                 if first is None or not first.isfile():
                     return None
-                if first.name in ("toc.dat", "manifest.json") and first.size <= MAX_MANIFEST:
+                if (
+                    first.name in ("toc.dat", "manifest.json")
+                    and first.size <= MAX_MANIFEST
+                ):
                     member = archive.extractfile(first)
                     if member:
                         with member:
-                            if first.name == "toc.dat" and dump_header(member.read(512)):
+                            if first.name == "toc.dat" and dump_header(
+                                member.read(512)
+                            ):
                                 return "PostgreSQL dump TAR"
-                            if first.name == "manifest.json" and metadata_kind(member.read()):
+                            if first.name == "manifest.json" and metadata_kind(
+                                member.read()
+                            ):
                                 return "operational media TAR"
-    except (OSError, EOFError, RuntimeError, tarfile.TarError, zipfile.BadZipFile, ZlibError):
+    except (
+        OSError,
+        EOFError,
+        RuntimeError,
+        tarfile.TarError,
+        zipfile.BadZipFile,
+        ZlibError,
+    ):
         # Ordinary or malformed archives without a recognized backup signature are outside this check.
         return None
     return None
@@ -130,6 +181,11 @@ def scan_blob(source: IO[bytes], size: int) -> str | None:
     kind = None
     if dump_header(prefix):
         kind = "PostgreSQL dump"
+    elif b"<kml" in prefix and size <= MAX_MANIFEST:
+        document = prefix + source.read(remaining)
+        remaining = 0
+        if b"Valid GPS Fix" in document and b"Time UTC" in document:
+            kind = "Garmin tracking export"
     elif prefix.lstrip().startswith(b"{") and size <= MAX_MANIFEST:
         kind = metadata_kind(prefix + source.read(remaining))
         remaining = 0
@@ -154,12 +210,14 @@ def scan_blob(source: IO[bytes], size: int) -> str | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", help="Also scan Git objects introduced since this commit")
+    parser.add_argument(
+        "--base", help="Also scan Git objects introduced since this commit"
+    )
     options = parser.parse_args()
-    blobs, temporary_files = tracked_blobs(options.base)
-    for path in sorted(temporary_files):
-        print(f"operational backup temporary file or protection: {path!r}", file=sys.stderr)
-    found = bool(temporary_files)
+    blobs, private_files = tracked_blobs(options.base)
+    for path, kind in sorted(private_files.items()):
+        print(f"{kind}: {path!r}", file=sys.stderr)
+    found = bool(private_files)
     with subprocess.Popen(
         ["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as reader:
@@ -168,7 +226,11 @@ def main() -> int:
             reader.stdin.write(oid + b"\n")
             reader.stdin.flush()
             _, object_type, length = reader.stdout.readline().split()
-            kind = scan_blob(reader.stdout, int(length)) if object_type == b"blob" else None
+            kind = (
+                scan_blob(reader.stdout, int(length))
+                if object_type == b"blob"
+                else None
+            )
             if object_type != b"blob":
                 reader.stdout.read(int(length))
             if reader.stdout.read(1) != b"\n":
@@ -180,7 +242,10 @@ def main() -> int:
         if reader.wait():
             return 1
     if found:
-        print("Keep operational backups outside version control.", file=sys.stderr)
+        print(
+            "Keep operational backups and private local data outside version control.",
+            file=sys.stderr,
+        )
     return int(found)
 
 

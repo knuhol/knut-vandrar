@@ -73,7 +73,7 @@ export function DynamicHikeMap({
   completed: hikeCompleted = false,
   aborted = false,
   areaName,
-  hasMapShareCard,
+  trackingUnavailable = false,
 }: {
   draft?: boolean
   hikeId: string
@@ -89,10 +89,11 @@ export function DynamicHikeMap({
   completed?: boolean
   aborted?: boolean
   areaName?: string
-  hasMapShareCard?: boolean
+  trackingUnavailable?: boolean
 }) {
-  const client = draft ? draftClient : publicClient
-  const getOvernights = draft ? getDraftOvernights : getPublicOvernights
+  const privateMap = draft || operational
+  const client = privateMap ? draftClient : publicClient
+  const getOvernights = privateMap ? getDraftOvernights : getPublicOvernights
   const t = useTranslations('Site.map')
   const [statsPreference, setStatsPreference] = useState<boolean>()
   const statsDefault = useSyncExternalStore(
@@ -169,11 +170,17 @@ export function DynamicHikeMap({
         const options = { params, query: { locale }, signal: controller.signal }
         const staysRequest = getOvernights(hikeId, controller.signal, locale).catch(() => undefined)
         const sessionRequest = hasOperationalReplay
-          ? client['/api/hikes/{hike_id}/operational-replay'].get(options).catch(() => undefined)
+          ? fetch(
+              `/api/admin/backend/hikes/${encodeURIComponent(hikeId)}/operational-replay?${new URLSearchParams({ locale })}`,
+              {
+                signal: controller.signal,
+                cache: 'no-store',
+              },
+            ).catch(() => undefined)
           : undefined
         const result = await client['/api/hikes/{hike_id}/tracking-progress'].get(options)
         const status = await sessionRequest
-        const currentSession = status?.ok ? await status.json() : undefined
+        const currentSession = status?.ok ? ((await status.json()) as ReplayState) : undefined
         const stays = await staysRequest
         controller.signal.throwIfAborted()
         if (stays) {
@@ -186,16 +193,18 @@ export function DynamicHikeMap({
           setEffectiveTime(Date.parse(currentSession.time))
         }
         if (result.status === 404 && currentSession) {
-          // A tracking-only replay has no geometry until its first valid fix.
+          // An active replay can retry unavailable geometry on its next refresh.
           return
         }
         if (result.status === 404) {
           const finalMap = await client['/api/hikes/{hike_id}/planned-map'].get(options)
-          if (finalMap.ok) {
+          if (finalMap.status === 200) {
             const replacement = await finalMap.json()
             controller.signal.throwIfAborted()
             setRoute(replacement)
-          } else if (finalMap.status !== 404) {
+          } else if (finalMap.status === 204 || finalMap.status === 404) {
+            setRoute(undefined)
+          } else {
             throw new Error('Could not refresh the final map')
           }
           controller.signal.throwIfAborted()
@@ -207,9 +216,17 @@ export function DynamicHikeMap({
           throw new Error('Tracking request failed')
         }
         const update = await result.json()
-        if (update.revision !== routeRevision) {
+        if (!update.revision) {
+          setRoute(undefined)
+        } else if (update.revision !== routeRevision) {
           const response = await client['/api/hikes/{hike_id}/planned-map'].get(options)
-          if (!response.ok) {
+          if (response.status === 204) {
+            controller.signal.throwIfAborted()
+            setRoute(undefined)
+            setProgress(undefined)
+            return
+          }
+          if (response.status !== 200) {
             throw new Error('Tracking request failed')
           }
           const replacement = await response.json()
@@ -397,7 +414,9 @@ export function DynamicHikeMap({
     return (
       <section id="map" aria-label={t('title')}>
         {controls}
-        <MapUnavailable hasMapShareCard={hasMapShareCard} />
+        <MapUnavailable
+          trackingUnavailable={trackingUnavailable || progress?.status === 'unavailable'}
+        />
       </section>
     )
   }
@@ -427,7 +446,6 @@ export function DynamicHikeMap({
           aborted={abortedHike && !replaying}
           areaName={areaName}
           hikeId={hikeId}
-          hasMapShareCard={hasMapShareCard}
           overlayExpanded={statsOpen}
           overlay={
             showActivity && (

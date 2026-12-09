@@ -27,6 +27,7 @@ import type { SectionInfo } from '@/admin/editorStructure'
 import {
   mapsharePath,
   type DiscoveryState,
+  type MapShareSettingsRead,
   type MapShareConnection,
   type MapShareOperations,
 } from '@/admin/mapshare'
@@ -95,7 +96,7 @@ function TrackingReadings({ current, error }: { current: MapShareOperations; err
   const currentPoll = (at?: string | null) => at && (!armed || Date.parse(at) >= Date.parse(armed))
   const freshness = trackingPointFreshness(
     active && lastPoint ? ageMinutes(lastPoint, now) : undefined,
-    current.configuration.tracking_interval_minutes,
+    current.tracking_interval_minutes,
   )
   const pointColor =
     freshness === 'stale' ? 'error.light' : freshness === 'overdue' ? 'warning.light' : undefined
@@ -159,6 +160,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
   const [discoveryError, setDiscoveryError] = useState('')
   const command = useRef(false)
   const request = useRef(0)
+  const savedConfig = useRef<{ revision: string; interval?: number }>(undefined)
   const state = useEditableRecord(() => null)
   const accept = state.accept
   const dirty = !valuesEqual(state.baseline, state.value)
@@ -175,15 +177,38 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
       const deadline = AbortSignal.timeout(8000)
       try {
         signal.throwIfAborted()
+        const readSignal = AbortSignal.any([signal, deadline])
         const next = (await api(
           mapsharePath + '/operations',
           'GET',
           undefined,
-          AbortSignal.any([signal, deadline]),
+          readSignal,
         )) as MapShareOperations
+        if (
+          savedConfig.current?.revision !== next.configuration_revision ||
+          savedConfig.current.interval !== next.tracking_interval_minutes
+        ) {
+          const { configuration_revision: revision, ...config } = (await api(
+            mapsharePath,
+            'GET',
+            undefined,
+            readSignal,
+          )) as MapShareSettingsRead
+          if (signal.aborted || request.current !== sequence) {
+            return
+          }
+          accept(config)
+          savedConfig.current = {
+            revision,
+            interval: config.tracking_interval_minutes,
+          }
+        }
         if (!signal.aborted && request.current === sequence) {
-          accept(next.configuration)
-          setCurrent(next)
+          setCurrent(
+            savedConfig.current.revision === next.configuration_revision
+              ? next
+              : { ...next, verification: null },
+          )
           setReadError(false)
         }
       } catch {
@@ -276,8 +301,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
   const pollError = health === 'failed' || health === 'stale' || health === 'unavailable'
   const ongoing = current.ongoing_hike
   const savedPassword = record(state.baseline).password
-  const verification =
-    savedPassword === current.configuration.password ? current.verification : null
+  const verification = current.verification
   const passwordDirty = !valuesEqual(record(state.value).password, savedPassword)
   const pollingMinutes = new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(
     current.polling_interval_seconds / 60,

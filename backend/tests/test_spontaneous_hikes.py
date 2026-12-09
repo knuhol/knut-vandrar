@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event, select
+from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api import tracking
 from knut_vandrar_backend.main import app
@@ -37,9 +38,7 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
 
     path = "/api/settings/mapshare/discovery"
     assert client.get(path, headers={"Authorization": ""}).status_code == 401
-    assert client.put(
-        "/api/settings/mapshare", json={"active": True, "password": "fixture"}
-    ).is_success
+    assert client.put("/api/settings/mapshare", json={"password": "fixture"}).is_success
     arming = client.put(path, json={"armed": True})
     assert arming.is_success, arming.text
     armed = arming.json()
@@ -214,3 +213,80 @@ def test_visual_gap_boundary(monkeypatch: pytest.MonkeyPatch) -> None:
     for metres, expected in [(249.9, True), (250, True), (250.1, False)]:
         monkeypatch.setattr(recorded_route, "distance", lambda *_, value=metres: value)
         assert bool(recorded_route.visual_connections([left, right])) == expected
+
+
+def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.tracking.imported_evidence import ImportedEvidence
+
+    # A live map only needs the persisted live source, including before its first fix.
+    def unexpected_import(*_: object, **__: object) -> None:
+        pytest.fail("The public live map opened historical evidence.")
+
+    monkeypatch.setattr(ImportedEvidence, "eligible", unexpected_import)
+    now = datetime.now(UTC)
+    start, end = now - timedelta(hours=2), now - timedelta(hours=1)
+    factory = app.state.testing_session_local
+    with factory.begin() as db:
+        ongoing = discovery_fixture(db, start)
+        ongoing.tracking_end_at = end
+        planned = Hike(status=HikeStatus.PLANNED, published=True)
+        db.add(planned)
+        db.flush()
+        hike_id = ongoing.id
+
+        def point(owner: UUID, minute: int, longitude: int, *, valid: bool = True) -> GarminPoint:
+            time = start + timedelta(minutes=minute)
+            return GarminPoint(
+                hike_id=owner,
+                source_id=f"synthetic-unit-{longitude}",
+                recorded_at=time,
+                retrieved_at=now,
+                data={"valid": valid, "coordinates": [longitude, 50], "text": "synthetic note"},
+            )
+
+        db.add_all(
+            [
+                point(hike_id, -1, 1),
+                point(hike_id, 61, 2),
+                point(hike_id, 50, 3, valid=False),
+                point(planned.id, 59, 4),
+            ]
+        )
+
+    path = f"/api/hikes/{hike_id}"
+    anonymous = {"Authorization": ""}
+    empty = client.get(path + "/planned-map", headers=anonymous)
+    assert empty.status_code == 204 and empty.headers["Cache-Control"] == "no-store"
+    empty_progress = client.get(path + "/tracking-progress", headers=anonymous)
+    assert empty_progress.json()["status"] == "unavailable"
+    assert empty_progress.json()["position"] is None
+
+    with factory.begin() as db:
+        db.add_all([point(hike_id, 0, 5), point(hike_id, 60, 6)])
+    for locale in ("en", "cs", "sv"):
+        map_data = client.get(path + "/planned-map", params={"locale": locale}, headers=anonymous)
+        progress = client.get(
+            path + "/tracking-progress", params={"locale": locale}, headers=anonymous
+        )
+        assert map_data.json()["lines"] == [[[5, 50], [6, 50]]]
+        assert progress.json()["position"]["coordinates"] == [6, 50]
+        assert progress.json()["revision"] == map_data.json()["revision"]
+        for response in (map_data, progress):
+            assert "synthetic-unit-" not in response.text and "synthetic note" not in response.text
+
+    with factory.begin() as db:
+        hike = db.get_one(Hike, hike_id)
+        hike.status = HikeStatus.COMPLETED
+        hike.published = False
+    assert client.get(path + "/planned-map", headers=anonymous).status_code == 404
+    assert client.get(path + "/tracking-progress", headers=anonymous).status_code == 404
+
+
+def discovery_fixture(db: Session, start: datetime) -> Hike:
+    from knut_vandrar_backend.tracking.discovery import discover
+
+    config = GarminSettings(id=1, armed_at=start)
+    db.add(config)
+    return discover(db, config, Fix("seed", start, start, {"coordinates": [5, 50], "valid": True}))

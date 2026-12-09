@@ -5,7 +5,7 @@ import { InfoCards } from '@/app/[locale]/hikes/[slug]/components/InfoCards'
 import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import { messages } from '@/i18n/messages'
 
-import type { VisibleHikeCard } from '@/hiking/presentation'
+import type { Hike } from '@/api/hikes'
 
 jest.mock('@/analytics/hikeEvents', () => ({ trackHikeInteraction: jest.fn() }))
 jest.mock('@/app/[locale]/hikes/[slug]/components/VideoModal/VideoModal', () => ({
@@ -14,42 +14,30 @@ jest.mock('@/app/[locale]/hikes/[slug]/components/VideoModal/VideoModal', () => 
   ),
 }))
 
-function renderCards(cards: VisibleHikeCard[], mapShareUrl?: string) {
+function renderCards(cards: Hike['cards']) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
-      <InfoCards
-        mapShareUrl={mapShareUrl}
-        cards={cards}
-        hikeId="hike-123"
-        hikeTitle="Kungsleden"
-        locale="en"
-      />
+      <InfoCards cards={cards} hikeId="hike-123" hikeTitle="Kungsleden" locale="en" />
     </NextIntlClientProvider>,
   )
 }
 
 test('resource activation sends stable context and preserves native link behavior', () => {
-  renderCards([{ type: 'live_position', state: 'active' }], 'https://share.garmin.com/knuhol')
+  renderCards([{ type: 'route', url: 'https://example.test/route' }])
   const link = screen.getByRole('link')
   fireEvent.click(link)
   expect(link).toHaveAttribute('target', '_blank')
-  expect(link).toHaveAttribute('href', 'https://share.garmin.com/knuhol')
+  expect(link).toHaveAttribute('href', 'https://example.test/route')
   expect(trackHikeInteraction).toHaveBeenCalledWith({
     name: 'hike_resource_click',
     hikeId: 'hike-123',
     hikeTitle: 'Kungsleden',
     locale: 'en',
-    resourceType: 'live_position',
+    resourceType: 'route',
   })
   expect(trackHikeInteraction).toHaveBeenCalledTimes(1)
   fireEvent(link, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
   expect(trackHikeInteraction).toHaveBeenCalledTimes(2)
-})
-
-test('inactive resource cards do not send events', () => {
-  renderCards([{ type: 'live_position', state: 'inactive' }])
-  fireEvent.click(screen.getByText(messages.en.Site.resourceTitles.live_position))
-  expect(trackHikeInteraction).not.toHaveBeenCalled()
 })
 
 test('opening and reopening a video records one event per opening', () => {

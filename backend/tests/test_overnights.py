@@ -4,7 +4,6 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from http.client import HTTPMessage
 from io import BytesIO
-from pathlib import Path
 from urllib.request import Request
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -19,6 +18,7 @@ from knut_vandrar_backend.overnights.detect import POLICY, candidates, group
 from knut_vandrar_backend.overnights.service import reconcile
 from knut_vandrar_backend.tracking.garmin import Fix, parse_kml
 from tests.helpers import _db_session, _planned_payload
+from tests.replay_fixtures import synthetic_kml
 
 STOCKHOLM = ZoneInfo("Europe/Stockholm")
 
@@ -111,14 +111,10 @@ def test_tracking_left_on_with_gps_drift() -> None:
     assert stays[0].dates == [date(2026, 9, 17)]
 
 
-def test_bergslagsleden_export_stops_at_the_last_fix() -> None:
-    export = (
-        Path(__file__).resolve().parents[1]
-        / "dev-data"
-        / "ccdc51f5-89d8-4eec-bb91-a97cb7813cb6"
-        / "replay.kml"
-    )
-    fixes = parse_kml(export.read_bytes())
+def test_imported_tracking_stops_at_the_last_fix() -> None:
+    nights = [(when(day, 18, 39), 15 + (day - 17) * 0.02, 59.0) for day in range(17, 31)]
+    departure = (when(30, 8) + timedelta(days=1), 15.3, 59.0)
+    fixes = parse_kml(synthetic_kml([*nights, departure]))
     stays = group(candidates(fixes, fixes[-1].recorded_at, STOCKHOLM, live=False))
     assert [d for stay in stays for d in stay.dates] == [date(2026, 9, d) for d in range(17, 31)]
     assert stays[0].arrival == when(17, 18, 39)

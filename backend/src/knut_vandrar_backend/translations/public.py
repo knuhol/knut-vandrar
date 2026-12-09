@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.reference import Language
+from knut_vandrar_backend.models.tracking import HikeReplay
 from knut_vandrar_backend.models.translation import TranslationFieldPolicy
 from knut_vandrar_backend.translations.core import INVALID_SLUG_CHARACTERS, usable_slug
 from knut_vandrar_backend.translations.fields import (
@@ -217,9 +218,14 @@ def available_hike_locale_sql(db: Session, locale: str) -> ColumnElement[bool]:
     return and_(identity, ~(or_(false(), *(query.exists() for query in missing.values()))))
 
 
+def _public_hike_record() -> ColumnElement[bool]:
+    replay = select(HikeReplay.hike_id).where(HikeReplay.hike_id == Hike.id).correlate(Hike)
+    return and_(Hike.published.is_(True), ~replay.exists())
+
+
 def public_hike(db: Session, locale: str) -> ColumnElement[bool]:
     enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
-    return and_(Hike.published.is_(True), enabled, available_hike_locale_sql(db, locale))
+    return and_(_public_hike_record(), enabled, available_hike_locale_sql(db, locale))
 
 
 def hike_locale_row_condition(
@@ -227,7 +233,7 @@ def hike_locale_row_condition(
 ) -> ColumnElement[bool]:
     public = and_(HikeTranslation.locale_code == locale, available_hike_locale_sql(db, locale))
     if not preview:
-        return and_(Hike.published.is_(True), public)
+        return and_(_public_hike_record(), public)
     has_draft_locale = (
         select(HikeTranslation.hike_id).where(HikeTranslation.locale_code == locale).correlate(None)
     )

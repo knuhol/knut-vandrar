@@ -178,15 +178,12 @@ def test_public_lifecycle_and_private_historical_replay(
     assert client.get(path).status_code == 404
     monkeypatch.setattr(tracking, "settings", local_settings)
     assert client.get("/api/settings/mapshare", headers={"Authorization": ""}).status_code == 401
-    assert (
-        client.put(
-            "/api/settings/mapshare", json={"password": "fixture", "active": True}
-        ).status_code
-        == 200
-    )
+    assert client.put("/api/settings/mapshare", json={"password": "fixture"}).status_code == 200
     settings_path = "/api/settings/mapshare"
-    credentials = {"password": "fixture", "active": True}
-    assert client.get(settings_path).json() == {**credentials, "tracking_interval_minutes": 10}
+    credentials = {"password": "fixture"}
+    configuration = client.get(settings_path).json()
+    revision = configuration.pop("configuration_revision")
+    assert revision and configuration == {**credentials, "tracking_interval_minutes": 10}
     for invalid in (0, -1, 1.5, True):
         assert (
             client.put(
@@ -197,8 +194,8 @@ def test_public_lifecycle_and_private_historical_replay(
     updated = {**credentials, "tracking_interval_minutes": 20}
     assert client.put(settings_path, json=updated).json() == updated
     assert client.put(settings_path, json=credentials).json() == updated
-    assert client.get(settings_path).json() == updated
-    assert client.get(path, headers={"Authorization": ""}).status_code == 404
+    assert client.get(settings_path).json() == {**updated, "configuration_revision": revision}
+    assert client.get(path, headers={"Authorization": ""}).status_code == 401
     from knut_vandrar_backend.models.hike import HikeTranslation
 
     with _db_session(client) as db:
@@ -212,7 +209,7 @@ def test_public_lifecycle_and_private_historical_replay(
             )
         )
         db.commit()
-    assert client.get(path, headers={"Authorization": ""}).status_code == 200
+    assert client.get(path, headers={"Authorization": ""}).status_code == 401
     assert client.get(path).json()["progress"]["position"] is None
 
     def at(minute: int) -> dict[str, Any]:
@@ -285,16 +282,13 @@ def test_public_lifecycle_and_private_historical_replay(
     assert unavailable["status"] == "unavailable"
     assert unavailable["position"] == live["position"]
     assert unavailable["tracking_interval_minutes"] == 20
-    assert client.put(settings_path, json={**credentials, "active": False}).status_code == 200
-    stopped = client.get(f"{prefix}/tracking-progress").json()
-    assert stopped["status"] == "stopped"
-    assert stopped["tracking_interval_minutes"] is None
-    assert stopped["current_walking_metres_per_hour"] is None
-    assert stopped["latest_recorded_at"] == live["latest_recorded_at"]
+    # Polling credentials are independent of the public projection of persisted fixes.
+    assert client.put(settings_path, json={"password": ""}).status_code == 409
+    assert client.get(f"{prefix}/tracking-progress").json()["position"] == live["position"]
 
     with pytest.raises(IntegrityError), app.state.testing_session_local.begin() as db:
         db.add(Hike(id=uuid4(), status=HikeStatus.ONGOING))
-    assert client.get(f"{prefix}/tracking-progress").json()["status"] == "stopped"
+    assert client.get(f"{prefix}/tracking-progress").json()["status"] == "unavailable"
 
     with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
@@ -359,7 +353,7 @@ def test_worker_backfills_and_retries_rate_limited_windows(
         worker, "settings", replace(settings, garmin_mapshare_username="trail-owner")
     )
     with factory.begin() as db:
-        db.add(GarminSettings(id=1, password="fixture", active=True))
+        db.add(GarminSettings(id=1, password="fixture"))
         hike = Hike(
             status=HikeStatus.ONGOING,
             tracking_start_at=START,
@@ -556,8 +550,6 @@ def test_settings_patch_compares_only_edited_fields(client: TestClient) -> None:
     assert change("tracking_interval_minutes", 10, 15) == 200
     assert change("password", "", "another") == 412
     assert change("tracking_interval_minutes", 15, False) == 422
-    assert client.get(path).json() == {
-        "password": "fixture",
-        "active": False,
-        "tracking_interval_minutes": 15,
-    }
+    configuration = client.get(path).json()
+    assert configuration.pop("configuration_revision")
+    assert configuration == {"password": "fixture", "tracking_interval_minutes": 15}

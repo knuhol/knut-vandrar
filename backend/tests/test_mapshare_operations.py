@@ -43,7 +43,7 @@ def test_standalone_checks_only_saved_feed_and_invalidates_on_change(
         assert password == "replacement"
         return [Fix("test", end, end, {"valid": True, "coordinates": [14, 58]})]
 
-    assert client.put(MAPSHARE, json={"password": "replacement", "active": False}).is_success
+    assert client.put(MAPSHARE, json={"password": "replacement"}).is_success
     assert client.get(OPERATIONS).json()["verification"] is None
     assert (
         client.post(
@@ -114,13 +114,11 @@ def test_active_connection_edit_preserves_saved_configuration_and_lifecycle_on_f
         return []
 
     monkeypatch.setattr(connection, "fetch_fixes", verify)
-    body = {"password": "wrong", "active": True, "tracking_interval_minutes": 15}
+    body = {"password": "wrong", "tracking_interval_minutes": 15}
     assert client.put(MAPSHARE, json=body).status_code == 409
-    assert client.get(MAPSHARE).json() == {
-        "password": "fixture",
-        "active": False,
-        "tracking_interval_minutes": 10,
-    }
+    configuration = client.get(MAPSHARE).json()
+    assert configuration.pop("configuration_revision")
+    assert configuration == {"password": "fixture", "tracking_interval_minutes": 10}
     assert client.post(start).status_code == 409
     assert client.get(DISCOVERY).json()["armed_at"] == armed
     for password in ("working", "wrong"):
@@ -205,8 +203,8 @@ def test_password_values_are_absent_from_validation_conflicts_and_diagnostics(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     saved = "private-test-value"
-    assert client.put(MAPSHARE, json={"password": saved, "active": False}).is_success
-    invalid = client.put(MAPSHARE, json={"password": saved * 20, "active": False})
+    assert client.put(MAPSHARE, json={"password": saved}).is_success
+    invalid = client.put(MAPSHARE, json={"password": saved * 20})
     assert invalid.status_code == 422 and saved not in invalid.text
     conflict = client.patch(
         MAPSHARE, json={"changes": [{"path": ["password"], "before": "old", "value": "new"}]}
@@ -280,7 +278,7 @@ def test_planned_hike_with_imported_points_never_reports_live_tracking(
     from knut_vandrar_backend.api import tracking
 
     monkeypatch.setattr(tracking, "settings", replace(settings, garmin_mapshare_username="fixture"))
-    assert client.put(MAPSHARE, json={"password": "fixture", "active": True}).is_success
+    assert client.put(MAPSHARE, json={"password": "fixture"}).is_success
     hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
     now = datetime.now(UTC)
     with app.state.testing_session_local.begin() as db:
@@ -402,3 +400,27 @@ def test_discovery_keeps_matching_area_and_enforces_required_languages(
     assert client.get(f"/api/hikes/{owner}?locale=sv", headers=public).is_success
     assert client.get(f"/api/hikes/{owner}?locale=cs", headers=public).status_code == 404
     assert client.get("/api/translations/processing").json()["jobs"]["total"] == 0
+
+
+def test_mapshare_credential_requires_admin_and_is_written_only_as_ciphertext(
+    client: TestClient,
+) -> None:
+    private = "synthetic-round-trip-fixture"
+    assert client.put(MAPSHARE, json={"password": private, "active": True}).status_code == 422
+    for route in (MAPSHARE, OPERATIONS):
+        response = client.get(route, headers={"Authorization": ""})
+        assert response.status_code == 401 and private not in response.text
+    result = client.put(MAPSHARE, json={"password": private})
+    assert result.is_success and result.headers["Cache-Control"] == "no-store"
+    result = client.get(MAPSHARE)
+    assert result.json()["password"] == private and result.headers["Cache-Control"] == "no-store"
+    status = client.get(OPERATIONS)
+    assert status.json()["configuration_revision"] == result.json()["configuration_revision"]
+    assert private not in status.text and "password" not in status.json()
+    with app.state.testing_session_local.begin() as db:
+        config = db.get_one(GarminSettings, 1)
+        ciphertext = config.password_ciphertext
+        assert ciphertext and private not in ciphertext and config.password == private
+    assert client.put(MAPSHARE, json={"password": private}).is_success
+    with app.state.testing_session_local.begin() as db:
+        assert db.get_one(GarminSettings, 1).password_ciphertext == ciphertext

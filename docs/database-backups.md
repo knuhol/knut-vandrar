@@ -40,6 +40,14 @@ Keep the previous database and associated `rollback-…` media protection until 
 
 From revision `063_live_tracking_only`, a matched backup includes references for recorded GPX, imported KML and any private normalized legacy evidence. Verify those files with the same manifest as the other media. Live inReach observations remain in the database dump. Revision 063 rejects imported point rows, and its normal Alembic upgrade stops when historical imported point rows still need verification. The verified migration stages recovered or lossless evidence before publishing references and retiring the corresponding rows. Keep the revision 061 application, dump and exact media together. Recovering a predecessor after retirement requires that full bundle. [KV-55 evidence cutover](kv-55.md#batch-16-evidence-storage-and-cutover)
 
+## Garmin MapShare credential recovery
+
+From revision `064_private_mapshare`, the Garmin credential in PostgreSQL is a Fernet token. The backend and startup migration use the same persistent `GARMIN_MAPSHARE_ENCRYPTION_KEY` from private deployment configuration. Protect the key under the same access controls as other deployment secrets. Keep a recoverable copy outside the checkout and separately from the PostgreSQL and media archives. An encrypted archive requires the key used by its source deployment. A fresh database can run without a key until a password is configured.
+
+The normal Alembic startup migration encrypts any existing password and retires the public sharing setting in one transaction. If the key is missing or invalid, a populated database stays at the predecessor revision. Starting the backend against an encrypted database also checks decryption, so using a different key fails startup. Restore the original key from the secret backup before retrying. Replacing a lost key does not recover the credential.
+
+Keep the pre-upgrade database, matching media and predecessor application as a private recovery bundle. Its logical dump may contain the previously stored password. Physical PostgreSQL snapshots and WAL that retain pre-migration page versions may also contain it. An Alembic downgrade is blocked to prevent recreating plaintext storage or the public exposure path. Recover forward with the matching key and current application. If a predecessor snapshot must be used for recovery, restore it in isolation and apply the forward migration before restoring public service.
+
 ## Initial filesystem migration
 
 Apply the initial migration against a matched copy of the previous schema and legacy media layout before using the new sync and backup commands. Existing covers are still PostgreSQL blobs at that point. The migration verifies and publishes the files, appends each migrated cover to its hike gallery, and removes the old blob tables in the same database transaction. Any integrity failure aborts the database migration. Files already verified and published can be reused on retry.

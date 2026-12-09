@@ -3,6 +3,7 @@
 import gzip
 import io
 import json
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -11,6 +12,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from typing import Literal
+from unittest.mock import patch
 
 CHECK = Path(__file__).resolve().parents[2] / "scripts" / "check-backup-artifacts.py"
 MEDIA = {
@@ -39,6 +41,31 @@ def tarred(path: str, data: bytes, mode: Literal["w", "w:gz"] = "w") -> bytes:
         member.size = len(data)
         archive.addfile(member, io.BytesIO(data))
     return output.getvalue()
+
+
+class ApprovedReplayFixtures(unittest.TestCase):
+    def test_only_the_original_blob_at_its_approved_path_is_exempt(self) -> None:
+        guard = runpy.run_path(str(CHECK))
+        path, approved = next(iter(guard["APPROVED_REPLAY_BLOBS"].items()))
+        modified = b"0" * 40
+        public = "frontend/public/replay.kml"
+
+        def fake_git(command: str, *_args: str) -> bytes:
+            if command == "ls-files":
+                entry = b"100644 " + approved + b" 0\t"
+                return entry + path.encode() + b"\0" + entry + public.encode() + b"\0"
+            if command == "rev-parse":
+                return b"baseline\n"
+            self.assertEqual(command, "rev-list")
+            return modified + b" " + path.encode() + b"\n"
+
+        tracked = guard["tracked_blobs"]
+        with patch.dict(tracked.__globals__, git=fake_git):
+            self.assertEqual(tracked(None), ({approved: public}, {}))
+            self.assertEqual(
+                tracked("baseline"),
+                ({approved: public}, {path: "private Garmin replay data"}),
+            )
 
 
 class CheckBackupArtifacts(unittest.TestCase):
@@ -109,12 +136,19 @@ class CheckBackupArtifacts(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("database backup ZIP: 'custom/snapshot'", result.stderr)
-        self.assertIn("database companion manifest: 'history/matching-inventory'", result.stderr)
+        self.assertIn(
+            "database companion manifest: 'history/matching-inventory'", result.stderr
+        )
 
     def test_current_and_retired_operational_media_formats(self) -> None:
-        self.put("custom/snapshot", zipped({"manifest.json": json.dumps(MEDIA).encode()}))
         self.put(
-            "other", tarred("manifest.json", b'{"format":"knut-vandrar-media","version":7}', "w:gz")
+            "custom/snapshot", zipped({"manifest.json": json.dumps(MEDIA).encode()})
+        )
+        self.put(
+            "other",
+            tarred(
+                "manifest.json", b'{"format":"knut-vandrar-media","version":7}', "w:gz"
+            ),
         )
         self.put("detached-inventory", json.dumps(MEDIA).encode())
         result = self.check()
@@ -126,7 +160,9 @@ class CheckBackupArtifacts(unittest.TestCase):
     def test_ordinary_fixtures_are_allowed(self) -> None:
         self.put(
             "fixtures/map.zip",
-            zipped({"manifest.json": b'{"version":1,"files":[]}', "route.gpx": b"<gpx/>"}),
+            zipped(
+                {"manifest.json": b'{"version":1,"files":[]}', "route.gpx": b"<gpx/>"}
+            ),
         )
         self.put("fixtures/schema.sql", b"CREATE TABLE sample (id int);")
         self.put("fixtures/sample.dump", b"test snapshot represented by plain text")
@@ -137,20 +173,32 @@ class CheckBackupArtifacts(unittest.TestCase):
     def test_scans_index_from_a_subdirectory(self) -> None:
         self.put("custom/root-file", DUMP)
         (self.root / "subdir").mkdir()
-        (self.root / "custom/root-file").write_bytes(b"only the unstaged file was changed")
+        (self.root / "custom/root-file").write_bytes(
+            b"only the unstaged file was changed"
+        )
         self.assertIn("PostgreSQL dump: 'custom/root-file'", self.check().stderr)
 
     def test_removed_backup_is_detected_in_introduced_history(self) -> None:
         base = self.git("rev-parse", "HEAD").decode().strip()
         self.put("custom/first", DUMP)
-        commit = ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit"]
+        commit = [
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+        ]
         self.git(*commit, "--message=Add simulated dump", "--quiet")
         self.git("rm", "--quiet", "custom/first")
         self.git(*commit, "--message=Remove simulated dump", "--quiet")
         self.assertEqual(self.check().returncode, 0)
-        self.assertIn("PostgreSQL dump: 'custom/first'", self.check("--base", base).stderr)
+        self.assertIn(
+            "PostgreSQL dump: 'custom/first'", self.check("--base", base).stderr
+        )
 
-    def test_temporary_files_and_protections_are_caught_even_with_duplicate_bytes(self) -> None:
+    def test_temporary_files_and_protections_are_caught_even_with_duplicate_bytes(
+        self,
+    ) -> None:
         self.put("custom/.backup-temporary", b"incomplete")
         self.put("custom/.media-pins/incoming.json", b"incomplete")
         self.put("regular", b"incomplete")
@@ -158,3 +206,33 @@ class CheckBackupArtifacts(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("'custom/.backup-temporary'", result.stderr)
         self.assertIn("'custom/.media-pins/incoming.json'", result.stderr)
+
+    def test_private_replay_media_and_environment_paths_are_rejected(self) -> None:
+        for path in (
+            "backend/.replay-data/example/track.kml",
+            "backend/dev-data/example/track.kml",
+            "backend/.media/tracks/example.gpx",
+            "frontend/.admin/session.sqlite",
+            ".env.vps.production",
+        ):
+            self.put(path, b"synthetic private file")
+        self.put(".env.example", b"GARMIN_MAPSHARE_ENCRYPTION_KEY=")
+        self.put(".env.vps.production.example", b"GARMIN_MAPSHARE_ENCRYPTION_KEY=")
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count("private Garmin replay data:"), 2)
+        self.assertEqual(result.stderr.count("private local application data:"), 2)
+        self.assertIn(
+            "private environment configuration: '.env.vps.production'", result.stderr
+        )
+        self.assertNotIn(".example", result.stderr)
+
+    def test_garmin_export_disguised_as_a_fixture_is_rejected(self) -> None:
+        self.put(
+            "fixtures/export.txt",
+            b'<kml><Data name="Valid GPS Fix"/><Data name="Time UTC"/></kml>',
+        )
+        self.put("fixtures/route.kml", b"<kml><Placemark/></kml>")
+        result = self.check()
+        self.assertIn("Garmin tracking export: 'fixtures/export.txt'", result.stderr)
+        self.assertNotIn("route.kml", result.stderr)

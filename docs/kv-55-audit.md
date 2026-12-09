@@ -292,6 +292,8 @@ Each ID is a separate disposition from the final inventory. **PASS** indicates t
 
 All 185 field dispositions passed. The follow-up closed the 25 dispositions still open at the checkpoint.
 
+KV-59 supersedes this audit’s public MapShare URL, password and exposure switch checks. Public live tracking now uses the hike map, and authenticated administration owns the MapShare configuration. [Dynamic maps and Garmin tracking](dynamic-maps.md)
+
 | ID | Field | Implementation | Result | Verification evidence |
 | --- | --- | --- | --- | --- |
 | 001 | English title | [hike_imports.py](../backend/src/knut_vandrar_backend/api/hike_imports.py), [discovery.py](../backend/src/knut_vandrar_backend/tracking/discovery.py), [uploads.py](../backend/src/knut_vandrar_backend/tracks/uploads.py) | **PASS** | Creation omits the title input and seeds the English title. An unnamed planning file yields to recorded GPX metadata. A supplied planning name wins when both are available. |
