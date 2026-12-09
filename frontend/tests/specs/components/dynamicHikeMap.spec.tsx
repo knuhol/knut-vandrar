@@ -4,7 +4,6 @@ import { NextIntlClientProvider } from 'next-intl'
 import type { PlannedMap, TrackingProgress, TrackingReplay } from '@/api/tracking'
 import { DynamicHikeMap } from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/DynamicHikeMap'
 import { PublishActivityContext } from '@/components/HikeActivity'
-import type { ReplayState } from '@/hiking/replay'
 import { messages } from '@/i18n/messages'
 
 jest.mock('@/config/breakpoints', () => ({ responsiveMedia: { tablet: '(min-width: 641px)' } }))
@@ -19,11 +18,7 @@ const mockReadProgress = jest.fn<
   unknown[]
 >()
 const mockReadPlannedMap = jest.fn<
-  Promise<{ ok: boolean; json: () => Promise<PlannedMap> }>,
-  unknown[]
->()
-const mockReadOperationalReplay = jest.fn<
-  Promise<{ ok: boolean; json: () => Promise<ReplayState> }>,
+  Promise<{ status: number; json: () => Promise<PlannedMap> }>,
   unknown[]
 >()
 jest.mock('@/api/tracking', () => ({
@@ -34,9 +29,6 @@ jest.mock('@/api/tracking', () => ({
     },
     '/api/hikes/{hike_id}/tracking-progress': {
       get: (...args: unknown[]) => mockReadProgress(...args),
-    },
-    '/api/hikes/{hike_id}/operational-replay': {
-      get: (...args: unknown[]) => mockReadOperationalReplay(...args),
     },
   }),
 }))
@@ -225,7 +217,7 @@ test('historical replay refreshes KML progress through the website origin', asyn
 
 test('the operational map publishes fresh tracking to the public badges', async () => {
   const replay = { status: 'running', time: '2026-09-17T10:35:00Z', speed: 60 } as const
-  mockReadOperationalReplay.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(replay) })
+  globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(replay) })
   mockReadProgress.mockResolvedValueOnce({
     ok: true,
     json: () =>
@@ -296,7 +288,7 @@ test('loads final stage status when the hike ends during a live visit', async ()
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(progress(500, 15.01)) })
       .mockResolvedValueOnce({ ok: false, status: 404 })
     mockReadPlannedMap.mockResolvedValueOnce({
-      ok: true,
+      status: 200,
       json: () => Promise.resolve({ ...route, hike_status: 'completed' }),
     })
     await act(() => {
@@ -502,3 +494,43 @@ test('updates the tracking interval readout as the latest point ages', async () 
     jest.useRealTimers()
   }
 })
+
+test.each(['en', 'cs', 'sv'] as const)(
+  'distinguishes missing tracking from a map load failure in %s and shows the first fix on refresh',
+  async (locale) => {
+    jest.useFakeTimers()
+    try {
+      mockReadProgress.mockReset()
+      mockReadPlannedMap.mockReset()
+      const firstRequest = Promise.withResolvers<TrackingProgress>()
+      mockReadProgress
+        .mockResolvedValueOnce({ ok: true, json: () => firstRequest.promise })
+        .mockResolvedValue({ ok: true, json: () => Promise.resolve(progress(500, 15.01)) })
+      mockReadPlannedMap.mockResolvedValue({ status: 200, json: () => Promise.resolve(route) })
+      render(
+        <NextIntlClientProvider locale={locale} timeZone="UTC" messages={messages[locale]}>
+          <DynamicHikeMap hikeId="example-hike" overnightStays={[]} timeZone="UTC" ongoing />
+        </NextIntlClientProvider>,
+      )
+      expect(screen.getByText(messages[locale].Site.map.mapLoadFailed)).toBeVisible()
+      await act(async () => {
+        firstRequest.resolve({
+          ...progress(0, 0),
+          status: 'unavailable',
+          position: null,
+          revision: '',
+        })
+        await firstRequest.promise
+      })
+      expect(screen.getByText(messages[locale].Site.map.trackingUnavailable)).toBeVisible()
+      expect(screen.queryByText(messages[locale].Site.map.mapLoadFailed)).not.toBeInTheDocument()
+      expect(mockReadPlannedMap).not.toHaveBeenCalled()
+      await act(() => jest.advanceTimersByTimeAsync(30_000))
+      expect(screen.getByTestId('test-viewport')).toHaveTextContent('15.01,59')
+    } finally {
+      mockReadProgress.mockReset()
+      mockReadPlannedMap.mockReset()
+      jest.useRealTimers()
+    }
+  },
+)

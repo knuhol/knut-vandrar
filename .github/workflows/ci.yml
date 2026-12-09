@@ -82,7 +82,7 @@ jobs:
           python-version-file: .python-version
           cache: pip
           cache-dependency-path: backend/pyproject.toml
-      - name: Check for committed operational backups
+      - name: Check for committed backups and private data
         env:
           BACKUP_CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |

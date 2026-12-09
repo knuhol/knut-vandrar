@@ -287,7 +287,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
                     attempted_at=now,
                     succeeded_at=now,
                 ),
-                GarminSettings(id=1, active=True, password="synthetic test configuration"),
+                GarminSettings(id=1, password="synthetic test configuration"),
                 OvernightStay(
                     hike_id=hike_id,
                     latitude=59,

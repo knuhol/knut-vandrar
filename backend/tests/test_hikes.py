@@ -1,7 +1,6 @@
 """Hike and location API behavior, ordering, and validation."""
 
 import re
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import cast
@@ -1081,52 +1080,27 @@ def test_database_rejects_duplicate_types_only_within_the_same_hike(client: Test
 
 
 @pytest.mark.usefixtures("mapshare_ready")
-@pytest.mark.parametrize(
-    ("status", "enabled", "state"),
-    [
-        ("planned", True, "inactive"),
-        ("planned", False, "inactive"),
-        ("ongoing", True, "active"),
-        ("ongoing", False, "inactive"),
-    ],
-)
-def test_visible_tracking_card_uses_site_password_without_map_progress(
-    client: TestClient,
-    status: str,
-    enabled: bool,
-    state: str,
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("status", ["planned", "ongoing", "completed"])
+def test_public_hike_omits_mapshare_credentials_and_live_card(
+    client: TestClient, status: str
 ) -> None:
-    from knut_vandrar_backend.api import hikes
-    from knut_vandrar_backend.settings import settings
-
-    monkeypatch.setattr(
-        hikes, "settings", replace(settings, garmin_mapshare_username="trail-owner")
-    )
-    assert (
-        client.put(
-            "/api/settings/mapshare", json={"password": "trail", "active": enabled}
-        ).status_code
-        == 200
-    )
+    fake_password = "synthetic-hike-privacy-value"
+    assert client.put("/api/settings/mapshare", json={"password": fake_password}).is_success
     created = client.post(
         "/_test/published-hikes",
         json=_planned_payload(
             status=status,
-            actual_start_at="2026-09-17T08:00:00Z" if status == "ongoing" else None,
+            actual_start_at="2026-09-17T08:00:00Z" if status != "planned" else None,
+            actual_end_at="2026-09-18T08:00:00Z" if status == "completed" else None,
         ),
     )
     assert created.status_code == 201, created.text
     slug = created.json()["translation"]["slug"]
-    response = client.get(f"/api/hikes/en/{slug}")
+    response = client.get(f"/api/hikes/en/{slug}", headers={"Authorization": ""})
     assert response.status_code == 200, response.text
-    hike = response.json()
-    assert hike["live_tracking"] == {"type": "live_position", "state": state}
-    assert all(card["type"] != "live_position" for card in hike["cards"])
-    assert hike["mapshare_url"] == (
-        "https://share.garmin.com/trail-owner" if state == "active" else None
-    )
-    assert hike["mapshare_password"] == ("trail" if state == "active" else None)
+    assert not {"live_tracking", "mapshare_password", "mapshare_url"} & response.json().keys()
+    assert all(card["type"] != "live_position" for card in response.json()["cards"])
+    assert fake_password not in response.text and "share.garmin.com" not in response.text
 
 
 @pytest.mark.usefixtures("mapshare_ready")

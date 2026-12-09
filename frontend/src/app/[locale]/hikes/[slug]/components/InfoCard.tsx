@@ -7,7 +7,6 @@ export function InfoCard({
   title,
   href,
   description,
-  inactive = false,
   onClick,
   onActivate,
   expanded,
@@ -17,7 +16,6 @@ export function InfoCard({
   title: string
   href?: string
   description: string
-  inactive?: boolean
   onActivate?: () => void
   onClick?: () => void
   expanded?: boolean
@@ -30,7 +28,7 @@ export function InfoCard({
   const compactInteraction = film
     ? 'hover:border-orange-dark hover:bg-orange-dark hover:shadow-sm focus-visible:border-orange-dark focus-visible:bg-orange-dark focus-visible:shadow-sm'
     : 'hover:border-forest hover:border-l-orange hover:shadow-sm focus-visible:border-forest focus-visible:border-l-orange focus-visible:shadow-sm'
-  const interactive = Boolean((href || onClick) && !inactive)
+  const interactive = Boolean(href || onClick)
   const Tag = interactive ? (onClick ? 'button' : 'a') : 'article'
 
   return (

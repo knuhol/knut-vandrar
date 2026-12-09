@@ -33,7 +33,7 @@ test('sends only intentional context, with no resource URL, password, query or f
     hikeId: '123',
     hikeTitle: 'Kungsleden',
     locale: 'cs',
-    resourceType: 'live_position',
+    resourceType: 'route',
   })
   expect(tag).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -42,7 +42,7 @@ test('sends only intentional context, with no resource URL, password, query or f
         hike_id: '123',
         hike_title: 'Kungsleden',
         locale: 'cs',
-        resource_type: 'live_position',
+        resource_type: 'route',
         page_location: 'http://localhost/en/hikes/test',
       },
     }),

@@ -180,6 +180,8 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
 @router.get(
     "/api/hikes/{hike_id}/operational-replay",
     responses={404: {"description": "Operational replay is unavailable"}},
+    dependencies=admin,
+    openapi_extra={"x-admin-only": True},
 )
 def status(
     hike_id: UUID, db: DatabaseSession, response: Response, admin: AdminViewer, locale: str = "en"

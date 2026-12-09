@@ -186,9 +186,7 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
         at = playback.time if playback else datetime.now(UTC)
         hiking_progress = None
         try:
-            progress = read_tracking_progress(
-                db, hike, at, replaying=playback is not None, operational=True
-            )
+            progress = read_tracking_progress(db, hike, at, replaying=playback is not None)
             if progress.status != "conflict":
                 hiking_progress = FieldHikingProgress.model_validate(progress, from_attributes=True)
         except HTTPException as error:
@@ -214,7 +212,7 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
                 polling_health=None if playback else operations.polling_health,
                 poll_error=None if playback else operations.poll_error,
                 last_point=operations.last_tracking_point,
-                interval_minutes=operations.configuration.tracking_interval_minutes,
+                interval_minutes=operations.tracking_interval_minutes,
             ),
             stages=stage_summary(db, hike, at),
             hiking_progress=hiking_progress,

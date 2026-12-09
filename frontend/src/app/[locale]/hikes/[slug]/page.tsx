@@ -26,7 +26,7 @@ import { HikeFacts } from './components/HikeFacts'
 import { serverConfig } from '@/config/server'
 import { ButtonLink } from '@/components/Button'
 import { Container } from '@/components/Container'
-import { client, viewerFetch } from '@/api/client'
+import { adminApiHeaders, client, viewerFetch } from '@/api/client'
 import { overnightsClient } from '@/api/tracking'
 import { imageUrl } from '@/api/images'
 import { InfoCards } from '@/app/[locale]/hikes/[slug]/components/InfoCards'
@@ -34,7 +34,7 @@ import { getPathname } from '@/i18n/navigation'
 import { routing, type Locale } from '@/i18n/routing'
 import { getHike, getPhotos, getHikeNeighbors, type Hike } from '@/api/hikes'
 
-import { hikePresentation, locationPresentation, visibleHikeCards } from '@/hiking/presentation'
+import { hikePresentation, locationPresentation } from '@/hiking/presentation'
 import { pageMetadata } from '@/seo/metadata'
 import { metadataDescription } from '@/seo/text'
 import { hikeLanguages, hikePath, hikeSharingImage } from '@/seo/urls'
@@ -111,9 +111,11 @@ export default async function HikePage({ params }: Props) {
 
 async function getTrackingMap(hike: Hike, locale: Locale) {
   const params = { hike_id: hike.id }
-  const local = serverConfig.deploymentEnvironment === 'local'
-  if (local && hike.status === 'ongoing') {
+  const headers =
+    serverConfig.deploymentEnvironment === 'local' ? await adminApiHeaders() : undefined
+  if (headers && hike.status === 'ongoing') {
     const status = await client['/api/hikes/{hike_id}/operational-replay'].get({
+      headers,
       params,
       query: { locale },
     })
@@ -122,11 +124,16 @@ async function getTrackingMap(hike: Hike, locale: Locale) {
         params,
         query: { locale },
       })
-      return { route: map.ok ? await map.json() : undefined, operational: await status.json() }
+      return {
+        route: map.status === 200 ? await map.json() : undefined,
+        operational: await status.json(),
+        trackingUnavailable: map.status === 204,
+      }
     }
   }
-  if (local) {
+  if (headers) {
     const response = await client['/api/hikes/{hike_id}/tracking-replay'].get({
+      headers,
       params,
       query: { locale },
     })
@@ -141,7 +148,10 @@ async function getTrackingMap(hike: Hike, locale: Locale) {
     params,
     query: { locale },
   })
-  return response.ok ? { route: await response.json() } : undefined
+  if (response.status === 204) {
+    return { trackingUnavailable: true }
+  }
+  return response.status === 200 ? { route: await response.json() } : undefined
 }
 
 async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale }) {
@@ -157,7 +167,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
   const plannedMap = trackingMap?.route
   const presentation = hikePresentation(hike)
   const locationData = hike.location && locationPresentation(hike.location)
-  const cards = visibleHikeCards(hike)
+  const cards = hike.cards
   const hasJourney = hasHikeJourney(presentation.details)
   const overviewItem: HikeNavigationItem = { id: 'resources', label: t('hikeOverview') }
   const navigationItems: HikeNavigationItem[] = [
@@ -196,7 +206,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
         <HikeNavigation label={t('pageContents')} items={navigationItems} />
         <HikeOverview
           map={
-            trackingMap && (plannedMap || trackingMap.operational) ? (
+            plannedMap || trackingMap?.operational || hike.status === 'ongoing' ? (
               <DynamicHikeMap
                 draft={!hike.published}
                 key={hike.id}
@@ -208,16 +218,16 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
                 timeZone={hike.time_zone ?? 'Europe/Stockholm'}
                 startsAt={hike.actual_start_at ?? undefined}
                 ongoing={hike.status === 'ongoing'}
-                replay={trackingMap.replay}
-                operational={trackingMap.operational}
+                replay={trackingMap?.replay}
+                operational={trackingMap?.operational}
                 completed={hike.status === 'completed'}
                 aborted={hike.status === 'aborted'}
                 areaName={hike.location?.kind === 'area' ? hike.location.name : undefined}
-                hasMapShareCard={Boolean(hike.mapshare_url)}
+                trackingUnavailable={trackingMap?.trackingUnavailable}
               />
             ) : (
               <section id="map" aria-label={t('map.title')}>
-                <MapUnavailable hasMapShareCard={Boolean(hike.mapshare_url)} />
+                <MapUnavailable />
               </section>
             )
           }
@@ -227,8 +237,6 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
             <section aria-label={t('hikeResources')}>
               <InfoCards
                 cards={cards}
-                mapSharePassword={hike.mapshare_password ?? undefined}
-                mapShareUrl={hike.mapshare_url ?? undefined}
                 hikeId={hike.id}
                 hikeTitle={hike.english_title}
                 locale={locale}

@@ -58,8 +58,10 @@ temp/
 .admin/
 .preview/
 
-# Private uploaded image files
+# Private uploaded media and Garmin recordings
 .media/
+backend/.replay-data/
+backend/dev-data/
 
 # MacOS
 .DS_Store

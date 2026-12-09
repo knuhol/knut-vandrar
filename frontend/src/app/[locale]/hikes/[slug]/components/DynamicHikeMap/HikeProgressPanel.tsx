@@ -147,6 +147,11 @@ export function HikeProgressPanel({
             value={percentage}
           />
         )}
+        {progress && !lastFix && (
+          <p role="status" className="text-sm text-muted">
+            {t('trackingUnavailable')}
+          </p>
+        )}
         {(averageProgress || estimate || elapsedTime) && (
           <div className={group}>
             {(averageProgress || estimate) && (

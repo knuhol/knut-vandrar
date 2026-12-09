@@ -39,10 +39,12 @@ from knut_vandrar_backend.api.translation_configurations import (
     router as translation_configurations_router,
 )
 from knut_vandrar_backend.api.translations import router as translations_router
-from knut_vandrar_backend.database.session import engine
+from knut_vandrar_backend.database.session import SessionLocal, engine
+from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.overnights.osm import enrich_next
 from knut_vandrar_backend.overnights.worker import advance
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking.credentials import decrypt_password
 from knut_vandrar_backend.tracking.discovery import enrich_discovery
 from knut_vandrar_backend.tracking.replay import recover_replay, tick_replay
 from knut_vandrar_backend.tracking.worker import poll
@@ -60,9 +62,17 @@ async def run_periodically(stop: asyncio.Event, job: Callable[[], None], interva
             logging.getLogger(__name__).error("Background job %s failed", job.__name__)
 
 
+def validate_garmin_credential() -> None:
+    with SessionLocal() as db:
+        config = db.get(GarminSettings, 1)
+        if config is not None:
+            decrypt_password(config.password_ciphertext)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Release SQLAlchemy pooled connections when the application stops."""
+    await asyncio.to_thread(validate_garmin_credential)
     local_replay = settings.deployment_environment == "local"
     if local_replay:
         await asyncio.to_thread(recover_replay)

@@ -16,15 +16,16 @@ const hike: OngoingHike = {
 const mockProgress = jest.fn<Promise<{ ok: boolean; json: () => Promise<TrackingProgress> }>, []>()
 
 jest.mock('@/api/tracking', () => ({
-  trackingClient: () => ({
+  trackingClient: (_endpoint: string, adminPreview = false) => ({
     '/api/hikes/ongoing': {
-      get: () => Promise.resolve({ ok: true, json: () => Promise.resolve(hike) }),
+      get: () =>
+        Promise.resolve({ ok: true, json: () => Promise.resolve(adminPreview ? hike : null) }),
     },
     '/api/hikes/{hike_id}/tracking-progress': { get: () => mockProgress() },
   }),
 }))
 
-test('public badges track fresh operational replay, pause, resume, and exhaustion off the map page', async () => {
+test('signed-in preview badges track fresh operational replay, pause, resume, and exhaustion off the map page', async () => {
   const recordedAt = '2026-04-30T12:00:00Z'
   const position = {
     coordinates: [15, 59],
@@ -56,7 +57,7 @@ test('public badges track fresh operational replay, pause, resume, and exhaustio
     await act(() => {
       render(
         <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
-          <HikeActivityProvider locale="en" initialHike={hike}>
+          <HikeActivityProvider locale="en" initialHike={hike} adminPreview>
             <HikeLiveBadge slug={hike.slug} />
             <HikeLiveBadge slug="another-hike" />
           </HikeActivityProvider>

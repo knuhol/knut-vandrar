@@ -15,17 +15,21 @@ import { publicConfig } from '@/config/public'
 import { replayRefreshMs } from '@/hiking/replay'
 import type { Locale } from '@/i18n/routing'
 
-const client = trackingClient(publicConfig.apiBaseUrl)
+const publicClient = trackingClient(publicConfig.apiBaseUrl)
+const adminClient = trackingClient(publicConfig.apiBaseUrl, true)
 
 export function HikeActivityProvider({
   locale,
   initialHike,
+  adminPreview = false,
   children,
 }: {
   locale: Locale
   initialHike: OngoingHike | null
+  adminPreview?: boolean
   children: ReactNode
 }) {
+  const client = adminPreview ? adminClient : publicClient
   const [hike, setHike] = useState(initialHike)
   const [sendingHikeId, setSendingHikeId] = useState<string>()
   const [mapActivity, setMapActivity] = useState<HikeActivity>()
@@ -81,7 +85,7 @@ export function HikeActivityProvider({
       controller.abort()
       globalThis.clearTimeout(timer)
     }
-  }, [locale, mapControlsStatus])
+  }, [client, locale, mapControlsStatus])
 
   const activity =
     mapActivity && !mapActivity.replay && mapActivity.slug === hike?.slug

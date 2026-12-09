@@ -431,9 +431,9 @@ const openGarminConnection = () =>
 const openGarminSettings = () =>
   openEditorSection('garmin-settings', messages.garmin.trackingSettings)
 
-function operations(config: MapShareOperations['configuration']): MapShareOperations {
+function operations(tracking_interval_minutes = 10): MapShareOperations {
   return {
-    configuration: config,
+    tracking_interval_minutes,
     configuration_revision: 'saved-config',
     mapshare_url: 'https://share.garmin.com/fixture',
     polling_interval_seconds: 120,
@@ -448,20 +448,29 @@ function operations(config: MapShareOperations['configuration']): MapShareOperat
     verification: null,
   }
 }
+function garminConfig(snapshot: MapShareOperations, password: string) {
+  return {
+    password,
+    configuration_revision: snapshot.configuration_revision,
+    tracking_interval_minutes: snapshot.tracking_interval_minutes,
+  }
+}
 
 test('failed settings saves retain the input and keep the navigation warning until retry succeeds', async () => {
   const request = jest.mocked(api)
-  let settings = { active: false, password: '', tracking_interval_minutes: 10 }
+  let settings = { password: '', tracking_interval_minutes: 10 }
   let writes = 0
   request.mockImplementation((path, method) => {
     if (path === 'settings/mapshare/operations') {
-      return Promise.resolve(operations(settings))
+      return Promise.resolve(operations(settings.tracking_interval_minutes))
     }
     if (path !== 'settings/mapshare') {
       return Promise.resolve({})
     }
     if (method !== 'PATCH') {
-      return Promise.resolve(settings)
+      return Promise.resolve(
+        garminConfig(operations(settings.tracking_interval_minutes), settings.password),
+      )
     }
     if (++writes === 1) {
       return Promise.reject(new Error('Offline'))
@@ -547,12 +556,15 @@ test('nested records open in the owning hike section', () => {
 
 test('discovery requires saved input and confirmation for both transitions', async () => {
   const request = jest.mocked(api)
-  const snapshot = operations({ active: false, password: 'public', tracking_interval_minutes: 10 })
+  const snapshot = operations()
   const armedAt = '2026-09-17T08:00:00Z'
   const armedRefresh = Promise.withResolvers<Json>()
   request.mockImplementation((path, method, body) => {
     if (path === 'settings/mapshare/operations') {
       return snapshot.discovery.armed_at ? armedRefresh.promise : Promise.resolve({ ...snapshot })
+    }
+    if (path === 'settings/mapshare') {
+      return Promise.resolve(garminConfig(snapshot, 'synthetic-current-password'))
     }
     if (path === 'settings/mapshare/discovery' && method === 'PUT') {
       const armed = (body as { armed: boolean }).armed
@@ -569,7 +581,7 @@ test('discovery requires saved input and confirmation for both transitions', asy
     expect(status.getByRole('region', { name: messages.garmin.activity })).not.toContainElement(arm)
     const connection = openGarminConnection()
     const password = connection.getByLabelText(messages.mapsharePassword)
-    expect(password).toHaveAttribute('type', 'text')
+    expect(password).toHaveAttribute('type', 'password')
     expect(connection.getByRole('button', { name: messages.garmin.copyPassword })).toBeEnabled()
     fireEvent.change(password, { target: { value: 'editing' } })
     openGarminStatus()
@@ -625,10 +637,14 @@ test('discovery requires saved input and confirmation for both transitions', asy
 test('idle tracking shows a fixed timestamp for the previous successful poll', async () => {
   jest.useFakeTimers()
   try {
-    const snapshot = operations({ active: false, password: 'saved', tracking_interval_minutes: 10 })
+    const snapshot = operations()
     const previousPoll = new Date(Date.now() - 30_000).toISOString()
     snapshot.last_successful_poll = previousPoll
-    jest.mocked(api).mockResolvedValue(snapshot)
+    jest
+      .mocked(api)
+      .mockImplementation((path) =>
+        Promise.resolve(path === 'settings/mapshare' ? garminConfig(snapshot, 'saved') : snapshot),
+      )
     renderGarmin()
     const panel = await screen.findByRole('region', { name: messages.garmin.status })
     const poll = within(panel).getByRole('time')
@@ -647,13 +663,16 @@ test('failed status refresh keeps the draft, focus and last known poll diagnosti
   jest.useFakeTimers()
   try {
     const request = jest.mocked(api)
-    const snapshot = operations({ active: false, password: 'saved', tracking_interval_minutes: 10 })
+    const snapshot = operations()
     snapshot.polling_expected = true
     snapshot.polling_health = 'healthy'
     snapshot.last_tracking_point = new Date(Date.now() - 25 * 60_000).toISOString()
     snapshot.ongoing_hike = { id: 'ongoing-id', name: 'Ongoing example' }
     snapshot.discovery = { ongoing: true, can_arm: false, armed_at: null }
-    request.mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error('Offline'))
+    request
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(garminConfig(snapshot, 'saved'))
+      .mockRejectedValueOnce(new Error('Offline'))
     renderGarmin()
     const connection = await openGarminSection(messages.garmin.configuration)
     const password = connection.getByLabelText(messages.mapsharePassword)
@@ -682,7 +701,8 @@ test('failed status refresh keeps the draft, focus and last known poll diagnosti
 
 test('Garmin saves each panel independently and ties the connection result to the saved password', async () => {
   const request = jest.mocked(api).mockReset()
-  const snapshot = operations({ active: false, password: 'current', tracking_interval_minutes: 10 })
+  const snapshot = operations()
+  let savedPassword = 'current'
   const tested = { status: 'empty' as const, tested_at: '2026-09-17T08:00:00Z' }
   request.mockImplementation((path, method, body) => {
     if (path === 'settings/mapshare/operations') {
@@ -693,19 +713,22 @@ test('Garmin saves each panel independently and ties the connection result to th
       snapshot.verification = tested
       return Promise.resolve(tested)
     }
+    if (path === 'settings/mapshare' && method === 'GET') {
+      return Promise.resolve(garminConfig(snapshot, savedPassword))
+    }
     if (path === 'settings/mapshare' && method === 'PATCH') {
       const [edit] = (body as { changes: { path: string[]; value: string | number }[] }).changes
       if (edit.path[0] === 'password') {
-        snapshot.configuration = { ...snapshot.configuration, password: String(edit.value) }
+        savedPassword = String(edit.value)
         snapshot.configuration_revision = 'new-config'
         snapshot.verification = null
       } else {
-        snapshot.configuration = {
-          ...snapshot.configuration,
-          tracking_interval_minutes: Number(edit.value),
-        }
+        snapshot.tracking_interval_minutes = Number(edit.value)
       }
-      return Promise.resolve(snapshot.configuration)
+      return Promise.resolve({
+        password: savedPassword,
+        tracking_interval_minutes: snapshot.tracking_interval_minutes,
+      })
     }
     return Promise.reject(new Error('Unexpected request'))
   })
@@ -753,9 +776,14 @@ test('Garmin saves each panel independently and ties the connection result to th
   expect(savePassword).toBeEnabled()
   await clickAndSettle(savePassword)
   expect(request).not.toHaveBeenCalledWith('settings/mapshare', 'PATCH', expect.anything())
-  fireEvent.change(connection.getByLabelText(messages.mapsharePassword), {
-    target: { value: 'proposed' },
-  })
+  const password = connection.getByLabelText(messages.mapsharePassword)
+  expect(password).toHaveAttribute('type', 'password')
+  fireEvent.click(connection.getByRole('button', { name: messages.garmin.showPassword }))
+  expect(password).toHaveAttribute('type', 'text')
+  expect(password).toHaveValue('current')
+  fireEvent.change(password, { target: { value: 'proposed' } })
+  fireEvent.click(connection.getByRole('button', { name: messages.garmin.hidePassword }))
+  expect(password).toHaveAttribute('type', 'password')
   await clickAndSettle(testConnection)
   expect(connection.getByText(messages.garmin.verification.empty)).toBeVisible()
   expect(request).not.toHaveBeenCalledWith('settings/mapshare', 'PATCH', expect.anything())
@@ -785,12 +813,14 @@ test('Garmin saves each panel independently and ties the connection result to th
 
 test('Garmin displays test progress and reports failed connection diagnostics in the test alert', async () => {
   const request = jest.mocked(api)
-  const snapshot = operations({ active: false, password: 'stored', tracking_interval_minutes: 10 })
+  const snapshot = operations()
   const response = Promise.withResolvers<Json>()
   request.mockImplementation((path) =>
     path.startsWith('settings/mapshare/connection-test')
       ? response.promise
-      : Promise.resolve({ ...snapshot }),
+      : Promise.resolve(
+          path === 'settings/mapshare' ? garminConfig(snapshot, 'stored') : { ...snapshot },
+        ),
   )
 
   renderGarmin()
@@ -821,18 +851,19 @@ test('Garmin displays test progress and reports failed connection diagnostics in
 })
 
 test('a failed connection test cannot mask a subsequently saved configuration', async () => {
-  const snapshot = operations({ active: false, password: 'stored', tracking_interval_minutes: 10 })
-  const updated = {
+  const snapshot = operations()
+  const updated: MapShareOperations = {
     ...snapshot,
     configuration_revision: 'updated',
-    configuration: { ...snapshot.configuration, password: 'updated' },
     verification: { status: 'empty', tested_at: '2026-09-17T09:00:00Z' },
   }
   jest
     .mocked(api)
     .mockResolvedValueOnce(snapshot)
+    .mockResolvedValueOnce(garminConfig(snapshot, 'stored'))
     .mockRejectedValueOnce(new Error('Previous test failed'))
-    .mockResolvedValue(updated)
+    .mockResolvedValueOnce(updated)
+    .mockResolvedValue(garminConfig(updated, 'updated'))
   renderGarmin()
   const connection = await openGarminSection(messages.garmin.configuration)
   fireEvent.click(connection.getByRole('button', { name: messages.garmin.test }))

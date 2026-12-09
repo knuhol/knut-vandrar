@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from cryptography.fernet import Fernet
 from dotenv import load_dotenv
 from pydantic import SecretStr
 from sqlalchemy.engine import URL, make_url
@@ -52,6 +53,20 @@ def _write_token() -> SecretStr | None:
     return SecretStr(value)
 
 
+def _garmin_encryption_key() -> SecretStr | None:
+    name = "GARMIN_MAPSHARE_ENCRYPTION_KEY"
+    value = os.getenv(name, "").strip()
+    if not value:
+        return None
+    if re.fullmatch(r"[A-Za-z0-9_-]{43}=", value) is None:
+        raise RuntimeError(f"{name} must be a Fernet key")
+    try:
+        Fernet(value)
+    except ValueError:
+        raise RuntimeError(f"{name} must be a Fernet key") from None
+    return SecretStr(value)
+
+
 def _database_url() -> URL:
     """Use the local URL on the host; derive the service URL in Compose."""
     database_url = os.getenv("DATABASE_URL", "").strip()
@@ -92,6 +107,7 @@ class Settings:
     deployment_environment: str = "prod"
     garmin_mapshare_username: str | None = None
     garmin_poll_seconds: int = 120
+    garmin_encryption_key: SecretStr | None = field(default=None, repr=False)
     replay_root: Path = Path(__file__).resolve().parents[2] / "dev-data"
 
     @property
@@ -131,6 +147,7 @@ def load_settings() -> Settings:
         deployment_environment=environment,
         garmin_mapshare_username=garmin_username or None,
         garmin_poll_seconds=garmin_poll_seconds,
+        garmin_encryption_key=_garmin_encryption_key(),
     )
 
 

@@ -45,7 +45,6 @@ from knut_vandrar_backend.api.schemas.hike import (
     HikeSummaryRead,
     HikeWrite,
     InfoCard,
-    LivePositionCard,
     OngoingHikeRead,
     WandChange,
 )
@@ -215,7 +214,9 @@ def get_ongoing_hike(
     hike = active[0]
     if not admin and not hike.published:
         return None
-    if (not local_replay_available() or not hike.published) and hike.id == active_replay_id(db):
+    if (not admin or not local_replay_available() or not hike.published) and (
+        hike.id == active_replay_id(db)
+    ):
         return None
     translation = _display_translation(db, hike, locale)
     return (
@@ -982,24 +983,10 @@ def _detail(
     ordered_cards = db.scalars(
         select(HikeInfoCard)
         .join(InfoCardType, HikeInfoCard.type == InfoCardType.type)
-        .where(HikeInfoCard.hike_id == hike.id, HikeInfoCard.type != "live_position")
+        .where(HikeInfoCard.hike_id == hike.id)
         .order_by(card_order, HikeInfoCard.sort_order, HikeInfoCard.id)
     )
     cards = [card_adapter.validate_python(item.data) for item in ordered_cards]
-    live_tracking = None
-    mapshare_url = None
-    mapshare_password = None
-    operational_replay = hike.status == HikeStatus.ONGOING and hike.id == active_replay_id(db)
-    if hike.status == HikeStatus.ONGOING and not operational_replay:
-        mapshare = db.get(GarminSettings, 1)
-        url = settings.garmin_mapshare_url
-        if mapshare and mapshare.active and mapshare.password and url:
-            mapshare_url = HttpUrl(url)
-            mapshare_password = mapshare.password
-    if hike.status in {HikeStatus.PLANNED, HikeStatus.ONGOING} and not operational_replay:
-        live_tracking = LivePositionCard(
-            type="live_position", state="active" if mapshare_url else "inactive"
-        )
     actual_stop = (public_route or not admin) and hike.status == HikeStatus.ABORTED
     first_stage = last_stage = None
     if hike.track_collection_id and hike.route_direction:
@@ -1104,9 +1091,6 @@ def _detail(
             and (hike.published or item.locale_code == code)
         ],
         cards=cards,
-        live_tracking=live_tracking,
-        mapshare_url=mapshare_url,
-        mapshare_password=mapshare_password,
         achievements=[
             AchievementRead.model_validate(read_authored(db, "achievement", item, locale))
             for item in db.scalars(
