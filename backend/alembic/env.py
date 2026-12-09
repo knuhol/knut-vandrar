@@ -34,6 +34,7 @@ def run_migrations_online() -> None:
                 config.get_section(config.config_ini_section),
                 prefix="sqlalchemy.",
                 poolclass=pool.NullPool,
+                hide_parameters=True,
             )
             connection = stack.enter_context(connectable.connect())
         config.attributes["media_locks"] = stack

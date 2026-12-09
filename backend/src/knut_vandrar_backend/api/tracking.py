@@ -1,5 +1,6 @@
 """Public route and progress reads, plus authenticated, read-only historical replay."""
 
+import hashlib
 import logging
 from datetime import UTC, datetime, timedelta
 from statistics import median
@@ -9,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
-from sqlalchemy import func
+from sqlalchemy import Select, false, func
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
@@ -18,7 +19,7 @@ from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.schemas.hike import BulkWandChange
 from knut_vandrar_backend.api.schemas.overnight import OvernightStayRead
-from knut_vandrar_backend.hikes.lifecycle import hike_zone, tracking_window
+from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone, tracking_window
 from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
@@ -176,11 +177,20 @@ def _route(db: DatabaseSession, hike: Hike) -> CompiledRoute:
         raise HTTPException(404, "Planned route unavailable") from exc
 
 
-def _inreach_fixes(db: DatabaseSession, hike: Hike) -> list[Fix]:
-    fixes = inreach_fixes(db, hike)
-    if not fixes:
-        raise HTTPException(404, "Tracking geometry unavailable")
-    return fixes
+def live_map_points(hike: Hike, sync: GarminSync | None, now: datetime) -> Select[GarminPoint]:
+    start, _ = tracking_window(hike)
+    since = utc(sync.started_at) if start is None and sync else None
+    query = eligible_live_points(hike, since=since, until=now)
+    return query.where(false()) if start is None and since is None else query
+
+
+def _fix(row: GarminPoint) -> Fix:
+    return Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data)
+
+
+def _geometry_revision(count: int, latest: Fix) -> str:
+    value = f"{count}:{latest.recorded_at.isoformat()}:{latest.data['coordinates']}"
+    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def _position(route: CompiledRoute, projection: Projection) -> Position:
@@ -355,20 +365,43 @@ def _stage_statuses(stages: list[AdminStageRead]) -> dict[str, StageStatus]:
 @router.get(
     "/{hike_id:uuid}/planned-map",
     response_model=PlannedMap,
-    responses={404: {"description": "The planned route is unavailable"}},
+    responses={
+        204: {"description": "The hike has no live tracking geometry yet"},
+        404: {"description": "The planned route is unavailable"},
+    },
 )
 def get_planned_map(
-    hike_id: UUID, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
-) -> PlannedMap:
+    hike_id: UUID, db: DatabaseSession, response: Response, admin: AdminViewer, locale: str = "en"
+) -> PlannedMap | Response:
+    response.headers["Cache-Control"] = "no-store"
     hike = require_visible_hike(db, hike_id, locale, admin)
+    playback = _map_playback(db, hike_id) if hike.status == HikeStatus.ONGOING else None
     if not hike.track_collection_id:
-        fixes = _inreach_fixes(db, hike)
+        now = datetime.now(UTC)
+        if hike.status == HikeStatus.ONGOING:
+            fixes = [
+                _fix(row)
+                for row in db.scalars(
+                    live_map_points(
+                        hike, db.get(GarminSync, hike_id), playback.time if playback else now
+                    )
+                )
+            ]
+            if not fixes:
+                return Response(status_code=204, headers={"Cache-Control": "no-store"})
+        elif hike.status in TERMINAL:
+            # Keep the existing published route for completed hikes without a route template.
+            fixes = inreach_fixes(db, hike, until=now)
+        else:
+            fixes = []
+        if not fixes:
+            raise HTTPException(404, "Tracking geometry unavailable")
         points = [fix.data["coordinates"] for fix in fixes]
         xs, ys = zip(*points, strict=True)
         config, style, tokens = presentation()
         return PlannedMap(
             tracking_only=True,
-            revision=f"{len(fixes)}:{fixes[-1].source_id}",
+            revision=_geometry_revision(len(fixes), fixes[-1]),
             hike_status=hike.status,
             lines=[points] if len(points) > 1 else [[points[0], points[0]]],
             bounds=[[min(xs), min(ys)], [max(xs), max(ys)]],
@@ -608,11 +641,14 @@ _live_snapshot: tuple[tuple[object, ...], Progress] | None = None
 def _live_progress(
     db: DatabaseSession,
     hike: Hike,
-    sync: GarminSync,
+    sync: GarminSync | None,
     route: CompiledRoute,
     now: datetime,
-    tracking_interval_minutes: int | None = None,
-    time_zone: ZoneInfo | None = TRACKING_TIME_ZONE,
+    tracking_interval_minutes: int | None,
+    time_zone: ZoneInfo | None,
+    *,
+    live_only: bool,
+    replaying: bool,
 ) -> Progress:
     global _live_snapshot
     start, end = tracking_window(hike)
@@ -621,19 +657,29 @@ def _live_progress(
         route.revision,
         start,
         end,
-        sync.succeeded_at,
+        sync.started_at if sync else None,
+        sync.succeeded_at if sync else None,
         _local_midnight(now, time_zone) if time_zone else None,
+        live_only,
+        now if replaying else None,
     )
     snapshot = _live_snapshot
-    if snapshot and snapshot[0] == key:
+    if sync and snapshot and snapshot[0] == key:
         progress = snapshot[1]
     else:
-        fixes = inreach_fixes(db, hike, until=now)
+        fixes = (
+            [_fix(row) for row in db.scalars(live_map_points(hike, sync, now))]
+            if live_only
+            else inreach_fixes(db, hike, until=now)
+        )
         progress = _progress(route, fixes, now, time_zone=time_zone)
-        _live_snapshot = (key, progress)
+        if sync:
+            _live_snapshot = (key, progress)
 
     status = progress.status
-    if sync.succeeded_at is None or sync.attempted_at > sync.succeeded_at:
+    if (sync and (sync.succeeded_at is None or sync.attempted_at > sync.succeeded_at)) or (
+        sync is None and progress.latest_recorded_at is None
+    ):
         status = "unavailable"
     elif (
         status == "active"
@@ -654,6 +700,15 @@ def _live_progress(
     )
 
 
+def _map_playback(db: DatabaseSession, hike_id: UUID) -> ReplayState | None:
+    if settings.deployment_environment != "local":
+        return None
+    session = db.get(HikeReplay, hike_id)
+    if session is None:
+        return None
+    return replay_state(session)
+
+
 @router.get(
     "/{hike_id:uuid}/tracking-progress",
     response_model=Progress,
@@ -670,18 +725,14 @@ def get_tracking_progress(
     requested = require_visible_hike(db, hike_id, locale, admin)
     if requested.status not in (HikeStatus.PLANNED, HikeStatus.ONGOING):
         raise HTTPException(404, "Live tracking unavailable")
-    session = (
-        db.get(HikeReplay, hike_id)
-        if settings.deployment_environment == "local" and requested.status == HikeStatus.ONGOING
-        else None
-    )
-    playback = replay_state(session) if session else None
+    playback = _map_playback(db, hike_id) if requested.status == HikeStatus.ONGOING else None
     progress = read_tracking_progress(
         db,
         requested,
         playback.time if playback else datetime.now(UTC),
         replaying=playback is not None,
         include_stages=True,
+        live_only=True,
     )
     progress.operational_replay = playback
     return progress
@@ -694,43 +745,64 @@ def read_tracking_progress(
     *,
     replaying: bool,
     include_stages: bool = False,
-    operational: bool = False,
+    live_only: bool = False,
 ) -> Progress:
+    sync = db.get(GarminSync, requested.id)
     if not requested.track_collection_id:
-        if inreach_source(db, requested) == "live":
-            query = eligible_live_points(requested).order_by(None)
-            row = db.scalar(
-                query.order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()).limit(
-                    1
-                )
+        if requested.status != HikeStatus.ONGOING:
+            return Progress(
+                revision="",
+                status="notStarted",
+                completed=0,
+                remaining=0,
+                percentage=0,
+                backtracked=0,
             )
-            if not row:
-                raise HTTPException(404, "Tracking geometry unavailable")
-            latest = Fix(row.source_id, row.recorded_at, row.retrieved_at, row.data)
-            count, first = db.execute(
-                query.with_only_columns(
-                    func.count(GarminPoint.source_id), func.min(GarminPoint.recorded_at)
+        if live_only or inreach_source(db, requested) == "live":
+            query = (
+                live_map_points(requested, sync, now)
+                if live_only
+                else eligible_live_points(requested, until=now)
+            ).order_by(None)
+            # Keep the latest fix and the geometry revision's count in one database snapshot.
+            snapshot = db.execute(
+                query.add_columns(func.count().over(), func.min(GarminPoint.recorded_at).over())
+                .order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc())
+                .limit(1)
+            ).one_or_none()
+            if snapshot:
+                row, count, first = snapshot
+                latest = _fix(row)
+            else:
+                if not live_only:
+                    raise HTTPException(404, "Tracking geometry unavailable")
+                return Progress(
+                    revision="",
+                    status="unavailable",
+                    completed=None,
+                    remaining=0,
+                    percentage=0,
+                    backtracked=0,
                 )
-            ).one()
         else:
-            fixes = _inreach_fixes(db, requested)
+            fixes = inreach_fixes(db, requested, until=now)
+            if not fixes:
+                raise HTTPException(404, "Tracking geometry unavailable")
             latest, count, first = fixes[-1], len(fixes), fixes[0].recorded_at
         config = db.get(GarminSettings, 1)
         status: TrackStatus = "notStarted"
-        active = replaying or (
-            requested.status == HikeStatus.ONGOING
-            and config
-            and (operational or config.active)
-            and config.password
-            and settings.garmin_feed_url
+        active = (
+            replaying
+            or live_only
+            or bool(config and config.password_ciphertext and settings.garmin_feed_url)
         )
         if active:
             status = "awaiting" if now - utc(latest.recorded_at) >= FRESH_FIX_WINDOW else "active"
-        elif requested.status == HikeStatus.ONGOING:
+        else:
             status = "stopped"
         metres = float(requested.distance_km or 0) * 1000
         return Progress(
-            revision=f"{count}:{latest.source_id}",
+            revision=_geometry_revision(count, latest),
             status=status,
             position=Position(
                 coordinates=latest.data["coordinates"],
@@ -768,33 +840,39 @@ def read_tracking_progress(
     hikes = ongoing_hikes(db)
     if len(hikes) != 1:
         return blank.model_copy(update={"status": "conflict"})
-    hike = hikes[0]
-    sync = db.get(GarminSync, requested.id)
-    if sync is None:
-        return blank.model_copy(update={"status": "unavailable"})
     config = db.get(GarminSettings, 1)
-    time_zone = hike_zone(hike)
-    if replaying or (
-        settings.garmin_feed_url and config and (operational or config.active) and config.password
-    ):
-        interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
-        progress = _live_progress(
-            db,
-            hike,
-            sync,
-            route,
-            now,
-            interval,
-            time_zone=time_zone,
-        )
-        return progress.model_copy(update={"stage_statuses": blank.stage_statuses})
-    progress = _live_progress(db, hike, sync, route, now, time_zone=time_zone)
-    return progress.model_copy(update={"status": "stopped", "stage_statuses": blank.stage_statuses})
+    if sync is None and not live_only:
+        return blank.model_copy(update={"status": "unavailable"})
+    active = (
+        replaying
+        or live_only
+        or bool(settings.garmin_feed_url and config and config.password_ciphertext)
+    )
+    interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
+    progress = _live_progress(
+        db,
+        requested,
+        sync,
+        route,
+        now,
+        interval if active else None,
+        hike_zone(requested),
+        live_only=live_only,
+        replaying=replaying,
+    )
+    return progress.model_copy(
+        update={
+            "status": progress.status if active else "stopped",
+            "stage_statuses": blank.stage_statuses,
+        }
+    )
 
 
 @router.get(
     "/{hike_id:uuid}/tracking-replay",
     response_model=Replay,
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
 )
 def get_tracking_replay(
     hike_id: UUID,

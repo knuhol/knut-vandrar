@@ -116,14 +116,3 @@ export function locationPresentation(location: Location): {
     },
   }
 }
-
-export type VisibleHikeCard = Hike['cards'][number] | NonNullable<Hike['live_tracking']>
-
-export function visibleHikeCards(
-  hike: Pick<Hike, 'status' | 'cards' | 'live_tracking'>,
-): VisibleHikeCard[] {
-  if (hike.live_tracking && (hike.status === 'planned' || hike.status === 'ongoing')) {
-    return [hike.live_tracking, ...hike.cards]
-  }
-  return hike.cards
-}

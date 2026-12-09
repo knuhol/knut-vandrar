@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from knut_vandrar_backend.api.auth import require_admin_auth
-from knut_vandrar_backend.api.editing import FieldProblem, SectionPatch
+from knut_vandrar_backend.api.editing import SectionPatch
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
@@ -31,51 +31,59 @@ from knut_vandrar_backend.tracking.connection import (
     saved_verification,
     verify_connection,
 )
+from knut_vandrar_backend.tracking.credentials import GarminCredentialError
 from knut_vandrar_backend.tracking.discovery import lock_tracking, reset_discovery
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.replay import active_replay_id
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 
+
+def prevent_credential_caching(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+
+
 router = APIRouter(
     prefix="/api/settings/mapshare",
     tags=["tracking"],
-    dependencies=[Depends(require_admin_auth)],
+    dependencies=[Depends(require_admin_auth), Depends(prevent_credential_caching)],
 )
 
 
 class MapShareSettings(BaseModel):
-    password: str = Field(max_length=256)
-    active: bool
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(max_length=256, repr=False)
     tracking_interval_minutes: int = Field(
         default=DEFAULT_TRACKING_INTERVAL_MINUTES, strict=True, gt=0, le=2_147_483_647
     )
 
-    @model_validator(mode="after")
-    def require_public_password(self) -> "MapShareSettings":
-        if self.active and not self.password.strip():
-            raise FieldProblem("password", "Enter a password to show MapShare on the public site.")
-        return self
+
+class MapShareConfigurationRead(MapShareSettings):
+    configuration_revision: str
 
 
 def read_settings(config: GarminSettings | None) -> MapShareSettings:
     if config is None:
-        return MapShareSettings(password="", active=False)
+        return MapShareSettings(password="")
     return MapShareSettings(
         password=config.password,
-        active=config.active,
         tracking_interval_minutes=config.tracking_interval_minutes,
     )
 
 
 @router.get("", openapi_extra={"x-admin-only": True})
-def get_mapshare_settings(db: DatabaseSession) -> MapShareSettings:
-    return read_settings(db.get(GarminSettings, 1))
+def get_mapshare_settings(db: DatabaseSession) -> MapShareConfigurationRead:
+    configuration = read_settings(db.get(GarminSettings, 1))
+    return MapShareConfigurationRead(
+        **configuration.model_dump(),
+        configuration_revision=connection_revision(configuration.password),
+    )
 
 
 def lock_settings(db: DatabaseSession) -> GarminSettings:
     lock_tracking(db)
-    db.execute(insert(GarminSettings).values(id=1, password="").on_conflict_do_nothing())
+    db.execute(insert(GarminSettings).values(id=1).on_conflict_do_nothing())
     config = db.get(GarminSettings, 1, with_for_update=True)
     assert config is not None
     return config
@@ -107,14 +115,16 @@ def save_settings(
             )
         hikes = ongoing_hikes(db)
         verification = require_connection(body.password) if hikes or config.armed_at else None
-        config.password = body.password
+        try:
+            config.password = body.password
+        except GarminCredentialError as exc:
+            raise HTTPException(503, str(exc)) from None
         config.verification = None
         if verification:
             remember_verification(config, verification)
             config.discovery_next_poll = None
             if hikes and (sync := db.get(GarminSync, hikes[0].id)):
                 sync.retry_after = None
-    config.active = body.active
     if (
         "tracking_interval_minutes" in body.model_fields_set
         and config.tracking_interval_minutes != body.tracking_interval_minutes
@@ -227,7 +237,7 @@ type PollingHealth = Literal["idle", "waiting", "healthy", "failed", "stale", "u
 
 
 class MapShareOperations(BaseModel):
-    configuration: MapShareSettings
+    tracking_interval_minutes: int
     configuration_revision: str
     mapshare_url: str | None
     polling_interval_seconds: int
@@ -288,10 +298,10 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
     config, hike_id, title, sync, point = rows[0]
     discovery = discovery_state(config, hike_id is not None)
     trigger = str(hike_id) if hike_id else "discovery" if discovery.armed_at else None
-    configuration = read_settings(config)
-    revision = connection_revision(configuration.password)
+    password = config.password if config else ""
+    revision = connection_revision(password)
     current_target = bool(
-        trigger and config and config.poll_target == poll_target(configuration.password, trigger)
+        trigger and config and config.poll_target == poll_target(password, trigger)
     )
     attempted = (
         config.poll_attempted_at
@@ -319,7 +329,9 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
     else:
         health = "healthy"
     operations = MapShareOperations(
-        configuration=configuration,
+        tracking_interval_minutes=(
+            config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
+        ),
         configuration_revision=revision,
         mapshare_url=settings.garmin_mapshare_url,
         polling_interval_seconds=interval,

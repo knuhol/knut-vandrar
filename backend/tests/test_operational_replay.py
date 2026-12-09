@@ -43,20 +43,40 @@ from knut_vandrar_backend.tracking.fixtures import load_recording
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracks.gpx import store
 from tests.helpers import _db_session
+from tests.replay_fixtures import synthetic_kml
 
-SOURCE = UUID("8275df26-f78b-45bb-8638-afee0da03c7e")
-ROOT = Path(__file__).resolve().parents[1] / "dev-data"
+SOURCE = UUID("00000000-0000-4000-8000-000000000001")
 FIELD = "/api/admin/field"
 TOOLS = "/api/admin/replay"
 
 
+@pytest.fixture()
+def replay_root(tmp_path: Path) -> Path:
+    start = datetime(2026, 8, 24, 8, tzinfo=ZoneInfo("Europe/Stockholm"))
+    points = []
+    longitude = 15.0
+    for day in range(5):
+        morning = start + timedelta(days=day)
+        for step in range(11):
+            points.append((morning + timedelta(minutes=10 * step), longitude, 59.0))
+            longitude += 0.003
+        if day < 4:
+            points.append((morning + timedelta(hours=10, minutes=30), longitude, 59.0))
+            longitude += 0.003
+    root = tmp_path / "replay"
+    source = root / str(SOURCE)
+    source.mkdir(parents=True)
+    (source / "fixture.kml").write_bytes(synthetic_kml(points))
+    return root
+
+
 def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, replay_root: Path
 ) -> None:
     local = replace(
         settings,
         deployment_environment="local",
-        replay_root=ROOT,
+        replay_root=replay_root,
         media_root=tmp_path,
         garmin_mapshare_username="must-not-be-contacted",
     )
@@ -71,7 +91,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     monkeypatch.setattr(service, "resolve_accommodation", lambda *_: DEFAULT)
     monkeypatch.setattr(replay, "SessionLocal", app.state.testing_session_local)
     monkeypatch.setattr(worker, "SessionLocal", app.state.testing_session_local)
-    recording = load_recording(ROOT, SOURCE, operational=True)
+    recording = load_recording(replay_root, SOURCE, operational=True)
     fixes = [fix for fix in recording.fixes if fix.data.get("valid")]
     from knut_vandrar_backend.overnights import location
 
@@ -161,7 +181,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
                 overnight_dates=["2026-08-24"],
             )
         )
-        db.add(GarminSettings(id=1, password="saved-password", active=True))
+        db.add(GarminSettings(id=1, password="saved-password"))
     for language in ("cs", "sv"):
         assert _save_translation(
             client, "hike", "title", str(SOURCE), language, "Fixture hike"
@@ -220,8 +240,19 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     assert client.post(start_path, json={"configuration_revision": "fixture"}).status_code == 409
     assert client.post(f"{FIELD}/{hike_id}/replay-test").is_success
     assert client.post(start_path, json={"configuration_revision": "fixture"}).status_code == 204
-    assert client.get("/api/hikes/ongoing", headers={"Authorization": ""}).json()["id"] == str(
-        hike_id
+    anonymous = {"Authorization": ""}
+    assert client.get("/api/hikes/ongoing", headers=anonymous).json() is None
+    assert client.get("/api/hikes/ongoing").json()["id"] == str(hike_id)
+    private_hike_path = f"/api/hikes/{hike_id}"
+    for path in (
+        private_hike_path,
+        private_hike_path + "/planned-map",
+        private_hike_path + "/overnight-stays",
+    ):
+        assert client.get(path, headers=anonymous).status_code == 404
+    assert not any(
+        item["id"] == str(hike_id)
+        for item in client.get("/api/hikes", headers=anonymous).json()["items"]
     )
     with monkeypatch.context() as outside_local:
         outside_local.setattr(replay, "settings", replace(local, deployment_environment="dev"))
@@ -232,6 +263,10 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
 
     controls = f"{TOOLS}/{hike_id}/control"
     public = f"/api/hikes/{hike_id}/operational-replay"
+    with monkeypatch.context() as production:
+        production.setattr(replay, "settings", replace(local, deployment_environment="prod"))
+        assert client.get(f"{TOOLS}/sources").status_code == 404
+        assert client.get(public).status_code == 404
     assert (
         client.post(controls, json={"action": "pause"}, headers={"Authorization": ""}).status_code
         == 401
@@ -275,9 +310,11 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     provisional_at = first.arrival + POLICY.provisional_delay(first.arrival.astimezone(zone).hour)
     advance_to(provisional_at + timedelta(minutes=5))
     ongoing = client.get(FIELD).json()["ongoing"]
-    assert ongoing["replay"] == client.get(public, headers={"Authorization": ""}).json()
+    assert client.get(public, headers={"Authorization": ""}).status_code == 401
+    assert ongoing["replay"] == client.get(public).json()
     progress_path = f"/api/hikes/{hike_id}/tracking-progress"
-    progress = client.get(progress_path, headers={"Authorization": ""}).json()
+    assert client.get(progress_path, headers={"Authorization": ""}).status_code == 404
+    progress = client.get(progress_path).json()
     assert progress["operational_replay"] == ongoing["replay"]
     assert ongoing["stages"]["completed"] >= 1
     assert ongoing["tracking"]["polling_health"] is None
@@ -349,6 +386,9 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         "final_mapshare_error": None,
     }
     assert client.get(public).status_code == 404
+    for endpoint in ("/planned-map", "/route.gpx", "/overnight-stays"):
+        assert client.get(private_hike_path + endpoint, headers=anonymous).status_code == 404
+        assert client.get(private_hike_path + endpoint).is_success
     with _db_session(client) as db:
         saved = db.get(Hike, hike_id)
         assert saved and saved.status == HikeStatus.COMPLETED and saved.actual_end_at
@@ -371,12 +411,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         assert service.read_stays(db, SOURCE)[0].name == "Original camp"
         assert db.scalar(select(func.count()).select_from(TranslationJob)) == 0
         config = db.get(GarminSettings, 1)
-        assert (
-            config
-            and config.password == "saved-password"
-            and config.active
-            and config.verification is None
-        )
+        assert config and config.password == "saved-password" and config.verification is None
 
     another = client.post(f"{TOOLS}/sources/{SOURCE}").json()["id"]
     assert another != str(hike_id)
@@ -410,7 +445,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
 
 
 def test_operational_replay_native_recovery_and_serialization(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, replay_root: Path
 ) -> None:
     url = getenv("KV45_TEST_POSTGRES_URL")
     if not url:
@@ -424,7 +459,7 @@ def test_operational_replay_native_recovery_and_serialization(
     local = replace(
         settings,
         deployment_environment="local",
-        replay_root=ROOT,
+        replay_root=replay_root,
         garmin_mapshare_username="must-not-be-contacted",
     )
     for module in (worker, replay, connection):

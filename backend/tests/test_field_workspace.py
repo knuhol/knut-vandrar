@@ -107,14 +107,17 @@ def test_field_detect_now_keeps_the_early_stay_in_the_standard_review(client: Te
 def test_field_poll_health_recovers_without_changing_last_point(client: TestClient) -> None:
     now = datetime.now(UTC)
     with _db_session(client) as db, db.begin():
-        hike = Hike(status=HikeStatus.ONGOING, actual_start_at=now - timedelta(hours=1))
+        hike = Hike(
+            status=HikeStatus.ONGOING,
+            actual_start_at=now - timedelta(hours=1),
+            tracking_start_at=now - timedelta(hours=1),
+        )
         db.add(hike)
         db.flush()
         hike_id = hike.id
         db.add(record(hike_id, fix(now - timedelta(minutes=22))))
         config = db.get(GarminSettings, 1)
         assert config is not None
-        config.active = False
         password = config.password
 
     def tracking_read() -> dict[str, str | int | None]:
@@ -146,7 +149,7 @@ def test_field_poll_health_recovers_without_changing_last_point(client: TestClie
     assert recovered["polling_health"] == "healthy"
     assert recovered["poll_error"] is None
     assert recovered["last_point"] == waiting["last_point"]
-    assert client.get(f"/api/hikes/{hike_id}/tracking-progress").json()["status"] == "stopped"
+    assert client.get(f"/api/hikes/{hike_id}/tracking-progress").json()["status"] == "active"
 
 
 @pytest.mark.usefixtures("mapshare_ready")

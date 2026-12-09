@@ -338,7 +338,6 @@ export function RouteMap({
   aborted = false,
   areaName,
   hikeId,
-  hasMapShareCard,
   overlay,
   overlayExpanded = true,
 }: {
@@ -356,7 +355,6 @@ export function RouteMap({
   areaName?: string
   draft?: boolean
   hikeId: string
-  hasMapShareCard?: boolean
   overlay?: React.ReactNode
   overlayExpanded?: boolean
 }) {
@@ -805,7 +803,7 @@ export function RouteMap({
   }, [failed, fullscreen])
 
   if (failed) {
-    return <MapUnavailable draft={draft} hikeId={hikeId} hasMapShareCard={hasMapShareCard} />
+    return <MapUnavailable draft={draft} hikeId={hikeId} />
   }
 
   const summary = overlay && (

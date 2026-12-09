@@ -4,8 +4,13 @@ import { NextRequest } from 'next/server'
 import { GET } from '@/app/api/hikes/[hikeId]/replay/route'
 import { serverConfig } from '@/config/server'
 
+const mockAdminApiHeaders = jest.fn<
+  Promise<{ Authorization: `Bearer ${string}` } | undefined>,
+  []
+>()
 const mockReadReplay = jest.fn<Promise<Response>, unknown[]>()
 jest.mock('@/api/client', () => ({
+  adminApiHeaders: () => mockAdminApiHeaders(),
   client: {
     '/api/hikes/{hike_id}/tracking-replay': {
       get: (...args: unknown[]) => mockReadReplay(...args),
@@ -19,10 +24,13 @@ const at = '2026-09-17T10:30:00Z'
 
 test.each([
   ['local', 'https://workstation.example', 200],
+  ['local', 'https://workstation.example', 401],
   ['dev', 'http://localhost:3000', 404],
   ['prod', 'http://localhost:3000', 404],
 ] as const)('historical replay on %s at %s returns %s', async (environment, origin, status) => {
   jest.replaceProperty(serverConfig, 'deploymentEnvironment', environment)
+  const headers = { Authorization: 'Bearer fixture' } as const
+  mockAdminApiHeaders.mockResolvedValue(status === 200 ? headers : undefined)
   mockReadReplay.mockReset().mockResolvedValue(Response.json({ start: at }))
   const url = new URL(`/api/hikes/${hikeId}/replay`, origin)
   url.searchParams.set('at', at)
@@ -30,9 +38,10 @@ test.each([
   const result = await GET(request, { params: Promise.resolve({ hikeId }) })
 
   expect(result.status).toBe(status)
-  if (environment === 'local') {
+  if (status === 200) {
     expect(result.headers.get('Cache-Control')).toBe('no-store')
     expect(mockReadReplay).toHaveBeenCalledWith({
+      headers,
       params: { hike_id: hikeId },
       query: { at },
       signal: request.signal,

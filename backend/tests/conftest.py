@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi import Request
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -23,7 +24,6 @@ from knut_vandrar_backend.api.schemas.hike import (
     GpxCollectionCard,
     HikeRead,
     HikeWrite,
-    LivePositionCard,
     RouteCard,
     YouTubeVideoCard,
 )
@@ -94,6 +94,14 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
 
 @pytest.fixture(autouse=True)
 def isolate_replay_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
+    from knut_vandrar_backend.tracking import credentials
+
+    monkeypatch.setattr(
+        credentials,
+        "settings",
+        replace(settings, garmin_encryption_key=SecretStr(Fernet.generate_key().decode())),
+    )
+    monkeypatch.setattr(main, "validate_garmin_credential", lambda: None)
     # Request fixtures use test databases. Native replay tests drive the scheduler explicitly.
     monkeypatch.setattr(main, "settings", replace(settings, deployment_environment="prod"))
     monkeypatch.setattr(worker, "fetch_fixes", lambda *_: [])
@@ -146,12 +154,6 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
                     sort_order_active=2,
                     sort_order_finished=2,
                     data_structure=YouTubeVideoCard.model_json_schema(),
-                ),
-                InfoCardType(
-                    type="live_position",
-                    sort_order_active=3,
-                    sort_order_finished=3,
-                    data_structure=LivePositionCard.model_json_schema(),
                 ),
                 InfoCardType(
                     type="gpx_collection",
@@ -219,6 +221,4 @@ def mapshare_ready(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(module, "settings", configured)
     monkeypatch.setattr(connection, "settings", configured)
     monkeypatch.setattr(connection, "fetch_fixes", lambda *_: [])
-    assert client.put(
-        "/api/settings/mapshare", json={"active": False, "password": "fixture"}
-    ).is_success
+    assert client.put("/api/settings/mapshare", json={"password": "fixture"}).is_success

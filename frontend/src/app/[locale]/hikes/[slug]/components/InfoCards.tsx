@@ -6,7 +6,6 @@ import {
   IconPlayerPlayFilled as Play,
   IconMap as Map,
   IconBackpack as Backpack,
-  IconMapPin as MapPin,
   IconChartBar as ChartNoAxesColumn,
   IconCamera as Camera,
   IconRoute as Route,
@@ -15,17 +14,15 @@ import {
 import { VideoModal } from './VideoModal/VideoModal'
 
 import { InfoCard } from './InfoCard'
-import { TrackingPassword } from './TrackingPassword'
 
 import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import type { Locale } from '@/i18n/routing'
-import type { VisibleHikeCard } from '@/hiking/presentation'
+import type { Hike } from '@/api/hikes'
 
 const icons = {
   route: Map,
   gpx_collection: Route,
   progress: ChartNoAxesColumn,
-  live_position: MapPin,
   equipment: Backpack,
   social_feed: Camera,
   youtube_video: Play,
@@ -61,15 +58,11 @@ function youtubeId(url: string) {
 
 export function InfoCards({
   cards,
-  mapSharePassword,
-  mapShareUrl,
   hikeId,
   hikeTitle,
   locale,
 }: {
-  cards: VisibleHikeCard[]
-  mapSharePassword?: string
-  mapShareUrl?: string
+  cards: Hike['cards']
   hikeId: string
   hikeTitle: string | null
   locale: Locale
@@ -116,15 +109,11 @@ export function InfoCards({
             )
           }
 
-          const href = card.type === 'live_position' ? mapShareUrl : card.url
-          const inactive = card.type === 'live_position' && (card.state === 'inactive' || !href)
-
-          const resource = (
+          return (
             <InfoCard
               key={card.type}
               icon={<Icon aria-hidden="true" />}
               title={t(`resourceTitles.${card.type}`)}
-              inactive={inactive}
               onActivate={() => {
                 trackHikeInteraction({
                   name: 'hike_resource_click',
@@ -134,17 +123,9 @@ export function InfoCards({
                   resourceType: card.type,
                 })
               }}
-              href={href ?? undefined}
-              description={inactive ? t('inactive') : t(`resourceDescriptions.${card.type}`)}
+              href={card.url}
+              description={t(`resourceDescriptions.${card.type}`)}
             />
-          )
-          return card.type === 'live_position' && !inactive && mapSharePassword ? (
-            <div key={card.type} className="grid gap-3">
-              <TrackingPassword key={mapSharePassword} password={mapSharePassword} />
-              {resource}
-            </div>
-          ) : (
-            resource
           )
         })}
       </div>

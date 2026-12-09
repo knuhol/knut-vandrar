@@ -4,10 +4,11 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, String, false, text
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from knut_vandrar_backend.database.base import Base
+from knut_vandrar_backend.tracking.credentials import decrypt_password, encrypt_password
 
 DEFAULT_TRACKING_INTERVAL_MINUTES = 10
 
@@ -107,11 +108,10 @@ class GarminSettings(Base):
     __tablename__ = "garmin_settings"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    password: Mapped[str] = mapped_column(String(256))
+    password_ciphertext: Mapped[str | None] = mapped_column(Text)
     discovery_next_poll: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     discovery_cursor: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     armed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    active: Mapped[bool] = mapped_column(default=False, server_default=false())
     tracking_interval_minutes: Mapped[int] = mapped_column(
         server_default=text(str(DEFAULT_TRACKING_INTERVAL_MINUTES))
     )
@@ -120,6 +120,14 @@ class GarminSettings(Base):
     poll_attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     poll_succeeded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     poll_error: Mapped[str | None] = mapped_column(String(256))
+
+    @property
+    def password(self) -> str:
+        return decrypt_password(self.password_ciphertext)
+
+    @password.setter
+    def password(self, value: str) -> None:
+        self.password_ciphertext = encrypt_password(value)
 
 
 class HikeReplay(Base):

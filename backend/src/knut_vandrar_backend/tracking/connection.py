@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking.credentials import protect_revision
 from knut_vandrar_backend.tracking.garmin import MapShareFormatError, fetch_fixes
 
 FailureStatus = Literal["authentication_failed", "feed_failed"]
@@ -32,13 +33,19 @@ class FieldTest(BaseModel):
     valid_until: datetime | None = None
 
 
-def connection_revision(password: str) -> str:
+def _connection_digest(password: str) -> str:
     config = json.dumps([settings.garmin_feed_url, password]).encode()
     return hashlib.sha256(config).hexdigest()
 
 
+def connection_revision(password: str) -> str:
+    digest = _connection_digest(password)
+    return protect_revision(digest) if password else digest
+
+
 def poll_target(password: str, trigger: str) -> str:
-    return hashlib.sha256(f"{connection_revision(password)}:{trigger}".encode()).hexdigest()
+    digest = hashlib.sha256(f"{_connection_digest(password)}:{trigger}".encode()).hexdigest()
+    return protect_revision(digest) if password else digest
 
 
 def feed_error(error: Exception) -> tuple[FailureStatus, str]:
@@ -114,12 +121,14 @@ def remember_verification(
 
 
 def field_test_revision(config: GarminSettings | None) -> str:
+    password = config.password if config else ""
     inputs = [
-        connection_revision(config.password if config else ""),
+        _connection_digest(password),
         config.tracking_interval_minutes if config else None,
         settings.garmin_poll_seconds,
     ]
-    return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
+    digest = hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
+    return protect_revision(digest) if password else digest
 
 
 def saved_field_test(config: GarminSettings | None) -> FieldTest:

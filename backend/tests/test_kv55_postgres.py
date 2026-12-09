@@ -5,6 +5,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -669,3 +670,68 @@ def test_v50_migrates_only_selected_pending_and_preserves_crossing_evidence(
         assert all(row.completion_documented for row in saved.values())
         assert saved[documented].override_at == stamp
         assert saved[documented].automatic_at == saved[documented].recorded_crossing_at == crossing
+
+
+@pytest.mark.parametrize("postgres", ["063_live_tracking_only"], indirect=True)
+def test_mapshare_privacy_migration_is_atomic_and_preserves_settings(
+    postgres: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cryptography.fernet import Fernet
+    from pydantic import SecretStr
+    from sqlalchemy import inspect
+
+    from knut_vandrar_backend.models.tracking import GarminSettings
+    from knut_vandrar_backend.settings import settings
+    from knut_vandrar_backend.tracking import credentials
+
+    key_name = "GARMIN_MAPSHARE_ENCRYPTION_KEY"
+    fake_password = "synthetic-migration-fixture"
+    old_digest = "ab" * 32
+    with postgres.begin() as db:
+        db.exec_driver_sql(
+            "INSERT INTO garmin_settings (id, password, active, tracking_interval_minutes, "
+            "poll_target, verification) VALUES (1, %s, TRUE, 15, %s, "
+            "json_build_object('revision', %s, 'field_test', json_build_object('revision', %s)))",
+            (fake_password, old_digest, old_digest, old_digest),
+        )
+
+    for invalid in ("", "invalid-format"):
+        monkeypatch.setenv(key_name, invalid)
+        with pytest.raises(subprocess.CalledProcessError):
+            upgrade_native(postgres, "head")
+        with postgres.connect() as db:
+            columns = {column["name"] for column in inspect(db).get_columns("garmin_settings")}
+            assert "password_ciphertext" not in columns and {"password", "active"} <= columns
+            assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == (
+                "063_live_tracking_only"
+            )
+            assert db.exec_driver_sql("SELECT password FROM garmin_settings").scalar_one() == (
+                fake_password
+            )
+
+    key = Fernet.generate_key()
+    monkeypatch.setenv(key_name, key.decode("ascii"))
+    monkeypatch.setattr(
+        credentials,
+        "settings",
+        replace(settings, garmin_encryption_key=SecretStr(key.decode("ascii"))),
+    )
+    upgrade_native(postgres, "head")
+    upgrade_native(postgres, "head")
+    with Session(postgres) as db:
+        config = db.get_one(GarminSettings, 1)
+        assert config.password == fake_password
+        assert config.password_ciphertext and fake_password not in config.password_ciphertext
+        assert config.tracking_interval_minutes == 15
+        marker = credentials.protect_revision(old_digest)
+        assert config.poll_target == marker
+        assert config.verification == {"revision": marker, "field_test": {"revision": marker}}
+        assert not {"password", "active"} & {
+            column["name"] for column in inspect(db.connection()).get_columns("garmin_settings")
+        }
+        assert (
+            db.connection()
+            .exec_driver_sql("SELECT count(*) FROM info_card_types WHERE type = 'live_position'")
+            .scalar_one()
+            == 0
+        )
