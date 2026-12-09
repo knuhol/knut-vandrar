@@ -31,6 +31,19 @@ class DetectionPolicy:
 POLICY = DetectionPolicy()
 
 
+def next_confirmation_boundary(
+    start: datetime, zone: ZoneInfo, policy: DetectionPolicy = POLICY
+) -> tuple[date, datetime]:
+    """Return the local confirmation date and first cutoff strictly after start."""
+    day = start.astimezone(zone).date()
+    hour = time(policy.confirmation_hour)
+    boundary = datetime.combine(day, hour, zone).astimezone(UTC)
+    if boundary <= start:
+        day += ONE_DAY
+        boundary = datetime.combine(day, hour, zone).astimezone(UTC)
+    return day, boundary
+
+
 @dataclass(frozen=True)
 class Candidate:
     coordinates: list[float]
@@ -106,11 +119,7 @@ def candidates(
         departure = next_fix.recorded_at if next_fix else None
         end = departure or until
         local_arrival = arrival.astimezone(zone)
-        day = local_arrival.date()
-        boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
-        if boundary <= arrival:
-            day += ONE_DAY
-            boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
+        day, boundary = next_confirmation_boundary(arrival, zone, policy)
         first_night = day - ONE_DAY
         confirmed = False
 

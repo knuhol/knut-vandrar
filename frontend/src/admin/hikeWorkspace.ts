@@ -81,10 +81,3 @@ export function hikeFieldScopes(schema: Schema) {
     journey: [...scopes.journey, ...paths.filter((path) => !assigned.has(path))],
   }
 }
-
-export function ownsField(fields: string[], path: string[]) {
-  const name = path.join('.')
-  return fields.some(
-    (field) => field === name || name.startsWith(field + '.') || field.startsWith(name + '.'),
-  )
-}

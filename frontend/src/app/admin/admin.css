@@ -102,7 +102,7 @@ body.admin-theme
   .MuiOutlinedInput-root:has(:is(input, select, textarea, [role='combobox']):focus-visible)
   .MuiOutlinedInput-notchedOutline {
   border-width: var(--admin-focus-width);
-  border-color: var(--admin-dirty-outline, var(--admin-focus-color));
+  border-color: var(--admin-missing-outline, var(--admin-dirty-outline, var(--admin-focus-color)));
 }
 
 body.admin-theme :is(.MuiFormLabel-root, .MuiFormHelperText-root).Mui-error {
@@ -160,12 +160,18 @@ body.admin-theme {
     & > .MuiOutlinedInput-notchedOutline {
       inset-inline-start: calc(-1 * var(--admin-required-field-padding));
       border-inline-start-width: var(--admin-required-field-width);
-      border-inline-start-color: var(--admin-dirty-outline, var(--admin-resting-field-accent));
+      border-inline-start-color: var(
+        --admin-missing-outline,
+        var(--admin-dirty-outline, var(--admin-resting-field-accent))
+      );
     }
 
     @media (hover: hover) {
       &:hover:not(.Mui-focused, .Mui-error, .Mui-disabled) > .MuiOutlinedInput-notchedOutline {
-        border-color: var(--admin-dirty-outline, var(--mui-palette-text-primary));
+        border-color: var(
+          --admin-missing-outline,
+          var(--admin-dirty-outline, var(--mui-palette-text-primary))
+        );
       }
     }
 
@@ -175,7 +181,10 @@ body.admin-theme {
         .Mui-disabled
       )
       > .MuiOutlinedInput-notchedOutline {
-      border-color: var(--admin-dirty-outline, var(--admin-focus-color));
+      border-color: var(
+        --admin-missing-outline,
+        var(--admin-dirty-outline, var(--admin-focus-color))
+      );
     }
 
     &.Mui-error.MuiOutlinedInput-root > .MuiOutlinedInput-notchedOutline {
@@ -315,6 +324,24 @@ body.admin-theme
   .MuiOutlinedInput-root:not(.Mui-error)
   > .MuiOutlinedInput-notchedOutline {
   border-color: var(--mui-admin-persistence-unsaved);
+}
+
+body.admin-theme [data-admin-field-missing='true'] > .MuiOutlinedInput-root:not(.Mui-error) {
+  --admin-missing-outline: var(--mui-admin-readiness-missing);
+
+  & > .MuiOutlinedInput-notchedOutline {
+    border-color: var(--admin-missing-outline);
+  }
+}
+
+:root:not([data-touch-input])
+  body.admin-theme
+  [data-admin-field-missing='true']
+  > .MuiOutlinedInput-root:not(.Mui-error):has(
+    :is(input, select, textarea, [role='combobox']):focus-visible
+  ) {
+  outline: var(--admin-focus-width) solid var(--admin-focus-color);
+  outline-offset: var(--admin-focus-width);
 }
 
 body.admin-theme

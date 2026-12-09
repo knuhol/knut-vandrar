@@ -1942,6 +1942,62 @@ export const openapi = {
         }
       }
     },
+    "/api/hikes/{hike_id}/photos/optional-translations-missing": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Photo Optional Translations Missing",
+        "operationId": "photo_optional_translations_missing_api_hikes__hike_id__photos_optional_translations_missing_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean",
+                  "title": "Response Photo Optional Translations Missing Api Hikes  Hike Id  Photos Optional Translations Missing Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
     "/api/photos/{photo_id}": {
       "get": {
         "tags": [
@@ -5326,6 +5382,62 @@ export const openapi = {
         "x-admin-only": true
       }
     },
+    "/api/hikes/{hike_id}/achievements/optional-translations-missing": {
+      "get": {
+        "tags": [
+          "hikes"
+        ],
+        "summary": "Achievement Optional Translations Missing",
+        "operationId": "achievement_optional_translations_missing_api_hikes__hike_id__achievements_optional_translations_missing_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hike Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean",
+                  "title": "Response Achievement Optional Translations Missing Api Hikes  Hike Id  Achievements Optional Translations Missing Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
     "/api/hikes": {
       "get": {
         "tags": [
@@ -7475,6 +7587,16 @@ export const openapi = {
               ],
               "title": "Expected"
             }
+          },
+          {
+            "name": "draft_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Draft Only"
+            }
           }
         ],
         "responses": {
@@ -7595,6 +7717,16 @@ export const openapi = {
                 }
               ],
               "title": "Expected"
+            }
+          },
+          {
+            "name": "draft_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Draft Only"
             }
           }
         ],
@@ -11917,6 +12049,11 @@ export const openapi = {
             ],
             "title": "Locale"
           },
+          "locale_enabled": {
+            "type": "boolean",
+            "title": "Locale Enabled",
+            "default": true
+          },
           "label": {
             "type": "string",
             "title": "Label"
@@ -12896,6 +13033,11 @@ export const openapi = {
               "cs"
             ],
             "title": "Locale"
+          },
+          "locale_enabled": {
+            "type": "boolean",
+            "title": "Locale Enabled",
+            "default": true
           },
           "label": {
             "type": "string",
@@ -14144,6 +14286,17 @@ export const openapi = {
               }
             ],
             "title": "Time Zone"
+          },
+          "overnights_applicable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overnights Applicable"
           },
           "overnights": {
             "items": {
@@ -15585,7 +15738,8 @@ export const openapi = {
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
@@ -16006,7 +16160,8 @@ export const openapi = {
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"

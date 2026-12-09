@@ -32,7 +32,7 @@ export const EditorSectionList = styled('div')(({ theme }) => ({
   minWidth: 0,
 }))
 
-type Report = Pick<SectionInfo, 'progress' | 'summary' | 'disabled' | 'dirty'>
+type Report = Omit<SectionInfo, 'id' | 'title'>
 interface SectionState {
   structure?: NumberedSection[]
   report: (id: string, report: Partial<Report>) => void
@@ -127,6 +127,8 @@ export function EditorSections({
       const previous = current[id]
       if (
         previous?.progress === next.progress &&
+        previous?.required === next.required &&
+        previous?.optionalTranslationsMissing === next.optionalTranslationsMissing &&
         previous?.summary === next.summary &&
         previous?.dirty === next.dirty &&
         previous?.disabled === next.disabled

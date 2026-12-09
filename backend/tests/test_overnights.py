@@ -11,7 +11,8 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 
-from knut_vandrar_backend.models.enums import AccommodationType
+from knut_vandrar_backend.hikes.lifecycle import overnights_applicable
+from knut_vandrar_backend.models.enums import AccommodationType, HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.overnights import osm, poi
 from knut_vandrar_backend.overnights.detect import POLICY, candidates, group
@@ -30,6 +31,49 @@ def when(day: int, hour: int, minute: int = 0) -> datetime:
 def fix(day: int, hour: int, longitude: float = 15, minute: int = 0) -> Fix:
     at = when(day, hour, minute)
     return Fix(at.isoformat(), at, None, {"valid": True, "coordinates": [longitude, 59]})
+
+
+@pytest.mark.parametrize(
+    ("status", "start", "end", "applicable"),
+    [
+        (HikeStatus.PLANNED, when(17, 7), when(17, 21), False),
+        (HikeStatus.COMPLETED, when(17, 20), when(18, 3, 59), False),
+        (HikeStatus.COMPLETED, when(17, 20), when(18, 4), True),
+        (HikeStatus.ABORTED, when(17, 4), when(17, 20), False),
+        (HikeStatus.COMPLETED, when(17, 20), None, None),
+        (HikeStatus.ONGOING, when(17, 20), when(18, 3), None),
+        (
+            HikeStatus.COMPLETED,
+            datetime(2026, 3, 28, 19, tzinfo=UTC),
+            datetime(2026, 3, 29, 2, tzinfo=UTC),
+            True,
+        ),
+    ],
+)
+def test_overnight_section_uses_the_local_confirmation_boundary(
+    status: HikeStatus, start: datetime, end: datetime | None, applicable: bool | None
+) -> None:
+    dates = (
+        {"planned_start_at": start, "planned_end_at": end}
+        if status == HikeStatus.PLANNED
+        else {"actual_start_at": start, "actual_end_at": end}
+    )
+    hike = Hike(status=status, time_zone=STOCKHOLM.key, **dates)
+    assert overnights_applicable(hike) is applicable
+
+
+def test_admin_hike_read_marks_the_overnight_section_inapplicable(client: TestClient) -> None:
+    payload = _planned_payload()
+    payload.update(
+        planned_start_at=when(17, 20).isoformat(),
+        planned_end_at=when(18, 3, 59).isoformat(),
+        time_zone=STOCKHOLM.key,
+    )
+    created = client.post("/_test/published-hikes", json=payload)
+    assert created.status_code == 201, created.text
+    result = client.get(f"/api/hikes/{created.json()['id']}")
+    assert result.status_code == 200
+    assert result.json()["overnights_applicable"] is False
 
 
 @pytest.mark.parametrize(

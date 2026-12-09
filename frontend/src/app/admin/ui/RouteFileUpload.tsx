@@ -45,6 +45,8 @@ export function RouteFileUpload({
   onChange,
   disabled,
   error,
+  help = labels.sourceHelp[source],
+  required = false,
   label = labels[source],
   showPreview = true,
 }: {
@@ -53,6 +55,8 @@ export function RouteFileUpload({
   onChange: (file?: File) => void
   disabled: boolean
   error?: string
+  help?: string
+  required?: boolean
   label?: string
   showPreview?: boolean
 }) {
@@ -84,7 +88,8 @@ export function RouteFileUpload({
     <UploadButton
       field={source}
       label={label}
-      help={labels.sourceHelp[source]}
+      help={help}
+      required={required}
       error={sizeError || error || preview.error || undefined}
       accept={source === 'mapshare' ? '.kml' : '.gpx,.zip'}
       disabled={disabled}

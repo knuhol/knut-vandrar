@@ -478,6 +478,7 @@ function translationDrafts(item: EditorialItem, other?: OtherTarget) {
       drafts[unit.locale] = {
         unit: {
           ...unit,
+          locale_enabled: unit.locale_enabled ?? true,
           missing_policy: unit.missing_policy ?? 'optional',
           protection_locked: unit.protection_locked ?? false,
         },

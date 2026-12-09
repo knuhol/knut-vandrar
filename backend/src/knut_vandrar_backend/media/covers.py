@@ -18,6 +18,4 @@ COVER_DERIVATIVE_TYPES = {
 
 
 def optimize_cover_images(content: bytes) -> dict[str, bytes]:
-    return optimize_images(
-        content, COVER_VARIANTS, raster_only=True, avif_variants=AVIF_COVER_VARIANTS
-    )[0]
+    return optimize_images(content, COVER_VARIANTS, avif_variants=AVIF_COVER_VARIANTS)[0]

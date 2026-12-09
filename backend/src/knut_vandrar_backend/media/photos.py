@@ -29,10 +29,17 @@ def process_photo(
     content: bytes, *, responsive: bool = False
 ) -> tuple[dict[str, bytes], str, tuple[int, int]]:
     profiles = GALLERY_VARIANTS | RESPONSIVE_VARIANTS if responsive else GALLERY_VARIANTS
-    derivatives, original_type = optimize_images(content, profiles, raster_only=True)
+    derivatives, original_type = encode_gallery_images(content, profiles)
     with Image.open(BytesIO(derivatives["fullscreen"])) as image:
         dimensions = image.size
     return derivatives, original_type, dimensions
+
+
+def encode_gallery_images(
+    content: bytes, profiles: dict[str, tuple[int, int]]
+) -> tuple[dict[str, bytes], str]:
+    # A partial backfill must render the same bytes as the original full gallery batch.
+    return optimize_images(content, profiles, intermediate_bound=GALLERY_VARIANTS["fullscreen"][0])
 
 
 def photo_derivatives(db: Session, photos: list[Photo]) -> dict[UUID, list[PhotoDerivative]]:

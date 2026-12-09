@@ -1,6 +1,7 @@
 """Hike and location API behavior, ordering, and validation."""
 
 import re
+import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import cast
@@ -17,7 +18,8 @@ from knut_vandrar_backend.api.hikes import _duration_days
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeTranslation
-from knut_vandrar_backend.models.reference import InfoCardType
+from knut_vandrar_backend.models.location import LocationLogo
+from knut_vandrar_backend.models.reference import InfoCardType, Language
 from tests.helpers import (
     _db_session,
     _get_jobs,
@@ -154,6 +156,82 @@ def test_trail_logo_upload_rejects_unsupported_content(client: TestClient) -> No
         headers={"Content-Type": "application/octet-stream"},
     )
     assert response.status_code == 415
+
+
+def test_svg_logo_persists_as_vector_and_supports_public_delivery_and_replacement(
+    client: TestClient,
+) -> None:
+    location = client.post(
+        "/api/locations", json={"english": {"name": "Vector Trail"}, "country_codes": ["SE"]}
+    ).json()
+    path = f"/api/locations/{location['id']}"
+    svg = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <metadata><editor>private export settings</editor></metadata>
+      <style>.mark { fill: #12a447; fill-opacity: .6; }</style>
+      <defs><path id="mark" d="M2 2H22V22H2Z"/></defs>
+      <use class="mark" href="#mark"/>
+    </svg>"""
+    saved = client.put(path + "/logo", params={"expected": "none"}, content=svg)
+    assert saved.status_code == 200, saved.text
+    revision = saved.json()["image_revision"]
+    assert client.get(path).json()["image_revision"] == revision
+    url = saved.json()["logo_url"]
+    auth = client.headers.pop("Authorization")
+    response = client.get(url)
+    client.headers["Authorization"] = auth
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/svg+xml"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "sandbox" in response.headers["content-security-policy"]
+    root = ET.fromstring(response.content)
+    assert root.get("viewBox") == "0 0 24 24"
+    assert root.findtext("{*}style") == ".mark { fill: #12a447; fill-opacity: .6; }"
+    use = root.find("{*}use")
+    assert use is not None and use.get("href") == "#mark"
+    assert root.find("{*}metadata") is None
+    with _db_session(client) as db:
+        row = db.get(LocationLogo, UUID(location["id"]))
+        assert row is not None and (row.content, row.content_type) == (
+            response.content,
+            "image/svg+xml",
+        )
+    replaced = client.put(
+        path + "/logo", params={"expected": revision}, content=svg.replace(b"#12a447", b"#4331dd")
+    )
+    assert replaced.status_code == 200
+    next_revision = replaced.json()["image_revision"]
+    assert next_revision != revision
+    assert b"#4331dd" in client.get(url).content
+    assert client.delete(path + "/logo", params={"expected": next_revision}).status_code == 204
+    assert client.get(path).json()["logo_url"] is None
+    assert client.get(url).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "svg",
+    [
+        b'<svg xmlns="http://www.w3.org/2000/svg"><script>void 0</script></svg>',
+        b'<svg onload="void 0"/>',
+        b'<svg><use href="https://example.com/image.svg#mark"/></svg>',
+        b'<svg><style>@import "https://example.com/style.css";</style></svg>',
+        b'<svg><rect style="fill: url(https://example.com/palette.svg)"/></svg>',
+        '<!DOCTYPE svg [<!ENTITY alias "logo">]><svg><title>&alias;</title></svg>'.encode("utf-16"),
+    ],
+)
+def test_unsafe_svg_logo_is_rejected_without_replacing_saved_image(
+    client: TestClient, svg: bytes
+) -> None:
+    location = client.post(
+        "/api/locations", json={"english": {"name": "Safe Trail"}, "country_codes": ["SE"]}
+    ).json()
+    path = f"/api/locations/{location['id']}/logo"
+    safe = b'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h8v8z"/></svg>'
+    assert client.put(path, content=safe).status_code == 200
+    before = client.get(path)
+    rejected = client.put(path, content=svg)
+    assert rejected.status_code == 415
+    assert "SVG" in rejected.json()["detail"]
+    assert client.get(path).content == before.content
 
 
 def test_trail_logo_upload_rejects_oversized_body(client: TestClient) -> None:
@@ -348,6 +426,32 @@ def test_location_details_tags_ratings_and_validation(client: TestClient) -> Non
     ]
     for changes in changes_to_check:
         assert client.post("/api/locations", json={**payload, **changes}).status_code == 422
+
+
+def test_location_draft_writes_stop_after_publication(client: TestClient) -> None:
+    created = client.post(
+        "/api/locations", json={"english": {"name": "Trail"}, "country_codes": ["SE"]}
+    )
+    assert created.status_code == 201
+    path = f"/api/locations/{created.json()['id']}"
+    first_url = "https://example.com/first"
+    second_url = "https://example.com/second"
+
+    def update(before: str | None, value: str, *, published: bool) -> Response:
+        change = {"path": ["official_url"], "before": before, "value": value}
+        return client.patch(path, json={"changes": [change], "context": {"published": published}})
+
+    assert update(None, first_url, published=False).is_success
+    draft_logo = path + "/logo?draft_only=true"
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h5v5z"/></svg>'
+    assert client.put(draft_logo, content=svg).is_success
+    assert client.post(path + "/publication", json={"published": True}).is_success
+    assert update(first_url, second_url, published=False).status_code == 412
+    assert client.delete(draft_logo).status_code == 412
+    assert client.put(draft_logo, content=_png_image((20, 20))).status_code == 412
+    assert client.get(path).json()["official_url"] == first_url
+    assert client.get(path + "/logo").headers["content-type"] == "image/svg+xml"
+    assert update(first_url, second_url, published=True).json()["official_url"] == second_url
 
 
 def test_hike_journey_ratings_overnights_and_manual_achievement(client: TestClient) -> None:
@@ -933,6 +1037,45 @@ def test_achievement_listing_uses_hike_order_before_pagination(client: TestClien
     assert first["total"] == second["total"] == 2
     assert first["items"][0]["id"] == created[1]["id"]
     assert second["items"][0]["id"] == created[0]["id"]
+
+
+def test_optional_achievement_translation_readiness_checks_all_records(client: TestClient) -> None:
+    hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    readiness = f"/api/hikes/{hike_id}/achievements/optional-translations-missing"
+    assert client.get(readiness).json() is False
+    for order, description in enumerate((None, "Reached the summit")):
+        response = client.post(
+            "/api/achievements",
+            json={
+                "hike_id": hike_id,
+                "icon": "tent",
+                "sort_order": order,
+                "english": {"title": f"Milestone {order}", "description": description},
+            },
+        )
+        assert response.status_code == 201, response.text
+        if description is None:
+            assert client.get(readiness).json() is False
+
+    assert client.get(readiness).json() is True
+    achievement = response.json()["id"]
+    assert _save_translation(
+        client, "achievement", "description", achievement, "sv", "Nådde toppen"
+    ).is_success
+    assert client.get(readiness).json() is True
+    with app.state.testing_session_local.begin() as db:
+        db.get_one(Language, "cs").enabled = False
+    assert client.get(readiness).json() is False
+    units = client.get(f"/api/translations/fields/achievement/description/{achievement}").json()
+    assert {unit["locale"]: unit["locale_enabled"] for unit in units} == {"cs": False, "sv": True}
+    with app.state.testing_session_local.begin() as db:
+        db.get_one(Language, "cs").enabled = True
+    assert _save_translation(
+        client, "achievement", "description", achievement, "cs", "Dosažen vrchol"
+    ).is_success
+    assert client.get(readiness).json() is False
+    client.headers.pop("Authorization")
+    assert client.get(readiness).status_code == 401
 
 
 def test_hike_create_does_not_queue_translations_and_returns_typed_cards(

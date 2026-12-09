@@ -82,6 +82,7 @@ function stayAutomation(field: string, label: string) {
 
 export function OvernightStaysEditor({
   hikeId,
+  unavailable = false,
   snapshot,
   onSnapshotSettled,
   revision = '',
@@ -92,6 +93,7 @@ export function OvernightStaysEditor({
   hikeZone,
 }: {
   hikeId: string
+  unavailable?: boolean
   snapshot?: unknown
   onSnapshotSettled?: (section: 'stays', snapshot: unknown, failure?: string) => void
   revision?: string
@@ -116,7 +118,7 @@ export function OvernightStaysEditor({
     setError: setInitialError,
     retry: retryRead,
     revision: readRevision,
-  } = useAdminSectionRead('overnight-stays', countKnown)
+  } = useAdminSectionRead('overnight-stays', countKnown || unavailable)
   const [registerSnapshot, setRegisterSnapshot] = useState<{ group: Json; baseline: Json }>()
   const registerFromHike = hikeAutomation?.groups.overnight_register
   const [pendingAutomation, setPendingAutomation] = useState<PendingAutomation>()
@@ -159,7 +161,8 @@ export function OvernightStaysEditor({
     Boolean(pendingAutomation) ||
     (selection !== undefined && (snapPending || editedFields.length > 0))
   const awaitingInput =
-    selection === null && (!draft.latitude || !draft.longitude || !draft.firstDate || !draft.nights)
+    selection !== undefined &&
+    (!draft.latitude || !draft.longitude || !draft.firstDate || !draft.nights)
 
   const selectedGroups = record(selection?.automation as Json | undefined)
   const pendingChoices =
@@ -213,6 +216,11 @@ export function OvernightStaysEditor({
   })
 
   useEffect(() => {
+    if (unavailable) {
+      setInitialError('')
+      onSnapshotSettled?.('stays', snapshot)
+      return
+    }
     let active = true
     const generation = writeGeneration.current
     async function load() {
@@ -241,10 +249,10 @@ export function OvernightStaysEditor({
     return () => {
       active = false
     }
-  }, [path, snapshot, readRevision, setInitialError, onSnapshotSettled])
+  }, [path, unavailable, snapshot, readRevision, setInitialError, onSnapshotSettled])
 
   useEffect(() => {
-    if (!poiRequest) {
+    if (unavailable || !poiRequest) {
       return
     }
     const { id } = poiRequest
@@ -265,7 +273,7 @@ export function OvernightStaysEditor({
     return () => {
       active = false
     }
-  }, [path, poiRequest])
+  }, [path, poiRequest, unavailable])
 
   function resetPoiSearch() {
     setPoiRequest(undefined)
@@ -600,6 +608,19 @@ export function OvernightStaysEditor({
     ),
   ]
 
+  if (unavailable) {
+    return (
+      <EditorSection
+        sectionId="overnight-stays"
+        title={messages.overnightStays}
+        progress="inapplicable"
+        summary={messages.editor.overnightCutoff}
+        nestedDirty={dirty}
+        disabled
+      />
+    )
+  }
+
   return (
     <HikeAutomation.Provider
       value={{
@@ -725,13 +746,6 @@ export function OvernightStaysEditor({
               inert={scopePending || undefined}
               data-admin-save-pending={busy || undefined}
               ref={form}
-              onBlurCapture={
-                awaitingInput
-                  ? (event) => {
-                      validation.validateInput(event.target)
-                    }
-                  : undefined
-              }
               noValidate
               gap={editorPanelGap}
               onSubmit={(event) => {

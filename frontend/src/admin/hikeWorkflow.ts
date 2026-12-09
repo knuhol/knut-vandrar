@@ -1,5 +1,6 @@
 import messages from './messages/en.json'
 import { hikeTranslationBlockerSection, savedTranslationBlockers } from './managedTranslations'
+import { pluralCount } from './plural'
 import { record, text, type Json } from './resources'
 
 const labels = messages.hikeWorkflow
@@ -12,6 +13,15 @@ const journey: Partial<Record<string, { label: string; dates: string[] }>> = {
 
 export function requiredHikeDates(status: Json) {
   return journey[text(status)]?.dates ?? []
+}
+
+export function incompleteHikeCoordinates(hike: Record<string, Json>) {
+  const points = hike.status === 'aborted' ? ['start', 'end', 'stop'] : ['start', 'end']
+  return points.flatMap((point) => {
+    const pair = [point + '_latitude', point + '_longitude']
+    const missing = pair.filter((key) => hike[key] == null)
+    return missing.length === 1 ? missing : []
+  })
 }
 
 export function isHikePublicationField(path: string[], status: Json) {
@@ -39,8 +49,10 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
       const dates = status?.dates.map((field) => text(hike[field])).filter(Boolean) || []
       const ready = Boolean(hike.location_id && status && dates.length === status.dates.length)
       return {
-        missingFields: ['location_id', ...(status?.dates ?? [])].filter((key) => !hike[key]),
-        progress: ready ? ('ready' as const) : ('incomplete' as const),
+        missingFields: ['status', 'location_id', ...(status?.dates ?? [])].filter(
+          (key) => !hike[key],
+        ),
+        progress: ready ? ('ready' as const) : ('missing' as const),
         summary: [
           status?.label,
           hike.location_id && labels.locationSelected,
@@ -57,7 +69,7 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
           ? [hike.start_stage == null ? 'start_stage' : 'end_stage']
           : [],
         progress: pairIncomplete
-          ? ('incomplete' as const)
+          ? ('missing' as const)
           : hike.track_collection_id
             ? ('ready' as const)
             : ('optional' as const),
@@ -103,7 +115,7 @@ export function hikeCountState(
 ) {
   return {
     progress: count > 0 ? ('ready' as const) : ('optional' as const),
-    summary: labels[key].replace('{count}', String(count)),
+    summary: pluralCount(count, labels[key]),
   }
 }
 
@@ -117,8 +129,8 @@ export function initialHikeSection(hike: Json, saved: Json) {
     hikeTranslationBlockerSection(item.field_type),
   )
   const next =
-    ['journey', 'route', 'englishContent'].find((section) =>
-      ['incomplete', 'missing'].includes(hikeSectionState(section, record(hike))?.progress ?? ''),
+    ['journey', 'route', 'englishContent'].find(
+      (section) => hikeSectionState(section, record(hike))?.progress === 'missing',
     ) ?? missing.at(0)
   // English titles are edited in General.
   return next === 'englishContent' ? 'journey' : (next ?? 'publish')

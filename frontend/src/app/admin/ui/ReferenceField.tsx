@@ -33,6 +33,7 @@ export function ReferenceField({
   disabled = false,
   helperText,
   error: invalid,
+  missing,
   optionLabel,
   resolveSelected = true,
   selectedName,
@@ -46,6 +47,7 @@ export function ReferenceField({
   filters?: Record<string, string>
   disabled?: boolean
   error?: boolean
+  missing?: boolean
   helperText?: string
   optionLabel?: (value: Json) => string
   selectedName?: string
@@ -235,6 +237,7 @@ export function ReferenceField({
         renderInput={(params) => (
           <TextField
             {...params}
+            data-admin-field-missing={(missing && !invalid) || undefined}
             slotProps={{
               inputLabel: { ...params.InputLabelProps, required: mandatory },
               htmlInput: {

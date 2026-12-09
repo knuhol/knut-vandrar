@@ -19,7 +19,7 @@ import {
 } from './adminFormLayout'
 import { UnsavedBadge } from './UnsavedBadge'
 import { useEditorSections } from './EditorSections'
-import type { Readiness } from '@/admin/editorStructure'
+import { readinessBadgeTone, sectionReadinessBadges, type Readiness } from '@/admin/editorStructure'
 import { adminColor, readinessChipSx, unsavedSurface } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
@@ -33,9 +33,11 @@ export function EditorSection({
   nestedDirty,
   automationEnabled = false,
   validationError = false,
+  optionalTranslationsMissing: detailTranslationGap,
   sectionId,
   summary: detailSummary,
   progress: detailProgress,
+  required: detailRequired,
   status,
   expansion,
 }: {
@@ -46,9 +48,11 @@ export function EditorSection({
   dirty?: boolean
   automationEnabled?: boolean
   validationError?: boolean
+  optionalTranslationsMissing?: boolean
   sectionId?: string
   summary?: string
   progress?: Readiness
+  required?: boolean
   status?: React.ReactNode
   expansion?: { open: boolean; change: (open: boolean) => void }
 }) {
@@ -59,11 +63,28 @@ export function EditorSection({
   const title = definition?.title ?? fallbackTitle
   const report = sections.report
   const indexed = Boolean(definition)
+  const progress = detailProgress ?? definition?.progress
+  const badges =
+    (indexed || sections.numbered) &&
+    progress &&
+    !status &&
+    (!validationError || progress === 'missing')
+      ? sectionReadinessBadges({
+          progress,
+          required: detailRequired ?? definition?.required,
+          optionalTranslationsMissing:
+            detailTranslationGap ?? definition?.optionalTranslationsMissing,
+        })
+      : []
   useEffect(() => {
     if (indexed && sectionId) {
       report(sectionId, {
         dirty: Boolean(dirty || nestedDirty),
         ...(detailProgress && { progress: detailProgress }),
+        ...(detailRequired !== undefined && { required: detailRequired }),
+        ...(detailTranslationGap !== undefined && {
+          optionalTranslationsMissing: detailTranslationGap,
+        }),
         ...(detailSummary && { summary: detailSummary }),
         ...(detailDisabled && { disabled: detailDisabled }),
       })
@@ -74,14 +95,16 @@ export function EditorSection({
     indexed,
     sectionId,
     detailProgress,
+    detailRequired,
+    detailTranslationGap,
     detailSummary,
     detailDisabled,
     report,
   ])
   const disabled = detailDisabled ?? definition?.disabled
-  const progress = detailProgress ?? definition?.progress
   const summary = detailSummary ?? definition?.summary
   const expanded = !disabled && (expansion?.open ?? sections.isExpanded(key))
+  const showSummary = Boolean((indexed || sections.numbered) && summary && !expanded)
   const marked = dirty || nestedDirty
   const tinted = dirty || (nestedDirty && !expanded)
   return (
@@ -146,10 +169,8 @@ export function EditorSection({
             automationEnabled ? `${id}-automation` : '',
             status ? `${id}-status` : '',
             validationError ? `${id}-validation` : '',
-            (indexed || sections.numbered) && progress && !status && !validationError
-              ? `${id}-progress`
-              : '',
-            (indexed || sections.numbered) && summary && !expanded ? `${id}-summary` : '',
+            ...badges.map((badge) => `${id}-${badge}`),
+            showSummary ? `${id}-summary` : '',
           ]
             .filter(Boolean)
             .join(' ') || undefined
@@ -185,6 +206,7 @@ export function EditorSection({
         {(status ||
           progress ||
           validationError ||
+          showSummary ||
           dirty !== undefined ||
           nestedDirty !== undefined) && (
           <Stack
@@ -194,19 +216,19 @@ export function EditorSection({
             flexWrap="wrap"
             gap={1}
             alignItems="center"
+            minWidth={0}
           >
             {status && <span id={`${id}-status`}>{status}</span>}
-            {(indexed || sections.numbered) && progress && !status && !validationError && (
+            {badges.map((badge) => (
               <Chip
-                id={`${id}-progress`}
+                key={badge}
+                id={`${id}-${badge}`}
                 size="small"
                 variant="outlined"
-                sx={readinessChipSx(
-                  progress === 'action' || progress === 'unknown' ? 'optional' : progress,
-                )}
-                label={messages.editor.readiness[progress]}
+                sx={readinessChipSx(readinessBadgeTone(badge))}
+                label={messages.editor.readiness[badge]}
               />
-            )}
+            ))}
             {validationError && (
               <Chip
                 id={`${id}-validation`}
@@ -216,21 +238,21 @@ export function EditorSection({
                 label={messages.editor.validationError}
               />
             )}
-            {(dirty !== undefined || nestedDirty !== undefined) && (
+            {showSummary && (
+              <Typography
+                id={`${id}-summary`}
+                variant="body2"
+                component="span"
+                color="text.secondary"
+                sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
+              >
+                {summary}
+              </Typography>
+            )}
+            {(dirty !== undefined || nestedDirty !== undefined) && (marked || !showSummary) && (
               <UnsavedBadge reserved={!marked} id={`${id}-dirty`} label={messages.unsavedChanges} />
             )}
           </Stack>
-        )}
-        {(indexed || sections.numbered) && summary && !expanded && (
-          <Typography
-            id={`${id}-summary`}
-            variant="body2"
-            component="span"
-            color="text.secondary"
-            sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
-          >
-            {summary}
-          </Typography>
         )}
       </AccordionSummary>
       <AccordionDetails
