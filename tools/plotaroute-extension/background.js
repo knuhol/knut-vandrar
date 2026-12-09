@@ -36,21 +36,28 @@ export function isPlotarouteDownload(item, format = "GPX") {
   });
 }
 
-async function execute(tabId, mode, task = routePageTask, args = []) {
-  const results = await chrome.scripting.executeScript({
-    target: { tabId },
-    // Collection buttons use inline handlers in the iframe's page context.
-    world: "MAIN",
-    func: task,
-    args: [mode, ...args],
-  });
+export async function execute(tabId, mode, task = routePageTask, args = []) {
+  let results;
+  try {
+    results = await chrome.scripting.executeScript({
+      target: { tabId },
+      // Collection buttons use inline handlers in the iframe's page context.
+      world: "MAIN",
+      func: task,
+      args: [mode, ...args],
+    });
+  } catch (error) {
+    if (/frame.*removed|context.*destroyed|document.*unloaded/i.test(error.message))
+      throw new Error("viewerUnavailable");
+    throw error;
+  }
   const value = results[0]?.result;
   if (!value || value.error)
     throw new Error(value?.error || "viewerUnavailable");
   return value;
 }
 
-async function waitFor(operation) {
+export async function waitFor(operation) {
   const deadline = Date.now() + 45000;
   while (true) {
     try {
@@ -68,7 +75,9 @@ async function waitFor(operation) {
   }
 }
 
-async function navigate(tabId, url) {
+export async function navigate(tabId, url) {
+  const current = await chrome.tabs.get(tabId);
+  if (current.url === url && current.status === "complete") return;
   // Chromium can reject a navigation while the previous route/download navigation
   // is still settling. Retry that transient rejection without restarting the job.
   const deadline = Date.now() + 45000;
