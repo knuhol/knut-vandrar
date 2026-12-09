@@ -1,95 +1,46 @@
-# Plotaroute collection downloader
+# Plotaroute downloader
 
-Runs in your existing Brave, Chrome, or Edge browser session. It uses the site's
-normal controls and defaults to **GPX → Track → POIs**, with trailing arrows removed
-from file/track names. The extension UI is English-only. No cookies are copied,
-and the extension has no database connection. Site access checks remain manual.
+The extension uses the current Plotaroute tab to review a collection or download
+a single route. It preserves collection stage order and the original bytes
+supplied by Plotaroute. The starting settings are GPX, Track and POIs.
+GPX Route, KML, TCX and FIT are also available. Preferences are stored in the
+browser.
 
-## Install or update
+Build an unpacked review package or a reproducible store ZIP with the
+[shared release procedure](../downloader-extensions.md).
 
-In the browser where Plotaroute works:
+## Exports
 
-1. Open `brave://extensions` (Chrome: `chrome://extensions`, Edge: `edge://extensions`).
-2. Enable Developer mode and choose Load unpacked. Select
-   the `tools/plotaroute-extension` directory in your repository checkout.
-3. If already installed, use **Reload** on this extension instead.
+Open a Plotaroute route or collection. **Download this route** uses the
+current format and delivery preferences. **Review collection** shows the
+matching stages and available source metrics before any files are requested.
+All stages are initially selected. Uncheck any stage to exclude it from the
+export. **Export JSON** is available from the review and results.
 
-The permissions are unchanged: `activeTab` and `scripting` operate on the tab you
-invoke it from, `downloads` verifies files saved by the browser, and `storage`
-remembers progress. There are no blanket host permissions or automatic page scripts.
+Collection ZIPs include a compatible JSON manifest by default. Clear
+**Include JSON metadata in ZIP** to save only route files. The archive uses
+numbered filenames in source order. The embedded manifest describes the
+stages actually included in the archive and references the exact ZIP member
+names. A single-route ZIP can include its route reference with the same
+checkbox. Individual delivery can save a separate JSON sidecar.
 
-## Download settings
+Closing the popup leaves the active export running. Reopen it for progress,
+pause between files or retry failures. Exported individual files stay on disk
+after cancellation. A partial ZIP requires a separate save decision. If the
+ZIP cannot be created with its approved JSON, retry the ZIP or explicitly
+approve a route-only archive. A previous extension version’s unfinished
+collection can still be resumed using its original settings.
 
-Choose settings in the extension popup before starting a route or collection:
+For route geometry in Knut vandrar, choose **GPX → Track**. Use the collection
+ZIP with JSON to import route associations and planned source metrics along
+with the geometry. For a single route, KV-55 accepts the route reference
+alongside its GPX, including when both files are extracted from a ZIP. See
+[track imports](../../docs/track-imports.md).
 
-- **Format:** GPX (default), KML, TCX, or FIT.
-- **GPX type:** Track (default) or Route.
-- **GPX waypoints:** POIs (default), None, or Directions.
+## Browser access
 
-GPX type and waypoint controls apply only to GPX; other formats use the site's
-format-specific defaults. Preferences are remembered locally. A collection keeps
-its initial settings when paused or resumed, even if you change preferences later.
-Old saved collection jobs retain the original GPX → Track → POIs defaults.
-
-For the local importer, use **GPX → Track**. Other formats and GPX Route downloads
-are available for use in other applications and devices. The importer validates
-GPX tracks and rejects incompatible files.
-
-## Download a collection
-
-1. Open <https://www.plotaroute.com/routecollection/20512> in your normal browser.
-2. For unattended downloading, turn off **Ask where to save each file** in browser
-   download settings. You can also leave it on and confirm each Save dialog.
-3. Open the extension, enter collection ID `20512` (or its full URL), and choose
-   **Start collection**. Keep that tab open; it will navigate between the collection
-   and individual routes. It does not wait for advertisements to finish loading.
-4. The extension saves each route only after the browser reports a completed download.
-   After the last route it downloads `plotaroute-20512.json` with the collection's
-   membership, route IDs, original metadata/descriptions, and exact downloaded filenames.
-
-If the browser asks whether to allow multiple downloads from Plotaroute, allow them
-for this operation. The extension does not change that browser setting itself.
-
-Closing the popup does not stop the job. Reopen it for progress. **Pause** finishes
-the current download and stops before the next route. **Resume collection** picks
-up the saved job, including after a browser restart, and checks that previously
-completed files still exist. Files completed immediately before an interruption are
-reconciled to avoid downloading them again. Active partial downloads must be
-finished or cancelled before resuming. Resume from a Plotaroute tab so the extension
-has temporary access to that origin.
-
-Changes to source collection membership/order stop the job rather than mixing
-versions. **Export metadata** can save a partial job. Export the saved job before
-starting another unfinished collection; this preserves its metadata independently
-of extension storage. Successful downloads remain on disk throughout.
-
-Progress is stored locally in extension storage. Each browser installation has one
-saved collection job. Starting a new job after export/completion replaces that
-saved progress, without deleting downloaded routes or JSON files. Removing the extension
-removes its saved progress. Do not rename or move files until import; the JSON
-references their exact filenames, including browser-generated suffixes such as `(1)`.
-
-Route order in the export follows the Plotaroute collection, including after
-resuming interrupted or repaired downloads. Change the itinerary on Plotaroute
-before starting a new export.
-
-## Admin import
-
-The extension export is the input for **Track collections** in the admin UI. The
-admin importer reads a ZIP containing the JSON manifest and its GPX files. The
-manifest defines the stage order and references the GPX filenames.
-
-See [track imports](../../docs/track-imports.md) for the review workflow and
-how collections are linked to hikes.
-
-## Checks
-
-Use Node from `.nvmrc`:
-
-```sh
-node tools/tests/plotaroute-extension.test.mjs
-node tools/tests/plotaroute-collection.test.mjs
-```
-
-These checks also run in CI and cover file tracking, settings, collection order,
-pause/resume, and metadata export. Backend tests cover import and review integration.
+The extension uses the route and collection controls in the user-selected
+tab. It sends the service’s prepared export form to Plotaroute’s own download
+host. Use the site’s ordinary sign-in and access prompts. The extension stores
+one active collection and its progress for recovery, plus non-sensitive
+preferences. Starting a new download clears the previous export state.

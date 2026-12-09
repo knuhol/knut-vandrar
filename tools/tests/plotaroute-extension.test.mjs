@@ -188,99 +188,46 @@ export async function runTests() {
     /^import .*\n/gm,
     "",
   );
-  async function popupFixture(preferences) {
-    const elements = new Map();
-    const sent = [];
-    let saved = preferences;
-    const document = {
-      querySelectorAll: () => [],
-      getElementById(id) {
-        if (!elements.has(id))
-          elements.set(id, {
-            value: "",
-            handlers: {},
-            options: [],
-            disabled: false,
-            add(option) {
-              this.options.push(option);
-            },
-            addEventListener(type, callback) {
-              this.handlers[type] = callback;
-            },
-          });
-        return elements.get(id);
-      },
-    };
+  async function popupFixture(legacySettings, storedSettings) {
+    let source;
     const context = vm.createContext({
-      document,
-      Option: class Option {
-        constructor(text, value) {
-          this.text = text;
-          this.value = value;
-        }
-      },
+      URL,
+      mountExport(definition) { source = definition; },
+      itemTotals() {},
+      summaryText() {},
       chrome: {
-        i18n: { getMessage: (key) => key },
-        tabs: {
-          query: async () => [
-            { id: 1, url: "https://www.plotaroute.com/route/3435756" },
-          ],
-        },
-        runtime: {
-          sendMessage: async (message) => {
-            if (message.type === "busy") return { busy: false };
-            sent.push(JSON.parse(JSON.stringify(message)));
-            return {};
-          },
-        },
         storage: {
-          local: {
-            get: async () => ({ downloadSettings: saved }),
-            set: async (value) => {
-              saved = JSON.parse(JSON.stringify(value.downloadSettings));
-            },
-          },
-          session: { get: async () => ({ result: { phase: "ready" } }) },
-          onChanged: { addListener() {} },
+          local: { get: async () => ({ downloadSettings: legacySettings }) },
+          session: { get: async () => ({}) },
         },
       },
     });
     vm.runInContext(settingsCode, context);
     await vm.runInContext(`(async () => {${popupCode}\n})()`, context);
-    return { elements, sent, saved: () => saved };
+    const draft = source.initialDraft({ url: "https://www.plotaroute.com/routecollection/20512" }, { plotaroute: storedSettings });
+    return { source, draft: JSON.parse(JSON.stringify(draft)) };
   }
   const popup = await popupFixture();
-  assert.equal(popup.elements.get("format").value, "GPX");
-  assert.equal(popup.elements.get("type").value, "Track");
-  assert.equal(popup.elements.get("waypoints").value, "POI's");
-  popup.elements.get("type").value = "Route";
-  popup.elements.get("waypoints").value = "Directions";
-  await popup.elements.get("type").handlers.change();
-  assert.deepEqual(popup.saved(), {
-    format: "GPX",
-    type: "Route",
-    waypoints: "Directions",
-  });
-  popup.elements.get("format").value = "KML";
-  await popup.elements.get("format").handlers.change();
-  assert.equal(popup.elements.get("type").disabled, true);
-  assert.equal(popup.elements.get("waypoints").disabled, true);
-  await popup.elements.get("download").handlers.click();
-  assert.deepEqual(popup.sent[0].settings, popup.saved());
-  const reopened = await popupFixture(popup.saved());
-  assert.equal(reopened.elements.get("format").value, "KML");
-  assert.equal(reopened.elements.get("type").disabled, true);
+  assert.deepEqual(popup.draft.settings, { format: "GPX", type: "Track", waypoints: "POI's" });
+  assert.equal(popup.draft.collection, "20512");
+  assert.equal(popup.source.inScope("https://www.plotaroute.com/route/3435756"), true);
+  assert.equal(popup.source.inScope("https://example.com/route/3435756"), false);
+  const oldSettings = { format: "GPX", type: "Route", waypoints: "Directions" };
+  assert.deepEqual((await popupFixture(oldSettings)).draft.settings, oldSettings);
+  const preferred = { format: "KML", type: "Route", waypoints: "None" };
+  assert.deepEqual((await popupFixture(oldSettings, preferred)).draft.settings, preferred);
 
   const manifest = JSON.parse(
     await readFile(new URL("manifest.json", root), "utf8"),
   );
-  assert.equal(manifest.host_permissions, undefined);
+  assert.deepEqual(manifest.host_permissions, ["https://download.plotaroute.com/*"]);
   assert.equal(manifest.content_scripts, undefined);
   assert.deepEqual(manifest.permissions, [
     "activeTab",
     "scripting",
     "downloads",
     "storage",
+    "offscreen",
   ]);
   assert.deepEqual(await readdir(new URL("_locales/", root)), ["en"]);
   assert.equal(manifest.default_locale, "en");
