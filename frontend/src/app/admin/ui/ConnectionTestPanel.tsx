@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button, Typography } from '@mui/material'
-import { RadioTower } from 'lucide-react'
+import { IconBuildingBroadcastTower } from '@tabler/icons-react'
 
 import { AdminMessage } from './AdminMessage'
 import { EditorActionRow } from './EditorActions'
@@ -97,7 +97,7 @@ export function ConnectionTestPanel({
     </>
   )
   return framed ? (
-    <Panel title={title} icon={RadioTower} entity="garmin">
+    <Panel title={title} icon={IconBuildingBroadcastTower} entity="garmin">
       {content}
     </Panel>
   ) : (

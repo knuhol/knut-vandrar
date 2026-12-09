@@ -153,7 +153,9 @@ def test_field_poll_health_recovers_without_changing_last_point(client: TestClie
 def test_field_start_gates_and_eligible_order(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    late = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    from tests.test_kv55_domain import publishable_plan
+
+    late, _, _ = publishable_plan(client)
     early = client.post(
         "/_test/published-hikes", json=_planned_payload(planned_start_at="2026-02-01T10:00:00Z")
     ).json()["id"]
@@ -163,85 +165,52 @@ def test_field_start_gates_and_eligible_order(
         ended = Hike(id=uuid4(), status=HikeStatus.ABORTED, published=True)
         db.add_all([draft, undated, ended])
         draft_id, undated_id, ended_id = str(draft.id), str(undated.id), str(ended.id)
-    assert client.get(FIELD, headers={"Authorization": ""}).status_code == 401
-    assert client.get(FIELD).headers["cache-control"] == "private, no-store"
-    assert [hike["id"] for hike in client.get(FIELD).json()["planned"]] == [early, late, undated_id]
-    url = f"{FIELD}/{late}/start"
-    assert client.post(url, json=start_body(client)).status_code == 409
-    assert client.put(FIELD + "/discovery", json={"armed": True}).status_code == 409
-    assert client.post(TEST).json()["status"] == "empty"
-    assert client.get(FIELD).json()["ongoing"] is None
-    for ineligible in (draft_id, ended_id):
-        assert (
-            client.post(f"{FIELD}/{ineligible}/start", json=start_body(client)).status_code == 409
-        )
+    auth = client.get(FIELD, headers={"Authorization": ""})
+    assert auth.status_code == 401
+    workspace = client.get(FIELD)
+    assert workspace.headers["cache-control"] == "private, no-store"
+    assert [hike["id"] for hike in workspace.json()["planned"]] == [early, late, undated_id]
+    assert workspace.json()["can_start_live"] is True
 
-    stamp = datetime.now(UTC) - timedelta(hours=1)
-    with _db_session(client) as db, db.begin():
-        config = db.get(GarminSettings, 1)
-        assert config is not None
-        connection.remember_verification(
-            config, connection.MapShareConnection(status="empty", tested_at=stamp), field_test=True
-        )
-    assert client.post(url, json=start_body(client)).status_code == 409
-    assert client.post(TEST).is_success
-    original_revision = start_body(client)
+    url = f"{FIELD}/{late}/start"
+    assert client.put(FIELD + "/discovery", json={"armed": True}).status_code == 409
+    for ineligible in (draft_id, ended_id):
+        assert client.post(f"{FIELD}/{ineligible}/start").status_code == 409
+    assert client.post(TEST).json()["status"] == "empty"
+    armed = client.put(FIELD + "/discovery", json={"armed": True, **start_body(client)}).json()[
+        "armed_at"
+    ]
+    assert client.post(url).status_code == 409
     assert client.put(
-        "/api/settings/mapshare",
-        json={"password": "fixture", "active": False, "tracking_interval_minutes": 15},
+        FIELD + "/discovery", json={"armed": False, "expected_armed_at": armed}
     ).is_success
-    assert client.get(FIELD).json()["test"]["valid_until"] is None
-    assert client.post(url, json=original_revision).status_code == 409
-    assert client.post(TEST).is_success
 
     def failed(*_: object) -> list[Fix]:
         raise TimeoutError
 
     with monkeypatch.context() as unavailable:
         unavailable.setattr(connection, "fetch_fixes", failed)
-        assert client.post(url, json=start_body(client)).status_code == 409
-        assert client.get(FIELD).json()["ongoing"] is None
-        discovery = {"armed": True, **start_body(client)}
-        assert client.put(FIELD + "/discovery", json=discovery).status_code == 409
         assert client.post(TEST).json()["status"] == "feed_failed"
-    assert client.post(url, json=start_body(client)).status_code == 409
-    assert client.post(TEST).is_success
-    armed = client.put(FIELD + "/discovery", json={"armed": True, **start_body(client)}).json()[
-        "armed_at"
-    ]
-    assert client.post(url, json=start_body(client)).status_code == 409
-    with _db_session(client) as db, db.begin():
-        config = db.get(GarminSettings, 1)
-        assert config is not None
-        connection.remember_verification(
-            config, connection.MapShareConnection(status="empty", tested_at=stamp), field_test=True
-        )
-    assert client.get(FIELD).json()["discovery"]["armed_at"] == armed
-    assert client.put(
-        FIELD + "/discovery", json={"armed": False, "expected_armed_at": armed}
-    ).is_success
-    assert client.post(TEST).is_success
-    start_before = datetime.now(UTC)
-    assert client.post(url, json=start_body(client)).status_code == 204
+        start_before = datetime.now(UTC)
+        assert client.post(url).status_code == 204
     snapshot = client.get(FIELD).json()["ongoing"]
     assert snapshot["id"] == late and snapshot["tracking"] == {
         "polling_health": "waiting",
         "poll_error": None,
         "last_point": None,
-        "interval_minutes": 15,
+        "interval_minutes": 10,
     }
-    assert snapshot["last_night"] is None and snapshot["stages"] is None
-    assert client.post(f"{FIELD}/{early}/start", json=start_body(client)).status_code == 409
+    assert snapshot["last_night"] is None
+    assert client.post(f"{FIELD}/{early}/start").status_code == 409
+    assert client.get("/api/hikes/ongoing").json()["awaiting_departure"] is True
     with _db_session(client) as db, db.begin():
         hike = db.get(Hike, UUID(late))
-        assert hike and hike.actual_start_at and hike.published
-        started = hike.actual_start_at.replace(tzinfo=UTC)
+        assert hike and hike.tracking_start_at and hike.published
+        started = hike.tracking_start_at.replace(tzinfo=UTC)
         assert start_before <= started <= datetime.now(UTC)
-        db.add(record(hike.id, fix(started + timedelta(minutes=1))))
-        db.flush()
-        monkeypatch.setattr(service, "resolve_accommodation", lambda *_: None)
-        advance_hike(db, hike, started + timedelta(minutes=2))
-        assert hike.actual_start_at.replace(tzinfo=UTC) == started
+        assert hike.actual_start_at is None
+        db.add(record(hike.id, fix(started)))
+    assert client.get("/api/hikes/ongoing").json()["awaiting_departure"] is False
 
 
 @pytest.mark.parametrize("terminal", ["completed", "aborted"])
@@ -275,7 +244,17 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
 
     monkeypatch.setattr(worker, "fetch_fixes", retrieve)
     with _db_session(client) as db, db.begin():
-        db.add(Hike(id=hike_id, status=HikeStatus.ONGOING, actual_start_at=start, published=False))
+        db.add(
+            Hike(
+                id=hike_id,
+                status=HikeStatus.ONGOING,
+                initial_status=HikeStatus.ONGOING,
+                tracking_start_at=start,
+                actual_start_at=start,
+                published=True,
+                provisional=True,
+            )
+        )
         db.add(GarminSettings(id=1, password="fixture"))
         db.flush()
         db.add_all(
@@ -312,13 +291,15 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
             client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal}).status_code == 409
         )
     else:
-        result = client.put(
+        result = client.patch(
             f"/api/hikes/{hike_id}",
-            json=_planned_payload(
-                status=terminal,
-                actual_start_at=start.isoformat(),
-                actual_end_at=before.isoformat(),
-            ),
+            json={
+                "context": {"published": True, "status": "ongoing"},
+                "changes": [
+                    {"path": ["status"], "before": "ongoing", "value": terminal},
+                    {"path": ["actual_end_at"], "before": None, "value": before.isoformat()},
+                ],
+            },
         )
     assert result.status_code == 200, result.text
     error = result.json()["final_mapshare_error"]
@@ -328,17 +309,14 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
     with _db_session(client) as db:
         hike = db.get(Hike, hike_id)
         stay = db.get(OvernightStay, night_id)
-        assert hike and hike.actual_start_at and hike.actual_end_at and not hike.published
-        assert hike.status == terminal
-        expected_start = (
-            start if field_workspace or terminal == "aborted" else start + timedelta(hours=2)
-        )
-        assert hike.actual_start_at.replace(tzinfo=UTC) == expected_start
+        assert hike and hike.actual_start_at and hike.actual_end_at and hike.published
+        assert hike.status == terminal and hike.provisional
+        assert hike.tracking_end_at and before <= hike.tracking_end_at.replace(
+            tzinfo=UTC
+        ) <= datetime.now(UTC)
+        assert hike.actual_start_at.replace(tzinfo=UTC) == start + timedelta(hours=2)
         end = hike.actual_end_at.replace(tzinfo=UTC)
-        if field_workspace or terminal == "aborted":
-            assert before <= end <= datetime.now(UTC)
-        else:
-            assert end == (previous if fails else last).recorded_at
+        assert end == ((previous if fails else last).recorded_at if field_workspace else before)
         assert stay and stay.provisional_date == night_date and stay.departure_at is None
         assert len(db.scalars(select(GarminPoint).where(GarminPoint.hike_id == hike_id)).all()) == (
             2 if fails else 3
@@ -687,6 +665,8 @@ def test_overnight_attention_and_explicit_snap(
 
 
 def test_native_postgres_tracking_races(monkeypatch: pytest.MonkeyPatch) -> None:
+    from knut_vandrar_backend.tracking import discovery
+
     url = getenv("KV45_TEST_POSTGRES_URL")
     if not url:
         pytest.skip("Set KV45_TEST_POSTGRES_URL to a disposable PostgreSQL database")
@@ -698,7 +678,9 @@ def test_native_postgres_tracking_races(monkeypatch: pytest.MonkeyPatch) -> None
     factory = sessionmaker(bind=engine, autoflush=False)
     configured = replace(settings, garmin_mapshare_username="field-fixture")
     monkeypatch.setattr(mapshare, "settings", configured)
+    monkeypatch.setattr(field, "validate_final_publication", lambda *_: None)
     monkeypatch.setattr(connection, "settings", configured)
+    monkeypatch.setattr(discovery, "settings", configured)
     monkeypatch.setattr(connection, "fetch_fixes", lambda *_: [])
     monkeypatch.setattr(worker, "settings", configured)
     monkeypatch.setattr(worker, "SessionLocal", factory)
@@ -710,14 +692,16 @@ def test_native_postgres_tracking_races(monkeypatch: pytest.MonkeyPatch) -> None
             db.add_all(
                 [
                     config,
-                    *(Hike(id=item, status=HikeStatus.PLANNED, published=True) for item in ids),
+                    *(
+                        Hike(id=item, status=HikeStatus.PLANNED, published=True, provisional=True)
+                        for item in ids
+                    ),
                 ]
             )
             connection.remember_verification(
                 config, connection.verify_connection("fixture"), field_test=True
             )
             revision = connection.field_test_revision(config)
-        start = field.StartFieldHike(configuration_revision=revision)
         gate = Barrier(2, timeout=5)
 
         def competing(item: UUID, arm: bool = False) -> int:
@@ -731,7 +715,7 @@ def test_native_postgres_tracking_races(monkeypatch: pytest.MonkeyPatch) -> None
                             field=True,
                         )
                     else:
-                        field.start_field_hike(item, start, db)
+                        field.start_field_hike(item, db)
                 except HTTPException as error:
                     return error.status_code
                 return 200
@@ -741,8 +725,8 @@ def test_native_postgres_tracking_races(monkeypatch: pytest.MonkeyPatch) -> None
             with factory() as db:
                 active = db.scalars(select(Hike.id).where(Hike.status == HikeStatus.ONGOING)).one()
                 active_hike = db.get(Hike, active)
-                assert active_hike is not None and active_hike.actual_start_at is not None
-                when = active_hike.actual_start_at
+                assert active_hike is not None and active_hike.tracking_start_at is not None
+                when = active_hike.tracking_start_at
             fetching, release = Event(), Event()
             calls = []
 

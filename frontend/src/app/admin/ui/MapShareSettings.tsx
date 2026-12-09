@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Copy, Link2, SlidersHorizontal } from 'lucide-react'
+import { IconCopy, IconLink, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import { PersistenceControls } from './PersistenceControls'
 import type { useEditableRecord } from './useEditableRecord'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
@@ -22,7 +22,7 @@ import { useExplicitFieldErrors } from './SectionSave'
 import { FieldConflicts } from './FieldConflicts'
 import { saveFormShortcut } from '@/admin/shortcuts'
 import { api } from '@/admin/client'
-import { changes } from '@/admin/persistence'
+import { fieldChange, changes } from '@/admin/persistence'
 import messages from '@/admin/messages/en.json'
 import { mapsharePath } from '@/admin/mapshare'
 import { record, text, schemaFor, type Json } from '@/admin/resources'
@@ -87,9 +87,13 @@ export function MapShareSettings({
     }
     setFeedback('')
     await runSave(async () => {
+      const submission = state.begin(sent)
+      if (!submission) {
+        return
+      }
       try {
         const result = await api(mapsharePath, 'PATCH', { changes: sent })
-        state.accept(result, sent)
+        submission.acknowledge(result)
         if (connection) {
           onConnectionSaved?.()
         }
@@ -101,13 +105,15 @@ export function MapShareSettings({
         ) {
           setFeedback(error instanceof Error ? error.message : labels.saveFailed)
         }
+      } finally {
+        submission.finish()
       }
     })
   }
   const settingsPanel = (
     <Panel
       title={connection ? labels.setup : labels.deviceSettings}
-      icon={connection ? Link2 : SlidersHorizontal}
+      icon={connection ? IconLink : IconAdjustmentsHorizontal}
       entity="garmin"
       dirty={dirty}
       formWidth={connection ? 'medium' : 'compact'}
@@ -122,6 +128,7 @@ export function MapShareSettings({
               sx={{ '& .MuiInputBase-input': { fontFamily: 'monospace' } }}
               label={messages.mapsharePassword}
               {...validation.field('password')}
+              {...fieldChange(value.password, record(state.baseline).password)}
               value={text(value.password)}
               slotProps={{
                 htmlInput: {
@@ -139,7 +146,7 @@ export function MapShareSettings({
                         onClick={() => void copyPassword()}
                         edge="end"
                       >
-                        <Copy size={18} aria-hidden />
+                        <IconCopy size={18} aria-hidden />
                       </IconButton>
                     </InputAdornment>
                   ),

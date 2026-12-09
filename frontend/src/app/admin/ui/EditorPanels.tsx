@@ -6,8 +6,9 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
-import { createContext, useContext, type ReactNode } from 'react'
-import type { LucideIcon } from 'lucide-react'
+import { createContext, useContext, useId, type ReactNode } from 'react'
+import { type TablerIcon } from '@tabler/icons-react'
+import { FieldHelp } from './FieldHelp'
 import { EditorFieldGrid, EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
 import {
   editorPanelChrome,
@@ -60,6 +61,7 @@ export function Panels({
   minWidth = panelPairMinWidth,
   formWidths,
   minContentWidths,
+  weights = [1, 1],
   align = 'stretch',
 }: {
   children: ReactNode
@@ -68,6 +70,7 @@ export function Panels({
   formWidths?: readonly [FormWidth, FormWidth]
   align?: 'start' | 'stretch'
   minContentWidths?: readonly [number | undefined, number | undefined]
+  weights?: readonly [number, number]
 }) {
   const [left, right] = formWidths ?? []
   const preferred =
@@ -76,7 +79,9 @@ export function Panels({
       : undefined
   const pairWidth = preferred ? pixels(preferred[0] + preferred[1] + editorPanels.gap) : minWidth
   const tracks = preferred
-    ? preferred.map((width) => `minmax(${pixels(width)}, 1fr)`).join(' ')
+    ? preferred
+        .map((width, index) => `minmax(${pixels(width)}, ${String(weights[index])}fr)`)
+        .join(' ')
     : columns
   return (
     <Box sx={{ containerType: 'inline-size', containerName: 'panelPair', minWidth: 0 }}>
@@ -105,6 +110,7 @@ const DirtyPanel = createContext(false)
 export function Panel({
   title,
   headingBadge,
+  headingAdornment,
   headingActions,
   icon: Icon,
   entity: panelEntity,
@@ -122,6 +128,7 @@ export function Panel({
 }: {
   title?: string
   headingBadge?: ReactNode
+  headingAdornment?: ReactNode
   headingActions?: ReactNode
   dirty?: boolean
   rows?: boolean
@@ -133,7 +140,7 @@ export function Panel({
   retainEntitySurface?: boolean
   fieldPath?: string
   unavailableReason?: ReactNode
-  icon?: LucideIcon
+  icon?: TablerIcon
   entity?: Identity | null
   children: ReactNode
 }) {
@@ -148,44 +155,37 @@ export function Panel({
   ) : (
     children
   )
-  return (
-    <Paper
-      component={title ? 'section' : 'div'}
-      aria-label={title}
-      data-field={fieldPath}
-      data-admin-disabled-panel={disabled || undefined}
-      aria-disabled={disabled || undefined}
-      variant={elevated ? 'elevation' : 'outlined'}
-      elevation={elevated ? 0 : undefined}
-      sx={{
-        p: inset || elevated ? 2 : panelPadding,
-        minWidth: 0,
-        bgcolor: elevated
-          ? adminRaisedSurface
-          : inset && !dirty
-            ? 'background.default'
-            : entity && retainEntitySurface
+  const surface = elevated
+    ? adminRaisedSurface
+    : inset && !dirty
+      ? 'var(--mui-palette-background-default)'
+      : entity && retainEntitySurface
+        ? entityTint(entity)
+        : dirty && !parentDirty
+          ? unsavedSurface
+          : parentDirty
+            ? 'transparent'
+            : entity
               ? entityTint(entity)
-              : dirty && !parentDirty
-                ? unsavedSurface
-                : parentDirty
-                  ? 'transparent'
-                  : entity
-                    ? entityTint(entity)
-                    : 'background.paper',
-        ...((dirty || parentDirty) && {
-          '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {
-            color: `color-mix(in srgb, ${adminColor('validation', 'error')} 70%, white)`,
-          },
-        }),
-        display: 'flex',
-        flexDirection: 'column',
-        '--admin-required-field-accent': entity ? accent : 'var(--admin-default-field-accent)',
-        borderInlineStart: inset || elevated ? undefined : `3px solid ${accent}`,
-      }}
-    >
+              : 'var(--mui-palette-background-paper)'
+  const reason = disabled ? unavailableReason : undefined
+  const reasonId = useId()
+  const padding = inset || elevated ? 2 : panelPadding
+  const hasExplanation = unavailableReason !== undefined
+  const outlineWidth = elevated ? '0px' : '1px'
+  const leadingWidth = inset || elevated ? outlineWidth : '3px'
+  const semantics = {
+    component: title ? ('section' as const) : ('div' as const),
+    'aria-label': title,
+    'aria-describedby': reason ? reasonId : undefined,
+    'aria-disabled': disabled || undefined,
+    'data-field': fieldPath,
+  }
+  const body = (
+    <>
       {title && (
         <Stack
+          data-editor-panel-heading
           direction="row"
           gap={1}
           flexWrap={headingBadge || headingActions ? 'wrap' : undefined}
@@ -199,22 +199,90 @@ export function Panel({
           <Typography component="h2" variant="subtitle1" fontWeight={elevated ? 500 : 600}>
             {title}
           </Typography>
-          {headingBadge}
-          {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
+          {headingAdornment}
+          {(headingBadge || dirty !== undefined) && (
+            <Stack
+              component="span"
+              direction="row"
+              useFlexGap
+              flexWrap="wrap"
+              alignItems="center"
+              gap={1}
+            >
+              {headingBadge}
+              {dirty !== undefined && <UnsavedBadge reserved={!dirty} />}
+            </Stack>
+          )}
           {headingActions && <Box sx={{ ml: 'auto' }}>{headingActions}</Box>}
         </Stack>
       )}
       <EditorEntity.Provider value={entity ?? undefined}>
         <DirtyPanel.Provider value={parentDirty || Boolean(dirty)}>
-          <EditorFieldStack fill>
-            {content}
-            {disabled && unavailableReason && (
-              <Typography variant="body2">{unavailableReason}</Typography>
-            )}
-          </EditorFieldStack>
+          <EditorFieldStack fill>{content}</EditorFieldStack>
         </DirtyPanel.Provider>
       </EditorEntity.Provider>
+    </>
+  )
+  // The Paper spans the explanation row so the helper can sit over the dimmed surface.
+  const panel = (
+    <Paper
+      {...(hasExplanation ? {} : semantics)}
+      data-admin-disabled-panel={disabled || undefined}
+      variant={elevated ? 'elevation' : 'outlined'}
+      elevation={elevated ? 0 : undefined}
+      sx={{
+        p: reason ? 'var(--admin-panel-padding)' : padding,
+        minWidth: 0,
+        bgcolor: surface,
+        ...((dirty || parentDirty) && {
+          '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {
+            color: `color-mix(in srgb, ${adminColor('validation', 'error')} 70%, white)`,
+          },
+        }),
+        ...(reason
+          ? { display: 'grid', gridArea: '1 / 1 / 4 / 2', gridTemplateRows: 'subgrid' }
+          : { display: 'flex', flexDirection: 'column' }),
+        '--admin-required-field-accent': entity ? accent : 'var(--admin-default-field-accent)',
+        borderInlineStart: inset || elevated ? undefined : `${leadingWidth} solid ${accent}`,
+      }}
+    >
+      {hasExplanation ? (
+        <Stack sx={reason ? { gridRow: 1, minWidth: 0 } : { display: 'contents' }}>{body}</Stack>
+      ) : (
+        body
+      )}
     </Paper>
+  )
+  if (!hasExplanation) {
+    return panel
+  }
+  return (
+    <Box
+      {...semantics}
+      sx={(theme) => ({
+        '--admin-panel-padding': typeof padding === 'number' ? theme.spacing(padding) : padding,
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gridTemplateRows: reason ? 'auto auto minmax(0, 1fr)' : undefined,
+        minWidth: 0,
+      })}
+    >
+      {panel}
+      {reason && (
+        <Box
+          sx={{
+            gridArea: '2 / 1',
+            minWidth: 0,
+            pt: 1,
+            pb: `calc(var(--admin-panel-padding) + ${outlineWidth})`,
+            paddingInlineStart: `calc(var(--admin-panel-padding) + ${leadingWidth})`,
+            paddingInlineEnd: `calc(var(--admin-panel-padding) + ${outlineWidth})`,
+          }}
+        >
+          <FieldHelp id={reasonId}>{reason}</FieldHelp>
+        </Box>
+      )}
+    </Box>
   )
 }
 
@@ -239,17 +307,6 @@ export function MasterDetail({
 
 export function RecordList({ children }: { children: ReactNode }) {
   return <Stack sx={listingScrollSx}>{children}</Stack>
-}
-
-export function RecordIcon({ icon: Icon, entity }: { icon: LucideIcon; entity: Identity }) {
-  return (
-    <Box
-      component={Icon}
-      size={18}
-      aria-hidden
-      sx={{ color: adminColor('entity', entity), flexShrink: 0 }}
-    />
-  )
 }
 
 export function RecordText({
@@ -281,7 +338,7 @@ export function CollectionList({
   children,
 }: {
   title: string
-  icon: LucideIcon
+  icon: TablerIcon
   entity?: Identity
   action?: ReactNode
   children: ReactNode

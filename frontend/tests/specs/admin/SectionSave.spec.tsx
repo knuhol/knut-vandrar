@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { PersistenceControls } from '@/app/admin/ui/PersistenceControls'
 import { SectionSave } from '@/app/admin/ui/SectionSave'
 
@@ -99,4 +99,38 @@ test('the mobile footer shortens the action while keeping mode and status togeth
       Reflect.deleteProperty(window, 'matchMedia')
     }
   }
+})
+
+test('a supporting control cannot validate or trigger the section save', async () => {
+  const save = jest.fn().mockResolvedValue(undefined)
+  const report = jest.fn()
+  render(
+    <SectionSave
+      title="Route"
+      autosave={false}
+      signature="changed"
+      busy={false}
+      pending={false}
+      isLocked={() => false}
+      blocked={false}
+      save={save}
+      report={report}
+      supportingControls={
+        <label data-field="upload">
+          Upload metadata
+          <input required />
+        </label>
+      }
+    >
+      <input aria-label="Route name" data-field="route" defaultValue="Trail" />
+    </SectionSave>,
+  )
+  const supportingInput = screen.getByRole('textbox', { name: 'Upload metadata' })
+  fireEvent.keyDown(supportingInput, { key: 'Enter', ctrlKey: true })
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Save route' }))
+  await waitFor(() => {
+    expect(save).toHaveBeenCalledWith(true)
+  })
+  expect(report).not.toHaveBeenCalled()
 })

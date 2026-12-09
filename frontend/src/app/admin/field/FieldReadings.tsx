@@ -1,5 +1,5 @@
 import { Box, Button, Chip, LinearProgress, Stack, Typography } from '@mui/material'
-import { Footprints, Hourglass, RadioTower } from 'lucide-react'
+import { IconHourglass, IconBuildingBroadcastTower } from '@tabler/icons-react'
 
 import { Panel } from '../ui/EditorPanels'
 import { EditorActionRow } from '../ui/EditorActions'
@@ -11,6 +11,7 @@ import {
   garminHref,
   minutesSince,
 } from './fieldPresentation'
+import { entityIcons } from '@/admin/entities'
 import type { OngoingFieldHike } from '@/admin/field'
 import messages from '@/admin/messages/en.json'
 import { trackingPointFreshness } from '@/maps/trackingFreshness'
@@ -21,8 +22,8 @@ const overviewAccent = 'var(--field-information-accent)'
 
 type FieldStages = NonNullable<OngoingFieldHike['stages']>
 
-function stageName({ start, end, name }: NonNullable<FieldStages['current']>) {
-  return start && end ? `${start} – ${end}` : name || labels.unknown
+function stageName(stage: NonNullable<FieldStages['current']>) {
+  return stage.label
 }
 
 export function LiveTracking({
@@ -82,7 +83,7 @@ export function LiveTracking({
         : fill(labels.pointAge, { duration: fieldDuration(age) })
 
   return (
-    <Panel title={labels.liveTracking} icon={RadioTower} entity="garmin">
+    <Panel title={labels.liveTracking} icon={IconBuildingBroadcastTower} entity="garmin">
       <FieldGroup>
         <FieldInformationRow
           label={labels.trackingStatus}
@@ -150,7 +151,7 @@ export function FieldHikeOverview({
         '& > .MuiPaper-root > :has(> h2)': { color: overviewAccent },
       }}
     >
-      <Panel title={labels.overview} icon={Footprints} entity={null}>
+      <Panel title={labels.overview} icon={entityIcons.hike} entity={null}>
         {primary && (
           <FieldGroup>
             {elapsedTime && <FieldInformationRow label={labels.elapsed} value={elapsedTime} />}
@@ -191,14 +192,14 @@ export function FieldHikeOverview({
             <FieldMetrics>
               {averageProgress && (
                 <FieldMetric
-                  icon={Footprints}
+                  icon={entityIcons.hike}
                   label={labels.averageProgress}
                   value={averageProgress}
                 />
               )}
               {estimate && (
                 <FieldMetric
-                  icon={Hourglass}
+                  icon={IconHourglass}
                   label={labels.estimatedTimeLeft}
                   value={estimate.value}
                 />

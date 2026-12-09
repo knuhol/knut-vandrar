@@ -1,8 +1,16 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Box, Button, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material'
-import { ChevronRight, Layers, Pencil, Tag as TagIcon, Unlink, X } from 'lucide-react'
+import {
+  IconChevronRight,
+  IconStack2,
+  IconPencil,
+  IconTag,
+  IconUnlink,
+  IconX,
+} from '@tabler/icons-react'
 import { useAdminNavigate } from '../useAdminNavigate'
 
+import { EntityAction } from '../EditorActions'
 import { EntityHeader } from '../EntityHeader'
 import { useEditorRead } from '../useEditorRead'
 import { ReadError } from '../ReadError'
@@ -12,6 +20,8 @@ import { EditorFieldRow } from '../EditorFieldRow'
 import { Panel, PanelStack, Panels } from '../EditorPanels'
 import { PersistenceControls } from '../PersistenceControls'
 import { IconPicker } from '../IconPicker'
+import { OrderedTable } from '../OrderedTable'
+import { changedOrderIds } from '../orderChanges'
 import { Applicability } from './Applicability'
 import {
   TagName,
@@ -29,8 +39,6 @@ import {
   type MemberChange,
   type MemberEdits,
 } from './tagGroupChanges'
-import { TagOrderList } from './TagOrderList'
-import { changedOrderIds } from './tagOrderChanges'
 import { TagUsageLinks } from './TagUsage'
 import { TagSelector, useTagOptions, type TagChoice } from './TagSelector'
 import { confirmTagDeletion } from './TagDeletion'
@@ -49,9 +57,12 @@ import {
   type MembershipAvailability,
 } from '@/admin/tags'
 import { pluralCount } from '@/admin/plural'
+import { fieldChange } from '@/admin/persistence'
+import { entityActionErrors, entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
+const createGroup = entityActionLabel('create', 'group')
 type TranslationPlan = ReturnType<typeof captureSectionTranslations>
 
 function MemberFields({
@@ -155,6 +166,8 @@ export function TagGroupEditor({
   )
   const [failed, setFailed] = useState<TagFailure>()
   const [pending, setPending] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteErrors, setDeleteErrors] = useState<string[]>([])
   const [removed, setRemoved] = useState<Member[]>([])
   const ids = members.map(({ id }) => id)
   const memberIds = members.flatMap((member) => (member.tag ? [member.id] : [])).join(',')
@@ -481,15 +494,18 @@ export function TagGroupEditor({
       return
     }
     setPending(true)
+    setDeleting(true)
+    setDeleteErrors([])
     try {
       if (await confirmTagDeletion('/groups/' + saved.id, true)) {
         onDirtyChange(false)
         navigate(adminHref('tags'), { persisted: true })
       }
     } catch (error) {
-      setFailed(tagFailure(error))
+      setDeleteErrors(entityActionErrors(error, messages.deleteFailed))
     } finally {
       setPending(false)
+      setDeleting(false)
     }
   }
 
@@ -553,7 +569,7 @@ export function TagGroupEditor({
                   edit(member)
                 }}
               >
-                <Pencil size={18} />
+                <IconPencil size={18} />
               </IconButton>
             </Tooltip>
             <Tooltip title={labels.removeMember}>
@@ -565,7 +581,7 @@ export function TagGroupEditor({
                   removeMember(member)
                 }}
               >
-                <Unlink size={18} />
+                <IconUnlink size={18} />
               </IconButton>
             </Tooltip>
             {member.tag && (
@@ -577,7 +593,7 @@ export function TagGroupEditor({
                   aria-label={labels.openTag + ' ' + tagName}
                   href={adminHref('tags', member.id)}
                 >
-                  <ChevronRight size={18} />
+                  <IconChevronRight size={18} />
                 </IconButton>
               </Tooltip>
             )}
@@ -594,18 +610,20 @@ export function TagGroupEditor({
         name={saved?.name ?? labels.newGroup}
         breadcrumbName={saved?.name}
         dirty={dirty}
+        actionErrors={deleteErrors}
+        actionProgress={deleting ? messages.persistence.deleting : undefined}
         actions={
           saved && (
-            <Button
+            <EntityAction
               variant="outlined"
               color="error"
-              aria-disabled={pending || translating}
+              disabled={pending || translating}
               onClick={() => {
                 void removeGroup()
               }}
             >
               {labels.deleteGroup}
-            </Button>
+            </EntityAction>
           )
         }
         relationships={
@@ -634,7 +652,7 @@ export function TagGroupEditor({
           <PanelStack>
             <Panel
               title={labels.groupDetails}
-              icon={Layers}
+              icon={IconStack2}
               entity="tag"
               formWidth="wide"
               dirty={detailsDirty}
@@ -643,6 +661,7 @@ export function TagGroupEditor({
                 <TextField
                   label={labels.name}
                   {...validation.field('name')}
+                  {...fieldChange(name, saved?.name ?? '')}
                   value={name}
                   required
                   onChange={(event) => {
@@ -667,7 +686,7 @@ export function TagGroupEditor({
             <Panel
               title={labels.membersTitle}
               dirty={memberDirty}
-              icon={TagIcon}
+              icon={IconTag}
               entity="tag"
               headingActions={
                 <Stack direction="row" flexWrap="wrap" gap={1}>
@@ -694,7 +713,7 @@ export function TagGroupEditor({
             >
               <Panels align="start">
                 <Stack gap={1}>
-                  <TagOrderList
+                  <OrderedTable
                     positions={false}
                     items={members}
                     onChange={setMembers}
@@ -769,7 +788,7 @@ export function TagGroupEditor({
                           aria-label={labels.closeSearch}
                           onClick={closeSelection}
                         >
-                          <X size={17} />
+                          <IconX size={17} />
                         </IconButton>
                       }
                     >
@@ -805,7 +824,7 @@ export function TagGroupEditor({
                               aria-label={labels.closeMemberPanel}
                               onClick={closeMember}
                             >
-                              <X size={17} />
+                              <IconX size={17} />
                             </IconButton>
                           }
                         >
@@ -853,7 +872,8 @@ export function TagGroupEditor({
           pending={pending}
           invalid={validation.invalid}
           blocked={translating}
-          action={saved ? labels.saveGroup : labels.createGroup}
+          action={saved ? labels.saveGroup : createGroup}
+          mobileAction={saved ? undefined : createGroup}
           onSave={save}
           submit
         />

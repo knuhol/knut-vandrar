@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from knut_vandrar_backend.api import tracking
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.models.enums import HikeStatus
+from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings, GarminSync
@@ -115,12 +115,14 @@ def _seed(root: Path) -> UUID:
         db.add(collection)
         db.flush()
         hike.track_collection_id = collection.id
+        hike.route_direction = RouteDirection.FORWARD
         db.add(
             TrackRoute(
                 collection_id=collection.id,
                 source_id="1",
                 digest=store(root, GPX),
-                details={"source_order": 0},
+                position=0,
+                details={},
             )
         )
         return UUID(str(hike.id))
@@ -152,6 +154,7 @@ def test_public_lifecycle_and_private_historical_replay(
         replace(
             settings,
             deployment_environment="local",
+            media_root=tmp_path,
             replay_root=tmp_path,
         ),
     )
@@ -165,6 +168,7 @@ def test_public_lifecycle_and_private_historical_replay(
     local_settings = replace(
         settings,
         deployment_environment="local",
+        media_root=tmp_path,
         garmin_mapshare_username="trail-owner",
         replay_root=tmp_path,
     )
@@ -344,6 +348,9 @@ def test_worker_backfills_and_retries_rate_limited_windows(
     @event.listens_for(engine, "connect")
     def register_lock(connection: Connection, record: object) -> None:
         connection.create_function("pg_try_advisory_xact_lock", 1, lambda _: True)
+        from knut_vandrar_backend.translations.fields import fingerprint
+
+        connection.create_function("field_fingerprint", 1, fingerprint, deterministic=True)
 
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine)
@@ -353,13 +360,19 @@ def test_worker_backfills_and_retries_rate_limited_windows(
     )
     with factory.begin() as db:
         db.add(GarminSettings(id=1, password="fixture", active=True))
-        hike = Hike(status=HikeStatus.ONGOING, actual_start_at=START)
+        hike = Hike(
+            status=HikeStatus.ONGOING,
+            tracking_start_at=START,
+            actual_start_at=START,
+            provisional=True,
+        )
         db.add(hike)
         db.flush()
         collection = TrackCollection(hike_id=hike.id, source_id="1", name="Example")
         db.add(collection)
         db.flush()
         hike.track_collection_id = collection.id
+        hike.route_direction = RouteDirection.FORWARD
         hike_id = hike.id
 
     now = START + timedelta(days=2)

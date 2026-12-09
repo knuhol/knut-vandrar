@@ -6,12 +6,17 @@ export const commandEnterShortcut = {
   other: { label: messages.keyboardShortcuts.controlEnter, key: 'Control+Enter' },
 } as const
 
-export function isCommandEnter(event: KeyboardEvent | globalThis.KeyboardEvent) {
+export const commandShiftEnterShortcut = {
+  mac: { label: messages.keyboardShortcuts.commandShiftEnter, key: 'Meta+Shift+Enter' },
+  other: { label: messages.keyboardShortcuts.controlShiftEnter, key: 'Control+Shift+Enter' },
+} as const
+
+export function isCommandEnter(event: KeyboardEvent | globalThis.KeyboardEvent, shift = false) {
   return (
     event.key === 'Enter' &&
     event.metaKey !== event.ctrlKey &&
     !event.altKey &&
-    !event.shiftKey &&
+    event.shiftKey === shift &&
     !event.defaultPrevented &&
     !event.repeat &&
     !('nativeEvent' in event ? event.nativeEvent : event).isComposing

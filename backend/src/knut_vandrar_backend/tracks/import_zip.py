@@ -1,8 +1,10 @@
-"""Read ordered GPX files from a bounded archive without extracting to disk."""
+"""Read bounded GPX archives without trusting their filenames or extracting paths."""
 
-import re
+import stat
+from contextlib import suppress
 from io import BytesIO
-from pathlib import PurePosixPath
+from pathlib import PurePosixPath, PureWindowsPath
+from unicodedata import normalize
 from zipfile import BadZipFile, ZipFile, ZipInfo
 
 from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES
@@ -10,42 +12,77 @@ from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES
 MAX_ARCHIVE_BYTES = 35_000_000
 MAX_EXPANDED_BYTES = 150_000_000
 MAX_ARCHIVE_FILES = 500
+MAX_BUNDLE_FILES = 1001
+MAX_MANIFEST_BYTES = 10_000_000
 
 
-def ordered_gpx(
-    data: bytes, *, max_files: int = MAX_ARCHIVE_FILES, max_bytes: int = MAX_EXPANDED_BYTES
-) -> list[tuple[str, bytes]]:
+def filename_key(value: str) -> str:
+    return normalize("NFC", value)
+
+
+def member_path(entry: ZipInfo) -> PurePosixPath:
+    name = entry.filename
+    if not entry.flag_bits & 0x800:
+        # Some ZIP writers store UTF-8 bytes without setting the UTF-8 filename flag.
+        with suppress(UnicodeError):
+            name = name.encode("cp437").decode("utf-8")
+    path = PurePosixPath(filename_key(name))
+    if (
+        entry.orig_filename != entry.filename
+        or not path.name
+        or path.is_absolute()
+        or ".." in path.parts
+        or "\\" in name
+        or PureWindowsPath(name).drive
+    ):
+        raise ValueError(f"Unsafe ZIP file path: {name!r}")
+    return path
+
+
+def read_gpx_archive(
+    data: bytes, *, allow_manifest: bool = False, max_bytes: int = MAX_EXPANDED_BYTES
+) -> dict[str, bytes]:
     if len(data) > MAX_ARCHIVE_BYTES:
         raise ValueError("GPX ZIP exceeds 35 MB")
     try:
         with ZipFile(BytesIO(data)) as archive:
-            entries: dict[int, ZipInfo] = {}
-            total = 0
+            members = []
             for entry in archive.infolist():
-                path = PurePosixPath(entry.filename)
+                path = member_path(entry)
                 if entry.is_dir() or "__MACOSX" in path.parts or path.name.startswith("."):
                     continue
-                match = re.fullmatch(r"([0-9]{1,9})_.+\.gpx", path.name, re.IGNORECASE)
-                if path.is_absolute() or ".." in path.parts or not match:
+                members.append((path, entry))
+            has_manifest = allow_manifest and any(
+                path.suffix.lower() == ".json" for path, _ in members
+            )
+            max_files = MAX_BUNDLE_FILES if has_manifest else MAX_ARCHIVE_FILES
+            entries: dict[str, ZipInfo] = {}
+            total = 0
+            for path, entry in members:
+                extension = path.suffix.lower()
+                if has_manifest and extension not in {".gpx", ".json"}:
+                    continue
+                if not has_manifest and extension != ".gpx":
+                    raise ValueError(f"Expected a GPX file: {path.name}")
+                if stat.S_IFMT(entry.external_attr >> 16) not in {0, stat.S_IFREG}:
+                    raise ValueError(f"ZIP member is not a regular file: {path.name}")
+                if entry.flag_bits & 1:
+                    raise ValueError(f"Encrypted ZIP member is unsupported: {path.name}")
+                if path.name in entries:
                     raise ValueError(
-                        f"Expected a numbered GPX filename such as 001_route.gpx: {path.name}"
+                        f"Ambiguous ZIP filename after Unicode normalisation: {path.name}"
                     )
-                number = int(match[1])
-                if number in entries:
-                    raise ValueError(f"Duplicate GPX prefix: {number}")
+                limit = MAX_MANIFEST_BYTES if extension == ".json" else MAX_GPX_BYTES
+                if entry.file_size > limit:
+                    raise ValueError(f"File exceeds the size limit: {path.name}")
                 total += entry.file_size
-                if (
-                    len(entries) >= max_files
-                    or total > max_bytes
-                    or entry.file_size > MAX_GPX_BYTES
-                ):
+                if total > max_bytes or len(entries) >= max_files:
                     raise ValueError("GPX ZIP exceeds the expanded file or size limit")
-                entries[number] = entry
+                entries[path.name] = entry
             if not entries:
                 raise ValueError("GPX ZIP contains no GPX files")
-            return [
-                (PurePosixPath(entry.filename).name, archive.read(entry))
-                for _, entry in sorted(entries.items())
-            ]
+            return {name: archive.read(entry) for name, entry in entries.items()}
+    except UnicodeDecodeError as error:
+        raise ValueError("Invalid Unicode filename encoding in the GPX ZIP") from error
     except (BadZipFile, RuntimeError, NotImplementedError) as error:
         raise ValueError("Invalid or unsupported GPX ZIP") from error

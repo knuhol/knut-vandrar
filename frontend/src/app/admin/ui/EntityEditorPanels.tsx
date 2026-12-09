@@ -1,22 +1,22 @@
 import { Fragment } from 'react'
 import { Typography } from '@mui/material'
 import {
-  Award,
-  BookOpen,
-  Camera,
-  CalendarDays,
-  Compass,
-  Droplets,
-  FileText,
-  Fingerprint,
-  ImageIcon,
-  MapPin,
-  Search,
-  Signpost,
-  Star,
-  Tent,
-  type LucideIcon,
-} from 'lucide-react'
+  IconAward,
+  IconBook,
+  IconCamera,
+  IconCalendarMonth,
+  IconCompass,
+  IconDroplets,
+  IconFileText,
+  IconFingerprint,
+  IconPhoto,
+  IconMapPin,
+  IconSearch,
+  IconDirections,
+  IconStar,
+  IconTent,
+  type TablerIcon,
+} from '@tabler/icons-react'
 
 import { EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
 import type { FormWidth } from './adminFormLayout'
@@ -32,7 +32,7 @@ const labels = messages.entityEditor
 
 type PanelDefinition = {
   title: string
-  icon: LucideIcon
+  icon: TablerIcon
   fields: string[]
   caption?: string
   width: FormWidth
@@ -49,7 +49,7 @@ function panelFields(panel: PanelContent) {
 const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
   photos: {
     englishContent: [
-      [{ title: labels.photoContent, width: 'full', icon: Camera, fields: ['alt', 'caption'] }],
+      [{ title: labels.photoContent, width: 'full', icon: IconCamera, fields: ['alt', 'caption'] }],
     ],
   },
   achievements: {
@@ -58,7 +58,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.achievementContent,
           width: 'wide',
-          icon: BookOpen,
+          icon: IconBook,
           fields: ['title', 'description'],
         },
       ],
@@ -68,7 +68,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.achievementDetails,
           width: 'medium',
-          icon: Award,
+          icon: IconAward,
           fields: ['hike_id', 'icon', 'sort_order'],
         },
       ],
@@ -80,13 +80,13 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.pageIdentity,
           width: 'standard',
-          icon: Fingerprint,
+          icon: IconFingerprint,
           fields: ['page_key', 'locale'],
         },
         {
           title: labels.searchVisibility,
           width: 'standard',
-          icon: Search,
+          icon: IconSearch,
           fields: ['indexable'],
           caption: labels.indexableHint,
         },
@@ -99,24 +99,24 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         panels: [
           {
             title: labels.introduction,
-            icon: BookOpen,
+            icon: IconBook,
             fields: ['eyebrow', 'title', 'introduction'],
             width: 'wide',
           },
-          { title: labels.pageBody, icon: FileText, fields: ['body_markdown'], width: 'full' },
+          { title: labels.pageBody, icon: IconFileText, fields: ['body_markdown'], width: 'full' },
         ],
       },
       [
         {
           title: labels.portrait,
           width: 'wide',
-          icon: ImageIcon,
+          icon: IconPhoto,
           fields: ['portrait_alt', 'caption'],
         },
         {
           title: labels.aside,
           width: 'wide',
-          icon: BookOpen,
+          icon: IconBook,
           fields: ['aside_title', 'aside_text'],
         },
       ],
@@ -124,7 +124,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.callToAction,
           width: 'wide',
-          icon: Signpost,
+          icon: IconDirections,
           fields: ['cta_title', 'cta_text', 'cta'],
         },
       ],
@@ -136,7 +136,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.locationName,
           width: 'wide',
-          icon: Fingerprint,
+          icon: IconFingerprint,
           fields: ['name'],
         },
         { control: 'tag_ids' },
@@ -145,7 +145,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.visitorNotes,
           width: 'full',
-          icon: BookOpen,
+          icon: IconBook,
           fields: ['season_note', 'overnight_restrictions_note'],
         },
       ],
@@ -155,13 +155,13 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.placeIdentity,
           width: 'standard',
-          icon: MapPin,
+          icon: IconMapPin,
           fields: ['kind', 'country_codes'],
         },
         {
           title: labels.mapCoverage,
           width: 'standard',
-          icon: Compass,
+          icon: IconCompass,
           fields: ['discovery_bounds'],
         },
       ],
@@ -171,7 +171,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.access,
           width: 'wide',
-          icon: Signpost,
+          icon: IconDirections,
           fields: ['official_url'],
         },
       ],
@@ -182,13 +182,13 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           title: labels.season,
           width: 'standard',
           minContentWidth: monthRowWidth,
-          icon: CalendarDays,
+          icon: IconCalendarMonth,
           fields: ['hiking_months'],
         },
         {
           title: labels.sourceReview,
           width: 'medium',
-          icon: Search,
+          icon: IconSearch,
           fields: ['information_checked_at'],
         },
       ],
@@ -198,7 +198,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.water,
           width: 'standard',
-          icon: Droplets,
+          icon: IconDroplets,
           fields: ['water_sources_status', 'water_sources'],
         },
       ],
@@ -208,13 +208,13 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.overnightOptions,
           width: 'standard',
-          icon: Tent,
+          icon: IconTent,
           fields: ['overnight_options_status', 'overnight_options'],
         },
         {
           title: labels.overnightRules,
           width: 'standard',
-          icon: Signpost,
+          icon: IconDirections,
           fields: ['overnight_restrictions_status', 'overnight_restrictions'],
         },
       ],
@@ -224,7 +224,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
         {
           title: labels.trailAssessment,
           width: 'standard',
-          icon: Star,
+          icon: IconStar,
           fields: [
             'facilities',
             'maintenance',

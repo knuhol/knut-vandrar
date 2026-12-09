@@ -1,3 +1,4 @@
+import { entityActionLabel } from './entityActions'
 import { entityResources, type Identity } from './entities'
 import messages from './messages/en.json'
 import { resources, type Resource } from './resources'
@@ -26,7 +27,7 @@ const destinations = [...resources, ...tools]
 export const adminNavigation = [
   {
     label: messages.adminNavigation.content,
-    names: ['hikes', 'track-collections', 'locations', 'tags', 'page-locales'],
+    names: ['hikes', 'locations', 'track-collections', 'tags', 'page-locales'],
   },
   {
     label: messages.adminNavigation.translations,
@@ -45,7 +46,6 @@ export const adminNavigation = [
 }))
 export interface TrackSelection {
   id: string
-  review: boolean
 }
 
 export type AdminRoute =
@@ -89,7 +89,7 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
         return nestedBreadcrumb(
           resource.name,
           resource.label,
-          recordId === 'new' ? messages.create + ' ' + resource.kind : resource.label,
+          recordId === 'new' ? entityActionLabel('create', resource.kind) : resource.label,
         )
       }
       break
@@ -97,15 +97,7 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
     case 'track-collections': {
       const labels = messages.trackCollections
       if (route.creating) {
-        return nestedBreadcrumb(workspace, labels.title, labels.create)
-      }
-      if (route.selection?.review) {
-        return nestedBreadcrumb(
-          workspace,
-          labels.title,
-          labels.review,
-          messages.adminBreadcrumbs.importReview,
-        )
+        return nestedBreadcrumb(workspace, labels.title, entityActionLabel('create', labels.entity))
       }
       if (route.selection) {
         return nestedBreadcrumb(workspace, labels.title, labels.title)
@@ -193,11 +185,10 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
     if (recordId === 'new' && segments.length === 2) {
       return { workspace: name, creating: true }
     }
-    const review = recordId === 'reviews'
-    if (segments.length !== (review ? 3 : 2)) {
+    if (segments.length !== 2) {
       return undefined
     }
-    return { workspace: name, selection: { id: review ? segments[2] : recordId, review } }
+    return { workspace: name, selection: { id: recordId } }
   }
   if (name === 'tags') {
     if (recordId === 'reorder') {

@@ -58,6 +58,13 @@ export interface EditState {
   conflicts: string[][]
 }
 
+export function fieldChange(value: Json | undefined, baseline: Json | undefined) {
+  return {
+    'data-admin-field-dirty':
+      (baseline !== undefined && !valuesEqual(value, baseline)) || undefined,
+  }
+}
+
 export function reconcile(state: EditState, saved: Json, sent: Change[] = []): EditState {
   // Compare unsent work with a snapshot that includes exactly the acknowledged submission.
   const expected = sent.reduce(

@@ -17,13 +17,11 @@ def recording_time(point: ET.Element) -> datetime | None:
     value = point.findtext(NS + "time")
     if not value:
         return None
-    stamp = datetime.fromisoformat(value)
-    if stamp.tzinfo is None:
-        return None
     try:
-        return stamp.astimezone(UTC)
-    except OverflowError as error:
-        raise ValueError("GPX timestamp is outside the supported range") from error
+        stamp = datetime.fromisoformat(value)
+        return stamp.astimezone(UTC) if stamp.tzinfo is not None else None
+    except (ValueError, OverflowError):
+        return None
 
 
 def clean_name(value: str) -> str:
@@ -111,9 +109,9 @@ def normalize(data: bytes, name: str) -> tuple[bytes, dict[str, Any]]:
 
 
 def track_path(root: Path, digest: str) -> Path:
-    return media_path(root, file_key(digest, track=True))
+    return media_path(root, file_key(digest, kind="tracks"))
 
 
 def store(root: Path, data: bytes) -> str:
     root.mkdir(exist_ok=True, parents=True)
-    return publish_bytes(root, data, track=True)
+    return publish_bytes(root, data, kind="tracks")

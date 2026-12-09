@@ -18,18 +18,10 @@ export function EditorWorkspace({
     <Box
       data-editor-workspace
       sx={{
-        // The sticky index owns the mobile side gutters. Keep the form inset below it.
-        '& [data-section-index]': (theme) => ({
-          [theme.breakpoints.down('md')]: {
-            borderStyle: 'solid',
-            borderWidth: 0,
-            borderInlineWidth: pixels(mobileEditorInset),
-            borderBottomWidth: theme.spacing(1),
-            borderColor: 'background.paper',
-            borderRadius: 0,
-            '& + *': { mx: pixels(mobileEditorInset) },
-          },
-        }),
+        // Keep the compact navigation flush with the shell and inset the editor below it.
+        '& [data-editor-section-content]': {
+          mx: { xs: pixels(mobileEditorInset), md: 0 },
+        },
         ...(backgroundWritePending && { '& [data-background-lock]': { display: 'none' } }),
       }}
     >

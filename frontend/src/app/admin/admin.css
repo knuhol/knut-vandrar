@@ -6,7 +6,6 @@ body.admin-theme {
   background: var(--mui-palette-background-default);
   font: var(--mui-font-body1);
   --admin-sidebar-width: 224px;
-  --admin-disabled-panel-opacity: 0.6;
   --admin-page-spinner-diameter: 112px;
   --admin-page-spinner-ring: 18px;
   --admin-page-spinner-period: 2.4s;
@@ -23,6 +22,8 @@ body.admin-theme {
   --admin-touch-target: 44px;
   --admin-small-button-height: 30px;
   --admin-field-height: 40px;
+  --admin-disabled-panel-opacity: 0.6;
+  --admin-icon-scale: 1.08;
   --admin-section-footer-gap: 16px;
   --admin-relationship-width: 18rem;
   --admin-entity-tint: 5%;
@@ -46,6 +47,11 @@ body.admin-theme {
   --admin-destination-color: var(--mui-palette-primary-main);
   --admin-destination-base: 66%;
   --admin-focus-width: 2px;
+}
+
+/* Enlarge the artwork within the existing icon slots and control targets. */
+body.admin-theme :where(svg.tabler-icon, svg.MuiSvgIcon-root) {
+  scale: var(--admin-icon-scale);
 }
 
 body.admin-theme :where(details > ul, details > ol) {
@@ -96,7 +102,7 @@ body.admin-theme
   .MuiOutlinedInput-root:has(:is(input, select, textarea, [role='combobox']):focus-visible)
   .MuiOutlinedInput-notchedOutline {
   border-width: var(--admin-focus-width);
-  border-color: var(--admin-focus-color);
+  border-color: var(--admin-dirty-outline, var(--admin-focus-color));
 }
 
 body.admin-theme :is(.MuiFormLabel-root, .MuiFormHelperText-root).Mui-error {
@@ -154,12 +160,12 @@ body.admin-theme {
     & > .MuiOutlinedInput-notchedOutline {
       inset-inline-start: calc(-1 * var(--admin-required-field-padding));
       border-inline-start-width: var(--admin-required-field-width);
-      border-inline-start-color: var(--admin-resting-field-accent);
+      border-inline-start-color: var(--admin-dirty-outline, var(--admin-resting-field-accent));
     }
 
     @media (hover: hover) {
       &:hover:not(.Mui-focused, .Mui-error, .Mui-disabled) > .MuiOutlinedInput-notchedOutline {
-        border-color: var(--mui-palette-text-primary);
+        border-color: var(--admin-dirty-outline, var(--mui-palette-text-primary));
       }
     }
 
@@ -169,7 +175,7 @@ body.admin-theme {
         .Mui-disabled
       )
       > .MuiOutlinedInput-notchedOutline {
-      border-color: var(--admin-focus-color);
+      border-color: var(--admin-dirty-outline, var(--admin-focus-color));
     }
 
     &.Mui-error.MuiOutlinedInput-root > .MuiOutlinedInput-notchedOutline {
@@ -177,10 +183,13 @@ body.admin-theme {
     }
 
     &.Mui-disabled:not(.Mui-error) > .MuiOutlinedInput-notchedOutline {
-      border-inline-start-color: color-mix(
-        in srgb,
-        var(--admin-resting-field-accent) 50%,
-        var(--mui-palette-action-disabled)
+      border-inline-start-color: var(
+        --admin-dirty-outline,
+        color-mix(
+          in srgb,
+          var(--admin-resting-field-accent) 50%,
+          var(--mui-palette-action-disabled)
+        )
       );
     }
   }
@@ -216,6 +225,10 @@ body.admin-theme {
   body.admin-theme a[data-section-link]:hover {
     background-color: var(--admin-row-hover);
   }
+}
+
+body.admin-theme {
+  --admin-field-helper-gap: 8px;
 }
 
 body.admin-theme [data-admin-page-loading] {
@@ -257,14 +270,6 @@ body.admin-theme [data-admin-page-spinner] {
   }
 }
 
-body.admin-theme [data-admin-disabled-panel] {
-  opacity: var(--admin-disabled-panel-opacity);
-}
-
-body.admin-theme [data-admin-disabled-panel] :is([data-admin-disabled-panel], .Mui-disabled) {
-  opacity: 1;
-}
-
 body.admin-theme [data-admin-page-announcement] {
   position: absolute;
   inline-size: 1px;
@@ -273,7 +278,15 @@ body.admin-theme [data-admin-page-announcement] {
   clip-path: inset(50%);
 }
 
-body.admin-theme .MuiAccordion-root[data-admin-disabled-panel] {
+body.admin-theme [data-admin-disabled-panel] {
+  opacity: var(--admin-disabled-panel-opacity);
+}
+
+body.admin-theme [data-admin-disabled-panel] :is([data-admin-disabled-panel], .Mui-disabled) {
+  opacity: 1;
+}
+
+body.admin-theme .MuiAccordion-root[data-unavailable] {
   background-color: var(--mui-palette-background-paper);
 }
 
@@ -285,4 +298,50 @@ body.admin-theme [data-admin-compound-control][aria-invalid='true'] {
 
 body.admin-theme [data-admin-validation-action][aria-invalid='true'] {
   border-color: var(--mui-admin-validation-error);
+}
+
+body.admin-theme
+  :is([data-editor-field-row], [data-comparison-cell]):has([data-automation-backed='true'])
+  :is(.MuiInputBase-input, [data-comparison-read-only] .MuiTypography-root) {
+  color: var(--mui-palette-primary-main);
+}
+
+body.admin-theme [data-admin-field-dirty='true'] {
+  --admin-dirty-outline: var(--mui-admin-persistence-unsaved);
+}
+
+body.admin-theme
+  [data-admin-field-dirty='true']
+  .MuiOutlinedInput-root:not(.Mui-error)
+  > .MuiOutlinedInput-notchedOutline {
+  border-color: var(--mui-admin-persistence-unsaved);
+}
+
+body.admin-theme
+  [data-admin-field-dirty='true']
+  :is([data-admin-compound-control], .MuiCheckbox-root):not([aria-invalid='true']) {
+  outline: 1px solid var(--mui-admin-persistence-unsaved);
+}
+
+body.admin-theme [data-admin-field-dirty='true'] .MuiInputBase-input {
+  color: var(--mui-palette-text-primary);
+}
+
+body.admin-theme
+  :is([data-editor-field-row], [data-comparison-cell]):has([data-automation-backed='true'])
+  [data-admin-field-dirty='true']
+  .MuiInputBase-input,
+body.admin-theme
+  :is([data-editor-field-row], [data-comparison-cell]):has([data-automation-backed='true'])
+  .MuiInputBase-input.Mui-disabled {
+  --admin-pending-value-color: var(--mui-palette-primary-main);
+  color: var(--admin-pending-value-color);
+}
+
+/* A pending write locks controls without muting values that are still unsaved. */
+body.admin-theme
+  [data-admin-save-pending]
+  [data-admin-field-dirty='true']
+  .MuiInputBase-input.Mui-disabled {
+  -webkit-text-fill-color: var(--admin-pending-value-color, var(--mui-palette-text-primary));
 }

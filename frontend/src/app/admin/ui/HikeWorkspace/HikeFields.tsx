@@ -1,25 +1,28 @@
-import { memo } from 'react'
-import { Box, Typography } from '@mui/material'
+import { memo, useContext, useCallback } from 'react'
+import { Box, MenuItem, TextField } from '@mui/material'
 import {
-  BookOpen,
-  CalendarClock,
-  Compass,
-  FileText,
-  Fingerprint,
-  FlagTriangleRight,
-  MapPin,
-  Mountain,
-  Signpost,
-  Waypoints,
-} from 'lucide-react'
-import { HikeAutomationIndicator } from '../HikeAutomationIndicator'
+  IconBook,
+  IconCalendarClock,
+  IconCompass,
+  IconFileText,
+  IconFingerprint,
+  IconPennant,
+  IconMapPin,
+  IconMountain,
+  IconDirections,
+} from '@tabler/icons-react'
+import { useEditorRead } from '../useEditorRead'
+import { RouteScope, readRouteScope, templateStageLabel, templateStages } from '../RouteScope'
+import { HikeAutomation, HikeAutomationIndicator } from '../HikeAutomationIndicator'
 import { EditorComparison } from '../EditorComparison'
 import { HikeDates } from '../HikeDates'
 import { Fields } from '../Fields'
 import { EditorFieldRow } from '../EditorFieldRow'
+import { FieldHelp } from '../FieldHelp'
 import { Panel, Panels, PanelStack } from '../EditorPanels'
-import { minimumComparisonWidth, usableInputWidth } from '../adminFormLayout'
 import { HikeCards } from './HikeCards'
+import { entityIcons } from '@/admin/entities'
+import { api } from '@/admin/client'
 import { canPopulateHikeField } from '@/admin/hikeAutomation'
 import { fieldAt, withField } from '@/admin/persistence'
 import { fieldApplies, type FieldContext } from '@/admin/fieldConditions'
@@ -63,7 +66,7 @@ type HikeFieldsProps = {
   editorContext: Omit<FieldContext, 'value' | 'schema'>
   issues: Record<string, string>
   onChange: (next: Json, shown: Json) => void
-  onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => Promise<void>
+  onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => void
 }
 
 function sameShownFields(first: Json, second: Json, paths: string[]) {
@@ -124,13 +127,29 @@ export const HikeFields = memo(function HikeFields({
 }: HikeFieldsProps) {
   const context = { ...editorContext, schema: schema.title || '', value }
   const references = referencesFor(resource, value, recordId)
+  const pendingWands = useContext(HikeAutomation)?.dirtyFields
   function modified(names: string[]) {
     return names.some((name) => {
       const path = name.split('.')
-      return !valuesEqual(fieldAt(value, path), fieldAt(baseline, path))
+      return pendingWands?.has(name) || !valuesEqual(fieldAt(value, path), fieldAt(baseline, path))
     })
   }
   const current = record(value)
+  const templateId = text(current.track_collection_id)
+  const readTemplate = useCallback(
+    async (signal: AbortSignal) =>
+      record(
+        await api('track-collections/' + encodeURIComponent(templateId), 'GET', undefined, signal),
+      ),
+    [templateId],
+  )
+  const template = useEditorRead(
+    (scope === 'route' || (scope === 'geography' && current.status === 'aborted')) && templateId
+      ? readTemplate
+      : undefined,
+  )
+  const savedTemplate = text(record(baseline).track_collection_id)
+  const replacementLocked = editorContext.savedStatus === 'ongoing' && Boolean(savedTemplate)
   const stageRangeIssue: Record<string, string> =
     current.track_collection_id && (current.start_stage == null) !== (current.end_stage == null)
       ? current.start_stage == null
@@ -169,6 +188,62 @@ export const HikeFields = memo(function HikeFields({
     if (!shape || !fieldApplies(parent, key, value, context)) {
       return null
     }
+    if (key === 'stop_stage') {
+      const itinerary = templateStages(template.data)
+      const start = itinerary.findIndex((stage) => stage.id === current.start_stage)
+      const end = itinerary.findIndex((stage) => stage.id === current.end_stage)
+      const selected =
+        start < 0 || end < 0
+          ? itinerary
+          : itinerary.slice(Math.min(start, end), Math.max(start, end) + 1)
+      if (current.route_direction === 'backward') {
+        selected.reverse()
+      }
+      const label = adminFieldLabel(key)
+      const stageLabels = new Map(
+        selected.map((stage) => [
+          text(stage.id),
+          templateStageLabel(stage, current.route_direction === 'backward'),
+        ]),
+      )
+      return (
+        <EditorFieldRow
+          key={key}
+          labelAdornment={
+            <HikeAutomationIndicator
+              section={scope}
+              field={key}
+              fieldLabel={label}
+              resolveLabel={(id) => stageLabels.get(id)}
+            />
+          }
+        >
+          <TextField
+            select
+            label={label}
+            value={text(current.stop_stage)}
+            data-admin-field-dirty={
+              pendingWands?.has(key) ||
+              !valuesEqual(current.stop_stage, record(baseline).stop_stage) ||
+              undefined
+            }
+            disabled={!templateId}
+            error={Boolean(issues[key])}
+            helperText={issues[key]}
+            onChange={(event) => {
+              onChange({ ...current, stop_stage: event.target.value || null }, value)
+            }}
+          >
+            <MenuItem value="">{messages.notSpecified}</MenuItem>
+            {Array.from(stageLabels, ([id, stage]) => (
+              <MenuItem key={id} value={id}>
+                {stage}
+              </MenuItem>
+            ))}
+          </TextField>
+        </EditorFieldRow>
+      )
+    }
     const longText = key.includes('markdown')
     const label = fieldLabels[key] ?? adminFieldLabel(key)
     const labelAdornment = canPopulateHikeField(scope, name) ? (
@@ -179,6 +254,7 @@ export const HikeFields = memo(function HikeFields({
         compact
         disabled={
           (namedRouteDisabled && hikePanelFields.namedRoute.includes(key)) ||
+          (replacementLocked && key === 'track_collection_id') ||
           (!current.track_collection_id && (key === 'start_stage' || key === 'end_stage'))
         }
         bare
@@ -200,23 +276,27 @@ export const HikeFields = memo(function HikeFields({
         }
         onChange={(next) => {
           if (key === 'location_id' || key === 'track_collection_id') {
-            void onRelationshipChange(key, next)
+            onRelationshipChange(key, next)
           } else {
             onChange(withField(value, path, next), value)
           }
         }}
       />
     )
+    if (key === 'tag_ids') {
+      return control
+    }
     return (
       <Box
         key={name}
         data-field={name}
+        data-admin-field-dirty={pendingWands?.has(name) || undefined}
         sx={{
           minWidth: 0,
           position: 'relative',
         }}
       >
-        {comparison || key === 'tag_ids' ? (
+        {comparison ? (
           control
         ) : (
           <EditorFieldRow editorial={longText} labelAdornment={labelAdornment}>
@@ -230,13 +310,7 @@ export const HikeFields = memo(function HikeFields({
     case 'journey':
       return (
         <PanelStack>
-          <Panels
-            formWidths={['wide', 'medium']}
-            minContentWidths={[
-              undefined,
-              minimumComparisonWidth(usableInputWidth.dateTime, true, true),
-            ]}
-          >
+          <Panels formWidths={['medium', 'compact']} weights={[2, 1]}>
             <Panel
               dirty={modified(
                 paths.filter(
@@ -245,7 +319,7 @@ export const HikeFields = memo(function HikeFields({
               )}
               title={c.identity}
               formWidth="wide"
-              icon={Fingerprint}
+              icon={IconFingerprint}
             >
               {field('english.title')}
               {field('status')}
@@ -259,68 +333,76 @@ export const HikeFields = memo(function HikeFields({
                 )
                 .map((name) => field(name))}
             </Panel>
-            <Panel
-              dirty={modified(hikePanelFields.timeline)}
-              title={c.timeline}
-              icon={CalendarClock}
-            >
-              <HikeDates
-                showAutomation
-                schema={schema}
-                issues={issues}
-                root={context}
-                value={value}
-                onChange={(next) => {
-                  onChange(next, value)
-                }}
-              />
-            </Panel>
+            {field('tag_ids')}
           </Panels>
-          {field('tag_ids')}
+          <Panel
+            dirty={modified(hikePanelFields.timeline)}
+            title={c.timeline}
+            icon={IconCalendarClock}
+          >
+            <HikeDates
+              showAutomation
+              schema={schema}
+              issues={issues}
+              root={context}
+              value={value}
+              baseline={baseline}
+              onChange={(next) => {
+                onChange(next, value)
+              }}
+            />
+          </Panel>
         </PanelStack>
       )
+    case 'supplementary':
+      return <Panel formWidth="medium">{paths.map((name) => field(name))}</Panel>
     case 'route':
       return (
         <PanelStack>
-          <Panels formWidths={['wide', 'compact']}>
-            <Panel
-              dirty={modified(hikePanelFields.selectedRoute)}
-              title={c.selectedRoute}
-              formWidth="wide"
-              icon={Waypoints}
-            >
-              {hikePanelFields.selectedRoute.map((name) => field(name))}
-              {Object.keys(stageRangeIssue).length === 0 && (
-                <Typography variant="body2" color="text.secondary">
-                  {!current.track_collection_id
-                    ? messages.tags.noTemplate
-                    : current.start_stage != null && current.end_stage != null
-                      ? messages.tags.stageRange
-                          .replace('{start}', text(current.start_stage))
-                          .replace('{end}', text(current.end_stage))
-                      : messages.tags.wholeCollection}
-                </Typography>
-              )}
-            </Panel>
+          <Panel
+            dirty={modified(hikePanelFields.selectedRoute)}
+            title={c.selectedRoute}
+            formWidth="wide"
+            icon={entityIcons.trackCollection}
+          >
+            {field('location_id')}
+            {field('track_collection_id')}
+            {replacementLocked && <FieldHelp>{messages.routeScope.replacementOngoing}</FieldHelp>}
+            {templateId && (
+              <RouteScope
+                key={templateId}
+                value={readRouteScope(current)}
+                stages={templateStages(template.data)}
+                issues={{ ...stageRangeIssue, ...issues }}
+                onChange={({ direction, start_stage, end_stage }) => {
+                  onChange(
+                    { ...current, route_direction: direction, start_stage, end_stage },
+                    value,
+                  )
+                }}
+              />
+            )}
+          </Panel>
+          <Panels formWidths={['compact', 'standard']}>
             <Panel
               dirty={modified(hikePanelFields.metrics)}
               title={c.routeMetrics}
-              icon={Mountain}
+              icon={IconMountain}
               formWidth="compact"
             >
               {hikePanelFields.metrics.map((name) => field(name))}
             </Panel>
+            <Panel
+              dirty={modified(hikePanelFields.namedRoute)}
+              title={messages.tags.namedRoute}
+              disabled={namedRouteDisabled}
+              unavailableReason={trailLocation ? messages.tags.namedRouteTrail : null}
+              formWidth="standard"
+              icon={IconDirections}
+            >
+              {hikePanelFields.namedRoute.map((name) => field(name))}
+            </Panel>
           </Panels>
-          <Panel
-            dirty={modified(hikePanelFields.namedRoute)}
-            title={messages.tags.namedRoute}
-            disabled={namedRouteDisabled}
-            unavailableReason={trailLocation ? messages.tags.namedRouteTrail : undefined}
-            formWidth="standard"
-            icon={Signpost}
-          >
-            {hikePanelFields.namedRoute.map((name) => field(name))}
-          </Panel>
         </PanelStack>
       )
     case 'geography': {
@@ -330,7 +412,7 @@ export const HikeFields = memo(function HikeFields({
           <Panels>
             <Panel
               title={c.placeNames}
-              icon={Compass}
+              icon={IconCompass}
               formWidth="full"
               dirty={modified(['english.geographic_label'])}
             >
@@ -342,19 +424,19 @@ export const HikeFields = memo(function HikeFields({
               unavailableReason={c.stopReason}
               title={c.stoppingPoint}
               formWidth="medium"
-              icon={FlagTriangleRight}
+              icon={IconPennant}
             >
               {stoppingPointApplies ? (
                 hikePanelFields.stoppingPoint.map((name) => field(name))
               ) : (
-                <Typography>{messages.editor.readiness.inapplicable}</Typography>
+                <FieldHelp>{messages.editor.readiness.inapplicable}</FieldHelp>
               )}
             </Panel>
           </Panels>
           <Panel
             dirty={modified(paths.filter((path) => !hikePanelFields.stoppingPoint.includes(path)))}
             title={c.endpoints}
-            icon={MapPin}
+            icon={IconMapPin}
           >
             <EditorComparison
               columns={[messages.editor.start, messages.editor.end]}
@@ -367,13 +449,13 @@ export const HikeFields = memo(function HikeFields({
                     key="start"
                     section="geography"
                     field={'start_' + key}
-                    fieldLabel={fieldLabels['start_' + key]}
+                    fieldLabel={adminFieldLabel('start_' + key)}
                   />,
                   <HikeAutomationIndicator
                     key="end"
                     section="geography"
                     field={'end_' + key}
-                    fieldLabel={fieldLabels['end_' + key]}
+                    fieldLabel={adminFieldLabel('end_' + key)}
                   />,
                 ],
                 values: [
@@ -392,7 +474,7 @@ export const HikeFields = memo(function HikeFields({
           <Panel
             dirty={modified(hikePanelFields.introduction)}
             title={c.editorial}
-            icon={BookOpen}
+            icon={IconBook}
             formWidth="wide"
           >
             {hikePanelFields.introduction.map((name) => field(name))}
@@ -401,7 +483,7 @@ export const HikeFields = memo(function HikeFields({
             dirty={modified([hikePanelFields.manuscript])}
             title={c.manuscript}
             formWidth="full"
-            icon={FileText}
+            icon={IconFileText}
           >
             {field(hikePanelFields.manuscript, { showManagedLabel: false })}
           </Panel>

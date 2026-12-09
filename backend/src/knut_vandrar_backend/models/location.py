@@ -17,6 +17,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -59,6 +60,7 @@ class Localized(Audit):
 
 class HikingLocation(Authored, Base):
     __tablename__ = "hiking_locations"
+    published: Mapped[bool] = mapped_column(default=False, server_default=false())
     kind: Mapped[LocationKind] = mapped_column(
         enum_type(LocationKind, "location_kind"), default=LocationKind.TRAIL
     )

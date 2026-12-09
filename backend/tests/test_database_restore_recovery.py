@@ -62,7 +62,9 @@ def native_endpoint(
             pytest.skip(f"Native restore tests require {name} on PATH")
     for key in ("DATABASE_URL", "POSTGRES_PORT", "PYTHONPATH", "MEDIA_ROOT"):
         monkeypatch.setenv(key, env[key])
-    monkeypatch.setenv("PGHOST", engine.url.host or "127.0.0.1")
+    monkeypatch.setenv(
+        "PGHOST", str(engine.url.query.get("host") or engine.url.host or "127.0.0.1")
+    )
     monkeypatch.setenv("PGPORT", str(engine.url.port))
     monkeypatch.setenv("PGUSER", engine.url.username or "")
     monkeypatch.setenv("PGPASSWORD", engine.url.password or "")
@@ -168,7 +170,9 @@ def test_restore_reconciles_real_rename_and_lost_transport(
         target = native_endpoint(native_media, monkeypatch, report)
         with engine.begin() as db:
             db.execute(
-                text("INSERT INTO hikes(id, published, status) VALUES (:id, false, 'planned')"),
+                text(
+                    "INSERT INTO hikes(id, published, status, initial_status) VALUES (:id, false, 'planned', 'planned')"
+                ),
                 {"id": INCOMING},
             )
         archive(native_media, target, output, HEAD, HEAD)

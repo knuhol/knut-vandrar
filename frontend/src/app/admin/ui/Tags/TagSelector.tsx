@@ -1,9 +1,10 @@
 import { useCallback, useContext, useId, useRef, useState } from 'react'
 import { Alert, Box, Button, IconButton, Stack, Typography } from '@mui/material'
-import { Tag, X } from 'lucide-react'
+import { IconTag, IconX } from '@tabler/icons-react'
 
 import { useInitialAdminRead } from '../AdminPage'
 import { EditorSectionOpen } from '../EditorSection'
+import { FieldHelp } from '../FieldHelp'
 import { Panel } from '../EditorPanels'
 import { SearchInput } from '../SearchInput'
 import { useEditorRead } from '../useEditorRead'
@@ -266,6 +267,7 @@ export function EntityTagsPanel({
 }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const errorId = useId()
   const [query, setQuery] = useState('')
   const [staged, setStaged] = useState<Partial<Record<string, TagSummary>>>({})
   const ids = value.filter((id) => !staged[id]).join(',')
@@ -303,7 +305,7 @@ export function EntityTagsPanel({
   return (
     <Panel
       title={labels.title}
-      icon={Tag}
+      icon={IconTag}
       entity="tag"
       dirty={dirty}
       retainEntitySurface
@@ -341,7 +343,7 @@ export function EntityTagsPanel({
                     onChange(value.filter((current) => current !== tag.id))
                   }}
                 >
-                  <X size={14} />
+                  <IconX size={14} />
                 </IconButton>
               </Stack>
             ),
@@ -351,8 +353,11 @@ export function EntityTagsPanel({
       <Button
         ref={trigger}
         variant="outlined"
+        color={error ? 'error' : 'primary'}
         sx={{ alignSelf: 'flex-start' }}
         aria-expanded={open}
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={error ? errorId : undefined}
         onClick={() => {
           if (open) {
             options.reset()
@@ -380,7 +385,11 @@ export function EntityTagsPanel({
         />
       )}
       {readError && <ReadError message={readError} retry={refresh} />}
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && (
+        <FieldHelp id={errorId} error>
+          {error}
+        </FieldHelp>
+      )}
     </Panel>
   )
 }

@@ -1,6 +1,7 @@
 import { useFormatter, useTranslations } from 'next-intl'
 import { IconCalendar, IconMountain, IconFootsteps } from '@tabler/icons-react'
 
+import { formatElapsedHikeTime } from '@/hiking/stats'
 import type { HikeSummary } from '@/api/hikes'
 
 const variants = {
@@ -13,13 +14,19 @@ export function HikeStats({
   hike,
   variant = 'card',
 }: {
-  hike: Pick<HikeSummary, 'duration_days' | 'distance_km' | 'ascent_m'>
+  hike: Pick<HikeSummary, 'duration_days' | 'duration_minutes' | 'distance_km' | 'ascent_m'>
   variant?: keyof typeof variants
 }) {
   const t = useTranslations('Site')
   const format = useFormatter()
+  const map = useTranslations('Site.map')
 
-  if (hike.duration_days === null && hike.distance_km === null && hike.ascent_m === null) {
+  if (
+    hike.duration_days == null &&
+    hike.duration_minutes == null &&
+    hike.distance_km === null &&
+    hike.ascent_m === null
+  ) {
     return null
   }
 
@@ -27,10 +34,12 @@ export function HikeStats({
     <div
       className={`flex flex-wrap items-center font-statistic [&_span]:inline-flex [&_span]:items-center [&_span]:whitespace-nowrap [&_svg]:size-4.5 [&_svg]:shrink-0 ${variants[variant]}`}
     >
-      {hike.duration_days !== null && (
+      {(hike.duration_days != null || hike.duration_minutes != null) && (
         <span>
           <IconCalendar aria-hidden="true" />
-          {t('days', { count: hike.duration_days })}
+          {hike.duration_days != null
+            ? t('days', { count: hike.duration_days })
+            : formatElapsedHikeTime(map, hike.duration_minutes ?? 0)}
         </span>
       )}
       {hike.distance_km !== null && (

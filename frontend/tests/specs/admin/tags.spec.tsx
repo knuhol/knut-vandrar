@@ -7,7 +7,7 @@ import { RelationshipPanel } from '@/app/admin/ui/EntityList/Relations'
 import { IconPicker } from '@/app/admin/ui/IconPicker'
 import { TagRegistry } from '@/app/admin/ui/Tags/TagRegistry'
 import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
-import { TagOrderList } from '@/app/admin/ui/Tags/TagOrderList'
+import { OrderedTable } from '@/app/admin/ui/OrderedTable'
 import { TagSelector, useTagOptions, type TagChoice } from '@/app/admin/ui/Tags/TagSelector'
 import type { RegistryListingRow, TagDefinition, TagScope } from '@/admin/tags'
 
@@ -203,12 +203,12 @@ test('a registry match can move directly beyond the current window', () => {
   const items = Array.from({ length: 146 }, (_, index) => ({ id: 'item-' + String(index + 1) }))
   const move = jest.fn()
   render(
-    <TagOrderList
+    <OrderedTable
       items={items}
       itemName={(item) => item.id}
       render={(item) => item.id}
       onChange={move}
-      matching={['item-114']}
+      matchItem={(item) => item.id === 'item-114'}
     />,
   )
   expect(screen.getByText('1 of 1 match · Position 114')).toBeVisible()

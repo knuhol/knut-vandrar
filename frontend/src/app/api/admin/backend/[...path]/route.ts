@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 
-import { uploadLimits } from '@/admin/uploads'
-import { boundedBody } from '@/admin/body'
+import { uploadLimits, uploadSizeMessage } from '@/admin/uploads'
+import { BodySizeError, boundedBody } from '@/admin/body'
 import { adminConfig } from '@/admin/config'
+import messages from '@/admin/messages/en.json'
 import { hasSession, validOrigin } from '@/admin/security'
 import { serverConfig } from '@/config/server'
 import { openapi } from '@/generated/openapi'
@@ -39,17 +40,23 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
   let body: Uint8Array | undefined
   if (request.body !== null && request.method !== 'GET') {
     try {
-      const isPhotoUpload =
-        request.method === 'POST' && /^\/api\/hikes\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)
       const limit =
-        pathname.startsWith('/api/hike-imports') || pathname === '/api/track-collections/reviews'
+        segments[0] === 'hike-imports' || pathname === '/api/track-collections/reviews'
           ? uploadLimits.import
-          : isPhotoUpload
-            ? uploadLimits.photo
-            : uploadLimits.logo
+          : request.method === 'PATCH' && segments[0] === 'hikes' && segments.length === 2
+            ? uploadLimits.hikePatch
+            : request.method === 'POST' && /^\/api\/hikes\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)
+              ? uploadLimits.photo
+              : uploadLimits.logo
       body = await boundedBody(request, limit)
-    } catch {
-      return NextResponse.json({ error: 'Request exceeds the upload size limit' }, { status: 413 })
+    } catch (error) {
+      if (error instanceof BodySizeError) {
+        return NextResponse.json(
+          { error: uploadSizeMessage(error.bytes, error.limit) },
+          { status: 413 },
+        )
+      }
+      return NextResponse.json({ error: messages.apiErrors.bodyUnreadable }, { status: 400 })
     }
   }
   try {
@@ -64,6 +71,16 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]),
       },
     )
+    if (response.status >= 500) {
+      process.stderr.write(
+        JSON.stringify({
+          event: 'admin-api-error',
+          method: request.method,
+          path: pathname,
+          status: response.status,
+        }) + '\n',
+      )
+    }
     return new Response(response.body, {
       status: response.status,
       headers: {
@@ -76,10 +93,7 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
       },
     })
   } catch {
-    return NextResponse.json(
-      { error: 'The API is unavailable. Please try again.' },
-      { status: 502 },
-    )
+    return NextResponse.json({ error: messages.apiErrors.unavailable }, { status: 502 })
   }
 }
 

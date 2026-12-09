@@ -70,8 +70,8 @@ export function hikePresentation(hike: Hike): { endpoints: HikeEndpoints; detail
           ? { name: hike.named_route_name ?? null, url: hike.named_route_url ?? null }
           : null,
       stages:
-        hike.start_stage != null && hike.end_stage != null
-          ? { start: hike.start_stage, end: hike.end_stage }
+        hike.first_stage_number != null && hike.last_stage_number != null
+          ? { start: hike.first_stage_number, end: hike.last_stage_number }
           : null,
       achievements: hike.achievements,
       overnights: Array.from(overnightCounts, ([type, count]) => ({ type, count })),

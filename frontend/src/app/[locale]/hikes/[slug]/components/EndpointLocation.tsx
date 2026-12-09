@@ -10,7 +10,7 @@ export function EndpointLocation({
 }: {
   name: string | null
   coordinates?: Coordinates | null
-  stage?: number | null
+  stage?: string | null
 }) {
   const t = useTranslations('Site')
   const format = useFormatter()

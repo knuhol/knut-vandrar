@@ -2,8 +2,12 @@ import { useEffect } from 'react'
 import { useEditorRead } from './useEditorRead'
 import { translationChanged } from '@/admin/managedTranslations'
 
-export function useTranslationPoll<T>(load?: (signal: AbortSignal) => Promise<T>, owner?: string) {
-  const result = useEditorRead(load, owner ? 5000 : 3500)
+export function useTranslationPoll<T>(
+  load?: (signal: AbortSignal) => Promise<T>,
+  owner?: string,
+  poll = true,
+) {
+  const result = useEditorRead(load, poll ? (owner ? 5000 : 3500) : undefined)
   const { invalidate } = result
   useEffect(() => {
     if (!load) {

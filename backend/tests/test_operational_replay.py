@@ -16,11 +16,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import sessionmaker
 
-from knut_vandrar_backend.api import field, field_overnights, mapshare, tracking
+from knut_vandrar_backend.api import (
+    field,
+    field_overnights,
+    hike_imports,
+    mapshare,
+    tracking,
+    tracks,
+)
 from knut_vandrar_backend.api import replay as replay_api
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.models.enums import AccommodationType, HikeStatus
+from knut_vandrar_backend.models.enums import AccommodationType, HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.models.stage import StageCompletion
@@ -53,7 +60,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         media_root=tmp_path,
         garmin_mapshare_username="must-not-be-contacted",
     )
-    for module in (replay, routes, tracking, worker, mapshare, connection):
+    for module in (replay, routes, tracking, worker, mapshare, connection, hike_imports, tracks):
         monkeypatch.setattr(module, "settings", local)
 
     def no_garmin(*_: object) -> None:
@@ -69,7 +76,13 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     from knut_vandrar_backend.overnights import location
 
     monkeypatch.setattr(location, "_check", lambda *_: "land")
+    from knut_vandrar_backend.models.tag import HikeTag
+    from tests.helpers import _save_translation
+    from tests.test_kv55_domain import publishable_plan
+
+    fixture_hike_id, _, tag_id = publishable_plan(client)
     with _db_session(client) as db, db.begin():
+        fixture_hike = db.get_one(Hike, UUID(fixture_hike_id))
         source = Hike(
             id=SOURCE,
             status=HikeStatus.COMPLETED,
@@ -78,10 +91,13 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
             time_zone="Europe/Stockholm",
             distance_km=90,
             ascent_m=900,
-            import_sources={
-                "observations": "mapshare",
-                "completion_cutoff": recording.end.isoformat(),
-            },
+            location_id=fixture_hike.location_id,
+            initial_status=HikeStatus.COMPLETED,
+            tracking_end_at=recording.end,
+            start_longitude=fixes[0].data["coordinates"][0],
+            start_latitude=fixes[0].data["coordinates"][1],
+            end_longitude=fixes[-1].data["coordinates"][0],
+            end_latitude=fixes[-1].data["coordinates"][1],
         )
         source.translations.append(
             HikeTranslation(
@@ -94,11 +110,17 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         db.add(source)
         db.flush()
         original = TrackCollection(
-            id=uuid4(), hike_id=SOURCE, source_id="fixture", name="Original track"
+            id=uuid4(),
+            hike_id=SOURCE,
+            source_id="fixture",
+            name="Original track",
+            published=True,
         )
         db.add(original)
         db.flush()
         source.track_collection_id = original.id
+        source.route_direction = RouteDirection.FORWARD
+        db.add(HikeTag(hike_id=SOURCE, tag_id=UUID(tag_id)))
         source_id = original.id
         for number, (a, b) in enumerate(((0, 3), (3, 10)), start=1):
             points = "".join(
@@ -113,7 +135,13 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
                 id=uuid4(),
                 collection_id=original.id,
                 source_id=str(number),
-                details={"stage": str(number), "source_order": number, "name": f"Stage {number}"},
+                position=number - 1,
+                details={
+                    "stage": str(number),
+                    "name": f"Stage {number}",
+                    "start": "Here",
+                    "end": "There",
+                },
                 digest=digest,
             )
             db.add(route)
@@ -134,7 +162,13 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
             )
         )
         db.add(GarminSettings(id=1, password="saved-password", active=True))
-
+    for language in ("cs", "sv"):
+        assert _save_translation(
+            client, "hike", "title", str(SOURCE), language, "Fixture hike"
+        ).is_success
+        assert _save_translation(
+            client, "hike", "summary_markdown", str(SOURCE), language, "Fixture."
+        ).is_success
     assert client.get(TOOLS + "/sources", headers={"Authorization": ""}).status_code == 401
     assert client.get(TOOLS + "/sources").json() == [{"id": str(SOURCE), "title": "Fixture hike"}]
     historical = client.get(f"/api/hikes/{SOURCE}/tracking-replay").json()
@@ -142,14 +176,19 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     duplicate = client.post(f"{TOOLS}/sources/{SOURCE}")
     assert duplicate.status_code == 201 and duplicate.json()["title"] == "Replay — Fixture hike"
     hike_id = UUID(duplicate.json()["id"])
-    assert client.get(FIELD).json()["planned"][0]["replay_test"]["valid_until"] is None
+    assert (
+        next(row for row in client.get(FIELD).json()["planned"] if row["id"] == str(hike_id))[
+            "replay_test"
+        ]["valid_until"]
+        is None
+    )
     assert client.get(f"/api/hikes/{hike_id}/tracking-replay").status_code == 404
     with _db_session(client) as db:
         row = db.get(Hike, hike_id)
         assert row and row.track_collection_id != source_id and row.published
         assert row.actual_start_at is None and row.actual_end_at is None
         assert row.distance_km is None and row.ascent_m is None
-        assert not row.import_sources
+        assert not row.automation
         assert (
             db.scalar(
                 select(func.count())
@@ -345,7 +384,24 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     assert client.post(
         f"{FIELD}/{another}/start", json={"configuration_revision": "fixture"}
     ).is_success
-    assert client.post(f"{FIELD}/{another}/finish", json={"status": "aborted"}).is_success
+    short_finish = client.post(f"{FIELD}/{another}/finish", json={"status": "aborted"})
+    assert short_finish.status_code == 422 and "full hike editor" in short_finish.text
+    replayed = client.get(f"/api/hikes/{another}").json()
+    corrected = client.patch(
+        f"/api/hikes/{another}",
+        json={
+            "context": {"published": True, "status": "ongoing"},
+            "changes": [
+                {"path": ["status"], "before": "ongoing", "value": "aborted"},
+                {
+                    "path": ["actual_end_at"],
+                    "before": replayed["actual_end_at"],
+                    "value": (recording.start + timedelta(minutes=5)).isoformat(),
+                },
+            ],
+        },
+    )
+    assert corrected.is_success, corrected.text
     for environment in ("dev", "prod"):
         monkeypatch.setattr(replay, "settings", replace(local, deployment_environment=environment))
         assert client.get(TOOLS + "/sources").status_code == 404
@@ -380,6 +436,7 @@ def test_operational_replay_native_recovery_and_serialization(
         pytest.fail("The real Garmin worker entered its external observation source")
 
     monkeypatch.setattr(worker, "fetch_fixes", unexpected)
+    monkeypatch.setattr(field, "validate_final_publication", lambda *_: None)
     monkeypatch.setattr(service, "resolve_accommodation", lambda *_: DEFAULT)
     monkeypatch.setattr(service, "check_location", lambda *_: "land")
     try:
@@ -387,14 +444,12 @@ def test_operational_replay_native_recovery_and_serialization(
         hike_id = uuid4()
         with factory.begin() as db:
             db.add(GarminSettings(id=1, password="fixture"))
-            db.add(Hike(id=hike_id, status=HikeStatus.PLANNED, published=True))
+            db.add(Hike(id=hike_id, status=HikeStatus.PLANNED, published=True, provisional=True))
             db.flush()
             db.add(HikeReplay(hike_id=hike_id, fixture_id=SOURCE))
         with factory() as db:
             field.test_replay_hike(hike_id, db)
-            field.start_field_hike(
-                hike_id, field.StartFieldHike(configuration_revision="unused"), db
-            )
+            field.start_field_hike(hike_id, db)
         with factory.begin() as db:
             hike, session = replay.active_replay(db) or pytest.fail("Replay not active")
             assert session.running_since

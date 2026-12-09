@@ -1,13 +1,12 @@
-"""Track parsing and restartable editorial review, without network or Docker."""
+"""Track parsing and explicitly authored endpoint metadata."""
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 
+from knut_vandrar_backend.tracks.admin_bundle import supplied_endpoints
 from knut_vandrar_backend.tracks.bundle import collection_id
 from knut_vandrar_backend.tracks.gpx import endpoints, normalize, store, track_path
-from knut_vandrar_backend.tracks.service import ingest
 
 GPX = b"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
 <wpt lat="59" lon="15"><name>Water</name><sym>Drinking Water</sym></wpt>
@@ -60,55 +59,20 @@ def test_collection_input_validation() -> None:
 
 
 @pytest.mark.parametrize(
-    ("notes", "title", "expected"),
+    ("metadata", "expected"),
     [
+        ({"About": "Notes start - Notes finish"}, ("Notes start", "Notes finish")),
+        ({"RouteName": "Title start - Title finish ←"}, (None, None)),
+        ({"About": "A - B - C"}, (None, None)),
         (
-            "Notes start - Notes finish",
-            "Title start - Title finish",
-            ("Notes start", "Notes finish"),
+            {"About": "A - B", "StartName": "Explicit start", "EndName": "Explicit end"},
+            ("Explicit start", "Explicit end"),
         ),
-        ("", "Title start - Title finish ←", ("Title start", "Title finish")),
-        ("Other notes without endpoints", "Start - Finish", ("Start", "Finish")),
-        ("A - B - C", "Start - Finish", ("Start", "Finish")),
-        ("", "Ordinary route title", (None, None)),
-        ("", "A - B - C", (None, None)),
-        ("", " - Finish", (None, None)),
-        ("", "Start - ", (None, None)),
-        ("", "Start - Finish\nExtra text", (None, None)),
-        ("", "Start - Finish\rExtra text", (None, None)),
-    ],
-    ids=[
-        "notes-override-title",
-        "title-with-direction-arrow",
-        "notes-without-endpoints",
-        "ambiguous-notes-use-title",
-        "title-without-endpoints",
-        "ambiguous-title",
-        "missing-start",
-        "missing-finish",
-        "multiline-title",
-        "carriage-return-in-title",
+        ({"About": "A - B", "StartName": "Explicit start"}, ("Explicit start", "B")),
     ],
 )
-def test_endpoint_notes_take_priority_then_title_fallback(
-    tmp_path: Path,
-    notes: str,
-    title: str,
+def test_stage_labels_only_use_supplied_metadata(
+    metadata: dict[str, str],
     expected: tuple[str | None, str | None],
 ) -> None:
-    path = tmp_path / "route.gpx"
-    path.write_bytes(GPX)
-    data: dict[str, Any] = {"routes": {}, "seen": [], "errors": {}}
-    item = {
-        "source_id": "1",
-        "source_order": 0,
-        "path": str(path),
-        "metadata": {"RouteName": title, "About": notes},
-    }
-    ingest(data, item, tmp_path / "staging")
-    route = data["routes"]["1"]
-    assert (route["details"]["start"], route["details"]["end"]) == expected
-    route["overrides"] = {"start": "Manual correction", "order": 999}
-    ingest(data, item, tmp_path / "staging")
-    assert data["routes"]["1"]["overrides"] == {"start": "Manual correction"}
-    assert data["routes"]["1"]["details"]["source_order"] == 0
+    assert supplied_endpoints(metadata) == expected

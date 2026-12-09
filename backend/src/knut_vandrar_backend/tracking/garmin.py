@@ -53,7 +53,7 @@ def _timestamp(value: str) -> datetime:
     return utc(timestamp)
 
 
-def parse_kml(raw: bytes, retrieved_at: datetime | None = None) -> list[Fix]:
+def parse_kml_import(raw: bytes, retrieved_at: datetime | None = None) -> tuple[list[Fix], int]:
     if len(raw) > MAX_KML_BYTES:
         raise MapShareFormatError("MapShare KML exceeds the response limit")
     # Garmin serves UTF-8. Decode before rejecting DTDs so an alternate XML encoding
@@ -65,6 +65,7 @@ def parse_kml(raw: bytes, retrieved_at: datetime | None = None) -> list[Fix]:
     if root.tag.rsplit("}", 1)[-1] != "kml":
         raise MapShareFormatError("Expected a MapShare KML document")
     fixes = {}
+    duplicates = 0
     for item in root.findall(".//{*}Placemark"):
         fields = {
             data.get("name"): (data.findtext("{*}value") or "").strip()
@@ -86,6 +87,7 @@ def parse_kml(raw: bytes, retrieved_at: datetime | None = None) -> list[Fix]:
             and -90 <= lat <= 90
             and -180 <= lon <= 180
         )
+        duplicates += source_id in fixes
         fixes[source_id] = Fix(
             source_id,
             timestamp,
@@ -102,7 +104,11 @@ def parse_kml(raw: bytes, retrieved_at: datetime | None = None) -> list[Fix]:
                 "note": fields.get("Note") or None,
             },
         )
-    return sorted(fixes.values(), key=lambda fix: (fix.recorded_at, fix.source_id))
+    return sorted(fixes.values(), key=lambda fix: (fix.recorded_at, fix.source_id)), duplicates
+
+
+def parse_kml(raw: bytes, retrieved_at: datetime | None = None) -> list[Fix]:
+    return parse_kml_import(raw, retrieved_at)[0]
 
 
 def read_kml(path: Path) -> list[Fix]:

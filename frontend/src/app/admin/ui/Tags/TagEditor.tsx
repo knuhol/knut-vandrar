@@ -9,11 +9,12 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Tag as TagIcon } from 'lucide-react'
+import { IconTag } from '@tabler/icons-react'
 import { useAdminNavigate } from '../useAdminNavigate'
 
 import { useAdminDirty } from '../useAdminDirty'
 import { useExplicitFieldErrors, type FieldIssue } from '../SectionSave'
+import { EntityAction } from '../EditorActions'
 import { EntityHeader } from '../EntityHeader'
 import { EditorFieldRow } from '../EditorFieldRow'
 import { ManagedTranslationField, ManagedTranslationScope } from '../ManagedTranslationField'
@@ -27,7 +28,7 @@ import { TagUsageLinks, usageLink } from './TagUsage'
 import { confirmTagDeletion } from './TagDeletion'
 import { ApiError } from '@/admin/client'
 import { saveFormShortcut } from '@/admin/shortcuts'
-import { changes } from '@/admin/persistence'
+import { changes, fieldChange } from '@/admin/persistence'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { adminHref, tagGroupBreadcrumb } from '@/admin/routes'
 import {
@@ -39,9 +40,11 @@ import {
   type TagUsage,
 } from '@/admin/tags'
 import { pluralCount } from '@/admin/plural'
+import { entityActionErrors, entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
+const createTag = entityActionLabel('create', 'tag')
 const nameField = 'tag.name'
 
 export type TagDetails = {
@@ -287,6 +290,8 @@ export function TagEditor({
   const [draft, setDraft] = useState(() => editableTag(initial))
   const [failure, setFailure] = useState<TagFailure>()
   const [pending, setPending] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteErrors, setDeleteErrors] = useState<string[]>([])
   const form = useRef<HTMLFormElement>(null)
   const validation = useExplicitFieldErrors(undefined, form)
   const translations = useTagTranslations()
@@ -350,15 +355,18 @@ export function TagEditor({
       return
     }
     setPending(true)
+    setDeleting(true)
+    setDeleteErrors([])
     try {
       if (await confirmTagDeletion('/' + saved.id, false)) {
         onDirtyChange(false)
         navigate(adminHref('tags'), { persisted: true })
       }
     } catch (error) {
-      setFailure(tagFailure(error))
+      setDeleteErrors(entityActionErrors(error, messages.deleteFailed))
     } finally {
       setPending(false)
+      setDeleting(false)
     }
   }
 
@@ -370,18 +378,20 @@ export function TagEditor({
         breadcrumbName={saved?.name}
         breadcrumbAncestors={savedGroup ? [tagGroupBreadcrumb(savedGroup)] : undefined}
         dirty={dirty}
+        actionErrors={deleteErrors}
+        actionProgress={deleting ? messages.persistence.deleting : undefined}
         actions={
           saved && (
-            <Button
+            <EntityAction
               variant="outlined"
               color="error"
-              aria-disabled={pending}
+              disabled={pending}
               onClick={() => {
                 void remove()
               }}
             >
               {labels.deleteTag}
-            </Button>
+            </EntityAction>
           )
         }
         relationships={
@@ -397,7 +407,7 @@ export function TagEditor({
         <Panel
           title={labels.tagDetails}
           entity="tag"
-          icon={TagIcon}
+          icon={IconTag}
           dirty={dirty}
           formWidth="medium"
         >
@@ -437,6 +447,7 @@ export function TagEditor({
                   select
                   label={labels.group}
                   {...validation.field('group_id')}
+                  {...fieldChange(draft.group_id, saved?.group_id ?? null)}
                   value={draft.group_id ?? ''}
                   onChange={(event) => {
                     validation.clear('group_id')
@@ -482,7 +493,8 @@ export function TagEditor({
               pending={pending}
               blocked={translations.busy}
               invalid={validation.invalid}
-              action={saved ? labels.saveDetails : labels.createTag}
+              action={saved ? labels.saveDetails : createTag}
+              mobileAction={saved ? undefined : createTag}
               onSave={save}
               submit
             />

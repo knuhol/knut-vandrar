@@ -1,9 +1,10 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import type { AdminListItem, Relation } from '@/admin/listings'
 import { CollectionDirectory } from '@/app/admin/ui/EntityList/CollectionDirectory'
 import { Hikes } from '@/app/admin/ui/EntityList/Hikes'
 import { Pages } from '@/app/admin/ui/EntityList/Pages'
+import { LocationRow } from '@/app/admin/ui/Locations/LocationRow'
 
 const item = (id: string, title: string, fields: Partial<AdminListItem> = {}): AdminListItem => ({
   id,
@@ -19,25 +20,33 @@ const hike: Relation = {
   countries: [],
 }
 
-test('collections show ownership, selections and historical use independently', () => {
+test('collections disclose linked entities with ownership and current selections', async () => {
   const location: Relation = { ...hike, id: 'loc', name: 'Forest trail', entity: 'trail' }
   const use: Relation = { ...hike, id: 'use', name: 'Another hike', role: 'selected' }
   render(
     <CollectionDirectory
       items={[
-        item('c', 'Forest track', { status: 'hike', relations: [hike, use] }),
-        item('l', 'Trail track', { status: 'trail', relations: [location, hike, use] }),
-        item('s', 'Shared track', {
-          status: 'unattached',
-          relations: [use, { ...use, role: 'stages' }, { ...hike, role: 'stages' }],
+        item('c', 'Forest track', {
+          status: 'hike',
+          relations: [hike, { ...hike, role: 'selected' }],
         }),
-        item('free', 'Spare track', { status: 'unattached' }),
+        item('l', 'Trail track', {
+          status: 'trail',
+          relations: [location, use, { ...hike, role: 'selected' }],
+        }),
+        item('free', 'Spare track', { status: 'trail', relations: [location] }),
       ]}
     />,
   )
-  for (const caption of ['Linked trail', 'Linked hikes']) {
-    expect(screen.getAllByText(caption)[0]).toBeVisible()
-  }
+  expect(screen.queryByRole('link', { name: /Another hike/ })).toBeNull()
+  expect(screen.queryByLabelText('1 hike for Forest track')).toBeNull()
+  expect(
+    screen.getByRole('link', { name: 'Forest crossing Owner · Current selection' }),
+  ).toBeVisible()
+  const disclosure = screen.getByLabelText('2 hikes for Trail track')
+  expect(disclosure.closest('details')).not.toHaveAttribute('open')
+  fireEvent.click(disclosure)
+  await screen.findByRole('link', { name: 'Another hike Current selection' })
   const destinations = (title: string) => {
     const row = screen.getByRole('link', { name: title }).closest('li')
     if (!row) {
@@ -47,35 +56,51 @@ test('collections show ownership, selections and historical use independently', 
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'))
   }
-  expect(destinations('Forest track')).toEqual([
-    '/admin/track-collections/c',
-    '/admin/hikes/h',
-    '/admin/hikes/use',
-  ])
+  expect(destinations('Forest track')).toEqual(['/admin/track-collections/c', '/admin/hikes/h'])
   expect(destinations('Trail track')).toEqual([
     '/admin/track-collections/l',
     '/admin/locations/loc',
-    '/admin/hikes/h',
-    '/admin/hikes/use',
-  ])
-  expect(destinations('Shared track')).toEqual([
-    '/admin/track-collections/s',
     '/admin/hikes/use',
     '/admin/hikes/h',
   ])
-  expect(destinations('Spare track')).toEqual(['/admin/track-collections/free'])
+  expect(destinations('Spare track')).toEqual([
+    '/admin/track-collections/free',
+    '/admin/locations/loc',
+  ])
 })
 
-test('a hike distinguishes its own collection, its route choice and progress on other tracks', () => {
+test('locations render one direct entity and retain zero-count cards', () => {
+  render(
+    <LocationRow
+      location={{
+        id: 'loc',
+        name: 'Forest trail',
+        kind: 'trail',
+        published: true,
+        has_published_hikes: true,
+        hike_count: 1,
+        track_collection_count: 0,
+        single_hike: { id: 'h', name: 'Forest crossing' },
+      }}
+    />,
+  )
+  expect(screen.getByRole('link', { name: 'Forest crossing' })).toHaveAttribute(
+    'href',
+    '/admin/hikes/h',
+  )
+  expect(screen.queryByLabelText('1 hike for Forest trail')).toBeNull()
+  expect(screen.getByText('0 route templates')).toBeVisible()
+})
+
+test('a hike distinguishes its own collection and its current route choice', () => {
   const track = { ...hike, entity: 'trackCollection' as const }
   render(
     <Hikes
       items={[
         item('h', 'Forest crossing', {
           relations: [
-            { ...track, id: 'plan', name: 'Spring route', role: 'owned' },
+            { ...track, id: 'old', name: 'Earlier route', role: 'owned' },
             { ...track, id: 'plan', name: 'Spring route', role: 'selected' },
-            { ...track, id: 'old', name: 'Earlier route', role: 'stages' },
           ],
         }),
       ]}
@@ -87,8 +112,7 @@ test('a hike distinguishes its own collection, its route choice and progress on 
     'href',
     '/admin/track-collections/plan',
   )
-  expect(screen.getByText('Stage progress')).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Earlier route Stage progress' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Earlier route' })).toHaveAttribute(
     'href',
     '/admin/track-collections/old',
   )

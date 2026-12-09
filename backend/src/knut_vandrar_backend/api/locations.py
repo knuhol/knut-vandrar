@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -28,7 +29,9 @@ from knut_vandrar_backend.api.schemas.location import (
     TranslationMetadata,
 )
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.database.dependencies import get_db, location_is_public
+from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
+from knut_vandrar_backend.hikes.publication import normalize_discoveries
+from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationCountry,
@@ -44,6 +47,7 @@ from knut_vandrar_backend.tags.service import (
     tags_for,
     write_assignments,
 )
+from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.lifecycle import retire_units
 from knut_vandrar_backend.translations.public import localized_content, missing_for_location
@@ -72,8 +76,6 @@ def read_location(
     entity: HikingLocation,
     request: Request,
     locale: str,
-    *,
-    published: bool | None = None,
 ) -> LocationRead:
     text, metadata = localized_content(db, "location", entity.id, locale)
     values: dict[str, Any] = {}
@@ -98,9 +100,7 @@ def read_location(
         discovery_bounds=DiscoveryBounds.model_validate(entity.discovery_bounds)
         if entity.discovery_bounds is not None
         else None,
-        published=published
-        if published is not None
-        else bool(db.scalar(select(location_is_public(entity.id)))),
+        published=entity.published,
         official_url=entity.official_url,
         logo_url=str(request.url_for("get_location_logo", location_id=str(entity.id)))
         if logo_revision
@@ -164,19 +164,15 @@ def save_location(
 def list_locations(
     request: Request, db: DatabaseSession, locale: str = "en", limit: Limit = 10, offset: Offset = 0
 ) -> Page[LocationRead]:
-    published = location_is_public(HikingLocation.id).label("published")
-    entities = db.execute(
-        select(HikingLocation, published)
+    entities = db.scalars(
+        select(HikingLocation)
         .where(~missing_for_location(db, HikingLocation.id, locale))
-        .order_by(published, HikingLocation.id)
+        .order_by(HikingLocation.published, HikingLocation.id)
         .limit(limit)
         .offset(offset)
     ).all()
     return Page(
-        items=[
-            read_location(db, entity, request, locale, published=visible)
-            for entity, visible in entities
-        ],
+        items=[read_location(db, entity, request, locale) for entity in entities],
         total=db.scalar(
             select(func.count())
             .select_from(HikingLocation)
@@ -243,9 +239,41 @@ def update_location(
     return read_location(db, entity, request, "en")
 
 
+class LocationPublication(BaseModel):
+    published: bool
+
+
+@router.post("/{location_id}/publication", response_model=LocationRead)
+def set_location_publication(
+    location_id: UUID, payload: LocationPublication, request: Request, db: DatabaseSession
+) -> LocationRead:
+    lock_tracking(db)
+    entity = db.get(HikingLocation, location_id, with_for_update=True)
+    if entity is None:
+        raise HTTPException(404, "Location not found")
+    if not payload.published and db.scalar(select(has_published_hikes(entity.id))):
+        raise HTTPException(
+            409, "Unpublish or reassign linked hikes before reverting this location to draft."
+        )
+    if payload.published and not db.scalar(
+        select(LocationCountry.country_code)
+        .where(LocationCountry.location_id == entity.id)
+        .limit(1)
+    ):
+        raise HTTPException(
+            422, [{"loc": ["country_codes"], "msg": "Select at least one country."}]
+        )
+    entity.published = payload.published
+    db.flush()
+    if entity.published:
+        normalize_discoveries(db, location_id=entity.id)
+    result = read_location(db, entity, request, "en")
+    db.commit()
+    return result
+
+
 @router.delete("/{location_id}", status_code=204)
 def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
-    from knut_vandrar_backend.models.hike import Hike
     from knut_vandrar_backend.models.track import TrackCollection
 
     entity = db.get(HikingLocation, location_id, with_for_update=True)
@@ -259,7 +287,7 @@ def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
         select(TrackCollection.id).where(TrackCollection.location_id == location_id).limit(1)
     ):
         raise HTTPException(
-            409, "Remove the location assignment from linked route templates first."
+            409, "Delete or replace linked route templates before deleting this location."
         )
     retire_units(db, "location", [location_id])
     db.delete(entity)

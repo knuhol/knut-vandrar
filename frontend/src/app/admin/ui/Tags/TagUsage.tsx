@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
 import { Stack, Typography } from '@mui/material'
 
-import { RelationshipDisclosure, RelationshipPanel } from '../EntityList/Relations'
+import { RelationshipDisclosure } from '../EntityList/Relations'
+import { RelationLink } from '../EntityList/RelationshipLink'
 import {
   RelationshipCollection,
   type RelationshipPageRequest,
@@ -78,15 +79,14 @@ export function TagRelationships({
       >
         {summaries.map((summary) => {
           const link = usageLink(summary.first)
-          return summary.count === 1 ? (
-            <RelationshipPanel key={summary.entity} links={[link]} padded />
-          ) : (
+          return (
             <RelationshipDisclosure
               key={summary.entity}
               owner={name}
               entity={link.entity}
               count={summary.count}
               padded
+              single={<RelationLink link={link} />}
             >
               <UsagePageLinks path={path} entity={summary.entity} count={summary.count} />
             </RelationshipDisclosure>

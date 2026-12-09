@@ -36,7 +36,8 @@ from knut_vandrar_backend.api.schemas.tag import (
 from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.database.search_text import search_text, search_text_column
-from knut_vandrar_backend.models.tag import Tag, TagEntity, TagGroup, TagTranslation
+from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.tag import HikeTag, Tag, TagEntity, TagGroup, TagTranslation
 from knut_vandrar_backend.tags.service import (
     check_name,
     consequence_signature,
@@ -517,6 +518,23 @@ def delete_tag(tag_id: UUID, payload: TagDeletionConfirmation, db: DatabaseSessi
     lock_registry(db)
     tag = require(db, Tag, tag_id)
     confirm_deletion(payload, deletion_preview(db, tag, []))
+    if db.scalar(
+        select(Hike.id)
+        .where(
+            Hike.published,
+            ~Hike.provisional,
+            select(HikeTag.hike_id)
+            .where(HikeTag.hike_id == Hike.id, HikeTag.tag_id == tag.id)
+            .exists(),
+            ~select(HikeTag.hike_id)
+            .where(HikeTag.hike_id == Hike.id, HikeTag.tag_id != tag.id)
+            .exists(),
+        )
+        .limit(1)
+    ):
+        raise HTTPException(
+            409, "Assign another tag to published hikes before deleting their last tag."
+        )
     group = tag.group_id
     retire_units(db, "tag", [tag.id])
     db.delete(tag)

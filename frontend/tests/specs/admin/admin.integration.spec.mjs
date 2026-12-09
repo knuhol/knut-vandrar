@@ -221,7 +221,6 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
       '/admin/settings',
       '/admin/track-collections',
       '/admin/track-collections/example',
-      '/admin/track-collections/reviews/example',
       '/admin/translations',
     ]) {
       const anonymousPage = await call(route)
@@ -230,6 +229,9 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
       expect(authenticated.status).toBe(200)
       expect(await authenticated.text()).toContain('Admin sections')
     }
+    expect(
+      (await call('/admin/track-collections/reviews/example', 'GET', undefined, cookie)).status,
+    ).toBe(404)
     expect((await call('/admin/unknown', 'GET', undefined, cookie)).status).toBe(404)
     for (const route of [
       '/admin/photos/new',

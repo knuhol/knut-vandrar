@@ -9,7 +9,7 @@ import {
   Switch,
   Typography,
 } from '@mui/material'
-import { Check, RefreshCw, RotateCcw, Undo2, X } from 'lucide-react'
+import { IconCheck, IconRefresh, IconRotate, IconArrowBackUp, IconX } from '@tabler/icons-react'
 
 import {
   translationActions,
@@ -67,11 +67,11 @@ export function useTranslationPopover() {
 }
 
 const actionIcons = {
-  approve: Check,
-  promote: RefreshCw,
-  revoke_approval: Undo2,
-  request_retranslation: RotateCcw,
-  cancel_retranslation: X,
+  approve: IconCheck,
+  promote: IconRefresh,
+  revoke_approval: IconArrowBackUp,
+  request_retranslation: IconRotate,
+  cancel_retranslation: IconX,
 }
 
 export function TranslationPopover({
@@ -249,7 +249,9 @@ export function TranslationPopover({
               variant="contained"
               color="success"
               disabled={pending}
-              startIcon={primary === 'approve' ? <Check size={16} /> : <RefreshCw size={16} />}
+              startIcon={
+                primary === 'approve' ? <IconCheck size={16} /> : <IconRefresh size={16} />
+              }
               onClick={() => {
                 onAction(primary)
               }}

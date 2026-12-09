@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Stack } from '@mui/material'
+import { PanelStack } from './EditorPanels'
 import { PersistenceControls } from './PersistenceControls'
 import { ApiError } from '@/admin/client'
 import { saveFormShortcut } from '@/admin/shortcuts'
@@ -171,9 +172,11 @@ export function SectionSave({
   blocked,
   isLocked,
   failure,
+  contextualFailure = false,
   save,
   report,
   conflicts,
+  supportingControls,
 }: {
   children: ReactNode
   embedded?: boolean
@@ -187,9 +190,11 @@ export function SectionSave({
   isLocked: () => boolean
   blocked: boolean
   failure?: string
+  contextualFailure?: boolean
   save: (explicit: boolean) => Promise<void>
   report: (issues: FieldIssue[]) => void
   conflicts?: ReactNode
+  supportingControls?: ReactNode
 }) {
   const form = useRef<HTMLElement>(null)
   const [invalid, setInvalid] = useState<string>()
@@ -199,7 +204,9 @@ export function SectionSave({
     }
     const issues = invalidFields(form.current)
     setInvalid(issues.length > 0 ? signature : undefined)
-    report(issues)
+    if (issues.length > 0 || !signature) {
+      report(issues)
+    }
     if (issues.length > 0) {
       if (explicit) {
         revealIssues(issues, form.current?.closest('[data-admin-section]')?.id)
@@ -223,7 +230,8 @@ export function SectionSave({
         failure === labels.invalid
       }
       reason={blocked ? failure || labels.reviewFirst : undefined}
-      failure={blocked || failure === labels.invalid ? undefined : failure}
+      failed={contextualFailure}
+      failure={blocked || failure === labels.invalid || contextualFailure ? undefined : failure}
       action={labels.saveSection.replace('{section}', title.toLowerCase())}
       submit={!embedded}
       onSave={attempt}
@@ -233,6 +241,7 @@ export function SectionSave({
     return (
       <Stack
         data-save-scope
+        data-admin-save-pending={pending || undefined}
         role="group"
         aria-label={title}
         ref={(node) => {
@@ -257,6 +266,7 @@ export function SectionSave({
   return (
     <Stack
       data-save-scope
+      data-admin-save-pending={pending || undefined}
       component="form"
       ref={(node) => {
         form.current = node
@@ -275,16 +285,31 @@ export function SectionSave({
             }
           : undefined
       }
-      onKeyDown={saveFormShortcut}
+      onKeyDown={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[data-save-scope]') === event.currentTarget
+        ) {
+          saveFormShortcut(event)
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         void attempt(true)
       }}
     >
-      <Stack spacing={2}>
-        {children}
-        {conflicts}
-      </Stack>
+      {supportingControls ? (
+        <PanelStack>
+          {children}
+          {conflicts}
+          <div data-save-scope>{supportingControls}</div>
+        </PanelStack>
+      ) : (
+        <Stack spacing={2}>
+          {children}
+          {conflicts}
+        </Stack>
+      )}
       {controls}
     </Stack>
   )

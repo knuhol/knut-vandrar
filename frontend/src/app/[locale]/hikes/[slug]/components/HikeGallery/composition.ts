@@ -210,7 +210,7 @@ function chooseBands(photos: readonly MosaicPhoto[], ratios: readonly number[], 
 }
 
 // Solve each layout twice to express its coordinates as a share of the gallery
-// width plus a multiple of the shared CSS gap. This keeps 4px gaps at any width.
+// width plus a multiple of the gallery gap, keeping it fixed across widths.
 function layout(photos: readonly MosaicPhoto[], batches: readonly number[], profile: Profile) {
   const boundedRatios = photos.map(({ width, height }) =>
     Math.min(maximumAspect, Math.max(minimumAspect, width / height)),
@@ -267,7 +267,7 @@ function layout(photos: readonly MosaicPhoto[], batches: readonly number[], prof
 }
 
 function length(base: number, withGap: number) {
-  return `calc(${(base * 100).toFixed(6)}cqw + ${(withGap - base).toFixed(6)} * var(--spacing))`
+  return `calc(${(base * 100).toFixed(6)}cqw + ${(withGap - base).toFixed(6)} * var(--spacing-gallery-gap))`
 }
 
 export function composeGallery(photos: readonly MosaicPhoto[], batches: readonly number[]) {

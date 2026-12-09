@@ -7,7 +7,12 @@ import type { TrackingProgress } from '@/api/tracking'
 export const liveRefreshMs = 30_000
 export const freshFixWindowMs = 30 * 60 * 1000
 
-export type HikeActivity = { slug: string; sending: boolean; replay?: boolean }
+export type HikeActivity = {
+  slug: string
+  sending: boolean
+  awaitingDeparture?: boolean
+  replay?: boolean
+}
 export const ActivityContext = createContext<HikeActivity | undefined>(undefined)
 export const PublishActivityContext = createContext<
   ((activity?: HikeActivity) => void) | undefined

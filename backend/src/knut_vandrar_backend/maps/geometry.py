@@ -2,7 +2,6 @@
 
 import hashlib
 import math
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,8 +14,9 @@ from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, parse_gpx, track_path
+from knut_vandrar_backend.tracks.itinerary import select_itinerary
+from knut_vandrar_backend.tracks.metadata import stage_label
 from knut_vandrar_backend.tracks.selection import validate_selection
-from knut_vandrar_backend.tracks.sources import SINGLE_GPX_ID
 
 
 def segments(data: bytes, *, include_elevation: bool = False) -> list[list[list[float]]]:
@@ -72,48 +72,20 @@ def collection_tracks(db: Session, collection: TrackCollection) -> SelectedTrack
     rows = db.scalars(
         select(TrackRoute)
         .where(TrackRoute.collection_id == collection.id)
-        .order_by(TrackRoute.source_id)
+        .order_by(TrackRoute.position)
     )
     return SelectedTracks(collection, tuple(rows))
 
 
-class StageBoundaryError(ValueError):
-    def __init__(self, fields: list[str], message: str):
-        super().__init__(message)
-        self.fields = fields
-
-
-def resolve_stage_range(
-    routes: list[TrackRoute], start: int | None, end: int | None, *, include_remaining: bool = False
-) -> list[TrackRoute]:
-    if start is None and end is None:
-        return routes
-    if start is None or end is None:
-        raise StageBoundaryError(
-            ["start_stage" if start is None else "end_stage"],
-            "Choose both stage boundaries or leave both empty",
-        )
-    stages = []
-    for route in routes:
-        value = str({**route.details, **route.overrides}.get("stage", ""))
-        match = re.fullmatch(r"(\d+)(?:[A-Za-z]+|(?:\.\d+)+)?", value)
-        stages.append(int(match.group(1)) if match else None)
-    missing = [
-        field
-        for field, stage in (("start_stage", start), ("end_stage", end))
-        if stage not in stages
-    ]
-    if missing:
-        raise StageBoundaryError(missing, "Stage is missing in the selected route template.")
-    # Trail networks can skip official numbers along a valid itinerary.
-    boundary_indices = [i for i, stage in enumerate(stages) if stage in (start, end)]
-    end_index = len(routes) if include_remaining else max(boundary_indices) + 1
-    return routes[min(boundary_indices) : end_index]
-
-
-def collection_routes(selected: SelectedTracks) -> list[TrackRoute]:
-    removed = set(selected.collection.details.get("removed_source_ids", []))
-    return [route for route in selected.routes if route.source_id not in removed]
+def track_bytes(media_root: Path, digest: str) -> bytes:
+    try:
+        with track_path(media_root, digest).open("rb") as file:
+            raw = file.read(MAX_GPX_BYTES + 1)
+    except FileNotFoundError as error:
+        raise ValueError(f"Missing GPX asset {digest}") from error
+    if len(raw) > MAX_GPX_BYTES or hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError(f"Invalid GPX asset {digest}")
+    return raw
 
 
 def route_data(
@@ -122,62 +94,63 @@ def route_data(
     media_root: Path,
     circular_threshold: float,
     *,
-    include_remaining: bool = False,
     include_elevation: bool = False,
     selection: SelectedTracks | None = None,
 ) -> dict[str, Any]:
     selected = selection if selection is not None else selected_tracks(db, hike)
-    collection = selected.collection
-    details = collection.details
-    if (
-        details.get("incomplete")
-        or details.get("errors")
-        or not details.get("membership_complete", True)
-    ):
-        raise ValueError("Route template is incomplete")
-    routes = collection_routes(selected)
-    staged = len(routes) > 1 and details.get("staged", collection.source_id != SINGLE_GPX_ID)
-    orders = [r.details.get("source_order") for r in routes]
-    if (
-        not routes
-        or any(type(order) is not int or order < 0 for order in orders)
-        or len(set(orders)) != len(orders)
-    ):
-        raise ValueError("Route template requires unique, valid Plotaroute ordering")
-    routes.sort(key=lambda r: r.details["source_order"])
-    routes = resolve_stage_range(
-        routes, hike.start_stage, hike.end_stage, include_remaining=include_remaining
+    itinerary = select_itinerary(
+        selected.routes, hike.start_stage, hike.end_stage, hike.route_direction
     )
+    if not itinerary.stages:
+        raise ValueError("Route template contains no stages")
+
     features: list[dict[str, Any]] = []
-    for route in routes:
-        path = track_path(media_root, route.digest)
-        if not path.is_file():
-            raise ValueError(f"Missing or oversized GPX for route {route.source_id}")
-        with path.open("rb") as file:
-            raw = file.read(MAX_GPX_BYTES + 1)
-        if len(raw) > MAX_GPX_BYTES:
-            raise ValueError(f"Missing or oversized GPX for route {route.source_id}")
-        if hashlib.sha256(raw).hexdigest() != route.digest:
-            raise ValueError(f"GPX checksum mismatch for route {route.source_id}")
-        lines = segments(raw, include_elevation=include_elevation)
-        metadata = {**route.details, **route.overrides}
+    files = []
+    for stage in itinerary.stages:
+        reverse = itinerary.reverse_file(stage)
+        files.append((stage.digest, reverse))
+        lines = segments(track_bytes(media_root, stage.digest), include_elevation=include_elevation)
+        if reverse:
+            lines = [line[::-1] for line in lines[::-1]]
+        fields = {**stage.details, **stage.overrides}
+        start_name, end_name = fields.get("start"), fields.get("end")
+        if itinerary.direction == "backward":
+            start_name, end_name = end_name, start_name
         features.append(
             {
                 "type": "Feature",
                 "properties": {
-                    "sourceId": route.source_id,
-                    "stage": metadata.get("stage"),
-                    "name": metadata.get("name"),
-                    "track_id": route.id,
-                    "start": metadata.get("start"),
-                    "end": metadata.get("end"),
+                    "sourceId": stage.source_id,
+                    "stage": fields.get("stage"),
+                    "label": stage_label(fields.get("stage"), start_name, end_name),
+                    "route_name": fields.get("route_name"),
+                    "track_id": stage.id,
+                    "start": start_name,
+                    "end": end_name,
                 },
                 "geometry": {"type": "MultiLineString", "coordinates": lines},
             }
         )
     points = [p for f in features for line in f["geometry"]["coordinates"] for p in line]
-    # Unwrap longitude for framing at the antimeridian; preserve original GeoJSON coordinates.
-    longitudes = sorted({p[0] % 360 for p in points})
+    start, finish = points[0], points[-1]
+    return {
+        "completed": hike.status == HikeStatus.COMPLETED,
+        "geojson": {"type": "FeatureCollection", "features": features},
+        "bounds": bounds(points),
+        "labels": {
+            "start": features[0]["properties"]["start"],
+            "finish": features[-1]["properties"]["end"],
+        },
+        "start": start,
+        "finish": finish,
+        "circular": distance(start, finish) <= circular_threshold,
+        "files": tuple(files),
+    }
+
+
+def bounds(points: list[list[float]]) -> list[list[float]]:
+    # Unwrap longitude for framing at the antimeridian; preserve original coordinates.
+    longitudes = sorted({point[0] % 360 for point in points})
     gaps = [
         (longitudes[(i + 1) % len(longitudes)] + (360 if i == len(longitudes) - 1 else 0) - lon, i)
         for i, lon in enumerate(longitudes)
@@ -187,54 +160,4 @@ def route_data(
     east = longitudes[gap_index] + (360 if longitudes[gap_index] < west else 0)
     if west > 180:
         west, east = west - 360, east - 360
-    start, finish = points[0], points[-1]
-    labels = {}
-    # Some collections order stages correctly but store GPX files in opposite directions.
-    # Locate each outer boundary without changing file direction or joining segments.
-    for key, index, neighbor, default in (("start", 0, 1, 0), ("finish", -1, -2, 1)):
-        lines = features[index]["geometry"]["coordinates"]
-        endpoints = [lines[0][0], lines[-1][-1]]
-        choice = default
-        if (
-            not details.get("preserve_order")
-            and len(features) > 1
-            and distance(points[0], points[-1]) > circular_threshold
-        ):
-            adjacent = features[neighbor]["geometry"]["coordinates"]
-            joins = [adjacent[0][0], adjacent[-1][-1]]
-            scores = [min(distance(endpoint, join) for join in joins) for endpoint in endpoints]
-            if min(scores) <= max(circular_threshold, 50) and abs(scores[0] - scores[1]) > 1:
-                choice = 0 if scores[0] > scores[1] else 1
-        metadata = {**routes[index].details, **routes[index].overrides}
-        labels[key] = metadata.get("start" if choice == 0 else "end") or (
-            hike.start_point if key == "start" else hike.end_point
-        )
-        if key == "start":
-            start = endpoints[choice]
-        else:
-            finish = endpoints[choice]
-    # A trail collection's file order need not match this hike's travel direction.
-    # Assign endpoints using the hike's stage boundaries; preserve GPX geometry/order.
-    first_stage = re.match(
-        r"\d+", str({**routes[0].details, **routes[0].overrides}.get("stage", ""))
-    )
-    if (
-        hike.start_stage is not None
-        and hike.end_stage is not None
-        and hike.start_stage != hike.end_stage
-        and first_stage is not None
-        and int(first_stage.group()) == hike.end_stage
-    ):
-        start, finish = finish, start
-        labels = {"start": labels["finish"], "finish": labels["start"]}
-    return {
-        "preserve_order": details.get("preserve_order", False),
-        "staged": staged,
-        "completed": hike.status == HikeStatus.COMPLETED,
-        "geojson": {"type": "FeatureCollection", "features": features},
-        "bounds": [[west, min(p[1] for p in points)], [east, max(p[1] for p in points)]],
-        "labels": labels,
-        "start": start,
-        "finish": finish,
-        "circular": distance(start, finish) <= circular_threshold,
-    }
+    return [[west, min(p[1] for p in points)], [east, max(p[1] for p in points)]]

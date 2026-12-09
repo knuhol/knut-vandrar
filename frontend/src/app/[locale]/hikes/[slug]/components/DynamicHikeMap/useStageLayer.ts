@@ -109,7 +109,7 @@ export function useStageLayer({
   const showDetails = useEffectEvent((stage: RouteStage, content: HTMLDivElement) => {
     const status = statuses?.[stage.track_id] ?? stage
     const name =
-      stage.name ||
+      stage.label ||
       (stage.number ? t('stageNumber', { number: stage.number }) : t('unnumberedStage'))
     const heading = detailText('h2', name, styles.mapDetailsHeading)
     const locations = detailText('div', undefined, styles.stageLocations)

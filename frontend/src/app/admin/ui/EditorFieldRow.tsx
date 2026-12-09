@@ -3,8 +3,11 @@ import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 
 import {
   editorFieldGap,
+  fieldIndicatorGap,
+  fieldIndicatorSize,
   fieldLayoutQueries,
   formColumnGap,
+  formDimensions,
   formInputWidth,
   formLabelWidth,
   minimumFormWidth,
@@ -14,6 +17,9 @@ import {
 } from './adminFormLayout'
 
 export const sharedInputWidth = `var(--admin-form-input, ${formInputWidth('standard')})`
+const indicatorWidth = pixels(fieldIndicatorSize)
+const indicatorGap = pixels(fieldIndicatorGap)
+const indicatorSlot = pixels(fieldIndicatorSize + fieldIndicatorGap)
 const stackedColumns = 'minmax(0, 1fr)'
 const cappedColumns = `minmax(0, min(100%, ${sharedInputWidth})) minmax(0, 1fr)`
 const inputOffset = `calc(${formLabelWidth} + ${formColumnGap})`
@@ -22,7 +28,13 @@ const stackedLayout = {
   '--admin-field-columns': stackedColumns,
   '--admin-field-input-column': '1',
   '--admin-field-input-offset': '0px',
-  '--admin-field-label-height': '1.5em',
+  '--admin-indicated-columns': `${indicatorWidth} ${indicatorGap} minmax(0, 1fr)`,
+  '--admin-indicated-label-column': '1 / -1',
+  '--admin-indicated-label-padding': '0px',
+  '--admin-indicated-input-column': '3',
+  '--admin-indicator-column': '1',
+  '--admin-indicator-align': 'stretch',
+  '--admin-indicated-field-gap': 'var(--admin-field-helper-gap)',
   '--admin-field-label-inset': '0px',
   '--admin-field-label-row': '1',
   '--admin-field-control-row': '2',
@@ -43,7 +55,13 @@ function rowLayout(minimum: number) {
       '--admin-field-columns': horizontalColumns,
       '--admin-field-input-column': '3',
       '--admin-field-input-offset': inputOffset,
-      '--admin-field-label-height': 'var(--admin-field-height)',
+      '--admin-indicated-columns': `minmax(0, calc(${inputOffset} - ${indicatorSlot})) ${indicatorWidth} ${indicatorGap} minmax(0, min(var(--admin-control-width), calc(100% - ${inputOffset}))) minmax(0, 1fr)`,
+      '--admin-indicated-label-column': '1',
+      '--admin-indicated-label-padding': indicatorGap,
+      '--admin-indicated-input-column': '4',
+      '--admin-indicator-column': '2',
+      '--admin-indicator-align': 'start',
+      '--admin-indicated-field-gap': '0px',
       '--admin-field-label-inset': 'max(0px, calc((var(--admin-field-height) - 1lh) / 2))',
       '--admin-field-label-row': '1 / 3',
       '--admin-field-control-row': '1',
@@ -161,6 +179,51 @@ export function EditorFieldGrid({ children, width }: { children: ReactNode; widt
   return <EditorFormGroup width={width}>{rows(children)}</EditorFormGroup>
 }
 
+export function FieldIndicator({ children }: { children: ReactNode }) {
+  return (
+    <Box
+      data-editor-field-indicator
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        width: indicatorWidth,
+        minHeight: 'var(--admin-field-height)',
+      }}
+    >
+      {children}
+    </Box>
+  )
+}
+
+/** An indicator and the input own separate grid tracks, including when a label wraps. */
+const indicatedField = {
+  display: 'grid',
+  gridTemplateColumns: 'var(--admin-indicated-columns)',
+  alignItems: 'start',
+  '& > [data-editor-field-indicator]': {
+    alignSelf: 'var(--admin-indicator-align)',
+    gridColumn: 'var(--admin-indicator-column)',
+    gridRow: 'var(--admin-field-control-row)',
+    mt: 'var(--admin-indicated-field-gap)',
+  },
+  '& .MuiTextField-root:has(> .MuiInputLabel-root)': {
+    display: 'contents',
+    '& > .MuiInputLabel-root': {
+      gridColumn: 'var(--admin-indicated-label-column)',
+      gridRow: 1,
+      paddingInlineEnd: 'var(--admin-indicated-label-padding)',
+    },
+    '& > .MuiInputBase-root': {
+      gridColumn: 'var(--admin-indicated-input-column)',
+      mt: 'var(--admin-indicated-field-gap)',
+    },
+    '& > .MuiFormHelperText-root': {
+      gridColumn: 'var(--admin-indicated-input-column) / -1',
+      mt: 'var(--admin-field-helper-gap)',
+    },
+  },
+} as const
+
 /** Let MUI own the label/control association and error description at both widths. */
 export function EditorFieldRow({
   children,
@@ -169,6 +232,7 @@ export function EditorFieldRow({
   labelHidden = false,
   labelAdornment,
   controlOnly = false,
+  controlWidth,
 }: {
   children: ReactNode
   stacked?: boolean
@@ -176,6 +240,7 @@ export function EditorFieldRow({
   labelHidden?: boolean
   labelAdornment?: ReactNode
   controlOnly?: boolean
+  controlWidth?: Exclude<FormWidth, 'full'>
 }) {
   const vertical = stacked || editorial || labelHidden
   return (
@@ -185,6 +250,7 @@ export function EditorFieldRow({
         minWidth: 0,
         width: '100%',
         ...(editorial && { '--admin-form-input': formInputWidth('full') }),
+        ...(controlWidth && { '--admin-form-input': formInputWidth(controlWidth) }),
         container: 'fieldRow / inline-size',
         '& :is(.MuiTextField-root:has(> .MuiInputLabel-root), [data-editor-control])': {
           display: 'grid',
@@ -193,7 +259,6 @@ export function EditorFieldRow({
           '& > :is(.MuiInputLabel-root, [data-editor-label])': {
             gridColumn: 1,
             gridRow: 1,
-            paddingInlineEnd: 'var(--admin-field-label-end-padding)',
             paddingBlockStart: 'var(--admin-field-label-inset)',
             ...(labelHidden && {
               position: 'absolute',
@@ -231,9 +296,11 @@ export function EditorFieldRow({
     >
       <Box
         sx={{
-          position: 'relative',
           minWidth: 0,
-          '--admin-field-label-end-padding': labelAdornment ? '24px' : '0px',
+          ...(labelAdornment && {
+            '& > [data-editor-field-indicator]:empty': { display: 'none' },
+            '&:has(> [data-editor-field-indicator]:not(:empty))': indicatedField,
+          }),
           ...(vertical
             ? {
                 ...stackedLayout,
@@ -252,30 +319,17 @@ export function EditorFieldRow({
               }
             : {
                 ...horizontalLayout,
-                '&:has([role="combobox"])': selectionLayout,
+                '&:has([role="combobox"])': controlWidth
+                  ? rowLayout(
+                      Math.max(usableInputWidth.selection, formDimensions.inputs[controlWidth]),
+                    )
+                  : selectionLayout,
                 '&:has(input[type="datetime-local"])': dateTimeLayout,
                 '&:has([data-editor-rating])': ratingLayout,
               }),
         }}
       >
-        {labelAdornment && (
-          <Box
-            sx={{
-              position: 'absolute',
-              insetInline: 0,
-              top: 0,
-              display: 'grid',
-              gridTemplateColumns: 'var(--admin-field-columns)',
-              alignItems: 'center',
-              minHeight: 'var(--admin-field-label-height)',
-              pointerEvents: 'none',
-              zIndex: 1,
-              '& > *': { gridColumn: 1, justifySelf: 'end', pointerEvents: 'auto' },
-            }}
-          >
-            {labelAdornment}
-          </Box>
-        )}
+        {labelAdornment && <FieldIndicator>{labelAdornment}</FieldIndicator>}
         {controlOnly ? (
           <Box
             sx={{

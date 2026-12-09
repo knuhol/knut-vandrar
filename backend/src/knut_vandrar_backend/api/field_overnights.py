@@ -4,13 +4,13 @@ from datetime import UTC, date, datetime
 from hashlib import sha256
 from typing import Literal
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.schemas.overnight import OvernightPoiRead
+from knut_vandrar_backend.hikes.lifecycle import hike_zone
 from knut_vandrar_backend.models.enums import AccommodationType
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import NightEvidence, OvernightStay
@@ -76,8 +76,11 @@ def _revision(row: OvernightStay, day: str, evidence: NightEvidence) -> str:
 
 
 def field_nights(db: Session, hike: Hike, *, write: bool = False) -> list[StoredNight]:
+    zone = hike_zone(hike)
+    if zone is None:
+        return []
     start_day = (
-        utc(hike.actual_start_at).astimezone(ZoneInfo(hike.time_zone)).date()
+        utc(hike.actual_start_at).astimezone(zone).date()
         if hike.actual_start_at is not None
         else None
     )

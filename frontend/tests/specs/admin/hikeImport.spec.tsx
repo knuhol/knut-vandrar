@@ -1,95 +1,138 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { api } from '@/admin/client'
 import { initialHikeSection } from '@/admin/hikeWorkflow'
 import messages from '@/admin/messages/en.json'
-import { HikeImport } from '@/app/admin/ui/HikeImport'
+import { record, type Json } from '@/admin/resources'
+import { HikeDatasets, useHikeDatasets } from '@/app/admin/ui/HikeDatasets'
+import { SectionSave } from '@/app/admin/ui/SectionSave'
+import { HikeImport, HikeTemplateUpload } from '@/app/admin/ui/HikeImport'
+import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 
-test('reviews a GPX upload before creating and opening the draft', async () => {
-  const file = new File(['<gpx/>'], 'route.gpx')
-  Object.defineProperty(file, 'text', { value: () => Promise.resolve('<gpx/>') })
-  jest.spyOn(crypto, 'randomUUID').mockReturnValue('a0000000-0000-4000-8000-000000000001')
+test('previews a custom route, requires relative direction, and creates a planned draft', async () => {
+  const requestId = 'a0000000-0000-4000-8000-000000000001'
+  jest.spyOn(crypto, 'randomUUID').mockReturnValue(requestId)
   jest
     .mocked(api)
-    .mockResolvedValueOnce({
-      source: 'planning',
-      title: 'Trail walk',
-      point_count: 4,
-      distance_km: 2.5,
-      time_zones: ['Europe/Stockholm'],
+    .mockReset()
+    .mockImplementation((path) => {
+      if (path.startsWith('locations?')) {
+        return Promise.resolve({
+          items: [{ id: 'loc', name: 'Forest area', published: true }],
+          total: 1,
+        })
+      }
+      if (path === 'hike-imports/template-preview') {
+        const stages = [{ position: 1, start: null, end: null, label: null }]
+        return Promise.resolve({
+          name: 'Trail walk',
+          filename: 'route.gpx',
+          total: 1,
+          preserve: stages,
+          reverse: stages,
+        })
+      }
+      return Promise.resolve({ id: 'draft-id' })
     })
-    .mockResolvedValueOnce({ id: 'draft-id' })
-  const onSaved = jest.fn().mockResolvedValue(undefined)
+  const onSaved = jest.fn()
   render(<HikeImport onSaved={onSaved} />)
   const labels = messages.hikeImport
-  const details = screen.getByRole('button', { name: messages.hikeWorkflow.details })
-  const route = screen.getByRole('button', { name: messages.hikeWorkflow.route })
-  expect(details).toHaveAttribute('aria-expanded', 'true')
-  expect(route).toHaveAttribute('aria-expanded', 'false')
   expect(screen.queryByRole('textbox', { name: labels.timeZone })).not.toBeInTheDocument()
-  const create = screen.getByRole('button', { name: labels.create })
-  expect(create).toBeDisabled()
+  expect(screen.getByRole('button', { name: labels.required })).toHaveAccessibleDescription(
+    messages.editor.readiness.missing,
+  )
+  expect(screen.getByText(labels.locationMissing)).toBeVisible()
   fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.locationMode }))
-  fireEvent.click(screen.getByRole('option', { name: labels.createArea }))
-  fireEvent.change(screen.getByRole('textbox', { name: labels.areaName }), {
-    target: { value: 'Forest area' },
-  })
-  fireEvent.click(route)
-  expect(details).toHaveAttribute('aria-expanded', 'false')
-  expect(details).toHaveAccessibleDescription(expect.stringContaining('Forest area'))
-  expect(route).toHaveAttribute('aria-expanded', 'true')
-  const template = screen.getByRole('region', { name: labels.collection })
-  expect(template).toContainElement(screen.getByRole('combobox', { name: labels.routeMode }))
-  expect(template).toContainElement(screen.getByLabelText(labels.planning))
-  const timeZonePanel = screen.getByRole('region', { name: labels.timeZone })
-  expect(timeZonePanel).toContainElement(screen.getByRole('textbox', { name: labels.timeZone }))
-  expect(template).not.toContainElement(timeZonePanel)
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.routeMode }))
-  fireEvent.click(screen.getByRole('option', { name: labels.existingCollection }))
-  expect(screen.getByRole('combobox', { name: labels.collection })).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('option', { name: 'Forest area' }))
+  expect(screen.getByRole('button', { name: labels.required })).toHaveAccessibleDescription(
+    messages.editor.readiness.ready,
+  )
+  fireEvent.click(screen.getByRole('button', { name: labels.optional }))
   fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.routeMode }))
   fireEvent.click(screen.getByRole('option', { name: labels.stageless }))
-  fireEvent.change(screen.getByLabelText(labels.planning), { target: { files: [file] } })
-  expect(await screen.findByDisplayValue('Trail walk')).toBeInTheDocument()
-  expect(api).toHaveBeenCalledTimes(1)
-  expect(screen.getByRole('textbox', { name: labels.timeZone })).toHaveValue('Europe/Stockholm')
-  fireEvent.click(details)
-  expect(route).toHaveAccessibleDescription(expect.stringContaining('route.gpx'))
-  expect(screen.getByRole('textbox', { name: labels.areaName })).toHaveValue('Forest area')
-  fireEvent.change(screen.getByRole('textbox', { name: labels.title }), {
-    target: { value: 'Forest walk' },
+  const copy = messages.templatePreparation
+  fireEvent.change(screen.getByLabelText(copy.upload), {
+    target: { files: [new File(['<gpx/>'], 'route.gpx')] },
   })
-  fireEvent.click(route)
-  expect(details).toHaveAccessibleDescription(expect.stringContaining('Forest walk'))
-  fireEvent.click(screen.getByRole('button', { name: messages.hikeWorkflow.recordedSources }))
-  const actualRoute = screen.getByRole('region', { name: labels.actualRoute })
-  expect(actualRoute).toContainElement(
-    screen.getByRole('checkbox', { name: messages.recordedPlanningRoute }),
-  )
-  expect(screen.getByRole('checkbox', { name: messages.recordedPlanningRoute })).toBeDisabled()
-  fireEvent.click(create)
+  expect(await screen.findByText(/route.gpx.*1 GPX file/)).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: copy.preserve })).not.toBeChecked()
+  expect(screen.getByRole('radio', { name: copy.reverse })).not.toBeChecked()
+  expect(
+    screen.queryByRole('radio', { name: messages.routeScope.backward }),
+  ).not.toBeInTheDocument()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Create hike' }))
+    await Promise.resolve()
+  })
+  expect(onSaved).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('radio', { name: copy.reverse }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create hike' }))
+  expect(await screen.findByText(messages.routeScope.required)).toBeInTheDocument()
+  expect(onSaved).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('radio', { name: messages.routeScope.backward }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create hike' }))
   await waitFor(() => {
     expect(onSaved).toHaveBeenCalledWith('draft-id')
   })
-  expect(api).toHaveBeenLastCalledWith(
-    'hike-imports',
-    'POST',
-    expect.objectContaining({
-      files: [{ role: 'planning', content: '<gpx/>', name: 'route.gpx', archive: false }],
-      status: 'planned',
-      location_name: 'Forest area',
-      title: 'Forest walk',
-    }),
-  )
+  expect(api).toHaveBeenLastCalledWith('hike-imports', 'POST', {
+    request_id: requestId,
+    location_id: 'loc',
+    status: 'planned',
+    template: {
+      mode: 'custom',
+      direction: 'backward',
+      template_id: null,
+      start_position: null,
+      end_position: null,
+      orientation: 'reverse',
+      template_name: 'Trail walk',
+      planning: { filename: 'route.gpx', content: 'PGdweC8+' },
+    },
+    recorded: null,
+    mapshare: null,
+  })
 })
 
-test('shows actual route and inReach tracking independently of the route template on an existing hike', () => {
-  render(<HikeImport id="hike-id" onSaved={jest.fn()} />)
+function DatasetForm() {
+  const datasets = useHikeDatasets('hike-id', 'saved')
+  return (
+    <SectionSave
+      title="Actual route files"
+      signature={datasets.key}
+      isLocked={() => false}
+      busy={false}
+      pending={false}
+      blocked={false}
+      autosave={false}
+      report={jest.fn()}
+      save={async () => {
+        if (!(await datasets.confirm([]))) {
+          return
+        }
+        const body = await datasets.prepare([])
+        if (body) {
+          await api('hikes/hike-id', 'PATCH', { changes: [], datasets: body })
+          datasets.accept()
+        }
+      }}
+    >
+      <HikeDatasets datasets={datasets} disabled={false} ongoing={false} />
+    </SectionSave>
+  )
+}
+
+test('shows actual route and inReach tracking independently of the route template on an existing hike', async () => {
+  jest.mocked(api).mockReset().mockResolvedValue({})
+  render(<DatasetForm />)
   const labels = messages.hikeImport
   expect(screen.queryByRole('combobox', { name: labels.routeMode })).not.toBeInTheDocument()
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  await waitFor(() => {
+    expect(screen.getByLabelText(labels.recorded)).toBeEnabled()
+  })
   expect(screen.getByLabelText(labels.recorded)).toHaveAttribute('accept', '.gpx,.zip')
   expect(screen.getByLabelText(labels.mapshare)).toHaveAttribute('accept', '.kml')
   expect(screen.getByRole('region', { name: labels.actualRoute })).toContainElement(
@@ -125,6 +168,18 @@ test('opens the first unfinished section when reopening a hike draft', () => {
   expect(
     initialHikeSection(hike, {
       ...draft,
+      translation_blockers: [{ locale: 'sv', field_type: 'location.name' }],
+    }),
+  ).toBe('route')
+  expect(
+    initialHikeSection(hike, {
+      ...draft,
+      translation_blockers: [{ locale: 'sv', field_type: 'hike.geographic_label' }],
+    }),
+  ).toBe('geography')
+  expect(
+    initialHikeSection(hike, {
+      ...draft,
       available_translations: [
         { locale: 'sv', slug: 'skogsvandring' },
         { locale: 'cs', slug: 'lesni-tura' },
@@ -134,52 +189,180 @@ test('opens the first unfinished section when reopening a hike draft', () => {
   expect(initialHikeSection(hike, { published: true })).toBeUndefined()
 })
 
-test('removing a historical recording also clears the dirty state when its preview names the hike', async () => {
-  const changed = jest.fn()
-  jest.mocked(api).mockResolvedValueOnce({ source: 'recorded', title: 'Expedition recording' })
-  render(<HikeImport id="hike-id" onDirtyChange={changed} onSaved={jest.fn()} />)
-  fireEvent.change(screen.getByLabelText(messages.hikeImport.recorded), {
-    target: { files: [new File(['<gpx/>'], 'recording.gpx')] },
-  })
-  fireEvent.click(await screen.findByRole('button', { name: messages.hikeImport.remove }))
-  await waitFor(() => {
-    expect(changed).toHaveBeenLastCalledWith(false)
-  })
-  expect(screen.queryByText('recording.gpx')).not.toBeInTheDocument()
-})
-
-test('shows import processing followed by the editor refresh after the files are saved', async () => {
-  const acknowledgement = Promise.withResolvers<{ id: string }>()
-  const onSaved = jest.fn()
-  const file = new File(['<gpx/>'], 'actual.gpx')
-  Object.defineProperty(file, 'text', { value: () => Promise.resolve('<gpx/>') })
+test('reverting a file selection clears the pending import and its preview', async () => {
   jest
     .mocked(api)
     .mockReset()
-    .mockResolvedValueOnce({ source: 'recorded' })
-    .mockReturnValueOnce(acknowledgement.promise)
-  const props = { id: 'hike-id', onSaved }
-  const { rerender } = render(<HikeImport {...props} />)
-  fireEvent.change(screen.getByLabelText(messages.hikeImport.recorded), {
-    target: { files: [file] },
-  })
-  await screen.findByText('actual.gpx')
-  fireEvent.click(screen.getByRole('button', { name: messages.hikeImport.add }))
-  expect(
-    screen.getByRole('progressbar', { name: messages.hikeImport.applyingSources }),
-  ).toBeVisible()
-  expect(onSaved).not.toHaveBeenCalled()
-
-  acknowledgement.resolve({ id: 'hike-id' })
+    .mockImplementation((path) =>
+      Promise.resolve<Json>(path.endsWith('/datasets') ? {} : { title: 'Expedition recording' }),
+    )
+  render(<DatasetForm />)
+  const recorded = screen.getByLabelText(messages.hikeImport.recorded)
   await waitFor(() => {
-    expect(onSaved).toHaveBeenCalledWith('hike-id')
+    expect(recorded).toBeEnabled()
   })
-  rerender(<HikeImport {...props} refreshingImport />)
-  expect(
-    screen.getByRole('progressbar', { name: messages.hikeImport.refreshingPrefilled }),
-  ).toBeVisible()
-  expect(screen.queryByText('actual.gpx')).not.toBeInTheDocument()
+  fireEvent.change(recorded, { target: { files: [new File(['<gpx/>'], 'recording.gpx')] } })
+  fireEvent.click(await screen.findByRole('button', { name: messages.hikeImport.remove }))
+  expect(screen.queryByText('recording.gpx')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Save actual route files' }))
+  expect(jest.mocked(api).mock.calls.filter(([, method]) => method === 'PATCH')).toHaveLength(0)
+})
 
-  rerender(<HikeImport {...props} />)
-  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+test('previews both files and saves them in the same scoped PATCH', async () => {
+  const request = jest.mocked(api).mockReset().mockResolvedValue({ point_count: 2 })
+  render(<DatasetForm />)
+  const recorded = screen.getByLabelText(messages.hikeImport.recorded)
+  await waitFor(() => {
+    expect(recorded).toBeEnabled()
+  })
+  const gpx = new File(['<gpx/>'], 'actual.gpx')
+  const kml = new File(['<kml/>'], 'tracking.kml')
+  for (const [input, file, content] of [
+    [recorded, gpx, '<gpx/>'],
+    [screen.getByLabelText(messages.hikeImport.mapshare), kml, '<kml/>'],
+  ] as const) {
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve(content) })
+    fireEvent.change(input, { target: { files: [file] } })
+  }
+  await screen.findByText(/actual.gpx/)
+  await screen.findByText(/tracking.kml/)
+  expect(
+    request.mock.calls.filter(([, method]) => method === 'PUT' || method === 'PATCH'),
+  ).toHaveLength(0)
+  expect(screen.queryByRole('button', { name: /add to this hike/i })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Save actual route files' }))
+  await waitFor(() => {
+    const saved = request.mock.calls.find(
+      ([path, method]) => path === 'hikes/hike-id' && method === 'PATCH',
+    )
+    const payload = saved?.[2]
+    const requestId =
+      payload instanceof File ? undefined : record(record(payload).datasets).request_id
+    expect(typeof requestId).toBe('string')
+    expect(saved).toEqual([
+      'hikes/hike-id',
+      'PATCH',
+      {
+        changes: [],
+        datasets: {
+          request_id: requestId,
+          expected: 'saved',
+          recorded: { filename: 'actual.gpx', content: 'PGdweC8+' },
+          mapshare: { filename: 'tracking.kml', content: 'PGttbC8+' },
+        },
+      },
+    ])
+  })
+  await waitFor(() => {
+    expect(screen.queryByText(/actual.gpx/)).not.toBeInTheDocument()
+  })
+})
+
+test('keeps a locked custom route explanation readable and retains the selector when unlocked', () => {
+  const handlers = { onWriteChange: jest.fn(), onDirtyChange: jest.fn() }
+  const { rerender } = render(
+    <HikeTemplateUpload
+      id="published-hike"
+      source={{ status: 'completed', published: true, track_collection_id: 'route' }}
+      {...handlers}
+      disabled={false}
+    />,
+  )
+  const panel = screen.getByRole('region', { name: messages.hikeImport.uploadRoute })
+  const selector = within(panel).getByRole('combobox')
+  expect(panel.querySelector('[data-admin-disabled-panel]')).toContainElement(selector)
+  const helper = screen.getByText(messages.hikeImport.unpublishToReplace)
+  expect(panel).toContainElement(helper)
+  expect(helper.closest('[data-admin-disabled-panel]')).toBeNull()
+  expect(panel).toHaveAccessibleDescription(messages.hikeImport.unpublishToReplace)
+  expect(panel.querySelector('svg')).toHaveClass('tabler-icon-map-route')
+  expect(selector).toHaveAttribute('aria-disabled', 'true')
+  expect(helper).toHaveClass('MuiFormHelperText-root')
+
+  rerender(
+    <HikeTemplateUpload
+      id="published-hike"
+      source={{ status: 'completed', published: false, track_collection_id: 'route' }}
+      {...handlers}
+      disabled={false}
+    />,
+  )
+  expect(within(panel).getByRole('combobox')).toBe(selector)
+  expect(selector).not.toHaveAttribute('aria-disabled')
+  expect(helper).not.toBeInTheDocument()
+})
+
+test('attaching a template to a draft keeps an explicit attach action', () => {
+  render(
+    <DraftOwner.Provider value="draft-editor">
+      <HikeTemplateUpload
+        id="planned-hike"
+        source={{ status: 'planned', published: false }}
+        onWriteChange={jest.fn()}
+        onDirtyChange={jest.fn()}
+        disabled={false}
+      />
+    </DraftOwner.Provider>,
+  )
+  const labels = messages.hikeImport
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.routeMode }))
+  fireEvent.click(screen.getByRole('option', { name: labels.stageless }))
+  expect(screen.getByRole('button', { name: labels.addTemplate })).toBeVisible()
+})
+
+test('recorded archives show filenames without the first track overview', async () => {
+  jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation((path) =>
+      Promise.resolve<Json>(
+        path.endsWith('/datasets')
+          ? {}
+          : {
+              parts: ['day-one.gpx', 'day-two.gpx'],
+              title: 'Day one',
+              first: '2026-06-01',
+              last: '2026-06-02',
+            },
+      ),
+    )
+  render(<DatasetForm />)
+  const recorded = screen.getByLabelText(messages.hikeImport.recorded)
+  const zip = new File(['archive'], 'hike.zip')
+  await waitFor(() => {
+    expect(recorded).toBeEnabled()
+  })
+  fireEvent.change(recorded, { target: { files: [zip] } })
+  expect(await screen.findByText('day-two.gpx')).toBeVisible()
+  expect(screen.getByText('hike.zip · 2 GPX files')).toBeVisible()
+  expect(screen.queryByText('Day one')).not.toBeInTheDocument()
+  expect(screen.queryByText('2026-06-01')).not.toBeInTheDocument()
+})
+
+test('dataset removal can be cancelled and confirmed without an early write', async () => {
+  const request = jest.mocked(api).mockReset().mockResolvedValue({ recorded: true })
+  render(
+    <>
+      <DatasetForm />
+      <AdminConfirmation />
+    </>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: messages.hikeImport.removeDataset }))
+  const save = screen.getByRole('button', { name: 'Save actual route files' })
+  const writes = () => request.mock.calls.filter(([, method]) => method === 'PATCH')
+  fireEvent.click(save)
+  const dialog = await screen.findByRole('dialog')
+  expect(writes()).toHaveLength(0)
+  expect(screen.queryByRole('progressbar', { hidden: true })).not.toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('button', { name: messages.cancel }))
+  expect(writes()).toHaveLength(0)
+  expect(await screen.findByText(messages.hikeImport.pendingRemoval)).toBeVisible()
+  fireEvent.click(save)
+  const confirm = await screen.findByRole('dialog')
+  fireEvent.click(
+    within(confirm).getByRole('button', { name: messages.confirmActions.replace.button }),
+  )
+  await waitFor(() => {
+    expect(writes()).toHaveLength(1)
+  })
 })

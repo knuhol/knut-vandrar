@@ -14,6 +14,9 @@ export interface FieldContext {
   readinessFields?: string[]
   schema: string
   savedStatus?: Json
+  initialStatus?: Json
+  published?: boolean
+  durationMinutes?: Json
   durationDays?: Json
   draftStorage?: boolean
   ongoingUnavailable?: boolean
@@ -23,13 +26,10 @@ export interface FieldContext {
 interface Condition {
   applies: (value: Record<string, Json>, root: Record<string, Json>) => boolean
   clearWhenHidden?: boolean
-  clearWhenInvalid?: (value: Record<string, Json>, root: Record<string, Json>) => boolean
 }
 
 const activeHike = (root: Record<string, Json>) =>
   root.status === 'planned' || root.status === 'ongoing'
-const hasStoppingCoordinates = (value: Record<string, Json>) =>
-  value.stop_latitude != null && value.stop_longitude != null
 const known = (field: string): Condition => ({
   applies: (value) => value[field] === 'known',
   clearWhenHidden: true,
@@ -49,11 +49,7 @@ const conditions: Partial<Record<string, Partial<Record<string, Condition>>>> = 
     actual_end_at: actualEnd,
     stop_latitude: stopping,
     stop_longitude: stopping,
-    stop_stage: {
-      applies: (value) => value.status === 'aborted' && hasStoppingCoordinates(value),
-      // Keep historic stopping data; clear the stage only if its coordinates were removed.
-      clearWhenInvalid: (value) => !hasStoppingCoordinates(value),
-    },
+    stop_stage: stopping,
   },
   LocationWrite: {
     discovery_bounds: { applies: (value) => value.kind === 'area', clearWhenHidden: true },
@@ -126,9 +122,7 @@ export function prepareWrite(schema: Schema, value: Json, context?: FieldContext
       Object.entries(current).map(([key, entry]) => {
         const child = field.properties?.[key]
         const rule = conditions[field.title || '']?.[key]
-        const clear =
-          rule?.clearWhenInvalid?.(current, record(root.value)) ||
-          (rule?.clearWhenHidden && !fieldApplies(field, key, value, root))
+        const clear = rule?.clearWhenHidden && !fieldApplies(field, key, value, root)
         if (child && clear) {
           return [key, nonNull(child).type === 'array' ? [] : null]
         }

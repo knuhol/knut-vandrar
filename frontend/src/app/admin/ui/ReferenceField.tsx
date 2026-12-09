@@ -7,6 +7,8 @@ import { EditorSectionOpen } from './EditorSection'
 import { ReadError } from './ReadError'
 import { useEditorRead } from './useEditorRead'
 import { EntityIcon } from './EntityList/DirectoryParts'
+import { DraftBadge } from './DraftBadge'
+import { editorFieldGap } from './adminFormLayout'
 import { AdminMessage } from './AdminMessage'
 import { resourceIdentity, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
@@ -14,7 +16,7 @@ import messages from '@/admin/messages/en.json'
 import { api, ApiError } from '@/admin/client'
 import { adminFieldLabel, record, text, title, type Json } from '@/admin/resources'
 
-type ReferenceOption = { id: string; label: string; entity?: Identity }
+type ReferenceOption = { id: string; label: string; entity?: Identity; draft?: boolean }
 
 const pageSize = 20
 const filterOptions = createFilterOptions<ReferenceOption>()
@@ -32,8 +34,7 @@ export function ReferenceField({
   helperText,
   error: invalid,
   optionLabel,
-  resolveSelected = false,
-  compact = false,
+  resolveSelected = true,
   selectedName,
   value,
   onChange,
@@ -42,7 +43,6 @@ export function ReferenceField({
   label,
 }: {
   resource: string
-  compact?: boolean
   filters?: Record<string, string>
   disabled?: boolean
   error?: boolean
@@ -85,6 +85,7 @@ export function ReferenceField({
           id: text(record(item).id),
           entity: resourceIdentity(resource, record(item).kind),
           label: referenceName(item, optionLabel),
+          draft: record(item).published === false,
         })),
       ])
       setHasMore(entries.length > 0 && options.length + entries.length < Number(page.total))
@@ -127,7 +128,12 @@ export function ReferenceField({
         )
         const name = referenceName(item, optionLabel)
         return name
-          ? { id: selectedId, label: name, entity: resourceIdentity(resource, record(item).kind) }
+          ? {
+              id: selectedId,
+              label: name,
+              entity: resourceIdentity(resource, record(item).kind),
+              draft: record(item).published === false,
+            }
           : null
       } catch (error_) {
         if (error_ instanceof ApiError && error_.status === 404) {
@@ -138,7 +144,12 @@ export function ReferenceField({
     },
     [optionLabel, resource, selectedId],
   )
-  const needsName = Boolean(resolveSelected && !selectedName && selectedId && !selectedFromPage)
+  const needsName = Boolean(
+    resolveSelected &&
+    selectedId &&
+    !selectedFromPage &&
+    (!selectedName || resource === 'locations' || resource === 'track-collections'),
+  )
   const {
     data: resolvedOption,
     refreshing,
@@ -156,7 +167,11 @@ export function ReferenceField({
     selectedFromPage ||
     (resolvedOption?.id === selectedId ? resolvedOption : undefined) ||
     (selectedId
-      ? { id: selectedId, label: selectedName || messages.editor.selectedNameUnavailable }
+      ? {
+          id: selectedId,
+          label: selectedName || messages.editor.selectedNameUnavailable,
+          entity: resourceIdentity(resource),
+        }
       : null)
   return (
     <Stack spacing={1}>
@@ -171,8 +186,9 @@ export function ReferenceField({
         loadingText={messages.loading}
         noOptionsText={shouldSearchNextPage && hasMore && !error ? messages.loading : undefined}
         renderOption={({ key, ...props }, option) => (
-          <Box key={String(key)} component="li" {...props} sx={{ gap: 1 }}>
+          <Box key={String(key)} component="li" {...props} sx={{ gap: editorFieldGap }}>
             {option.entity && <EntityIcon entity={option.entity} />}
+            {option.draft && <DraftBadge />}
             {option.label}
           </Box>
         )}
@@ -225,18 +241,25 @@ export function ReferenceField({
                 ...params.inputProps,
                 'aria-required': mandatory || required || undefined,
               },
-              ...(compact &&
-                selected?.entity && {
-                  input: {
-                    ...params.InputProps,
-                    startAdornment: (
-                      <>
+              ...(selected?.entity && {
+                input: {
+                  ...params.InputProps,
+                  startAdornment: (
+                    <>
+                      <Stack
+                        component="span"
+                        direction="row"
+                        alignItems="center"
+                        gap={editorFieldGap}
+                      >
                         <EntityIcon entity={selected.entity} />
-                        {params.InputProps.startAdornment}
-                      </>
-                    ),
-                  },
-                }),
+                        {selected.draft && <DraftBadge />}
+                      </Stack>
+                      {params.InputProps.startAdornment}
+                    </>
+                  ),
+                },
+              }),
             }}
             label={adminFieldLabel(label)}
             error={invalid}

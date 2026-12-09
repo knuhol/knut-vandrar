@@ -3,7 +3,7 @@
 import { useContext, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
-import { Award, Trophy } from 'lucide-react'
+import { IconAward, IconTrophy } from '@tabler/icons-react'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import { Panel, MasterDetail, RecordEntry, RecordList, RecordText } from './EditorPanels'
 import { EditorActionRow } from './EditorActions'
@@ -325,12 +325,12 @@ function AchievementEditor({
 
 export function AchievementsEditor({
   hikeId,
-  translationReadiness,
+  translationMissing,
   onDirtyChange,
   onWriteChange,
 }: {
   hikeId: string
-  translationReadiness?: React.ReactNode
+  translationMissing?: boolean
   onWriteChange?: (started: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
@@ -427,14 +427,13 @@ export function AchievementsEditor({
       sectionId={achievementSection.title}
       title={messages[achievementSection.title]}
       {...(countKnown ? hikeCountState('achievements', total) : { progress: 'unknown' })}
-      {...(translationReadiness && { progress: 'missing' as const })}
+      {...(translationMissing && { progress: 'missing' as const })}
       nestedDirty={dirty}
     >
       {initialError && <ReadError message={initialError} retry={retryRead} />}
       <Stack spacing={2}>
-        {translationReadiness}
         <MasterDetail>
-          <Panel title={messages.hikeEditor.milestones} icon={Award}>
+          <Panel title={messages.hikeEditor.milestones} icon={IconAward}>
             <Button
               variant="outlined"
               disabled={busy || creating || loaded < total}
@@ -478,7 +477,7 @@ export function AchievementsEditor({
             rows
             formWidth="wide"
             title={messages.hikeEditor.achievementDetails}
-            icon={Trophy}
+            icon={IconTrophy}
           >
             <TextField
               select

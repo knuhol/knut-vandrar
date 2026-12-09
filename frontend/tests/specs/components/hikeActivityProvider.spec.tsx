@@ -7,7 +7,12 @@ import { HikeActivityProvider } from '@/components/HikeActivityProvider'
 import { replayRefreshMs } from '@/hiking/replay'
 import { messages } from '@/i18n/messages'
 
-const hike: OngoingHike = { id: 'ongoing-hike', slug: 'replay-hike', locale: 'en' }
+const hike: OngoingHike = {
+  id: 'ongoing-hike',
+  slug: 'replay-hike',
+  locale: 'en',
+  awaiting_departure: false,
+}
 const mockProgress = jest.fn<Promise<{ ok: boolean; json: () => Promise<TrackingProgress> }>, []>()
 
 jest.mock('@/api/tracking', () => ({

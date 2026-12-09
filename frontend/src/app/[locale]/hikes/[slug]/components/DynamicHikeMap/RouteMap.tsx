@@ -267,7 +267,9 @@ function addEndpointLabels(
   Marker: typeof PositionMarker,
   route: PlannedMap,
   aborted: boolean,
+  plannedFinish: (name: string) => string,
 ) {
+  const finish = route.labels.finish
   const endpoints = [
     {
       point: route.start,
@@ -275,7 +277,13 @@ function addEndpointLabels(
       color: route.tokens[route.overlay.startColorToken],
     },
     ...(!route.circular
-      ? [{ point: route.finish, name: route.labels.finish, color: finishColor(route, aborted) }]
+      ? [
+          {
+            point: route.finish,
+            name: aborted && finish ? plannedFinish(finish) : finish,
+            color: finishColor(route, aborted),
+          },
+        ]
       : []),
   ]
   const markers = endpoints.flatMap(({ point, name, color }) => {
@@ -734,7 +742,13 @@ export function RouteMap({
             updateFacilities(initializedMap, visible)
           }
           addDetailLabelLayer(initializedMap, route, labelRequests.signal, areaName)
-          removeEndpointLabels = addEndpointLabels(initializedMap, Marker, route, aborted)
+          removeEndpointLabels = addEndpointLabels(
+            initializedMap,
+            Marker,
+            route,
+            aborted,
+            (place) => t('plannedFinish', { place }),
+          )
           reserveCreditsSpace()
           setMapState({ map: initializedMap, route })
         })

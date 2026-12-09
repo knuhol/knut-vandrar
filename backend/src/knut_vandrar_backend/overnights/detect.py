@@ -152,6 +152,13 @@ def candidates(
             )
 
 
+def detect_finished_nights(fixes: list[Fix], zone: ZoneInfo, now: datetime) -> list[Candidate]:
+    if not fixes:
+        return []
+    until = min(now, fixes[-1].recorded_at)
+    return list(candidates(fixes, until, zone, live=False))
+
+
 def observed_departures(fixes: Iterable[Fix], until: datetime) -> dict[datetime, datetime]:
     return {
         anchor.recorded_at: departure.recorded_at

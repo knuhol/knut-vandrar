@@ -26,13 +26,10 @@ def test_search_matches_names_and_named_relations_in_both_directions(client: Tes
                 summary_markdown="",
             )
         )
-        tracks = [
-            TrackCollection(hike_id=hike.id, name=name, source_id=name)
-            for name in ("Ridge A", "Ridge B")
-        ]
-        db.add_all(tracks)
+        track = TrackCollection(hike_id=hike.id, name="Ridge A", source_id="ridge")
+        db.add(track)
         db.flush()
-        hike_id, first_id = str(hike.id), str(tracks[0].id)
+        hike_id, first_id = str(hike.id), str(track.id)
 
     path = "/api/admin-search"
     assert client.get(path, params={"q": "ridge"}, headers={"Authorization": ""}).status_code == 401
@@ -44,7 +41,7 @@ def test_search_matches_names_and_named_relations_in_both_directions(client: Tes
     assert hits[1]["related"]["title"] == "Ridge A"
     assert hits[0]["related"] is None
     reverse = client.get(path, params={"q": "%"}).json()
-    assert len(reverse) == 3
+    assert len(reverse) == 2
     assert all(hit["related"]["title"] == "Autumn 100%" for hit in reverse if not hit["name_match"])
     assert client.get(path, params={"q": "_"}).json() == []
 
@@ -117,7 +114,6 @@ def test_exact_trail_precedes_partial_hike_and_related_template(client: TestClie
                     location_id=UUID(trail["id"]),
                     name="Stages",
                     source_id="stages",
-                    direction="forward",
                 ),
             ]
         )
@@ -153,7 +149,6 @@ def test_accent_folding_for_ranked_names_and_relationships(
                 TrackCollection(
                     location_id=UUID(trail["id"]),
                     name="Stages",
-                    direction="forward",
                     source_id="stages",
                 ),
             ]

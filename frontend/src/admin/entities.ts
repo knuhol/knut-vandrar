@@ -1,29 +1,30 @@
 import {
-  Award,
-  Camera,
-  FileText,
-  Footprints,
-  Tag,
-  Mountain,
-  Route,
-  Satellite,
-  Waypoints,
-} from 'lucide-react'
+  IconAward,
+  IconCamera,
+  IconFileText,
+  IconFootsteps,
+  IconMapRoute,
+  IconPolygon,
+  IconRoute,
+  IconSatellite,
+  IconTag,
+  type TablerIcon,
+} from '@tabler/icons-react'
 
 import { adminColor, type adminColors } from './palette'
 
 export type Identity = keyof typeof adminColors.entity
 export const entityIcons = {
-  photo: Camera,
-  achievement: Award,
-  hike: Footprints,
-  trail: Route,
-  hikingArea: Mountain,
-  tag: Tag,
-  trackCollection: Waypoints,
-  page: FileText,
-  garmin: Satellite,
-} satisfies Record<Identity, typeof Tag>
+  photo: IconCamera,
+  achievement: IconAward,
+  hike: IconFootsteps,
+  trail: IconRoute,
+  hikingArea: IconPolygon,
+  tag: IconTag,
+  trackCollection: IconMapRoute,
+  page: IconFileText,
+  garmin: IconSatellite,
+} satisfies Record<Identity, TablerIcon>
 export const entityResources: Record<Identity, string> = {
   photo: 'photos',
   achievement: 'achievements',

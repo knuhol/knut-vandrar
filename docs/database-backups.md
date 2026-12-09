@@ -36,6 +36,10 @@ If the connection drops, run the printed `db-restore.sh --reconcile OPERATION --
 
 Keep the previous database and associated `rollback-…` media protection until acceptance. To roll back using a backup, stage its media and restore its matched dump using the compatible application revision. Release backup and rollback protections after deciding which snapshots to retain. Database administration can remove the retained predecessor database once it is no longer needed.
 
+## Tracking evidence cutover
+
+From revision `063_live_tracking_only`, a matched backup includes references for recorded GPX, imported KML and any private normalized legacy evidence. Verify those files with the same manifest as the other media. Live inReach observations remain in the database dump. Revision 063 rejects imported point rows, and its normal Alembic upgrade stops when historical imported point rows still need verification. The verified migration stages recovered or lossless evidence before publishing references and retiring the corresponding rows. Keep the revision 061 application, dump and exact media together. Recovering a predecessor after retirement requires that full bundle. [KV-55 evidence cutover](kv-55.md#batch-16-evidence-storage-and-cutover)
+
 ## Initial filesystem migration
 
 Apply the initial migration against a matched copy of the previous schema and legacy media layout before using the new sync and backup commands. Existing covers are still PostgreSQL blobs at that point. The migration verifies and publishes the files, appends each migrated cover to its hike gallery, and removes the old blob tables in the same database transaction. Any integrity failure aborts the database migration. Files already verified and published can be reused on retry.

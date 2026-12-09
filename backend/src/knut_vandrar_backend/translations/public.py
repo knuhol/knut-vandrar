@@ -8,6 +8,7 @@ from sqlalchemy import ColumnElement, and_, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
+from knut_vandrar_backend.models.reference import Language
 from knut_vandrar_backend.models.translation import TranslationFieldPolicy
 from knut_vandrar_backend.translations.core import INVALID_SLUG_CHARACTERS, usable_slug
 from knut_vandrar_backend.translations.fields import (
@@ -214,6 +215,11 @@ def available_hike_locale_sql(db: Session, locale: str) -> ColumnElement[bool]:
     )
     missing = hike_dependency_blockers(db, locale, Hike.id, Hike.location_id)
     return and_(identity, ~(or_(false(), *(query.exists() for query in missing.values()))))
+
+
+def public_hike(db: Session, locale: str) -> ColumnElement[bool]:
+    enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
+    return and_(Hike.published.is_(True), enabled, available_hike_locale_sql(db, locale))
 
 
 def hike_locale_row_condition(

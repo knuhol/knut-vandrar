@@ -1,5 +1,6 @@
 import { Box, FormLabel, Stack, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
+import { FieldIndicator } from './EditorFieldRow'
 
 import {
   comparisonIndicatorSlot,
@@ -137,19 +138,7 @@ export function EditorComparison({
                     alignItems: 'start',
                   }}
                 >
-                  {indicators?.[index] && (
-                    <Box
-                      sx={{
-                        gridColumn: 1,
-                        gridRow: 1,
-                        display: 'flex',
-                        alignItems: 'center',
-                        minHeight: 'var(--admin-field-height)',
-                      }}
-                    >
-                      {indicators[index]}
-                    </Box>
-                  )}
+                  {indicators?.[index] && <FieldIndicator>{indicators[index]}</FieldIndicator>}
                   <Box data-comparison-value sx={{ gridColumn: 2, gridRow: 1, minWidth: 0 }}>
                     {values[index]}
                   </Box>

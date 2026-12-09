@@ -5,18 +5,21 @@ from datetime import UTC, datetime, timedelta
 from statistics import median
 from typing import Any, Literal
 from uuid import UUID
-from xml.etree.ElementTree import Element, SubElement, tostring
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import Select, func
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
+from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
-from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
+from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner, validation_response
 from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
+from knut_vandrar_backend.api.schemas.hike import BulkWandChange
 from knut_vandrar_backend.api.schemas.overnight import OvernightStayRead
+from knut_vandrar_backend.hikes.lifecycle import hike_zone, tracking_window
+from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import (
@@ -38,10 +41,12 @@ from knut_vandrar_backend.stages.service import (
     StageOverride,
     StageRead,
     StageStatus,
+    apply_stage_overrides,
+    bulk_override,
     project_crossings,
     read_stages,
-    set_override,
 )
+from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.tracking.fixtures import load_recording
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracking.match import Projection, match
@@ -52,8 +57,9 @@ from knut_vandrar_backend.tracking.routes import (
     finish_offset,
     presentation,
 )
-from knut_vandrar_backend.tracking.store import inreach_points, tracked_fixes
+from knut_vandrar_backend.tracking.store import eligible_live_points, inreach_fixes, inreach_source
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
+from knut_vandrar_backend.tracks.download import download_gpx
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/hikes", tags=["tracking"])
@@ -135,10 +141,9 @@ def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> 
     config, style, tokens = presentation()
     from knut_vandrar_backend.tracks.recorded_route import visual_connections
 
+    itinerary = public_itinerary(hike, route, stages)
     return PlannedMap(
-        connections=visual_connections(route.lines)
-        if (hike.import_sources or {}).get("optimised_recording")
-        else [],
+        connections=visual_connections(route.lines) if route.optimized_recording else [],
         revision=route.revision,
         hike_status=hike.status,
         lines=route.lines,
@@ -152,7 +157,7 @@ def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> 
         style=style,
         overlay=MapOverlay.model_validate(config["overlay"]),
         tokens=tokens,
-        stages=list(stages),
+        stages=itinerary if len(stages) > 1 else [],
     )
 
 
@@ -172,25 +177,10 @@ def _route(db: DatabaseSession, hike: Hike) -> CompiledRoute:
 
 
 def _inreach_fixes(db: DatabaseSession, hike: Hike) -> list[Fix]:
-    query = _inreach_points(hike)
-    rows = db.scalars(query.order_by(GarminPoint.recorded_at, GarminPoint.source_id))
-    fixes = [
-        Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data) for row in rows
-    ]
+    fixes = inreach_fixes(db, hike)
     if not fixes:
         raise HTTPException(404, "Tracking geometry unavailable")
     return fixes
-
-
-def _inreach_points(hike: Hike) -> Select[GarminPoint]:
-    query = inreach_points(live_only=hike.status == HikeStatus.ONGOING).where(
-        GarminPoint.hike_id == hike.id
-    )
-    cutoff = (hike.import_sources or {}).get("completion_cutoff")
-    boundary = datetime.fromisoformat(cutoff) if cutoff else hike.actual_end_at
-    if boundary:
-        query = query.where(GarminPoint.recorded_at <= boundary)
-    return query
 
 
 def _position(route: CompiledRoute, projection: Projection) -> Position:
@@ -271,7 +261,7 @@ def _progress(
     *,
     replay: bool = False,
     tracking_interval_minutes: int | None = None,
-    time_zone: ZoneInfo = TRACKING_TIME_ZONE,
+    time_zone: ZoneInfo | None = TRACKING_TIME_ZONE,
 ) -> Progress:
     # Replay and live matching see only the effective-time prefix.
     fixes = [fix for fix in fixes if fix.recorded_at <= now]
@@ -299,8 +289,8 @@ def _progress(
     completed = position.distance if position else 0.0
     total = route.index.total
     average = None
-    cutoff = _local_midnight(now, time_zone)
-    if first and cutoff - first.recorded_at >= MINIMUM_ESTIMATE_AGE:
+    cutoff = _local_midnight(now, time_zone) if time_zone else None
+    if first and cutoff and cutoff - first.recorded_at >= MINIMUM_ESTIMATE_AGE:
         days = (cutoff - first.recorded_at) / timedelta(days=1)
         daily_distance = _daily_distance(route, fixes, cutoff, replay=replay)
         average = daily_distance / days
@@ -326,6 +316,31 @@ def _progress(
     )
 
 
+def public_stage_result(stage: AdminStageRead) -> AdminStageRead:
+    if stage.status == "pending":
+        return stage.model_copy(update={"completion_date": None, "completion_at": None})
+    return stage
+
+
+def public_itinerary(
+    hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]
+) -> list[StageRead]:
+    stop = route.stop if hike.status == HikeStatus.ABORTED else None
+    if stop is None:
+        return [public_stage_result(stage) for stage in stages]
+    result: list[StageRead] = []
+    for stage in stages:
+        if stage.first_line > stop["line"]:
+            break
+        if stage.last_line >= stop["line"]:
+            if not route.stop_at_stage_end:
+                stage = stage.model_copy(update={"status": "pending"})
+            result.append(public_stage_result(stage))
+            break
+        result.append(public_stage_result(stage))
+    return result
+
+
 def _stage_statuses(stages: list[AdminStageRead]) -> dict[str, StageStatus]:
     return {
         str(stage.track_id): StageStatus(
@@ -333,7 +348,7 @@ def _stage_statuses(stages: list[AdminStageRead]) -> dict[str, StageStatus]:
             completion_date=stage.completion_date,
             completion_at=stage.completion_at,
         )
-        for stage in stages
+        for stage in map(public_stage_result, stages)
     }
 
 
@@ -359,7 +374,10 @@ def get_planned_map(
             bounds=[[min(xs), min(ys)], [max(xs), max(ys)]],
             start=points[0],
             finish=points[-1],
-            labels={"start": hike.start_point, "finish": hike.end_point},
+            labels={
+                "start": hike.start_point,
+                "finish": None if hike.status == HikeStatus.ABORTED else hike.end_point,
+            },
             circular=False,
             total=0,
             style=style,
@@ -383,6 +401,84 @@ def get_admin_stages(hike_id: UUID, db: DatabaseSession) -> list[AdminStageRead]
     return read_stages(db, hike, _route(db, hike))
 
 
+class StageBulkWandChange(BulkWandChange):
+    expected: dict[UUID, StageOverride] | None = None
+
+
+@router.post(
+    "/{hike_id:uuid}/stages/automation/preview",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def preview_itinerary_automation(
+    hike_id: UUID, body: StageBulkWandChange, db: DatabaseSession
+) -> list[AdminStageRead]:
+    return itinerary_automation(hike_id, body, db, preview=True)
+
+
+@router.put(
+    "/{hike_id:uuid}/stages/automation",
+    response_model=list[AdminStageRead],
+    dependencies=[Depends(require_admin_auth)],
+)
+def set_itinerary_automation(
+    hike_id: UUID, body: StageBulkWandChange, db: DatabaseSession
+) -> list[AdminStageRead]:
+    return itinerary_automation(hike_id, body, db)
+
+
+def itinerary_automation(
+    hike_id: UUID, body: StageBulkWandChange, db: DatabaseSession, *, preview: bool = False
+) -> list[AdminStageRead]:
+    lock_tracking(db)
+    hike = _hike(db, hike_id, for_update=True)
+    if hike.track_collection_id is None:
+        if body.expected:
+            raise HTTPException(412, {"code": "context_changed"})
+        return []
+    route = _route(db, hike)
+    stages = read_stages(db, hike, route)
+    if body.expected is not None and body.expected != {
+        stage.track_id: stage.override for stage in stages
+    }:
+        raise HTTPException(412, {"code": "context_changed"})
+    updates = []
+    for stage in stages:
+        override = bulk_override(stage, body.enabled)
+        if override != stage.override:
+            updates.append((stage, override))
+    savepoint = db.begin_nested() if preview else None
+    try:
+        apply_stage_overrides(db, hike, updates)
+        db.flush()
+        if not preview:
+            validate_final_publication(db, hike)
+        result = read_stages(db, hike, route)
+        if not preview:
+            db.commit()
+        return result
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
+    finally:
+        if savepoint is not None:
+            savepoint.rollback()
+
+
+@router.post(
+    "/{hike_id:uuid}/stages/{track_id:uuid}/preview",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def preview_stage_override(
+    hike_id: UUID, track_id: UUID, patch: SectionPatch, db: DatabaseSession
+) -> AdminStageRead:
+    savepoint = db.begin_nested()
+    try:
+        return apply_stage_patch(hike_id, track_id, patch, db)
+    finally:
+        savepoint.rollback()
+
+
 @router.patch(
     "/{hike_id:uuid}/stages/{track_id:uuid}",
     response_model=AdminStageRead,
@@ -395,18 +491,31 @@ def patch_stage_override(
     db: DatabaseSession,
     draft_owner: UUID | None = None,
 ) -> AdminStageRead:
+    result = apply_stage_patch(hike_id, track_id, patch, db, draft_owner)
+    db.commit()
+    return result
+
+
+def apply_stage_patch(
+    hike_id: UUID,
+    track_id: UUID,
+    patch: SectionPatch,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
+) -> AdminStageRead:
+    lock_tracking(db)
     hike = _hike(db, hike_id, for_update=True)
     require_draft_owner(db, draft_owner, hike_id)
-    stage = next(
-        (stage for stage in read_stages(db, hike, _route(db, hike)) if stage.track_id == track_id),
-        None,
-    )
-    if stage is None:
-        raise HTTPException(404, "Stage unavailable")
-    payload = patch.validate_values(
-        StageOverride, patch.apply(stage.override.model_dump(mode="json"))
-    )
-    return put_stage_override(hike_id, track_id, payload, db)
+    route = _route(db, hike)
+    stage = stage_to_edit(db, hike, route, track_id)
+    values = patch.apply(stage.override.model_dump(mode="json"))
+    fields = {change.path[0] for change in patch.changes}
+    if "completion_documented" not in fields and any(
+        name in fields and values[name] is not None for name in ("completion_date", "completion_at")
+    ):
+        values["completion_documented"] = True
+    override = patch.validate_values(StageOverride, values)
+    return apply_stage_override(db, hike, route, stage, override)
 
 
 @router.put(
@@ -417,13 +526,50 @@ def patch_stage_override(
 def put_stage_override(
     hike_id: UUID, track_id: UUID, body: StageOverride, db: DatabaseSession
 ) -> AdminStageRead:
+    lock_tracking(db)
     hike = _hike(db, hike_id, for_update=True)
     route = _route(db, hike)
-    if not any(stage.track_id == track_id for stage in route.stages):
+    stage = stage_to_edit(db, hike, route, track_id)
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("completion_at") is not None:
+        changes.setdefault("completion_date", None)
+    if changes.get("completion_date") is not None:
+        changes.setdefault("completion_at", None)
+    if changes.get("completion_documented") is False:
+        changes.setdefault("completion_at", None)
+        changes.setdefault("completion_date", None)
+    try:
+        override = StageOverride.model_validate({**stage.override.model_dump(), **changes})
+    except ValidationError as exc:
+        raise validation_response(exc) from exc
+    result = apply_stage_override(db, hike, route, stage, override)
+    db.commit()
+    return result
+
+
+def stage_to_edit(db: Session, hike: Hike, route: CompiledRoute, track_id: UUID) -> AdminStageRead:
+    stage = next(
+        (stage for stage in read_stages(db, hike, route) if stage.track_id == track_id), None
+    )
+    if stage is None:
         raise HTTPException(404, "Stage unavailable")
-    if body.completion_at is not None:
+    return stage
+
+
+def apply_stage_override(
+    db: Session, hike: Hike, route: CompiledRoute, stage: AdminStageRead, override: StageOverride
+) -> AdminStageRead:
+    if "stage_status" not in stage.automation and (
+        override.status == "pending" or override.status != stage.override.status
+    ):
+        raise HTTPException(
+            422, [{"loc": ["status"], "msg": "Completion status is fixed on a completed hike."}]
+        )
+    if override.completion_at is not None:
         try:
-            body.completion_at.astimezone(ZoneInfo(hike.time_zone))
+            zone = hike_zone(hike)
+            if zone:
+                override.completion_at.astimezone(zone)
         except OverflowError as exc:
             raise HTTPException(
                 422,
@@ -434,10 +580,8 @@ def put_stage_override(
                     }
                 ],
             ) from exc
-    set_override(db, hike_id, track_id, body)
-    result = next(stage for stage in read_stages(db, hike, route) if stage.track_id == track_id)
-    db.commit()
-    return result
+    apply_stage_overrides(db, hike, [(stage, override)])
+    return stage_to_edit(db, hike, route, stage.track_id)
 
 
 @router.get(
@@ -449,18 +593,8 @@ def download_route(
     hike_id: UUID, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
 ) -> Response:
     route = _route(db, require_visible_hike(db, hike_id, locale, admin))
-    gpx = Element(
-        "gpx", version="1.1", creator="Knut vandrar", xmlns="http://www.topografix.com/GPX/1/1"
-    )
-    track = SubElement(gpx, "trk")
-    for line in route.lines:
-        segment = SubElement(track, "trkseg")
-        for lon, lat, *elevation in line:
-            point = SubElement(segment, "trkpt", lat=str(lat), lon=str(lon))
-            if elevation:
-                SubElement(point, "ele").text = str(elevation[0])
     return Response(
-        tostring(gpx, encoding="utf-8", xml_declaration=True),
+        download_gpx(route.files, settings.media_root),
         media_type="application/gpx+xml",
         headers={"Content-Disposition": 'attachment; filename="hike-route.gpx"'},
     )
@@ -478,23 +612,23 @@ def _live_progress(
     route: CompiledRoute,
     now: datetime,
     tracking_interval_minutes: int | None = None,
-    time_zone: ZoneInfo = TRACKING_TIME_ZONE,
+    time_zone: ZoneInfo | None = TRACKING_TIME_ZONE,
 ) -> Progress:
     global _live_snapshot
-    start = hike.actual_start_at or hike.planned_start_at or sync.started_at
+    start, end = tracking_window(hike)
     key = (
         hike.id,
         route.revision,
         start,
-        hike.actual_end_at,
+        end,
         sync.succeeded_at,
-        _local_midnight(now, time_zone),
+        _local_midnight(now, time_zone) if time_zone else None,
     )
     snapshot = _live_snapshot
     if snapshot and snapshot[0] == key:
         progress = snapshot[1]
     else:
-        fixes = tracked_fixes(db, hike, start, min(now, utc(hike.actual_end_at or now)))
+        fixes = inreach_fixes(db, hike, until=now)
         progress = _progress(route, fixes, now, time_zone=time_zone)
         _live_snapshot = (key, progress)
 
@@ -563,17 +697,24 @@ def read_tracking_progress(
     operational: bool = False,
 ) -> Progress:
     if not requested.track_collection_id:
-        query = _inreach_points(requested)
-        latest = db.scalar(
-            query.order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()).limit(1)
-        )
-        if not latest:
-            raise HTTPException(404, "Tracking geometry unavailable")
-        count, first = db.execute(
-            query.with_only_columns(
-                func.count(GarminPoint.source_id), func.min(GarminPoint.recorded_at)
+        if inreach_source(db, requested) == "live":
+            query = eligible_live_points(requested).order_by(None)
+            row = db.scalar(
+                query.order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()).limit(
+                    1
+                )
             )
-        ).one()
+            if not row:
+                raise HTTPException(404, "Tracking geometry unavailable")
+            latest = Fix(row.source_id, row.recorded_at, row.retrieved_at, row.data)
+            count, first = db.execute(
+                query.with_only_columns(
+                    func.count(GarminPoint.source_id), func.min(GarminPoint.recorded_at)
+                )
+            ).one()
+        else:
+            fixes = _inreach_fixes(db, requested)
+            latest, count, first = fixes[-1], len(fixes), fixes[0].recorded_at
         config = db.get(GarminSettings, 1)
         status: TrackStatus = "notStarted"
         active = replaying or (
@@ -632,7 +773,7 @@ def read_tracking_progress(
     if sync is None:
         return blank.model_copy(update={"status": "unavailable"})
     config = db.get(GarminSettings, 1)
-    time_zone = ZoneInfo(hike.time_zone)
+    time_zone = hike_zone(hike)
     if replaying or (
         settings.garmin_feed_url and config and (operational or config.active) and config.password
     ):
@@ -680,7 +821,8 @@ def get_tracking_replay(
         route,
         replay_crossings=project_crossings(route, [fix for fix in fixes if fix.recorded_at <= now]),
     )
-    stays = group(candidates(fixes, now, ZoneInfo(hike.time_zone), live=now < end))
+    zone = hike_zone(hike)
+    stays = group(candidates(fixes, now, zone, live=now < end)) if zone else []
     clock = datetime.now(UTC)
     mapped_stays = []
     for stay in stays:
@@ -722,7 +864,7 @@ def get_tracking_replay(
             at or start,
             replay=True,
             tracking_interval_minutes=interval,
-            time_zone=ZoneInfo(hike.time_zone),
+            time_zone=zone,
         ).model_copy(update={"stage_statuses": _stage_statuses(stages)}),
         overnight_stays=mapped_stays,
     )

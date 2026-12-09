@@ -1,4 +1,4 @@
-import { changedOrderIds } from './tagOrderChanges'
+import { changedOrderIds } from '../orderChanges'
 import type { TagDetails } from './TagEditor'
 import type { TagDefinition } from '@/admin/tags'
 

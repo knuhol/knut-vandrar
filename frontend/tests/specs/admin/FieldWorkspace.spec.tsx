@@ -65,10 +65,11 @@ const snapshot = {
   connection_revision: 'connection',
 } satisfies FieldWorkspaceRead
 
-test('a failed field retest disables initiation even if refresh returns prior verification', async () => {
+test('a failed connection retest blocks discovery without preventing a planned start', async () => {
   const verified = {
     ...snapshot,
     ongoing: null,
+    can_start_live: true,
     planned: [{ id: 'planned', name: 'Planned hike', time_zone: 'UTC', planned_start_at: null }],
     discovery: { ongoing: false, armed_at: null, can_arm: true },
     test: {
@@ -92,7 +93,7 @@ test('a failed field retest disables initiation even if refresh returns prior ve
   fireEvent.click(screen.getByRole('button', { name: new RegExp(labels.fieldTest) }))
   fireEvent.click(await screen.findByRole('button', { name: messages.garmin.test }))
   expect(await screen.findByText('Connection interrupted')).toBeVisible()
-  expect(start).toBeDisabled()
+  expect(start).toBeEnabled()
   expect(screen.getByRole('button', { name: labels.arm })).toBeDisabled()
 })
 
@@ -497,9 +498,9 @@ test('selecting the same POI again and polling preserve accommodation edits and 
 })
 
 test.each([
-  ['Svartå', 'Sixtorp', 'Svartå – Sixtorp'],
-  ['Sixtorp', 'Svartå', 'Sixtorp – Svartå'],
-  [null, null, 'Bergslagsleden 14'],
+  ['Svartå', 'Sixtorp', '14 · Svartå → Sixtorp'],
+  ['Sixtorp', 'Svartå', '14 · Sixtorp → Svartå'],
+  [null, null, '14'],
 ])('displays the current stage with start %s and end %s', (start, end, description) => {
   render(
     <FieldHikeOverview
@@ -509,7 +510,7 @@ test.each([
         total: 17,
         recorded_km: null,
         planned_km: 12,
-        current: { ordinal: 14, start, end, name: 'Bergslagsleden 14', number: '14' },
+        current: { ordinal: 14, start, end, label: description, number: '14' },
       }}
     />,
   )
@@ -526,12 +527,18 @@ test('a skipped stage still counts toward the ordinal of an unnumbered stage', (
         total: 7,
         recorded_km: 17,
         planned_km: 113,
-        current: { ordinal: 3, start: 'Fältjägarstugan', end: 'Helags', name: null, number: '' },
+        current: {
+          ordinal: 3,
+          start: 'Fältjägarstugan',
+          end: 'Helags',
+          label: 'Fältjägarstugan → Helags',
+          number: '',
+        },
       }}
       statistics={fieldHikingStatistics(undefined, 0)}
     />,
   )
-  expect(screen.getByText('Fältjägarstugan – Helags')).toBeVisible()
+  expect(screen.getByText('Fältjägarstugan → Helags')).toBeVisible()
   expect(screen.getByText('Stage 3 out of 7')).toBeVisible()
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '17 / 113 km')
 })
@@ -544,13 +551,19 @@ test('a reverse hike shows its stage in hike order', () => {
         total: 62,
         recorded_km: 10,
         planned_km: 588,
-        current: { ordinal: 2, start: 'Kvarnsjön', end: 'Berga vägskäl', name: null, number: '61' },
+        current: {
+          ordinal: 2,
+          start: 'Kvarnsjön',
+          end: 'Berga vägskäl',
+          label: '61 · Kvarnsjön → Berga vägskäl',
+          number: '61',
+        },
       }}
       statistics={fieldHikingStatistics(undefined, 0)}
     />,
   )
   expect(screen.getByText('Stage 2 out of 62')).toBeVisible()
-  expect(screen.getByText('Kvarnsjön – Berga vägskäl')).toBeVisible()
+  expect(screen.getByText('61 · Kvarnsjön → Berga vägskäl')).toBeVisible()
 })
 
 test('a stageless hike uses the canonical progress metrics and puts speed in live tracking', () => {
@@ -615,7 +628,7 @@ test('the overview rounds distances for display and tracks their unrounded ratio
       stages={{
         completed: 7,
         total: 17,
-        current: { ordinal: 8, start, end, number: '8', name: null },
+        current: { ordinal: 8, start, end, number: '8', label: `8 · ${start} → ${end}` },
         recorded_km: 117.2,
         planned_km: 286.6,
       }}
@@ -645,7 +658,7 @@ test('the overview rounds distances for display and tracks their unrounded ratio
     overview.getByText('124 / 287 km'),
     bar,
     overview.getByText('Stage 8 out of 17'),
-    overview.getByText(`${start} – ${end}`),
+    overview.getByText(`8 · ${start} → ${end}`),
     overview.getByText('30 km/day'),
   ]
   for (const [index, node] of order.slice(1).entries()) {

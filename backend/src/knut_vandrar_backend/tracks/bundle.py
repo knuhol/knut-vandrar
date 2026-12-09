@@ -4,12 +4,14 @@ import json
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, clean_name, normalize
+from knut_vandrar_backend.tracks.import_zip import filename_key
+from knut_vandrar_backend.tracks.metadata import template_title
 
 
 def collection_id(value: str) -> str:
@@ -39,7 +41,7 @@ class CollectionReference(BaseModel):
 
 class RouteReference(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    source_id: str = Field(pattern=r"^[1-9][0-9]*$")
+    source_id: str = Field(pattern=r"^[1-9][0-9]*$", max_length=40)
     source_order: int = Field(ge=0, lt=1000)
     filename: str = Field(min_length=1, max_length=255)
     metadata: dict[str, str]
@@ -49,6 +51,8 @@ class RouteReference(BaseModel):
         if (
             "/" in self.filename
             or "\\" in self.filename
+            or "\0" in self.filename
+            or PureWindowsPath(self.filename).drive
             or not self.filename.lower().endswith(".gpx")
         ):
             raise ValueError("GPX filename must be a plain filename, not a path")
@@ -68,6 +72,8 @@ class BrowserBundle(BaseModel):
     def unique_routes(self) -> Self:
         for field in ("source_id", "source_order", "filename"):
             values = [getattr(route, field) for route in self.routes]
+            if field == "filename":
+                values = [filename_key(value) for value in values]
             if len(set(values)) != len(values):
                 raise ValueError(f"Duplicate route {field}")
         for route in self.routes:
@@ -98,8 +104,7 @@ class BundleSource:
             raise ValueError("Requested collection differs from browser export")
         count = len(self.bundle.collection.route_names)
         name = " ".join(self.bundle.collection.name.split())
-        # Plotaroute puts the route count in the same heading as the title.
-        title = re.sub(rf"^{count} routes?\s+", "", name, flags=re.IGNORECASE)
+        title = template_title(name)
         yield {
             "collection_name": title or name,
             "expected": count,
@@ -116,11 +121,20 @@ class BundleSource:
                 }
                 continue
             path = self.directory / route.filename
-            if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_GPX_BYTES:
+            if not path.exists() and not path.is_symlink():
+                path = self.directory / filename_key(route.filename)
+            problem = None
+            if path.is_symlink():
+                problem = f"GPX file is a symbolic link: {route.filename}"
+            elif not path.is_file():
+                problem = f"GPX file listed in the manifest is missing: {route.filename}"
+            elif path.stat().st_size > MAX_GPX_BYTES:
+                problem = f"GPX file exceeds the size limit: {route.filename}"
+            if problem:
                 yield {
                     "source_id": route.source_id,
                     "source_order": index,
-                    "error": f"Missing, unsafe, or oversized GPX: {route.filename}",
+                    "error": problem,
                 }
                 continue
             try:

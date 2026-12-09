@@ -14,7 +14,7 @@ export type AccommodationType = keyof typeof accommodationOrder
 export type HikeDetails = {
   tags: NonNullable<Hike['tags']>
   namedRoute: { name: string | null; url: string | null } | null
-  stages: { start: number; end: number } | null
+  stages: { start: string; end: string } | null
   achievements: Hike['achievements']
   overnights: { type: AccommodationType; count: number }[]
 }
