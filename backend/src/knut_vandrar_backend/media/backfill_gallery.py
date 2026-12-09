@@ -8,10 +8,14 @@ from uuid import UUID
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from knut_vandrar_backend.api.image_uploads import optimize_images
+from knut_vandrar_backend.api.image_uploads import reproduce_legacy_gallery_webp
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.media.inventory import check_references
-from knut_vandrar_backend.media.photos import RESPONSIVE_VARIANTS, store_responsive
+from knut_vandrar_backend.media.photos import (
+    RESPONSIVE_VARIANTS,
+    encode_gallery_images,
+    store_responsive,
+)
 from knut_vandrar_backend.media.progress import Meter, ProgressSink
 from knut_vandrar_backend.media.storage import file_key, media_path, publish_bytes
 from knut_vandrar_backend.media.transactions import protect_transaction
@@ -50,13 +54,22 @@ def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) 
         if hashlib.sha256(content).hexdigest() != photo.digest:
             raise ValueError("Original checksum mismatch")
         if not dry_run:
-            derivatives, _ = optimize_images(content, profiles, raster_only=True)
+            derivatives, _ = encode_gallery_images(content, profiles)
             repairs = {kind: data for kind, data in derivatives.items() if kind in saved}
-            if any(
-                file_key(hashlib.sha256(data).hexdigest()) != saved[kind]
-                for kind, data in repairs.items()
-            ):
-                raise ValueError("Restore the exact referenced derivative from a verified backup")
+            for kind, data in repairs.items():
+                if file_key(hashlib.sha256(data).hexdigest()) == saved[kind]:
+                    continue
+                try:
+                    legacy = reproduce_legacy_gallery_webp(content, profiles[kind])
+                except HTTPException as error:
+                    raise ValueError(
+                        "Restore the exact referenced derivative from a verified backup"
+                    ) from error
+                if file_key(hashlib.sha256(legacy).hexdigest()) != saved[kind]:
+                    raise ValueError(
+                        "Restore the exact referenced derivative from a verified backup"
+                    )
+                repairs[kind] = legacy
             for kind, data in repairs.items():
                 publish_bytes(root, data)
                 del derivatives[kind]

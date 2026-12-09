@@ -351,6 +351,8 @@ export function Fields({
                 key={group.title}
                 sectionId={field.title === root.schema ? group.title : undefined}
                 progress={progress}
+                required={section.required}
+                optionalTranslationsMissing={section.optionalTranslationsMissing}
                 summary={summary}
                 title={title}
                 dirty={!layout && dirty}
@@ -646,19 +648,7 @@ function ScalarFieldControl({
   const field = nonNull(schema)
   const managedScope = useContext(ManagedTranslationScope)
   if (fieldWidgets[label] === 'months') {
-    return (
-      <Stack>
-        <MonthField value={value} onChange={onChange} />
-        {hint && (
-          <Typography
-            color={readiness ? adminColor('readiness', 'missing') : 'error'}
-            variant="body2"
-          >
-            {hint}
-          </Typography>
-        )}
-      </Stack>
-    )
+    return <MonthField value={value} error={issue} onChange={onChange} />
   }
   if (path === 'ratings.' + label && fieldWidgets[label] === 'rating') {
     return (
@@ -679,6 +669,7 @@ function ScalarFieldControl({
         filters={scopedReference?.filters}
         disabled={scopedReference?.disabled}
         error={Boolean(issue)}
+        missing={readiness}
         helperText={hint || scopedReference?.helperText}
         optionLabel={scopedReference?.optionLabel}
         resolveSelected={scopedReference?.resolveSelected}
@@ -701,6 +692,7 @@ function ScalarFieldControl({
       <TextField
         select
         error={Boolean(issue)}
+        data-admin-field-missing={readiness || undefined}
         sx={readiness ? missingHelperSx : undefined}
         helperText={hint}
         label={labelText}
@@ -797,6 +789,7 @@ function ScalarFieldControl({
     required,
     value: value ?? '',
     error: Boolean(issue),
+    'data-admin-field-missing': readiness || undefined,
     sx: rootSchema === 'HikeWrite' && readiness ? missingHelperSx : undefined,
     helperText: hint || resolve(schema).description || field.description,
     multiline,

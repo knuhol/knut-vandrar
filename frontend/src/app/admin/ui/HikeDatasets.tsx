@@ -117,6 +117,14 @@ export function useHikeDatasets(id: string | undefined, revision: string) {
   }
   return {
     saved,
+    hasDatasets: actualRouteRoles.some((role) => {
+      const file = pending?.files[role]
+      return file === undefined ? saved.data?.[role] === true : file !== null
+    }),
+    originalRoles: actualRouteRoles.filter((role) => {
+      const file = pending?.files[role]
+      return file === undefined ? saved.data?.[role + '_original'] === true : file !== null
+    }),
     outcomes,
     files: pending?.files ?? {},
     key: pending?.key ?? '',

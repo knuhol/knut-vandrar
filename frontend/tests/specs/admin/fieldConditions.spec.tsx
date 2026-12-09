@@ -65,11 +65,11 @@ test('a hike draft opens its first incomplete section and lets editors jump to a
   const journey = screen.getByRole('button', { name: /Hike details/ })
   const route = screen.getByRole('button', { name: /Route and coordinates/ })
   expect(journey).toHaveAttribute('aria-expanded', 'true')
-  expect(journey).toHaveAccessibleDescription('Incomplete')
+  expect(journey).toHaveAccessibleDescription('Missing')
   expect(screen.queryByLabelText('Planned start')).not.toBeInTheDocument()
   fireEvent.click(route)
   expect(journey).toHaveAttribute('aria-expanded', 'false')
-  expect(journey).toHaveAccessibleDescription('Incomplete Completed')
+  expect(journey).toHaveAccessibleDescription('Missing Completed')
   expect(route).toHaveAttribute('aria-expanded', 'true')
 })
 

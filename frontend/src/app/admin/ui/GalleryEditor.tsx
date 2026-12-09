@@ -27,8 +27,9 @@ import { EditorFieldRow } from './EditorFieldRow'
 import { PendingUploadRow } from './PendingUploadRow'
 import { ManagedTranslationField, ManagedTranslationScope } from './ManagedTranslationField'
 import { ReadError } from './ReadError'
-import { useAdminSectionRead } from './EditorSections'
+import { useAdminSectionRead, useEditorSections } from './EditorSections'
 import { EditorSection } from './EditorSection'
+import { useCollectionTranslationReadiness } from './useTranslationPoll'
 import { adminColor } from '@/admin/palette'
 import { isCommandEnter } from '@/admin/shortcuts'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
@@ -37,7 +38,7 @@ import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { photoAccept, uploadLimits } from '@/admin/uploads'
-import { api, ApiError } from '@/admin/client'
+import { api, ApiError, imageValidationError } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
 import { photoText, photoTextChanged, type GalleryText } from '@/admin/galleryText'
@@ -47,6 +48,10 @@ import type { getPhotos } from '@/api/hikes'
 type PhotoPage = Awaited<ReturnType<typeof getPhotos>>
 type Photo = PhotoPage['items'][number]
 const featuredLimit = 3
+
+function uploadError({ file, error }: { file: File; error?: string }) {
+  return error || (file.size > uploadLimits.photo ? messages.galleryFileTooLarge : undefined)
+}
 
 function sameSelection(left: readonly string[], right: readonly string[]) {
   return left.length === right.length && left.every((id) => right.includes(id))
@@ -81,6 +86,14 @@ export function GalleryEditor({
   onDirtyChange: (dirty: boolean) => void
 }) {
   const [countKnown, setCountKnown] = useState(false)
+  const { isExpanded } = useEditorSections()
+  const translationReadiness = useCollectionTranslationReadiness(
+    hikeId,
+    'photos',
+    isExpanded(gallerySection.title),
+  )
+  const { data: optionalTranslationsMissing, invalidate: refreshTranslationReadiness } =
+    translationReadiness
   const {
     error: initialError,
     setError: setInitialError,
@@ -101,10 +114,11 @@ export function GalleryEditor({
   const [pending, setPending] = useState<string[]>([])
   const busy = pending.length > 0
   const [failures, setFailures] = useState<Record<string, string>>({})
-  const [uploads, setUploads] = useState<{ id: string; file: File }[]>([])
+  const [uploads, setUploads] = useState<{ id: string; file: File; error?: string }[]>([])
   const [uploadIndex, setUploadIndex] = useState(0)
   const [uploadTotal, setUploadTotal] = useState(0)
-  const oversized = uploads.some(({ file }) => file.size > uploadLimits.photo)
+  const invalidUpload = uploads.some((item) => uploadError(item))
+  const validUploads = uploads.filter((item) => !uploadError(item))
   const uploadSignature = uploads.map((item) => item.id).join(',')
 
   const { feedback, show: setMessage } = useAdminFeedback()
@@ -124,6 +138,7 @@ export function GalleryEditor({
       id: '',
       onDirty: reportTargets,
       onWrite: onWriteChange,
+      onSaved: refreshTranslationReadiness,
       register: (field: string, save: CaptureTargetEdits | null, photoId: string) => {
         const key = `${photoId}:${field}`
         if (save) {
@@ -133,7 +148,7 @@ export function GalleryEditor({
         }
       },
     }),
-    [reportTargets, onWriteChange],
+    [reportTargets, onWriteChange, refreshTranslationReadiness],
   )
 
   function hasTargetEdits(id: string) {
@@ -211,6 +226,7 @@ export function GalleryEditor({
   const featured = featuredEdit?.ids ?? savedFeatured
   const featuredDirty = featuredEdit !== undefined && !sameSelection(featured, savedFeatured)
   const collectionDirty = Boolean(order) || uploads.length > 0 || coverDirty || featuredDirty
+  const collectionCanSave = Boolean(order) || validUploads.length > 0 || coverDirty || featuredDirty
   const dirty = collectionDirty || items.some((photo) => changed(photo) || hasTargetEdits(photo.id))
 
   function toggleFeatured(id: string) {
@@ -313,6 +329,7 @@ export function GalleryEditor({
           return next
         })
         setItems((current) => current.map((item) => (item.id === photo.id ? acknowledged : item)))
+        refreshTranslationReadiness()
       }
     })
   }
@@ -383,7 +400,7 @@ export function GalleryEditor({
     setOrder(value.every((id, index_) => id === before[index_]) ? null : { before, value })
   }
   async function saveCollection(explicit: boolean) {
-    if (oversized || !collectionDirty) {
+    if (!collectionCanSave) {
       return
     }
     if (
@@ -418,25 +435,43 @@ export function GalleryEditor({
         setItems(ordered)
         setOrder(null)
       }
-      if (uploads.length > 0) {
-        setUploadTotal(uploads.length)
-        for (const [index, item] of uploads.entries()) {
+      if (validUploads.length > 0) {
+        setUploadTotal(validUploads.length)
+        let uploaded = false
+        for (const [index, item] of validUploads.entries()) {
           setUploadIndex(index + 1)
-          const saved = (await api(
-            draftPath(`hikes/${hikeId}/photos?request_id=${item.id}`, owner),
-            'POST',
-            item.file,
-          )) as unknown as Photo
+          let saved: Photo
+          try {
+            saved = (await api(
+              draftPath(`hikes/${hikeId}/photos?request_id=${item.id}`, owner),
+              'POST',
+              item.file,
+            )) as unknown as Photo
+          } catch (error) {
+            const rejected = imageValidationError(error)
+            if (!rejected) {
+              throw error
+            }
+            setUploads((current) =>
+              current.map((upload) =>
+                upload.id === item.id ? { ...upload, error: rejected } : upload,
+              ),
+            )
+            continue
+          }
+          uploaded = true
           setItems((current) =>
             current.some((photo) => photo.id === saved.id) ? current : [...current, saved],
           )
           setUploads((current) => current.filter((file) => file.id !== item.id))
           setTotal((current) => current + 1)
         }
-        try {
-          await refresh()
-        } catch (error) {
-          setMessage(error instanceof Error ? error.message : messages.loadFailed)
+        if (uploaded) {
+          try {
+            await refresh()
+          } catch (error) {
+            setMessage(error instanceof Error ? error.message : messages.loadFailed)
+          }
         }
       }
       if (coverDirty) {
@@ -516,6 +551,7 @@ export function GalleryEditor({
         }
         setItems((current) => current.filter((photo) => photo.id !== id))
         setTotal((current) => current - 1)
+        refreshTranslationReadiness()
         const remainingFeatured = savedFeatured.filter((photoId) => photoId !== id)
         const remainingDraft = featuredEdit?.ids.filter((photoId) => photoId !== id)
         setSavedFeatured(remainingFeatured)
@@ -549,16 +585,26 @@ export function GalleryEditor({
     ) : null
   }
 
+  const countState = hikeCountState('photos', total)
   return (
     <EditorSection
       sectionId={gallerySection.title}
       title={messages[gallerySection.title]}
-      {...(countKnown ? hikeCountState('photos', total) : { progress: 'unknown' })}
-      {...(translationMissing && { progress: 'missing' as const })}
-      summary={countKnown ? hikeCountState('photos', total).summary : undefined}
+      progress={
+        translationMissing
+          ? 'missing'
+          : countKnown && (total === 0 || optionalTranslationsMissing !== undefined)
+            ? countState.progress
+            : 'unknown'
+      }
+      optionalTranslationsMissing={total > 0 && optionalTranslationsMissing === true}
+      summary={countKnown ? countState.summary : undefined}
       nestedDirty={dirty}
     >
       {initialError && <ReadError message={initialError} retry={retryRead} />}
+      {translationReadiness.error && (
+        <ReadError message={translationReadiness.error} retry={translationReadiness.refresh} />
+      )}
       <PanelStack>
         <MasterDetail>
           <Panel
@@ -596,9 +642,7 @@ export function GalleryEditor({
               <PendingUploadRow
                 key={item.id}
                 name={item.file.name}
-                error={
-                  item.file.size > uploadLimits.photo ? messages.galleryFileTooLarge : undefined
-                }
+                error={uploadError(item)}
                 pending={busy}
                 onRemove={() => {
                   setFailures((current) => ({ ...current, collection: '' }))
@@ -971,9 +1015,12 @@ export function GalleryEditor({
           }
           pending={pending.includes('collection')}
           blocked={busy || !countKnown}
-          invalid={oversized}
+          invalid={invalidUpload}
           failure={failures.collection}
-          waiting={failures.collection}
+          waiting={
+            failures.collection ||
+            (!collectionCanSave && invalidUpload ? messages.persistence.invalid : undefined)
+          }
           action={messages.persistence.savePhotos}
           operation={
             generatingCover

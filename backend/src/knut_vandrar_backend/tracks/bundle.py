@@ -2,15 +2,14 @@
 
 import json
 import re
-import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from pathlib import Path, PureWindowsPath
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, clean_name, normalize
-from knut_vandrar_backend.tracks.import_zip import filename_key
+from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES, NS, clean_name, parse_gpx
+from knut_vandrar_backend.tracks.import_zip import MAX_MANIFEST_BYTES, filename_key
 from knut_vandrar_backend.tracks.metadata import template_title
 
 
@@ -60,6 +59,12 @@ class RouteReference(BaseModel):
             raise ValueError("Route metadata requires RouteName")
         return self
 
+    def check_gpx(self, data: bytes) -> None:
+        root, _ = parse_gpx(data)
+        name = root.findtext(f"{NS}trk/{NS}name", default="")
+        if clean_name(name) != clean_name(self.metadata["RouteName"]):
+            raise ValueError("GPX track name differs from exported route metadata")
+
 
 class BrowserBundle(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -86,13 +91,54 @@ class BrowserBundle(BaseModel):
                 raise ValueError("Route metadata does not match collection membership")
         return self
 
+    @property
+    def collection_title(self) -> str:
+        name = " ".join(self.collection.name.split())
+        return template_title(name) or name
+
+    def ordered_routes(self) -> Iterator[tuple[int, RouteReference | None]]:
+        routes = {route.source_order: route for route in self.routes}
+        for order in range(len(self.collection.route_names)):
+            yield order, routes.get(order)
+
+
+def read_export_json(raw: str | bytes) -> dict[str, Any]:
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise ValueError(
+            "Invalid Plotaroute JSON. Export the route again with the extension."
+        ) from None
+    if not isinstance(data, dict):
+        raise ValueError("Expected a Plotaroute JSON export. Export it again with the extension.")
+    return data
+
+
+def validate_export[Export: BaseModel](model: type[Export], data: dict[str, Any]) -> Export:
+    try:
+        return model.model_validate(data)
+    except ValidationError as error:
+        issue = error.errors(include_url=False, include_input=False)[0]
+        location = issue["loc"]
+        if issue["type"] == "extra_forbidden":
+            location = location[:-1]
+        path = ".".join(
+            str(part)
+            for part in location
+            if isinstance(part, int) or (part.isidentifier() and len(part) <= 40)
+        )
+        prefix = f"{path}: " if path else ""
+        message = issue["msg"].removeprefix("Value error, ")
+        raise ValueError(
+            f"Invalid Plotaroute JSON. {prefix}{message.rstrip('.')}. Export it again with the extension."
+        ) from None
+
 
 class BundleSource:
     def __init__(self, manifest: Path) -> None:
-        if manifest.stat().st_size > 10_000_000:
+        if manifest.stat().st_size > MAX_MANIFEST_BYTES:
             raise ValueError("Browser manifest exceeds 10 MB")
-        raw = manifest.read_bytes()
-        self.bundle = BrowserBundle.model_validate(json.loads(raw))
+        self.bundle = validate_export(BrowserBundle, read_export_json(manifest.read_bytes()))
         self.directory = manifest.parent.resolve()
 
     @property
@@ -103,16 +149,12 @@ class BundleSource:
         if identifier != self.identifier:
             raise ValueError("Requested collection differs from browser export")
         count = len(self.bundle.collection.route_names)
-        name = " ".join(self.bundle.collection.name.split())
-        title = template_title(name)
         yield {
-            "collection_name": title or name,
+            "collection_name": self.bundle.collection_title,
             "expected": count,
             "membership_complete": len(self.bundle.routes) == count,
         }
-        records = {route.source_order: route for route in self.bundle.routes}
-        for index in range(count):
-            route = records.get(index)
+        for index, route in self.bundle.ordered_routes():
             if route is None:
                 yield {
                     "source_id": f"stage:{index + 1}",
@@ -138,11 +180,7 @@ class BundleSource:
                 }
                 continue
             try:
-                raw = path.read_bytes()
-                normalize(raw, route.metadata["RouteName"])
-                track_name = ET.fromstring(raw).findtext(f"{NS}trk/{NS}name", default="")
-                if clean_name(track_name) != clean_name(route.metadata["RouteName"]):
-                    raise ValueError("GPX track name differs from exported route metadata")
+                route.check_gpx(path.read_bytes())
             except (ValueError, KeyError) as error:
                 yield {
                     "source_id": route.source_id,

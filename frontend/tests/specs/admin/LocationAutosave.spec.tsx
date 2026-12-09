@@ -1,0 +1,238 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import type * as AdminClientModule from '@/admin/client'
+import { api, ApiError } from '@/admin/client'
+import messages from '@/admin/messages/en.json'
+import { autosaveDelayMs, withField, type Change } from '@/admin/persistence'
+import { record, resources, type Json } from '@/admin/resources'
+import { AdminPage } from '@/app/admin/ui/AdminPage'
+import { ResourceEditor } from '@/app/admin/ui/ResourceEditor'
+
+jest.mock('@/admin/client', () => ({
+  ...jest.requireActual<typeof AdminClientModule>('@/admin/client'),
+  api: jest.fn(),
+}))
+
+const resource = resources.find(({ name }) => name === 'locations')
+const path = 'locations/test-location'
+const website = 'https://example.com/trail'
+
+function renderLocation(published: boolean, fail = false) {
+  if (!resource) {
+    throw new Error('Missing location resource')
+  }
+  let location: Record<string, Json> = {
+    id: 'test-location',
+    name: 'Trail',
+    kind: 'trail',
+    published,
+    official_url: null,
+    country_codes: ['SE'],
+    hiking_months: null,
+    water_sources_status: 'known',
+    overnight_options_status: 'known',
+    overnight_restrictions_status: 'known',
+  }
+  jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation((route, method, body) => {
+      if (route === path && method === 'PATCH') {
+        if (fail) {
+          return Promise.reject(
+            new ApiError('Website could not be saved.', 422, [
+              { path: ['official_url'], message: 'Enter an official website.' },
+            ]),
+          )
+        }
+        location = (body as { changes: Change[] }).changes.reduce(
+          (saved, change) => record(withField(saved, change.path, change.value)),
+          record(location),
+        )
+        return Promise.resolve(location)
+      }
+      return Promise.resolve(route === path + '?locale=en' ? location : [])
+    })
+  render(
+    <AdminPage>
+      <ResourceEditor resource={resource} recordId="test-location" onDirtyChange={jest.fn()} />
+    </AdminPage>,
+  )
+}
+
+async function openSection(name: string) {
+  const heading = await screen.findByRole('button', { name })
+  fireEvent.click(heading)
+  const section = heading.closest<HTMLElement>('[data-admin-section]')
+  if (!section) {
+    throw new Error('Missing location section')
+  }
+  const form = within(section)
+  return { form, heading }
+}
+
+async function openLocation(published: boolean, fail = false) {
+  renderLocation(published, fail)
+  const { form, heading } = await openSection('Location information')
+  return { form, heading, input: form.getByRole('textbox', { name: 'Official website' }) }
+}
+
+function locationPatches() {
+  return jest
+    .mocked(api)
+    .mock.calls.filter(([route, method]) => route === path && method === 'PATCH')
+}
+
+beforeEach(() => {
+  HTMLElement.prototype.scrollIntoView = jest.fn()
+  window.history.replaceState(null, '', window.location.pathname)
+})
+
+test.each([false, true])(
+  'location section saving follows publication state %s',
+  async (published) => {
+    const { form, input } = await openLocation(published)
+    jest.useFakeTimers()
+    try {
+      const authoring = published ? messages.persistence.explicit : messages.persistence.autosave
+      expect(form.getByText(authoring)).toBeVisible()
+      fireEvent.change(input, { target: { value: website } })
+      await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs - 1))
+      expect(locationPatches()).toHaveLength(0)
+      if (published) {
+        await act(() => jest.advanceTimersByTimeAsync(1))
+        expect(locationPatches()).toHaveLength(0)
+        fireEvent.click(form.getByRole('button', { name: 'Save location information' }))
+        await act(() => jest.advanceTimersByTimeAsync(0))
+      } else {
+        await act(() => jest.advanceTimersByTimeAsync(1))
+      }
+      expect(locationPatches()).toEqual([
+        [
+          path,
+          'PATCH',
+          {
+            changes: [{ path: ['official_url'], before: null, value: website }],
+            context: { published },
+          },
+        ],
+      ])
+      expect(form.getByText(messages.persistence.saved)).toBeVisible()
+    } finally {
+      jest.useRealTimers()
+    }
+  },
+)
+
+test('a rejected location autosave keeps the edit visible with inline validation', async () => {
+  const { form, heading, input } = await openLocation(false, true)
+  jest.useFakeTimers()
+  try {
+    act(() => {
+      input.focus()
+    })
+    fireEvent.change(input, { target: { value: website } })
+    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    expect(input).toHaveValue(website)
+    expect(input).toHaveFocus()
+    expect(heading).toHaveAttribute('aria-expanded', 'true')
+    expect(input).toHaveAccessibleDescription('Enter an official website.')
+    expect(form.getByText(messages.persistence.invalid)).toBeVisible()
+    expect(form.queryByRole('button', { name: messages.retry })).not.toBeInTheDocument()
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('hiking months stay neutral until the first selection and resume after the last month is cleared', async () => {
+  renderLocation(false)
+  const { form } = await openSection('Hiking season')
+  jest.useFakeTimers()
+  try {
+    fireEvent.click(form.getByRole('button', { name: messages.add + messages.hikingMonthsLabel }))
+    const months = form.getByRole('group', { name: messages.hikingMonthsLabel })
+    const june = form.getByRole('button', { name: 'June' })
+    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs * 2))
+    expect(locationPatches()).toHaveLength(0)
+    expect(months).toHaveAccessibleDescription(messages.selectHikingMonths)
+    expect(months).not.toHaveAttribute('aria-invalid', 'true')
+    expect(form.queryByText(messages.persistence.invalid)).not.toBeInTheDocument()
+    const formElement = months.closest('form')
+    if (!formElement) {
+      throw new Error('Missing hiking season form')
+    }
+    fireEvent.submit(formElement)
+    expect(locationPatches()).toHaveLength(0)
+    expect(form.getByRole('alert')).toHaveTextContent(messages.selectHikingMonths)
+    expect(form.getByText(messages.persistence.invalid)).toBeVisible()
+
+    fireEvent.click(june)
+    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    expect(locationPatches()[0]?.[2]).toMatchObject({
+      changes: [{ path: ['hiking_months'], before: null, value: [6] }],
+    })
+    expect(form.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(june)
+    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs * 2))
+    expect(locationPatches()).toHaveLength(1)
+    expect(months).not.toHaveAttribute('aria-invalid', 'true')
+
+    fireEvent.click(form.getByRole('button', { name: messages.remove }))
+    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    expect(locationPatches()[1]?.[2]).toMatchObject({
+      changes: [{ path: ['hiking_months'], before: [6], value: null }],
+    })
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test.each([
+  [
+    'Water sources',
+    'Add water source',
+    'Water source',
+    'Natural water',
+    'water_sources',
+    'natural',
+  ],
+  [
+    'Overnight stays and rules',
+    'Add option',
+    'Overnight option',
+    'Tent',
+    'overnight_options',
+    'tent',
+  ],
+  [
+    'Overnight stays and rules',
+    'Add restriction',
+    'Restriction',
+    'Fees apply',
+    'overnight_restrictions',
+    'fees_apply',
+  ],
+])(
+  '%s waits for the first selection in a new row',
+  async (section, add, label, name, key, value) => {
+    renderLocation(false)
+    const { form } = await openSection(section)
+    jest.useFakeTimers()
+    try {
+      fireEvent.click(form.getByRole('button', { name: add }))
+      const select = form.getByRole('combobox', { name: new RegExp(label, 'i') })
+      fireEvent.blur(select)
+      await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs * 2))
+      expect(locationPatches()).toHaveLength(0)
+      expect(select).not.toHaveAttribute('aria-invalid', 'true')
+      expect(form.queryByText(messages.persistence.invalid)).not.toBeInTheDocument()
+      fireEvent.mouseDown(select)
+      fireEvent.click(screen.getByRole('option', { name }))
+      await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+      expect(locationPatches()[0]?.[2]).toMatchObject({
+        changes: [{ path: [key], before: [], value: [value] }],
+      })
+    } finally {
+      jest.useRealTimers()
+    }
+  },
+)

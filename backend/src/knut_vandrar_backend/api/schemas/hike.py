@@ -315,6 +315,7 @@ class HikeRead(HikeExtra, TranslatedSectionRead):
     publication_revision: str | None = None
     published: bool = True
     time_zone: str | None
+    overnights_applicable: bool | None = None
     overnights: list[OvernightTotal] = Field(default_factory=list)
     track_collection_id: UUID | None = None
     id: UUID

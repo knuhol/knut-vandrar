@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useEditorRead } from './useEditorRead'
+import { api } from '@/admin/client'
 import { translationChanged } from '@/admin/managedTranslations'
 
 export function useTranslationPoll<T>(
@@ -25,4 +26,23 @@ export function useTranslationPoll<T>(
     }
   }, [load, owner, invalidate])
   return result
+}
+
+export function useCollectionTranslationReadiness(
+  hikeId: string,
+  collection: 'photos' | 'achievements',
+  expanded: boolean,
+) {
+  const load = useCallback(
+    async (signal: AbortSignal) =>
+      (await api(
+        `hikes/${hikeId}/${collection}/optional-translations-missing`,
+        'GET',
+        undefined,
+        signal,
+      )) === true,
+    [hikeId, collection],
+  )
+  // A translation change carries the child record ID, while this read covers the entire hike.
+  return useTranslationPoll(load, undefined, expanded)
 }

@@ -18,6 +18,9 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
   let calls = 0
   let bodyBytes = 0
   let lastRequestPath
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1z"/></svg>'
+  const svgPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
   const backend = createServer((request, response) => {
     expect(request.headers.authorization).toBe(`Bearer ${token}`)
     calls++
@@ -29,6 +32,15 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     request.on('end', () => {
       if (request.method === 'DELETE') {
         response.writeHead(204).end()
+        return
+      }
+      if (request.method === 'GET' && request.url === '/api/locations/test-location/logo') {
+        response
+          .writeHead(200, {
+            'Content-Type': 'image/svg+xml',
+            'Content-Security-Policy': svgPolicy,
+          })
+          .end(svg)
         return
       }
       response.setHeader('Content-Type', 'application/json')
@@ -202,6 +214,15 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     expect(oversizedPhoto.status).toBe(413)
     // Rejected uploads must not reach the backend
     expect(calls).toBe(callsBeforeOversized)
+    const logo = await call(
+      '/api/admin/backend/locations/test-location/logo',
+      'GET',
+      undefined,
+      cookie,
+    )
+    expect(logo.headers.get('content-type')).toBe('image/svg+xml')
+    expect(logo.headers.get('content-security-policy')).toBe(svgPolicy)
+    expect(await logo.text()).toBe(svg)
     expect(
       (await call('/api/admin/backend/hikes', 'POST', {}, cookie, 'https://evil.example')).status,
     ).toBe(403)

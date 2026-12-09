@@ -17,6 +17,25 @@ function openEditor() {
   )
 }
 
+test('a hike without a local 04:00 cutoff has a disabled overnight section and no review read', () => {
+  const request = jest.mocked(api).mockReset()
+  render(
+    <EditorSections
+      structure={[{ id: 'overnight-stays', title: messages.overnightStays, progress: 'unknown' }]}
+      initialSection="overnight-stays"
+    >
+      <OvernightStaysEditor hikeId="day-hike" unavailable onDirtyChange={jest.fn()} />
+    </EditorSections>,
+  )
+  const section = screen.getByRole('button', { name: messages.overnightStays })
+  expect(section).toBeDisabled()
+  expect(section).toHaveAttribute('aria-expanded', 'false')
+  expect(section).toHaveAccessibleDescription(
+    messages.editor.readiness.inapplicable + ' ' + messages.editor.overnightCutoff,
+  )
+  expect(request).not.toHaveBeenCalled()
+})
+
 test.each(['enabled', 'disabled', 'mixed'] as const)(
   'choosing a nearby POI preserves individual wands when initially %s',
   async (initial) => {

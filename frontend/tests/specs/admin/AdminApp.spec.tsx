@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type * as TranslationFieldModule from '@/app/admin/ui/ManagedTranslationField'
 import type * as HikeFieldsModule from '@/app/admin/ui/HikeWorkspace/HikeFields'
 import type * as SectionModule from '@/app/admin/ui/EditorSection'
+import type * as AdminClientModule from '@/admin/client'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
 import { adminNavigation, adminRoute, entityHref } from '@/admin/routes'
@@ -33,7 +34,7 @@ jest.mock('@refinedev/core', () => ({
   }),
 }))
 jest.mock('@/admin/client', () => ({
-  ApiError: jest.requireActual<{ ApiError: typeof ApiError }>('@/admin/client').ApiError,
+  ...jest.requireActual<typeof AdminClientModule>('@/admin/client'),
   api: jest.fn(),
   dataProvider: {},
 }))
@@ -93,6 +94,65 @@ beforeEach(() => {
   window.history.replaceState(null, '', window.location.pathname)
   HTMLElement.prototype.scrollIntoView = jest.fn()
 })
+
+test.each([true, false])(
+  'the location logo picker accepts SVG and follows publication state %s',
+  async (published) => {
+    const id = 'vector-location'
+    const file = new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'trail.svg', {
+      type: 'image/svg+xml',
+    })
+    const path = `locations/${id}/logo`
+    const uploadPath = path + '?expected=none' + (published ? '' : '&draft_only=true')
+    let saved: Json = { id, kind: 'trail', name: 'Vector Trail', published }
+    const request = jest
+      .mocked(api)
+      .mockReset()
+      .mockImplementation((route, method) => {
+        if (method === 'PUT' && route === uploadPath) {
+          saved = {
+            id,
+            kind: 'trail',
+            name: 'Vector Trail',
+            published,
+            image_revision: 'saved-svg',
+            logo_url: '/api/' + path,
+          }
+          return Promise.resolve(saved)
+        }
+        return Promise.resolve(
+          route === `locations/${id}?locale=en` ? saved : { items: [], total: 0 },
+        )
+      })
+    const route = adminRoute(['locations', id])
+    if (!route) {
+      throw new Error('Missing location editor route')
+    }
+    render(<AdminApp environment="local" route={route} />)
+    fireEvent.click(await screen.findByRole('button', { name: messages.editor.logo }))
+    const picker = screen.getByLabelText(messages.image, { selector: 'input' })
+    expect(picker.getAttribute('accept')?.split(',')).toEqual(
+      expect.arrayContaining(['image/svg+xml', '.svg']),
+    )
+    fireEvent.change(picker, { target: { files: [file] } })
+    expect(screen.getByText(file.name)).toBeVisible()
+    expect(request.mock.calls.some(([, method]) => method === 'PUT')).toBe(false)
+    if (published) {
+      fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveImage }))
+    } else {
+      expect(
+        screen.queryByRole('button', { name: messages.persistence.saveImage }),
+      ).not.toBeInTheDocument()
+    }
+    expect(
+      await screen.findByRole('button', { name: 'Simulate preview failure' }, { timeout: 3000 }),
+    ).toHaveAttribute(
+      'data-src',
+      expect.stringContaining('/api/admin/backend/' + path + '?preview='),
+    )
+    expect(request).toHaveBeenCalledWith(uploadPath, 'PUT', file)
+  },
+)
 
 test('opening a hike loads the photo and achievement editors without React errors', async () => {
   jest
@@ -165,7 +225,9 @@ test('adding a draft information card waits for its URL before attempting a sect
       route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
     />,
   )
-  fireEvent.click(await screen.findByRole('button', { name: messages.hikeEditor.sections.cards }))
+  const cards = await screen.findByRole('button', { name: messages.hikeEditor.sections.cards })
+  expect(cards).toHaveAccessibleDescription('Optional 0 cards')
+  fireEvent.click(cards)
   const add = await screen.findByRole('button', { name: messages.hikeEditor.addCard })
   jest.useFakeTimers()
   try {
@@ -857,13 +919,18 @@ test('a failed connection test cannot mask a subsequently saved configuration', 
     configuration_revision: 'updated',
     verification: { status: 'empty', tested_at: '2026-09-17T09:00:00Z' },
   }
-  jest
-    .mocked(api)
-    .mockResolvedValueOnce(snapshot)
-    .mockResolvedValueOnce(garminConfig(snapshot, 'stored'))
-    .mockRejectedValueOnce(new Error('Previous test failed'))
-    .mockResolvedValueOnce(updated)
-    .mockResolvedValue(garminConfig(updated, 'updated'))
+  let current = snapshot
+  jest.mocked(api).mockImplementation((path) => {
+    if (path === 'settings/mapshare/connection-test') {
+      current = updated
+      return Promise.reject(new Error('Previous test failed'))
+    }
+    return Promise.resolve(
+      path === 'settings/mapshare'
+        ? garminConfig(current, current === updated ? 'updated' : 'stored')
+        : current,
+    )
+  })
   renderGarmin()
   const connection = await openGarminSection(messages.garmin.configuration)
   fireEvent.click(connection.getByRole('button', { name: messages.garmin.test }))

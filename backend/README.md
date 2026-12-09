@@ -125,7 +125,9 @@ wrappers described in the [media transfer guide](../docs/media-transfers.md).
 The tools verify file contents by checksum, reuse valid destination files, and
 protect partially transferred inventories for retry.
 
-`POST /api/hikes/{hike_id}/photos` accepts a single raw image body (admin Bearer token required). The admin UI uploads a selected batch sequentially, reports individual failures and retains successful uploads. Each photo accepts up to **25,000,000 bytes (25 MB)** and **40 megapixels**. HEIC/HEIF is decoded with pinned `pillow-heif`; JPEG, PNG, static GIF and WebP use the existing Pillow pipeline. SVG and animated images are rejected for galleries.
+`POST /api/hikes/{hike_id}/photos` accepts a single raw image body (admin Bearer token required). The admin UI uploads a selected batch sequentially, reports individual failures and retains successful uploads. Each photo accepts up to **25,000,000 bytes (25 MB)**, **64 megapixels** and **32,768 pixels per side**. Pillow processes one raster upload per worker at a time and generates gallery and cover derivatives from a bounded intermediate. HEIC/HEIF is decoded with pinned `pillow-heif`; JPEG, PNG, static GIF, WebP and AVIF use Pillow. Galleries accept static raster images.
+
+Local macOS ARM64 measurements at the 64-megapixel cap used an 8,000 × 8,000 JPEG and a 16,000 × 4,000 WebP panorama with transparency. Gallery and cover encoding took 1–12 seconds per operation, with peak process RSS of approximately 473–1,301 MiB in those runs. Decoded memory dominates compressed file size. The pixel and edge limits, Pillow decompression guard and per-worker serialization bound the work each request can start.
 
 Upload processing applies orientation, strips metadata from public derivatives, and writes a 640 px thumbnail and a 2560 px fullscreen WebP (quality 82, no upscaling). The untouched original is retained privately. A photo becomes public only after all files and its metadata have been saved. Processing is synchronous; the UI allows up to two minutes per request. Configure any external reverse proxy to allow 25 MB uploads and sufficient processing time.
 

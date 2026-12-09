@@ -14,6 +14,7 @@ class FieldTranslationRead(BaseModel):
     field_type: str
     owner_id: UUID
     locale: TargetLocale
+    locale_enabled: bool = True
     label: str
     long: bool
     source: str | None

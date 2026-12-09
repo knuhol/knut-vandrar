@@ -264,9 +264,7 @@ export const HikeFields = memo(function HikeFields({
         baseline={fieldAt(baseline, path)}
         path={name}
         references={references}
-        issues={
-          key === 'start_stage' || key === 'end_stage' ? { ...stageRangeIssue, ...issues } : issues
-        }
+        issues={issues}
         label={key}
         displayLabel={fieldLabels[key]}
         showManagedLabel={showManagedLabel}
@@ -373,7 +371,13 @@ export const HikeFields = memo(function HikeFields({
                 key={templateId}
                 value={readRouteScope(current)}
                 stages={templateStages(template.data)}
-                issues={{ ...stageRangeIssue, ...issues }}
+                issues={issues}
+                missing={{
+                  ...stageRangeIssue,
+                  ...(context.readinessFields?.includes('route_direction') && {
+                    route_direction: messages.routeScope.required,
+                  }),
+                }}
                 onChange={({ direction, start_stage, end_stage }) => {
                   onChange(
                     { ...current, route_direction: direction, start_stage, end_stage },

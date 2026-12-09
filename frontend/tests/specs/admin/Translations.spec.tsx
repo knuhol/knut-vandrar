@@ -23,6 +23,7 @@ const base = {
   field_type: field,
   owner_id: 'hike-1',
   label: 'Title',
+  locale_enabled: true,
   long: false,
   source: 'Hike',
   source_fingerprint: 'english',

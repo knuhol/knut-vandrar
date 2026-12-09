@@ -227,6 +227,7 @@ const indicatedField = {
 /** Let MUI own the label/control association and error description at both widths. */
 export function EditorFieldRow({
   children,
+  field,
   stacked = false,
   editorial = false,
   labelHidden = false,
@@ -235,6 +236,7 @@ export function EditorFieldRow({
   controlWidth,
 }: {
   children: ReactNode
+  field?: string
   stacked?: boolean
   editorial?: boolean
   labelHidden?: boolean
@@ -246,6 +248,7 @@ export function EditorFieldRow({
   return (
     <Box
       data-editor-field-row
+      data-field={field}
       sx={{
         minWidth: 0,
         width: '100%',

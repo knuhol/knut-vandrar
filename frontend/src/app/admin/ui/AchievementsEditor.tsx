@@ -10,7 +10,8 @@ import { EditorActionRow } from './EditorActions'
 import { EditorFieldRow, EditorFieldStack } from './EditorFieldRow'
 import { IconIdentifier, IconPicker } from './IconPicker'
 import { ReadError } from './ReadError'
-import { useAdminSectionRead } from './EditorSections'
+import { useAdminSectionRead, useEditorSections } from './EditorSections'
+import { useCollectionTranslationReadiness } from './useTranslationPoll'
 import { EditorSection } from './EditorSection'
 import { invalidFields, useExplicitFieldErrors } from './SectionSave'
 import { DraftOwner, PersistenceControls, draftPath } from './PersistenceControls'
@@ -93,7 +94,7 @@ function AchievementEditor({
   const busy = Boolean(mutation)
   const { feedback, show } = useAdminFeedback()
   const sourceChanged = JSON.stringify(draft) !== JSON.stringify(content(saved.en))
-  const awaitingInput = !saved.en && draft.title === ''
+  const awaitingInput = !draft.title.trim()
   const sourceDirty =
     sourceChanged ||
     icon !== (saved.en?.icon ?? 'backpack') ||
@@ -219,13 +220,6 @@ function AchievementEditor({
       <Stack
         component="form"
         ref={form}
-        onBlurCapture={
-          awaitingInput
-            ? (event) => {
-                validation.validateInput(event.target)
-              }
-            : undefined
-        }
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
@@ -335,6 +329,12 @@ export function AchievementsEditor({
   onDirtyChange: (dirty: boolean) => void
 }) {
   const [field, setField] = useState<keyof Content>('title')
+  const { isExpanded } = useEditorSections()
+  const translationReadiness = useCollectionTranslationReadiness(
+    hikeId,
+    'achievements',
+    isExpanded(achievementSection.title),
+  )
   const [countKnown, setCountKnown] = useState(false)
   const {
     error: initialError,
@@ -405,6 +405,7 @@ export function AchievementsEditor({
       return
     }
     setItems((current) => ({ ...current, [key]: value }))
+    translationReadiness.invalidate()
     if (!items[key].en) {
       setTotal((current) => current + 1)
       setLoaded((current) => current + 1)
@@ -412,6 +413,7 @@ export function AchievementsEditor({
   }
   function deleted(key: string) {
     setItems((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== key)))
+    translationReadiness.invalidate()
     if (items[key].en) {
       setTotal((current) => current - 1)
       setLoaded((current) => current - 1)
@@ -426,11 +428,21 @@ export function AchievementsEditor({
     <EditorSection
       sectionId={achievementSection.title}
       title={messages[achievementSection.title]}
-      {...(countKnown ? hikeCountState('achievements', total) : { progress: 'unknown' })}
-      {...(translationMissing && { progress: 'missing' as const })}
+      summary={countKnown ? hikeCountState('achievements', total).summary : undefined}
+      progress={
+        translationMissing
+          ? 'missing'
+          : countKnown && (total === 0 || translationReadiness.data !== undefined)
+            ? hikeCountState('achievements', total).progress
+            : 'unknown'
+      }
+      optionalTranslationsMissing={total > 0 && translationReadiness.data === true}
       nestedDirty={dirty}
     >
       {initialError && <ReadError message={initialError} retry={retryRead} />}
+      {translationReadiness.error && (
+        <ReadError message={translationReadiness.error} retry={translationReadiness.refresh} />
+      )}
       <Stack spacing={2}>
         <MasterDetail>
           <Panel title={messages.hikeEditor.milestones} icon={IconAward}>

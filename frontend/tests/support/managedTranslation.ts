@@ -12,6 +12,7 @@ export function translationFixtures(
       owner_id: owner,
       field_type: field,
       locale,
+      locale_enabled: true,
       source,
       target,
       source_fingerprint: source ? `hash:${source}` : null,

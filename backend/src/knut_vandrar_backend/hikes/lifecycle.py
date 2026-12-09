@@ -1,10 +1,11 @@
 """Lifecycle, date editability and elapsed duration."""
 
 from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.overnights.detect import next_confirmation_boundary
 
 TERMINAL = frozenset({HikeStatus.COMPLETED, HikeStatus.ABORTED})
 LIFECYCLE_LEVEL = {
@@ -89,3 +90,20 @@ def requires_full_reset(
 
 def hike_zone(hike: Hike) -> ZoneInfo | None:
     return ZoneInfo(hike.time_zone) if hike.time_zone else None
+
+
+def overnights_applicable(hike: Hike) -> bool | None:
+    """Determine applicability only for a complete planning or actual time window."""
+    if hike.status == HikeStatus.PLANNED:
+        start, end = hike.planned_start_at, hike.planned_end_at
+    elif hike.status in TERMINAL:
+        start, end = hike.actual_start_at, hike.actual_end_at
+    else:
+        return None
+    if start is None or end is None or instant(start) >= instant(end):
+        return None
+    try:
+        zone = hike_zone(hike)
+    except (ValueError, ZoneInfoNotFoundError):
+        return None
+    return next_confirmation_boundary(instant(start), zone)[1] <= instant(end) if zone else None
