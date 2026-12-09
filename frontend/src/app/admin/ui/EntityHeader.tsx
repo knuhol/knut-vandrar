@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 
 import { AdminBreadcrumbs } from './AdminBreadcrumbs'
 import { DraftBadge } from './DraftBadge'
-import { EditorActionRow } from './EditorActions'
+import { EntityActions } from './EditorActions'
+import { OperationStatus } from './PersistenceControls'
 import { EntityIcon } from './EntityList/DirectoryParts'
 import { UnsavedBadge } from './UnsavedBadge'
 import type { Identity } from '@/admin/entities'
@@ -21,6 +22,9 @@ export function EntityHeader({
   actions,
   actionsLabel,
   relationships,
+  actionErrors,
+  actionInformation,
+  actionProgress,
   compact = false,
 }: {
   entity?: Identity
@@ -34,10 +38,14 @@ export function EntityHeader({
   actions?: ReactNode
   actionsLabel?: string
   relationships?: ReactNode
+  actionErrors?: readonly string[]
+  actionInformation?: readonly (string | false | undefined)[]
+  actionProgress?: string
   compact?: boolean
 }) {
   return (
-    <>
+    <Box sx={{ position: 'relative' }}>
+      {actionProgress && <OperationStatus label={actionProgress} top />}
       <AdminBreadcrumbs savedName={breadcrumbName} additionalAncestors={breadcrumbAncestors} />
       <Stack
         component="section"
@@ -47,7 +55,7 @@ export function EntityHeader({
       >
         <Stack
           direction="row"
-          alignItems={relationships ? 'flex-end' : 'flex-start'}
+          alignItems="flex-start"
           justifyContent="space-between"
           gap={1}
           flexWrap={compact ? 'nowrap' : 'wrap'}
@@ -55,7 +63,7 @@ export function EntityHeader({
           <Stack
             gap={1}
             alignItems="flex-start"
-            sx={{ minWidth: 0, flex: compact ? 1 : '1 1 16rem' }}
+            sx={{ minWidth: 0, flex: compact ? '1000 1 0' : '1000 1 16rem' }}
           >
             {(publication || dirty) && (
               <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" minWidth={0}>
@@ -88,13 +96,13 @@ export function EntityHeader({
             {metadata}
           </Stack>
           {actions && (
-            <Box sx={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
-              <EditorActionRow inline>{actions}</EditorActionRow>
-            </Box>
+            <EntityActions errors={actionErrors} information={actionInformation}>
+              {actions}
+            </EntityActions>
           )}
         </Stack>
         {relationships}
       </Stack>
-    </>
+    </Box>
   )
 }

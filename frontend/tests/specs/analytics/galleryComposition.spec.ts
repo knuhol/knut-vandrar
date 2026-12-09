@@ -7,11 +7,11 @@ jest.mock('@/config/breakpoints', () => ({
 const landscape = { width: 1200, height: 900, featured: false }
 
 function pixels(length: string, width: number) {
-  const match = /calc\((-?[\d.]+)cqw \+ (-?[\d.]+) \* var\(--spacing\)\)/.exec(length)
+  const match = /calc\((-?[\d.]+)cqw \+ (-?[\d.]+) \* var\(--spacing-gallery-gap\)\)/.exec(length)
   if (!match) {
     throw new Error(`Unexpected gallery length: ${length}`)
   }
-  return (Number(match[1]) * width) / 100 + Number(match[2]) * 4
+  return (Number(match[1]) * width) / 100 + Number(match[2]) * 3
 }
 
 test.each([landscape, { width: 1600, height: 900, featured: false }])(

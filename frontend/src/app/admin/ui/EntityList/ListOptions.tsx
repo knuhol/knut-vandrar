@@ -9,7 +9,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { Ellipsis } from 'lucide-react'
+import { IconDots } from '@tabler/icons-react'
 
 import { AdminDialog } from '../AdminDialog'
 import { editorFieldGap, pixels } from '../adminFormLayout'
@@ -149,7 +149,7 @@ export function ListOptions({ options, label }: { options: Options; label: strin
             options.setOpen(true)
           }}
         >
-          <Ellipsis size={20} />
+          <IconDots size={20} />
         </IconButton>
       </Tooltip>
       <AdminDialog

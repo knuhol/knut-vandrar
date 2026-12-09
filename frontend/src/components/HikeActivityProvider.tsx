@@ -85,9 +85,13 @@ export function HikeActivityProvider({
 
   const activity =
     mapActivity && !mapActivity.replay && mapActivity.slug === hike?.slug
-      ? mapActivity
+      ? { ...mapActivity, awaitingDeparture: hike.awaiting_departure }
       : hike
-        ? { slug: hike.slug, sending: sendingHikeId === hike.id }
+        ? {
+            slug: hike.slug,
+            sending: sendingHikeId === hike.id,
+            awaitingDeparture: hike.awaiting_departure,
+          }
         : undefined
   return (
     <PublishActivityContext.Provider value={setMapActivity}>

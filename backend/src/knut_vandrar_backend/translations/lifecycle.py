@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import case, delete, select, update
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.models.hike import HikeSlugAlias
+from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
 from knut_vandrar_backend.models.translation import (
     FieldSourceRevision,
     FieldTranslation,
@@ -28,6 +28,7 @@ from knut_vandrar_backend.translations.fields import (
     fingerprint,
     present,
 )
+from knut_vandrar_backend.translations.public import public_hike
 
 ACTIVE = ("queued", "running")
 UNCERTAIN_OUTCOME = "provider_outcome_uncertain"
@@ -345,9 +346,12 @@ def write_target(
             title = value if field.name == "title" else getattr(english, "title", None)
             row.slug = unique_slug(db, unit.locale, title or str(unit.owner_id), unit.owner_id)
         db.add(row)
-    elif field.key == "hike.title" and present(value):
-        assert value is not None
-        update_slug(db, row, value)
+    elif field.key == "hike.title":
+        if present(value):
+            assert value is not None
+            update_slug(db, row, value)
+        else:
+            preserve_public_slug(db, row)
     state = unit.state
     if state is None:
         state = FieldTranslation(
@@ -393,9 +397,14 @@ def write_target(
     db.flush()
 
 
-def update_slug(db: Session, row: Any, title: str) -> None:
-    slug = unique_slug(db, row.locale_code, title, row.hike_id)
-    if slug == row.slug:
+def preserve_public_slug(db: Session, row: HikeTranslation) -> None:
+    if (
+        not row.hike.published
+        or db.scalar(
+            select(Hike.id).where(Hike.id == row.hike_id, public_hike(db, row.locale_code))
+        )
+        is None
+    ):
         return
     alias = db.scalar(
         select(HikeSlugAlias).where(
@@ -405,7 +414,13 @@ def update_slug(db: Session, row: Any, title: str) -> None:
     )
     if alias is None:
         db.add(HikeSlugAlias(hike_id=row.hike_id, locale_code=row.locale_code, slug=row.slug))
-    row.slug = slug
+
+
+def update_slug(db: Session, row: HikeTranslation, title: str) -> None:
+    slug = unique_slug(db, row.locale_code, title, row.hike_id)
+    if slug != row.slug:
+        preserve_public_slug(db, row)
+        row.slug = slug
 
 
 def record_history(

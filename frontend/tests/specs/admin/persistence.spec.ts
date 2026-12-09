@@ -1,3 +1,5 @@
+import { act, renderHook } from '@testing-library/react'
+import { useEditableRecord } from '@/app/admin/ui/useEditableRecord'
 import { hikeFieldScopes } from '@/admin/hikeWorkspace'
 import { sectionSubmission } from '@/admin/fieldConditions'
 import { schemaFor } from '@/admin/resources'
@@ -82,4 +84,40 @@ test('General saves identity and lifecycle dates together', () => {
   }
   const scopes = hikeFieldScopes(schema)
   expect(sectionSubmission(schema, scopes.journey, baseline, value).snapshot).toEqual(value)
+})
+
+test('the draft and its baseline stay separate until the submitted scope is acknowledged', () => {
+  const baseline = { name: 'Saved', description: 'Original' }
+  const { result } = renderHook(() => useEditableRecord(() => baseline))
+  const working = { name: 'Submitted', description: 'Unsaved in another section' }
+  act(() => {
+    result.current.edit(working)
+  })
+  const pending = result.current.begin([
+    { path: ['name'], before: baseline.name, value: working.name },
+  ])
+  expect(pending).toBeDefined()
+  expect(result.current.begin([])).toBeUndefined()
+  act(() => {
+    result.current.accept({ name: 'Stale background refresh', description: baseline.description })
+  })
+  expect(result.current.baseline).toEqual(baseline)
+  expect(result.current.value).toEqual(working)
+
+  pending?.finish()
+  expect(result.current.value).toEqual(working)
+  expect(result.current.baseline).toEqual(baseline)
+
+  const retry = result.current.begin([
+    { path: ['name'], before: baseline.name, value: working.name },
+  ])
+  act(() => {
+    retry?.acknowledge({ name: 'Canonical response', description: baseline.description })
+    retry?.finish()
+  })
+  expect(result.current.baseline).toEqual({ name: 'Canonical response', description: 'Original' })
+  expect(result.current.value).toEqual({
+    name: 'Canonical response',
+    description: 'Unsaved in another section',
+  })
 })

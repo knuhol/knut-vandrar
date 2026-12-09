@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Box, Button, Chip, Stack, Typography } from '@mui/material'
-import { Tent } from 'lucide-react'
+import { IconTent } from '@tabler/icons-react'
 
 import { AccommodationControl } from '../ui/AccommodationControl'
 import { AccommodationOption } from '../ui/AccommodationOption'
@@ -205,7 +205,7 @@ export function OvernightReview({
       title={labels.overnights}
       headingBadge={headingBadge}
       entity="hike"
-      icon={Tent}
+      icon={IconTent}
       dirty={draft ? true : undefined}
     >
       <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">

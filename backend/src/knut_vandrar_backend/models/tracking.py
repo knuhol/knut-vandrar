@@ -1,10 +1,10 @@
 """Durable Garmin fixes and per-hike synchronization state."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, false, text
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, String, false, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from knut_vandrar_backend.database.base import Base
@@ -12,14 +12,79 @@ from knut_vandrar_backend.database.base import Base
 DEFAULT_TRACKING_INTERVAL_MINUTES = 10
 
 
+ImportedSource = Literal["recorded", "mapshare"]
+ObservationSource = Literal["recorded", "mapshare", "live"]
+
+
+class HikeRecordedFile(Base):
+    """The immutable parts of a hike's one current actual GPX dataset."""
+
+    __tablename__ = "hike_recorded_files"
+
+    hike_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    digest: Mapped[str] = mapped_column(String(64))
+    first_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    point_count: Mapped[int | None]
+
+
+class HikeMapShareFile(Base):
+    """The original KML for the current imported inReach dataset."""
+
+    __tablename__ = "hike_mapshare_files"
+
+    hike_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
+    )
+    filename: Mapped[str] = mapped_column(String(255))
+    digest: Mapped[str] = mapped_column(String(64))
+    retrieved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duplicates: Mapped[int] = mapped_column(default=0, server_default="0")
+
+
+class HikeLegacyEvidence(Base):
+    """Private lossless evidence when an original cannot reproduce historical fixes."""
+
+    __tablename__ = "hike_legacy_evidence"
+    __table_args__ = (
+        CheckConstraint("source IN ('recorded', 'mapshare')", name="ck_legacy_evidence_source"),
+    )
+
+    hike_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
+    )
+    source: Mapped[ImportedSource] = mapped_column(String(10), primary_key=True)
+    digest: Mapped[str] = mapped_column(String(64))
+
+
+class HikeImportOperation(Base):
+    """Receipts for retrying the same explicit creation or import."""
+
+    __tablename__ = "hike_import_operations"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    hike_id: Mapped[UUID] = mapped_column(ForeignKey("hikes.id", ondelete="CASCADE"), index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    outcome: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
 class GarminPoint(Base):
     __tablename__ = "garmin_points"
-    __table_args__ = (Index("ix_garmin_points_hike_time", "hike_id", "recorded_at"),)
+    __table_args__ = (
+        Index("ix_garmin_points_hike_time", "hike_id", "source", "recorded_at"),
+        CheckConstraint("source = 'live'", name="ck_garmin_points_live_only"),
+    )
 
     hike_id: Mapped[UUID] = mapped_column(
         ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
     )
     source_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    source: Mapped[ObservationSource] = mapped_column(
+        String(10), default="live", server_default="live"
+    )
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     data: Mapped[dict[str, Any]] = mapped_column(JSON)

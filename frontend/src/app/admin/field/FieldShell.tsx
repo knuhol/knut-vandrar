@@ -16,7 +16,7 @@ export function FieldShell({ children }: { children: ReactNode }) {
         px: { xs: 1.5, sm: 2 },
         pt: { xs: 1.5, sm: 2 },
         pb: 'calc(32px + env(safe-area-inset-bottom, 0px))',
-        '& section :has(> h2.MuiTypography-root) > svg.lucide': {
+        '& section :has(> h2.MuiTypography-root) > svg.tabler-icon': {
           width: 18,
           height: 18,
           strokeWidth: 2,

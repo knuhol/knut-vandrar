@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     func,
     text,
     true,
@@ -32,6 +33,7 @@ from sqlalchemy.orm import Mapped, attribute_keyed_dict, mapped_column, relation
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.models.enums import (
     HikeStatus,
+    RouteDirection,
 )
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
@@ -73,11 +75,24 @@ class Hike(Base):
             "stop_latitude BETWEEN -90 AND 90 AND stop_longitude BETWEEN -180 AND 180",
             name="ck_stop_coordinates_range",
         ),
-        CheckConstraint(
-            "stop_stage IS NULL OR stop_latitude IS NOT NULL", name="ck_stop_stage_coordinates"
-        ),
         CheckConstraint("(start_stage IS NULL) = (end_stage IS NULL)", name="ck_stages_pair"),
-        CheckConstraint("start_stage > 0 AND end_stage > 0", name="ck_stages_positive"),
+        CheckConstraint(
+            "(track_collection_id IS NULL) = (route_direction IS NULL)",
+            name="ck_hike_route_direction",
+        ),
+        CheckConstraint(
+            "track_collection_id IS NOT NULL OR start_stage IS NULL", name="ck_hike_route_scope"
+        ),
+        CheckConstraint("status <> 'ongoing' OR published", name="ck_hike_ongoing_published"),
+        CheckConstraint(
+            "initial_status = 'planned' OR (initial_status = 'ongoing' AND status <> 'planned') "
+            "OR (initial_status IN ('completed', 'aborted') AND status IN ('completed', 'aborted'))",
+            name="ck_hike_lifecycle_floor",
+        ),
+        CheckConstraint(
+            "tracking_start_at IS NULL OR tracking_end_at IS NULL OR tracking_end_at >= tracking_start_at",
+            name="ck_hike_tracking_time_order",
+        ),
         CheckConstraint("distance_km IS NULL OR distance_km >= 0", name="ck_hike_distance"),
         CheckConstraint("ascent_m IS NULL OR ascent_m >= 0", name="ck_hike_ascent"),
         CheckConstraint(
@@ -85,23 +100,27 @@ class Hike(Base):
             name="ck_hike_planned_time_order",
         ),
         CheckConstraint(
-            "actual_start_at IS NULL OR actual_end_at IS NULL OR actual_end_at >= actual_start_at",
+            "actual_start_at IS NULL OR actual_end_at IS NULL OR actual_end_at > actual_start_at",
             name="ck_hike_actual_time_order",
         ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     published: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
-    import_sources: Mapped[dict[str, Any]] = mapped_column(
+    discovery_naming: Mapped[dict[str, Any]] = mapped_column(
+        JsonType, default=dict, server_default="{}"
+    )
+    automation: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, server_default="{}")
+    imported_candidates: Mapped[dict[str, Any]] = mapped_column(
         JsonType, default=dict, server_default="{}"
     )
     location_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("hiking_locations.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("hiking_locations.id", ondelete="RESTRICT"), nullable=True
     )
     track_collection_id: Mapped[UUID | None] = mapped_column(
         ForeignKey(
             "track_collections.id",
-            ondelete="SET NULL",
+            ondelete="RESTRICT",
             use_alter=True,
             name="fk_hike_track_collection",
         ),
@@ -118,11 +137,35 @@ class Hike(Base):
         nullable=False,
         default=HikeStatus.PLANNED,
     )
+    initial_status: Mapped[HikeStatus] = mapped_column(
+        SqlEnum(
+            HikeStatus,
+            name="hike_status",
+            values_callable=lambda values: [value.value for value in values],
+            validate_strings=True,
+        ),
+        default=lambda context: (
+            context.get_current_parameters().get("status") or HikeStatus.PLANNED
+        ),
+    )
+    provisional: Mapped[bool] = mapped_column(default=False, server_default=false())
+    tracking_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tracking_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    route_direction: Mapped[RouteDirection | None] = mapped_column(
+        SqlEnum(
+            RouteDirection,
+            name="route_direction",
+            values_callable=lambda values: [value.value for value in values],
+            validate_strings=True,
+        )
+    )
     planned_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     planned_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     actual_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     actual_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    time_zone: Mapped[str] = mapped_column(String(64), server_default=DEFAULT_HIKE_TIME_ZONE)
+    time_zone: Mapped[str | None] = mapped_column(
+        String(64).evaluates_none(), server_default=DEFAULT_HIKE_TIME_ZONE
+    )
     distance_km: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     ascent_m: Mapped[int | None] = mapped_column(Integer)
     start_point: Mapped[str | None] = mapped_column(String(300))
@@ -133,11 +176,21 @@ class Hike(Base):
     end_longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     stop_latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     stop_longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
-    stop_stage: Mapped[str | None] = mapped_column(String(40))
+    stop_stage: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "track_routes.id", ondelete="RESTRICT", use_alter=True, name="fk_hike_stop_stage"
+        )
+    )
     named_route_name: Mapped[str | None] = mapped_column(String(200))
     named_route_url: Mapped[str | None] = mapped_column(String(2048))
-    start_stage: Mapped[int | None] = mapped_column(Integer)
-    end_stage: Mapped[int | None] = mapped_column(Integer)
+    start_stage: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "track_routes.id", ondelete="RESTRICT", use_alter=True, name="fk_hike_start_stage"
+        )
+    )
+    end_stage: Mapped[UUID | None] = mapped_column(
+        ForeignKey("track_routes.id", ondelete="RESTRICT", use_alter=True, name="fk_hike_end_stage")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

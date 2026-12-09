@@ -205,7 +205,7 @@ async function HikePageContent({ hike, locale }: { hike: Hike; locale: Locale })
                 locale={locale}
                 route={plannedMap}
                 overnightStays={overnightStays}
-                timeZone={hike.time_zone}
+                timeZone={hike.time_zone ?? 'Europe/Stockholm'}
                 startsAt={hike.actual_start_at ?? undefined}
                 ongoing={hike.status === 'ongoing'}
                 replay={trackingMap.replay}

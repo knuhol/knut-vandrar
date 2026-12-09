@@ -3,7 +3,7 @@
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.compiler import SQLCompiler
 from sqlalchemy.sql.elements import ColumnElement
@@ -31,10 +31,18 @@ def _sqlite_seconds(element: ElapsedSeconds, compiler: SQLCompiler, **kwargs: An
 
 
 def long_distance_condition() -> ColumnElement[bool]:
-    start = case((Hike.status == "planned", Hike.planned_start_at), else_=Hike.actual_start_at)
+    planned_pair = or_(
+        Hike.status == "planned",
+        and_(
+            Hike.status == "ongoing",
+            Hike.planned_start_at.is_not(None),
+            Hike.planned_end_at.is_not(None),
+        ),
+    )
+    start = case((planned_pair, Hike.planned_start_at), else_=Hike.actual_start_at)
     end = case(
-        (Hike.status == "planned", Hike.planned_end_at),
-        (Hike.status == "ongoing", func.coalesce(Hike.actual_end_at, func.now())),
+        (planned_pair, Hike.planned_end_at),
+        (Hike.status == "ongoing", func.now()),
         else_=Hike.actual_end_at,
     )
     # Displayed duration rounds up: five days means more than four elapsed days.

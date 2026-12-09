@@ -19,10 +19,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from alembic import command
 from knut_vandrar_backend import settings as config
 from knut_vandrar_backend.api import locations, tracks
+from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
-from knut_vandrar_backend.models.stage import StageCompletion
-from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
+from knut_vandrar_backend.models.track import TrackCollection
 
 
 @pytest.fixture
@@ -73,35 +73,31 @@ def postgres_editor_client(
     return client
 
 
-@pytest.mark.parametrize("dependency", ["location", "selection", "history"])
+@pytest.mark.parametrize("dependency", ["location", "selection"])
 @pytest.mark.parametrize("delete_first", [False, True])
 def test_delete_and_assignment_lock_orders(
     migrated_postgres: sessionmaker[Session], dependency: str, delete_first: bool
 ) -> None:
     factory = migrated_postgres
     with factory.begin() as db:
-        location = HikingLocation()
-        template = TrackCollection(name="Concurrent template", source_id="concurrent")
-        hike = Hike()
-        db.add_all([location, template, hike])
-        db.flush()
-        route = TrackRoute(
-            collection_id=template.id, source_id="stage", details={}, digest="0" * 64
+        location, owner = HikingLocation(id=uuid4()), HikingLocation(id=uuid4())
+        template = TrackCollection(
+            location_id=owner.id, name="Concurrent template", source_id="concurrent"
         )
-        db.add(route)
+        hike = Hike()
+        db.add_all([location, owner])
         db.flush()
-        location_id, template_id, route_id, hike_id = location.id, template.id, route.id, hike.id
+        db.add_all([template, hike])
+        db.flush()
+        location_id, template_id, hike_id = location.id, template.id, hike.id
 
     def assign(db: Session) -> int:
-        if dependency == "history":
-            db.add(StageCompletion(hike_id=hike_id, track_id=route_id))
-        elif dependency == "selection":
-            hike = db.get(Hike, hike_id)
-            assert hike is not None
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        if dependency == "selection":
             hike.track_collection_id = template_id
+            hike.route_direction = RouteDirection.FORWARD
         else:
-            hike = db.get(Hike, hike_id)
-            assert hike is not None
             hike.location_id = location_id
         db.flush()
         return 200
@@ -130,8 +126,6 @@ def test_delete_and_assignment_lock_orders(
                 db.get(HikingLocation, location_id, with_for_update=True)
             else:
                 db.get(TrackCollection, template_id, with_for_update=True)
-                if dependency == "history":
-                    db.get(TrackRoute, route_id, with_for_update=True)
             pending = pool.submit(competing, assign)
         else:
             assert assign(db) == 200
@@ -172,6 +166,74 @@ def test_delete_and_assignment_lock_orders(
         assert saved_hike.track_collection_id == (
             template_id if not delete_first and dependency == "selection" else None
         )
-        assert (db.get(StageCompletion, (hike_id, route_id)) is not None) == (
-            not delete_first and dependency == "history"
+
+
+@pytest.mark.parametrize("dependency", ["location", "template"])
+def test_unpublish_rechecks_a_concurrently_published_hike(
+    migrated_postgres: sessionmaker[Session], postgres_editor_client: TestClient, dependency: str
+) -> None:
+    from knut_vandrar_backend.tracking.discovery import lock_tracking
+
+    with migrated_postgres.begin() as db:
+        location = HikingLocation(published=True)
+        db.add(location)
+        db.flush()
+        template = TrackCollection(
+            location_id=location.id,
+            name="Concurrent publication",
+            source_id="concurrent-publication",
+            published=True,
         )
+        db.add(template)
+        db.flush()
+        hike = Hike(
+            location_id=location.id,
+            track_collection_id=template.id,
+            route_direction=RouteDirection.FORWARD,
+            published=False,
+        )
+        db.add(hike)
+        db.flush()
+        location_id, template_id, hike_id = location.id, template.id, hike.id
+
+    def unpublish() -> int:
+        client = postgres_editor_client
+        if dependency == "location":
+            return client.post(
+                f"/api/locations/{location_id}/publication", json={"published": False}
+            ).status_code
+        return client.put(
+            f"/api/track-collections/{template_id}/publication", json={"published": False}
+        ).status_code
+
+    if dependency == "location":
+        result = postgres_editor_client.get(
+            "/api/admin-listings/locations/directory", params={"entity_id": str(location_id)}
+        ).json()
+        assert result["items"][0]["has_published_hikes"] is False
+    else:
+        assert postgres_editor_client.get(f"/api/track-collections/{template_id}").json()[
+            "can_unpublish"
+        ]
+
+    with ThreadPoolExecutor(max_workers=1) as pool, migrated_postgres() as db:
+        lock_tracking(db)
+        db.get_one(Hike, hike_id).published = True
+        db.flush()
+        pid = db.scalar(text("select pg_backend_pid()"))
+        pending = pool.submit(unpublish)
+        try:
+            deadline = monotonic() + 5
+            blocked = text(
+                "select exists (select 1 from pg_stat_activity where :pid = any(pg_blocking_pids(pid)))"
+            )
+            while True:
+                db.execute(text("select pg_stat_clear_snapshot()"))
+                if db.scalar(blocked, {"pid": pid}):
+                    break
+                assert monotonic() < deadline and not pending.done()
+                sleep(0.01)
+            db.commit()
+        finally:
+            db.rollback()
+        assert pending.result(timeout=5) == 409

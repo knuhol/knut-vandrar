@@ -268,9 +268,19 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: Test
     before_finish = client.get(path).json()
     assert len(before_finish) == 2
     assert before_finish[1]["provisional_date"] is not None
-    completed = client.put(
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike
+        hike.provisional = True
+    completed = client.patch(
         f"/api/hikes/{hike_id}",
-        json={**fields, "status": "completed", "actual_end_at": when(20, 19).isoformat()},
+        json={
+            "context": {"published": True, "status": "ongoing"},
+            "changes": [
+                {"path": ["status"], "before": "ongoing", "value": "completed"},
+                {"path": ["actual_end_at"], "before": None, "value": when(20, 19).isoformat()},
+            ],
+        },
     )
     assert completed.status_code == 200, completed.text
     assert client.get(path).json() == before_finish

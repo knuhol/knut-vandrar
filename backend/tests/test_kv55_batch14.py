@@ -1,0 +1,159 @@
+"""Regressions for public stopping points and original dataset retention."""
+
+from decimal import Decimal
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from knut_vandrar_backend.api.upload_limits import HIKE_PATCH_BYTES
+from knut_vandrar_backend.main import app
+from knut_vandrar_backend.media.storage import file_key, media_path
+from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.stage import StageCompletion
+from knut_vandrar_backend.models.tracking import HikeMapShareFile, HikeRecordedFile
+from tests.test_garmin_tracking import _fix, _kml
+from tests.test_hike_imports import draft
+from tests.test_kv55_domain import GPX, file, location
+from tests.test_stage_management import create_template
+
+
+@pytest.mark.parametrize(
+    ("direction", "scope", "boundary", "recorded"),
+    [
+        ("forward", "all", False, True),
+        ("backward", "all", True, False),
+        ("forward", "partial", True, True),
+        ("backward", "partial", False, False),
+        ("forward", "single", False, False),
+    ],
+)
+def test_public_aborted_hike_uses_effective_endpoint_and_stage(
+    client: TestClient, direction: str, scope: str, boundary: bool, recorded: bool
+) -> None:
+    place = location(client)
+    template = create_template(client, place, [1, 2, 3])
+    result = client.patch(
+        f"/api/track-collections/{template.id}",
+        json={
+            "changes": [
+                {
+                    "path": ["stages", str(stage.id), "stage"],
+                    "before": stage.stage,
+                    "value": str(index),
+                }
+                for index, stage in enumerate(template.stages, 1)
+            ]
+        },
+    )
+    assert result.is_success, result.text
+    itinerary = template.stages if direction == "forward" else template.stages[::-1]
+    if scope == "partial":
+        itinerary = itinerary[1:]
+    elif scope == "single":
+        itinerary = itinerary[1:2]
+    selected = {"mode": "existing", "template_id": str(template.id), "direction": direction}
+    if scope != "all":
+        selected.update(start_stage=str(itinerary[0].id), end_stage=str(itinerary[-1].id))
+    created = draft(
+        client,
+        place,
+        status="aborted",
+        template=selected,
+        **({"recorded": file()} if recorded else {}),
+    )
+    hike_id = UUID(created["id"])
+    path = f"/api/hikes/{hike_id}"
+    planned = client.get(path + "/planned-map").json()
+    line = planned["lines"][0]
+    longitude, latitude = (
+        line[-1][:2] if boundary else [sum(point[i] for point in line[:2]) / 2 for i in range(2)]
+    )
+    with app.state.testing_session_local.begin() as db:
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        hike.published = True
+        hike.start_point, hike.end_point = "Original start", "Planned finish"
+        hike.end_longitude, hike.end_latitude = Decimal(16), Decimal(60)
+        hike.stop_longitude, hike.stop_latitude = Decimal(str(longitude)), Decimal(str(latitude))
+        hike.stop_stage = itinerary[0].id
+        stage = db.get(StageCompletion, (hike_id, itinerary[0].id))
+        if stage is None:
+            stage = StageCompletion(hike_id=hike_id, track_id=itinerary[0].id)
+            db.add(stage)
+        stage.override_status = "completed"
+    admin = client.get(path).json()
+    public = client.get("/api/hikes/en/" + admin["translation"]["slug"]).json()
+    assert (public["end_longitude"], public["end_latitude"]) == pytest.approx((longitude, latitude))
+    assert public["start_point"] == "Original start" and public["end_point"] is None
+    assert (
+        public["first_stage_number"]
+        == public["last_stage_number"]
+        == str(itinerary[0].position + 1)
+    )
+    assert public["route_direction"] == admin["route_direction"] == direction
+    assert (public["distance_km"], public["ascent_m"]) == (admin["distance_km"], admin["ascent_m"])
+    assert admin["end_point"] == "Planned finish" and admin["end_latitude"] == 60
+    assert client.get(path + "/stages").json()[0]["status"] == "completed"
+    mapped = client.get(path + "/planned-map").json()
+    assert mapped["stop"] is not None
+    assert mapped["lines"] == planned["lines"]
+    if scope == "single":
+        assert mapped["stages"] == []
+    else:
+        assert [row["status"] for row in mapped["stages"]] == [
+            "completed" if boundary else "pending"
+        ]
+
+
+def test_original_kml_and_gpx_commit_together_and_survive_failed_replacement(
+    client: TestClient, tmp_path: Path
+) -> None:
+    created = draft(client, location(client), status="completed")
+    identity = UUID(created["id"])
+    path = f"/api/hikes/{identity}"
+    original = _kml(_fix(0, 15), _fix(30, 15.01))
+
+    def upload(recorded: bytes, mapshare: bytes) -> int:
+        return client.patch(
+            path,
+            json={
+                "changes": [],
+                "context": {"published": False, "status": "completed"},
+                "datasets": {
+                    "expected": client.get(path).json()["publication_revision"],
+                    "request_id": str(uuid4()),
+                    "recorded": file(recorded),
+                    "mapshare": file(mapshare, "original.kml"),
+                },
+            },
+        ).status_code
+
+    assert upload(GPX, original) == 200
+    assert upload(GPX.replace(b"Test route", b"Rejected"), b"not KML") == 422
+    with app.state.testing_session_local() as db:
+        kml = db.get(HikeMapShareFile, identity)
+        gpx = db.scalar(select(HikeRecordedFile).where(HikeRecordedFile.hike_id == identity))
+        assert kml is not None and gpx is not None
+        assert kml.filename == "original.kml"
+        assert (
+            media_path(tmp_path / "media", file_key(kml.digest, kind="mapshare")).read_bytes()
+            == original
+        )
+        assert (
+            media_path(tmp_path / "media", file_key(gpx.digest, kind="tracks")).read_bytes() == GPX
+        )
+
+
+def test_route_upload_requests_are_bounded_before_parsing(client: TestClient) -> None:
+    size = HIKE_PATCH_BYTES + 1
+    response = client.patch(
+        f"/api/hikes/{uuid4()}", content=b"", headers={"Content-Length": str(size)}
+    )
+    assert response.status_code == 413
+    assert (
+        response.json()["detail"]
+        == f"The upload is {size:,} bytes. The limit is {HIKE_PATCH_BYTES:,} bytes."
+    )

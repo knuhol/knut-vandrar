@@ -8,6 +8,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.database.session import SessionLocal
+from knut_vandrar_backend.hikes.lifecycle import tracking_window
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminSettings, GarminSync, HikeReplay
@@ -15,7 +16,7 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.connection import FEED_ERRORS, feed_error, poll_target
 from knut_vandrar_backend.tracking.discovery import DISCOVERY_LOCK, discover
 from knut_vandrar_backend.tracking.garmin import fetch_fixes, utc
-from knut_vandrar_backend.tracking.ingest import ingest_fixes
+from knut_vandrar_backend.tracking.ingest import ingest_fixes, retain_fixes
 
 logger = logging.getLogger(__name__)
 OVERLAP = timedelta(days=2)
@@ -36,7 +37,8 @@ def retrieve_final_points(
         return "MapShare is unavailable. Check the saved MapShare configuration."
     end = utc(cutoff)
     sync = db.get(GarminSync, hike.id)
-    start = utc(hike.actual_start_at or hike.planned_start_at or (sync.started_at if sync else end))
+    start, _ = tracking_window(hike)
+    start = start or (utc(sync.started_at) if sync else end)
     if start > end:
         return "The hike has no tracking window before the cutoff."
     since = max(start, end - MAX_WINDOW)
@@ -46,7 +48,7 @@ def retrieve_final_points(
         fixes = fetch_fixes(feed_url, config.password, since, end)
     except FEED_ERRORS as error:
         return feed_error(error)[1]
-    ingest_fixes(db, hike, fixes, since, end)
+    retain_fixes(db, hike, fixes, since, end)
     return None
 
 
@@ -114,12 +116,9 @@ def poll() -> None:
             or (sync.retry_after and now < utc(sync.retry_after))
         ):
             return
-        # In the absence of an explicit start, only ingest fixes from activation onward.
-        start = utc(
-            hike.actual_start_at or hike.planned_start_at or (sync.started_at if sync else now)
-        )
-        hike_end = hike.actual_end_at
-        end = min(boundary if batch is not None else now, utc(hike_end or now))
+        lower, upper = tracking_window(hike)
+        start = lower or (utc(sync.started_at) if sync else now)
+        end = min(boundary if batch is not None else now, upper or now)
         if start > end:
             return
         covered = sync.covered_until if sync and utc(sync.started_at) == start else None
@@ -149,12 +148,11 @@ def poll() -> None:
         if (
             current is None
             or current.status != HikeStatus.ONGOING
-            or utc(current.actual_start_at or current.planned_start_at or start) != start
-            or current.actual_end_at != hike_end
+            or tracking_window(current) != (lower, upper)
         ):
             config.poll_error = "The hike tracking window changed during the poll."
             return
-        ingest_fixes(db, current, fixes, start, end)
+        ingest_fixes(db, current, fixes, since, end)
         sync.covered_until = end
         sync.retry_after = None
         sync.succeeded_at = now

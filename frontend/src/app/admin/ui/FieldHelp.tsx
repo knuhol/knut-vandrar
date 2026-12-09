@@ -1,5 +1,5 @@
 import { FormHelperText, type FormHelperTextProps } from '@mui/material'
 
-export function FieldHelp(props: Omit<FormHelperTextProps, 'sx'>) {
-  return <FormHelperText {...props} sx={{ m: 0, overflowWrap: 'anywhere' }} />
+export function FieldHelp({ disabled = false, ...props }: Omit<FormHelperTextProps, 'sx'>) {
+  return <FormHelperText disabled={disabled} {...props} sx={{ m: 0 }} />
 }

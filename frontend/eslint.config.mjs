@@ -177,6 +177,10 @@ export default typescriptEslint.config(
         {
           patterns: [
             {
+              group: ['lucide-react', 'lucide-react/**'],
+              message: 'Use the approved Tabler icons and shared semantic definitions.',
+            },
+            {
               group: ['next/router'],
               message: "Please use 'next/navigation' instead.",
             },
@@ -185,6 +189,10 @@ export default typescriptEslint.config(
       ],
       'no-restricted-syntax': [
         'error',
+        {
+          selector: 'ImportExpression[source.value=/^lucide-react(?:$|\\x2f)/]',
+          message: 'Use the approved Tabler icons and shared semantic definitions.',
+        },
         {
           selector: 'ForStatement[init=null][test=null][update=null]',
           message:

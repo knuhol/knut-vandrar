@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Camera, Images, ArrowUp, ArrowDown } from 'lucide-react'
+import { IconCamera, IconLibraryPhoto, IconArrowUp, IconArrowDown } from '@tabler/icons-react'
 import { UploadButton } from './UploadButton'
 import { CoverAction, CoverBadge, type CoverState } from './GalleryCover'
 import { PendingImageOperation } from './PendingImageOperation'
@@ -67,14 +67,14 @@ async function fetchPage(hikeId: string, offset: number, limit: number, signal?:
 
 export function GalleryEditor({
   hikeId,
-  translationReadiness,
+  translationMissing,
   onDirtyChange,
   onWriteChange,
   savedCover,
   onCoverSaved,
 }: {
   hikeId: string
-  translationReadiness?: React.ReactNode
+  translationMissing?: boolean
   savedCover: string | null
   onCoverSaved?: () => void
   onWriteChange?: (started: boolean) => void
@@ -554,18 +554,17 @@ export function GalleryEditor({
       sectionId={gallerySection.title}
       title={messages[gallerySection.title]}
       {...(countKnown ? hikeCountState('photos', total) : { progress: 'unknown' })}
-      {...(translationReadiness && { progress: 'missing' as const })}
+      {...(translationMissing && { progress: 'missing' as const })}
       summary={countKnown ? hikeCountState('photos', total).summary : undefined}
       nestedDirty={dirty}
     >
       {initialError && <ReadError message={initialError} retry={retryRead} />}
       <PanelStack>
-        {translationReadiness}
         <MasterDetail>
           <Panel
             dirty={collectionDirty}
             title={messages.hikeEditor.gallery}
-            icon={Images}
+            icon={IconLibraryPhoto}
             headingActions={
               countKnown && (
                 <Typography variant="caption" color="text.secondary" role="status">
@@ -684,7 +683,7 @@ export function GalleryEditor({
             formWidth="full"
             title={messages.hikeEditor.photoDetail}
             headingBadge={selectedCoverState && <CoverBadge state={selectedCoverState} />}
-            icon={Camera}
+            icon={IconCamera}
             dirty={Boolean(
               selectedRecord && (changed(selectedRecord) || hasTargetEdits(selectedRecord.id)),
             )}
@@ -826,7 +825,7 @@ export function GalleryEditor({
                                   move(selectedIndex, -1)
                                 }}
                               >
-                                <ArrowUp size={18} />
+                                <IconArrowUp size={18} />
                               </IconButton>
                             </span>
                           </Tooltip>
@@ -843,7 +842,7 @@ export function GalleryEditor({
                                   move(selectedIndex, 1)
                                 }}
                               >
-                                <ArrowDown size={18} />
+                                <IconArrowDown size={18} />
                               </IconButton>
                             </span>
                           </Tooltip>

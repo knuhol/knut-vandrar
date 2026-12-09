@@ -10,18 +10,12 @@ from sqlalchemy.orm import Session
 from tzfpy import get_tzs
 
 from knut_vandrar_backend.database.session import SessionLocal
-from knut_vandrar_backend.maps.geometry import distance
-from knut_vandrar_backend.maps.poi_tiles import read_poi_tile, tile_index, tile_position
+from knut_vandrar_backend.maps.place_names import nearby_place
 from knut_vandrar_backend.models.enums import HikeStatus, LocationKind
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.tracking import GarminSettings
-from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
-from knut_vandrar_backend.tracking.connection import (
-    remember_verification,
-    require_connection,
-    require_field_test,
-)
+from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE, settings
 from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.translations.core import unique_slug
 from knut_vandrar_backend.translations.fields import FIELDS, TARGETS, fingerprint
@@ -62,9 +56,7 @@ def reset_discovery(config: GarminSettings, armed_at: datetime | None = None) ->
     config.discovery_next_poll = None
 
 
-def prepare_start(
-    db: Session, *, field_revision: str | None = None, simulated: bool = False
-) -> None:
+def prepare_start(db: Session, *, simulated: bool = False) -> None:
     config = db.get(GarminSettings, 1, with_for_update=True)
     if db.scalar(select(Hike.id).where(Hike.status == HikeStatus.ONGOING).limit(1)):
         raise HTTPException(409, "Another hike is ongoing")
@@ -72,14 +64,9 @@ def prepare_start(
         raise HTTPException(409, "Disarm automatic discovery before starting a hike.")
     if simulated:
         return
-    if field_revision is not None:
-        require_field_test(config, field_revision)
-    result = require_connection(config.password if config else "")
-    if field_revision is not None:
-        require_field_test(config)
-    if config:
-        remember_verification(config, result)
-        config.poll_target = None
+    if not settings.garmin_feed_url or not config or not config.password.strip():
+        raise HTTPException(409, "Configure Garmin MapShare before starting a hike.")
+    config.poll_target = None
 
 
 def discover(
@@ -121,12 +108,15 @@ def discover(
         location_id=area,
         id=uuid4(),
         status=HikeStatus.ONGOING,
+        initial_status=HikeStatus.ONGOING,
+        provisional=True,
+        tracking_start_at=config.armed_at,
         published=True,
         start_longitude=lon,
         start_latitude=lat,
         actual_start_at=fix.recorded_at,
         time_zone=zone,
-        import_sources={"actual_start_at": "live", "discovery_place_pending": not bool(names)},
+        discovery_naming={"discovery_place_pending": not bool(names)},
     )
     date = fix.recorded_at.astimezone(ZoneInfo(zone)).date().isoformat()
     titles = {
@@ -164,10 +154,10 @@ def discover(
             SUMMARIES[locale][1],
             action="discovery",
         )
-    if hike.import_sources["discovery_place_pending"]:
+    if hike.discovery_naming["discovery_place_pending"]:
         units = [read_unit(db, title_field, hike.id, locale) for locale in TARGETS]
-        hike.import_sources = {
-            **hike.import_sources,
+        hike.discovery_naming = {
+            **hike.discovery_naming,
             "discovery_title_context": {
                 "source": str(units[0].source_revision),
                 **{unit.locale: str(unit.revision) for unit in units},
@@ -182,15 +172,15 @@ def enrich_discovery() -> None:
     with SessionLocal.begin() as db:
         hike = db.scalar(
             select(Hike)
-            .where(Hike.import_sources["discovery_place_pending"].as_boolean().is_(True))
+            .where(Hike.discovery_naming["discovery_place_pending"].as_boolean().is_(True))
             .limit(1)
             .with_for_update(skip_locked=True)
         )
         if hike is None:
             return
-        sources = {**hike.import_sources, "discovery_place_pending": False}
+        sources = {**hike.discovery_naming, "discovery_place_pending": False}
         context = sources.pop("discovery_title_context", None)
-        hike.import_sources = sources
+        hike.discovery_naming = sources
         if (
             not context
             or not hike.actual_start_at
@@ -199,22 +189,14 @@ def enrich_discovery() -> None:
         ):
             return
         lon, lat = float(hike.start_longitude), float(hike.start_latitude)
-        try:
-            template, maximum = tile_index(datetime.now(UTC).date().toordinal())
-            zoom = min(maximum, 10)
-            x, y = tile_position(lat, lon, zoom)
-            places = [
-                (distance([lon, lat], position), tags)
-                for position, tags, _ in read_poi_tile(template, zoom, x, y, b"place")
-                if tags.get("name")
-            ]
-        except (OSError, ValueError, IndexError, KeyError, TypeError):
+        tags = nearby_place(lon, lat, datetime.now(UTC))
+        if tags is None:
             return
-        closest = min(places, key=lambda entry: entry[0], default=None)
-        if closest is None or closest[0] > 10000:
-            return
-        tags = closest[1]
-        date = hike.actual_start_at.astimezone(ZoneInfo(hike.time_zone)).date().isoformat()
+        date = (
+            hike.actual_start_at.astimezone(ZoneInfo(hike.time_zone or DEFAULT_HIKE_TIME_ZONE))
+            .date()
+            .isoformat()
+        )
         field = FIELDS["hike.title"]
         units = [read_unit(db, field, hike.id, locale) for locale in TARGETS]
         english = next((row for row in hike.translations if row.locale_code == "en"), None)

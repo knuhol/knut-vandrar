@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { fieldAt, reconcile, withField, type Change, type EditState } from '@/admin/persistence'
 import { valuesEqual, type Json } from '@/admin/resources'
 
@@ -7,6 +7,7 @@ export function useEditableRecord(initial: () => Json) {
     const baseline = initial()
     return { baseline, value: baseline, conflicts: [] }
   })
+  const pendingWrite = useRef<symbol | null>(null)
   const edit = useCallback((value: Json) => {
     setState((current) => ({
       ...current,
@@ -16,8 +17,34 @@ export function useEditableRecord(initial: () => Json) {
       ),
     }))
   }, [])
-  const accept = useCallback((saved: Json, sent?: Change[]) => {
-    setState((current) => reconcile(current, saved, sent))
+  const accept = useCallback((saved: Json) => {
+    if (!pendingWrite.current) {
+      setState((current) => reconcile(current, saved))
+    }
+  }, [])
+  const acceptEquivalent = useCallback((submitted: Change[]) => {
+    if (!pendingWrite.current) {
+      setState((current) => reconcile(current, current.baseline, submitted))
+    }
+  }, [])
+  const begin = useCallback((submitted: Change[]) => {
+    if (pendingWrite.current) {
+      return undefined
+    }
+    const token = Symbol()
+    pendingWrite.current = token
+    return {
+      acknowledge(saved: Json) {
+        if (pendingWrite.current === token) {
+          setState((current) => reconcile(current, saved, submitted))
+        }
+      },
+      finish() {
+        if (pendingWrite.current === token) {
+          pendingWrite.current = null
+        }
+      },
+    }
   }, [])
   function resolve(path: string[], useSaved: boolean) {
     setState((current) => ({
@@ -31,5 +58,5 @@ export function useEditableRecord(initial: () => Json) {
   function reset(value: Json) {
     setState({ baseline: value, value, conflicts: [] })
   }
-  return { ...state, edit, accept, resolve, reset }
+  return { ...state, edit, accept, acceptEquivalent, begin, resolve, reset }
 }

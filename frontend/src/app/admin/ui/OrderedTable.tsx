@@ -1,12 +1,4 @@
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type DragEvent,
-  type ReactNode,
-} from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Box,
   Button,
@@ -17,63 +9,121 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { ChevronDown, ChevronUp, GripVertical, MoveVertical } from 'lucide-react'
+import { IconChevronDown, IconChevronUp, IconArrowsVertical } from '@tabler/icons-react'
 
-import { DirectoryRow, EntityDirectoryPresentation } from '../EntityList/DirectoryParts'
-import { Panel, Panels, panelPairQuery } from '../EditorPanels'
+import { DirectoryRow, EntityDirectoryPresentation } from './EntityList/DirectoryParts'
+import { GripHandle, orderedDropSx, useOrderedRows } from './OrderedRows'
+import { OrderPageButtons, OrderPageSize } from './EditorTablePagination'
+import { Panel, Panels, panelPairQuery } from './EditorPanels'
+import { PersistenceControls } from './PersistenceControls'
+import { changedOrderIds } from './orderChanges'
 import { pluralCount } from '@/admin/plural'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
 const radius = 4
-const defaultWindow = 12
+const windowSizes = [12, 20, 50] as const
 const orderColumns = '32px 36px minmax(0, 1fr) 32px'
+const actionColumns = '32px 36px minmax(0, 1fr) 32px 32px'
 
-type DragSession = {
-  id: string
-  from: number
-  destination: number
-  step: number
-  rows: DOMRect[]
+type OrderColumn<T> = { label: string; render: (item: T) => ReactNode }
+type ManualOrder<T> = {
+  onSave: (before: T[], order: T[]) => Promise<void>
+  onDirtyChange: (dirty: boolean) => void
 }
+type OrderBehavior<T> =
+  | { manual: ManualOrder<T>; onChange?: never; changedIds?: never }
+  | { manual?: never; onChange: (items: T[]) => void; changedIds?: ReadonlySet<string> }
 
 const orderHeadingHeight = 28
 const orderRowGap = 0.5
 
-export function TagOrderList<T extends { id: string }>({
-  items,
+export function OrderedTable<T extends { id: string }>({
+  items: saved,
   render,
-  onChange,
-  matching,
-  positions = true,
+  columns,
+  rowActions,
+  rowDetails,
   itemName,
+  matchItem,
+  positions = true,
   search,
   query = '',
-  footer,
-  changedIds,
+  reveal,
+  disabled = false,
   busy = false,
+  manual,
+  onChange,
+  changedIds,
 }: {
   items: T[]
   render: (item: T) => ReactNode
-  onChange: (items: T[]) => void
-  matching?: string[]
-  positions?: boolean
+  columns?: OrderColumn<T>[]
+  rowActions?: (item: T, position: number, move: () => void) => ReactNode
+  rowDetails?: (item: T) => ReactNode
   itemName: (item: T) => string
+  matchItem?: (item: T) => boolean
+  positions?: boolean
   search?: ReactNode
   query?: string
-  footer?: (paging: ReactNode) => ReactNode
-  changedIds?: ReadonlySet<string>
+  reveal?: { id: string }
+  disabled?: boolean
   busy?: boolean
-}) {
+} & OrderBehavior<T>) {
+  const [draft, setDraft] = useState<{ before: T[]; order: T[] }>()
+  const [pending, setPending] = useState(false)
+  const [failure, setFailure] = useState('')
+  const items = draft?.order ?? saved
+  const modified = draft ? changedOrderIds(draft.before, draft.order) : changedIds
+  const dirty = Boolean(draft && modified?.size)
+  const reportDirty = manual?.onDirtyChange
+  useEffect(() => {
+    reportDirty?.(dirty || pending)
+    return () => {
+      reportDirty?.(false)
+    }
+  }, [dirty, pending, reportDirty])
+  const locked = busy || pending
+  const canMove = !disabled && !locked
+  const matching = matchItem
+    ? items.filter((item) => matchItem(item)).map((item) => item.id)
+    : undefined
+  const grid = rowActions ? actionColumns : orderColumns
+
+  async function save() {
+    if (!manual || !draft || !dirty || !canMove) {
+      return
+    }
+    setFailure('')
+    setPending(true)
+    try {
+      await manual.onSave(draft.before, draft.order)
+      setDraft(undefined)
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : messages.saveFailed)
+    } finally {
+      setPending(false)
+    }
+  }
+
   const positionInputId = useId()
   const [picked, setPicked] = useState<{ id: string; from: number }>()
-  const drag = useRef<DragSession>(null)
-  const [dragged, setDragged] = useState<DragSession>()
+  const [pageWindow, setPageWindow] = useState<number>(windowSizes[0])
   const rows = useRef<HTMLOListElement>(null)
   const handles = useRef(new Map<string, HTMLButtonElement>())
   const restoreFocus = useRef<string>(null)
   const [openTooltip, setOpenTooltip] = useState<string>()
   const [offset, setOffset] = useState(0)
+  const [lastReveal, setLastReveal] = useState(reveal)
+  if (reveal !== lastReveal) {
+    setLastReveal(reveal)
+    if (reveal) {
+      const row = saved.findIndex(({ id }) => id === reveal.id)
+      if (row >= 0) {
+        setOffset(Math.floor(row / pageWindow) * pageWindow)
+      }
+    }
+  }
   const [matchSelection, setMatchSelection] = useState<{ query: string; id: string }>({
     query,
     id: '',
@@ -96,11 +146,11 @@ export function TagOrderList<T extends { id: string }>({
     : -1
   const start =
     focus < 0
-      ? Math.min(offset, Math.max(items.length - defaultWindow, 0))
+      ? Math.min(offset, Math.max(0, Math.floor((items.length - 1) / pageWindow) * pageWindow))
       : Math.max(focus - radius, 0)
-  const end = Math.min(items.length, start + (focus < 0 ? defaultWindow : radius * 2 + 1))
+  const end = Math.min(items.length, start + (focus < 0 ? pageWindow : radius * 2 + 1))
 
-  const paging = (positions ? items.length > 0 : items.length > defaultWindow) && (
+  const paging = (positions ? items.length > 0 : items.length > pageWindow) && (
     <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
       {positions && (
         <Typography variant="body2" color="text.secondary">
@@ -110,25 +160,30 @@ export function TagOrderList<T extends { id: string }>({
             .replace('{total}', String(items.length))}
         </Typography>
       )}
+      {positions && (
+        <OrderPageSize
+          size={pageWindow}
+          choices={windowSizes}
+          disabled={locked || focus >= 0}
+          label={messages.templatePreparation.itemsPerPage}
+          onChange={(size) => {
+            setPageWindow(size)
+            setOffset(Math.floor(start / size) * size)
+          }}
+        />
+      )}
       {(positions || focus < 0) && (
-        <>
-          <Button
-            disabled={busy || focus >= 0 || start === 0}
-            onClick={() => {
-              setOffset(Math.max(0, start - defaultWindow))
-            }}
-          >
-            {labels.previous}
-          </Button>
-          <Button
-            disabled={busy || focus >= 0 || end >= items.length}
-            onClick={() => {
-              setOffset(end)
-            }}
-          >
-            {labels.next}
-          </Button>
-        </>
+        <OrderPageButtons
+          previousDisabled={locked || focus >= 0 || start === 0}
+          nextDisabled={locked || focus >= 0 || end >= items.length}
+          onPrevious={() => {
+            setOffset(Math.max(0, start - pageWindow))
+          }}
+          onNext={() => {
+            setOffset(end)
+          }}
+          labels={[labels.previous, labels.next]}
+        />
       )}
     </Stack>
   )
@@ -142,14 +197,20 @@ export function TagOrderList<T extends { id: string }>({
 
   function move(id: string, destination: number, keyboard = false) {
     const current = items.findIndex((item) => item.id === id)
-    if (current < 0 || destination < 0 || destination >= items.length || destination === current) {
+    if (
+      !canMove ||
+      current < 0 ||
+      destination < 0 ||
+      destination >= items.length ||
+      destination === current
+    ) {
       return
     }
     const next = [...items]
     const [item] = next.splice(current, 1)
     next.splice(destination, 0, item)
     if (focus < 0 && (destination < start || destination >= end)) {
-      setOffset(Math.max(0, destination - radius))
+      setOffset(Math.floor(destination / pageWindow) * pageWindow)
     }
     if (keyboard) {
       restoreFocus.current = id
@@ -157,7 +218,13 @@ export function TagOrderList<T extends { id: string }>({
     if (matching?.length) {
       setMatchSelection({ query, id: matching[match] })
     }
-    onChange(next)
+    setFailure('')
+    if (manual) {
+      const before = draft?.before ?? saved
+      setDraft(changedOrderIds(before, next).size > 0 ? { before, order: next } : undefined)
+    } else {
+      onChange(next)
+    }
     const confirmation = labels.movedNamed
       .replace('{name}', itemName(item))
       .replace('{position}', String(destination + 1))
@@ -165,51 +232,18 @@ export function TagOrderList<T extends { id: string }>({
     setStatus(confirmation)
   }
 
-  function startDrag(event: DragEvent<HTMLLIElement>, id: string, from: number) {
-    const list = rows.current
-    if (!list) {
-      return
-    }
-    const row = event.currentTarget
-    const bounds = row.getBoundingClientRect()
-    const positions = Array.from(list.children, (child) => child.getBoundingClientRect())
-    const session = {
-      id,
-      from,
-      destination: from,
-      step: bounds.height + (Number.parseFloat(window.getComputedStyle(list).rowGap) || 0),
-      rows: positions,
-    }
-
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', id)
-    row.dataset.dragPreview = ''
-    event.dataTransfer.setDragImage(row, event.clientX - bounds.left, event.clientY - bounds.top)
-    drag.current = session
-    setOpenTooltip(undefined)
-    requestAnimationFrame(() => {
-      delete row.dataset.dragPreview
-      if (drag.current?.id === id) {
-        setDragged(drag.current)
-      }
-    })
+  function openPosition(item: T, position: number) {
+    setDirect((current) => (current?.id === item.id ? undefined : item))
+    setTarget(String(position + 1))
   }
 
-  function prospectivePosition(event: DragEvent<HTMLOListElement>, session: DragSession) {
-    const index = session.rows.findIndex((rect) => event.clientY < rect.top + rect.height / 2)
-    const boundary = index < 0 ? end : start + index
-    return boundary > session.from ? boundary - 1 : boundary
-  }
-
-  function finishDrag() {
-    drag.current = null
-    setDragged(undefined)
-  }
+  const ordering = useOrderedRows(start, move)
+  const { dragged } = ordering
 
   return (
     <Stack gap={2}>
       {(search || matching !== undefined) && (
-        <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" inert={busy}>
+        <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" inert={locked}>
           {search && <Box sx={{ width: 'min(100%, 20.25rem)' }}>{search}</Box>}
           {matching !== undefined && (
             <>
@@ -229,7 +263,7 @@ export function TagOrderList<T extends { id: string }>({
                     selectMatch(-1)
                   }}
                 >
-                  <ChevronUp size={18} />
+                  <IconChevronUp size={18} />
                 </IconButton>
                 <IconButton
                   size="small"
@@ -239,7 +273,7 @@ export function TagOrderList<T extends { id: string }>({
                     selectMatch(1)
                   }}
                 >
-                  <ChevronDown size={18} />
+                  <IconChevronDown size={18} />
                 </IconButton>
               </Stack>
             </>
@@ -248,13 +282,13 @@ export function TagOrderList<T extends { id: string }>({
       )}
       <Panels align="start" columns={direct ? 'minmax(0, 1fr) 17.125rem' : 'minmax(0, 1fr)'}>
         <Stack minWidth={0}>
-          <Stack gap={orderRowGap} inert={busy}>
+          <Stack gap={orderRowGap} inert={locked}>
             {positions && (
               <Box
                 aria-hidden
                 sx={{
                   display: 'grid',
-                  gridTemplateColumns: orderColumns,
+                  gridTemplateColumns: grid,
                   columnGap: 1,
                   paddingInlineStart: 0.75,
                   paddingInlineEnd: 1.25,
@@ -269,9 +303,15 @@ export function TagOrderList<T extends { id: string }>({
                 >
                   {labels.position}
                 </Typography>
-                <Typography variant="listingMetadata" color="text.secondary" sx={{ pl: 1 }}>
-                  {labels.tagOrGroup}
-                </Typography>
+                <Box sx={{ minWidth: 0, containerType: 'inline-size' }}>
+                  {columns ? (
+                    <OrderColumns columns={columns} />
+                  ) : (
+                    <Typography variant="listingMetadata" color="text.secondary" sx={{ pl: 1 }}>
+                      {labels.tagOrGroup}
+                    </Typography>
+                  )}
+                </Box>
               </Box>
             )}
             <EntityDirectoryPresentation>
@@ -279,6 +319,7 @@ export function TagOrderList<T extends { id: string }>({
                 component="ol"
                 gap={0.5}
                 ref={rows}
+                data-ordered-table
                 start={start + 1}
                 sx={{
                   m: 0,
@@ -293,80 +334,42 @@ export function TagOrderList<T extends { id: string }>({
                       insetInline: 0,
                       top: (dragged.destination - start) * dragged.step,
                       height: dragged.rows[dragged.from - start]?.height,
-                      border: '1px dashed',
-                      borderColor: 'primary.main',
-                      borderRadius: 1,
+                      ...orderedDropSx,
                       pointerEvents: 'none',
                     },
                     '&::after': { content: '""', position: 'absolute', inset: 0, zIndex: 3 },
                   }),
                 }}
-                onDragEnter={(event) => {
-                  if (drag.current) {
-                    event.preventDefault()
-                  }
-                }}
-                onDragOver={(event) => {
-                  const session = drag.current
-                  if (session) {
-                    event.preventDefault()
-                    event.dataTransfer.dropEffect = 'move'
-                    const destination = prospectivePosition(event, session)
-                    if (destination !== session.destination) {
-                      drag.current = { ...session, destination }
-                      setDragged(drag.current)
-                    }
-                  }
-                }}
-                onDrop={(event) => {
-                  const session = drag.current
-                  if (session) {
-                    event.preventDefault()
-                    move(session.id, prospectivePosition(event, session))
-                    finishDrag()
-                  }
-                }}
+                onDragOver={ordering.over}
+                onDrop={ordering.drop}
               >
                 {items.slice(start, end).map((item, index) => {
                   const position = start + index
-                  const placeholder = dragged?.id === item.id
                   const active = picked?.id === item.id || dragged?.id === item.id
-                  let shift = 0
-                  if (dragged) {
-                    const { from, destination, step } = dragged
-                    if (position > from && position <= destination) {
-                      shift = -step
-                    } else if (position < from && position >= destination) {
-                      shift = step
-                    }
-                  }
                   return (
                     <DirectoryRow
                       key={item.id}
                       reorderable={positions ? 'listing' : 'editor'}
-                      dirty={changedIds?.has(item.id)}
+                      dirty={modified?.has(item.id)}
                       currentMatch={position === focus}
                       columns={{
-                        xs: positions ? orderColumns : '32px minmax(0, 1fr)',
+                        xs: positions ? grid : '32px minmax(0, 1fr)',
                       }}
-                      style={
-                        {
-                          '--admin-order-offset':
-                            shift === 0 ? 'none' : `translateY(${String(shift)}px)`,
-                          opacity: placeholder ? 0 : undefined,
-                          pointerEvents: placeholder ? 'none' : undefined,
-                        } as CSSProperties
-                      }
+                      style={ordering.rowStyle(position)}
                       onDragStart={(event) => {
-                        startDrag(event, item.id, position)
+                        if (!canMove) {
+                          return
+                        }
+                        setOpenTooltip(undefined)
+                        ordering.begin(event, event.currentTarget, item.id, position)
                       }}
-                      onDragEnd={finishDrag}
+                      onDragEnd={ordering.finish}
                     >
                       <Tooltip
                         title={labels.reorderItem}
                         open={!dragged && openTooltip === item.id}
                         onOpen={() => {
-                          if (!drag.current) {
+                          if (!dragged) {
                             setOpenTooltip(item.id)
                           }
                         }}
@@ -375,8 +378,7 @@ export function TagOrderList<T extends { id: string }>({
                         }}
                         disableTouchListener
                       >
-                        <IconButton
-                          size="small"
+                        <GripHandle
                           ref={(element) => {
                             if (element) {
                               handles.current.set(item.id, element)
@@ -384,19 +386,10 @@ export function TagOrderList<T extends { id: string }>({
                               handles.current.delete(item.id)
                             }
                           }}
-                          draggable
-                          sx={{
-                            cursor: dragged ? 'grabbing' : 'grab',
-                            width: 32,
-                            height: positions ? 42 : 36,
-                            borderRadius: 1,
-                            color: active ? 'primary.main' : 'text.secondary',
-                            bgcolor: active ? 'action.selected' : undefined,
-                            '[data-drag-preview] &': {
-                              bgcolor: 'action.selected',
-                              color: 'primary.main',
-                            },
-                          }}
+                          draggable={canMove}
+                          disabled={!canMove}
+                          active={active}
+                          dragging={Boolean(dragged)}
                           aria-label={labels.reorderPosition.replace(
                             '{position}',
                             String(position + 1),
@@ -426,17 +419,16 @@ export function TagOrderList<T extends { id: string }>({
                               }
                             }
                           }}
-                        >
-                          <GripVertical size={18} />
-                        </IconButton>
+                        />
                       </Tooltip>
                       {positions && (
                         <Typography variant="listingMetadata" color="text.secondary">
                           {position + 1}
                         </Typography>
                       )}
-                      <Box flex={1} minWidth={0}>
-                        {render(item)}
+                      <Box minWidth={0} sx={{ containerType: 'inline-size' }}>
+                        {columns ? <OrderColumns columns={columns} item={item} /> : render(item)}
+                        {rowDetails?.(item)}
                       </Box>
                       {positions && (
                         <Tooltip
@@ -446,6 +438,7 @@ export function TagOrderList<T extends { id: string }>({
                         >
                           <IconButton
                             size="small"
+                            disabled={!canMove}
                             sx={{
                               width: 32,
                               height: 40,
@@ -458,20 +451,22 @@ export function TagOrderList<T extends { id: string }>({
                             aria-label={labels.moveFrom.replace('{position}', String(position + 1))}
                             aria-expanded={direct?.id === item.id}
                             onClick={() => {
-                              setDirect((current) => (current?.id === item.id ? undefined : item))
-                              setTarget(String(position + 1))
+                              openPosition(item, position)
                             }}
                           >
-                            <MoveVertical size={18} />
+                            <IconArrowsVertical size={18} />
                           </IconButton>
                         </Tooltip>
                       )}
+                      {rowActions?.(item, position + 1, () => {
+                        openPosition(item, position)
+                      })}
                     </DirectoryRow>
                   )
                 })}
               </Stack>
             </EntityDirectoryPresentation>
-            {!footer && paging}
+            {!manual && paging}
             <Box
               role="status"
               sx={{
@@ -485,11 +480,23 @@ export function TagOrderList<T extends { id: string }>({
               {status}
             </Box>
           </Stack>
-          {footer?.(paging)}
+          {manual && (
+            <PersistenceControls
+              signature={dirty ? items.map((item) => item.id).join(',') : ''}
+              automatic={false}
+              pending={pending}
+              failure={failure || undefined}
+              action={labels.saveOrder}
+              mobileAction={labels.saveOrder}
+              blocked={disabled || (busy && !pending) ? 'reported-elsewhere' : false}
+              secondaryActions={paging}
+              onSave={save}
+            />
+          )}
         </Stack>
         {direct && (
           <Box
-            inert={busy}
+            inert={locked}
             sx={(theme) => ({
               [panelPairQuery]: {
                 pt: positions
@@ -531,6 +538,7 @@ export function TagOrderList<T extends { id: string }>({
                     variant="outlined"
                     sx={{ alignSelf: 'center' }}
                     disabled={
+                      !canMove ||
                       !(
                         Number.isInteger(Number(target)) &&
                         Number(target) >= 1 &&
@@ -551,5 +559,44 @@ export function TagOrderList<T extends { id: string }>({
         )}
       </Panels>
     </Stack>
+  )
+}
+
+function OrderColumns<T>({ columns, item }: { columns: OrderColumn<T>[]; item?: T }) {
+  return (
+    <Box
+      sx={{
+        gridTemplateColumns: item ? 'minmax(0, 1fr)' : undefined,
+        display: item ? 'grid' : 'none',
+        columnGap: 1,
+        '@container (min-width: 24rem)': {
+          display: 'grid',
+          gridTemplateColumns: `repeat(${String(columns.length)}, minmax(0, 1fr))`,
+        },
+      }}
+    >
+      {columns.map(({ label, render }) => (
+        <Box key={label} minWidth={0} sx={{ overflowWrap: 'anywhere' }}>
+          {item ? (
+            <Box role="group" aria-label={label}>
+              <Typography
+                component="span"
+                variant="listingMetadata"
+                color="text.secondary"
+                aria-hidden
+                sx={{ '@container (min-width: 24rem)': { display: 'none' } }}
+              >
+                {label} ·{' '}
+              </Typography>
+              {render(item)}
+            </Box>
+          ) : (
+            <Typography variant="listingMetadata" color="text.secondary">
+              {label}
+            </Typography>
+          )}
+        </Box>
+      ))}
+    </Box>
   )
 }

@@ -236,7 +236,6 @@ const referenceDefinitions: Partial<
       optionLabel: (value) =>
         [
           title(value) === record(value).id ? messages.entityList.untitled : title(value),
-          text(record(value).direction),
           record(value).hike_id
             ? messages.customHikeCollection
             : record(value).location_id

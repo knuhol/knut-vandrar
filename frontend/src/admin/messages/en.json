@@ -190,7 +190,6 @@
   "discovery_bounds": "Discovery bounds",
   "armDiscovery": "Arm discovery",
   "disarmDiscovery": "Disarm discovery",
-  "recordedPlanningRoute": "Optimise the actual route and use it as the route template",
   "stageCompletions": {
     "title": "Stage completion",
     "stage": "Stage",
@@ -201,10 +200,9 @@
     "completionTimestamp": "Completion date and time",
     "includeTime": "Include time",
     "statuses": {
-      "automatic": "Use automatic result",
-      "pending": "Incomplete",
-      "completed": "Completed",
-      "skipped": "Skipped"
+      "automatic": "Use automatic result ({status})",
+      "pending": "Pending",
+      "completed": "Completed"
     },
     "loadFailed": "Stage completion could not be loaded.",
     "saved": "Stage completion saved.",
@@ -241,8 +239,16 @@
   "adminSections": "Admin sections",
   "image": "Image",
   "removeImage": "Remove image",
+  "entityActions": {
+    "create": "Create {entity}",
+    "publish": "Publish {entity}",
+    "unpublish": "Unpublish {entity}",
+    "delete": "Delete {entity}",
+    "duplicate": "Duplicate {entity}",
+    "confirmPublish": "Publish this {entity}? It will become visible on the public site.",
+    "confirmUnpublish": "Unpublish this {entity}? It will be removed from the public site."
+  },
   "delete": "Delete ",
-  "create": "Create",
   "loading": "Loading…",
   "edit": "Edit",
   "noRecordsYet": "No records yet.",
@@ -326,7 +332,9 @@
   "hidePreview": "Hide preview",
   "keyboardShortcuts": {
     "commandEnter": "⌘ ↵",
-    "controlEnter": "Ctrl ↵"
+    "controlEnter": "Ctrl ↵",
+    "commandShiftEnter": "⌘ ⇧ ↵",
+    "controlShiftEnter": "Ctrl Shift ↵"
   },
   "previewMarkdown": "Preview Markdown",
   "unableToSignIn": "Unable to sign in",
@@ -558,6 +566,7 @@
     "publishLocale": "Publish the {language} version of {page} at {pathname}?",
     "unpublishLocale": "Remove the {language} version of {page} from {pathname}? Its content remains available as a draft.",
     "deleteLocation": "Permanently delete “{name}”, including its logo and descriptions?",
+    "locationUnpublishDependencies": "Unpublish or reassign linked hikes before unpublishing this location.",
     "locationDependencies": "Resolve the linked hikes and route templates before deleting this location.",
     "pageCaptions": {
       "page_key": "Page",
@@ -619,63 +628,92 @@
   "achievementOrderInvalid": "Sort order must be a non-negative integer.",
   "achievementDeleteConfirmation": "“{name}” and its translations will be permanently deleted.",
   "loadMoreAchievements": "Load more achievements",
+  "templatePreparation": {
+    "title": "Route template preparation",
+    "upload": "Upload GPX or ZIP",
+    "metadata": "Add Plotaroute JSON",
+    "orientation": "Canonical orientation",
+    "preserve": "Preserve imported direction",
+    "reverse": "Reverse imported direction",
+    "required": "Choose a canonical orientation to create the template.",
+    "nameRequired": "Enter the template name.",
+    "itemsPerPage": "Items per page",
+    "chooseFile": "Choose a GPX or ZIP file.",
+    "waiting": "Wait for the route preview before saving.",
+    "canonical": "Canonical itinerary preview",
+    "imported": "Imported itinerary preview",
+    "omitted": "{count} of {total} stages omitted",
+    "missing": "Endpoint names unavailable",
+    "traversal": "Hike traversal",
+    "recorded": "Recorded traversal",
+    "common": "Route name is the same for all stages",
+    "commonHelp": "Use this optional name on every stage.",
+    "replaceNames": "Saving copies “{name}” into all {count} stages. This replaces any different route names already entered for individual stages.",
+    "clearNames": "Saving clears the route names of all {count} stages."
+  },
   "trackCollections": {
-    "create": "Create route template",
-    "searchUnfinishedImports": "Search unfinished imports",
-    "noUnfinishedImports": "There are no unfinished imports.",
-    "template": "Template and stages",
-    "review": "Review route",
-    "templateIdentity": "Template identity",
+    "entity": "route template",
     "templateName": "Template name",
     "routeStage": "Selected stage",
-    "routeDetails": "Route details",
-    "reviewProgress": "{reviewed} of {total} stages reviewed",
-    "source": "Source files",
-    "plotaroute": "Plotaroute export",
     "saveTemplate": "Save route template",
-    "deleteReview": "Delete unfinished import",
-    "confirmDeleteReview": "Permanently delete the unfinished import “{name}” and its review progress?",
+    "review": {
+      "start": "Review stages",
+      "title": "Stage review",
+      "exit": "Exit review",
+      "position": "Stage {position} of {total}",
+      "first": "This is the first stage.",
+      "last": "This is the last stage.",
+      "previous": "Save and previous",
+      "next": "Save and next",
+      "finish": "Save and finish"
+    },
     "deleteCollection": "Delete route template",
     "confirmDelete": "Permanently delete the route template “{name}”?",
-    "reviewSourceChanged": "The saved archive changed. Review the current stages and your edits before saving again.",
-    "deleteDependencies": "Resolve the location assignment, current selections or saved stage results shown under linked entities before deleting this template.",
-    "detachTrail": "Remove location assignment",
-    "restoreTrailAssignment": "Restore location assignment",
-    "detachTrailConfirmation": "Remove this template’s location assignment? Any hike using this template keeps its selection and saved stage results.",
+    "unpublishDependencies": "Replace this template on published hikes before unpublishing it.",
+    "deleteDependencies": "Replace this template on the hikes that use it before deleting it.",
     "roles": {
       "owner": "Owner",
-      "selected": "Current selection",
-      "stages": "Saved stage results"
+      "selected": "Current selection"
     },
     "categories": {
-      "unattached": "Unattached",
       "trail": "Linked to locations",
       "hike": "Linked to hikes"
     },
-    "routeName": "Route name",
-    "acceptRoute": "Accept route",
     "title": "Route templates",
-    "uploadZip": "Import a route template from Plotaroute (ZIP)",
-    "replaceZip": "Upload updated route template (ZIP)",
-    "zipHelp": "Include the Plotaroute extension’s JSON manifest and GPX files.",
-    "loadReviews": "Find unfinished imports",
-    "internalName": "Route template name",
-    "direction": "Trail direction",
-    "forward": "Forward",
-    "backward": "Backward",
-    "invalidStages": "Upload a corrected ZIP to resolve these stages.",
-    "showIssues": "Show import issues",
-    "stagePicker": "Review stage",
-    "stageName": "Stage name",
-    "stageNumber": "Stage number (optional)",
+    "routeName": "Route name",
+    "stageNumber": "Official stage number",
     "start": "Start name",
     "end": "End name",
-    "unreviewed": "Unreviewed",
-    "saveReview": "Save review progress",
-    "acceptNext": "Accept and next",
-    "acceptAll": "Accept all valid stages",
-    "finish": "Save route template",
-    "attachTrail": "Assign to existing trail"
+    "upload": "Upload GPX or ZIP",
+    "location": "Owning location",
+    "metadata": "Template details",
+    "duplicate": "Duplicate route template",
+    "promote": "Promote to reusable",
+    "addStage": "Add stage",
+    "replaceGeometry": "Replace GPX",
+    "removeStage": "Remove stage",
+    "management": {
+      "title": "Stage management",
+      "count": "{count} stages",
+      "single": "1 stage",
+      "empty": "Add the first stage to this itinerary.",
+      "official": "Official no.",
+      "start": "Start",
+      "end": "End",
+      "actions": "Actions for position {position} · {name}",
+      "removeConfirm": "Remove {name} (position {position}) from this draft route template? The remaining stages move up in order and keep their official stage numbers.",
+      "saveOrderFirst": "Save the stage order or restore the saved order before making other changes.",
+      "saveDetails": "Save or discard changes in Template details before editing the itinerary.",
+      "missingOwner": "This template needs an owning location before its itinerary can be edited.",
+      "missingValue": "—"
+    },
+    "structureRestrictions": {
+      "published": "Unpublish this template to edit its stages.",
+      "used": "This template is used by existing hikes.",
+      "hikeOwned": "The route of a hike-specific template cannot be modified."
+    },
+    "publish": "Publish route template",
+    "unpublish": "Unpublish route template"
   },
   "hikeWorkflow": {
     "route": "Route template and time zone",
@@ -690,6 +728,7 @@
     "confirmPublish": "Publish this hike? It will become visible to the public.",
     "publishable": "Ready to publish",
     "notPublishable": "Publishing requirements incomplete",
+    "locationTranslationRequired": "{field} ({language}) is required for publication. Update it in the linked location.",
     "publicationChanged": "This hike changed after it was loaded. Review the refreshed values, then select Publish hike again.",
     "saveBeforePublishing": "Save changes before publishing",
     "ready": "Ready",
@@ -710,7 +749,6 @@
     "cards": "{count} cards"
   },
   "hikeImport": {
-    "afterTracking": "Actual route and inReach files can be imported after the hike ends.",
     "outcomes": {
       "applied": "Added {count} points.",
       "duplicates": "{count} points were already saved.",
@@ -720,7 +758,6 @@
       "totals": "Updated hike totals or timestamps."
     },
     "applyingSources": "Importing files and prefilling hike data…",
-    "refreshingPrefilled": "Refreshing the editor with imported data…",
     "noTemplate": "No route template",
     "routeMode": "Route template source",
     "stageless": "Upload a route template",
@@ -730,11 +767,17 @@
       "recorded": "Upload the route you walked as GPX recordings or a ZIP with numbered parts.",
       "mapshare": "Upload the Garmin MapShare KML export with your inReach tracking points."
     },
+    "gpxFile": "1 GPX file",
+    "gpxFiles": "{count} GPX files",
+    "planningRequired": "Upload a GPX file or ZIP to create a route template.",
+    "recordedRequired": "Upload a GPX recording to derive the route template from your actual route.",
     "archivePart": "1 part",
     "archiveParts": "{count} parts",
+    "overlappingRecordings": "Recording periods overlap. The recordings are kept in the displayed order.",
     "reviewOrder": "Review file order",
     "timestampOrderConflict": "Recorded timestamps overlap or disagree with the filename order. The tracks will follow the filename order.",
     "locationMode": "Hiking location",
+    "locationMissing": "Select an existing hiking location.",
     "existingLocation": "Select existing location",
     "createArea": "Create hiking area",
     "areaName": "Hiking area name",
@@ -742,7 +785,7 @@
     "multipleTimeZones": "The route crosses time zones. Choose one for the hike.",
     "suggestedTimeZone": "Suggested from the route coordinates.",
     "chooseTimeZone": "You can enter an IANA time zone, such as Europe/Stockholm.",
-    "fieldBadge": "Can be filled from import",
+    "resolveTimeZone": "Set a valid hike time zone to edit local dates.",
     "km": "km",
     "metres": "m",
     "chooseFiles": "Choose route sections (default: entire template)",
@@ -752,14 +795,38 @@
     "mapshare": "inReach tracking (KML)",
     "remove": "Remove",
     "collection": "Route template",
-    "unattachedCollectionHelp": "Choose a route template without a trail assignment.",
     "title": "Hike title",
     "status": "Hike status",
     "planned": "Planned",
     "completed": "Completed",
-    "add": "Add to this hike",
-    "create": "Create draft",
-    "publish": "Publish hike"
+    "publish": "Publish hike",
+    "plan": "Plan a hike",
+    "past": "Document a past hike",
+    "required": "Required information",
+    "optional": "Optional preparation",
+    "derive": "Derive a route template from the actual route",
+    "noneAvailable": "This location has no reusable route templates.",
+    "lockedKml": "This hike has collected live inReach observations. KML import is disabled.",
+    "noSourcesOngoing": "Actual route files can be changed after the hike ends.",
+    "replaceSource": "Replace the current {source} dataset with this upload?",
+    "removeSource": "Remove the current {source} dataset and recalculate fields that use it?",
+    "replaceTemplate": "Replace the route template? This resets every stage result, including manual corrections, and the stopping stage. If the superseded template belongs to this hike and has no remaining dependencies, it will be deleted.",
+    "resetCalendar": "Recalculate overnight stays and stages? This removes their manual corrections and keeps the original observations.",
+    "unpublishOngoing": "Change the hike lifecycle before unpublishing it.",
+    "dateReadOnly": "This date is read-only for the selected lifecycle.",
+    "finishConfirmation": "Finish the hike and stop tracking? The app will try one final MapShare retrieval.",
+    "uploadRoute": "Upload a custom route",
+    "previewPoints": "{count} points",
+    "datasetOutcome": "{applied} points applied · {duplicates} duplicates · {excluded} excluded",
+    "datasetRemoved": "Dataset removed.",
+    "pendingRemoval": "Removal pending. Save actual route files to apply it.",
+    "undoRemoval": "Undo removal",
+    "removeDataset": "Remove saved dataset",
+    "legacyTrackingEvidence": "Saved observations are available. The original source file is unavailable.",
+    "datasetsChanged": "The saved hike changed while these files were pending. Apply the pending changes to the latest saved data?",
+    "unpublishToReplace": "Unpublish the hike before attaching a new draft template.",
+    "addTemplate": "Attach route template",
+    "elapsed": "{hours} h {minutes} min"
   },
   "directories": {
     "collection": {
@@ -771,7 +838,6 @@
     "upcoming": "Upcoming",
     "undated": "Date unknown",
     "selected": "Selected",
-    "stageProgress": "Stage progress",
     "unassigned": "Unassigned",
     "noMembers": "No linked locations",
     "chooseHike": "Choose a hike",
@@ -860,6 +926,7 @@
     },
     "templateFirst": "Select and save a route template to manage stage completion.",
     "noStages": "This route template has no stages.",
+    "singleStageCompletion": "Stage completion is only applicable to hikes with more than one stage.",
     "noFields": "This section does not apply to the current selection.",
     "afterSaving": "Save changes to edit translations.",
     "linkedHikes": "Linked hikes",
@@ -880,6 +947,7 @@
       "ascent_m": "Ascent (m)",
       "country_codes": "Country codes",
       "kind": "Location type",
+      "stop_stage": "Stopping stage",
       "hike_id": "Owning hike"
     },
     "stoppingReason": "Used when a hike is aborted.",
@@ -903,9 +971,6 @@
     "failed": "Save failed",
     "invalid": "Check highlighted fields",
     "saveSection": "Save {section}",
-    "createDraft": "Create draft",
-    "publish": "Publish page",
-    "unpublish": "Unpublish page",
     "confirmPublish": "Publish this language version on the public site?",
     "confirmUnpublish": "Remove this language version from the public site?",
     "keepMine": "Keep my edit",
@@ -923,7 +988,8 @@
     "uploading": "Uploading…",
     "importing": "Importing…",
     "processing": "Processing…",
-    "publishing": "Publishing hike…",
+    "publishing": "Publishing…",
+    "unpublishing": "Unpublishing…",
     "deleting": "Deleting…",
     "missing": "Required for publication.",
     "date": "Enter a valid date.",
@@ -943,7 +1009,6 @@
     "saveOrder": "Save photo order",
     "waitCardUrl": "Enter a URL for each new card to begin autosaving.",
     "waitTitle": "Enter the achievement title to begin autosaving.",
-    "waitStage": "Enter the completion date or time to autosave.",
     "waitStay": "Enter coordinates, the first date and the number of nights to autosave.",
     "finishNew": "Save or remove the new achievement first.",
     "loadAll": "Load all records first.",
@@ -961,10 +1026,55 @@
     "saveAchievement": "Save achievement",
     "savePhoto": "Save photo text",
     "saveStay": "Save stay",
+    "revertWands": "Revert wand changes",
     "saveStage": "Save stage completion",
     "waitOperation": "Wait for the current operation to finish."
   },
+  "bulkWands": {
+    "enable": "Enable all wands",
+    "disable": "Disable all wands",
+    "saveFirst": "Save or discard your changes before updating all wands.",
+    "stages": {
+      "enable": "Immediately apply the highest-priority eligible source to each stage result in the selected itinerary. Protected manual values, including historical stage completion dates and times, may be replaced. If a stage has no eligible source, its current result is kept.",
+      "disable": "Keep and protect the current results for every applicable stage in the selected itinerary. Automatic updates to these results stay off until their wands are enabled again."
+    },
+    "overnightStays": {
+      "enable": "Enable the stay register and all applicable wands on individual overnight stays. Each wand immediately applies its highest-priority eligible source. This may add missing stays and replace protected manual values. Values with no eligible source are kept.",
+      "disable": "Turn off the stay register and all applicable stay wands. Existing stays and their current values are kept and protected from automatic updates. Automatic additions stop until the register wand is enabled again."
+    }
+  },
   "confirmActions": {
+    "enableStageWands": {
+      "title": "Enable all stage wands?",
+      "button": "Enable all wands",
+      "icon": "wand"
+    },
+    "disableStageWands": {
+      "title": "Disable all stage wands?",
+      "button": "Disable all wands",
+      "icon": "wandOff"
+    },
+    "enableStayWands": {
+      "title": "Enable all overnight stay wands?",
+      "button": "Enable all wands",
+      "icon": "wand"
+    },
+    "disableStayWands": {
+      "title": "Disable all overnight stay wands?",
+      "button": "Disable all wands",
+      "icon": "wandOff"
+    },
+    "replaceRouteNames": {
+      "title": "Use one route name for all stages?",
+      "button": "Use route name",
+      "destructive": true
+    },
+    "removeStage": {
+      "title": "Remove this stage?",
+      "button": "Remove stage",
+      "destructive": true,
+      "destructivePrimary": true
+    },
     "detachTrail": {
       "title": "Remove the location assignment?",
       "button": "Remove assignment",
@@ -1094,6 +1204,16 @@
       "title": "Delete “{subject}”?",
       "button": "Delete group",
       "destructive": true
+    },
+    "replace": {
+      "title": "Change the dataset?",
+      "button": "Apply change",
+      "destructive": true
+    },
+    "resetCalendar": {
+      "title": "Reset stays and stages?",
+      "button": "Recalculate",
+      "destructive": true
     }
   },
   "validation": {
@@ -1112,7 +1232,6 @@
     "achievement": "achievement",
     "photo": "photo",
     "stay": "stay",
-    "review": "unfinished import",
     "collection": "route template"
   },
   "deleteHikeDetail": "Deleting “{name}” permanently removes its translations, photos, achievements, overnight stays and stage overrides.",
@@ -1121,6 +1240,7 @@
     "changeLocationWithTemplate": "Changing the location keeps the selected route template. If it belongs to a different location, select a replacement before saving.",
     "changeRouteTemplate": "Saving replaces the route template and clears this hike’s saved results for the previous template. Other hikes keep their selections and stage results.",
     "recordingsSummary": "Actual route GPX/ZIP and inReach KML",
+    "automationConflict": "Tracking data was saved. Some automatic values need review before they can be applied.",
     "deleteCard": "Delete card",
     "deleteAchievement": "Delete achievement",
     "deletePhoto": "Delete photo",
@@ -1226,6 +1346,9 @@
     "hidePassword": "Hide password"
   },
   "developer": {
+    "recalculate": "Recalculate hike",
+    "recalculating": "Recalculating hike",
+    "recalculated": "Hike recalculated.",
     "title": "Dev tools",
     "duplicateTitle": "Create hike duplicate for replay",
     "source": "Completed source hike",
@@ -1253,7 +1376,7 @@
     "title": "Field workspace",
     "fieldTest": "Field test",
     "settings": "Garmin inReach settings",
-    "testRequired": "Run a successful field test before starting a hike or arming discovery.",
+    "testRequired": "Run a successful field test before arming discovery.",
     "testExpired": "Field test expired. Test again to start a hike or arm discovery.",
     "testRemaining": "Valid for {minutes} min",
     "discovery": "Automatic hike discovery",
@@ -1338,7 +1461,11 @@
     "minutes": "{minutes} min",
     "hoursMinutes": "{hours} h {minutes} min",
     "hours": "{hours} h",
-    "daysHours": "{days} d {hours} h"
+    "daysHours": "{days} d {hours} h",
+    "tracking_start_at": "Tracking start boundary",
+    "tracking_end_at": "Tracking end boundary",
+    "route_direction": "Direction",
+    "configureTrackingToStart": "Configure Garmin MapShare before starting a hike."
   },
   "garmin": {
     "title": "Garmin inReach",
@@ -1410,8 +1537,6 @@
     "appliesTo": "Applies to",
     "newTag": "New tag",
     "newGroup": "New group",
-    "createTag": "Create tag",
-    "createGroup": "Create group",
     "tagDetails": "Tag details",
     "groupDetails": "Group details",
     "standalone": "Standalone tag",
@@ -1441,7 +1566,6 @@
     "previous": "Previous",
     "next": "Next",
     "nextMatch": "Next match",
-    "addTag": "Add tag",
     "addTags": "Add tags",
     "alreadyAssigned": "Already assigned",
     "selectionFailed": "Could not select the tag. Try again.",
@@ -1476,10 +1600,16 @@
       "edited": "Edited: {name}"
     },
     "usage": "Usage",
-    "usageCount": { "one": "{count} entity", "other": "{count} entities" },
+    "usageCount": {
+      "one": "{count} entity",
+      "other": "{count} entities"
+    },
     "unused": "This tag is currently unused.",
     "matchesMember": "Matches member: {name}",
-    "memberCount": { "one": "{count} tag", "other": "{count} tags" },
+    "memberCount": {
+      "one": "{count} tag",
+      "other": "{count} tags"
+    },
     "separateTag": "Create a separate tag",
     "useExisting": "Use existing tag",
     "reorder": "Reorder tags",
@@ -1535,5 +1665,64 @@
     "missingStart": "Enter a start stage or clear the end stage.",
     "missingEnd": "Enter an end stage or clear the start stage.",
     "noTemplate": "Select a route template to choose stages."
+  },
+  "routeScope": {
+    "scope": "Route scope",
+    "whole": "All stages",
+    "range": "Select stages",
+    "direction": "Direction",
+    "forward": "Forward",
+    "backward": "Backward",
+    "startStage": "Start stage",
+    "endStage": "End stage",
+    "endpoints": "{name} · {start} → {end}",
+    "required": "Choose a direction relative to the template.",
+    "rangeRequired": "Choose both stage boundaries.",
+    "unknownEndpoint": "Unnamed endpoint",
+    "stagePosition": "Stage {position}",
+    "replacementOngoing": "The current template cannot be replaced while the hike is ongoing."
+  },
+  "apiErrors": {
+    "network": "Could not reach the application. Check the connection and try again.",
+    "server": "The server could not complete the request. Please try again.",
+    "unavailable": "The application service is unavailable. Please try again.",
+    "unexpectedResponse": "The server returned an unexpected response. Please refresh to check the saved state.",
+    "oversized": "The request exceeds the upload size limit.",
+    "uploadSize": "The upload is {actual} bytes. The limit is {limit} bytes.",
+    "bodyUnreadable": "Could not read the request. Please try again.",
+    "rejected": "The request could not be completed (HTTP {status})."
+  },
+  "wand": {
+    "title": "Field automation",
+    "sectionEnabled": "All applicable field automation enabled",
+    "current": "Current source",
+    "potential": "Source priority",
+    "retained": "No eligible source. The existing value is retained.",
+    "protectedValue": "The current value is protected.",
+    "switch": "Wand",
+    "inUse": "In use",
+    "oneNight": "1 night",
+    "nights": "{count} nights",
+    "unavailable": "Unavailable",
+    "applyManual": "Apply as manual value",
+    "consequence": "Applying another source turns the wand off.",
+    "enable": "Enable automation",
+    "disable": "Protect this value",
+    "manual": "Manual",
+    "useValue": "Use {value}",
+    "group": "Applies to {fields}",
+    "saveFirst": "Save field edits to change the automation setting.",
+    "sources": {
+      "recorded": "Recorded GPX",
+      "planned": "Selected route template",
+      "live": "Live inReach",
+      "mapshare": "Imported inReach KML",
+      "reverse_geocoding": "Reverse geocoding",
+      "first_pending": "First pending stage",
+      "coordinate_match": "Stopping coordinates",
+      "osm": "OpenStreetMap accommodation",
+      "tent": "Tent fallback",
+      "manual": "Manual"
+    }
   }
 }

@@ -30,7 +30,16 @@ export function draftPath(path: string, owner: string | null) {
 
 const labels = messages.persistence
 
-export function OperationStatus({ label }: { label: string }) {
+export function OperationStatus({ label, top = false }: { label: string; top?: boolean }) {
+  if (top) {
+    return (
+      <LinearProgress
+        data-entity-action-progress
+        aria-label={label}
+        sx={{ position: 'absolute', insetInline: 0, top: 0 }}
+      />
+    )
+  }
   return (
     <Stack spacing={1} role="status" sx={{ width: '100%' }}>
       <Typography variant="body2">{label}</Typography>
@@ -56,6 +65,7 @@ export function PersistenceControls({
   action = messages.save,
   mobileAction = messages.save,
   failure,
+  failed = false,
   operation,
   onSave,
   submit = false,
@@ -65,21 +75,24 @@ export function PersistenceControls({
   showMode = true,
   secondaryActions,
   inlineActions,
+  saveActions,
 }: {
   persisted?: boolean
   signature: string
   pending?: boolean
-  blocked?: boolean
+  blocked?: boolean | 'reported-elsewhere'
   automatic?: boolean
   action?: string
   mobileAction?: string
   failure?: string
+  failed?: boolean
   operation?: string
   onSave: (explicit: boolean) => void | Promise<void | false>
   submit?: boolean
   waiting?: string
   invalid?: boolean
   showMode?: boolean
+  saveActions?: ReactNode
   secondaryActions?: ReactNode
   inlineActions?: ReactNode
   reason?: string
@@ -120,7 +133,7 @@ export function PersistenceControls({
   }, [auto, signature, attempted, pending, blocked, waiting])
   const state = pending
     ? 'saving'
-    : failure
+    : failure || failed
       ? 'failed'
       : signature && (persisted || !waiting)
         ? 'unsaved'
@@ -133,7 +146,7 @@ export function PersistenceControls({
     failure ||
     reason ||
     (!persisted && eligibilityHint) ||
-    (blocked && !pending && labels.waitOperation)
+    (blocked === true && !pending && labels.waitOperation)
   return (
     <Box
       data-persistence={state}
@@ -149,29 +162,30 @@ export function PersistenceControls({
           gap={1.5}
           sx={{ minWidth: 0 }}
         >
-          {(!auto || failure) && (
-            <Button
-              variant="contained"
-              type={submit ? 'submit' : 'button'}
-              disabled={pending || blocked}
-              onClick={
-                submit
-                  ? undefined
-                  : () => {
-                      void attempt(true)
-                    }
-              }
-            >
-              {auto ? messages.retry : mobile ? mobileAction : action}
-            </Button>
-          )}
+          {saveActions ??
+            ((!auto || failure || failed) && (
+              <Button
+                variant="contained"
+                type={submit ? 'submit' : 'button'}
+                disabled={pending || Boolean(blocked)}
+                onClick={
+                  submit
+                    ? undefined
+                    : () => {
+                        void attempt(true)
+                      }
+                }
+              >
+                {auto ? messages.retry : mobile ? mobileAction : action}
+              </Button>
+            ))}
           <Stack>
             {showMode && (
               <Typography variant="caption" color="text.secondary">
                 {auto ? labels.autosave : labels.explicit}
               </Typography>
             )}
-            {invalid && !pending && !failure ? (
+            {invalid && !pending && !failure && !failed ? (
               <PersistenceValidation />
             ) : (
               <Typography

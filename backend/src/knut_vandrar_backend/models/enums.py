@@ -10,6 +10,11 @@ class HikeStatus(StrEnum):
     ABORTED = "aborted"
 
 
+class RouteDirection(StrEnum):
+    FORWARD = "forward"
+    BACKWARD = "backward"
+
+
 class LocationKind(StrEnum):
     TRAIL = "trail"
     AREA = "area"

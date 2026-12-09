@@ -5,6 +5,7 @@ export const messages = {
     Site: {
       ongoingHikeLink: 'Jag vandrar!',
       hikeLiveBadge: 'Live',
+      hikeAwaitingDeparture: 'Väntar på avfärd',
       ongoingHikeCompact: 'På tur',
       hikeOverview: 'Översikt',
       expandAllChapters: 'Visa alla kapitel',
@@ -22,6 +23,7 @@ export const messages = {
       moreAboutArea: 'Mer om vandringsområdet',
       scrollForMore: 'Scrolla för att läsa mer',
       map: {
+        plannedFinish: 'Planerat mål · {place}',
         overnights: 'Övernattningar',
         closeOvernight: 'Stäng övernattningsdetaljer',
         stageMode: 'Välj etapp på kartan',
@@ -56,7 +58,6 @@ export const messages = {
         stageState: {
           pending: 'Ej slutförd',
           completed: 'Slutförd',
-          skipped: 'Överhoppad',
         },
         presumedOvernight: 'Förmodad övernattning',
         nightNumber: 'Natt {number, number}',
@@ -170,7 +171,8 @@ export const messages = {
       journey: {
         title: 'Rutt och övernattningar',
         route: 'Vandringens karaktär',
-        stages: 'Etapper {from, number}–{to, number}',
+        singleStage: 'Etapp {number}',
+        stages: 'Etapper {from}–{to}',
         plannedNights: 'Planerade övernattningar',
         overnights: 'Övernattningar',
       },
@@ -286,6 +288,7 @@ export const messages = {
       countries: 'Länder',
       start: 'Start',
       finish: 'Mål',
+      stoppingPoint: 'Avbrottsplats',
       stage: 'etapp {number}',
       openInGoogleMaps: 'Öppna {place} i Google Maps',
       dates: 'Datum',
@@ -354,6 +357,7 @@ export const messages = {
     Site: {
       ongoingHikeLink: 'I’m hiking!',
       hikeLiveBadge: 'Live',
+      hikeAwaitingDeparture: 'Awaiting departure',
       ongoingHikeCompact: 'Hiking',
       hikeOverview: 'Hike overview',
       expandAllChapters: 'Expand all chapters',
@@ -371,6 +375,7 @@ export const messages = {
       moreAboutArea: 'More about the hiking area',
       scrollForMore: 'Scroll for more',
       map: {
+        plannedFinish: 'Planned finish · {place}',
         overnights: 'Overnight stays',
         closeOvernight: 'Close overnight details',
         stageMode: 'Select stages on the map',
@@ -405,7 +410,6 @@ export const messages = {
         stageState: {
           pending: 'Not completed',
           completed: 'Completed',
-          skipped: 'Stage skipped',
         },
         presumedOvernight: 'Presumed overnight stay',
         nightNumber: 'Night {number, number}',
@@ -509,7 +513,8 @@ export const messages = {
       journey: {
         title: 'Route and overnight stays',
         route: 'Hike characteristics',
-        stages: 'Stages {from, number}–{to, number}',
+        singleStage: 'Stage {number}',
+        stages: 'Stages {from}–{to}',
         plannedNights: 'Planned overnight stays',
         overnights: 'Overnight stays',
       },
@@ -624,6 +629,7 @@ export const messages = {
       countries: 'Countries',
       start: 'Start',
       finish: 'Finish',
+      stoppingPoint: 'Stopping point',
       stage: 'stage {number}',
       openInGoogleMaps: 'Open {place} in Google Maps',
       dates: 'Dates',
@@ -692,6 +698,7 @@ export const messages = {
     Site: {
       ongoingHikeLink: 'Právě hikuju!',
       hikeLiveBadge: 'Živě',
+      hikeAwaitingDeparture: 'Čeká se na odchod',
       ongoingHikeCompact: 'Hikuju',
       hikeOverview: 'Přehled hiku',
       expandAllChapters: 'Rozbalit všechny kapitoly',
@@ -707,6 +714,7 @@ export const messages = {
       moreAboutArea: 'Více o turistické oblasti',
       scrollForMore: 'Posuň níž pro další obsah',
       map: {
+        plannedFinish: 'Plánovaný cíl · {place}',
         overnights: 'Přenocování',
         closeOvernight: 'Zavřít podrobnosti o přenocování',
         stageMode: 'Vybrat etapu na mapě',
@@ -741,7 +749,6 @@ export const messages = {
         stageState: {
           pending: 'Nedokončená',
           completed: 'Dokončená',
-          skipped: 'Vynechaná',
         },
         presumedOvernight: 'Předpokládané přenocování',
         nightNumber: 'Noc {number, number}',
@@ -853,7 +860,8 @@ export const messages = {
       journey: {
         title: 'Trasa a noclehy',
         route: 'Charakteristika hiku',
-        stages: 'Etapy {from, number}–{to, number}',
+        singleStage: 'Etapa {number}',
+        stages: 'Etapy {from}–{to}',
         plannedNights: 'Plánované noclehy',
         overnights: 'Noclehy',
       },
@@ -971,6 +979,7 @@ export const messages = {
       countries: 'Státy',
       start: 'Start',
       finish: 'Cíl',
+      stoppingPoint: 'Místo ukončení',
       stage: 'etapa {number}',
       openInGoogleMaps: 'Otevřít {place} v Google Maps',
       dates: 'Datum',

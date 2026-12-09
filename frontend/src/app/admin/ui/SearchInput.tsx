@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { IconButton, InputAdornment, TextField } from '@mui/material'
-import { Search, X } from 'lucide-react'
+import { IconSearch, IconX } from '@tabler/icons-react'
 
 import messages from '@/admin/messages/en.json'
 
@@ -26,7 +26,7 @@ export function SearchInput({
         input: {
           startAdornment: (
             <InputAdornment position="start">
-              <Search size={18} aria-hidden />
+              <IconSearch size={18} aria-hidden />
             </InputAdornment>
           ),
           endAdornment: value ? (
@@ -40,7 +40,7 @@ export function SearchInput({
                   input.current?.focus()
                 }}
               >
-                <X size={18} aria-hidden />
+                <IconX size={18} aria-hidden />
               </IconButton>
             </InputAdornment>
           ) : undefined,

@@ -54,6 +54,7 @@ class OvernightStayRead(OvernightDetails):
     provisional_date: date | None = None
     stationary_since: datetime | None = None
     manual: bool = False
+    automation: dict[str, dict[str, object]] = Field(default_factory=dict)
     location_status: LocationStatus = "unverified"
 
     @field_validator("arrival_at", "departure_at", "stationary_since", mode="before")

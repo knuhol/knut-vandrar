@@ -37,7 +37,7 @@ export function Locations({ resource }: { resource: Resource }) {
         resource={resource.name}
         label={resource.label}
         identities={groups.map(({ entity }) => entity)}
-        createHref={adminHref(resource.name, 'new')}
+        create={{ href: adminHref(resource.name, 'new'), entity: resource.kind }}
       >
         <ListOptions options={options} label={resource.label} />
       </ResourceListHeader>

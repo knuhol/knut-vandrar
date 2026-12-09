@@ -15,6 +15,7 @@ from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.models.tracking import HikeReplay
+from knut_vandrar_backend.tags.service import assignments, write_assignments
 from knut_vandrar_backend.tracking import replay
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.tracking.fixtures import load_recording
@@ -77,8 +78,6 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
         "time_zone",
         "named_route_name",
         "named_route_url",
-        "start_stage",
-        "end_stage",
         "start_point",
         "end_point",
         "start_latitude",
@@ -97,6 +96,7 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
         )
     db.add(clone)
     db.flush()
+    write_assignments(db, clone, assignments(db, source))
     if source.track_collection_id:
         collection = db.get(
             TrackCollection, source.track_collection_id, with_for_update={"read": True}
@@ -110,27 +110,39 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
                 source_id=collection.source_id,
                 name=f"Replay — {collection.name[:245]} · {clone.id}",
                 details=collection.details,
+                published=collection.published,
             )
             db.add(copied)
             db.flush()
-            db.add_all(
-                TrackRoute(
-                    collection_id=copied.id,
-                    source_id=route.source_id,
-                    digest=route.digest,
-                    details=route.details,
-                    overrides=route.overrides,
+            mapping = {}
+            for route in db.scalars(
+                select(TrackRoute).where(TrackRoute.collection_id == collection.id)
+            ):
+                copied_id = uuid4()
+                mapping[route.id] = copied_id
+                db.add(
+                    TrackRoute(
+                        id=copied_id,
+                        collection_id=copied.id,
+                        source_id=route.source_id,
+                        digest=route.digest,
+                        details=route.details,
+                        overrides=route.overrides,
+                        position=route.position,
+                        reverse_geometry=route.reverse_geometry,
+                    )
                 )
-                for route in db.scalars(
-                    select(TrackRoute).where(TrackRoute.collection_id == collection.id)
-                )
-            )
+            clone.start_stage = mapping.get(source.start_stage) if source.start_stage else None
+            clone.end_stage = mapping.get(source.end_stage) if source.end_stage else None
             collection = copied
+        else:
+            clone.start_stage, clone.end_stage = source.start_stage, source.end_stage
         try:
             validate_selection(db, clone.id, clone.location_id, collection.id)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         clone.track_collection_id = collection.id
+        clone.route_direction = source.route_direction
     english = next((row for row in source.translations if row.locale_code == SOURCE_LOCALE), None)
     if english is None:
         raise HTTPException(409, "The source hike has no English record")

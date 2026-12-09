@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Box, Chip, Link, Stack, Typography } from '@mui/material'
-import { Activity, CircleAlert, CirclePause, Clock3 } from 'lucide-react'
+import { IconActivity, IconAlertCircle, IconCirclePause, IconClockHour3 } from '@tabler/icons-react'
 
 import { ConnectionTestPanel, connected } from './ConnectionTestPanel'
 import { AdminMessage } from './AdminMessage'
@@ -326,7 +326,13 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
       : armed
         ? labels.armed
         : labels.idle
-  const TrackingIcon = pollError ? CircleAlert : ongoing ? Activity : armed ? Clock3 : CirclePause
+  const TrackingIcon = pollError
+    ? IconAlertCircle
+    : ongoing
+      ? IconActivity
+      : armed
+        ? IconClockHour3
+        : IconCirclePause
 
   const structure: SectionInfo[] = [
     { id: sectionIds[0], title: labels.status, progress: pollError ? 'incomplete' : 'action' },
@@ -368,7 +374,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
           }
         >
           <Stack>
-            <Panel title={labels.activity} icon={Activity} entity="garmin">
+            <Panel title={labels.activity} icon={IconActivity} entity="garmin">
               <Stack spacing={0.5}>
                 <Typography variant="body2" color={pollError ? 'error.light' : 'text.secondary'}>
                   {pollError

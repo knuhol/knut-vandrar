@@ -2,25 +2,25 @@
 
 import hashlib
 import json
-import logging
 from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from threading import Lock
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.maps.config import load_config
 from knut_vandrar_backend.maps.geometry import distance, route_data, selected_tracks
-from knut_vandrar_backend.maps.progress import orient_features, project_stop
+from knut_vandrar_backend.maps.progress import project_stop
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.stages.route import Stage, route_stages
+from knut_vandrar_backend.stages.route import Stage, planned_metrics, route_stages
 from knut_vandrar_backend.tracking.match import Projection, Route
-
-logger = logging.getLogger(__name__)
+from knut_vandrar_backend.tracks.source_metrics import supplied_stage_metrics
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,13 @@ class CompiledRoute:
     index: Route
     stop: dict[str, Any] | None = None
     stages: tuple[Stage, ...] = ()
+    files: tuple[tuple[str, bool], ...] = ()
+    matched_stop_stage: UUID | None = None
+    planned_distance_metres: float | None = None
+    planned_ascent_metres: float | None = None
+    planned_descent_metres: float | None = None
+    optimized_recording: bool = False
+    stop_at_stage_end: bool = False
 
 
 FINISH_TOLERANCE_METRES = 50
@@ -71,7 +78,7 @@ _cache_lock = Lock()
 _ROUTE_CACHE_SIZE = 16
 
 
-def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
+def compiled_route(db: Session, hike: Hike, *, root: Path | None = None) -> CompiledRoute:
     selection = selected_tracks(db, hike)
     collection = selection.collection
     identity = [
@@ -81,17 +88,26 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
         collection.source_id,
         str(collection.hike_id),
         str(collection.location_id),
-        hike.start_stage,
-        hike.end_stage,
+        hike.route_direction,
+        str(hike.start_stage),
+        str(hike.end_stage),
         hike.status == HikeStatus.ABORTED,
         str(hike.stop_latitude),
         str(hike.stop_longitude),
-        hike.stop_stage,
+        str(hike.stop_stage),
         hike.start_point,
         hike.end_point,
         collection.details,
         [
-            [str(row.id), row.source_id, row.digest, row.details, row.overrides]
+            [
+                str(row.id),
+                row.source_id,
+                row.digest,
+                row.position,
+                row.reverse_geometry,
+                row.details,
+                row.overrides,
+            ]
             for row in selection.routes
         ],
     ]
@@ -105,30 +121,38 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
     data = route_data(
         db,
         hike,
-        settings.media_root,
+        settings.media_root if root is None else root,
         config["circularThresholdMetres"],
-        include_remaining=hike.status == HikeStatus.ABORTED and hike.stop_latitude is not None,
         include_elevation=True,
         selection=selection,
     )
-    features = orient_features(data)
+    features = data["geojson"]["features"]
     lines = [line for feature in features for line in feature["geometry"]["coordinates"]]
     west, east = data["bounds"][0][0], data["bounds"][1][0]
     index = Route(lines, (west + east) / 2)
     if not index.total:
         raise ValueError("Route template has no measurable distance")
-    stop = None
-    if (
-        hike.status == HikeStatus.ABORTED
-        and hike.stop_latitude is not None
-        and hike.stop_longitude is not None
-    ):
-        try:
-            stop = project_stop(
-                features, float(hike.stop_latitude), float(hike.stop_longitude), hike.stop_stage
-            )
-        except ValueError as exc:
-            logger.info("Stop marker unavailable for hike %s: %s", hike.id, exc)
+    aborted = hike.status == HikeStatus.ABORTED
+    matched = stop = None
+    if aborted and hike.stop_latitude is not None and hike.stop_longitude is not None:
+        latitude, longitude = float(hike.stop_latitude), float(hike.stop_longitude)
+        matched = project_stop(features, latitude, longitude)
+        stop = (
+            project_stop(features, latitude, longitude, hike.stop_stage)
+            if hike.stop_stage
+            else matched
+        )
+    ordered = {row.id: row for row in selection.routes}
+    supplied = {
+        feature["properties"]["track_id"]: supplied_stage_metrics(
+            ordered[feature["properties"]["track_id"]], reversed_file=reverse
+        )
+        for feature, (_, reverse) in zip(features, data["files"], strict=True)
+    }
+    stages = route_stages(features, index, supplied)
+    metrics = (
+        (None, None, None) if aborted and stop is None else planned_metrics(stages, lines, stop)
+    )
     result = CompiledRoute(
         revision,
         lines,
@@ -138,8 +162,22 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
         data["labels"],
         data["circular"],
         index,
-        stop,
-        route_stages(features, index) if data["staged"] else (),
+        stop.marker() if stop else None,
+        stages,
+        data["files"],
+        matched.stage_id if matched else None,
+        planned_distance_metres=metrics[0],
+        planned_ascent_metres=metrics[1],
+        planned_descent_metres=metrics[2],
+        optimized_recording=bool(collection.details.get("optimized_recording")),
+        stop_at_stage_end=bool(
+            stop
+            and stop.fraction == 1
+            and stop.edge == len(lines[stop.line]) - 2
+            and any(
+                stage.track_id == stop.stage_id and stage.last_line == stop.line for stage in stages
+            )
+        ),
     )
     with _cache_lock:
         cached = _cache.setdefault(revision, result)

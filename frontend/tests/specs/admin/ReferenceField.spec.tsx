@@ -68,3 +68,36 @@ test('finds a typed location on a later page even without visible results to scr
   expect(await screen.findByRole('option', { name: lastLocation.name })).toBeVisible()
   expect(api).toHaveBeenCalledTimes(2)
 })
+
+test('shows the shared draft badge in the picker and selected value', async () => {
+  const draft = { id: 'draft-route', name: 'Ridge draft', published: false }
+  const published = { id: 'published-route', name: 'Forest route', published: true }
+  jest
+    .mocked(api)
+    .mockReset()
+    .mockResolvedValueOnce({ items: [draft, published], total: 2 })
+  const onChange = jest.fn()
+  function picker(value: string | null) {
+    return (
+      <ReferenceField
+        label="Route template"
+        resource="track-collections"
+        value={value}
+        required
+        onChange={onChange}
+      />
+    )
+  }
+  const field = render(picker(null))
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' })
+  const option = await screen.findByRole('option', { name: 'Draft Ridge draft' })
+  expect(screen.getByRole('option', { name: 'Forest route' })).toBeVisible()
+  fireEvent.click(option)
+  expect(onChange).toHaveBeenLastCalledWith(draft.id, draft.name)
+  field.rerender(picker(draft.id))
+  expect(screen.getByRole('combobox')).toHaveValue(draft.name)
+  expect(screen.getByText(messages.draft, { exact: true })).toBeVisible()
+  field.rerender(picker(published.id))
+  expect(screen.getByRole('combobox')).toHaveValue(published.name)
+  expect(screen.queryByText(messages.draft, { exact: true })).not.toBeInTheDocument()
+})

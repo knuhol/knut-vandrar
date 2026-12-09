@@ -1,44 +1,76 @@
-# Track imports
+# Route templates and recordings
 
-**Track collections** in admin manages Plotaroute collection imports. The
-[browser extension](../tools/plotaroute-extension/README.md) produces the JSON
-manifest and GPX tracks that the admin importer reads from a ZIP. The manifest
-defines stage order, including for backward itineraries.
+## Templates
 
-Review progress is saved in PostgreSQL. Imported stages can be reviewed
-individually or accepted in bulk. Uploading a corrected ZIP to the same review
-preserves stage overrides, and changed files require review again. Collections
-are saved after missing or invalid files are resolved and all stages are accepted.
-Review tracks are stored privately and excluded from media exports. Finishing or
-discarding a review removes its staged GPX files.
+A route template has one owner. A location can own reusable templates, including
+drafts. A hike owns its custom upload or recording-derived template. Promoting it
+to a reusable template keeps the identity and the hike's selection. Duplication
+creates an independent draft with new stage IDs that references the same
+content-addressed GPX bytes.
 
-Collections have unique internal names. They can be shared by multiple hikes and
-can be assigned to a trail. Saved collection names and stage display names can
-be edited in admin. Geometry, stage order, stage identifiers, and endpoints are
-set during review.
+A template has a mandatory, unique name. Canonical positions determine order and
+stable stage UUIDs preserve identity across edits and travel directions. An
+official identifier is optional text. It can repeat, descend or use values such
+as `27A` and `30:2`. A stage label combines the optional identifier with its
+oriented endpoints. A separately authored Route name is optional and stored on
+each stage. The common-name checkbox reflects the current names and copies an
+entered value to all stages on save. Replacing different individual names
+requires confirmation.
 
-The hike importer accepts a route template from a trail collection, one GPX
-file, or a ZIP of numbered GPX files. It also accepts actual-route GPX
-recordings and Garmin MapShare KML tracking. Numbered filenames determine the
-order within a ZIP.
+Template preparation requires a choice between Preserve imported direction and
+Reverse imported direction even for one stage. A plain template ZIP uses member
+order. A Plotaroute collection uses manifest `source_order`. Reverse inverts the
+entire sequence, each stage’s effective geometry, and its endpoint names. The
+import preserves original GPX bytes, identifiers and source metadata. A plain
+GPX can be imported without metadata. For an individual Plotaroute GPX, the
+matching JSON uses the same route-record format as a collection.
 
-Route templates are locked while a hike is ongoing. For other hikes, the
-importer asks for confirmation before replacing an existing template. A
-replacement clears stage ranges and previous stage results, including manual
-corrections. Automatic stage completion is recalculated from the recorded or
-inReach points available for the hike. The optimiser can turn an actual-route
-upload into a first template for a completed hike or replace an existing
-template on a hike that is not ongoing.
+The preparation feature shows the filename, GPX count, first and last stages and
+omitted count where applicable. Only unambiguous source metadata supplies start
+and end names or suggests an official identifier. A Plotaroute title can suggest
+the template name. An uploaded file never supplies the editorial Route name.
+Recorded GPX ZIPs retain numeric-prefix sequencing. When deriving a template
+from the actual recording, Preserve makes the hike Forward and Reverse makes
+it Backward. The actual recording stays intact.
 
-Each imported hike starts as a draft with an existing location or a new hiking
-area. An area attached only to draft hikes is visible in admin. Publishing an
-attached hike makes the area public. The importer suggests a time zone when the
-route coordinates resolve to one zone. Routes spanning multiple zones require
-an editorial choice.
+Publication is explicit and checks the owner, name, geometry, itinerary and
+stage endpoint names. Published or associated templates permit descriptive
+changes. Only an unused location-owned draft permits geometry replacement,
+addition, deletion and reordering. Stage management shows the complete
+canonical itinerary. Reordering builds a draft order by stable UUID. Save order
+persists the complete order in one transaction. Canonical reversal is an
+import choice. The hike editor uses explicit replacement to choose a different
+template. Replacement resets stage results and the stopping stage. A reusable
+template stays available, while an exclusively owned template is removed.
 
-Publishing requires a route, a title and slug in English, Swedish and Czech,
-and the dates applicable to the hike status. The backend generates slugs from
-saved titles. Summaries, taglines, and long descriptions are optional.
+## Hike route scope
 
-[Media transfers](media-transfers.md) carry saved collections, GPX files and hike
-selections between environments.
+A hike chooses a traversal of the whole template or a contiguous interval
+between stable stage IDs. Whole-template and single-stage choices require a
+direction. A range between distinct stages determines the direction from the
+chosen itinerary positions. Geometry is oriented on read, including the order of
+its disconnected segments. The same selection feeds maps, downloads, stage
+progress, endpoint candidates, and planned metrics.
+
+Aborted hikes keep their intended destination and stopping point separately.
+The selected stopping stage guides projection when the route passes through the
+same location more than once. Planned distance and ascent are clipped at the
+projected stop.
+
+## Actual evidence
+
+Recorded GPX and imported inReach KML are independent current datasets. A new
+valid upload replaces the preceding dataset of the same kind. Live observations
+accumulate independently. Once a valid live fix has been collected, the live
+dataset takes precedence in the inReach family and further KML uploads are
+unavailable.
+
+Tracking boundaries filter the retained observations. The lower bound is the
+explicit start or the planned start. The upper bound comes from the explicit
+tracking end. Actual dates are derived separately. Untimed imported GPX can
+supply geometry and has no timestamp evidence.
+
+The shared hike editor displays the actual source and available alternatives
+for automated fields. Manual changes protect a functional group. Enabling
+automation applies its highest eligible candidate. The selected route and files
+are preserved through [media transfers](media-transfers.md).

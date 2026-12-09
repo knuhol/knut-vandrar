@@ -82,6 +82,7 @@ const emptyFragment = () => ''
 
 export function EditorSections({
   children,
+  header,
   structure,
   aliases,
   numbered = false,
@@ -92,6 +93,7 @@ export function EditorSections({
   disableUnavailableLinks = false,
 }: {
   aliases?: Record<string, string>
+  header?: React.ReactNode
   structure?: SectionInfo[]
   children: React.ReactNode | ((sections: NumberedSection[]) => React.ReactNode)
   numbered?: boolean
@@ -318,7 +320,7 @@ export function EditorSections({
                 display: 'grid',
                 gap: formColumnGap,
                 gridTemplateColumns: `minmax(0, 1fr) ${pixels(editorIndexWidth)}`,
-                gridTemplateAreas: '"body sections"',
+                gridTemplateAreas: header ? '"header header" "body sections"' : '"body sections"',
                 '--admin-section-scroll-margin': '8px',
               },
             }}
@@ -329,7 +331,13 @@ export function EditorSections({
               expandedId={activeSection}
               follow={follow}
             />
+            {header && (
+              <Box data-editor-section-content sx={{ gridArea: 'header', minWidth: 0 }}>
+                {header}
+              </Box>
+            )}
             <EditorSectionList
+              data-editor-section-content
               ref={body}
               sx={{
                 gridArea: 'body',

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
-import { ArrowRight } from 'lucide-react'
+import { IconArrowRight } from '@tabler/icons-react'
 
 import { pixels } from './adminFormLayout'
 import { translationMessages as m } from '@/admin/managedTranslations'
@@ -29,7 +29,7 @@ export function TranslationStatusTransition({
     >
       <TranslationState name={m.savedTranslationState} {...saved} />
       <Box
-        component={ArrowRight}
+        component={IconArrowRight}
         size={arrowSize}
         aria-hidden
         sx={{ mt: pixels(columnGap), color: 'text.secondary' }}

@@ -21,7 +21,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { IconChevronDown, IconChevronRight, IconPlus, IconTrash } from '@tabler/icons-react'
 import type { FromSchema } from 'fets'
 import { useAdminNavigate } from './useAdminNavigate'
 
@@ -231,7 +231,7 @@ function ConfigDirectory({ configurations }: { configurations: Config[] }) {
               {usage(config.field_types?.length ?? 0)}
             </Typography>
           </Stack>
-          <ChevronRight size={18} aria-hidden />
+          <IconChevronRight size={18} aria-hidden />
         </ListItemButton>
       ))}
     </TranslationSurface>
@@ -437,7 +437,7 @@ function ConfigEditor({
                 }}
               >
                 {usage(assigned)}
-                <ChevronRight size={15} aria-hidden />
+                <IconChevronRight size={15} aria-hidden />
               </Link>
             )
           }
@@ -656,7 +656,7 @@ function LanguageConfigForm({
           <Button
             type="button"
             variant="outlined"
-            startIcon={<Plus size={16} />}
+            startIcon={<IconPlus size={16} />}
             disabled={disabled}
             onClick={() => {
               setKeys((previous) => [...previous, crypto.randomUUID()])
@@ -777,7 +777,7 @@ function LanguageConfigForm({
                         )
                       }}
                     >
-                      <Trash2 size={16} />
+                      <IconTrash size={16} />
                     </IconButton>
                   </span>
                 </Tooltip>
@@ -892,7 +892,7 @@ function FieldAssignments({
               }}
               sx={{ '&::before': { display: 'none' } }}
             >
-              <AccordionSummary expandIcon={<ChevronDown size={18} />} sx={{ minHeight: 56 }}>
+              <AccordionSummary expandIcon={<IconChevronDown size={18} />} sx={{ minHeight: 56 }}>
                 <Stack direction="row" gap={1} alignItems="center">
                   <EntityIcon entity={ownerIcons[kind as keyof typeof ownerIcons]} />
                   <Typography fontWeight={500}>{title}</Typography>

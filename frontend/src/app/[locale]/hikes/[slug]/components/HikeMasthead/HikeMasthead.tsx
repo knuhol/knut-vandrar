@@ -54,7 +54,12 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
             <span className={`${styles.status} flex-wrap items-center gap-2`}>
               {hike.published === false && <HikeStatus status="draft" />}
               <HikeStatus status={hike.status} />
-              {hike.status === 'ongoing' && <HikeLiveBadge slug={hike.translation.slug} />}
+              {hike.status === 'ongoing' && (
+                <HikeLiveBadge
+                  slug={hike.translation.slug}
+                  awaitingDeparture={hike.awaiting_departure}
+                />
+              )}
             </span>
           </div>
           <Heading tone="inverse" eyebrow={hike.translation.geographic_label}>

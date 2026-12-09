@@ -28,13 +28,15 @@ from knut_vandrar_backend.api.mapshare import (
     read_operations,
 )
 from knut_vandrar_backend.api.tracking import read_tracking_progress
+from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.tracking import GarminSettings, HikeReplay
 from knut_vandrar_backend.overnights.worker import advance_hike
+from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE, settings
 from knut_vandrar_backend.stages.service import read_stages
 from knut_vandrar_backend.tracking import replay
-from knut_vandrar_backend.tracking.completion import complete
+from knut_vandrar_backend.tracking.completion import transition_hike
 from knut_vandrar_backend.tracking.connection import (
     FieldTest,
     field_test_revision,
@@ -45,8 +47,7 @@ from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.replay import ReplayState
 from knut_vandrar_backend.tracking.routes import compiled_route
 from knut_vandrar_backend.tracking.statistics import tracking_totals
-from knut_vandrar_backend.tracking.store import tracked_fixes
-from knut_vandrar_backend.tracking.worker import retrieve_final_points
+from knut_vandrar_backend.tracking.store import inreach_fixes
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
 
 router = APIRouter(
@@ -68,7 +69,7 @@ class PlannedFieldHike(FieldHike):
 class FieldStage(BaseModel):
     ordinal: int
     number: str
-    name: str | None
+    label: str | None
     start: str | None
     end: str | None
 
@@ -118,10 +119,7 @@ class FieldWorkspace(BaseModel):
     test: FieldTest
     configuration_revision: str
     connection_revision: str
-
-
-class StartFieldHike(BaseModel):
-    configuration_revision: str
+    can_start_live: bool = False
 
 
 class FinishFieldHike(BaseModel):
@@ -147,7 +145,7 @@ def stage_summary(
             FieldStage(
                 ordinal=ordinal,
                 number=stage.number,
-                name=stage.name,
+                label=stage.label,
                 start=stage.start,
                 end=stage.end,
             )
@@ -156,18 +154,7 @@ def stage_summary(
         ),
         None,
     )
-    sources = hike.import_sources or {}
-    recorded: float | None
-    if sources.get("distance_km") == "live" and hike.distance_km is not None:
-        recorded = float(hike.distance_km)
-    else:
-        fixes = tracked_fixes(
-            db,
-            hike,
-            hike.actual_start_at or datetime.min.replace(tzinfo=UTC),
-            at or datetime.now(UTC),
-        )
-        recorded, _ = tracking_totals([fix for fix in fixes if fix.data.get("valid")])
+    recorded, _ = tracking_totals(inreach_fixes(db, hike, until=at or datetime.now(UTC)))
     return FieldStageSummary(
         completed=sum(stage.status == "completed" for stage in stages),
         total=len(stages),
@@ -185,6 +172,7 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
         test=saved_field_test(config),
         configuration_revision=field_test_revision(config),
         connection_revision=operations.configuration_revision,
+        can_start_live=bool(settings.garmin_feed_url and config and config.password.strip()),
     )
     if operations.ongoing_hike:
         selected = operations.ongoing_hike
@@ -210,7 +198,7 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
         result.ongoing = OngoingFieldHike(
             id=hike.id,
             name=selected.name,
-            time_zone=hike.time_zone,
+            time_zone=hike.time_zone or DEFAULT_HIKE_TIME_ZONE,
             attention=sorted(
                 (night for night, _, _ in reversed(nights) if night.attention),
                 key=lambda night: night.confirmed,
@@ -237,7 +225,7 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
             PlannedFieldHike(
                 id=hike.id,
                 name=title,
-                time_zone=hike.time_zone,
+                time_zone=hike.time_zone or DEFAULT_HIKE_TIME_ZONE,
                 planned_start_at=utc(hike.planned_start_at) if hike.planned_start_at else None,
                 replay_test=replay.replay_test(session) if session else None,
             )
@@ -292,29 +280,22 @@ def test_replay_hike(hike_id: UUID, db: DatabaseSession) -> FieldTest:
 
 
 @router.post("/{hike_id}/start", status_code=204)
-def start_field_hike(hike_id: UUID, body: StartFieldHike, db: DatabaseSession) -> Response:
+def start_field_hike(hike_id: UUID, db: DatabaseSession) -> Response:
     lock_tracking(db)
     hike = locked_hike(db, hike_id)
     if hike.status != HikeStatus.PLANNED or not hike.published:
         raise HTTPException(409, "Only a published planned hike can start here.")
     session = db.get(HikeReplay, hike_id)
+    prepare_start(db, simulated=session is not None)
+    now = datetime.now(UTC)
+    started = replay.activate(session, now) if session else now
     if session:
-        prepare_start(db, simulated=True)
-        started = replay.activate(session, datetime.now(UTC))
-    else:
-        prepare_start(db, field_revision=body.configuration_revision)
-        started = datetime.now(UTC)
-    hike.status = HikeStatus.ONGOING
-    hike.actual_start_at = started
-    hike.actual_end_at = None
-    sources = dict(hike.import_sources or {})
-    sources.pop("completion_cutoff", None)
-    hike.import_sources = {
-        **sources,
-        "actual_start_at": "manual",
-        "route_locked": True,
-        "observations": "live",
-    }
+        hike.tracking_start_at = started
+    try:
+        transition_hike(db, hike, HikeStatus.ONGOING, started, replay=session is not None)
+        validate_final_publication(db, hike)
+    except PublicationError as exc:
+        raise HTTPException(422, exc.issues) from exc
     try:
         db.commit()
     except IntegrityError as exc:
@@ -337,13 +318,15 @@ def finish_field_hike(
     session = db.get(HikeReplay, hike.id)
     now = datetime.now(UTC)
     ended_at = replay.finish_replay(db, hike, session, now) if session else now
-    final_error = None if session else retrieve_final_points(db, hike, config, ended_at)
-    complete(db, hike, ended_at, field=True)
-    if hike.published and hike.actual_start_at is None:
-        raise HTTPException(
-            422, "The hike needs an actual start time. Set it in the standard editor."
+    try:
+        final_error = transition_hike(
+            db, hike, HikeStatus(body.status), ended_at, config=config, replay=session is not None
         )
-    hike.status = body.status
+        validate_final_publication(db, hike)
+    except PublicationError as error:
+        raise HTTPException(
+            422, "Finish this hike from the full hike editor to resolve the required fields."
+        ) from error
     if config and not session:
         reset_discovery(config)
     db.commit()

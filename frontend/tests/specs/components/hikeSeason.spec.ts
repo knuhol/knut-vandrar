@@ -31,9 +31,7 @@ test.each<HikeSummary['status']>(['completed', 'aborted', 'ongoing', 'planned'])
         planned_start_at: '2027-06-01T12:00:00Z',
         actual_start_at: '2026-10-01T12:00:00Z',
       }),
-    ).toMatchObject(
-      status === 'planned' ? { season: 'summer', year: 2027 } : { season: 'autumn', year: 2026 },
-    )
+    ).toMatchObject({ season: 'autumn', year: 2026 })
   },
 )
 
@@ -45,6 +43,17 @@ test('uses the site timezone at a year boundary', () => {
       actual_start_at: '2026-12-31T23:30:00Z',
     }),
   ).toMatchObject({ season: 'winter', year: 2027 })
+})
+
+test('uses the hike’s reference timezone when the date differs from Stockholm', () => {
+  expect(
+    hikeSeason({
+      status: 'completed',
+      planned_start_at: null,
+      actual_start_at: '2026-12-31T23:30:00Z',
+      time_zone: 'America/Vancouver',
+    }),
+  ).toMatchObject({ season: 'winter', year: 2026 })
 })
 
 test('omits the period when the start date is unknown', () => {

@@ -1,6 +1,12 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Box, ButtonBase, Paper, Stack, Typography } from '@mui/material'
-import { ChevronRight, Languages, Search, SlidersHorizontal } from 'lucide-react'
+import {
+  IconChevronRight,
+  IconLanguage,
+  IconSearch,
+  IconAdjustmentsHorizontal,
+} from '@tabler/icons-react'
+import { orderedRowHeight, orderedRowSx } from '../OrderedRows'
 
 import { recordEntrySx } from '../listingPresentation'
 import { entityIcons, resourceIdentity, type Identity } from '@/admin/entities'
@@ -63,6 +69,7 @@ export function DirectoryRow({
     <Paper
       component="li"
       data-directory-row
+      data-order-row={reorderable || undefined}
       data-unsaved={dirty || undefined}
       {...rowEvents}
       variant={reorderable || entityDirectory ? 'elevation' : 'outlined'}
@@ -77,23 +84,26 @@ export function DirectoryRow({
         '& > *': { minWidth: 0 },
         alignItems: 'center',
         alignContent: 'stretch',
-        minHeight: (theme) => theme.spacing(reorderable ? 6.5 : 8),
+        minHeight: (theme) => (reorderable ? `${String(orderedRowHeight)}px` : theme.spacing(8)),
         boxSizing: 'border-box',
         gap: 0.75,
         ...(entityDirectory ? { p: 0.75 } : recordEntrySx(false)),
         ...(relationshipColumns && {
           '@container directory (min-width: 32rem)': {
             gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
-            '& > :first-child, & > :nth-child(2):last-child': { gridColumn: '1 / -1' },
+            '--admin-directory-first-relation': '1',
+            '--admin-directory-second-relation': '2',
+            '& > :first-child': { gridColumn: '1 / -1' },
           },
           '@container directory (min-width: 52rem)': {
             gridTemplateColumns: 'minmax(0,1.8fr) repeat(2,minmax(0,1fr))',
-            '& > :first-child': { gridColumn: 'auto' },
-            '& > :nth-child(2):last-child': { gridColumn: '2 / -1' },
+            '--admin-directory-first-relation': '2',
+            '--admin-directory-second-relation': '3',
+            '& > :first-child': { gridColumn: '1' },
           },
         }),
         ...(reorderable && {
-          transform: 'var(--admin-order-offset, none)',
+          ...orderedRowSx,
           gap: 1,
           paddingInlineStart: reorderable === 'editor' ? 1.5 : 0.75,
           paddingInlineEnd: reorderable === 'editor' ? 1 : 1.25,
@@ -108,15 +118,6 @@ export function DirectoryRow({
             outlineColor: 'primary.main',
             outlineOffset: '-1px',
           }),
-          transition: (theme) =>
-            theme.transitions.create('transform', {
-              duration: theme.transitions.duration.shortest,
-            }),
-          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
-          '&[data-drag-preview]': {
-            boxShadow: (theme) => theme.shadows[6],
-            bgcolor: dirty ? unsavedSurface : adminRaisedSurface,
-          },
         }),
         // Independent controls sit above the primary anchor's stretched hit area.
         '& :is(a, button, summary):not([data-primary-link])': { position: 'relative', zIndex: 2 },
@@ -125,6 +126,16 @@ export function DirectoryRow({
       {children}
     </Paper>
   )
+}
+
+export function DirectoryRelationship({
+  column,
+  children,
+}: {
+  column: 'first' | 'second'
+  children: ReactNode
+}) {
+  return <Box sx={{ gridColumn: `var(--admin-directory-${column}-relation, 1)` }}>{children}</Box>
 }
 
 export function DirectoryLink({
@@ -180,23 +191,29 @@ export function DirectoryLink({
             : undefined
         }
         noWrap
-        sx={{ flex: 1, minWidth: 0 }}
+        sx={{ flex: 1, minWidth: 0, ...(metadata && { display: 'flex', alignItems: 'baseline' }) }}
       >
-        {children}
-        {metadata && (
-          <Typography
-            component="span"
-            variant={entityDirectory ? 'listingMetadata' : 'body2'}
-            color="text.secondary"
-            sx={{ ml: 0.75 }}
-          >
-            {' '}
-            {metadata}
-          </Typography>
+        {metadata ? (
+          <>
+            <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {children}
+            </Box>
+            <Typography
+              component="span"
+              variant={entityDirectory ? 'listingMetadata' : 'body2'}
+              color="text.secondary"
+              sx={{ ml: 0.75, flexShrink: 0 }}
+            >
+              {' '}
+              {metadata}
+            </Typography>
+          </>
+        ) : (
+          children
         )}
       </Typography>
       <Box
-        component={ChevronRight}
+        component={IconChevronRight}
         aria-hidden
         size={15}
         sx={{
@@ -262,13 +279,13 @@ export function WorkspaceIcon({ resource }: { resource: string }) {
     return <replayIcons.developer size={17} aria-hidden />
   }
   if (resource === 'search') {
-    return <Search size={17} aria-hidden />
+    return <IconSearch size={17} aria-hidden />
   }
   if (resource === 'translations') {
-    return <Languages size={17} aria-hidden />
+    return <IconLanguage size={17} aria-hidden />
   }
   if (resource === 'translation-configurations') {
-    return <SlidersHorizontal size={17} aria-hidden />
+    return <IconAdjustmentsHorizontal size={17} aria-hidden />
   }
   if (resource === 'locations') {
     return (

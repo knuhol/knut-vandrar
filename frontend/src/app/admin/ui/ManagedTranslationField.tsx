@@ -25,7 +25,7 @@ import {
   Typography,
 } from '@mui/material'
 import { mergeSlotProps } from '@mui/material/utils'
-import { Eye, EyeOff } from 'lucide-react'
+import { IconEye, IconEyeOff } from '@tabler/icons-react'
 import {
   EditingTextField,
   sameEditingTextField,
@@ -41,6 +41,7 @@ import { useTranslationPoll } from './useTranslationPoll'
 import { useTranslationNormalization } from './useTranslationNormalization'
 import { useEditorEvent } from './useEditorEvent'
 import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
+import { fieldChange } from '@/admin/persistence'
 import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import { adminTargetLocales } from '@/admin/locales'
@@ -64,6 +65,7 @@ export const ManagedTranslationScope = createContext<{
   onWrite?: (started: boolean) => void
   onSaved?: () => void
   onRequired?: (field: string, missing: boolean) => void
+  publicationError?: (owner: string, field: string, locale: string) => string | undefined
   register?: (field: string, save: CaptureTargetEdits | null, id: string) => void
 } | null>(null)
 
@@ -393,8 +395,8 @@ function ManagedFieldContent({
   const [pending, setPending] = useState(false)
   const lock = useRef(false)
   const read = useCallback((signal: AbortSignal) => readTranslation(field, id, signal), [field, id])
-  const loaded = useTranslationPoll(id ? read : undefined, id)
   const openSection = useContext(EditorSectionOpen)
+  const loaded = useTranslationPoll(id ? read : undefined, id, openSection)
   const { refresh, acknowledge } = loaded
   useInitialAdminRead({
     pending: openSection && Boolean(id) && !loaded.data && !loaded.error,
@@ -554,9 +556,13 @@ function ManagedFieldContent({
   function input(locale: TargetLocale, languageFlag?: ReactNode) {
     const unit = target(locale)
     const draft = drafts[locale]
+    const issue = scope?.publicationError?.(id, field, locale)
     return (
       <EditingTextField
         key={locale}
+        {...fieldChange(draft?.text ?? unit?.target ?? '', unit?.target ?? '')}
+        error={Boolean(issue)}
+        helperText={issue}
         fullWidth
         languageFlag={languageFlag}
         multiline={long}
@@ -690,7 +696,7 @@ function ManagedFieldContent({
                   size="small"
                   sx={{ visibility: language === 'en' ? 'hidden' : 'visible' }}
                 >
-                  {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+                  {visible ? <IconEyeOff size={17} /> : <IconEye size={17} />}
                 </IconButton>
               </Tooltip>
               <TranslationFlag

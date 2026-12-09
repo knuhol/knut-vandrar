@@ -78,15 +78,23 @@ export async function api(
   body?: Json | File,
   signal?: AbortSignal,
 ): Promise<Json> {
-  const response = await fetch(`/api/admin/backend/${path}`, {
-    method,
-    signal,
-    headers:
-      body instanceof File
-        ? { 'Content-Type': 'application/octet-stream' }
-        : { 'Content-Type': 'application/json' },
-    body: body instanceof File ? body : body === undefined ? undefined : JSON.stringify(body),
-  })
+  let response: Response
+  try {
+    response = await fetch(`/api/admin/backend/${path}`, {
+      method,
+      signal,
+      headers:
+        body instanceof File
+          ? { 'Content-Type': 'application/octet-stream' }
+          : { 'Content-Type': 'application/json' },
+      body: body instanceof File ? body : body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
+    throw new ApiError(messages.apiErrors.network, 0)
+  }
 
   if (response.status === 401 && typeof window !== 'undefined') {
     window.dispatchEvent(new Event('admin-session-expired'))
@@ -97,63 +105,78 @@ export async function api(
   if (response.status === 204) {
     return null
   }
-  const value = (await response.json()) as Json
-  if (!response.ok) {
-    const detail =
-      typeof value === 'object' && value !== null && !Array.isArray(value) ? value.detail : null
-    const issues = Array.isArray(detail)
-      ? detail.flatMap((item) => {
-          if (
-            !item ||
-            typeof item !== 'object' ||
-            Array.isArray(item) ||
-            !Array.isArray(item.loc) ||
-            typeof item.msg !== 'string'
-          ) {
-            return []
-          }
-          const path = item.loc.filter((key, index) => index !== 0 || key !== 'body').map(String)
-          const affected = record(record(item.ctx).error).field
-          if (typeof affected === 'string') {
-            path.push(affected)
-          }
-          return [
-            {
-              path,
-              message: validationMessage(path, item),
-              ...('current' in item ? { current: item.current } : {}),
-            },
-          ]
-        })
-      : []
-    const message =
-      Array.isArray(detail) && detail.every((item) => typeof item === 'string')
-        ? detail.map((item) => `• ${item}`).join('\n')
-        : typeof detail === 'string'
-          ? detail
-          : issues.length > 0
-            ? issues.map((issue) => issue.message).join('\n')
-            : text(record(detail).message) ||
-              text(
-                value && typeof value === 'object' && !Array.isArray(value) ? value.error : null,
-              ) ||
-              response.statusText
-    if (
-      response.status === 412 &&
-      path.includes('draft_owner=') &&
-      record(detail).code === 'context_changed' &&
-      !record(detail).field
-    ) {
-      window.dispatchEvent(new Event('admin-draft-owner-changed'))
+  const value = (await response.json().catch(() => undefined)) as Json | undefined
+  if (response.ok) {
+    if (value === undefined) {
+      throw new ApiError(messages.apiErrors.unexpectedResponse, response.status)
     }
-    throw new ApiError(
-      response.status === 412 ? messages.persistence.changed : message,
-      response.status,
-      issues,
-      detail,
-    )
+    return value
   }
-  return value
+
+  if (response.status === 500) {
+    throw new ApiError(messages.apiErrors.server, response.status)
+  }
+
+  const detail =
+    typeof value === 'object' && value !== null && !Array.isArray(value) ? value.detail : null
+  const issues = Array.isArray(detail)
+    ? detail.flatMap((item) => {
+        if (
+          !item ||
+          typeof item !== 'object' ||
+          Array.isArray(item) ||
+          !Array.isArray(item.loc) ||
+          typeof item.msg !== 'string'
+        ) {
+          return []
+        }
+        const path = item.loc.filter((key, index) => index !== 0 || key !== 'body').map(String)
+        const affected = record(record(item.ctx).error).field
+        if (typeof affected === 'string') {
+          path.push(affected)
+        }
+        return [
+          {
+            path,
+            message: validationMessage(path, item),
+            ...('current' in item ? { current: item.current } : {}),
+          },
+        ]
+      })
+    : []
+  const message =
+    Array.isArray(detail) && detail.every((item) => typeof item === 'string')
+      ? detail.map((item) => `• ${item}`).join('\n')
+      : typeof detail === 'string'
+        ? detail
+        : issues.length > 0
+          ? issues.map((issue) => issue.message).join('\n')
+          : text(record(detail).message) ||
+            text(
+              value && typeof value === 'object' && !Array.isArray(value) ? value.error : null,
+            ) ||
+            (response.status === 413
+              ? messages.apiErrors.oversized
+              : [502, 503, 504].includes(response.status)
+                ? messages.apiErrors.unavailable
+                : response.status >= 500
+                  ? messages.apiErrors.server
+                  : messages.apiErrors.rejected.replace('{status}', String(response.status)))
+  if (
+    response.status === 412 &&
+    typeof window !== 'undefined' &&
+    path.includes('draft_owner=') &&
+    record(detail).code === 'context_changed' &&
+    !record(detail).field
+  ) {
+    window.dispatchEvent(new Event('admin-draft-owner-changed'))
+  }
+  throw new ApiError(
+    response.status === 412 ? messages.persistence.changed : message,
+    response.status,
+    issues,
+    detail,
+  )
 }
 
 export const dataProvider: DataProvider = {

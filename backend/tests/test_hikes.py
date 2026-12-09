@@ -71,20 +71,24 @@ def test_hikes_are_ordered_by_start_date_before_pagination(client: TestClient, l
 
 
 def test_changing_a_title_keeps_the_old_localized_slug_as_redirect(client: TestClient) -> None:
-    response = client.post("/_test/published-hikes", json=_planned_payload())
-    hike_id = response.json()["id"]
-    previous_slug = response.json()["translation"]["slug"]
+    from tests.test_kv55_domain import publishable_plan
 
-    updated = client.put(
-        f"/api/hikes/{hike_id}",
-        json=_planned_payload(
-            english={
-                "title": "A new title for the hike",
-                "tagline": "A few days outside",
-                "summary_markdown": "A short summary reused on both pages.",
-                "description_markdown": "## The plan\n\nFollow the trail.",
-            },
-        ),
+    hike_id, _, _ = publishable_plan(client)
+    path = f"/api/hikes/{hike_id}"
+    existing = client.get(path).json()
+    previous_slug = existing["translation"]["slug"]
+    updated = client.patch(
+        path,
+        json={
+            "context": {"published": True, "status": "planned"},
+            "changes": [
+                {
+                    "path": ["english", "title"],
+                    "before": existing["translation"]["title"],
+                    "value": "A new title for the hike",
+                }
+            ],
+        },
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["translation"]["slug"] == "a-new-title-for-the-hike"
@@ -441,10 +445,8 @@ def test_card_display_order_follows_card_type_order(client: TestClient) -> None:
     assert fetched.json()["cards"] == [gpx, route, video]
 
     # Saving the same array must preserve the configured card-type priority.
-    saved = client.put(
-        f"/api/hikes/{hike['id']}",
-        json=_planned_payload(cards=[route, video, gpx]),
-    )
+    assert client.post(f"/api/hike-imports/{hike['id']}/unpublish").is_success
+    saved = client.put(f"/api/hikes/{hike['id']}", json=_planned_payload(cards=[route, video, gpx]))
     assert saved.status_code == 200, saved.text
     assert saved.json()["cards"] == [gpx, route, video]
 
@@ -499,42 +501,35 @@ def test_card_order_uses_hike_status_for_every_detail_response(
     assert client.get(f"/api/hikes/{hike['id']}").json()["cards"] == expected
     assert client.get(f"/api/hikes/en/{hike['translation']['slug']}").json()["cards"] == expected
 
-    # Changing status switches order without changing either configured priority.
-    next_status = "ongoing" if hike_status in {"completed", "aborted"} else "completed"
-    payload.update(
-        status=next_status,
-        actual_start_at="2026-05-01T09:00:00Z",
-        actual_end_at="2026-05-05T09:00:00Z" if next_status == "completed" else None,
-    )
-    saved = client.put(f"/api/hikes/{hike['id']}", json=payload)
-    assert saved.status_code == 200, saved.text
-    next_expected = [route, video, gpx] if next_status == "completed" else [gpx, route, video]
-    assert saved.json()["cards"] == next_expected
-    assert client.get(f"/api/hikes/{hike['id']}").json()["cards"] == next_expected
+    # A terminal hike keeps the finished display order across either terminal lifecycle.
+    if hike_status in {"completed", "aborted"}:
+        assert client.post(f"/api/hike-imports/{hike['id']}/unpublish").is_success
+        payload["status"] = "aborted" if hike_status == "completed" else "completed"
+        saved = client.put(f"/api/hikes/{hike['id']}", json=payload)
+        assert saved.is_success, saved.text
+        assert saved.json()["cards"] == expected
 
 
 def test_hike_geographic_label_is_optional_and_localized(client: TestClient) -> None:
-    payload = _planned_payload()
-    created = client.post("/_test/published-hikes", json=payload)
-    assert created.status_code == 201
-    assert created.json()["translation"]["geographic_label"] is None
-    hike_url = f"/api/hikes/{created.json()['id']}"
+    from tests.test_kv55_domain import publishable_plan
 
-    source = cast(dict[str, object], payload["english"])
-    updated = client.put(
+    owner, _, _ = publishable_plan(client)
+    hike_url = f"/api/hikes/{owner}"
+    assert client.get(hike_url).json()["translation"]["geographic_label"] is None
+    context = {"published": True, "status": "planned"}
+    label = "Sörmland · Southeastern Sweden"
+    updated = client.patch(
         hike_url,
         json={
-            **payload,
-            "english": {**source, "geographic_label": "  Sörmland · Southeastern Sweden  "},
+            "context": context,
+            "changes": [
+                {"path": ["english", "geographic_label"], "before": None, "value": f"  {label}  "}
+            ],
         },
     )
-    assert updated.status_code == 200
-    assert updated.json()["translation"]["geographic_label"] == "Sörmland · Southeastern Sweden"
-    assert client.put(hike_url, json=payload).json()["translation"]["geographic_label"] == (
-        "Sörmland · Southeastern Sweden"
-    )
-
-    owner = created.json()["id"]
+    assert updated.is_success, updated.text
+    assert updated.json()["translation"]["geographic_label"] == label
+    assert client.get(hike_url).json()["translation"]["geographic_label"] == label
     assert _save_translation(client, "hike", "title", owner, "sv", "Vandring i Sörmland").is_success
     assert _save_translation(
         client,
@@ -562,144 +557,55 @@ def test_hike_geographic_label_is_optional_and_localized(client: TestClient) -> 
     assert _get_jobs(client) == []
 
 
-def test_hike_selects_only_its_own_or_current_trail_collection(client: TestClient) -> None:
-    from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
-    from knut_vandrar_backend.models.track import TrackCollection
+def test_hike_selects_only_its_own_or_current_location_template(client: TestClient) -> None:
+    from uuid import uuid4
 
-    trail, other_trail = UUID(int=8001), UUID(int=8002)
-    factory = cast(sessionmaker[Session], app.state.testing_session_local)
-    with factory.begin() as db:
-        db.add_all([HikingLocation(id=trail), HikingLocation(id=other_trail)])
-        db.flush()
-        db.add_all(
-            [
-                LocationTranslation(location_id=value, locale_code="en", name=str(value))
-                for value in (trail, other_trail)
-            ]
-        )
-    first = client.post(
-        "/_test/published-hikes", json=_planned_payload(location_id=str(trail))
+    from tests.test_kv55_domain import file, location
+
+    place, other = location(client), location(client)
+    other_route = client.post(
+        "/api/track-collections",
+        json={"location_id": other, "orientation": "preserve", "file": file()},
     ).json()
-    second = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    ids = [UUID(int=8100 + index) for index in range(4)]
-    with factory.begin() as db:
-        for identifier, location, hike in (
-            (ids[0], trail, None),
-            (ids[1], other_trail, None),
-            (ids[2], None, UUID(first["id"])),
-            (ids[3], None, UUID(second["id"])),
-        ):
-            db.add(
-                TrackCollection(
-                    id=identifier,
-                    location_id=location,
-                    hike_id=hike,
-                    source_id="20512",
-                    name=str(identifier),
-                    direction="forward" if location else None,
-                )
-            )
-    for identifier in (ids[0], ids[2]):
-        result = client.put(
-            f"/api/hikes/{first['id']}",
-            json=_planned_payload(location_id=str(trail), track_collection_id=str(identifier)),
-        )
-        assert result.status_code == 200, result.text
-        assert result.json()["track_collection_id"] == str(identifier)
-    for identifier in (ids[1], ids[3], UUID(int=99999)):
-        result = client.put(
-            f"/api/hikes/{first['id']}",
-            json=_planned_payload(location_id=str(trail), track_collection_id=str(identifier)),
-        )
-        assert result.status_code == 422, result.text
-    # A custom collection remains usable when the hike has no trail.
-    result = client.put(
-        f"/api/hikes/{first['id']}",
-        json=_planned_payload(location_id=None, track_collection_id=str(ids[2])),
-    )
-    assert result.status_code == 200, result.text
-    # A trail collection becomes invalid when the hike changes trails.
-    result = client.put(
-        f"/api/hikes/{first['id']}",
-        json=_planned_payload(location_id=str(other_trail), track_collection_id=str(ids[0])),
-    )
-    assert result.status_code == 422
-    result = client.post(
-        "/_test/published-hikes",
-        json=_planned_payload(location_id=str(trail), track_collection_id=str(ids[0])),
-    )
-    assert result.status_code == 201, result.text
-    assert result.json()["track_collection_id"] == str(ids[0])
-    result = client.put(
-        f"/api/hikes/{first['id']}", json=_planned_payload(track_collection_id=None)
-    )
-    assert result.status_code == 422
-    assert result.json()["detail"][0]["loc"] == ["track_collection_id"]
-    assert client.get(f"/api/hikes/{first['id']}").json()["track_collection_id"] == str(ids[2])
-
-
-@pytest.mark.parametrize("status", [HikeStatus.PLANNED, HikeStatus.COMPLETED, HikeStatus.ABORTED])
-def test_replacing_a_template_reuses_the_selection_and_releases_the_old_import(
-    client: TestClient, status: HikeStatus
-) -> None:
-    from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
-    from knut_vandrar_backend.models.track import TrackCollection
-
-    created = client.post("/_test/published-hikes", json=_planned_payload())
-    assert created.status_code == 201
-    hike_id = UUID(created.json()["id"])
-    with _db_session(client) as db, db.begin():
-        location = HikingLocation()
-        hike = db.get(Hike, hike_id)
-        assert hike
-        db.add(location)
-        db.flush()
-        db.add(LocationTranslation(location_id=location.id, locale_code="en", name="Trail"))
-        hike.location_id = location.id
-        hike.published = False
-        hike.status = status
-        hike.import_sources = {"route_locked": status != HikeStatus.PLANNED}
-        hike.planned_start_at = hike.planned_end_at = None
-        old = TrackCollection(name="Old planning review", source_id="old", hike_id=hike_id)
-        legacy = TrackCollection(name="Legacy unused review", source_id="legacy", hike_id=hike_id)
-        existing = TrackCollection(
-            name="Existing trail template",
-            source_id="existing",
-            location_id=location.id,
-            direction="forward",
-        )
-        db.add_all([old, legacy, existing])
-        db.flush()
-        hike.track_collection_id = old.id
-        old_id, legacy_id, existing_id = map(str, (old.id, legacy.id, existing.id))
-
-    templates = "/api/track-collections"
-    assert client.delete(f"{templates}/{old_id}").status_code == 409
-    response = client.patch(
-        f"/api/hikes/{hike_id}",
+    custom = client.post(
+        "/api/hike-imports",
         json={
-            "changes": [{"path": ["track_collection_id"], "before": old_id, "value": existing_id}],
-            "context": {"published": False, "status": status},
+            "request_id": str(uuid4()),
+            "location_id": place,
+            "template": {
+                "mode": "custom",
+                "orientation": "preserve",
+                "direction": "forward",
+                "planning": file(),
+                "template_name": "Owned fixture",
+            },
+        },
+    ).json()
+    own = custom["template_id"]
+    for unavailable in (other_route["id"], own, str(uuid4())):
+        response = client.post(
+            "/api/hike-imports",
+            json={
+                "request_id": str(uuid4()),
+                "location_id": place,
+                "template": {
+                    "mode": "existing",
+                    "template_id": unavailable,
+                    "direction": "forward",
+                },
+            },
+        )
+        assert response.status_code == 422, response.text
+    path = f"/api/hikes/{custom['id']}"
+    missing = client.patch(
+        path,
+        json={
+            "context": {"published": False, "status": "planned"},
+            "changes": [{"path": ["track_collection_id"], "before": own, "value": None}],
         },
     )
-    assert response.status_code == 200, response.text
-    assert response.json()["track_collection_id"] == existing_id
-    assert client.get(templates).json()["total"] == 3
-    assert client.get(f"{templates}/{old_id}").json()["hike_id"] is None
-    listing = client.get("/api/admin-listings/track-collections", params={"status": "unattached"})
-    assert {row["id"] for row in listing.json()["items"]} == {old_id}
-    assert all(not row["relations"] for row in listing.json()["items"])
-    owned = client.get("/api/admin-listings/track-collections", params={"status": "hike"}).json()[
-        "items"
-    ]
-    assert [(row["id"], row["relations"][0]["role"], row["can_delete"]) for row in owned] == [
-        (legacy_id, "owner", True)
-    ]
-    for identifier in (old_id, legacy_id):
-        assert client.get(f"{templates}/{identifier}").json()["unattached"] is True
-        assert client.delete(f"{templates}/{identifier}").status_code == 204
-    assert client.delete(f"{templates}/{existing_id}").status_code == 409
-    assert client.get(f"/api/hikes/{hike_id}").json()["track_collection_id"] == existing_id
+    assert missing.status_code == 422
+    assert client.get(path).json()["track_collection_id"] == own
 
 
 def test_collection_choices_are_scoped_paginated_and_private(client: TestClient) -> None:
@@ -724,64 +630,98 @@ def test_collection_choices_are_scoped_paginated_and_private(client: TestClient)
                     location_id=trail,
                     source_id="1",
                     name="Trail",
-                    direction="forward",
                 ),
                 TrackCollection(
                     id=UUID(int=8302),
                     hike_id=UUID(first["id"]),
                     source_id="1",
                     name="Custom",
-                    direction=None,
                 ),
                 TrackCollection(
                     id=UUID(int=8303),
                     hike_id=UUID(second["id"]),
                     source_id="1",
                     name="Other",
-                    direction=None,
                 ),
-                TrackCollection(id=UUID(int=8304), source_id="free", name="Unattached"),
             ]
         )
     query = {"location_id": str(trail), "hike_id": first["id"], "limit": 1}
     response = client.get("/api/track-collections", params=query)
     assert response.status_code == 200, response.text
-    assert response.json()["total"] == 3 and len(response.json()["items"]) == 1
+    assert response.json()["total"] == 2 and len(response.json()["items"]) == 1
     other = client.get("/api/track-collections", params={**query, "offset": 1}).json()
     assert {response.json()["items"][0]["name"], other["items"][0]["name"]} == {"Custom", "Trail"}
-    assert client.get("/api/track-collections").json()["total"] == 4
+    assert client.get("/api/track-collections").json()["total"] == 3
     local = client.get("/api/track-collections", params={"location_id": str(trail)}).json()
     assert local["total"] == 1 and local["items"][0]["name"] == "Trail"
     assert (
-        client.get("/api/track-collections", params={"hike_id": first["id"]}).json()["total"] == 2
+        client.get("/api/track-collections", params={"hike_id": first["id"]}).json()["total"] == 1
     )
     client.headers.pop("Authorization")
     assert client.get("/api/track-collections", params=query).status_code == 401
 
 
 def test_stopping_point_round_trip_clear_and_validation(client: TestClient) -> None:
-    payload = _planned_payload(stop_latitude=59.84081, stop_longitude=15.96310, stop_stage="11")
-    response = client.post("/_test/published-hikes", json=payload)
-    assert response.status_code == 201, response.text
-    hike = response.json()
-    assert hike["stop_latitude"] == 59.84081
-    assert hike["stop_longitude"] == 15.96310
-    assert hike["stop_stage"] == "11"
-    assert client.get(f"/api/hikes/{hike['id']}").json()["stop_stage"] == "11"
-    for changes in (
-        {"stop_longitude": None},
-        {"stop_latitude": 91},
-        {"stop_longitude": -181},
-        {"stop_stage": "garbage"},
-        {"stop_latitude": None, "stop_longitude": None},
-    ):
-        invalid = client.put(f"/api/hikes/{hike['id']}", json={**payload, **changes})
-        assert invalid.status_code == 422, invalid.text
-    cleared = client.put(f"/api/hikes/{hike['id']}", json=_planned_payload())
-    assert cleared.status_code == 200, cleared.text
-    assert all(
-        cleared.json()[key] is None for key in ("stop_latitude", "stop_longitude", "stop_stage")
+    from uuid import uuid4
+
+    from tests.test_kv55_domain import file, location
+
+    place = location(client)
+    selected = client.post(
+        "/api/track-collections",
+        json={"location_id": place, "orientation": "preserve", "file": file()},
+    ).json()
+    stage = selected["stages"][0]["id"]
+    created = client.post(
+        "/api/hike-imports",
+        json={
+            "request_id": str(uuid4()),
+            "location_id": place,
+            "status": "aborted",
+            "template": {"mode": "existing", "template_id": selected["id"], "direction": "forward"},
+        },
     )
+    assert created.is_success, created.text
+    path = f"/api/hikes/{created.json()['id']}"
+    context = {"published": False, "status": "aborted"}
+    assert client.get(path).json()["stop_stage"] == stage
+    stop = {"stop_latitude": 59.005, "stop_longitude": 15, "stop_stage": stage}
+    saved = client.patch(
+        path,
+        json={
+            "context": context,
+            "changes": [
+                {"path": [key], "before": None, "value": stop[key]}
+                for key in ("stop_latitude", "stop_longitude")
+            ],
+        },
+    )
+    assert saved.is_success, saved.text
+    assert client.get(path).json()["stop_stage"] == stage
+    for field, invalid in (
+        ("stop_latitude", 91),
+        ("stop_longitude", None),
+        ("stop_stage", str(uuid4())),
+    ):
+        response = client.patch(
+            path,
+            json={
+                "context": context,
+                "changes": [{"path": [field], "before": stop[field], "value": invalid}],
+            },
+        )
+        assert response.status_code == 422, response.text
+    cleared = client.patch(
+        path,
+        json={
+            "context": context,
+            "changes": [
+                {"path": [key], "before": value, "value": None} for key, value in stop.items()
+            ],
+        },
+    )
+    assert cleared.is_success, cleared.text
+    assert all(cleared.json()[key] is None for key in stop)
 
 
 def test_named_route_details_round_trip(client: TestClient) -> None:
@@ -792,6 +732,7 @@ def test_named_route_details_round_trip(client: TestClient) -> None:
     response = client.post("/_test/published-hikes", json=payload)
     assert response.status_code == 201, response.text
     hike_id = response.json()["id"]
+    assert client.post(f"/api/hike-imports/{hike_id}/unpublish").is_success
     saved = client.get(f"/api/hikes/{hike_id}").json()
     assert saved["named_route_name"] == "Treparksmötet"
     assert saved["named_route_url"] == "https://example.com/treparksmotet"
@@ -830,13 +771,14 @@ def test_trail_disables_named_route_writes_and_retains_existing_values(
         ),
     )
     assert hike.is_success, hike.text
+    assert client.post(f"/api/hike-imports/{hike.json()['id']}/unpublish").is_success
     endpoint = f"/api/hikes/{hike.json()['id']}"
 
     def patch(*edits: tuple[str, str | None, str | None]) -> Response:
         return client.patch(
             endpoint,
             json={
-                "context": {"published": True, "status": "planned"},
+                "context": {"published": False, "status": "planned"},
                 "changes": [
                     {"path": [key], "before": old, "value": new} for key, old, new in edits
                 ],
@@ -928,7 +870,12 @@ def test_hike_category_boundaries_and_independent_pagination(client: TestClient)
     # Include unknown duration/distance and ensure the categories are exhaustive.
     ongoing = client.post(
         "/_test/published-hikes",
-        json=_planned_payload(status="ongoing", actual_start_at=datetime.now(UTC).isoformat()),
+        json=_planned_payload(
+            status="ongoing",
+            planned_start_at=None,
+            planned_end_at=None,
+            actual_start_at=datetime.now(UTC).isoformat(),
+        ),
     ).json()
     categories["multi_day"].add(ongoing["id"])
     for category, expected in categories.items():
@@ -946,7 +893,7 @@ def test_hike_category_boundaries_and_independent_pagination(client: TestClient)
 
 @pytest.mark.parametrize("status", ["completed", "aborted", "ongoing"])
 @pytest.mark.usefixtures("mapshare_ready")
-def test_category_uses_actual_dates_for_started_hikes(client: TestClient, status: str) -> None:
+def test_category_uses_lifecycle_duration(client: TestClient, status: str) -> None:
     end = datetime.now(UTC)
     response = client.post(
         "/_test/published-hikes",
@@ -959,7 +906,8 @@ def test_category_uses_actual_dates_for_started_hikes(client: TestClient, status
         ),
     )
     assert response.status_code == 201, response.text
-    result = client.get("/api/hikes?category=long_distance").json()
+    category = "multi_day" if status == "ongoing" else "long_distance"
+    result = client.get(f"/api/hikes?category={category}").json()
     assert result["total"] == 1
     assert result["items"][0]["id"] == response.json()["id"]
 
@@ -1194,10 +1142,9 @@ def test_ongoing_hike_link_requires_exactly_one_ongoing_hike(client: TestClient)
         "id": first.json()["id"],
         "locale": "en",
         "slug": first.json()["translation"]["slug"],
+        "awaiting_departure": True,
     }
-    second = client.post(
-        "/_test/published-hikes",
-        json=_planned_payload(status="ongoing", actual_start_at="2026-09-18T08:00:00Z"),
-    )
-    assert second.status_code == 409, second.text
+    second = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    blocked = client.post(f"/api/admin/field/{second}/start")
+    assert blocked.status_code == 409, blocked.text
     assert client.get(path).json()["id"] == first.json()["id"]

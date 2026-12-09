@@ -1,7 +1,7 @@
 """Overnight accommodation records and durable OpenStreetMap lookup results."""
 
 from datetime import datetime
-from typing import TypedDict
+from typing import Any, TypedDict
 from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, false
@@ -43,6 +43,8 @@ class OvernightStay(Base):
     overnight_dates: Mapped[list[str]] = mapped_column(JSON)
     provisional_date: Mapped[str | None] = mapped_column(String(10))
     stationary_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    automation: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default="{}")
+    retrospective_dates: Mapped[list[str] | None] = mapped_column(JSON)
     manual_dates: Mapped[list[str] | None] = mapped_column(JSON)
     manual: Mapped[bool] = mapped_column(server_default=false(), default=False)
     deleted: Mapped[bool] = mapped_column(server_default=false(), default=False)

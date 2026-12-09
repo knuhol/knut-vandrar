@@ -2,7 +2,7 @@ import { resolveFieldConflict } from './confirm'
 import { ApiError } from './client'
 import { patchWithTranslationConfirmation } from './managedTranslations'
 import messages from './messages/en.json'
-import { changes } from './persistence'
+import { changes, fieldAt } from './persistence'
 import type { Json } from './resources'
 
 /** Existing explicit specialist actions resolve overlapping fields before resubmitting. */
@@ -13,8 +13,15 @@ export async function saveFields<T = never>(
   explicit = true,
   canonical?: T,
   translationChanges: Json[] = [],
+  assertedFields: readonly string[] = [],
 ) {
   const edits = changes(baseline, value)
+  for (const field of assertedFields) {
+    if (!edits.some((edit) => edit.path.length === 1 && edit.path[0] === field)) {
+      const path = [field]
+      edits.push({ path, before: fieldAt(baseline, path), value: fieldAt(value, path) })
+    }
+  }
   while (edits.length > 0 || translationChanges.length > 0) {
     try {
       return await patchWithTranslationConfirmation(path, {

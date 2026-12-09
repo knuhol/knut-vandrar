@@ -77,6 +77,9 @@ const theme = createTheme({
   },
   components: {
     MuiAccordion: { defaultProps: { disableGutters: true } },
+    MuiAccordionSummary: {
+      styleOverrides: { root: { '&.Mui-disabled': { opacity: 1 } } },
+    },
     MuiAlert: {
       styleOverrides: {
         root: ({ ownerState, theme }) => {
@@ -234,10 +237,7 @@ const theme = createTheme({
     MuiTextField: {
       defaultProps: { fullWidth: true, size: 'small', variant: 'outlined' },
       styleOverrides: {
-        root: ({ theme }) => ({
-          minWidth: 0,
-          rowGap: theme.spacing(0.5),
-        }),
+        root: { minWidth: 0, rowGap: 'var(--admin-field-helper-gap)' },
       },
     },
     MuiSelect: {
@@ -246,6 +246,14 @@ const theme = createTheme({
       },
     },
     MuiAutocomplete: { defaultProps: { size: 'small' } },
+    MuiRadio: {
+      styleOverrides: {
+        root: {
+          // MUI scales the outgoing and incoming dots independently. Switch both in one frame.
+          '& .MuiSvgIcon-root': { transition: 'none' },
+        },
+      },
+    },
     MuiFormLabel: {
       styleOverrides: {
         root: ({ theme }) => ({
@@ -296,7 +304,12 @@ const theme = createTheme({
     },
     MuiFormHelperText: {
       styleOverrides: {
-        root: ({ theme }) => ({ ...theme.typography.body2 }),
+        root: ({ theme }) => ({
+          ...theme.typography.body2,
+          fontWeight: theme.typography.fontWeightRegular,
+          overflowWrap: 'anywhere',
+          '&.Mui-disabled:not(.Mui-error)': { color: 'var(--mui-palette-text-secondary)' },
+        }),
         contained: { marginInline: 0, marginTop: 0 },
       },
     },

@@ -782,7 +782,7 @@ def test_unified_tags_migrate_descriptive_metadata_and_region_history(
                 .all()
             )
 
-        command.upgrade(config, "head")
+        command.upgrade(config, "056_unified_photo_storage")
         with engine.connect() as conn:
             history_after = (
                 conn.execute(

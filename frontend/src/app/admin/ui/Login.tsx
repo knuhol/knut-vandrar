@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { ExternalLink, Eye, EyeOff } from 'lucide-react'
+import { IconExternalLink, IconEye, IconEyeOff } from '@tabler/icons-react'
 import { AdminBranding } from './AdminBranding'
 import { adminShellSurface } from './adminShellSurface'
 import { EditorFieldRow, EditorFormGroup } from './EditorFieldRow'
@@ -117,9 +117,9 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
                             edge="end"
                           >
                             {visible ? (
-                              <EyeOff size={20} aria-hidden />
+                              <IconEyeOff size={20} aria-hidden />
                             ) : (
-                              <Eye size={20} aria-hidden />
+                              <IconEye size={20} aria-hidden />
                             )}
                           </IconButton>
                         </InputAdornment>
@@ -144,7 +144,7 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
                 sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}
               >
                 {messages.login.publicWebsite}
-                <ExternalLink size={14} aria-hidden />
+                <IconExternalLink size={14} aria-hidden />
               </Link>
             </Stack>
           </Stack>

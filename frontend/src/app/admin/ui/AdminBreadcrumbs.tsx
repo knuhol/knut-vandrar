@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from 'react'
 import { Box, Link, Typography } from '@mui/material'
-import { ChevronRight } from 'lucide-react'
+import { IconChevronRight } from '@tabler/icons-react'
 
 import messages from '@/admin/messages/en.json'
 import {
@@ -100,7 +100,7 @@ export function AdminBreadcrumbs({
                 color: 'text.secondary',
               }}
             >
-              <ChevronRight size={12} />
+              <IconChevronRight size={12} />
             </Box>
           </Box>
         ))}

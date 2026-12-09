@@ -3,21 +3,14 @@
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
-from sqlalchemy.sql.elements import ColumnElement
 
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.reference import Language
-from knut_vandrar_backend.translations.public import available_hike_locale_sql
+from knut_vandrar_backend.translations.public import public_hike as public_hike
 
 # Stored bytes can be reused after validation against current publication state.
 PUBLIC_MEDIA_CACHE = "private, no-cache, must-revalidate"
-
-
-def public_hike(db: Session, locale: str) -> ColumnElement[bool]:
-    enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
-    return and_(Hike.published.is_(True), enabled, available_hike_locale_sql(db, locale))
 
 
 def require_visible_hike(db: Session, hike_id: UUID, locale: str, admin: bool) -> Hike:

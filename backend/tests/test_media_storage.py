@@ -26,20 +26,20 @@ def inventory(root: Path, contents: list[bytes]) -> Manifest:
 def test_failed_publication_is_retryable_and_versioned(tmp_path: Path) -> None:
     first = b"first GPX version"
     second = b"second GPX version"
-    old = publish_bytes(tmp_path, first, track=True)
+    old = publish_bytes(tmp_path, first, kind="tracks")
     checksum = sha256(second).hexdigest()
-    key = file_key(checksum, track=True)
+    key = file_key(checksum, kind="tracks")
     with pytest.raises(ValueError, match="size or checksum"):
         publish_file(tmp_path, key, BytesIO(second[:-1]), len(second))
     assert not media_path(tmp_path, key).exists()
-    assert media_path(tmp_path, file_key(old, track=True)).read_bytes() == first
+    assert media_path(tmp_path, file_key(old, kind="tracks")).read_bytes() == first
 
     publish_file(tmp_path, key, BytesIO(second), len(second))
     assert media_path(tmp_path, key).read_bytes() == second
     media_path(tmp_path, key).write_bytes(b"corrupted")
     publish_file(tmp_path, key, BytesIO(second), len(second))
     assert media_path(tmp_path, key).read_bytes() == second
-    assert media_path(tmp_path, file_key(old, track=True)).read_bytes() == first
+    assert media_path(tmp_path, file_key(old, kind="tracks")).read_bytes() == first
 
 
 def test_pins_protect_pending_files_until_confirmed_release(tmp_path: Path) -> None:

@@ -133,7 +133,7 @@ test('recorded source uploads are unavailable while a hike is ongoing', async ()
   request.mockImplementation((path) =>
     Promise.resolve(
       path === 'hikes/hike-id?locale=en'
-        ? { id: 'hike-id', status: 'ongoing', published: true, english: { title: 'Muddus' } }
+        ? { id: 'hike-id', status: 'ongoing', published: true, english_title: 'Muddus' }
         : [],
     ),
   )
@@ -143,10 +143,11 @@ test('recorded source uploads are unavailable while a hike is ongoing', async ()
       route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
     />,
   )
-  expect(await screen.findByText(messages.hikeImport.afterTracking)).toBeInTheDocument()
-  expect(screen.queryByLabelText(messages.hikeImport.recorded)).not.toBeInTheDocument()
-  expect(screen.queryByLabelText(messages.hikeImport.mapshare)).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: messages.hikeImport.add })).not.toBeInTheDocument()
+  await screen.findByRole('heading', { name: 'Muddus' })
+  fireEvent.click(screen.getByRole('button', { name: messages.hikeEditor.sections.tracking }))
+  expect(await screen.findByText(messages.hikeImport.noSourcesOngoing)).toBeVisible()
+  expect(screen.getByLabelText(messages.hikeImport.recorded)).toBeDisabled()
+  expect(screen.getByLabelText(messages.hikeImport.mapshare)).toBeDisabled()
 })
 
 test('adding a draft information card waits for its URL before attempting a section save', async () => {
@@ -308,16 +309,27 @@ test('a stale publication revision refreshes the hike and a retry reveals field 
     await confirmPublish()
     const notice = await screen.findByText(messages.hikeWorkflow.publicationChanged)
     expect(notice.closest('#publish')).toBeNull()
-    expect(notice.closest('[role="alert"]')).toHaveClass('MuiAlert-colorInfo')
+    expect(notice.closest('[data-entity-action-messages]')).toHaveAttribute(
+      'data-entity-action-messages',
+      'information',
+    )
     expect(screen.queryByText(messages.hikeWorkflow.notPublishable)).not.toBeInTheDocument()
     await waitFor(() => {
       expect(publish).toBeEnabled()
     })
 
     await confirmPublish()
-    expect(await screen.findByText(messages.hikeWorkflow.notPublishable)).toBeVisible()
-    expect(await screen.findByText('Enter the actual end date.')).toBeVisible()
-    expect(document.querySelector('#journey')).toHaveTextContent(messages.editor.validationError)
+    const failure = await screen.findByText(messages.hikeWorkflow.notPublishable)
+    expect(failure.closest('[data-entity-action-messages]')).toHaveAttribute(
+      'data-entity-action-messages',
+      'error',
+    )
+    expect(failure.parentElement).toHaveTextContent('Enter the actual end date.')
+    await waitFor(() => {
+      const journey = document.querySelector('#journey')
+      expect(journey).toHaveTextContent('Enter the actual end date.')
+      expect(journey).toHaveTextContent(messages.editor.validationError)
+    })
     expect(screen.queryByText(messages.hikeWorkflow.publicationChanged)).not.toBeInTheDocument()
   } finally {
     jest.useRealTimers()
@@ -333,7 +345,7 @@ test('Hikes exposes a stable link to each editor and every admin workspace', asy
     'href',
     '/admin/hikes/hike-id',
   )
-  expect(screen.getByRole('link', { name: messages.create })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Create hike' })).toHaveAttribute(
     'href',
     '/admin/hikes/new',
   )
@@ -346,6 +358,13 @@ test('Hikes exposes a stable link to each editor and every admin workspace', asy
   }
   expect(adminRoute(['settings'])).toEqual({ workspace: 'garmin-inreach' })
   const navigation = screen.getByRole('navigation', { name: messages.adminSections })
+  const content = within(navigation).getByRole('region', { name: messages.adminNavigation.content })
+  expect(
+    within(content)
+      .getAllByRole('link')
+      .slice(0, 3)
+      .map((link) => link.textContent),
+  ).toEqual(['Hikes', 'Locations', 'Route templates'])
   expect(
     within(navigation)
       .getAllByRole('heading')
@@ -463,40 +482,23 @@ test('failed settings saves retain the input and keep the navigation warning unt
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
 })
 
-test.each([true, false])(
-  'opens the requested track record directly (review %s)',
-  async (review) => {
-    const id = 'record-id'
-    jest.mocked(api).mockResolvedValue({ id, name: 'Kungsleden', stages: [] })
-    render(
-      <AdminApp
-        environment="local"
-        route={{ workspace: 'track-collections', selection: { id, review } }}
-      />,
-    )
-    expect(await screen.findByDisplayValue('Kungsleden')).toBeInTheDocument()
-    const trail = screen.getByRole('navigation', { name: messages.adminBreadcrumbs.label })
-    expect(within(trail).getByRole('link')).toHaveAttribute('href', '/admin/track-collections')
-    expect(trail.querySelector('[aria-current="page"]')).toHaveTextContent(
-      review ? 'Review Kungsleden import' : 'Kungsleden',
-    )
-    expect(api).toHaveBeenCalledWith(
-      review ? 'track-collections/reviews/record-id' : 'track-collections/record-id',
-      'GET',
-      undefined,
-      expect.any(AbortSignal),
-    )
-    const index = screen.getByRole('navigation', { name: messages.editor.sections })
-    fireEvent.click(within(index).getByRole('button', { name: messages.editor.sections }))
-    const links = within(index).getAllByRole('link')
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(
-      review ? ['#review', '#source'] : ['#template'],
-    )
-    expect(links.map((link) => link.textContent.trim().charAt(0))).toEqual(
-      review ? ['1', '2'] : ['1'],
-    )
-  },
-)
+test('opens the requested canonical route template directly', async () => {
+  const id = 'record-id'
+  jest.mocked(api).mockResolvedValue({ id, name: 'Kungsleden', stages: [] })
+  render(
+    <AdminApp environment="local" route={{ workspace: 'track-collections', selection: { id } }} />,
+  )
+  expect(await screen.findByDisplayValue('Kungsleden')).toBeInTheDocument()
+  const trail = screen.getByRole('navigation', { name: messages.adminBreadcrumbs.label })
+  expect(within(trail).getByRole('link')).toHaveAttribute('href', '/admin/track-collections')
+  expect(trail.querySelector('[aria-current="page"]')).toHaveTextContent('Kungsleden')
+  expect(api).toHaveBeenCalledWith(
+    'track-collections/record-id',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+})
 
 test('a same-template route refresh retains the selected draft and a different template starts clean', async () => {
   const request = jest
@@ -509,10 +511,7 @@ test('a same-template route refresh retains the selected draft and a different t
       ),
     )
   const template = (id: string) => (
-    <AdminApp
-      environment="local"
-      route={{ workspace: 'track-collections', selection: { id, review: false } }}
-    />
+    <AdminApp environment="local" route={{ workspace: 'track-collections', selection: { id } }} />
   )
   const { rerender } = render(template('one'))
   const name = await screen.findByDisplayValue('track-collections/one')
@@ -712,7 +711,11 @@ test('Garmin saves each panel independently and ties the connection result to th
   })
   await act(() => Promise.resolve(renderGarmin()))
   const index = screen.getByRole('navigation', { name: messages.editor.sections })
-  fireEvent.click(within(index).getByRole('button', { name: messages.editor.sections }))
+  fireEvent.click(
+    within(index).getByRole('button', {
+      name: `${messages.editor.sections} · 1. ${messages.garmin.status}`,
+    }),
+  )
   expect(within(index).getAllByRole('link')).toHaveLength(3)
   expect(within(index).getByRole('link', { name: /^Tracking status/ })).toHaveAttribute(
     'aria-current',

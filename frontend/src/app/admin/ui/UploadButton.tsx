@@ -1,32 +1,45 @@
-import { useId } from 'react'
-import { Button, Stack } from '@mui/material'
+import { useId, type ReactNode, type Ref } from 'react'
+import { Button, Stack, type ButtonProps } from '@mui/material'
 import { FieldHelp } from './FieldHelp'
 
 export function UploadButton({
   label,
   inputLabel = label,
+  inputRef,
+  variant,
   accept,
   disabled,
   multiple = false,
   help,
+  error,
+  field,
+  children,
   onFiles,
 }: {
   label: string
   inputLabel?: string
+  inputRef?: Ref<HTMLInputElement>
+  variant?: ButtonProps['variant']
   accept: string
   disabled: boolean
   multiple?: boolean
   help?: string
+  error?: string
+  field?: string
+  children?: ReactNode
   onFiles: (files: File[]) => void
 }) {
   const hint = useId()
   return (
-    <Stack gap={0.5} alignItems="flex-start" minWidth={0}>
+    <Stack gap={1} alignItems="flex-start" minWidth={0} data-field={field}>
       <Button
         component="label"
         role={undefined}
         tabIndex={-1}
         disabled={disabled}
+        data-admin-validation-action={error ? true : undefined}
+        aria-invalid={Boolean(error) || undefined}
+        variant={error ? 'outlined' : variant}
         sx={{
           '&:has(input:focus-visible)': {
             outline: 'var(--admin-focus-width) solid var(--admin-focus-color)',
@@ -36,9 +49,11 @@ export function UploadButton({
       >
         {label}
         <input
+          ref={inputRef}
           type="file"
           aria-label={inputLabel}
-          aria-describedby={help ? hint : undefined}
+          aria-invalid={Boolean(error) || undefined}
+          aria-describedby={error || help ? hint : undefined}
           style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
           accept={accept}
           multiple={multiple}
@@ -52,7 +67,12 @@ export function UploadButton({
           }}
         />
       </Button>
-      {help && <FieldHelp id={hint}>{help}</FieldHelp>}
+      {(error || help) && (
+        <FieldHelp id={hint} error={Boolean(error)}>
+          {error || help}
+        </FieldHelp>
+      )}
+      {children}
     </Stack>
   )
 }

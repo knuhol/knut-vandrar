@@ -1,5 +1,5 @@
 import { Box, IconButton, ListItemButton, Stack, Typography } from '@mui/material'
-import { Compass, ExternalLink, LogOut, X } from 'lucide-react'
+import { IconCompass, IconExternalLink, IconLogout, IconX } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 
 import { AdminBranding } from './AdminBranding'
@@ -69,7 +69,7 @@ export function AdminNavigation({
             onClick={onClose}
             sx={{ position: 'absolute', top: 0.5, insetInlineEnd: 0.5 }}
           >
-            <X size={20} aria-hidden />
+            <IconX size={20} aria-hidden />
           </IconButton>
         )}
         <AdminBranding surface="navigation" />
@@ -169,7 +169,7 @@ export function AdminNavigation({
         >
           <ListItemButton component="a" href={adminHref('field')} sx={itemSx}>
             <NavigationIcon>
-              <Compass size={17} aria-hidden />
+              <IconCompass size={17} aria-hidden />
             </NavigationIcon>
             <Typography component="span" variant="listingRelationship">
               {messages.field.title}
@@ -177,7 +177,7 @@ export function AdminNavigation({
           </ListItemButton>
           <ListItemButton component="a" href="/" target="_blank" rel="noopener" sx={itemSx}>
             <NavigationIcon>
-              <ExternalLink size={17} aria-hidden />
+              <IconExternalLink size={17} aria-hidden />
             </NavigationIcon>
             <Typography component="span" variant="listingRelationship">
               {labels.publicWebsite}
@@ -185,7 +185,7 @@ export function AdminNavigation({
           </ListItemButton>
           <ListItemButton component="button" onClick={onSignOut} sx={itemSx}>
             <NavigationIcon>
-              <LogOut size={17} aria-hidden />
+              <IconLogout size={17} aria-hidden />
             </NavigationIcon>
             <Typography component="span" variant="listingRelationship">
               {messages.signOut}

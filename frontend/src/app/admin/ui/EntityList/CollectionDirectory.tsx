@@ -1,9 +1,16 @@
-import { Stack, Typography } from '@mui/material'
+import { Stack } from '@mui/material'
 
+import { DraftBadge } from '../DraftBadge'
 import { PanelStack } from '../EditorPanels'
-import { DirectoryGroup, DirectoryLink, DirectoryRow } from './DirectoryParts'
-import { RelationshipPanel } from './Relations'
-import { RelationLink } from './RelationshipLink'
+import {
+  DirectoryGroup,
+  DirectoryLink,
+  DirectoryRelationship,
+  DirectoryRow,
+} from './DirectoryParts'
+import { LocalRelationshipCollection } from './RelationshipCollection'
+import { RelationshipDisclosure, RelationshipPanel } from './Relations'
+import { RelationLink, type NamedRelation } from './RelationshipLink'
 import type { AdminListItem, Relation } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
@@ -11,26 +18,24 @@ import { adminHref } from '@/admin/routes'
 export function CollectionRelationships({
   links,
   padded = false,
-  columns = false,
+  directoryOwner,
 }: {
   links: Relation[]
   padded?: boolean
-  columns?: boolean
+  directoryOwner?: string
 }) {
   if (links.length === 0) {
     return null
   }
   const groups = Map.groupBy(links, (link) => link.entity)
   const roleLabels = messages.trackCollections.roles
-  const panels = Array.from(groups, ([entity, group]) => {
-    const byId = Map.groupBy(group, (link) => link.id)
-    const entities = Array.from(byId.values(), ([link]) => link)
-    return (
-      <RelationshipPanel
-        key={entity}
-        padded={padded}
-        links={entities}
-        renderLink={(link) => (
+  const panels = [...groups]
+    .sort(([left], [right]) => Number(left === 'hike') - Number(right === 'hike'))
+    .map(([entity, group]) => {
+      const byId = Map.groupBy(group, (link) => link.id)
+      const entities = Array.from(byId.values(), ([link]) => link)
+      function renderLink(link: NamedRelation) {
+        return (
           <RelationLink
             link={link}
             metadata={byId
@@ -39,44 +44,47 @@ export function CollectionRelationships({
               .filter(Boolean)
               .join(' · ')}
           />
-        )}
-      />
-    )
-  })
-  return columns ? <>{panels}</> : <PanelStack>{panels}</PanelStack>
+        )
+      }
+      if (directoryOwner) {
+        return (
+          <DirectoryRelationship key={entity} column={entity === 'hike' ? 'second' : 'first'}>
+            <RelationshipDisclosure entity={entity} count={entities.length} owner={directoryOwner}>
+              <LocalRelationshipCollection links={entities} renderLink={renderLink} />
+            </RelationshipDisclosure>
+          </DirectoryRelationship>
+        )
+      }
+      return (
+        <RelationshipPanel key={entity} padded={padded} links={entities} renderLink={renderLink} />
+      )
+    })
+  return directoryOwner ? <>{panels}</> : <PanelStack>{panels}</PanelStack>
 }
 
 export function CollectionDirectory({ items }: { items: AdminListItem[] }) {
   const labels = messages.trackCollections
   return (
     <>
-      {(['trail', 'hike', 'unattached'] as const).map((category) => {
+      {(['trail', 'hike'] as const).map((category) => {
         const rows = items.filter((item) => item.status === category)
         if (rows.length === 0) {
           return null
         }
         return (
-          <DirectoryGroup
-            key={category}
-            title={
-              category === 'unattached'
-                ? messages.directories.unassigned
-                : labels.categories[category]
-            }
-          >
+          <DirectoryGroup key={category} title={labels.categories[category]}>
             {rows.map((item) => (
               <DirectoryRow key={item.id} relationshipColumns>
-                <Stack alignItems="start">
+                <Stack direction="row" alignItems="center" gap={1} minWidth={0}>
+                  {item.published === false && <DraftBadge />}
                   <DirectoryLink primary href={adminHref('track-collections', item.id)}>
                     {item.title || messages.entityList.untitled}
                   </DirectoryLink>
-                  {(item.direction === 'forward' || item.direction === 'backward') && (
-                    <Typography variant="listingMetadata" color="text.secondary" sx={{ px: 0.75 }}>
-                      {labels[item.direction]}
-                    </Typography>
-                  )}
                 </Stack>
-                <CollectionRelationships links={item.relations} columns />
+                <CollectionRelationships
+                  links={item.relations}
+                  directoryOwner={item.title || messages.entityList.untitled}
+                />
               </DirectoryRow>
             ))}
           </DirectoryGroup>

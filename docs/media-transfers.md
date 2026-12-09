@@ -1,6 +1,6 @@
 # Media synchronization and backups
 
-The private media volume stores raster originals, gallery and cover derivatives, and GPX files, including those held by unfinished route reviews. The database owns photo UUIDs, hike ownership, cover selection, gallery order, translations, and route records. Trail logos stay in PostgreSQL.
+The private media volume stores raster originals, gallery and cover derivatives, and GPX files for route templates and imported recordings. The database owns photo UUIDs, hike ownership, cover selection, gallery order, translations, and route records. Trail logos stay in PostgreSQL.
 
 Image files use `images/<first two SHA-256 characters>/<SHA-256>`. GPX files use `tracks/<first two SHA-256 characters>/<SHA-256>.gpx`. The app and the operational tools share these keys. A destination can hold multiple versions at once. Originals are available through the authenticated download route.
 

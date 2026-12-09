@@ -5,12 +5,16 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.database.dependencies import (
+    get_db,
+    has_published_hikes,
+    location_is_public,
+)
 from knut_vandrar_backend.models.enums import LocationKind
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import (
@@ -36,9 +40,13 @@ class NamedLocationLink(BaseModel):
 
 class AdminLocationRow(NamedLocationLink):
     kind: LocationKind
+    published: bool
     country_codes: list[str] = Field(default_factory=list)
+    has_published_hikes: bool
     hike_count: int = 0
     track_collection_count: int = 0
+    single_hike: NamedLocationLink | None = None
+    single_track_collection: NamedLocationLink | None = None
 
 
 @router.get("/directory", openapi_extra={"x-admin-only": True})
@@ -46,7 +54,13 @@ def location_directory(
     db: DatabaseSession, limit: Limit = 100, offset: Offset = 0, entity_id: UUID | None = None
 ) -> Page[AdminLocationRow]:
     query = (
-        select(HikingLocation.id, HikingLocation.kind, LocationTranslation.name)
+        select(
+            HikingLocation.id,
+            HikingLocation.kind,
+            LocationTranslation.name,
+            location_is_public(HikingLocation.id).label("published"),
+            has_published_hikes(HikingLocation.id).label("has_published_hikes"),
+        )
         .outerjoin(
             LocationTranslation,
             and_(
@@ -86,7 +100,28 @@ def location_directory(
         ):
             if owner_id is not None:
                 rows[owner_id].track_collection_count = count
+        # Load the directly navigable cards in bounded batches. Larger collections stay on demand.
+        for owner_id, ident, name in db.execute(
+            select(Hike.location_id, Hike.id, HikeTranslation.title)
+            .outerjoin(HikeTranslation, hike_name_join())
+            .where(Hike.location_id.in_([key for key, row in rows.items() if row.hike_count == 1]))
+        ):
+            if owner_id is not None:
+                rows[owner_id].single_hike = NamedLocationLink(id=ident, name=name)
+        for owner_id, ident, name in db.execute(
+            select(TrackCollection.location_id, TrackCollection.id, TrackCollection.name).where(
+                TrackCollection.location_id.in_(
+                    [key for key, row in rows.items() if row.track_collection_count == 1]
+                )
+            )
+        ):
+            if owner_id is not None:
+                rows[owner_id].single_track_collection = NamedLocationLink(id=ident, name=name)
     return Page(items=list(rows.values()), total=total, offset=offset, limit=limit)
+
+
+def hike_name_join() -> ColumnElement[bool]:
+    return and_(HikeTranslation.hike_id == Hike.id, HikeTranslation.locale_code == SOURCE_LOCALE)
 
 
 @router.get("/{location_id}/{relation}", openapi_extra={"x-admin-only": True})
@@ -101,12 +136,7 @@ def location_links(
     if relation == "hikes":
         rows = (
             select(Hike.id, HikeTranslation.title.label("name"))
-            .outerjoin(
-                HikeTranslation,
-                and_(
-                    HikeTranslation.hike_id == Hike.id, HikeTranslation.locale_code == SOURCE_LOCALE
-                ),
-            )
+            .outerjoin(HikeTranslation, hike_name_join())
             .where(Hike.location_id == location_id)
         )
     else:
