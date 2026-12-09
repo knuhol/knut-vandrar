@@ -24,6 +24,13 @@ export function routePageTask(mode, choices) {
     return { name: cleanName };
   }
 
+  const readMetadata = () => Object.fromEntries(
+    Array.from(viewer.querySelectorAll('#InfoTab [id^="Info_"]')).map(
+      (element) => [element.id.slice(5), element.textContent.trim()],
+    ),
+  );
+  if (mode === "describe") return { name: cleanName, metadata: readMetadata() };
+
   const overlay = viewer.getElementById("DownloadOverlay");
   if (!overlay?.getClientRects().length)
     return { error: "downloadUnavailable" };
@@ -49,17 +56,51 @@ export function routePageTask(mode, choices) {
   nameInput.value = cleanName;
   nameInput.dispatchEvent(new Event("input", { bubbles: true }));
   nameInput.dispatchEvent(new Event("change", { bubbles: true }));
-  const metadata = Object.fromEntries(
-    Array.from(viewer.querySelectorAll('#InfoTab [id^="Info_"]')).map(
-      (element) => [element.id.slice(5), element.textContent.trim()],
-    ),
-  );
+  const metadata = readMetadata();
   const result = {
     name: cleanName,
     sourceUrl: location.href,
     ...choices,
     metadata,
   };
+  if (mode === "capture") {
+    const button = viewer.getElementById("DownloadBut");
+    const form = viewer.getElementById("DownloadForm");
+    if (!button || !form || form.method.toLowerCase() !== "post"
+      || form.enctype !== "application/x-www-form-urlencoded"
+      || form.action !== "https://download.plotaroute.com/route") return { error: "downloadUnavailable" };
+    const WindowForm = viewer.defaultView.HTMLFormElement;
+    const nativeSubmit = WindowForm.prototype.submit;
+    return new Promise((resolve) => {
+      let timer;
+      function finish(value) {
+        clearTimeout(timer);
+        form.removeEventListener("submit", onSubmit);
+        if (WindowForm.prototype.submit === intercept) WindowForm.prototype.submit = nativeSubmit;
+        resolve(value);
+      }
+      function capture(submitter) {
+        try {
+          const values = submitter ? new FormData(form, submitter) : new FormData(form);
+          finish({ ...result, body: new URLSearchParams(values).toString() });
+        } catch {
+          finish({ error: "downloadUnavailable" });
+        }
+      }
+      function onSubmit(event) {
+        event.preventDefault();
+        capture(event.submitter);
+      }
+      function intercept() {
+        if (this === form) capture();
+        else nativeSubmit.call(this);
+      }
+      WindowForm.prototype.submit = intercept;
+      form.addEventListener("submit", onSubmit);
+      timer = setTimeout(() => finish({ error: "sourceExportBlocked" }), 4000);
+      button.click();
+    });
+  }
   if (mode === "download") {
     const button = viewer.getElementById("DownloadBut");
     if (!button) return { error: "downloadUnavailable" };

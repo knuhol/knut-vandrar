@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download destination</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="standalone">
+  <header><h1>Download destination</h1></header>
+  <main>
+    <p id="status" role="status">Choose a folder for route files and separate metadata.</p>
+    <div class="actions">
+      <button id="choose" type="button" class="primary">Choose destination folder</button>
+      <button id="allow" type="button" hidden>Allow access again</button>
+      <button id="default" type="button">Use browser default</button>
+    </div>
+  </main>
+  <script type="module" src="folder.js"></script>
+</body>
+</html>
