@@ -9,37 +9,36 @@ from knut_vandrar_backend.hikes.lifecycle import tracking_window
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminPoint, ObservationSource
+from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking.candidates import ImportedCandidates
 from knut_vandrar_backend.tracking.garmin import Fix, utc
+from knut_vandrar_backend.tracking.imported_evidence import ImportedEvidence
 
 
-def raw_points(hike: Hike, source: ObservationSource) -> Select[GarminPoint]:
-    return select(GarminPoint).where(GarminPoint.hike_id == hike.id, GarminPoint.source == source)
+def _valid_live_points(hike: Hike) -> Select[GarminPoint]:
+    return select(GarminPoint).where(
+        GarminPoint.hike_id == hike.id,
+        GarminPoint.source == "live",
+        GarminPoint.data["valid"].as_boolean().is_(True),
+    )
 
 
 def has_raw_live(db: Session, hike: Hike) -> bool:
-    return (
-        db.scalar(
-            raw_points(hike, "live")
-            .where(GarminPoint.data["valid"].as_boolean().is_(True))
-            .limit(1)
-        )
-        is not None
-    )
+    return db.scalar(_valid_live_points(hike).limit(1)) is not None
 
 
 def inreach_source(db: Session, hike: Hike) -> ObservationSource:
     return "live" if has_raw_live(db, hike) else "mapshare"
 
 
-def eligible_points(
+def eligible_live_points(
     hike: Hike,
-    source: ObservationSource,
     *,
     since: datetime | None = None,
     until: datetime | None = None,
 ) -> Select[GarminPoint]:
     start, end = tracking_window(hike)
-    query = raw_points(hike, source).where(GarminPoint.data["valid"].as_boolean().is_(True))
+    query = _valid_live_points(hike)
     for lower in (start, since):
         if lower is not None:
             query = query.where(GarminPoint.recorded_at >= lower)
@@ -57,21 +56,24 @@ def source_fixes(
     since: datetime | None = None,
     until: datetime | None = None,
 ) -> list[Fix]:
+    if source != "live":
+        return ImportedEvidence(db, hike, source, settings.media_root).eligible(
+            since=since, until=until
+        )
     return [
         Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data)
-        for row in db.scalars(eligible_points(hike, source, since=since, until=until))
+        for row in db.scalars(eligible_live_points(hike, since=since, until=until))
     ]
 
 
-def source_boundary(
+def live_boundary(
     db: Session,
     hike: Hike,
-    source: ObservationSource,
     *,
     last: bool,
     until: datetime | None = None,
 ) -> Fix | None:
-    query = eligible_points(hike, source, until=until)
+    query = eligible_live_points(hike, until=until)
     if last:
         query = query.order_by(None).order_by(
             GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()
@@ -86,10 +88,13 @@ def awaiting_departure(db: Session, hike: Hike) -> bool:
     if hike.status != HikeStatus.ONGOING:
         return False
     now = datetime.now(UTC)
-    return all(
-        db.scalar(eligible_points(hike, source, until=now).order_by(None).limit(1)) is None
-        for source in ("recorded", inreach_source(db, hike))
-    )
+    recorded = ImportedCandidates(ImportedEvidence(db, hike, "recorded", settings.media_root), now)
+    if recorded.summary.first_at is not None:
+        return False
+    if has_raw_live(db, hike):
+        return live_boundary(db, hike, last=False, until=now) is None
+    mapshare = ImportedCandidates(ImportedEvidence(db, hike, "mapshare", settings.media_root), now)
+    return mapshare.summary.first_at is None
 
 
 def inreach_fixes(db: Session, hike: Hike, *, until: datetime | None = None) -> list[Fix]:

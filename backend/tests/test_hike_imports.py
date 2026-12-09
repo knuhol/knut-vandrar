@@ -123,6 +123,8 @@ def test_assisted_creation_preserves_both_datasets_and_manual_source_choices(
         "recorded": True,
         "mapshare": True,
         "mapshare_locked": False,
+        "recorded_original": True,
+        "mapshare_original": True,
     }
     hike = client.get(path).json()
     import_path = f"{IMPORTS}/{ident}/datasets/mapshare"

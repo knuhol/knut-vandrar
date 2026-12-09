@@ -3,7 +3,6 @@
 from collections.abc import Set
 from datetime import datetime
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,20 +18,12 @@ from knut_vandrar_backend.hikes.lifecycle import hike_zone
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.models.tracking import ObservationSource
-from knut_vandrar_backend.overnights.detect import Stay, candidates, group
+from knut_vandrar_backend.overnights.detect import Candidate, Stay, group
 from knut_vandrar_backend.overnights.location import check_location
 from knut_vandrar_backend.overnights.service import (
     project_stay_to_land,
     reconcile_stay_accommodation,
 )
-from knut_vandrar_backend.tracking.garmin import Fix
-
-
-def _detect(fixes: list[Fix], zone: ZoneInfo, now: datetime) -> list[Stay]:
-    if not fixes:
-        return []
-    until = min(now, fixes[-1].recorded_at)
-    return group(candidates(fixes, until, zone, live=False))
 
 
 def _without_dates(stays: list[Stay], excluded: Set[str]) -> list[Stay]:
@@ -92,9 +83,7 @@ def _apply(
 def reconcile_finished_stays(
     db: Session,
     hike: Hike,
-    recorded: list[Fix],
-    inreach: list[Fix],
-    inreach_source: ObservationSource,
+    proposals: dict[ObservationSource, list[Candidate]],
     now: datetime,
     *,
     register_source: str | None = None,
@@ -124,10 +113,7 @@ def reconcile_finished_stays(
     reserved.update(row.provisional_date for row in rows if row.provisional_date is not None)
     reserved.update(day for row in rows for day in (row.suppressed_dates or ()))
     claimed = set(reserved)
-    sources: dict[str, list[Stay]] = {
-        "recorded": _detect(recorded, zone, now),
-        inreach_source: _detect(inreach, zone, now),
-    }
+    sources: dict[str, list[Stay]] = {role: group(nights) for role, nights in proposals.items()}
     unclaimed_sources: dict[str, list[Stay]] = {
         key: _without_dates(stays, reserved) for key, stays in sources.items()
     }

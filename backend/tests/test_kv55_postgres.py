@@ -6,9 +6,11 @@ import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from threading import Barrier, Event
 from uuid import UUID, uuid4
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from fastapi import HTTPException
@@ -358,7 +360,8 @@ def test_poll_boundary_finish_and_retry_are_serialized(
     assert applied.is_success, applied.text
     assert native_client.put(imports, json=retry).json() == applied.json()
     with Session(postgres) as db:
-        assert db.scalar(select(func.count()).select_from(GarminPoint)) == 5
+        assert db.scalar(select(func.count()).select_from(GarminPoint)) == 3
+        assert set(db.scalars(select(GarminPoint.source))) == {"live"}
 
 
 def test_stage_lifecycle_rolls_back_both_stage_groups_on_postgres(
@@ -441,6 +444,8 @@ def test_scoped_actual_route_save_is_atomic_and_retryable_on_postgres(
     assert native_client.get(imports).json() == {
         "recorded": False,
         "mapshare": True,
+        "recorded_original": False,
+        "mapshare_original": True,
         "mapshare_locked": False,
     }
 
@@ -455,15 +460,15 @@ def test_scoped_actual_route_save_is_atomic_and_retryable_on_postgres(
     with Session(postgres) as db:
         assert db.get(HikeImportOperation, receipt_id) is None
         assert db.scalar(select(HikeRecordedFile).where(HikeRecordedFile.hike_id == key)) is None
-        assert set(db.scalars(select(GarminPoint.source).where(GarminPoint.hike_id == key))) == {
-            "mapshare"
-        }
+        assert not list(db.scalars(select(GarminPoint).where(GarminPoint.hike_id == key)))
 
     approved = native_client.patch(editor, json=payload)
     assert approved.is_success, approved.text
     assert native_client.get(imports).json() == {
         "recorded": True,
         "mapshare": False,
+        "recorded_original": True,
+        "mapshare_original": False,
         "mapshare_locked": False,
     }
     assert approved.json()["automation"]["actual_end"]["source"] == "recorded"
@@ -489,9 +494,97 @@ def test_scoped_actual_route_save_is_atomic_and_retryable_on_postgres(
     with Session(postgres) as db:
         assert db.get_one(HikeImportOperation, receipt_id).hike_id == key
         assert db.get_one(HikeRecordedFile, (key, 0)).filename == "new.gpx"
-        assert set(db.scalars(select(GarminPoint.source).where(GarminPoint.hike_id == key))) == {
-            "recorded"
-        }
+        assert not list(db.scalars(select(GarminPoint).where(GarminPoint.hike_id == key)))
+
+
+def test_imported_evidence_identity_and_independent_source_candidates(
+    native_client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from knut_vandrar_backend.api import hike_datasets
+    from knut_vandrar_backend.models.tracking import HikeMapShareFile
+    from knut_vandrar_backend.tracking import garmin, imported_evidence, recordings
+    from tests.test_garmin_tracking import _fix, _kml
+    from tests.test_hike_imports import draft
+    from tests.test_kv55_domain import GPX, file, location
+
+    hike_id = UUID(draft(native_client, location(native_client), status="completed")["id"])
+    path = f"/api/hikes/{hike_id}"
+    kml = _kml(_fix(0, 15), _fix(30, 15.01))
+    second = GPX.replace(b"2026-06-01", b"2026-06-08")
+    assert second != GPX
+
+    def packed(members: list[tuple[str, bytes]], compression: int) -> dict[str, str]:
+        buffer = BytesIO()
+        with ZipFile(buffer, "w", compression=compression) as archive:
+            for name, content in members:
+                archive.writestr(name, content)
+        return file(buffer.getvalue(), "recording.zip")
+
+    def save(**edits: dict[str, str] | None) -> str:
+        revision = native_client.get(path).json()["publication_revision"]
+        response = native_client.patch(
+            path,
+            json={
+                "context": {"published": False, "status": "completed"},
+                "changes": [],
+                "datasets": {"request_id": str(uuid4()), "expected": revision, **edits},
+            },
+        )
+        assert response.is_success, response.text
+        return str(response.json()["publication_revision"])
+
+    parses = {"recorded": 0, "mapshare": 0}
+    original_gpx, original_kml = recordings.read_part, garmin.parse_kml_import
+
+    def read_gpx(filename: str, data: bytes) -> recordings.RecordingPart:
+        parses["recorded"] += 1
+        return original_gpx(filename, data)
+
+    def read_kml(raw: bytes, retrieved_at: datetime | None) -> tuple[list[Fix], int]:
+        parses["mapshare"] += 1
+        return original_kml(raw, retrieved_at)
+
+    monkeypatch.setattr(recordings, "read_part", read_gpx)
+    monkeypatch.setattr(hike_datasets, "parse_kml_import", read_kml)
+    monkeypatch.setattr(imported_evidence, "parse_kml_import", read_kml)
+    archive = packed([("001_first.gpx", GPX), ("002_second.gpx", second)], 0)
+    same = packed([("inner/new-second.gpx", second), ("new-first.gpx", GPX)], ZIP_DEFLATED)
+    version = save(recorded=archive, mapshare=file(kml, "first.kml"))
+    with Session(postgres) as db:
+        prior = db.get_one(Hike, hike_id).imported_candidates
+        retrieval = db.get_one(HikeMapShareFile, hike_id).retrieved_at
+    assert parses == {"recorded": 2, "mapshare": 1}
+    assert save(recorded=same, mapshare=file(kml, "renamed.kml")) == version
+    assert parses == {"recorded": 2, "mapshare": 1}
+    with Session(postgres) as db:
+        assert db.get_one(HikeMapShareFile, hike_id).retrieved_at == retrieval
+        assert db.get_one(Hike, hike_id).imported_candidates == prior
+
+    changed_kml = file(kml + b"\n<!-- changed -->", "replacement.kml")
+    save(recorded=same, mapshare=changed_kml)
+    assert parses == {"recorded": 2, "mapshare": 2}
+    with Session(postgres) as db:
+        updated = db.get_one(Hike, hike_id).imported_candidates
+        assert updated["recorded"] == prior["recorded"]
+        assert updated["mapshare"] != prior["mapshare"]
+    save(recorded=file(GPX, "new.gpx"), mapshare=changed_kml)
+    assert parses == {"recorded": 3, "mapshare": 2}
+    with Session(postgres) as db:
+        assert db.get_one(Hike, hike_id).imported_candidates["mapshare"] == updated["mapshare"]
+        assert db.scalar(select(func.count()).select_from(GarminPoint)) == 0
+        with pytest.raises(IntegrityError, match="ck_garmin_points_live_only"), db.begin_nested():
+            now = datetime.now(UTC)
+            db.add(
+                GarminPoint(
+                    hike_id=hike_id,
+                    source="recorded",
+                    source_id="invalid",
+                    recorded_at=now,
+                    retrieved_at=now,
+                    data={"coordinates": [15, 60], "valid": True},
+                )
+            )
+            db.flush()
 
 
 @pytest.mark.parametrize("postgres", ["059_v39_stage_metadata"], indirect=True)
@@ -522,19 +615,21 @@ def test_v50_migrates_only_selected_pending_and_preserves_crossing_evidence(
                 )
             )
         db.flush()
-        db.add(
-            Hike(
-                id=hike_id,
-                location_id=location,
-                status=HikeStatus.COMPLETED,
-                initial_status=HikeStatus.PLANNED,
-                track_collection_id=collection,
-                start_stage=documented,
-                end_stage=pending,
-                route_direction=RouteDirection.BACKWARD,
-            )
+        db.execute(
+            text("""
+                INSERT INTO hikes (id, location_id, status, initial_status, track_collection_id,
+                    start_stage, end_stage, route_direction)
+                VALUES (:hike, :location, 'completed', 'planned', :collection,
+                    :first, :last, 'backward')
+            """),
+            {
+                "hike": hike_id,
+                "location": location,
+                "collection": collection,
+                "first": documented,
+                "last": pending,
+            },
         )
-        db.flush()
         db.execute(
             text("""
             INSERT INTO stage_completions (hike_id, track_id, override_status, override_at,

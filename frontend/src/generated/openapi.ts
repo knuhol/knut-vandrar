@@ -11617,6 +11617,16 @@ export const openapi = {
           "mapshare_locked": {
             "type": "boolean",
             "title": "Mapshare Locked"
+          },
+          "recorded_original": {
+            "type": "boolean",
+            "title": "Recorded Original",
+            "default": false
+          },
+          "mapshare_original": {
+            "type": "boolean",
+            "title": "Mapshare Original",
+            "default": false
           }
         },
         "type": "object",

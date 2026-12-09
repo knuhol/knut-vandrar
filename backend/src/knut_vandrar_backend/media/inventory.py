@@ -56,6 +56,13 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
                 text("SELECT DISTINCT digest FROM hike_mapshare_files")
             ).scalars()
         )
+    if inspect(db).has_table("hike_legacy_evidence"):
+        keys.update(
+            file_key(digest, kind="legacy-evidence")
+            for digest in db.execute(
+                text("SELECT DISTINCT digest FROM hike_legacy_evidence")
+            ).scalars()
+        )
     routes = set(db.execute(text("SELECT DISTINCT digest FROM track_routes")).scalars())
     if inspect(db).has_table("hike_recorded_files"):
         routes.update(db.execute(text("SELECT DISTINCT digest FROM hike_recorded_files")).scalars())

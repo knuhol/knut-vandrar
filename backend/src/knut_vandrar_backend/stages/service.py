@@ -130,8 +130,24 @@ def reconcile(
     inreach: list[Fix],
     source: ObservationSource,
 ) -> None:
-    gpx = project_crossings(route, recorded)
-    tracker = project_crossings(route, inreach)
+    apply_crossings(
+        db,
+        hike,
+        route,
+        project_crossings(route, recorded),
+        project_crossings(route, inreach),
+        source,
+    )
+
+
+def apply_crossings(
+    db: Session,
+    hike: Hike,
+    route: CompiledRoute,
+    gpx: dict[UUID, datetime],
+    tracker: dict[UUID, datetime],
+    source: ObservationSource,
+) -> None:
     rows = {
         row.track_id: row
         for row in db.scalars(select(StageCompletion).where(StageCompletion.hike_id == hike.id))

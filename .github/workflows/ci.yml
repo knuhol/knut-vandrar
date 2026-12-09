@@ -110,8 +110,11 @@ jobs:
       - name: Test
         working-directory: backend
         env:
+          REQUIRE_NATIVE_POSTGRES_TESTS: '1'
           KV45_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
           KV48_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          KV54_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          KV55_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
           KV56_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: python -m pytest
 

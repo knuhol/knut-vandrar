@@ -1,5 +1,6 @@
 """Isolated API database and media storage; never uses a running service."""
 
+import os
 from collections.abc import Generator, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -45,6 +46,15 @@ from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.core import unique_slug
 from knut_vandrar_backend.translations.fields import FIELDS
 from tests.helpers import TEST_WRITE_TOKEN
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    if os.getenv("REQUIRE_NATIVE_POSTGRES_TESTS") != "1":
+        return
+    variables = [f"KV{issue}_TEST_POSTGRES_URL" for issue in (45, 48, 54, 55, 56)]
+    missing = [name for name in variables if not os.getenv(name)]
+    if missing:
+        raise pytest.UsageError("Native PostgreSQL coverage requires " + ", ".join(missing))
 
 
 def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSession) -> HikeRead:
@@ -108,12 +118,12 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     poi.resolve_accommodation.cache_clear()
     from knut_vandrar_backend.api import hike_imports, hikes, photos, tracking, tracks
     from knut_vandrar_backend.hikes import reconcile
-    from knut_vandrar_backend.tracking import discovery, routes
+    from knut_vandrar_backend.tracking import discovery, routes, store
 
     for module in (discovery, reconcile):
         monkeypatch.setattr(module, "nearby_place", lambda *_: None)
 
-    for module in (hike_imports, hikes, photos, reconcile, routes, tracking, tracks):
+    for module in (hike_imports, hikes, photos, reconcile, routes, store, tracking, tracks):
         monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path / "media"))
     engine = create_database_engine(f"sqlite:///{tmp_path / 'test.db'}")
     Base.metadata.create_all(bind=engine)

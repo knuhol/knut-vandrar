@@ -25,6 +25,7 @@ from knut_vandrar_backend.api.schemas.overnight import (
 from knut_vandrar_backend.hikes.automation import GROUPS, apply_choice, protect, view_groups
 from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone, instant
 from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
+from knut_vandrar_backend.hikes.reconcile import HikeEvidence
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.location import check_location
@@ -39,7 +40,6 @@ from knut_vandrar_backend.overnights.service import (
     source_dates,
 )
 from knut_vandrar_backend.tracking.discovery import lock_tracking
-from knut_vandrar_backend.tracking.store import inreach_source, source_fixes
 
 STAY_GROUPS = ("accommodation", "overnight_coordinates", "overnight_dates", "arrival", "departure")
 
@@ -216,14 +216,11 @@ def _apply_bulk_wands(db: DatabaseSession, hike: Hike, enabled: bool) -> None:
             apply_choice(row, name, enabled, None)
     if enabled:
         now = datetime.now(UTC)
-        if register:
-            source = inreach_source(db, hike)
+        if (zone := hike_zone(hike)) is not None:
             reconcile_finished_stays(
                 db,
                 hike,
-                source_fixes(db, hike, "recorded"),
-                source_fixes(db, hike, source),
-                source,
+                HikeEvidence(db, hike, now).nights(zone),
                 now,
                 keep_unmatched_dates=True,
             )
@@ -443,14 +440,11 @@ def _apply_stay_wands(
     now = datetime.now(UTC)
     enabled = frozenset(group for group, choice in choices.items() if choice.enabled)
     evidence = enabled & STAY_EVIDENCE_GROUPS
-    if evidence and hike_zone(hike) is not None:
-        source = inreach_source(db, hike)
+    if evidence and (zone := hike_zone(hike)) is not None:
         reconcile_finished_stays(
             db,
             hike,
-            source_fixes(db, hike, "recorded"),
-            source_fixes(db, hike, source),
-            source,
+            HikeEvidence(db, hike, now).nights(zone),
             now,
             stay_id=row.id,
             groups=enabled,

@@ -3,22 +3,23 @@
 import hashlib
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
-from functools import cached_property, lru_cache
+from functools import cached_property
 from pathlib import Path, PurePosixPath
+from uuid import UUID
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.hikes.lifecycle import tracking_window
 from knut_vandrar_backend.maps.geometry import track_bytes
 from knut_vandrar_backend.maps.progress import route_metrics
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.tracking import GarminPoint, HikeRecordedFile, ObservationSource
-from knut_vandrar_backend.tracking.garmin import Fix
-from knut_vandrar_backend.tracks.gpx import NS, parse_gpx, recording_time, store, track_path
+from knut_vandrar_backend.models.tracking import HikeLegacyEvidence, HikeRecordedFile
+from knut_vandrar_backend.tracking.garmin import Fix, utc
+from knut_vandrar_backend.tracks.gpx import NS, parse_gpx, recording_time, store
 from knut_vandrar_backend.tracks.import_zip import read_gpx_archive
 
 
@@ -45,6 +46,17 @@ class RecordingPart:
     @cached_property
     def digest(self) -> str:
         return hashlib.sha256(self.data).hexdigest()
+
+    @cached_property
+    def first_at(self) -> datetime | None:
+        return min(
+            (point.recorded_at for line in self.segments for point in line if point.recorded_at),
+            default=None,
+        )
+
+    @property
+    def point_count(self) -> int:
+        return sum(map(len, self.segments))
 
 
 @dataclass(frozen=True)
@@ -112,10 +124,13 @@ def recording_order(parts: list[RecordingPart]) -> tuple[list[RecordingPart], bo
     return [numbered[number] for number in sorted(numbered)], overlaps
 
 
-def read_recording(filename: str, data: bytes) -> RecordingRead:
+def recording_members(filename: str, data: bytes) -> dict[str, bytes]:
     if not filename.lower().endswith((".zip", ".gpx")):
         raise ValueError("Upload an actual GPX file or a ZIP of GPX files.")
-    members = read_gpx_archive(data) if filename.lower().endswith(".zip") else {filename: data}
+    return read_gpx_archive(data) if filename.lower().endswith(".zip") else {filename: data}
+
+
+def read_members(members: dict[str, bytes]) -> RecordingRead:
     result: dict[str, RecordingPart] = {}
     parts, overlaps = recording_order([read_part(name, raw) for name, raw in members.items()])
     duplicates = 0
@@ -155,34 +170,68 @@ def recorded_fixes(parts: list[RecordingPart]) -> list[Fix]:
                         },
                     ),
                 )
-    return sorted(points.values(), key=lambda fix: fix.recorded_at)
+    return sorted(points.values(), key=lambda fix: (fix.recorded_at, fix.source_id))
 
 
-def replace_imported_points(
-    db: Session, hike: Hike, source: ObservationSource, fixes: list[Fix]
-) -> None:
-    db.execute(
-        delete(GarminPoint).where(GarminPoint.hike_id == hike.id, GarminPoint.source == source)
-    )
-    unique = {fix.source_id: fix for fix in fixes}
-    for fix in unique.values():
-        key = fix.source_id if source == "recorded" else f"mapshare:{fix.source_id}"
-        db.add(
-            GarminPoint(
-                hike_id=hike.id,
-                source_id=key,
-                source=source,
-                recorded_at=fix.recorded_at,
-                retrieved_at=fix.retrieved_at,
-                data=fix.data,
-            )
+def recorded_files(db: Session, hike_id: UUID) -> list[HikeRecordedFile]:
+    return list(
+        db.scalars(
+            select(HikeRecordedFile)
+            .where(HikeRecordedFile.hike_id == hike_id)
+            .order_by(HikeRecordedFile.position)
         )
+    )
 
 
-def replace_recording(db: Session, hike: Hike, parts: list[RecordingPart], root: Path) -> list[Fix]:
+def stored_recordings(
+    db: Session, hike_id: UUID, root: Path, files: list[HikeRecordedFile] | None = None
+) -> list[RecordingPart]:
+    rows = recorded_files(db, hike_id) if files is None else files
+    return [read_part(row.filename, track_bytes(root, row.digest)) for row in rows]
+
+
+def identical_recording(members: dict[str, bytes], files: list[HikeRecordedFile]) -> int | None:
+    """Return duplicate points for a valid equivalent repackage without parsing GPX."""
+    digests = {name: hashlib.sha256(raw).hexdigest() for name, raw in members.items()}
+    counts = Counter(digests.values())
+    known = {row.digest: row for row in files}
+    if counts.keys() != known.keys() or not all(row.point_count is not None for row in files):
+        return None
+    if len(digests) > 1:
+        starts = {digest: row.first_at for digest, row in known.items()}
+        if all(at is not None for at in starts.values()) and (
+            len(set(starts.values())) == len(starts)
+        ):
+            ordered = [
+                digest
+                for _, digest in sorted(
+                    (utc(start), digest) for digest, start in starts.items() if start is not None
+                )
+                for _ in range(counts[digest])
+            ]
+        else:
+            numbered = {}
+            for name, digest in digests.items():
+                match = re.fullmatch(r"([0-9]{1,9})_.+\.gpx", PurePosixPath(name).name, re.I)
+                if match is None or int(match[1]) in numbered:
+                    return None
+                numbered[int(match[1])] = digest
+            ordered = [numbered[number] for number in sorted(numbered)]
+    else:
+        ordered = list(digests.values())
+    if list(dict.fromkeys(ordered)) != [row.digest for row in files]:
+        return None
+    return sum(known[key].point_count or 0 for key in ordered) - sum(
+        row.point_count or 0 for row in files
+    )
+
+
+def replace_recording(db: Session, hike: Hike, parts: list[RecordingPart], root: Path) -> None:
     if parts:
         protect_transaction(db, root)
     db.execute(delete(HikeRecordedFile).where(HikeRecordedFile.hike_id == hike.id))
+    if legacy := db.get(HikeLegacyEvidence, (hike.id, "recorded")):
+        db.delete(legacy)
     for position, part in enumerate(parts):
         db.add(
             HikeRecordedFile(
@@ -190,23 +239,24 @@ def replace_recording(db: Session, hike: Hike, parts: list[RecordingPart], root:
                 position=position,
                 filename=part.filename,
                 digest=store(root, part.data),
+                first_at=part.first_at,
+                point_count=part.point_count,
             )
         )
-    fixes = recorded_fixes(parts)
-    replace_imported_points(db, hike, "recorded", fixes)
     db.flush()
-    return fixes
 
 
-def _geometry(
-    root: Path,
-    digests: tuple[str, ...],
-    start: datetime | None,
-    end: datetime | None,
-) -> list[list[list[float]]]:
+@dataclass(frozen=True)
+class RecordingMeasurements:
+    endpoints: tuple[tuple[float, ...], tuple[float, ...]] | None
+    metrics: tuple[float, float | None] | None
+
+
+def measure_recording(
+    parts: list[RecordingPart], start: datetime | None, end: datetime | None
+) -> RecordingMeasurements:
     lines = []
-    for digest in digests:
-        part = read_part("", track_bytes(root, digest))
+    for part in parts:
         for segment in part.segments:
             current = []
             for point in segment:
@@ -217,51 +267,8 @@ def _geometry(
                     current = []
             if current:
                 lines.append(current)
-    return lines
-
-
-def _recorded_digests(db: Session, hike: Hike) -> tuple[str, ...]:
-    return tuple(
-        db.scalars(
-            select(HikeRecordedFile.digest)
-            .where(HikeRecordedFile.hike_id == hike.id)
-            .order_by(HikeRecordedFile.position)
-        )
-    )
-
-
-def recording_geometry(db: Session, hike: Hike, root: Path) -> list[list[list[float]]]:
-    return _geometry(root, _recorded_digests(db, hike), *tracking_window(hike))
-
-
-@dataclass(frozen=True)
-class RecordingMeasurements:
-    endpoints: tuple[tuple[float, ...], tuple[float, ...]] | None
-    metrics: tuple[float, float | None] | None
-
-
-@lru_cache(maxsize=32)
-def _measurements(
-    root: Path,
-    files: tuple[tuple[str, int, int, int], ...],
-    start: datetime | None,
-    end: datetime | None,
-) -> RecordingMeasurements:
-    # Cache only the small summary. The parsed points are released after measurement.
-    lines = _geometry(root, tuple(digest for digest, *_ in files), start, end)
     endpoints = (tuple(lines[0][0]), tuple(lines[-1][-1])) if lines else None
     return RecordingMeasurements(
         endpoints,
         route_metrics(lines) if any(len(line) > 1 for line in lines) else None,
     )
-
-
-def recording_measurements(db: Session, hike: Hike, root: Path) -> RecordingMeasurements:
-    files = []
-    for digest in _recorded_digests(db, hike):
-        try:
-            asset = track_path(root, digest).stat()
-        except FileNotFoundError as error:
-            raise ValueError(f"Missing GPX asset {digest}") from error
-        files.append((digest, asset.st_ino, asset.st_size, asset.st_mtime_ns))
-    return _measurements(root, tuple(files), *tracking_window(hike))

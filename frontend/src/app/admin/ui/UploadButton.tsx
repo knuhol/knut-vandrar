@@ -2,22 +2,6 @@ import { useId, type ReactNode, type Ref } from 'react'
 import { Button, Stack, type ButtonProps } from '@mui/material'
 import { FieldHelp } from './FieldHelp'
 
-export function UploadGroups({
-  children,
-  afterFields = false,
-}: {
-  children: ReactNode
-  afterFields?: boolean
-}) {
-  // A field stack supplies its first spacing unit. Complete the upload group's
-  // two-unit offset when it follows input fields.
-  return (
-    <Stack gap={2} sx={{ pt: afterFields ? 1 : undefined }}>
-      {children}
-    </Stack>
-  )
-}
-
 export function UploadButton({
   label,
   inputLabel = label,

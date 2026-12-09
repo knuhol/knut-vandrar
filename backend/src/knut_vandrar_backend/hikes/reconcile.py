@@ -4,7 +4,10 @@ from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 from functools import cached_property
+from pathlib import Path
 from typing import Any
+from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
@@ -14,7 +17,7 @@ from knut_vandrar_backend.hikes.automation import (
     reconcile_group,
     set_retained_stage_results,
 )
-from knut_vandrar_backend.hikes.lifecycle import TERMINAL, instant
+from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone, instant
 from knut_vandrar_backend.hikes.metrics import reconcile_metric_candidates
 from knut_vandrar_backend.hikes.publication import PublicationError
 from knut_vandrar_backend.maps.place_names import nearby_place
@@ -22,14 +25,21 @@ from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.models.stage import StageCompletion
-from knut_vandrar_backend.models.tracking import ObservationSource
+from knut_vandrar_backend.models.tracking import ImportedSource, ObservationSource
+from knut_vandrar_backend.overnights.detect import Candidate, detect_finished_nights
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.stages.service import read_stages, resolve_completed_status
-from knut_vandrar_backend.stages.service import reconcile as reconcile_stages
+from knut_vandrar_backend.stages.service import (
+    apply_crossings,
+    project_crossings,
+    read_stages,
+    resolve_completed_status,
+)
+from knut_vandrar_backend.tracking.candidates import ImportedCandidates
 from knut_vandrar_backend.tracking.garmin import Fix
-from knut_vandrar_backend.tracking.recordings import RecordingMeasurements, recording_measurements
+from knut_vandrar_backend.tracking.imported_evidence import ImportedEvidence, ImportedInputs
 from knut_vandrar_backend.tracking.routes import CompiledRoute, compiled_route
-from knut_vandrar_backend.tracking.store import inreach_source, source_boundary, source_fixes
+from knut_vandrar_backend.tracking.statistics import tracking_totals
+from knut_vandrar_backend.tracking.store import inreach_source, live_boundary, source_fixes
 
 
 def reset_calendar_results(db: Session, hike: Hike) -> None:
@@ -38,11 +48,11 @@ def reset_calendar_results(db: Session, hike: Hike) -> None:
     set_retained_stage_results(hike, {})
 
 
-def selected_route(db: Session, hike: Hike) -> CompiledRoute | None:
+def selected_route(db: Session, hike: Hike, *, root: Path | None = None) -> CompiledRoute | None:
     if hike.track_collection_id is None:
         return None
     try:
-        return compiled_route(db, hike)
+        return compiled_route(db, hike, root=root)
     except ValueError:
         # A draft template can have no geometry yet.
         return None
@@ -107,52 +117,89 @@ def reconcile_route_names(
 
 
 class HikeEvidence:
-    def __init__(self, db: Session, hike: Hike, now: datetime, *, full: bool) -> None:
+    def __init__(
+        self,
+        db: Session,
+        hike: Hike,
+        now: datetime,
+        *,
+        root: Path | None = None,
+        inputs: ImportedInputs | None = None,
+        force: bool = False,
+    ) -> None:
         self.db = db
         self.hike = hike
+        self.now = now
         self.until = now if hike.status == HikeStatus.ONGOING else None
-        self.full = full
+        self.root = settings.media_root if root is None else root
+        self.inputs = inputs or ImportedInputs()
+        self.force = force
+        self.imports: dict[ImportedSource, ImportedCandidates] = {}
 
     @cached_property
     def source(self) -> ObservationSource:
         return inreach_source(self.db, self.hike)
 
     @cached_property
-    def recorded(self) -> list[Fix]:
-        return source_fixes(self.db, self.hike, "recorded", until=self.until)
+    def live(self) -> list[Fix]:
+        return source_fixes(self.db, self.hike, "live", until=self.until)
 
-    @cached_property
-    def inreach(self) -> list[Fix]:
-        return source_fixes(self.db, self.hike, self.source, until=self.until)
+    @property
+    def roles(self) -> tuple[ObservationSource, ObservationSource]:
+        return "recorded", self.source
 
-    @cached_property
-    def geometry(self) -> RecordingMeasurements:
-        return recording_measurements(self.db, self.hike, settings.media_root)
+    def imported(self, source: ImportedSource) -> ImportedCandidates:
+        if source not in self.imports:
+            self.imports[source] = ImportedCandidates(
+                ImportedEvidence(self.db, self.hike, source, self.root, self.inputs),
+                self.until,
+                force=self.force,
+            )
+        return self.imports[source]
 
-    def boundaries(self, *, last: bool) -> dict[str, Fix]:
-        if self.full:
-            index = -1 if last else 0
-            return {
-                name: fixes[index]
-                for name, fixes in (("recorded", self.recorded), (self.source, self.inreach))
-                if fixes
-            }
-        sources: tuple[ObservationSource, ...] = ("recorded", self.source)
-        return {
-            name: fix
-            for name in sources
-            if (fix := source_boundary(self.db, self.hike, name, last=last, until=self.until))
-            is not None
-        }
+    def dates(self, *, last: bool) -> dict[str, tuple[datetime]]:
+        result: dict[str, tuple[datetime]] = {}
+        for role in self.roles:
+            if role == "live":
+                fix = live_boundary(self.db, self.hike, last=last, until=self.until)
+                at = fix.recorded_at if fix else None
+            else:
+                summary = self.imported(role).summary
+                at = summary.last_at if last else summary.first_at
+            if at is not None:
+                result[role] = (at,)
+        return result
 
     def coordinates(self, *, last: bool) -> dict[str, tuple[Decimal, Decimal]]:
-        candidates = {
-            name: _coordinates(fix.data["coordinates"])
-            for name, fix in self.boundaries(last=last).items()
-        }
-        if self.geometry.endpoints:
-            candidates["recorded"] = _coordinates(self.geometry.endpoints[int(last)])
-        return candidates
+        result: dict[str, tuple[Decimal, Decimal]] = {}
+        for role in self.roles:
+            if role == "live":
+                fix = live_boundary(self.db, self.hike, last=last, until=self.until)
+                point = fix.data["coordinates"] if fix else None
+            else:
+                summary = self.imported(role).summary
+                point = summary.finish if last else summary.start
+            if point:
+                result[role] = _coordinates(point)
+        return result
+
+    def totals(self, source: ObservationSource) -> tuple[float | None, int | None]:
+        return (
+            tracking_totals(self.live) if source == "live" else self.imported(source).summary.totals
+        )
+
+    def crossings(self, source: ObservationSource, route: CompiledRoute) -> dict[UUID, datetime]:
+        if source == "live":
+            return project_crossings(route, self.live)
+        return self.imported(source).crossings(route)
+
+    def nights(self, zone: ZoneInfo) -> dict[ObservationSource, list[Candidate]]:
+        inreach = (
+            detect_finished_nights(self.live, zone, self.now)
+            if self.source == "live"
+            else self.imported(self.source).nights(zone, self.now)
+        )
+        return {"recorded": self.imported("recorded").nights(zone, self.now), self.source: inreach}
 
 
 def _reconcile_dates(hike: Hike, evidence: HikeEvidence, groups: frozenset[str]) -> None:
@@ -160,10 +207,10 @@ def _reconcile_dates(hike: Hike, evidence: HikeEvidence, groups: frozenset[str])
         reconcile_group(
             hike,
             "actual_start",
-            {name: (fix.recorded_at,) for name, fix in evidence.boundaries(last=False).items()},
+            evidence.dates(last=False),
         )
     if "actual_end" in groups:
-        ends = {name: (fix.recorded_at,) for name, fix in evidence.boundaries(last=True).items()}
+        ends = evidence.dates(last=True)
         start = instant(hike.actual_start_at) if hike.actual_start_at is not None else None
         reconcile_group(
             hike,
@@ -185,18 +232,27 @@ def reconcile_hike(
     register_source: str | None = None,
     rebuild_calendar: bool = False,
     groups: frozenset[str] | None = None,
+    inputs: ImportedInputs | None = None,
+    force_evidence: bool = False,
 ) -> None:
     full = groups is None
     selected = frozenset(HIKE_GROUPS) if groups is None else groups
     db.flush()
-    evidence = HikeEvidence(db, hike, now, full=full or "overnight_register" in selected)
+    evidence = HikeEvidence(db, hike, now, inputs=inputs, force=force_evidence)
     _reconcile_dates(hike, evidence, selected)
 
     aborted = hike.status == HikeStatus.ABORTED
     if full:
         resolve_completed_status(db, hike)
         if route := selected_route(db, hike):
-            reconcile_stages(db, hike, route, evidence.recorded, evidence.inreach, evidence.source)
+            apply_crossings(
+                db,
+                hike,
+                route,
+                evidence.crossings("recorded", route),
+                evidence.crossings(evidence.source, route),
+                evidence.source,
+            )
     if aborted and "stopping_coordinates" in selected:
         reconcile_group(hike, "stopping_coordinates", evidence.coordinates(last=True))
     if aborted and "stopping_stage" in selected:
@@ -238,31 +294,41 @@ def reconcile_hike(
     if name_groups:
         reconcile_route_names(hike, route, now, resolve_place=resolve_place, groups=name_groups)
     if metric_groups:
-        raw = evidence.geometry.metrics
         reconcile_metric_candidates(
             hike,
-            raw,
-            evidence.recorded if raw is None else [],
-            evidence.inreach,
+            evidence.totals("recorded"),
+            evidence.totals(evidence.source),
             evidence.source,
             route,
             metric_groups,
         )
 
-    if "overnight_register" in selected and hike.status in TERMINAL and not preserve_live_nights:
+    if (
+        "overnight_register" in selected
+        and hike.status in TERMINAL
+        and not preserve_live_nights
+        and (zone := hike_zone(hike)) is not None
+    ):
         from knut_vandrar_backend.overnights.retrospective import reconcile_finished_stays
 
         reconcile_finished_stays(
             db,
             hike,
-            evidence.recorded,
-            evidence.inreach,
-            evidence.source,
+            evidence.nights(zone),
             now,
             register_source=register_source,
         )
-    elif full and hike.status == HikeStatus.ONGOING and rebuild_calendar and evidence.inreach:
+    elif (
+        full
+        and hike.status == HikeStatus.ONGOING
+        and rebuild_calendar
+        and (
+            fixes := evidence.live
+            if evidence.source == "live"
+            else evidence.imported("mapshare").fixes
+        )
+    ):
         from knut_vandrar_backend.overnights.service import reconcile as reconcile_live_stays
 
-        reconcile_live_stays(db, hike, evidence.inreach, now, live=True, field_boundaries=True)
+        reconcile_live_stays(db, hike, fixes, now, live=True, field_boundaries=True)
     db.flush()

@@ -240,7 +240,7 @@ def test_retrospective_lookup_failure_no_match_and_recovery_use_shared_cache(
     def unexpected_hike_reconciliation(*args: object, **kwargs: object) -> None:
         pytest.fail("An accommodation choice started unrelated hike reconciliation.")
 
-    monkeypatch.setattr(reconcile, "reconcile_stages", unexpected_hike_reconciliation)
+    monkeypatch.setattr(reconcile, "apply_crossings", unexpected_hike_reconciliation)
     monkeypatch.setattr(reconcile, "reconcile_route_names", unexpected_hike_reconciliation)
     recovered = True
     manual_blank = choose(client, path + "/" + failed["id"], "accommodation", source="tent")
@@ -514,7 +514,6 @@ def test_metric_wands_do_not_reconcile_calendar_and_reuse_unchanged_gpx(
     created = draft(client, location(client), status="completed", recorded=file())
     path = f"/api/hikes/{created['id']}"
     original = read(client, path)
-    recordings._measurements.cache_clear()
     original_reader = recordings.read_part
     filenames = []
 
@@ -526,7 +525,7 @@ def test_metric_wands_do_not_reconcile_calendar_and_reuse_unchanged_gpx(
         pytest.fail("A metric wand ran unrelated hike reconciliation")
 
     monkeypatch.setattr(recordings, "read_part", read_part)
-    monkeypatch.setattr(reconcile, "reconcile_stages", rejected)
+    monkeypatch.setattr(reconcile, "apply_crossings", rejected)
     monkeypatch.setattr(reconcile, "reconcile_route_names", rejected)
     for enabled in (False, True, True):
         response = client.post(
@@ -539,7 +538,7 @@ def test_metric_wands_do_not_reconcile_calendar_and_reuse_unchanged_gpx(
         assert response.is_success, response.text
         assert response.json()["values"] == {"ascent_m": original["ascent_m"]}
         assert set(response.json()["automation"]) == {"ascent"}
-    assert len(filenames) == 1
+    assert filenames == []
     assert read(client, path)["publication_revision"] == original["publication_revision"]
 
 

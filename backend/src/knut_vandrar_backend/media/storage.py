@@ -18,8 +18,13 @@ STAGING = ".media-staging"
 PHOTO_FILES = ("original", "thumbnail", "fullscreen")
 
 
-MediaKind = Literal["images", "tracks", "mapshare"]
-MEDIA_SUFFIXES: dict[MediaKind, str] = {"images": "", "tracks": ".gpx", "mapshare": ".kml"}
+MediaKind = Literal["images", "tracks", "mapshare", "legacy-evidence"]
+MEDIA_SUFFIXES: dict[MediaKind, str] = {
+    "images": "",
+    "tracks": ".gpx",
+    "mapshare": ".kml",
+    "legacy-evidence": ".jsonl",
+}
 
 
 def file_key(digest: str, *, kind: MediaKind = "images") -> str:

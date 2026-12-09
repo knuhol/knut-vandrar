@@ -102,7 +102,10 @@ export function useHikeDatasets(id: string | undefined, revision: string) {
     saved.acknowledge((previous) => ({
       ...previous,
       ...Object.fromEntries(
-        Object.entries(pending?.files ?? {}).map(([role, file]) => [role, file !== null]),
+        Object.entries(pending?.files ?? {}).flatMap(([role, file]) => [
+          [role, file !== null],
+          [role + '_original', file !== null],
+        ]),
       ),
     }))
     setPending(undefined)
@@ -164,6 +167,9 @@ export function HikeDatasets({
                 }}
               />
               {locked && <FieldHelp>{labels.lockedKml}</FieldHelp>}
+              {datasets.saved.data?.[role] === true &&
+                datasets.saved.data[role + '_original'] === false &&
+                !file && <FieldHelp>{labels.legacyTrackingEvidence}</FieldHelp>}
               {typeof outcome.points === 'number' && (
                 <FieldHelp>
                   {outcome.removed

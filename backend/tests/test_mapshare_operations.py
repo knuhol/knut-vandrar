@@ -1,6 +1,7 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from email.message import Message
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from uuid import uuid4
 
@@ -299,9 +300,13 @@ def test_planned_hike_with_imported_points_never_reports_live_tracking(
 
 def test_start_ignores_saved_import_end_and_keeps_imported_points(
     client: TestClient,
+    tmp_path: Path,
 ) -> None:
     from uuid import UUID
 
+    from knut_vandrar_backend.models.tracking import HikeLegacyEvidence
+    from knut_vandrar_backend.tracking.garmin import Fix
+    from knut_vandrar_backend.tracking.legacy_evidence import store_legacy_evidence
     from tests.test_kv55_domain import publishable_plan
 
     ident, _, _ = publishable_plan(client)
@@ -311,16 +316,14 @@ def test_start_ignores_saved_import_end_and_keeps_imported_points(
         hike = db.get(Hike, hike_id)
         assert hike
         hike.actual_end_at = now - timedelta(days=1)
-        db.add(
-            GarminPoint(
-                hike_id=hike_id,
-                source_id="mapshare:sample",
-                source="mapshare",
-                recorded_at=now - timedelta(days=2),
-                retrieved_at=now,
-                data={"valid": True, "coordinates": [14, 58]},
-            )
+        fix = Fix(
+            "mapshare:sample",
+            now - timedelta(days=2),
+            now,
+            {"valid": True, "coordinates": [14, 58]},
         )
+        digest = store_legacy_evidence(tmp_path / "media", "mapshare", [fix])
+        db.add(HikeLegacyEvidence(hike_id=hike_id, source="mapshare", digest=digest))
     response = client.post(f"/api/admin/field/{hike_id}/start")
     assert response.status_code == 204, response.text
     row = client.get(f"/api/hikes/{hike_id}").json()
@@ -329,7 +332,7 @@ def test_start_ignores_saved_import_end_and_keeps_imported_points(
     assert row["awaiting_departure"] is True
     assert client.get(OPERATIONS).json()["last_tracking_point"] is None
     with app.state.testing_session_local() as db:
-        assert db.get(GarminPoint, (hike_id, "mapshare:sample")) is not None
+        assert db.get(HikeLegacyEvidence, (hike_id, "mapshare")) is not None
 
 
 def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(

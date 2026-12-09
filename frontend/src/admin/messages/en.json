@@ -822,6 +822,7 @@
     "pendingRemoval": "Removal pending. Save actual route files to apply it.",
     "undoRemoval": "Undo removal",
     "removeDataset": "Remove saved dataset",
+    "legacyTrackingEvidence": "Saved observations are available. The original source file is unavailable.",
     "datasetsChanged": "The saved hike changed while these files were pending. Apply the pending changes to the latest saved data?",
     "unpublishToReplace": "Unpublish the hike before attaching a new draft template.",
     "addTemplate": "Attach route template",

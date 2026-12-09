@@ -111,6 +111,9 @@ class Hike(Base):
         JsonType, default=dict, server_default="{}"
     )
     automation: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, server_default="{}")
+    imported_candidates: Mapped[dict[str, Any]] = mapped_column(
+        JsonType, default=dict, server_default="{}"
+    )
     location_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("hiking_locations.id", ondelete="RESTRICT"), nullable=True
     )

@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
-from sqlalchemy import Select, func
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
@@ -57,7 +57,7 @@ from knut_vandrar_backend.tracking.routes import (
     finish_offset,
     presentation,
 )
-from knut_vandrar_backend.tracking.store import eligible_points, inreach_fixes, inreach_source
+from knut_vandrar_backend.tracking.store import eligible_live_points, inreach_fixes, inreach_source
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.tracks.download import download_gpx
 
@@ -181,10 +181,6 @@ def _inreach_fixes(db: DatabaseSession, hike: Hike) -> list[Fix]:
     if not fixes:
         raise HTTPException(404, "Tracking geometry unavailable")
     return fixes
-
-
-def _inreach_points(db: DatabaseSession, hike: Hike) -> Select[GarminPoint]:
-    return eligible_points(hike, inreach_source(db, hike)).order_by(None)
 
 
 def _position(route: CompiledRoute, projection: Projection) -> Position:
@@ -701,17 +697,24 @@ def read_tracking_progress(
     operational: bool = False,
 ) -> Progress:
     if not requested.track_collection_id:
-        query = _inreach_points(db, requested)
-        latest = db.scalar(
-            query.order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()).limit(1)
-        )
-        if not latest:
-            raise HTTPException(404, "Tracking geometry unavailable")
-        count, first = db.execute(
-            query.with_only_columns(
-                func.count(GarminPoint.source_id), func.min(GarminPoint.recorded_at)
+        if inreach_source(db, requested) == "live":
+            query = eligible_live_points(requested).order_by(None)
+            row = db.scalar(
+                query.order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()).limit(
+                    1
+                )
             )
-        ).one()
+            if not row:
+                raise HTTPException(404, "Tracking geometry unavailable")
+            latest = Fix(row.source_id, row.recorded_at, row.retrieved_at, row.data)
+            count, first = db.execute(
+                query.with_only_columns(
+                    func.count(GarminPoint.source_id), func.min(GarminPoint.recorded_at)
+                )
+            ).one()
+        else:
+            fixes = _inreach_fixes(db, requested)
+            latest, count, first = fixes[-1], len(fixes), fixes[0].recorded_at
         config = db.get(GarminSettings, 1)
         status: TrackStatus = "notStarted"
         active = replaying or (

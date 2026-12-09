@@ -37,14 +37,17 @@ from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import LocationTranslation
 from knut_vandrar_backend.models.track import TrackCollection
-from knut_vandrar_backend.models.tracking import GarminPoint, HikeRecordedFile
+from knut_vandrar_backend.models.tracking import HikeLegacyEvidence, HikeMapShareFile
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE, settings
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.tracking.garmin import Fix
+from knut_vandrar_backend.tracking.imported_evidence import ImportedInputs
 from knut_vandrar_backend.tracking.recordings import (
     RecordingPart,
+    recorded_files,
     recording_order,
     replace_recording,
+    stored_recordings,
 )
 from knut_vandrar_backend.tracking.store import has_raw_live
 from knut_vandrar_backend.tracks.gpx import NS
@@ -113,6 +116,8 @@ class DatasetState(BaseModel):
     recorded: bool
     mapshare: bool
     mapshare_locked: bool
+    recorded_original: bool = False
+    mapshare_original: bool = False
 
 
 class Preview(BaseModel):
@@ -133,9 +138,15 @@ def require_hike(db: DatabaseSession, hike_id: UUID, expected: str | None = None
     return hike
 
 
-def finish_operation(db: DatabaseSession, hike: Hike, *, initialize_stop: bool = False) -> None:
+def finish_operation(
+    db: DatabaseSession,
+    hike: Hike,
+    *,
+    initialize_stop: bool = False,
+    inputs: ImportedInputs | None = None,
+) -> None:
     try:
-        reconcile_hike(db, hike, datetime.now(UTC), initialize_stop=initialize_stop)
+        reconcile_hike(db, hike, datetime.now(UTC), initialize_stop=initialize_stop, inputs=inputs)
         validate_final_publication(db, hike)
     except PublicationError as exc:
         raise HTTPException(422, exc.issues) from exc
@@ -213,18 +224,6 @@ def prepare_recorded_template(
     )
 
 
-def stored_recordings(db: DatabaseSession, hike_id: UUID) -> list[RecordingPart]:
-    from knut_vandrar_backend.maps.geometry import track_bytes
-    from knut_vandrar_backend.tracking.recordings import read_part
-
-    rows = db.scalars(
-        select(HikeRecordedFile)
-        .where(HikeRecordedFile.hike_id == hike_id)
-        .order_by(HikeRecordedFile.position)
-    )
-    return [read_part(row.filename, track_bytes(settings.media_root, row.digest)) for row in rows]
-
-
 class PreparationInput(BaseModel):
     file: RouteFile | None = None
     recording: bool = False
@@ -290,7 +289,9 @@ def preview_recorded_template(hike_id: UUID, db: DatabaseSession) -> Preparation
     if hike is None or hike.status not in TERMINAL:
         raise HTTPException(404, "Recording unavailable.")
     try:
-        return preparation_preview(prepare_recorded_template(stored_recordings(db, hike_id)))
+        return preparation_preview(
+            prepare_recorded_template(stored_recordings(db, hike_id, settings.media_root))
+        )
     except ValueError as error:
         raise hike_field_error("recorded", str(error)) from error
 
@@ -456,7 +457,12 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
         replace_recording(db, hike, recordings, settings.media_root)
     if inreach:
         replace_mapshare(db, hike, inreach, settings.media_root)
-    finish_operation(db, hike, initialize_stop=status == HikeStatus.ABORTED)
+    finish_operation(
+        db,
+        hike,
+        initialize_stop=status == HikeStatus.ABORTED,
+        inputs=ImportedInputs(recorded=recordings, mapshare=inreach.fixes if inreach else None),
+    )
     location_title = db.scalar(
         select(LocationTranslation.name).where(
             LocationTranslation.location_id == body.location_id,
@@ -492,24 +498,14 @@ def dataset_state(hike_id: UUID, db: DatabaseSession) -> DatasetState:
     if hike is None:
         raise HTTPException(404, "Hike not found.")
 
-    def stored(role: str) -> bool:
-        return bool(
-            db.scalar(
-                select(GarminPoint.source_id)
-                .where(GarminPoint.hike_id == hike_id, GarminPoint.source == role)
-                .limit(1)
-            )
-        )
-
+    recorded = bool(recorded_files(db, hike.id))
+    mapshare = db.get(HikeMapShareFile, hike.id) is not None
     return DatasetState(
-        recorded=stored("recorded")
-        or bool(
-            db.scalar(
-                select(HikeRecordedFile.hike_id).where(HikeRecordedFile.hike_id == hike_id).limit(1)
-            )
-        ),
-        mapshare=stored("mapshare"),
+        recorded=recorded or db.get(HikeLegacyEvidence, (hike.id, "recorded")) is not None,
+        mapshare=mapshare or db.get(HikeLegacyEvidence, (hike.id, "mapshare")) is not None,
         mapshare_locked=has_raw_live(db, hike),
+        recorded_original=recorded,
+        mapshare_original=mapshare,
     )
 
 
@@ -525,9 +521,10 @@ def change_dataset(
     if prior := receipt(db, body.request_id, digest):
         return prior
     hike = require_hike(db, hike_id, body.expected)
-    result = apply_datasets(db, hike, {role: body.file}, settings.media_root)[role]
-    finish_operation(db, hike)
-    outcome = dataset_outcome(db, hike, role, result)
+    changes = apply_datasets(db, hike, {role: body.file}, settings.media_root)
+    if changes.changed:
+        finish_operation(db, hike, inputs=changes.inputs)
+    outcome = dataset_outcome(db, hike, role, changes.applied[role], settings.media_root)
     return commit_operation(
         db,
         body.request_id,
@@ -553,7 +550,11 @@ def import_template(hike_id: UUID, body: TemplateImport, db: DatabaseSession) ->
     previous_template_id = hike.track_collection_id
     if previous_template_id is not None:
         protect_transaction(db, settings.media_root)
-    recordings = stored_recordings(db, hike.id) if body.selection.mode == "recorded" else []
+    recordings = (
+        stored_recordings(db, hike.id, settings.media_root)
+        if body.selection.mode == "recorded"
+        else []
+    )
     try:
         assign_template(db, hike, body.selection, recordings, confirmed=body.confirmed)
     except RouteScopeError as error:

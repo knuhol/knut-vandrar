@@ -5,6 +5,7 @@ import json
 from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from threading import Lock
 from typing import Any
 from uuid import UUID
@@ -77,7 +78,7 @@ _cache_lock = Lock()
 _ROUTE_CACHE_SIZE = 16
 
 
-def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
+def compiled_route(db: Session, hike: Hike, *, root: Path | None = None) -> CompiledRoute:
     selection = selected_tracks(db, hike)
     collection = selection.collection
     identity = [
@@ -120,7 +121,7 @@ def compiled_route(db: Session, hike: Hike) -> CompiledRoute:
     data = route_data(
         db,
         hike,
-        settings.media_root,
+        settings.media_root if root is None else root,
         config["circularThresholdMetres"],
         include_elevation=True,
         selection=selection,

@@ -640,7 +640,7 @@ def save_hike(
     lifecycle_change = hike.status != payload.status
     needs_full_reconciliation = bool(
         reset
-        or dataset_edits is not None
+        or (dataset_edits is not None and dataset_edits.changes.changed)
         or replacement
         or changed
         & {
@@ -675,7 +675,13 @@ def save_hike(
             )
         elif not automation:
             if needs_full_reconciliation:
-                reconcile_hike(db, hike, now, rebuild_calendar=reset)
+                reconcile_hike(
+                    db,
+                    hike,
+                    now,
+                    rebuild_calendar=reset,
+                    inputs=dataset_edits.changes.inputs if dataset_edits else None,
+                )
             elif changed.intersection(
                 (*GROUPS["start_coordinates"].fields, *GROUPS["end_coordinates"].fields)
             ):
@@ -700,7 +706,7 @@ def save_hike(
     result.section_translations = translations or None
     result.final_mapshare_error = final_error
     if dataset_edits is not None:
-        result.dataset_outcomes = dataset_edits.acknowledge(db, hike)
+        result.dataset_outcomes = dataset_edits.acknowledge(db, hike, settings.media_root)
     db.commit()
     return result
 
@@ -860,6 +866,7 @@ def recalculate(hike_id: UUID, expected: str, request: Request, db: DatabaseSess
             hike,
             (replay.position if replay else None) or datetime.now(UTC),
             rebuild_calendar=True,
+            force_evidence=True,
         )
         validate_final_publication(db, hike)
     except PublicationError as exc:

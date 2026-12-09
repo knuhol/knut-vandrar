@@ -309,17 +309,6 @@ export function RecordList({ children }: { children: ReactNode }) {
   return <Stack sx={listingScrollSx}>{children}</Stack>
 }
 
-export function RecordIcon({ icon: Icon, entity }: { icon: TablerIcon; entity: Identity }) {
-  return (
-    <Box
-      component={Icon}
-      size={18}
-      aria-hidden
-      sx={{ color: adminColor('entity', entity), flexShrink: 0 }}
-    />
-  )
-}
-
 export function RecordText({
   primary,
   secondary,
