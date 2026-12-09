@@ -12,6 +12,66 @@ import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 
+test('creating a past hike reveals and focuses its required actual-route upload', async () => {
+  const stages = [{ position: 1, start: null, end: null, label: null }]
+  const call = jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation((path) =>
+      Promise.resolve<Json>(
+        path.startsWith('locations?')
+          ? { items: [{ id: 'loc', name: 'Forest area', published: true }], total: 1 }
+          : { name: 'Trail', filename: 'walk.gpx', total: 1, preserve: stages, reverse: stages },
+      ),
+    )
+  render(<HikeImport onSaved={jest.fn()} />)
+  const labels = messages.hikeImport
+  const locate = screen.getByRole('combobox', { name: labels.locationMode })
+  fireEvent.mouseDown(locate)
+  fireEvent.click(await screen.findByRole('option', { name: 'Forest area' }))
+  fireEvent.click(screen.getByRole('button', { name: labels.past }))
+  const preparation = screen.getByRole('button', { name: labels.optional })
+  fireEvent.click(preparation)
+  const selectMode = (mode: string) => {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: labels.routeMode }))
+    fireEvent.click(screen.getByRole('option', { name: mode }))
+  }
+  selectMode(labels.derive)
+  fireEvent.click(preparation)
+  expect(preparation).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(screen.getByRole('button', { name: 'Create hike' }))
+
+  const recording = screen.getByLabelText(labels.recorded)
+  const tracking = screen.getByLabelText(labels.mapshare)
+  await waitFor(() => {
+    expect(recording).toHaveFocus()
+  })
+  expect(preparation).toHaveAttribute('aria-expanded', 'true')
+  expect(preparation).toHaveAccessibleDescription(messages.editor.readiness.missing)
+  expect(recording).toBeRequired()
+  expect(recording).toHaveAttribute('aria-invalid', 'true')
+  expect(recording).toHaveAccessibleDescription(labels.recordedRequired)
+  expect(tracking).not.toBeRequired()
+  expect(tracking).not.toHaveAttribute('aria-invalid')
+  expect(screen.getByText(messages.persistence.invalid)).toBeVisible()
+  expect(call.mock.calls.some(([path]) => path === 'hike-imports')).toBe(false)
+
+  const gpx = new File(['<gpx/>'], 'walk.gpx')
+  fireEvent.change(recording, { target: { files: [gpx] } })
+  const preserve = await screen.findByRole('radio', { name: messages.templatePreparation.preserve })
+  expect(recording).not.toHaveAttribute('aria-invalid')
+  expect(preparation).toHaveAccessibleDescription(messages.editor.readiness.missing)
+  fireEvent.click(preserve)
+  expect(preparation).toHaveAccessibleDescription(messages.editor.readiness.ready)
+  fireEvent.click(screen.getByRole('button', { name: labels.remove }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create hike' }))
+  expect(recording).toHaveAttribute('aria-invalid', 'true')
+  selectMode(labels.noTemplate)
+  expect(recording).not.toBeRequired()
+  expect(recording).not.toHaveAttribute('aria-invalid')
+  expect(preparation).toHaveAccessibleDescription(messages.editor.readiness.optional)
+})
+
 test('previews a custom route, requires relative direction, and creates a planned draft', async () => {
   const requestId = 'a0000000-0000-4000-8000-000000000001'
   jest.spyOn(crypto, 'randomUUID').mockReturnValue(requestId)

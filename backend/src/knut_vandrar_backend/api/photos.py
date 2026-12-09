@@ -55,7 +55,12 @@ from knut_vandrar_backend.models.photo import Photo, PhotoDerivative, PhotoTrans
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.lifecycle import retire_units
-from knut_vandrar_backend.translations.public import missing_for_owner, policies, project_row
+from knut_vandrar_backend.translations.public import (
+    has_missing_optional_translations,
+    missing_for_owner,
+    policies,
+    project_row,
+)
 
 router = APIRouter(prefix="/api", tags=["photos"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -199,6 +204,17 @@ def list_photos(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get(
+    "/hikes/{hike_id}/photos/optional-translations-missing",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def photo_optional_translations_missing(hike_id: UUID, db: DatabaseSession) -> bool:
+    require_visible_hike(db, hike_id, "en", True)
+    photos = select(Photo.id).where(Photo.hike_id == hike_id)
+    return has_missing_optional_translations(db, "photo", lambda key: key.in_(photos))
 
 
 @router.post(

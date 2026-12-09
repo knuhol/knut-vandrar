@@ -1,16 +1,115 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { translationFixtures } from '../../support/managedTranslation'
+import type * as AdminClientModule from '@/admin/client'
 import { autosaveDelayMs } from '@/admin/persistence'
 import { EditorSections } from '@/app/admin/ui/EditorSections'
 import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
 import { GalleryEditor } from '@/app/admin/ui/GalleryEditor'
-import { api, type ApiError } from '@/admin/client'
+import { api, ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 
 jest.mock('@/admin/client', () => ({
-  ApiError: jest.requireActual<{ ApiError: typeof ApiError }>('@/admin/client').ApiError,
+  ...jest.requireActual<typeof AdminClientModule>('@/admin/client'),
   api: jest.fn(),
 }))
+
+test('Photos reports untranslated text outside the loaded page and prioritises required gaps', async () => {
+  const photo = {
+    id: 'translated',
+    alt: 'Lake',
+    caption: null,
+    thumbnail_url: '/thumb',
+    translation: { locale: 'en', review_status: 'source' },
+  }
+  jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation((path) => {
+      if (path.endsWith('/optional-translations-missing')) {
+        return Promise.resolve(true)
+      }
+      if (path.startsWith('hikes/h/photos?')) {
+        return Promise.resolve({ items: [photo], total: 25 })
+      }
+      return Promise.resolve([])
+    })
+  const editor = (translationMissing: boolean) => (
+    <EditorSections structure={[{ id: 'gallery', title: 'Photos', progress: 'unknown' }]}>
+      <GalleryEditor
+        savedCover={null}
+        hikeId="h"
+        translationMissing={translationMissing}
+        onDirtyChange={jest.fn()}
+      />
+    </EditorSections>
+  )
+  const { rerender } = render(editor(false))
+  const gallery = screen.getByRole('button', { name: 'Photos' })
+  await waitFor(() => {
+    expect(gallery).toHaveAccessibleDescription('Optional Missing translations 25 photos')
+  })
+  rerender(editor(true))
+  await waitFor(() => {
+    expect(gallery).toHaveAccessibleDescription('Missing 25 photos')
+  })
+})
+
+test('a rejected image gets inline validation while other files in a draft autosave', async () => {
+  const hikeId = 'h'
+  const oversized = new File(['image'], 'oversized.webp', { type: 'image/webp' })
+  const valid = new File(['photo'], 'panorama.webp', { type: 'image/webp' })
+  const detail = 'Choose an image up to 64 megapixels and 32,768 pixels on each side.'
+  const photo = {
+    id: 'panorama',
+    alt: 'Panorama',
+    caption: null,
+    thumbnail_url: '/thumb',
+    translation: { locale: 'en', review_status: 'source' },
+  }
+  const saved: (typeof photo)[] = []
+  const apiMock = jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation((_path, method, body) => {
+      if (method === 'POST' && body === oversized) {
+        return Promise.reject(new ApiError(detail, 413))
+      }
+      if (method === 'POST' && body === valid) {
+        saved.push(photo)
+        return Promise.resolve(photo)
+      }
+      return Promise.resolve({ items: [...saved], total: saved.length })
+    })
+  jest.useFakeTimers()
+  try {
+    await act(async () => {
+      render(
+        <DraftOwner.Provider value="owner">
+          <EditorSections initialSection="gallery">
+            <GalleryEditor savedCover={null} hikeId={hikeId} onDirtyChange={jest.fn()} />
+          </EditorSections>
+        </DraftOwner.Provider>,
+      )
+      await Promise.resolve()
+    })
+    fireEvent.change(screen.getByLabelText(messages.galleryUpload, { selector: 'input' }), {
+      target: { files: [oversized, valid] },
+    })
+    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    expect(screen.getByText(detail)).toBeVisible()
+    expect(screen.getByRole('button', { name: '1. Panorama' })).toBeVisible()
+    expect(screen.getByText(messages.persistence.invalid)).toBeVisible()
+    expect(screen.queryByText(messages.persistence.failed)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: messages.retry })).not.toBeInTheDocument()
+    expect(
+      apiMock.mock.calls.flatMap(([path, method, body]) =>
+        method === 'POST' && path.startsWith(`hikes/${hikeId}/photos?`) ? [body] : [],
+      ),
+    ).toEqual([oversized, valid])
+  } finally {
+    jest.useRealTimers()
+  }
+})
 
 test('switching gallery photos preserves the correct caption, translation and conditional save', async () => {
   const photos = ['Lake', 'Ridge'].map((alt, index) => ({

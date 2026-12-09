@@ -42,6 +42,7 @@ import { useTranslationNormalization } from './useTranslationNormalization'
 import { useEditorEvent } from './useEditorEvent'
 import { TranslationPopover, useTranslationPopover } from './TranslationPopover'
 import { fieldChange } from '@/admin/persistence'
+import type { TranslationGap } from '@/admin/editorStructure'
 import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import { adminTargetLocales } from '@/admin/locales'
@@ -64,8 +65,12 @@ export const ManagedTranslationScope = createContext<{
   onDirty: (field: string, dirty: boolean) => void
   onWrite?: (started: boolean) => void
   onSaved?: () => void
-  onRequired?: (field: string, missing: boolean) => void
-  publicationError?: (owner: string, field: string, locale: string) => string | undefined
+  onMissing?: (field: string, missing: TranslationGap | undefined) => void
+  publicationIssue?: (
+    owner: string,
+    field: string,
+    locale: string,
+  ) => { invalid: boolean; message: string } | undefined
   register?: (field: string, save: CaptureTargetEdits | null, id: string) => void
 } | null>(null)
 
@@ -162,6 +167,10 @@ export const TranslationSourceText = memo(function TranslationSourceText({
   )
 })
 
+function missingTranslationUnit(item: TranslationUnit) {
+  return item.availability === 'missing' && (item.locale_enabled || isTranslationRequired(item))
+}
+
 export function flagState(item?: TranslationUnit, anticipated = false) {
   if (item?.processing === 'failed') {
     return { label: item.failure || m.failed, color: 'error.main' }
@@ -169,7 +178,7 @@ export function flagState(item?: TranslationUnit, anticipated = false) {
   if (item?.processing) {
     return { label: m[item.processing], color: 'primary.main', active: true }
   }
-  if (item?.availability === 'missing') {
+  if (item && missingTranslationUnit(item)) {
     return {
       label: item.missing_policy === 'required' ? m.requiredMissing : m.missing,
       color: 'warning.main',
@@ -413,13 +422,6 @@ function ManagedFieldContent({
   }, [onDirty, id, field])
   const savedUnits = loaded.data
   const units = savedUnits ?? noUnits
-  const requiredMissing = units.some(
-    (unit) => isTranslationRequired(unit) && unit.availability === 'missing',
-  )
-  const onRequired = scope?.onRequired
-  useEffect(() => {
-    onRequired?.(field, requiredMissing)
-  }, [field, requiredMissing, onRequired])
   const onWrite = scope?.onWrite
   const onSaved = scope?.onSaved
   const target = (locale: TargetLocale) => units.find((item) => item.locale === locale)
@@ -433,6 +435,17 @@ function ManagedFieldContent({
     : /\P{White_Space}/u.test(sourceValue)
   const sourcePresent =
     sourceValue === (savedSource ?? '') ? Boolean(units[0]?.source_fingerprint) : draftHasSource
+  const missingUnits = sourcePresent ? units.filter((unit) => missingTranslationUnit(unit)) : []
+  const missingTranslation = missingUnits.some((unit) => isTranslationRequired(unit))
+    ? 'required'
+    : missingUnits.length > 0
+      ? 'optional'
+      : undefined
+  const onMissing = scope?.onMissing
+  useEffect(() => {
+    onMissing?.(field, missingTranslation)
+    return () => onMissing?.(field, undefined)
+  }, [field, missingTranslation, onMissing])
 
   const save = useEditorEvent(
     async (locale: TargetLocale, action: TranslationAction, item?: TranslationUnit) => {
@@ -556,13 +569,19 @@ function ManagedFieldContent({
   function input(locale: TargetLocale, languageFlag?: ReactNode) {
     const unit = target(locale)
     const draft = drafts[locale]
-    const issue = scope?.publicationError?.(id, field, locale)
+    const issue = scope?.publicationIssue?.(id, field, locale)
+    const missing =
+      !issue?.invalid && (Boolean(issue) || (sourcePresent && unit && missingTranslationUnit(unit)))
     return (
       <EditingTextField
         key={locale}
         {...fieldChange(draft?.text ?? unit?.target ?? '', unit?.target ?? '')}
-        error={Boolean(issue)}
-        helperText={issue}
+        data-admin-field-missing={missing || undefined}
+        error={issue?.invalid}
+        helperText={
+          issue?.message ||
+          (missing ? (isTranslationRequired(unit) ? m.requiredMissing : m.missing) : undefined)
+        }
         fullWidth
         languageFlag={languageFlag}
         multiline={long}

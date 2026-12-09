@@ -20,6 +20,7 @@ function isSxList(sx?: SxProps<Theme>): sx is SxList {
 
 export type EditingTextFieldProps = TextFieldProps & {
   'data-field'?: string
+  'data-admin-field-missing'?: boolean
   markdown?: boolean
   languageFlag?: ReactNode
 }

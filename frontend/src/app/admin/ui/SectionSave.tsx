@@ -102,12 +102,6 @@ export function useExplicitFieldErrors(
   return {
     issues,
     invalid: Object.keys(issues).length > 0,
-    validateInput(target: EventTarget) {
-      const issue = fieldIssue(target)
-      if (issue?.path.length) {
-        assign(issue.message ? [issue] : [], false, issue.path.join('.'))
-      }
-    },
     assign,
     validate,
     field,
@@ -164,6 +158,7 @@ export function SectionSave({
   title,
   embedded = false,
   waiting,
+  incomplete = [],
   reportedIssues,
   autosave,
   signature,
@@ -172,7 +167,6 @@ export function SectionSave({
   blocked,
   isLocked,
   failure,
-  contextualFailure = false,
   save,
   report,
   conflicts,
@@ -181,6 +175,7 @@ export function SectionSave({
   children: ReactNode
   embedded?: boolean
   waiting?: string
+  incomplete?: FieldIssue[]
   reportedIssues?: FieldIssue[]
   title: string
   autosave: boolean
@@ -190,7 +185,6 @@ export function SectionSave({
   isLocked: () => boolean
   blocked: boolean
   failure?: string
-  contextualFailure?: boolean
   save: (explicit: boolean) => Promise<void>
   report: (issues: FieldIssue[]) => void
   conflicts?: ReactNode
@@ -202,7 +196,14 @@ export function SectionSave({
     if (busy || blocked || isLocked()) {
       return false as const
     }
-    const issues = invalidFields(form.current)
+    if (!explicit && incomplete.length > 0) {
+      return
+    }
+    const incompletePaths = new Set(incomplete.map(({ path }) => path.join('.')))
+    const issues = [
+      ...incomplete,
+      ...invalidFields(form.current).filter(({ path }) => !incompletePaths.has(path.join('.'))),
+    ]
     setInvalid(issues.length > 0 ? signature : undefined)
     if (issues.length > 0 || !signature) {
       report(issues)
@@ -230,8 +231,7 @@ export function SectionSave({
         failure === labels.invalid
       }
       reason={blocked ? failure || labels.reviewFirst : undefined}
-      failed={contextualFailure}
-      failure={blocked || failure === labels.invalid || contextualFailure ? undefined : failure}
+      failure={blocked || failure === labels.invalid ? undefined : failure}
       action={labels.saveSection.replace('{section}', title.toLowerCase())}
       submit={!embedded}
       onSave={attempt}
@@ -272,19 +272,6 @@ export function SectionSave({
         form.current = node
       }}
       noValidate
-      onBlurCapture={
-        waiting
-          ? (event) => {
-              const issue = fieldIssue(event.target)
-              if (issue?.path.length && reportedIssues) {
-                const otherIssues = reportedIssues.filter(
-                  (item) => item.path.join('.') !== issue.path.join('.'),
-                )
-                report(issue.message ? [...otherIssues, issue] : otherIssues)
-              }
-            }
-          : undefined
-      }
       onKeyDown={(event) => {
         if (
           event.target instanceof Element &&

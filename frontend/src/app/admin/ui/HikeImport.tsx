@@ -14,7 +14,7 @@ import { emptyRouteScope, RouteScope, templateStages } from './RouteScope'
 import { TemplatePreparation, endpointNames, useTemplatePreparation } from './TemplatePreparation'
 import { ActualRoutePanels, RouteFileUpload, type RouteUploadRole } from './RouteFileUpload'
 import { FieldHelp } from './FieldHelp'
-import { revealIssues } from './SectionSave'
+import { revealIssues, useExplicitFieldErrors } from './SectionSave'
 import { useEditorRead } from './useEditorRead'
 import { encodeRouteFile } from '@/admin/routeUploads'
 import { entityIcons } from '@/admin/entities'
@@ -34,10 +34,6 @@ type ImportProps = {
   onSaved: (id: string) => void | Promise<void>
 }
 
-export function HikeImport(props: ImportProps) {
-  return <CreateHike {...props} />
-}
-
 function uploadScopeSelection(scope: typeof emptyRouteScope) {
   return {
     direction: scope.direction,
@@ -46,7 +42,7 @@ function uploadScopeSelection(scope: typeof emptyRouteScope) {
   }
 }
 
-function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
+export function HikeImport({ onSaved, onDirtyChange }: ImportProps) {
   const [workflow, setWorkflow] = useState<'plan' | 'past'>('plan')
   const [location, setLocation] = useState<Json>(null)
   const [terminal, setTerminal] = useState('completed')
@@ -60,10 +56,13 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
   const [scope, setScope] = useState(emptyRouteScope)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
-  const [issues, setIssues] = useState<Record<string, string>>({})
+  const validation = useExplicitFieldErrors()
+  const { issues } = validation
   const request = useRef<string | null>(null)
   const changed = Boolean(location || mode !== 'none' || Object.values(files).some(Boolean))
   const locationId = text(location)
+  const recordingRequired = workflow === 'past' && mode === 'recorded'
+  const newTemplate = mode === 'custom' || mode === 'recorded'
   const readTemplates = useCallback(
     async (signal: AbortSignal) =>
       record(
@@ -79,6 +78,25 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
   const choices = useEditorRead(mode === 'existing' && locationId ? readTemplates : undefined)
   const items = Array.isArray(choices.data?.items) ? choices.data.items : []
   const templateId = text(template) || (choices.data?.total === 1 ? text(record(items[0]).id) : '')
+  const sourceSelected = mode === 'recorded' ? files.recorded : preparation.file
+  const preparationIssues = newTemplate ? preparation.validate() : {}
+  const previewPending = Boolean(newTemplate && sourceSelected && !preparation.preview)
+  const directionRequired =
+    (mode === 'existing' && Boolean(templateId)) ||
+    (mode === 'custom' && Boolean(preparation.orientation))
+  const preparationMissing =
+    (mode === 'existing' && !templateId && (!locationId || Boolean(choices.data))) ||
+    (!previewPending && Object.keys(preparationIssues).length > 0) ||
+    (directionRequired && !scope.direction)
+  const preparationUnassessed =
+    (mode === 'existing' && !templateId && !choices.data) || previewPending
+  const preparationProgress = preparationMissing
+    ? 'missing'
+    : preparationUnassessed
+      ? 'unknown'
+      : mode !== 'none' || Object.values(files).some(Boolean)
+        ? 'ready'
+        : 'optional'
   const readTemplate = useCallback(
     async (signal: AbortSignal) =>
       record(
@@ -94,28 +112,30 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
   }, [busy, changed, onDirtyChange])
 
   async function create() {
-    const newTemplate = mode === 'custom' || mode === 'recorded'
-    const problem: Record<string, string> = !location
-      ? { location_id: messages.persistence.required }
-      : mode === 'existing' && !templateId
-        ? { template: messages.persistence.required }
-        : newTemplate && Object.keys(preparation.validate()).length > 0
-          ? preparation.validate()
-          : (mode === 'existing' || mode === 'custom') && !scope.direction
-            ? { route_direction: messages.routeScope.required }
-            : {}
-    setIssues(problem)
-    if (Object.keys(problem).length > 0) {
-      const fieldIssues = Object.entries(problem).flatMap(([field, message]) =>
-        message ? [{ path: [field], message }] : [],
-      )
-      requestAnimationFrame(() => {
-        revealIssues(fieldIssues)
-      })
+    const problem = { ...preparationIssues }
+    if (!locationId) {
+      problem.location_id = messages.persistence.required
+    }
+    if (mode === 'existing' && !templateId) {
+      problem.template = messages.persistence.required
+    }
+    if (recordingRequired && problem.file) {
+      problem.recorded = files.recorded ? problem.file : labels.recordedRequired
+      delete problem.file
+    }
+    if (directionRequired && !scope.direction) {
+      problem.route_direction = messages.routeScope.required
+    }
+    setFailure('')
+    const fieldIssues = Object.entries(problem).map(([field, message]) => ({
+      path: [field],
+      message,
+    }))
+    validation.assign(fieldIssues, true)
+    if (fieldIssues.length > 0) {
       return
     }
     setBusy(true)
-    setFailure('')
     try {
       request.current ??= crypto.randomUUID()
       const recorded =
@@ -159,12 +179,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
             ? issue.path.slice(-1)
             : issue.path,
         }))
-        setIssues(
-          Object.fromEntries(contextual.map((issue) => [issue.path.join('.'), issue.message])),
-        )
-        requestAnimationFrame(() => {
-          revealIssues(contextual)
-        })
+        validation.assign(contextual, true)
       } else {
         setFailure(error instanceof Error ? error.message : messages.saveFailed)
       }
@@ -179,7 +194,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
       initialSection="required"
       structure={[
         { id: 'required', title: labels.required, progress: locationId ? 'ready' : 'missing' },
-        { id: 'preparation', title: labels.optional, progress: 'optional' },
+        { id: 'preparation', title: labels.optional, progress: preparationProgress },
       ]}
     >
       <EditorActionRow>
@@ -191,6 +206,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
             onClick={() => {
               request.current = null
               setWorkflow(option)
+              validation.clear()
               if (option === 'plan' && mode === 'recorded') {
                 preparation.reset()
                 setMode('none')
@@ -204,7 +220,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
       </EditorActionRow>
       <EditorSection sectionId="required" title={labels.required}>
         <Panel formWidth="wide">
-          <EditorFieldRow>
+          <EditorFieldRow field="location_id">
             <ReferenceField
               resource="locations"
               label={labels.locationMode}
@@ -220,6 +236,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
                 setLocation(value)
                 setTemplate(null)
                 setScope(emptyRouteScope)
+                validation.clear('location_id')
               }}
             />
           </EditorFieldRow>
@@ -243,7 +260,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
           )}
         </Panel>
       </EditorSection>
-      <EditorSection sectionId="preparation" title={labels.optional} progress="optional">
+      <EditorSection sectionId="preparation" title={labels.optional} progress={preparationProgress}>
         <PanelStack>
           <Panel formWidth="wide">
             <EditorFieldRow>
@@ -258,6 +275,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
                   preparation.reset()
                   setTemplate(null)
                   setScope(emptyRouteScope)
+                  validation.clear()
                 }}
               >
                 <MenuItem value="none">{labels.noTemplate}</MenuItem>
@@ -267,7 +285,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
               </TextField>
             </EditorFieldRow>
             {mode === 'existing' && (
-              <EditorFieldRow>
+              <EditorFieldRow field="template">
                 <ReferenceField
                   key={locationId}
                   resource="track-collections"
@@ -291,6 +309,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
                     request.current = null
                     setTemplate(next)
                     setScope(emptyRouteScope)
+                    validation.clear('template')
                   }}
                 />
               </EditorFieldRow>
@@ -303,16 +322,25 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
                   source={role}
                   file={files[role]}
                   showPreview={role !== 'recorded' || mode !== 'recorded'}
-                  error={issues[role]}
+                  required={role === 'recorded' && recordingRequired}
+                  help={
+                    role === 'recorded' && recordingRequired && !files.recorded
+                      ? labels.recordedRequired
+                      : undefined
+                  }
+                  error={
+                    issues[role] ||
+                    (role === 'recorded' && recordingRequired ? preparation.error : undefined)
+                  }
                   disabled={busy}
                   onChange={(file) => {
                     request.current = null
                     setFiles((previous) => ({ ...previous, [role]: file }))
                     if (mode === 'recorded' && role === 'recorded') {
                       preparation.reset()
-                      setIssues({})
+                      validation.clear()
                     } else {
-                      setIssues((previous) => ({ ...previous, [role]: '' }))
+                      validation.clear(role)
                     }
                   }}
                 />
@@ -326,7 +354,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
               issues={issues}
               onChange={(scopeChanged) => {
                 request.current = null
-                setIssues({})
+                validation.clear()
                 if (scopeChanged) {
                   setScope(emptyRouteScope)
                 }
@@ -344,6 +372,7 @@ function CreateHike({ onSaved, onDirtyChange }: ImportProps) {
             onChange={(value) => {
               request.current = null
               setScope(value)
+              validation.clear('route_direction')
             }}
           />
         </PanelStack>

@@ -72,6 +72,12 @@ export class ApiError extends Error {
   }
 }
 
+export function imageValidationError(error: unknown): string | undefined {
+  return error instanceof ApiError && [413, 415, 422].includes(error.status)
+    ? error.message
+    : undefined
+}
+
 export async function api(
   path: string,
   method = 'GET',

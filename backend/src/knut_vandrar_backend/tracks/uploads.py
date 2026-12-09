@@ -1,14 +1,13 @@
 """Parse explicitly selected route uploads before persisting a template."""
 
 from dataclasses import dataclass, replace
-from pathlib import PurePosixPath
 from typing import Literal
 
 from knut_vandrar_backend.maps.geometry import segments
-from knut_vandrar_backend.tracks.admin_bundle import plotaroute_stage, prepare_bundle
-from knut_vandrar_backend.tracks.bundle import RouteReference
+from knut_vandrar_backend.tracks.admin_bundle import prepare_bundle, single_route_stage
+from knut_vandrar_backend.tracks.bundle import RouteReference, read_export_json, validate_export
 from knut_vandrar_backend.tracks.gpx import NS, parse_gpx
-from knut_vandrar_backend.tracks.import_zip import MAX_ARCHIVE_BYTES, filename_key, read_gpx_archive
+from knut_vandrar_backend.tracks.import_zip import MAX_ARCHIVE_BYTES, read_gpx_archive
 from knut_vandrar_backend.tracks.metadata import template_title
 from knut_vandrar_backend.tracks.service import StageUpload
 
@@ -52,22 +51,18 @@ def prepare_template(filename: str, data: bytes, metadata: str | None = None) ->
     if len(data) > MAX_ARCHIVE_BYTES:
         raise ValueError("Planning upload exceeds 35 MB.")
     if filename.lower().endswith(".gpx"):
-        stage, title = _read_stage(filename, data)
         if metadata:
-            route = RouteReference.model_validate_json(metadata)
-            if filename_key(route.filename) != filename_key(PurePosixPath(filename).name):
-                raise ValueError("The Plotaroute JSON belongs to a different GPX file.")
-            title = template_title(route.metadata["RouteName"])
-            stage = plotaroute_stage(
-                filename, data, route.metadata, route.source_id, route.source_order
-            )
+            route = validate_export(RouteReference, read_export_json(metadata))
+            title, stage = single_route_stage(filename, data, route)
+        else:
+            stage, title = _read_stage(filename, data)
         return PreparedTemplate(filename, title or "", [stage], title)
     if not filename.lower().endswith(".zip"):
         raise ValueError("Upload a GPX file or a ZIP of GPX stages.")
     if metadata:
         raise ValueError("For a ZIP, include Plotaroute metadata in the archive.")
     files = read_gpx_archive(data, allow_manifest=True)
-    if any(PurePosixPath(name).suffix.lower() == ".json" for name in files):
+    if any(name.lower().endswith(".json") for name in files):
         name, stages = prepare_bundle(files)
         return PreparedTemplate(filename, name, stages, name)
     parts = [_read_stage(name, raw) for name, raw in files.items()]

@@ -54,6 +54,7 @@ from knut_vandrar_backend.translations.lifecycle import (
     normalize_text,
     read_unit,
 )
+from knut_vandrar_backend.translations.public import enabled_translation_locales
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
 router = APIRouter(
@@ -194,6 +195,7 @@ def require_field(field_type: str) -> TextField:
 
 def field_read(db: Session, unit: Unit) -> FieldTranslationRead:
     data = FieldTranslationRead.from_unit(unit)
+    data.locale_enabled = unit.locale in enabled_translation_locales(db)
     policy = policy_for(db, unit.field)
     data.missing_policy = missing_policy(policy)
     data.configuration_id = policy.configuration_id

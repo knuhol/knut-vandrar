@@ -55,12 +55,14 @@ export function RouteScope({
   stages = [],
   disabled = false,
   issues = {},
+  missing = {},
   onChange,
 }: {
   value: RouteScopeValue
   stages?: Record<string, Json>[]
   disabled?: boolean
   issues?: Record<string, string>
+  missing?: Record<string, string>
   onChange: (scope: RouteScopeValue) => void
 }) {
   const [range, setRange] = useState(Boolean(value.start_stage || value.end_stage))
@@ -109,13 +111,13 @@ export function RouteScope({
               <TextField
                 select
                 data-field={field}
+                data-admin-field-missing={(Boolean(missing[field]) && !issues[field]) || undefined}
                 label={label}
                 required
                 disabled={disabled}
                 value={value[field] || ''}
                 error={Boolean(issues[field])}
-                helperText={issues[field]}
-                slotProps={{ select: { inputProps: { 'aria-label': label } } }}
+                helperText={issues[field] || missing[field]}
                 onChange={(event) => {
                   selectStage(field, event.target.value || null)
                 }}
@@ -172,7 +174,11 @@ export function RouteScope({
                 )
               })}
             </RadioGroup>
-            {issues.route_direction && <FieldHelp error>{issues.route_direction}</FieldHelp>}
+            {(issues.route_direction || missing.route_direction) && (
+              <FieldHelp error={Boolean(issues.route_direction)}>
+                {issues.route_direction || missing.route_direction}
+              </FieldHelp>
+            )}
           </FormControl>
         </EditorFieldRow>
       )}

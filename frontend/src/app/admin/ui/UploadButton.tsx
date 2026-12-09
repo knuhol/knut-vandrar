@@ -10,6 +10,7 @@ export function UploadButton({
   accept,
   disabled,
   multiple = false,
+  required = false,
   help,
   error,
   field,
@@ -23,6 +24,7 @@ export function UploadButton({
   accept: string
   disabled: boolean
   multiple?: boolean
+  required?: boolean
   help?: string
   error?: string
   field?: string
@@ -39,8 +41,16 @@ export function UploadButton({
         disabled={disabled}
         data-admin-validation-action={error ? true : undefined}
         aria-invalid={Boolean(error) || undefined}
-        variant={error ? 'outlined' : variant}
+        variant={error || required ? 'outlined' : variant}
         sx={{
+          ...(required && {
+            fontWeight: 500,
+            '&:not(:hover):not([aria-invalid]):not(.Mui-disabled)': {
+              boxShadow:
+                'inset var(--admin-required-field-padding) 0 var(--admin-required-field-accent)',
+              borderInlineStartColor: 'var(--admin-required-field-accent)',
+            },
+          }),
           '&:has(input:focus-visible)': {
             outline: 'var(--admin-focus-width) solid var(--admin-focus-color)',
             outlineOffset: 'var(--admin-focus-width)',
@@ -57,6 +67,7 @@ export function UploadButton({
           style={{ position: 'absolute', width: 1, height: 1, clipPath: 'inset(50%)' }}
           accept={accept}
           multiple={multiple}
+          required={required}
           disabled={disabled}
           onChange={(event) => {
             const files = [...(event.target.files ?? [])]

@@ -16,6 +16,7 @@ export const uploadLimits = {
 
 export const photoAccept =
   'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,image/heif,.heic,.heif'
+export const logoAccept = 'image/jpeg,image/png,image/webp,image/svg+xml,.svg'
 
 export function uploadSizeMessage(actual: number, limit: number) {
   const format = new Intl.NumberFormat('en', { maximumFractionDigits: 0 })

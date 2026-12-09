@@ -16,9 +16,10 @@ from knut_vandrar_backend.api.editing import (
 )
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
+    MAX_LOGO_PIXELS,
     ImageBody,
     image_response,
-    optimize_image,
+    optimize_images,
 )
 from knut_vandrar_backend.api.schemas.location import (
     DiscoveryBounds,
@@ -31,6 +32,7 @@ from knut_vandrar_backend.api.schemas.location import (
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
 from knut_vandrar_backend.hikes.publication import normalize_discoveries
+from knut_vandrar_backend.media.svg_logo import InvalidSVG, sanitize_svg_logo
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import (
     HikingLocation,
@@ -64,10 +66,17 @@ COLLECTIONS: dict[str, tuple[Any, str]] = {
 # Preserve unknown vs explicitly known months independently of the month rows.
 
 
-def require_location(db: Session, location_id: UUID) -> HikingLocation:
-    entity = db.get(HikingLocation, location_id)
+def require_location(db: Session, location_id: UUID, *, for_update: bool = False) -> HikingLocation:
+    entity = db.get(HikingLocation, location_id, with_for_update=for_update)
     if entity is None:
         raise HTTPException(404, "Location not found")
+    return entity
+
+
+def lock_logo_owner(db: Session, location_id: UUID, draft_only: bool) -> HikingLocation:
+    entity = require_location(db, location_id, for_update=True)
+    if draft_only and entity.published:
+        raise HTTPException(412, {"code": "context_changed"})
     return entity
 
 
@@ -214,11 +223,13 @@ def patch_location(
     current = editable_fields(
         LocationWrite, read_location(db, entity, request, "en").model_dump(mode="json")
     )
+    context = {"published": entity.published} if patch.context else None
+    updated = patch.validate_values(LocationWrite, patch.apply(current, context=context))
     finish_translations = patch.prepare_translations(db, location_id, "location")
     save_location(
         db,
         entity,
-        patch.validate_values(LocationWrite, patch.apply(current)),
+        updated,
         patch.protected_translation_removals,
     )
     result = read_location(db, entity, request, "en")
@@ -313,12 +324,22 @@ def upload_location_logo(
     request: Request,
     db: DatabaseSession,
     expected: str | None = None,
+    draft_only: bool = False,
 ) -> LocationRead:
-    entity = require_location(db, location_id)
-    db.refresh(entity, with_for_update=True)
+    entity = lock_logo_owner(db, location_id, draft_only)
     current = db.get(LocationLogo, location_id)
     check_image_revision(expected, current.sha256 if current else None)
-    content, mime = optimize_image(content, max_dimension=512, lossless=True)
+    if content.lstrip().startswith((b"<", b"\x00<", b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")):
+        try:
+            content = sanitize_svg_logo(content)
+        except InvalidSVG as error:
+            raise HTTPException(415, str(error)) from error
+        mime = "image/svg+xml"
+    else:
+        variants, _ = optimize_images(
+            content, {"logo": (512, 82)}, lossless=True, max_pixels=MAX_LOGO_PIXELS
+        )
+        content, mime = variants["logo"], "image/webp"
     logo = db.get(LocationLogo, location_id) or LocationLogo(location_id=location_id)
     logo.content, logo.content_type, logo.sha256 = (
         content,
@@ -345,9 +366,9 @@ def get_location_logo(location_id: UUID, request: Request, db: DatabaseSession) 
 
 @router.delete("/{location_id}/logo", status_code=204)
 def delete_location_logo(
-    location_id: UUID, db: DatabaseSession, expected: str | None = None
+    location_id: UUID, db: DatabaseSession, expected: str | None = None, draft_only: bool = False
 ) -> Response:
-    db.refresh(require_location(db, location_id), with_for_update=True)
+    lock_logo_owner(db, location_id, draft_only)
     logo = db.get(LocationLogo, location_id)
     check_image_revision(expected, logo.sha256 if logo else None)
     if logo:

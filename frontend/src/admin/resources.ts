@@ -1,4 +1,4 @@
-import { uploadLimits } from './uploads'
+import { logoAccept, uploadLimits } from './uploads'
 
 import type { EntityListingResource } from './listings'
 import messages from './messages/en.json'
@@ -35,6 +35,7 @@ export const resources = [
     write: 'LocationWrite',
     english: 'LocationEnglish',
     image: 'logo',
+    imageAccept: logoAccept,
     imageMaxBytes: uploadLimits.logo,
     imageLimitMessage: 'fileTooLarge' as const,
   },
@@ -81,6 +82,7 @@ export interface Schema {
   oneOf?: Schema[]
   minLength?: number
   maxLength?: number
+  minItems?: number
   maxItems?: number
   exclusiveMinimum?: number
   minimum?: number

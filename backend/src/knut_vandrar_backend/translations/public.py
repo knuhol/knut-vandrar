@@ -1,5 +1,6 @@
 """Field policies for localized public values and publication eligibility."""
 
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
@@ -116,6 +117,29 @@ def missing_for_owner(db: Session, kind: str, owner_id: Any, locale: str) -> Col
 
 def missing_for_location(db: Session, location_id: Any, locale: str) -> ColumnElement[bool]:
     return missing_for_owner(db, "location", location_id, locale)
+
+
+def enabled_translation_locales(db: Session) -> set[str]:
+    enabled: set[str] | None = db.info.get("enabled_translation_locales")
+    if enabled is None:
+        enabled = set(
+            db.scalars(select(Language.code).where(Language.enabled, Language.code.in_(TARGETS)))
+        )
+        db.info["enabled_translation_locales"] = enabled
+    return enabled
+
+
+def has_missing_optional_translations(db: Session, kind: str, owner: Callable[[Any], Any]) -> bool:
+    rules = policies(db)
+    enabled = enabled_translation_locales(db)
+    checks = (
+        missing_owners(db, field, locale, owner).exists()
+        for field in FIELDS_BY_OWNER[kind]
+        if rules[field.key] != "required"
+        for locale in TARGETS
+        if locale in enabled
+    )
+    return bool(db.scalar(select(or_(false(), *checks))))
 
 
 def hike_dependency_blockers(

@@ -134,7 +134,7 @@ export function useTemplatePreparation(source: Source, recording?: File, hikeId?
     name,
     orientation,
     preview,
-    error: result.error,
+    error: result.error || undefined,
     stages: preview?.[orientation || 'preserve'],
     chooseFile,
     selectMetadata,

@@ -31,6 +31,13 @@ export function fieldAt(value: Json, path: string[]) {
   )
 }
 
+export function ownsField(fields: string[], path: string[]) {
+  const name = path.join('.')
+  return fields.some(
+    (field) => field === name || name.startsWith(field + '.') || field.startsWith(name + '.'),
+  )
+}
+
 export function withField(value: Json, path: string[], next: Json): Json {
   const [key, ...rest] = path
   return path.length === 0

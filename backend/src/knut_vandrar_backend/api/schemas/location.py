@@ -98,7 +98,7 @@ class LocationWrite(BaseModel):
     official_url: HttpUrl | None = None
     information_checked_at: date | None = None
     country_codes: list[str] = Field(min_length=1)
-    hiking_months: list[int] | None = None
+    hiking_months: list[int] | None = Field(default=None, min_length=1)
     water_sources_status: InformationStatus = InformationStatus.UNKNOWN
     water_sources: list[WaterSourceType] = Field(default_factory=list)
     overnight_options_status: InformationStatus = InformationStatus.UNKNOWN
@@ -122,9 +122,7 @@ class LocationWrite(BaseModel):
             self.overnight_restrictions,
         ]
         if self.hiking_months is not None:
-            if not self.hiking_months or any(
-                month < 1 or month > 12 for month in self.hiking_months
-            ):
+            if any(month < 1 or month > 12 for month in self.hiking_months):
                 raise FieldProblem(
                     "hiking_months", "Known hiking months must contain values from 1 to 12"
                 )

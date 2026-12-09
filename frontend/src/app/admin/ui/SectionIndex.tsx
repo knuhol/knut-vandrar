@@ -3,15 +3,17 @@ import { memo, useEffect, useId, useRef, useState } from 'react'
 import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 
 import { compactSectionBarHeight, pixels, sideIndexLayout } from './adminFormLayout'
-import type { NumberedSection } from '@/admin/editorStructure'
+import {
+  readinessBadgeTone,
+  sectionReadinessBadges,
+  type NumberedSection,
+} from '@/admin/editorStructure'
 import messages from '@/admin/messages/en.json'
 import { adminColor } from '@/admin/palette'
 
 function readinessColor(section: NumberedSection) {
-  return adminColor(
-    'readiness',
-    section.progress === 'action' || section.progress === 'unknown' ? 'optional' : section.progress,
-  )
+  const [progress, missingTranslations] = sectionReadinessBadges(section)
+  return adminColor('readiness', readinessBadgeTone(missingTranslations ?? progress))
 }
 
 const readinessDot = {
@@ -112,6 +114,13 @@ export const SectionIndex = memo(function SectionIndex({
             ? messages.editor.sections + ' · ' + String(active.number) + '. ' + active.title
             : undefined
         }
+        aria-description={
+          active
+            ? sectionReadinessBadges(active)
+                .map((badge) => messages.editor.readiness[badge])
+                .join(' · ')
+            : undefined
+        }
         startIcon={<IconList size={17} aria-hidden />}
         endIcon={
           <>
@@ -181,8 +190,10 @@ export const SectionIndex = memo(function SectionIndex({
       >
         {sections.map((section) => {
           const disabled = disableUnavailableLinks && section.disabled
-          const state = messages.editor.readiness[section.progress]
-          const description = [state, section.dirty && messages.unsavedChanges, section.summary]
+          const states = sectionReadinessBadges(section).map(
+            (badge) => messages.editor.readiness[badge],
+          )
+          const description = [...states, section.dirty && messages.unsavedChanges, section.summary]
             .filter(Boolean)
             .join(' · ')
           return (

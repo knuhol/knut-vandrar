@@ -89,6 +89,9 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
         ...(response.headers.get('content-disposition')
           ? { 'Content-Disposition': response.headers.get('content-disposition') || '' }
           : {}),
+        ...(response.headers.get('content-security-policy')
+          ? { 'Content-Security-Policy': response.headers.get('content-security-policy') || '' }
+          : {}),
         'X-Content-Type-Options': 'nosniff',
       },
     })

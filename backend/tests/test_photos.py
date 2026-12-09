@@ -1,18 +1,24 @@
 """Photo delivery, upload limits, metadata, and image normalization."""
 
+import hashlib
 from io import BytesIO
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy import select
 
 from knut_vandrar_backend.api import photos as photos_api
 from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE
+from knut_vandrar_backend.api.image_uploads import MAX_PHOTO_EDGE, MAX_PHOTO_PIXELS
 from knut_vandrar_backend.main import app
+from knut_vandrar_backend.media import backfill_gallery
+from knut_vandrar_backend.media.storage import file_key, media_path
 from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.photo import PhotoDerivative
 from knut_vandrar_backend.models.translation import TranslationJob
 from tests.helpers import (
     _db_session,
@@ -165,6 +171,46 @@ def test_gallery_accepts_heic_and_respects_orientation(client: TestClient) -> No
     assert (response.json()["width"], response.json()["height"]) == (40, 80)
 
 
+@pytest.mark.parametrize("legacy", [False, True], ids=["bounded-upload", "legacy-upload"])
+def test_gallery_backfill_reproduces_the_referenced_derivative(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, legacy: bool
+) -> None:
+    root = tmp_path / "media"
+    monkeypatch.setattr(backfill_gallery, "SessionLocal", app.state.testing_session_local)
+    hike_id = UUID(client.post("/_test/published-hikes", json=_planned_payload()).json()["id"])
+    source = BytesIO()
+    with Image.effect_noise((3400, 1300), 22) as image:
+        orientation = image.getexif()
+        orientation[274] = 6
+        image.save(source, "JPEG", exif=orientation)
+    content = source.getvalue()
+    uploaded = client.post(f"/api/hikes/{hike_id}/photos", content=content)
+    assert uploaded.status_code == 201, uploaded.text
+    photo_id = UUID(uploaded.json()["id"])
+    with app.state.testing_session_local.begin() as db:
+        row = db.get_one(PhotoDerivative, (photo_id, "gallery-960"))
+        path = media_path(root, file_key(row.sha256))
+        expected = path.read_bytes()
+        if legacy:
+            output = BytesIO()
+            with (
+                Image.open(BytesIO(content)) as original,
+                ImageOps.exif_transpose(original) as image,
+            ):
+                image.thumbnail((960, 960), Image.Resampling.LANCZOS)
+                with image.convert("RGB") as variant:
+                    variant.info.clear()
+                    variant.save(output, "WEBP", quality=82, method=6, lossless=False)
+            assert output.getvalue() != expected
+            expected = output.getvalue()
+            row.sha256 = hashlib.sha256(expected).hexdigest()
+            path = media_path(root, file_key(row.sha256))
+        else:
+            path.unlink()
+    assert backfill_gallery.backfill_photo(root, hike_id, photo_id, dry_run=False) == 1
+    assert path.read_bytes() == expected
+
+
 def test_gallery_checks_stream_size_without_content_length() -> None:
     import asyncio
 
@@ -182,16 +228,70 @@ def test_gallery_checks_stream_size_without_content_length() -> None:
     assert error.value.status_code == 413
 
 
-def test_gallery_rejects_over_40_megapixels(client: TestClient) -> None:
+def test_webp_panorama_keeps_original_and_generates_gallery_and_cover_variants(
+    client: TestClient,
+) -> None:
+    hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    output = BytesIO()
+    with Image.new("RGB", (12000, 4000), "darkgreen") as image:
+        image.paste("darkblue", (0, 0, 12000, 1500))
+        image.save(output, "WEBP")
+    content = output.getvalue()
+    response = client.post(f"/api/hikes/{hike_id}/photos", content=content)
+    assert response.status_code == 201, response.text
+    photo = response.json()
+    assert client.get(f"/api/photos/{photo['id']}/original").content == content
+    for source in photo["sources"]:
+        with Image.open(BytesIO(client.get(source["url"]).content)) as derivative:
+            assert derivative.size == (source["width"], round(source["width"] / 3))
+    selected = client.put(
+        f"/api/hikes/{hike_id}/photos/cover", json={"photo_id": photo["id"], "expected": None}
+    )
+    assert selected.status_code == 200, selected.text
+    sources = client.get(f"/api/hikes/{hike_id}").json()["cover_sources"]
+    for variant, width in (
+        ("full", 3840),
+        ("desktop", 2560),
+        ("wide", 3840),
+        ("mobile", 1600),
+        ("card", 960),
+    ):
+        with Image.open(BytesIO(client.get(sources[variant]).content)) as derivative:
+            assert derivative.size == (width, round(width / 3))
+            assert derivative.format == ("AVIF" if variant == "wide" else "WEBP")
+
+
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [(10_000, MAX_PHOTO_PIXELS // 10_000 + 1), (MAX_PHOTO_EDGE + 1, 10), (50_000, 50_000)],
+    ids=["pixel-limit", "edge-limit", "pillow-bomb-limit"],
+)
+def test_gallery_rejects_oversized_raster_dimensions(
+    client: TestClient, width: int, height: int
+) -> None:
     import struct
     import zlib
 
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     image = bytearray(_png_image((1, 1)))
-    image[16:24] = struct.pack(">II", 10000, 5000)
+    image[16:24] = struct.pack(">II", width, height)
     image[29:33] = struct.pack(">I", zlib.crc32(image[12:29]))
     response = client.post(f"/api/hikes/{hike['id']}/photos", content=bytes(image))
     assert response.status_code == 413
+    assert "64 megapixels" in response.json()["detail"]
+
+
+def test_gallery_rejects_oversized_webp_canvas_before_decode(client: TestClient) -> None:
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    # A VP8X canvas header alone suffices to check the limit before Pillow opens it.
+    webp = (
+        b"RIFF\x16\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00"
+        + (16383 - 1).to_bytes(3, "little")
+        + (5000 - 1).to_bytes(3, "little")
+    )
+    response = client.post(f"/api/hikes/{hike['id']}/photos", content=webp)
+    assert response.status_code == 413
+    assert "64 megapixels" in response.json()["detail"]
 
 
 @pytest.mark.parametrize(
@@ -283,6 +383,26 @@ def test_photo_manual_edit_preserves_other_text_and_never_queues(client: TestCli
     assert client.get(path + "?locale=cs").json()["translation"]["locale"] == "en"
     with app.state.testing_session_local() as db:
         assert not db.scalars(select(TranslationJob)).all()
+
+
+def test_optional_photo_translation_readiness_is_independent_of_gallery_pagination(
+    client: TestClient,
+) -> None:
+    hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    gallery = f"/api/hikes/{hike_id}/photos"
+    readiness = f"{gallery}/optional-translations-missing"
+    first = client.post(gallery, content=_png_image((20, 20))).json()["id"]
+    second = client.post(gallery, content=_png_image((30, 20))).json()["id"]
+    assert client.get(readiness).json() is False
+    assert client.get(f"{gallery}?limit=1").json()["items"][0]["id"] == first
+    assert client.put(f"/api/photos/{second}", json={"english": {"caption": "Forest"}}).is_success
+    assert client.get(readiness).json() is True
+    assert _save_translation(client, "photo", "caption", second, "sv", "Skog").is_success
+    assert client.get(readiness).json() is True
+    assert _save_translation(client, "photo", "caption", second, "cs", "Les").is_success
+    assert client.get(readiness).json() is False
+    client.headers.pop("Authorization")
+    assert client.get(readiness).status_code == 401
 
 
 def test_conditional_cover_and_draft_owner_preconditions(client: TestClient) -> None:

@@ -66,6 +66,7 @@ from knut_vandrar_backend.hikes.lifecycle import (
     TERMINAL,
     duration,
     instant,
+    overnights_applicable,
     requires_full_reset,
     tracking_boundaries_ordered,
     transition_problem,
@@ -140,6 +141,7 @@ from knut_vandrar_backend.translations.lifecycle import (
 )
 from knut_vandrar_backend.translations.public import (
     available_hike_locale,
+    has_missing_optional_translations,
     hike_locale_row_condition,
     policies,
     project_row,
@@ -163,6 +165,17 @@ def get_translation_readiness(hike_id: UUID, db: DatabaseSession) -> list[Transl
         TranslationBlocker.model_validate(item)
         for item in publication_translation_blockers(db, hike)
     ]
+
+
+@router.get(
+    "/{hike_id}/achievements/optional-translations-missing",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def achievement_optional_translations_missing(hike_id: UUID, db: DatabaseSession) -> bool:
+    require_visible_hike(db, hike_id, "en", True)
+    achievements = select(HikeAchievement.id).where(HikeAchievement.hike_id == hike_id)
+    return has_missing_optional_translations(db, "achievement", lambda key: key.in_(achievements))
 
 
 @router.get("", response_model=Page[HikeSummaryRead])
@@ -1046,6 +1059,7 @@ def _detail(
         else None,
         route_direction=hike.route_direction,
         duration_minutes=_duration_minutes(hike),
+        overnights_applicable=overnights_applicable(hike) if admin else None,
         publication_blockers=publication_issues(db, hike) if admin else [],
         publication_revision=publication_revision(hike),
         translation_blockers=[
