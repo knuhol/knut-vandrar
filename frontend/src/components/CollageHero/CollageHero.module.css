@@ -1,0 +1,171 @@
+@reference '../../app/globals.css';
+
+.artwork {
+  @apply photo-collage pointer-events-none absolute inset-0 -z-1;
+  border-radius: inherit;
+}
+
+.artwork::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.artwork[data-tone='green'] {
+  @apply overflow-hidden bg-forest bg-size-(--container-page) bg-blend-multiply brightness-110 contrast-115;
+}
+
+.artwork[data-tone='green']::after {
+  background:
+    radial-gradient(
+      ellipse at 85% 15%,
+      color-mix(in srgb, var(--color-sage) 36%, transparent),
+      transparent 65%
+    ),
+    linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--color-forest-dark) 45%, transparent),
+      transparent 65%
+    );
+}
+
+.artwork[data-tone='light'] {
+  @apply bg-cream;
+  --photo-collage-size: max(100%, var(--container-page)) auto;
+}
+
+.artwork[data-tone='light']::after {
+  @apply bg-cream/60 tablet:bg-cream/30 desktop:hidden;
+}
+
+.artwork[data-beneath-header] {
+  @apply beneath-header;
+  background-position: center top;
+}
+
+.artwork[data-beneath-header]::after {
+  top: var(--header-height);
+}
+
+.hero[data-tone='light'],
+.promotion[data-tone='light'] {
+  --hero-border-color: var(--color-beige);
+}
+
+.hero[data-placement='feature'] .copy,
+.promotion {
+  position: relative;
+
+  &::after {
+    /* Draw inside the panel so the media still fills its original grid area. */
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--hero-border-color, var(--color-forest));
+    border-radius: inherit;
+    pointer-events: none;
+    content: '';
+  }
+}
+
+.promotion .artwork {
+  overflow: hidden;
+}
+
+.hero {
+  --hero-inset: calc(var(--spacing) * 6);
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-forest);
+  color: var(--color-cream);
+
+  @variant tablet {
+    --hero-inset: calc(var(--spacing) * 8);
+  }
+
+  @variant desktop {
+    --hero-inset: calc(var(--spacing) * 10);
+  }
+}
+
+.hero[data-tone='light'] {
+  background-color: var(--color-cream);
+  color: var(--color-forest);
+}
+
+.hero[data-split] {
+  @variant tablet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    .copy {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+
+      &::after {
+        border-inline-end-width: 0;
+      }
+    }
+  }
+}
+
+.hero[data-placement='feature'] {
+  @variant tablet {
+    min-height: calc(var(--spacing) * 62);
+  }
+}
+
+.hero[data-placement='map'] {
+  --hero-inset: calc(var(--spacing) * 5);
+  border-radius: 0;
+
+  @variant tablet {
+    --hero-inset: calc(var(--spacing) * 6);
+  }
+}
+
+.copy {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--spacing-heading-copy);
+  padding: var(--hero-inset);
+  border-radius: inherit;
+}
+
+.media {
+  position: relative;
+  display: none;
+  min-width: 0;
+
+  @variant tablet {
+    display: block;
+  }
+}
+
+.hero[data-mobile-media] {
+  @variant tablet {
+    grid-template-columns:
+      minmax(calc(var(--feature-action-row-min) + var(--hero-inset) * 2), 1fr)
+      minmax(0, 1fr);
+  }
+}
+
+.hero[data-mobile-media] .media {
+  display: block;
+  min-height: calc(var(--spacing) * 41);
+}
+
+.hero[data-mobile-media] .copy {
+  @variant max-tablet {
+    grid-row: 2;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+
+    &::after {
+      border-inline-end-width: 0;
+    }
+  }
+}

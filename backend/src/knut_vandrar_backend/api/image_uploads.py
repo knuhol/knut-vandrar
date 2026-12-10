@@ -95,7 +95,7 @@ def optimize_images(
         images = {}
         with source:
             for name, (max_dimension, quality) in variants.items():
-                dimensions = _fit_dimensions(original_size, max_dimension)
+                dimensions = fit_image_dimensions(original_size, max_dimension)
                 if dimensions == source.size:
                     images[name] = _encode(source, quality, lossless, name in avif_variants)
                 else:
@@ -164,7 +164,7 @@ def _check_webp_header(content: bytes, max_pixels: int) -> None:
     _check_dimensions((width, height), max_pixels)
 
 
-def _fit_dimensions(size: tuple[int, int], bound: int) -> tuple[int, int]:
+def fit_image_dimensions(size: tuple[int, int], bound: int) -> tuple[int, int]:
     scale = min(1.0, bound / max(size))
     return max(1, round(size[0] * scale)), max(1, round(size[1] * scale))
 

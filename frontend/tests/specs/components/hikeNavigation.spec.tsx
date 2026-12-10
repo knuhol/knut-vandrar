@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { HikeOverview } from '@/app/[locale]/hikes/[slug]/components/HikeOverview/HikeOverview'
-import { HikeNavigation } from '@/app/[locale]/hikes/[slug]/components/HikeNavigation'
+import { SectionNavigation } from '@/components/SectionNavigation'
 import { FocusIndicator } from '@/components/FocusIndicator'
 import { ActivityContext } from '@/components/HikeActivity'
 import { ReadingNavigationProvider } from '@/components/ReadingNavigation'
@@ -16,6 +16,7 @@ const items = [
   { id: 'story' as const, label: 'The story' },
   { id: 'photos' as const, label: 'Photographs' },
 ]
+const getEntriesByType = jest.fn((): PerformanceEntry[] => [])
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/en/hikes/test')
@@ -27,7 +28,33 @@ beforeEach(() => {
   }
   HTMLElement.prototype.scrollIntoView = jest.fn()
   jest.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(2000)
+  Object.defineProperty(performance, 'getEntriesByType', {
+    configurable: true,
+    value: getEntriesByType.mockReturnValue([]),
+  })
 })
+
+test.each(['reload', 'back_forward'])(
+  'leaves history scroll restoration in charge on %s with a fragment',
+  async (type) => {
+    window.history.replaceState(null, '', '/en/hikes/test#photos')
+    getEntriesByType.mockReturnValue([{ type } as PerformanceNavigationTiming])
+    const scroll = jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+    const frame = jest.spyOn(window, 'requestAnimationFrame')
+    render(
+      <>
+        <PageMotion />
+        <section id="photos">Photos</section>
+      </>,
+    )
+
+    expect(frame).not.toHaveBeenCalled()
+    fireEvent(window, new HashChangeEvent('hashchange'))
+    await waitFor(() => {
+      expect(scroll).toHaveBeenCalled()
+    })
+  },
+)
 
 test('supports keyboard section selection and closes the picker after choosing a section', async () => {
   render(
@@ -37,7 +64,7 @@ test('supports keyboard section selection and closes the picker after choosing a
         navigation={<a href="#home">Home</a>}
         languages={<span>EN</span>}
       />
-      <HikeNavigation label="Sections" items={items} />
+      <SectionNavigation chapterSection="story" label="Sections" items={items} />
     </ReadingNavigationProvider>,
   )
   const toggle = await screen.findByRole('button', { name: 'The story' })
@@ -63,7 +90,7 @@ test('moves reading controls into the existing header and preserves chapter and 
           languages={<span>EN</span>}
           hikeAction={<a href="#map">Hiking now</a>}
         />
-        <HikeNavigation label="Sections" items={items} />
+        <SectionNavigation chapterSection="story" label="Sections" items={items} />
         <article id="story">
           <details id="preparation" data-chapter open>
             <summary>Preparation</summary>
@@ -73,7 +100,7 @@ test('moves reading controls into the existing header and preserves chapter and 
       </ReadingNavigationProvider>
     </ActivityContext.Provider>,
   )
-  const sentinel = container.querySelector<HTMLElement>('[data-hike-navigation]')
+  const sentinel = container.querySelector<HTMLElement>('[data-section-navigation]')
   const chapter = container.querySelector<HTMLDetailsElement>('#preparation')
   const summary = chapter?.querySelector('summary')
   if (!sentinel || !chapter || !summary) {
@@ -124,7 +151,8 @@ test('keeps contextual navigation available when jumping back to the map overvie
         languages={<span>EN</span>}
       />
       <PageMotion />
-      <HikeNavigation
+      <SectionNavigation
+        chapterSection="story"
         label="Sections"
         items={[
           { id: 'resources', label: 'More from this hike' },
@@ -135,7 +163,7 @@ test('keeps contextual navigation available when jumping back to the map overvie
       <section id="photos">Photos</section>
     </ReadingNavigationProvider>,
   )
-  const sentinel = container.querySelector<HTMLElement>('[data-hike-navigation]')
+  const sentinel = container.querySelector<HTMLElement>('[data-section-navigation]')
   const overview = document.getElementById('resources')
   const photos = document.getElementById('photos')
   if (!sentinel || !overview || !photos) {
@@ -154,7 +182,7 @@ test('keeps contextual navigation available when jumping back to the map overvie
   fireEvent.keyDown(trigger, { key: 'ArrowDown' })
   const destination = await screen.findByRole('menuitem', { name: 'More from this hike' })
   expect(document.body).toHaveAttribute('data-scroll-locked')
-  fireEvent.click(destination)
+  fireEvent.keyDown(destination, { key: 'Enter' })
   await waitFor(() => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
@@ -190,7 +218,7 @@ test('closing the section picker restores focus without scrolling the sticky hea
         navigation={<a href="#home">Home</a>}
         languages={<span>EN</span>}
       />
-      <HikeNavigation label="Sections" items={items} />
+      <SectionNavigation chapterSection="story" label="Sections" items={items} />
     </ReadingNavigationProvider>,
   )
   const trigger = await screen.findByRole('button', { name: 'The story' })
@@ -232,7 +260,7 @@ test('keeps the selected chapter active when its position changes as the picker 
     const { container } = render(
       <ReadingNavigationProvider>
         <SiteHeader brand={<span>Brand</span>} navigation={null} languages={null} />
-        <HikeNavigation label="Sections" items={items} />
+        <SectionNavigation chapterSection="story" label="Sections" items={items} />
         <article id="story">
           <details id="first-chapter" data-chapter open>
             <summary>First chapter</summary>
@@ -243,7 +271,7 @@ test('keeps the selected chapter active when its position changes as the picker 
         </article>
       </ReadingNavigationProvider>,
     )
-    const sentinel = container.querySelector('[data-hike-navigation]')
+    const sentinel = container.querySelector('[data-section-navigation]')
     const first = document.getElementById('first-chapter')
     const second = document.getElementById('second-chapter')
     if (!sentinel || !first || !second) {

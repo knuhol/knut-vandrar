@@ -55,7 +55,7 @@ export function HikeOverview({ map, children }: { map?: ReactNode; children: Rea
         >
           <div
             ref={content}
-            className="grid min-w-0 gap-5 px-5 py-8 tablet:px-7 desktop:p-5 wide:p-6"
+            className="grid min-w-0 gap-5 px-5 py-public-section-mobile tablet:px-7 tablet:py-8 desktop:p-5 wide:p-6"
           >
             {children}
           </div>

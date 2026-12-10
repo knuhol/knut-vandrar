@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { Map } from 'maplibre-gl'
 import { NextIntlClientProvider } from 'next-intl'
 
-import { MapCameraControls } from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/MapCameraControls'
+import { MapCameraControls } from '@/components/MapControls/MapCameraControls'
 import { messages } from '@/i18n/messages'
 import { motionDuration } from '@/navigation/motion'
 

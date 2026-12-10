@@ -58,10 +58,6 @@ def finish_offset(route: CompiledRoute, projection: Projection) -> float | None:
 @lru_cache(maxsize=1)
 def presentation() -> tuple[dict[str, Any], dict[str, Any], dict[str, str]]:
     config, style, tokens = load_config()
-    style["sources"]["openmaptiles"]["attribution"] = (
-        '<a href="https://openmaptiles.org/">©&nbsp;OpenMapTiles</a> '
-        '<a href="https://www.openstreetmap.org/copyright">©&nbsp;OpenStreetMap contributors</a>'
-    )
     for layer in style["layers"]:
         token = style.get("metadata", {}).get("vandrar:tokens", {}).get(layer["id"])
         if token:

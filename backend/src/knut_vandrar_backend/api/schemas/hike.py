@@ -1,7 +1,7 @@
 """Request and response schemas for hikes and optional information cards."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -22,8 +22,10 @@ from knut_vandrar_backend.api.schemas.location import (
     LocationRead,
     TranslationMetadata,
 )
+from knut_vandrar_backend.api.schemas.photo import PhotoGalleryPage
 from knut_vandrar_backend.api.schemas.tag import PublishedTag
 from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead, TranslationBlocker
+from knut_vandrar_backend.hikes.collection import HikeCategory
 from knut_vandrar_backend.models.enums import (
     AccommodationType,
     HikeStatus,
@@ -250,11 +252,6 @@ class HikeSlugRead(BaseModel):
     slug: str
 
 
-class OngoingHikeRead(HikeSlugRead):
-    id: UUID
-    awaiting_departure: bool = False
-
-
 class HikeDiscoveryRead(BaseModel):
     id: UUID
     translations: list[HikeSlugRead]
@@ -271,12 +268,32 @@ class HikeNeighborsRead(BaseModel):
     next: HikeNeighborRead | None
 
 
+class HikePageContentRead(BaseModel):
+    gallery: PhotoGalleryPage
+    neighbors: HikeNeighborsRead
+
+
 class HikeCoverSources(BaseModel):
     full: str
     desktop: str | None = None
     wide: str | None = None
     mobile: str
     card: str
+    thumbnail: str | None = None
+    responsive: dict[int, str] = Field(default_factory=dict)
+
+
+class HikeAnnouncementRead(BaseModel):
+    title: str
+    geographic_label: str | None
+    cover_sources: HikeCoverSources | None
+    private_cover: bool
+
+
+class OngoingHikeRead(HikeSlugRead):
+    id: UUID
+    awaiting_departure: bool = False
+    announcement: HikeAnnouncementRead | None = None
 
 
 class BulkWandChange(BaseModel):
@@ -298,6 +315,7 @@ class DatasetOutcome(BaseModel):
 
 
 class HikeRead(HikeExtra, TranslatedSectionRead):
+    page_content: HikePageContentRead | None = None
     awaiting_departure: bool = False
     final_mapshare_error: str | None = None
     dataset_outcomes: dict[str, DatasetOutcome] | None = None
@@ -363,3 +381,31 @@ class HikeSummaryRead(BaseModel):
     cover_image_url: str | None
     cover_sources: HikeCoverSources | None = None
     translation: HikeLocalizedRead
+
+
+class CollectionHikeRead(BaseModel):
+    id: UUID
+    published: bool
+    status: HikeStatus
+    category: HikeCategory | None
+    title: str
+    slug: str
+    geographic_label: str | None
+    location_name: str | None
+    country_codes: list[str]
+    start: Annotated[list[float], Field(min_length=2, max_length=2)] | None
+    end: Annotated[list[float], Field(min_length=2, max_length=2)] | None
+    start_name: str | None
+    end_name: str | None
+    start_at: datetime | None
+    end_at: datetime | None
+    actual_end_at: datetime | None
+    time_zone: str | None
+    distance_km: float | None
+    duration_minutes: int | None
+    cover_sources: HikeCoverSources | None
+
+
+class CollectionMapRead(BaseModel):
+    style: dict[str, Any]
+    tokens: dict[str, str]

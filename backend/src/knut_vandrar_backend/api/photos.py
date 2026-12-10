@@ -64,6 +64,7 @@ from knut_vandrar_backend.translations.public import (
 
 router = APIRouter(prefix="/api", tags=["photos"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
+GALLERY_PAGE_SIZE = 24
 
 
 def repair_upload(db: Session, photo: Photo, content: bytes) -> None:
@@ -182,27 +183,41 @@ def list_photos(
     db: DatabaseSession,
     admin: AdminViewer,
     locale: Literal["en", "sv", "cs"] = "en",
-    limit: Limit = 24,
+    limit: Limit = GALLERY_PAGE_SIZE,
     offset: Offset = 0,
-) -> Any:
+) -> PhotoGalleryPage:
     require_visible_hike(db, hike_id, locale, admin)
+    return read_gallery_page(db, hike_id, locale, admin=admin, limit=limit, offset=offset)
+
+
+def read_gallery_page(
+    db: Session,
+    hike_id: UUID,
+    locale: str,
+    *,
+    admin: bool,
+    limit: int = GALLERY_PAGE_SIZE,
+    offset: int = 0,
+) -> PhotoGalleryPage:
     query = select(Photo).where(Photo.hike_id == hike_id)
     if not admin:
         query = query.where(~missing_for_owner(db, "photo", Photo.id, locale))
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.scalars(query.order_by(Photo.sort_order, Photo.id).limit(limit).offset(offset))
-    return dict(
-        items=read_photos(db, list(rows), locale),
-        featured_ids=list(
-            db.scalars(
-                query.with_only_columns(Photo.id)
-                .where(Photo.featured_slot.is_not(None))
-                .order_by(Photo.featured_slot)
-            )
-        ),
-        total=total,
-        limit=limit,
-        offset=offset,
+    return PhotoGalleryPage.model_validate(
+        {
+            "items": read_photos(db, list(rows), locale),
+            "featured_ids": list(
+                db.scalars(
+                    query.with_only_columns(Photo.id)
+                    .where(Photo.featured_slot.is_not(None))
+                    .order_by(Photo.featured_slot)
+                )
+            ),
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
     )
 
 

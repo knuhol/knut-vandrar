@@ -8,7 +8,7 @@ import { messages } from '@/i18n/messages'
 import type { Hike } from '@/api/hikes'
 
 jest.mock('@/analytics/hikeEvents', () => ({ trackHikeInteraction: jest.fn() }))
-jest.mock('@/app/[locale]/hikes/[slug]/components/VideoModal/VideoModal', () => ({
+jest.mock('@/components/VideoModal/VideoModal', () => ({
   VideoModal: ({ onClose }: { onClose: () => void }) => (
     <button onClick={onClose}>Close video</button>
   ),

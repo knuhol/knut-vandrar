@@ -28,7 +28,7 @@ export function HikeArticle({
   const t = useTranslations('Site')
   const hasDescription = Boolean(description?.trim())
   const chapterControls = (
-    <div className="mb-4 empty:hidden">
+    <div className={styles.chapterControls}>
       <ChapterControls targetId="story" />
     </div>
   )

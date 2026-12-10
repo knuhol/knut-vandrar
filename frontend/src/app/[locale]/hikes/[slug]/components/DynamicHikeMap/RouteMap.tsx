@@ -16,17 +16,19 @@ import type {
   StyleSpecification,
 } from 'maplibre-gl'
 
-import contour from 'maplibre-contour'
 import styles from './RouteMap.module.css'
-import { MapCameraControls } from './MapCameraControls'
-import { MapFrame } from './MapFrame'
 import { MapUnavailable } from './MapUnavailable'
 import { positionMotion, stageCursor, type RouteLocation, type StageCursor } from './positionMotion'
-import { positionOffset } from './positionOffset'
 import { addPositionLayer, setPositionStaleness } from './positionSprite'
+import { positionOffset } from './positionOffset'
+import { addRouteLayer } from './routeLayerOrder'
 import { useOvernightLayer } from './useOvernightLayer'
 import { stageFeatures, stagePointsForCursor, type StagePoint } from './stageFeatures'
 import { useStageLayer } from './useStageLayer'
+import { MapFrame } from '@/components/MapControls/MapFrame'
+import { MapLoading } from '@/components/MapControls/MapLoading/MapLoading'
+import { LiveIndicator } from '@/components/LiveIndicator/LiveIndicator'
+import { MapCameraControls } from '@/components/MapControls/MapCameraControls'
 import { MediaModal } from '@/components/MediaModal/MediaModal'
 import { MediaControl } from '@/components/MediaModal/MediaControl/MediaControl'
 import type { OvernightStay, PlannedMap, TrackingProgress } from '@/api/tracking'
@@ -34,14 +36,13 @@ import { motionDuration } from '@/navigation/motion'
 import { useCharacterShortcutsEnabled } from '@/navigation/shortcutPreferences'
 import { usePageShortcut } from '@/navigation/usePageShortcut'
 
-import { addTopography, createTopography, preparePeakLabels } from '@/maps/topography.mjs'
-import terrain from '@/maps/topography.json'
+import { createPublicMap, loadMapLibre, moveMapSurface } from '@/maps/publicMap'
+import { initialMapLoad } from '@/maps/initialMapLoad'
 import {
   addDetailLabelLayer,
   addOutdoorFacilities,
   prepareOutdoorFacilities,
 } from '@/maps/detailLabels'
-import { illustrationPaint } from '@/maps/illustrationPaint.mjs'
 
 import 'maplibre-gl/dist/maplibre-gl.css'
 
@@ -84,18 +85,6 @@ function fitTrail(
     padding.bottom += Math.max(0, -vertical)
   }
   map.fitBounds(bounds, { padding, maxZoom: maximumOverviewZoom, duration, linear: true })
-}
-
-function groupAttribution(style: StyleSpecification, terrainLabel: string) {
-  const basemap = style.sources.openmaptiles
-  if (basemap.type !== 'vector') {
-    return
-  }
-  const groups = [
-    basemap.attribution && `<span class="hike-map-credit-group">${basemap.attribution}</span>`,
-    `<span class="hike-map-credit-group"><a href="${terrain.provider.attributionUrl}">${terrainLabel}</a></span>`,
-  ]
-  basemap.attribution = groups.filter(Boolean).join(' ')
 }
 
 function displayPoint(point: number[], route: PlannedMap): Point {
@@ -178,7 +167,7 @@ function addLayers(
   const endpoint = tokens[overlay.startColorToken]
   const layout = { 'line-join': 'round', 'line-cap': 'round' } as const
   const solidKinds = aborted ? ['walked'] : ['walked', 'remaining']
-  map.addLayer({
+  addRouteLayer(map, {
     id: 'outline',
     source,
     type: 'line',
@@ -186,14 +175,14 @@ function addLayers(
     filter: ['in', ['get', 'kind'], ['literal', solidKinds]],
     paint: { 'line-color': outline, 'line-width': overlay.outlineWidth },
   })
-  const remainingLayers: [string, string, number][] = aborted
+  const remainingLayers: ['remaining' | 'remaining-outline', string, number][] = aborted
     ? [
         ['remaining-outline', outline, overlay.outlineWidth],
         ['remaining', endpoint, overlay.routeWidth],
       ]
     : [['remaining', endpoint, overlay.routeWidth]]
   for (const [id, color, width] of remainingLayers) {
-    map.addLayer({
+    addRouteLayer(map, {
       id,
       source,
       type: 'line',
@@ -215,7 +204,7 @@ function addLayers(
       },
     })
   }
-  map.addLayer({
+  addRouteLayer(map, {
     id: 'walked',
     source,
     type: 'line',
@@ -223,7 +212,7 @@ function addLayers(
     filter: ['==', ['get', 'kind'], 'walked'],
     paint: { 'line-color': routeColor, 'line-width': overlay.routeWidth },
   })
-  map.addLayer({
+  addRouteLayer(map, {
     id: 'endpoint',
     source,
     type: 'circle',
@@ -246,7 +235,7 @@ function addLayers(
     },
   })
   if (route.circular) {
-    map.addLayer({
+    addRouteLayer(map, {
       id: 'endpoint-loop-ring',
       source,
       type: 'circle',
@@ -362,14 +351,20 @@ export function RouteMap({
   const host = useRef<HTMLDivElement>(null)
   const fullscreenHost = useRef<HTMLDivElement>(null)
   const mapFrame = useRef<HTMLDivElement>(null)
+  const positionSample = useRef<HTMLDivElement>(null)
   const summaryRef = useRef<HTMLDivElement>(null)
   const toggleControlsRef = useRef<HTMLDivElement>(null)
   const keepViewport = useRef(false)
   const creditsHeight = useRef(0)
   const [fullscreen, setFullscreen] = useState(false)
   const [following, setFollowing] = useState(false)
-  const [mapState, setMapState] = useState<{ map: MapInstance; route: PlannedMap }>()
+  const [mapState, setMapState] = useState<{
+    map: MapInstance
+    route: PlannedMap
+  }>()
   const readyMap = mapState?.route === route ? mapState.map : undefined
+  const [loadedMap, setLoadedMap] = useState<MapInstance>()
+  const revealed = Boolean(readyMap && readyMap === loadedMap)
   const [overnightsEnabled, setOvernightsEnabled] = useState(true)
   const [stageMode, setStageMode] = useState(true)
   const [outdoorFacilitiesVisible, setOutdoorFacilitiesVisible] = useState(false)
@@ -422,8 +417,13 @@ export function RouteMap({
     }
   }, [outdoorFacilitiesVisible, readyMap])
 
+  useEffect(() => {
+    if (readyMap) {
+      setPositionStaleness(readyMap, stalePosition)
+    }
+  }, [readyMap, stalePosition])
+
   const latest = useRef<ReturnType<typeof features> | undefined>(undefined)
-  const latestStaleness = useRef(stalePosition)
   const markerLocation = useRef<RouteLocation | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const longitude = progress?.position?.coordinates[0]
@@ -441,7 +441,7 @@ export function RouteMap({
   usePageShortcut(
     'm',
     () => {
-      if (!mapRef.current) {
+      if (!revealed) {
         return false
       }
       openFullscreen()
@@ -475,7 +475,9 @@ export function RouteMap({
       readyMap.off('render', publishCursor)
     }
     const updateTrail = (location: RouteLocation | undefined, finished: boolean) => {
-      pending = { cursor: location && stageCursor(route.lines, location) }
+      pending = {
+        cursor: location && stageCursor(route.lines, location),
+      }
       const data = features(route, routeLines, completed || finished, stageData.points, location)
       latest.current = data
       return readyMap.getSource<GeoJSONSource>(source)?.setData(data)
@@ -547,29 +549,11 @@ export function RouteMap({
     stageData,
   ])
 
-  useEffect(() => {
-    latestStaleness.current = stalePosition
-    if (readyMap && readyMap === mapRef.current) {
-      setPositionStaleness(readyMap, stalePosition)
-    }
-  }, [readyMap, stalePosition])
-
   useLayoutEffect(() => {
     const map = mapRef.current
     const target = fullscreen ? fullscreenHost.current : host.current
     if (map && target) {
-      target.append(map.getContainer())
-      if (fullscreen) {
-        map.cooperativeGestures.disable()
-      } else if (!map.cooperativeGestures.isEnabled()) {
-        map.cooperativeGestures.enable()
-      }
-      const frame = requestAnimationFrame(() => {
-        map.resize()
-      })
-      return () => {
-        cancelAnimationFrame(frame)
-      }
+      return moveMapSurface(map, target, fullscreen)
     }
   }, [fullscreen])
 
@@ -646,48 +630,55 @@ export function RouteMap({
     let removeEndpointLabels: (() => void) | undefined
     const labelRequests = new AbortController()
     let creditsObserver: ResizeObserver | undefined
-    let topography: ReturnType<typeof createTopography> = null
+    let loading: ReturnType<typeof initialMapLoad> | undefined
+    let initialReveal = false
 
     async function initialize() {
+      const firstLoad = initialMapLoad(
+        () => {
+          initialReveal = true
+          setLoadedMap(map)
+        },
+        () => {
+          setFailed(true)
+        },
+      )
+      loading = firstLoad
       try {
-        const maplibre = await import(/* webpackChunkName: 'hike-map' */ 'maplibre-gl')
+        const maplibre = await loadMapLibre()
         const target = fullscreenHost.current ?? inlineHost
-        if (disposed || !target) {
+        if (disposed || !target || firstLoad.signal.aborted) {
           return
         }
-        const { Map, Marker, setWorkerUrl } = maplibre
-        // Let Next serve the worker from the same pinned package as the map bundle.
-        setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href)
+        const { Marker } = maplibre
         const bounds = route.bounds as [Point, Point]
-        const style = illustrationPaint(route.style as unknown as StyleSpecification, route.tokens)
-        preparePeakLabels(style, terrain)
-        const updateFacilities = prepareOutdoorFacilities(style)
-        groupAttribution(style, t('terrainSources'))
         const container = document.createElement('div')
         container.className = `${styles.mapCanvas} h-full w-full`
         target.append(container)
-        topography = createTopography(maplibre, contour, terrain, 90_000)
-        map = new Map({
-          container,
-          style,
-          attributionControl: { compact: false },
-          cooperativeGestures: target === inlineHost,
-          bounds,
-          fitBoundsOptions: { padding: routePadding, maxZoom: maximumOverviewZoom, duration: 0 },
-          locale: {
-            'Map.Title': t('title'),
-            'AttributionControl.ToggleAttribution': t('attribution'),
-            'CooperativeGesturesHandler.WindowsHelpText': t('scrollZoom', { key: 'Ctrl' }),
-            'CooperativeGesturesHandler.MacHelpText': t('scrollZoom', { key: '⌘' }),
-            'CooperativeGesturesHandler.MobileHelpText': t('twoFingerPan'),
+        let updateFacilities: ReturnType<typeof prepareOutdoorFacilities> | undefined
+        map = createPublicMap(
+          maplibre,
+          {
+            container,
+            cooperativeGestures: target === inlineHost,
+            bounds,
+            fitBoundsOptions: { padding: routePadding, maxZoom: maximumOverviewZoom, duration: 0 },
+            locale: {
+              'Map.Title': t('title'),
+              'AttributionControl.ToggleAttribution': t('attribution'),
+              'CooperativeGesturesHandler.WindowsHelpText': t('scrollZoom', { key: 'Ctrl' }),
+              'CooperativeGesturesHandler.MacHelpText': t('scrollZoom', { key: '⌘' }),
+              'CooperativeGesturesHandler.MobileHelpText': t('twoFingerPan'),
+            },
           },
-        })
-        const basemap = style.sources.openmaptiles
-        map.on('error', ({ error }) => {
-          if (basemap.type === 'vector' && 'url' in error && error.url === basemap.url) {
-            setFailed(true)
-          }
-        })
+          route.style as unknown as StyleSpecification,
+          route.tokens,
+          t('terrainSources'),
+          firstLoad.unavailable,
+          (style) => {
+            updateFacilities = prepareOutdoorFacilities(style)
+          },
+        )
         mapRef.current = map
         if (route.stop) {
           const stopElement = document.createElement('div')
@@ -712,8 +703,10 @@ export function RouteMap({
         function reserveCreditsSpace() {
           const height = credits?.offsetHeight ?? 0
           creditsHeight.current = height
-          mapFrame.current?.style.setProperty('--map-credits-height', `${String(height)}px`)
-          if (!keepViewport.current) {
+          if (height) {
+            mapFrame.current?.style.setProperty('--map-credits-height', `${String(height)}px`)
+          }
+          if (!initialReveal && !keepViewport.current) {
             fitTrail(initializedMap, bounds, height)
           }
         }
@@ -727,17 +720,21 @@ export function RouteMap({
           creditsObserver.observe(credits)
         }
         initializedMap.on('style.load', () => {
-          addTopography(initializedMap, topography, terrain, route.tokens)
           addLayers(
             initializedMap,
             route,
             latest.current ?? features(route, routeLines, completed, stageData.points),
             aborted,
           )
-          addPositionLayer(initializedMap, source, route.tokens, latestStaleness.current)
+          addPositionLayer(
+            initializedMap,
+            source,
+            route.tokens,
+            () => positionSample.current?.firstElementChild as HTMLElement | null,
+          )
           removeOutdoorFacilities = addOutdoorFacilities(initializedMap, route)
           updateOutdoorFacilities.current = (visible) => {
-            updateFacilities(initializedMap, visible)
+            updateFacilities?.(initializedMap, visible)
           }
           addDetailLabelLayer(initializedMap, route, labelRequests.signal, areaName)
           removeEndpointLabels = addEndpointLabels(
@@ -750,10 +747,9 @@ export function RouteMap({
           reserveCreditsSpace()
           setMapState({ map: initializedMap, route })
         })
+        firstLoad.watch(initializedMap, [source])
       } catch {
-        if (!disposed) {
-          setFailed(true)
-        }
+        firstLoad.unavailable()
       }
     }
 
@@ -767,6 +763,7 @@ export function RouteMap({
     return () => {
       disposed = true
       observer.disconnect()
+      loading?.dispose()
       creditsObserver?.disconnect()
       labelRequests.abort()
       updateOutdoorFacilities.current = undefined
@@ -779,7 +776,6 @@ export function RouteMap({
       latest.current = undefined
       map?.remove()
       map?.getContainer().remove()
-      topography?.dispose()
       mapRef.current = null
       setMapState(undefined)
     }
@@ -852,6 +848,8 @@ export function RouteMap({
     return (
       <div
         className={`${styles.controlFrame} pointer-events-none absolute inset-0 z-10 ${expanded ? styles.fullscreenControls : ''}`}
+        data-ready={revealed || undefined}
+        inert={!revealed}
       >
         <div className={`${styles.actions} pointer-events-auto z-20 flex flex-col gap-2`}>
           {close ? (
@@ -935,8 +933,18 @@ export function RouteMap({
 
   return (
     <MapFrame ref={mapFrame}>
-      <div ref={host} className="absolute inset-0 overflow-hidden bg-cream" />
+      <div ref={host} className="absolute inset-0 overflow-hidden bg-paper" inert={!revealed} />
       {mapControls()}
+      <MapLoading ready={revealed} />
+      {progress?.position && !stalePosition && (
+        <div
+          ref={positionSample}
+          aria-hidden="true"
+          className="pointer-events-none invisible absolute"
+        >
+          <LiveIndicator size="map" />
+        </div>
+      )}
       {fullscreen && (
         <MediaModal
           title={t('title')}

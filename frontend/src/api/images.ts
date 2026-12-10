@@ -14,12 +14,26 @@ export type CoverSources = {
   wide?: string | null
   mobile: string
   card: string
+  thumbnail?: string
+  responsive?: Record<string, string>
+}
+
+export function coverSourceSet(cover: CoverSources | null, onlyUrls?: (string | undefined)[]) {
+  return Object.entries(cover?.responsive ?? {})
+    .filter(([, url]) => !onlyUrls || onlyUrls.includes(url))
+    .map(([width, url]) => `${url} ${width}w`)
+    .join(', ')
 }
 
 export function hikeCoverSources(hike: {
   published?: boolean
-  cover_image_url: string | null
-  cover_sources?: (Omit<CoverSources, 'desktop'> & { desktop?: string | null }) | null
+  cover_image_url?: string | null
+  cover_sources?:
+    | (Omit<CoverSources, 'desktop' | 'thumbnail'> & {
+        desktop?: string | null
+        thumbnail?: string | null
+      })
+    | null
 }): CoverSources | null {
   if (hike.cover_sources) {
     const publicUrl = (url: string) => imageUrl(url, hike.published === false)
@@ -29,6 +43,15 @@ export function hikeCoverSources(hike: {
       wide: hike.cover_sources.wide ? publicUrl(hike.cover_sources.wide) : null,
       mobile: publicUrl(hike.cover_sources.mobile),
       card: publicUrl(hike.cover_sources.card),
+      thumbnail: hike.cover_sources.thumbnail ? publicUrl(hike.cover_sources.thumbnail) : undefined,
+      responsive: hike.cover_sources.responsive
+        ? Object.fromEntries(
+            Object.entries(hike.cover_sources.responsive).map(([width, url]) => [
+              width,
+              publicUrl(url),
+            ]),
+          )
+        : undefined,
     }
   }
 

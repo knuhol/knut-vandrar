@@ -4,6 +4,10 @@ Hike maps use MapLibre and show the selected GPX route when one is available. Ga
 
 Dynamic maps use OpenFreeMap for the basemap and worldwide Mapterhorn terrain for contours and hillshade. Inline maps let visitors scroll the page and offer modifier-key zoom or two-finger panning. Fullscreen maps accept direct scroll and touch gestures. If the basemap fails, the warning and GPX download occupy the same space as the inline map. The map shows one Terrain sources link to the provider’s dataset and licensing credits.
 
+The Hikes overview plots published hikes with known start coordinates. Nearby markers cluster at lower zoom levels, and selecting a hike highlights its card in the collection. Draft cards require an authenticated editor session and stay out of the overview map. Homepage locator covers use locally hosted vector artwork and fetch no map tiles.
+
+The overview reserves its map space on the first render. Its branded loading layer stays visible until tiles, the initial camera, and markers are ready. Failed or stalled requests release the loading layer and leave the hike list available. On individual maps, stage overlays draw over the route, followed by the live position and overnight markers.
+
 ## Production
 
 Published ongoing hikes show live tracking on the hike map. The map reads eligible inReach observations already stored against the hike. It applies the hike's tracking window and uses only valid live fixes. Planned and finished hikes do not publish live progress. Published route maps and historical calculation results follow the existing route and evidence rules.

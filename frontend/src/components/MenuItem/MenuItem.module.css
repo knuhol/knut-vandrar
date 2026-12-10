@@ -5,12 +5,11 @@
   text-underline-offset: var(--link-underline-offset);
 }
 
-.item:not([data-level='2']):is(:hover, :focus-visible, [data-highlighted]) {
+.item:hover,
+.item[data-level='1']:focus-visible {
   &:not(:has(> [data-menu-label])),
   & > [data-menu-label] {
-    text-decoration: underline;
-    text-decoration-color: var(--color-forest);
-    text-underline-offset: inherit;
+    @apply nav-hover;
   }
 }
 
@@ -24,8 +23,7 @@
 }
 
 .item[data-level='2'] {
-  @apply pl-6 text-sm;
-  text-decoration: none;
+  @apply ps-6 text-sm;
 }
 
 .item[data-level='2']::before {

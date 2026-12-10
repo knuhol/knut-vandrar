@@ -53,9 +53,6 @@ export function ChapterControls({ targetId }: { targetId: string }) {
     }
   }, [targetId])
 
-  if (count === 0) {
-    return null
-  }
   const Icon = allExpanded ? IconFold : IconArrowsVertical
 
   return (
@@ -65,6 +62,7 @@ export function ChapterControls({ targetId }: { targetId: string }) {
       aria-controls={targetId}
       aria-keyshortcuts={characterShortcutsEnabled ? 'C' : undefined}
       aria-expanded={allExpanded}
+      disabled={count === 0}
       className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm font-semibold text-forest hover:text-ink focus-visible:text-ink"
       onClick={() => {
         document

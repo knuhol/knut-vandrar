@@ -1,0 +1,96 @@
+@reference '../../../../globals.css';
+
+.hint {
+  --gesture-gutter: var(--spacing-content-gutter);
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--gesture-gutter);
+  padding-inline-start: calc(var(--gesture-gutter) + var(--gesture-inline-clearance, 0px));
+  padding-block-end: calc(var(--gesture-gutter) + var(--gesture-bottom-clearance, 0px));
+  background-color: color-mix(in srgb, var(--color-ink) 32%, transparent);
+  color: var(--color-cream);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+
+  @variant motion-safe {
+    transition:
+      opacity var(--duration-map-overlay) ease-out,
+      visibility var(--duration-map-overlay);
+  }
+}
+
+.hint[data-visible] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.content {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  filter: drop-shadow(var(--text-shadow-on-image));
+}
+
+.gesture {
+  --gesture-travel: calc(var(--spacing) * 5);
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding-block: var(--gesture-travel);
+}
+
+.hand {
+  width: clamp(4rem, 11vmin, 5.5rem);
+  height: auto;
+  stroke-width: var(--icon-stroke-fine);
+
+  @variant motion-safe {
+    animation: scroll-gesture var(--duration-map-gesture) ease-in-out infinite paused;
+  }
+}
+
+.hand,
+.message {
+  color: var(--color-cream);
+}
+
+.hint[data-visible] .hand {
+  animation-play-state: running;
+}
+
+.message {
+  @apply text-lg font-semibold tablet:text-xl;
+}
+
+@keyframes scroll-gesture {
+  0%,
+  15% {
+    translate: 0 calc(-1 * var(--gesture-travel));
+    opacity: 1;
+  }
+
+  62%,
+  78% {
+    translate: 0 var(--gesture-travel);
+    opacity: 1;
+  }
+
+  89% {
+    translate: 0 var(--gesture-travel);
+    opacity: 0;
+  }
+
+  90% {
+    translate: 0 calc(-1 * var(--gesture-travel));
+    opacity: 0;
+  }
+
+  100% {
+    translate: 0 calc(-1 * var(--gesture-travel));
+    opacity: 1;
+  }
+}

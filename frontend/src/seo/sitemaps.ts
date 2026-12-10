@@ -4,7 +4,14 @@ import { getPageDiscovery } from '@/api/pages'
 import { staticPages } from '@/content/staticPages'
 import { getPathname } from '@/i18n/navigation'
 import { getHikeDiscovery } from '@/api/hikes'
-import { absoluteUrl, homePath, homeLanguages, hikeLanguages } from '@/seo/urls'
+import {
+  absoluteUrl,
+  homePath,
+  homeLanguages,
+  hikeLanguages,
+  hikesLanguages,
+  hikesPath,
+} from '@/seo/urls'
 import { routing } from '@/i18n/routing'
 
 const hikesPerSitemap = 1000
@@ -33,6 +40,10 @@ const sources: Record<string, SitemapSource> = {
         ...routing.locales.map((locale) => ({
           url: absoluteUrl(homePath(locale)),
           alternates: { languages: { ...homeLanguages(), 'x-default': absoluteUrl('/') } },
+        })),
+        ...routing.locales.map((locale) => ({
+          url: absoluteUrl(hikesPath(locale)),
+          alternates: { languages: hikesLanguages() },
         })),
         ...pages.map((page) => ({
           url: absoluteUrl(

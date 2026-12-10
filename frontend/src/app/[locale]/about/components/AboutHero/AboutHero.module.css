@@ -1,7 +1,7 @@
 @reference '../../../../globals.css';
 
 .layout {
-  @apply mx-auto grid w-full gap-y-section-content py-section-block;
+  @apply mx-auto grid w-full gap-y-section-content py-public-section-mobile tablet:py-section-block;
   max-width: calc(var(--container-reading) + var(--spacing) * 7.5);
   grid-template-areas: 'intro intro' 'social portrait';
   grid-template-columns: minmax(calc(var(--spacing) * 25), 1fr) min(

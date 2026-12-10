@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl'
 import { usePathname } from 'next/navigation'
 
 import { useHikeActivity } from '../HikeActivity'
+import { LiveIndicator } from '../LiveIndicator/LiveIndicator'
 
 import { getPathname, Link } from '@/i18n/navigation'
 import type { Locale } from '@/i18n/routing'
@@ -35,10 +36,13 @@ export function OngoingHikeLink({
       data-link-kind="button"
       className="header-control shrink-0 whitespace-nowrap"
     >
-      <span
-        className={`relative size-2.5 shrink-0 rounded-full border border-paper ${live ? 'live-position-pulse bg-live-position' : 'bg-orange'}`}
-        aria-hidden="true"
-      />
+      <span className="grid size-2.5 shrink-0 place-items-center" aria-hidden="true">
+        {live ? (
+          <LiveIndicator />
+        ) : (
+          <span className="size-full rounded-full border border-paper bg-orange" />
+        )}
+      </span>
       <span className="desktop:hidden">{t('ongoingHikeCompact')}</span>
       <span className="hidden desktop:inline">{t('ongoingHikeLink')}</span>
     </Link>

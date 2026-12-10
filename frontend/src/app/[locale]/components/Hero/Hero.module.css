@@ -20,7 +20,7 @@
 }
 
 .copy {
-  @apply relative z-1 mx-auto grid w-full max-w-page gap-section-content px-5 pt-4;
+  @apply relative z-1 mx-auto grid w-full max-w-page gap-section-content px-wide-gutter pt-4;
   --portrait-size: calc(var(--spacing) * 28.5);
   --signature-width: calc(var(--spacing) * 52.5);
   grid-template-areas: 'identity' 'intro';
@@ -29,22 +29,27 @@
 
   @variant tablet {
     @apply items-start gap-8 pt-section-block;
+    --hero-min-gutter: var(--spacing-content-gutter-tablet);
     --portrait-size: clamp(168px, 19vw, 218px);
     --signature-width: calc(var(--portrait-size) * 1.55);
     --hero-width-growth: calc(100vw - var(--breakpoint-tablet));
     grid-template-areas: 'intro identity';
     grid-template-columns: minmax(0, 1fr) var(--signature-width);
     padding-inline: clamp(
-        calc(var(--spacing) * 7),
+        var(--hero-min-gutter),
         calc(var(--spacing) * 7 + var(--hero-width-growth) / 4),
         calc(var(--spacing) * 44)
       )
       clamp(
-        calc(var(--spacing) * 7),
+        var(--hero-min-gutter),
         calc(var(--spacing) * 7 + var(--hero-width-growth) / 6),
         calc(var(--spacing) * 28)
       );
     padding-block-end: max(calc(var(--spacing) * 54), 25vw);
+
+    @variant max-desktop {
+      --hero-min-gutter: var(--spacing-wide-gutter-tablet);
+    }
   }
 }
 

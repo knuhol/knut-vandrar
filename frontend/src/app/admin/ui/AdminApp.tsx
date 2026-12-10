@@ -11,6 +11,7 @@ import { AdminPage } from './AdminPage'
 
 import { SearchWorkspace } from './SearchWorkspace'
 import { AdminShell } from './AdminShell'
+import { AdminShortcuts } from './AdminShortcuts'
 import { GarminWorkspace } from './GarminWorkspace'
 import type { DeploymentEnvironment } from './EnvironmentIndicator'
 import { ResourceEditor } from './ResourceEditor'
@@ -79,9 +80,11 @@ export function AdminApp({
       {messages.persistence.session}
     </Alert>
   )
+  const shortcuts = <AdminShortcuts navigate={navigate} />
   if (route.workspace === 'field') {
     return (
       <AdminNavigate.Provider value={navigate}>
+        {shortcuts}
         <FieldShell>
           <AdminConfirmation />
           {sessionNotice}
@@ -95,6 +98,7 @@ export function AdminApp({
 
   return (
     <AdminNavigate.Provider value={navigate}>
+      {shortcuts}
       <Refine
         dataProvider={dataProvider}
         resources={resources.map((item) => ({ name: item.name }))}

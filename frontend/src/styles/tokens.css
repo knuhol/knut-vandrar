@@ -1,21 +1,17 @@
 @theme static {
-  /* Primary palette from the style guide; paper is the only additional tint. */
+  /* Primary palette and reusable colour bases. */
   --color-*: initial;
   --color-orange: #f39200;
   --color-white: #ffffff;
   --color-error: #c94f3d;
-  --color-error-ink: color-mix(in srgb, var(--color-error) 80%, var(--color-ink));
+  --color-error-ink: color-mix(in srgb, var(--color-error) 80%, var(--color-neutral-base));
   --color-live-position: var(--color-error);
-  --color-live-position-soft: color-mix(
-    in srgb,
-    var(--color-live-position) 18%,
-    var(--color-paper)
-  );
+  --color-live-halo: var(--color-live-position);
   --color-orange-dark: #d97a00;
   --color-cream: #faf4e5;
   --color-beige: #e8dec4;
   --color-forest: #2f4f3e;
-  --color-forest-dark: color-mix(in srgb, var(--color-forest) 50%, var(--color-ink));
+  --color-forest-dark: color-mix(in srgb, var(--color-forest) 50%, var(--color-neutral-base));
   --color-forest-soft: color-mix(in srgb, var(--color-sage) 18%, var(--color-paper));
   --color-forest-outline: color-mix(in srgb, var(--color-forest) 28%, var(--color-forest-soft));
   --color-glass-control-border: color-mix(in srgb, var(--color-forest) 24%, var(--color-beige));
@@ -27,7 +23,9 @@
   --color-warning: var(--color-orange-dark);
   --color-orange-outline: color-mix(in srgb, var(--color-orange) 30%, transparent);
   --color-sage: #6b8f71;
-  --color-ink: #222222;
+  --color-ink: #1b211e;
+  /* Neutral base for shades and shadows that are independent of ink. */
+  --color-neutral-base: #222222;
   --color-muted: #6b6b6b;
   --color-paper: color-mix(in srgb, var(--color-cream) 25%, white);
 
@@ -38,7 +36,11 @@
 
   /* Semantic status palette. */
   --color-status-success: #3d8054;
-  --color-status-success-ink: color-mix(in srgb, var(--color-status-success) 80%, var(--color-ink));
+  --color-status-success-ink: color-mix(
+    in srgb,
+    var(--color-status-success) 80%,
+    var(--color-neutral-base)
+  );
   --color-status-success-surface: color-mix(
     in srgb,
     var(--color-status-success) 12%,
@@ -50,7 +52,11 @@
   --color-status-info-surface: color-mix(in srgb, var(--color-status-info) 12%, var(--color-paper));
 
   --color-status-warning: #b58420;
-  --color-status-warning-ink: color-mix(in srgb, var(--color-status-warning) 70%, var(--color-ink));
+  --color-status-warning-ink: color-mix(
+    in srgb,
+    var(--color-status-warning) 70%,
+    var(--color-neutral-base)
+  );
   --color-status-warning-surface: color-mix(
     in srgb,
     var(--color-status-warning) 12%,
@@ -73,6 +79,55 @@
     var(--color-paper)
   );
 
+  --color-hike-day-title: #475448;
+  --color-hike-day-footer: #515f52;
+  --color-hike-day-locator: #576357;
+  --color-hike-cluster-long-distance: var(--color-ink);
+  --color-hike-cluster-multi-day: #36795b;
+  --color-hike-cluster-day: #a6b69b;
+  --color-badge-lifecycle-surface: #e8dbc4;
+  --color-badge-lifecycle-border: #aa9576;
+  --color-badge-lifecycle-ink: #59442d;
+  --color-badge-lifecycle-inverse-surface: #806447;
+  --color-badge-lifecycle-inverse-border: #b29a76;
+  --color-badge-lifecycle-inverse-ink: #fff9ec;
+  --color-badge-draft-surface: #e5e5e0;
+  --color-badge-draft-border: #a4a89e;
+  --color-badge-draft-ink: #414440;
+  --color-badge-draft-inverse-surface: #5e615d;
+  --color-badge-draft-inverse-border: #91948b;
+  --color-badge-draft-inverse-ink: #f8f6f1;
+  --color-badge-live-surface: #edd0cc;
+  --color-badge-live-border: #c2958b;
+  --color-badge-live-ink: #6b2e2a;
+  --color-badge-live-inverse-surface: #8d4a3f;
+  --color-badge-live-inverse-border: #b7796b;
+  --color-badge-live-inverse-ink: #fff5ed;
+  --color-badge-live-inverse-dot: #ffb5a1;
+  --opacity-feature-media-overlay: 0.09;
+  --opacity-feature-media-overlay-hover: 0.18;
+  --color-feature-media-overlay: #000000;
+  --color-hike-archive: color-mix(in srgb, var(--color-cream) 65%, var(--color-paper));
+  --spacing-status-height: 28px;
+  --spacing-status-gap: 5px;
+  --offset-status-label: -0.095em;
+  --aspect-hike-cover: 350 / 267;
+  --spacing-hike-title-min: 8.4375rem;
+  --spacing-hike-title-compact: 9.8125rem;
+  --spacing-hike-footer-min: 3.25rem;
+  --spacing-hike-card-lift: 6px;
+  --spacing-hike-selection-side: calc(var(--spacing) * 2);
+  --spacing-hike-selection-top: calc(var(--spacing) * 8);
+  --spacing-hike-year-column: 6.625rem;
+  --spacing-hike-card-gap: calc(
+    var(--spacing-section-content) + 2 * var(--spacing-hike-selection-side)
+  );
+  --scale-hike-cover-hover: 1.06;
+  --scale-hike-locator-collage: 318%;
+  --spacing-hike-panel-inset: 8px;
+  --spacing-hike-panel-desktop-inset: calc(var(--spacing-hike-panel-inset) + var(--spacing));
+  --spacing-collage-compact: 40rem;
+
   --color-cover-shadow: color-mix(in srgb, var(--color-forest-dark) 24%, transparent);
   --background-map-shadow: linear-gradient(
     to bottom,
@@ -84,6 +139,8 @@
   );
   --spacing-map-popup-compact: calc(var(--spacing) * 66);
   --spacing-map-popup-width: calc(var(--spacing) * 76);
+  --container-feature-actions: 21rem;
+  --feature-action-row-min: var(--container-feature-actions);
   --spacing-touch-target: calc(var(--spacing) * 11);
   --spacing-map-control: var(--spacing-touch-target);
   --spacing-map-shadow: calc(var(--spacing) * 12);
@@ -103,6 +160,12 @@
   --spacing-prose-section: calc(var(--spacing) * 8);
   --spacing-copy-action: calc(var(--spacing) * 6);
   --spacing-section-content: calc(var(--spacing) * 6);
+  --spacing-collection-section: 3.5rem;
+  --spacing-content-gutter: calc(var(--spacing) * 5);
+  --spacing-content-gutter-tablet: calc(var(--spacing) * 7);
+  --spacing-wide-gutter: calc(var(--spacing) * 6);
+  --spacing-wide-gutter-tablet: calc(var(--spacing) * 8);
+  --spacing-wide-gutter-desktop: calc(var(--spacing) * 10);
   --spacing-gallery-gap: 3px;
   --spacing-section-block: clamp(calc(var(--spacing) * 12), 8vw, calc(var(--spacing) * 16));
   --background-surface-shadow: linear-gradient(
@@ -142,6 +205,7 @@
 
   --text-*: initial;
   --text-xs: 0.75rem;
+  --text-caption-compact: 0.6875rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
@@ -160,18 +224,21 @@
   --tracking-widest: 0.16em;
 
   --radius-*: initial;
+  --radius-status: 5px;
   --radius-sm: 8px;
   --radius-lg: 16px;
   --radius-full: 9999px;
-  --text-shadow-on-image: 0 1px 3px var(--color-ink);
-  --shadow-badge-on-image: 0 1px 3px color-mix(in srgb, var(--color-ink) 35%, transparent);
+  --text-shadow-on-image: 0 1px 3px var(--color-neutral-base);
+  --shadow-badge-on-image: 0 1px 3px color-mix(in srgb, var(--color-neutral-base) 35%, transparent);
 
   --shadow-*: initial;
-  --shadow-sm: 0 2px 8px color-mix(in srgb, var(--color-ink) 10%, transparent);
-  --shadow-lg: 0 16px 48px color-mix(in srgb, var(--color-ink) 20%, transparent);
+  --shadow-sm: 0 2px 8px color-mix(in srgb, var(--color-neutral-base) 10%, transparent);
+  --shadow-lg: 0 16px 48px color-mix(in srgb, var(--color-neutral-base) 20%, transparent);
   --duration-live-pulse: 1.8s;
   --duration-control-color: 150ms;
   --duration-map-position: 500ms;
+  --duration-map-overlay: 300ms;
+  --duration-map-gesture: 1.8s;
   --duration-motion: var(--duration-fast);
   --duration-entrance: 700ms;
   --ease-entrance: cubic-bezier(0.22, 1, 0.36, 1);
@@ -182,6 +249,7 @@
 }
 
 @theme inline {
+  --spacing-public-section-mobile: var(--spacing-content-gutter);
   --font-sans: var(--font-body), sans-serif;
   --font-display: var(--font-heading), sans-serif;
   --font-statistic: var(--font-numbers), sans-serif;
@@ -189,6 +257,7 @@
 
 :root {
   --focus-outline-width: calc(var(--spacing) * 0.5);
+  --icon-stroke-fine: 1;
   --icon-stroke-emphasis: 2.5;
 
   --section-scroll-offset: calc(var(--header-height) + var(--spacing) * 6);

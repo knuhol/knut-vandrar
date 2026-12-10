@@ -10,6 +10,14 @@
   }
 }
 
+.chapterControls {
+  @apply mb-4;
+}
+
+.article:not(:has(details[data-chapter])) .chapterControls {
+  display: none;
+}
+
 .signOff {
   @apply mt-2 flex justify-end;
   max-inline-size: var(--article-max-inline-size, var(--sign-off-column));

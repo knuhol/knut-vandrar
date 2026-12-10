@@ -14,6 +14,7 @@ import {
 import { useFormatter, useTranslations } from 'next-intl'
 
 import styles from './RouteMap.module.css'
+import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import type { TrackingProgress } from '@/api/tracking'
 import { hikeProgressStatistics } from '@/hiking/stats'
 import { trackingPointFreshness } from '@/maps/trackingFreshness'
@@ -105,9 +106,8 @@ export function HikeProgressPanel({
           <>
             <strong className="min-w-0 text-forest">{t('details.progress')}</strong>
             {sending && (
-              <span className="ms-auto me-2 flex items-center gap-1 text-xs font-semibold uppercase text-status-error-ink tablet:me-3">
-                <span className="size-1.5 rounded-full bg-status-error" aria-hidden="true" />
-                {t('details.live')}
+              <span className={styles.progressLiveBadge}>
+                <PublicHikeStatus status="live" />
               </span>
             )}
           </>

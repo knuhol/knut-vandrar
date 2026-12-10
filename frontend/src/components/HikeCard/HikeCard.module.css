@@ -1,0 +1,389 @@
+@reference '../../app/globals.css';
+
+.grid {
+  --hike-grid-gap: var(--spacing-section-content);
+  display: grid;
+  grid-template-columns: repeat(var(--hike-grid-columns, 1), minmax(0, 1fr));
+  gap: var(--hike-grid-gap);
+
+  @variant tablet {
+    --hike-grid-columns: 2;
+  }
+
+  @variant desktop {
+    --hike-grid-columns: 3;
+  }
+}
+
+.card,
+.preview {
+  @apply hike-colors;
+  position: relative;
+  min-width: 0;
+  background: var(--hike-title);
+  color: var(--color-cream);
+}
+
+.card {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  isolation: isolate;
+  outline-offset: var(--focus-outline-offset, var(--focus-outline-width));
+  transition:
+    transform var(--duration-fast),
+    box-shadow var(--duration-fast);
+}
+
+.card[data-map-selectable],
+.selectionFrame {
+  --selection-side: var(--spacing-hike-selection-side);
+  --selection-top: var(--spacing-hike-selection-top);
+  border: var(--selection-side) solid transparent;
+  border-block-start-width: var(--selection-top);
+  background-clip: padding-box;
+  box-shadow: none;
+  overflow: visible;
+
+  @variant max-tablet {
+    &:not([data-map-selected]) {
+      border-width: 0;
+    }
+  }
+}
+
+.card[data-map-selectable] .media {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.card[data-map-selectable] .footer {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.card[data-map-selectable] {
+  background: transparent;
+}
+
+.card[data-map-selectable]::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-lg);
+  background-color: var(--hike-title);
+  content: '';
+}
+
+.card[data-map-selectable]:not([data-map-selected])::before {
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--duration-fast);
+}
+
+@variant tablet {
+  /* The backdrop follows the visible card inside the reserved map-selection border. */
+  :where(:root:not([data-touch-input]))
+    .card[data-map-selectable]:not([data-map-selected]):focus-visible {
+    outline-style: none;
+
+    &::before {
+      outline: var(--focus-outline-width) solid var(--color-orange);
+      outline-offset: inherit;
+    }
+  }
+}
+
+.card[data-map-selected],
+.selectionFrame[data-map-selected] {
+  border-color: var(--color-orange);
+  box-shadow: var(--shadow-sm);
+}
+
+.card[data-map-selected] {
+  background: var(--color-orange);
+  background-clip: border-box;
+}
+
+.card[data-map-selected]:focus-visible {
+  outline-color: var(--color-ink);
+}
+
+.card:active {
+  transform: translateY(calc(var(--spacing) / 2));
+}
+
+.media {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: var(--aspect-hike-cover);
+  overflow: hidden;
+  background: var(--hike-locator);
+}
+
+.photo {
+  @apply card-photo-motion;
+  object-fit: cover;
+}
+
+.badges {
+  position: absolute;
+  inset-block-start: calc(var(--spacing) * 3);
+  inset-inline: calc(var(--spacing) * 3);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-card-badge-gap, 6px);
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  min-height: var(--spacing-hike-title-min);
+  padding: calc(var(--spacing) * 4);
+  overflow-wrap: anywhere;
+
+  @variant tablet {
+    min-height: var(--spacing-hike-title-compact);
+  }
+
+  @variant desktop {
+    min-height: var(--spacing-hike-title-min);
+  }
+}
+
+.titleContext {
+  margin-block-start: auto;
+  padding-block-start: var(--spacing);
+  color: var(--color-cream);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  opacity: 0.86;
+}
+
+.footer,
+.identity,
+.details,
+.flags,
+.dates,
+.seasons {
+  display: flex;
+  align-items: center;
+}
+
+.footer {
+  @apply font-sans;
+  min-height: var(--spacing-hike-footer-min);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: calc(var(--spacing) * 3);
+  row-gap: var(--spacing);
+  padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3.5);
+  background: var(--hike-footer);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.identity {
+  @apply font-statistic text-base font-semibold;
+  flex: 1 1 max-content;
+  gap: calc(var(--spacing) * 1.75);
+  line-height: 1.08;
+}
+
+.details {
+  flex: 0 1 auto;
+  gap: calc(var(--spacing) * 2.25);
+}
+
+.metrics {
+  display: grid;
+  gap: calc(var(--spacing) / 4);
+  white-space: nowrap;
+  text-align: end;
+  font-size: calc(var(--text-sm) - 1px);
+  line-height: 1.12;
+}
+
+.duration {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.15;
+}
+
+.dates,
+.flags,
+.seasons {
+  gap: var(--spacing);
+}
+
+.flags:empty {
+  display: none;
+}
+
+.flags img {
+  width: calc(var(--spacing) * 3.5);
+  height: calc(var(--spacing) * 3.5);
+  outline: 0.75px solid color-mix(in srgb, var(--color-cream) 22%, transparent);
+  outline-offset: -0.75px;
+}
+
+.dates {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  gap: calc(var(--spacing) * 2.25);
+  line-height: 1.18;
+}
+
+.selection:not([hidden]) {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--selection-top));
+  inset-inline: 0;
+  display: flex;
+  height: var(--selection-top);
+  align-items: center;
+  gap: calc(var(--spacing) * 1.75);
+  padding-inline: var(--selection-side);
+  color: var(--color-ink);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+.preview .title {
+  min-height: auto;
+}
+
+@media (hover: hover) {
+  .card:hover {
+    transform: translateY(calc(-1 * var(--spacing-hike-card-lift)));
+    box-shadow: var(--shadow-lg);
+  }
+
+  .card:hover[data-map-selectable]:not([data-map-selected]) {
+    box-shadow: none;
+  }
+
+  .card:hover[data-map-selectable]:not([data-map-selected])::before {
+    box-shadow: var(--shadow-lg);
+  }
+
+  .card:hover .photo {
+    scale: var(--scale-hike-cover-hover);
+  }
+
+  .card:active {
+    transform: translateY(calc(var(--spacing) / 2));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .card[data-map-selectable]::before,
+  .photo {
+    transition: none;
+  }
+
+  .card:is(:hover, :active) {
+    transform: none;
+  }
+
+  .card:hover .photo {
+    scale: none;
+  }
+}
+
+.browse .grid {
+  --hike-grid-gap: var(--spacing-hike-card-gap);
+
+  @variant max-desktop {
+    /* Include every column in the grid width so the trailing scroll inset follows the last card. */
+    inline-size: max-content;
+    grid-template-columns: none;
+    grid-auto-columns: calc(
+      (100cqi - (var(--hike-grid-columns, 1) - 1) * var(--hike-grid-gap)) /
+        var(--hike-grid-columns, 1)
+    );
+    grid-template-rows: repeat(3, auto);
+    row-gap: 0;
+    grid-auto-flow: column;
+  }
+}
+
+.viewport {
+  @variant max-desktop {
+    --browse-inset: calc(var(--spacing) * 2);
+    container-type: inline-size;
+    position: relative;
+    margin-inline: calc(-1 * var(--browse-inset));
+    overflow-x: auto;
+    padding: var(--browse-inset);
+    scroll-padding-inline: var(--browse-inset);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+
+    @variant motion-safe {
+      scroll-behavior: smooth;
+    }
+  }
+}
+
+.browse .card {
+  scroll-snap-align: start;
+}
+
+.browseControls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  color: var(--color-forest);
+  text-align: center;
+  font-size: var(--text-sm);
+
+  @variant desktop {
+    display: none;
+  }
+}
+
+.preview {
+  @variant max-tablet {
+    .title {
+      gap: var(--spacing-heading-copy);
+    }
+
+    .previewAction {
+      order: -1;
+      margin-block-start: 0;
+      padding-inline-end: calc(var(--spacing-map-control) + var(--spacing));
+    }
+  }
+}
+
+.preview[data-cover='photo'] {
+  @variant max-tablet {
+    display: grid;
+    grid-template-columns: minmax(0, 0.32fr) minmax(0, 0.68fr);
+
+    .media {
+      min-height: calc(var(--spacing) * 34);
+      aspect-ratio: auto;
+    }
+
+    .title {
+      padding: calc(var(--spacing) * 3);
+    }
+
+    .footer {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.selectionFrame {
+  position: relative;
+  border-radius: var(--radius-lg);
+}

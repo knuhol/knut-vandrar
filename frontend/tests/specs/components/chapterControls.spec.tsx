@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 import { Chapter } from '@/components/Chapter/Chapter'
 import { ChapterControls } from '@/components/Chapter/ChapterControls'
@@ -10,6 +11,21 @@ jest.mock('@/navigation/motion', () => ({
   motionDuration: () => 0,
   scrollToElement: jest.fn().mockResolvedValue(true),
 }))
+
+test('reserves space for the chapter controls in the server markup', () => {
+  const html = renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages.en}>
+      <ChapterControls targetId="story" />
+    </NextIntlClientProvider>,
+  )
+
+  const container = document.createElement('div')
+  container.innerHTML = html
+  const button = container.querySelector('button')
+
+  expect(button).toBeDisabled()
+  expect(button).toHaveTextContent('Expand all chapters')
+})
 
 test('expands and collapses all chapters, keeping individual chapter controls synchronized', async () => {
   const { container } = render(

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import type { ComponentProps } from 'react'
 
@@ -29,11 +29,6 @@ afterEach(() => {
     Reflect.deleteProperty(window, 'matchMedia')
   }
 })
-
-function mockSectionScroll() {
-  window.matchMedia = jest.fn().mockReturnValue({ matches: true })
-  return jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
-}
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/en',
@@ -82,31 +77,35 @@ test('hovering About me preloads the responsive portrait', () => {
   expect(hint).toHaveAttribute('imagesizes', authorPortrait.sizes)
 })
 
-test('homepage shortcuts open the author page and jump to hikes without dropping the query', async () => {
-  window.history.replaceState(null, '', '/en?offset=6')
-  const scroll = mockSectionScroll()
+test('homepage shortcuts open the author and dedicated Hikes pages', () => {
   render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
       <Navigation locale="en" />
-      <section id="hikes">Hike cards</section>
     </NextIntlClientProvider>,
   )
-  const author = screen.getByText('About me')
+  const author = screen.getByRole('link', { name: 'About me' })
+  const hikes = screen.getByRole('link', { name: 'Hikes' })
   const visit = jest.fn((event: Event) => {
     event.preventDefault()
   })
   author.addEventListener('click', visit)
-  fireEvent.keyDown(window, { key: 'a' })
-  expect(visit).toHaveBeenCalledTimes(1)
-  fireEvent.keyDown(window, { key: 'h' })
-  expect(window.location.hash).toBe('#hikes')
-  expect(window.location.search).toBe('?offset=6')
-  await waitFor(() => {
-    expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
-  })
+  hikes.addEventListener('click', visit)
+  jest.useFakeTimers()
+  try {
+    fireEvent.keyDown(window, { key: 'a' })
+    expect(visit).not.toHaveBeenCalled()
+    act(() => {
+      jest.runOnlyPendingTimers()
+    })
+    fireEvent.keyDown(window, { key: 'h' })
+  } finally {
+    jest.useRealTimers()
+  }
+  expect(visit).toHaveBeenCalledTimes(2)
+  expect(hikes).toHaveAttribute('href', '/hikes')
 })
 
-test('shortcut help opens with ? and turning off character keys removes shortcut metadata', () => {
+test('turning off single-character shortcuts preserves Shift+AA and the shortcut help button', () => {
   window.history.replaceState(null, '', '/en')
   const { container } = render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
@@ -125,7 +124,15 @@ test('shortcut help opens with ? and turning off character keys removes shortcut
   dialog.close = jest.fn(() => {
     dialog.open = false
   })
+  const open = jest.spyOn(window, 'open').mockReturnValue(null)
+  const visit = jest.fn((event: Event) => {
+    event.preventDefault()
+  })
+  const author = screen.getByRole('link', { name: 'About me' })
+  author.addEventListener('click', visit)
+  screen.getByRole('link', { name: 'Hikes' }).addEventListener('click', visit)
 
+  jest.useFakeTimers()
   try {
     expect(screen.getByRole('link', { name: 'About me' })).toHaveAttribute('aria-keyshortcuts', 'A')
     expect(screen.getByRole('link', { name: 'Hikes' })).toHaveAttribute('aria-keyshortcuts', 'H')
@@ -139,12 +146,23 @@ test('shortcut help opens with ? and turning off character keys removes shortcut
     expect(window.localStorage.getItem('character-shortcuts')).toBe('off')
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(dialog).not.toHaveAttribute('open')
+    expect(author).not.toHaveAttribute('aria-keyshortcuts')
     expect(screen.getByRole('link', { name: 'Hikes' })).not.toHaveAttribute('aria-keyshortcuts')
+    fireEvent.keyDown(window, { key: 'a' })
+    act(() => {
+      jest.runOnlyPendingTimers()
+    })
+    fireEvent.keyDown(window, { key: 'h' })
+    expect(visit).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'A', shiftKey: true })
+    fireEvent.keyDown(window, { key: 'A', shiftKey: true })
+    expect(open).toHaveBeenCalledWith('/admin', '_blank', 'noopener')
     fireEvent.keyDown(window, { key: '?', shiftKey: true })
     expect(dialog).not.toHaveAttribute('open')
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
     expect(dialog).toHaveAttribute('open')
   } finally {
+    jest.useRealTimers()
     window.localStorage.removeItem('character-shortcuts')
   }
 })
@@ -194,23 +212,23 @@ test('the language menu uses decorative flags and preserves the selected option'
   }
 })
 
-test('selecting the current page section closes the main menu and releases its scroll lock', async () => {
-  window.history.replaceState(null, '', '/en')
-  const scroll = mockSectionScroll()
+test('selecting Hikes closes the main menu and releases its scroll lock', async () => {
   render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
       <Navigation locale="en" />
-      <section id="hikes">Hike cards</section>
     </NextIntlClientProvider>,
   )
   fireEvent.keyDown(screen.getByRole('button', { name: 'Navigation' }), { key: 'ArrowDown' })
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hikes' }))
+  const item = await screen.findByRole('menuitem', { name: 'Hikes' })
+  expect(item).toHaveAttribute('href', '/hikes')
+  item.addEventListener('click', (event) => {
+    event.preventDefault()
+  })
+  fireEvent.click(item)
   await waitFor(() => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(document.body).not.toHaveAttribute('data-scroll-locked')
-    expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
   })
-  expect(window.location.hash).toBe('#hikes')
 })
 
 test('links to the ongoing hike from its header button', () => {
@@ -234,7 +252,7 @@ test('the compact ongoing hike link keeps the full accessible label', () => {
 
   const link = screen.getByRole('link', { name: 'I’m hiking!' })
   expect(link).toHaveTextContent('Hiking')
-  expect(link.querySelector('.live-position-pulse')).toBeInTheDocument()
+  expect(link.querySelector('[data-live-indicator]')).toBeInTheDocument()
 })
 
 test.each([true, false])(
@@ -251,7 +269,10 @@ test.each([true, false])(
 
     expect(screen.queryAllByText('Live')).toHaveLength(sending ? 1 : 0)
     if (sending) {
-      expect(screen.getByText('Live').querySelector('.live-position-pulse')).toBeInTheDocument()
+      expect(screen.getByText('Live').closest('[data-status]')).toHaveAttribute(
+        'data-status',
+        'live',
+      )
     }
   },
 )

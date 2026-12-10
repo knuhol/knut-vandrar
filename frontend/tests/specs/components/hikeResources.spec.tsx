@@ -6,7 +6,7 @@ import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import { messages } from '@/i18n/messages'
 
 jest.mock('@/analytics/hikeEvents', () => ({ trackHikeInteraction: jest.fn() }))
-jest.mock('@/app/[locale]/hikes/[slug]/components/VideoModal/VideoModal', () => ({
+jest.mock('@/components/VideoModal/VideoModal', () => ({
   VideoModal: ({ videoId }: { videoId: string }) => <div role="dialog">{videoId}</div>,
 }))
 

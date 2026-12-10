@@ -7,6 +7,7 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH" PYTHONPATH="/app/src"
 COPY maps/config.json maps/vandrar.json /maps/
 COPY frontend/src/styles/tokens.css /frontend/src/styles/tokens.css
+COPY frontend/src/maps/attribution.json /frontend/src/maps/attribution.json
 COPY backend/requirements.txt backend/constraints.txt backend/pyproject.toml ./
 RUN python -m pip install --no-cache-dir -r requirements.txt
 

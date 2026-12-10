@@ -75,6 +75,15 @@ def test_gallery_upload_delivery_order_and_private_original(client: TestClient) 
         client.get(f"/api/hikes/{hike['id']}/photos?limit=1&offset=1").json()["items"][0]["id"]
         == photo["id"]
     )
+    detail = f"/api/hikes/en/{hike['translation']['slug']}"
+    token = client.headers.pop("Authorization")
+    assert client.get(detail).json()["page_content"] is None
+    page_content = client.get(detail, params={"include_page_content": True}).json()["page_content"]
+    assert page_content == {
+        "gallery": client.get(f"/api/hikes/{hike['id']}/photos").json(),
+        "neighbors": client.get(f"/api/hikes/{hike['id']}/neighbors/en").json(),
+    }
+    client.headers["Authorization"] = token
     assert client.delete(f"/api/photos/{photo['id']}").status_code == 204
     assert client.get(photo["image_url"]).status_code == 404
     assert client.delete(f"/api/hikes/{hike['id']}").status_code == 204
@@ -249,6 +258,13 @@ def test_webp_panorama_keeps_original_and_generates_gallery_and_cover_variants(
     )
     assert selected.status_code == 200, selected.text
     sources = client.get(f"/api/hikes/{hike_id}").json()["cover_sources"]
+    assert sources["responsive"] == {
+        "640": sources["thumbnail"],
+        "960": sources["card"],
+        "1600": sources["mobile"],
+        "2560": sources["desktop"],
+    }
+    assert client.get(sources["thumbnail"]).content == client.get(photo["thumbnail_url"]).content
     for variant, width in (
         ("full", 3840),
         ("desktop", 2560),

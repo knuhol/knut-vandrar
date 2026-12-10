@@ -4,16 +4,19 @@ import { useCallback, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 
 import { AdminApp } from './AdminApp'
+import { AdminShortcuts } from './AdminShortcuts'
 import type { DeploymentEnvironment } from './EnvironmentIndicator'
 import type { ShortcutPlatform } from './ShortcutButton'
 import { adminRoute } from '@/admin/routes'
 
 export function AdminRouter({
   children,
+  authenticated,
   environment,
   shortcutPlatform,
 }: {
   children: ReactNode
+  authenticated: boolean
   environment: DeploymentEnvironment
   shortcutPlatform: ShortcutPlatform
 }) {
@@ -30,8 +33,13 @@ export function AdminRouter({
     [router],
   )
   const route = adminRoute(pathname.split('/').slice(2))
-  if (!route || (route.workspace === 'dev-tools' && environment !== 'local')) {
-    return children
+  if (!authenticated || !route || (route.workspace === 'dev-tools' && environment !== 'local')) {
+    return (
+      <>
+        <AdminShortcuts />
+        {children}
+      </>
+    )
   }
 
   return (

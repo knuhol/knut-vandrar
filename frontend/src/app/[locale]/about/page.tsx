@@ -54,7 +54,7 @@ export default async function AboutPage({ params }: PageProps) {
         caption={content.caption}
       />
       <Container>
-        <div className="grid items-start gap-10 py-section-block desktop:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] desktop:gap-20">
+        <div className="grid items-start gap-public-section-mobile py-public-section-mobile tablet:gap-10 tablet:py-section-block desktop:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] desktop:gap-20">
           <div className="min-w-0 max-w-reading">
             <Markdown>{biography}</Markdown>
             <div className="mt-6 ml-auto w-signature-signoff text-ink">

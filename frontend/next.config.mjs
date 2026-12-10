@@ -30,6 +30,24 @@ const breakpoints = Object.fromEntries(
     match[2],
   ]),
 )
+const space = Number(tokenCss.match(/--spacing:\s*([\d.]+)px;/)?.[1])
+const page = Number(tokenCss.match(/--container-page:\s*(\d+)px;/)?.[1])
+const gutter = (name) =>
+  Number(
+    tokenCss.match(
+      new RegExp(`--spacing-${name}:\\s*calc\\(var\\(--spacing\\) \\* (\\d+)\\);`),
+    )?.[1],
+  ) * space
+const wideTablet = gutter('wide-gutter-tablet')
+const wideDesktop = gutter('wide-gutter-desktop')
+const collectionGutter = gutter('content-gutter-tablet') + gutter('hike-selection-side')
+if (![page, wideTablet, wideDesktop, collectionGutter].every(Number.isFinite)) {
+  throw new Error('The responsive featured cover sizes need the public layout tokens')
+}
+const featuredCoverSizes = {
+  home: `(min-width: ${breakpoints.desktop}) min(${page / 2}px, calc(50vw - ${wideDesktop}px)), min(${page / 2}px, calc(50vw - ${wideTablet}px))`,
+  collection: `calc(min(50vw, ${page / 2}px) - ${collectionGutter}px)`,
+}
 
 const nextConfig = {
   allowedDevOrigins: ['knuholmac.tailbb043d.ts.net'],
@@ -41,7 +59,11 @@ const nextConfig = {
     ? path.resolve(__dirname, '..')
     : __dirname,
   // This is intentionally public and contains no credentials.
-  env: { NEXT_PUBLIC_API_URL: publicApiUrl, NEXT_PUBLIC_BREAKPOINTS: JSON.stringify(breakpoints) },
+  env: {
+    NEXT_PUBLIC_API_URL: publicApiUrl,
+    NEXT_PUBLIC_BREAKPOINTS: JSON.stringify(breakpoints),
+    NEXT_PUBLIC_FEATURED_COVER_SIZES: JSON.stringify(featuredCoverSizes),
+  },
   async headers() {
     return [
       {
