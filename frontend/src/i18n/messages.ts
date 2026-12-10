@@ -256,16 +256,12 @@ export const messages = {
       hikeDraft: 'Utkast',
       untitledHike: 'Vandring utan namn',
       heroEyebrow: 'KNUT HOLM · LÅNGDISTANSVANDRING',
-      collectionEyebrow: 'KNUT HOLM · MINA VANDRINGAR',
-      longDistanceHikes: 'Långdistansvandringar',
-      multiDayHikes: 'Flerdagarsvandringar',
       copyright: '© {year, number, ::group-off} Knut Holm',
       metadataTitle: 'Knut vandrar · Långdistansvandring i Sverige',
       metadataTitleTemplate: '%s · Knut vandrar',
       metadataDescription:
         'Personliga berättelser, bilder och erfarenheter från Knut Holms långdistansvandringar i Sverige.',
       homeMetadataTitle: 'Långdistansvandring i Sverige',
-      collectionPageTitle: 'Mina vandringar · Sida {page}',
       sharingImageAlt: 'Startsidan för Knut vandrar – långdistansvandring i Sverige',
       social: { instagram: 'Instagram', youtube: 'YouTube', plotaroute: 'Plotaroute' },
       languages: { sv: 'Svenska', en: 'English', cs: 'Čeština' },
@@ -280,8 +276,6 @@ export const messages = {
       intro:
         'Långa dagar på leden. Små ögonblick att minnas. Det här är mina vandringar genom Sverige.',
       explore: 'Utforska vandringarna',
-      collection: 'Mina vandringar',
-      count: '{count, plural, one {# vandring} other {# vandringar}}',
       planned: 'Planerad',
       ongoing: 'Pågående',
       completed: 'Genomförd',
@@ -293,7 +287,6 @@ export const messages = {
       translationNoticeDescription:
         'Jag skriver mina artiklar på engelska av praktiska skäl. Den här texten är därför automatiskt översatt från originalet.',
       pageContents: 'På den här sidan',
-      exploreHike: 'Utforska vandringen',
       breadcrumbs: 'Brödsmulenavigering',
       about: 'Om vandringen',
       starRating: {
@@ -647,16 +640,12 @@ export const messages = {
       hikeDraft: 'Draft',
       untitledHike: 'Untitled hike',
       heroEyebrow: 'KNUT HOLM · LONG-DISTANCE HIKING',
-      collectionEyebrow: 'KNUT HOLM · MY HIKES',
-      longDistanceHikes: 'Long-distance hikes',
-      multiDayHikes: 'Multi-day hikes',
       copyright: '© {year, number, ::group-off} Knut Holm',
       metadataTitle: 'Knut vandrar · Long-distance hiking in Sweden',
       metadataTitleTemplate: '%s · Knut vandrar',
       metadataDescription:
         'Personal stories, photographs, and experiences from long-distance hikes in Sweden by Knut Holm.',
       homeMetadataTitle: 'Long-distance hiking in Sweden',
-      collectionPageTitle: 'My hikes · Page {page}',
       sharingImageAlt: 'Knut vandrar homepage – long-distance hiking in Sweden',
       social: { instagram: 'Instagram', youtube: 'YouTube', plotaroute: 'Plotaroute' },
       languages: { sv: 'Svenska', en: 'English', cs: 'Čeština' },
@@ -671,8 +660,6 @@ export const messages = {
       intro:
         'Long days on the trail. Little moments to remember. These are my hikes through Sweden.',
       explore: 'Explore the hikes',
-      collection: 'My hikes',
-      count: '{count, plural, one {# hike} other {# hikes}}',
       planned: 'Planned',
       ongoing: 'Ongoing',
       completed: 'Completed',
@@ -683,7 +670,6 @@ export const messages = {
       translationNoticeDescription:
         'I write my articles in English for practical reasons. This is an automatic translation of the English original.',
       pageContents: 'On this page',
-      exploreHike: 'Explore this hike',
       breadcrumbs: 'Breadcrumbs',
       about: 'About the hike',
       starRating: {
@@ -1045,16 +1031,12 @@ export const messages = {
       hikeDraft: 'Koncept',
       untitledHike: 'Hike bez názvu',
       heroEyebrow: 'KNUT HOLM · DÁLKOVÝ HIKING',
-      collectionEyebrow: 'KNUT HOLM · MOJE HIKY',
-      longDistanceHikes: 'Dálkové hiky',
-      multiDayHikes: 'Vícedenní hiky',
       copyright: '© {year, number, ::group-off} Knut Holm',
       metadataTitle: 'Knut vandrar · Dálkový hiking ve Švédsku',
       metadataTitleTemplate: '%s · Knut vandrar',
       metadataDescription:
         'Osobní příběhy, fotografie a zážitky Knuta Holma z dálkových hiků ve Švédsku.',
       homeMetadataTitle: 'Dálkový hiking ve Švédsku',
-      collectionPageTitle: 'Moje hiky · Strana {page}',
       sharingImageAlt: 'Úvodní stránka Knut vandrar – dálkový hiking ve Švédsku',
       social: { instagram: 'Instagram', youtube: 'YouTube', plotaroute: 'Plotaroute' },
       languages: { sv: 'Svenska', en: 'English', cs: 'Čeština' },
@@ -1069,8 +1051,6 @@ export const messages = {
       intro:
         'Dlouhé dny na trailu. Drobné okamžiky, na které rád vzpomínám. Tohle jsou moje hiky po Švédsku.',
       explore: 'Prozkoumat hiky',
-      collection: 'Moje hiky',
-      count: '{count, plural, one {# hike} few {# hiky} other {# hiků}}',
       planned: 'Plánovaný',
       ongoing: 'Probíhající',
       completed: 'Dokončený',
@@ -1084,7 +1064,6 @@ export const messages = {
       translationNoticeDescription:
         'Čeština je můj rodný jazyk, ale články z praktických důvodů píšu anglicky. Tento text je automaticky přeložený z anglického originálu.',
       pageContents: 'Na této stránce',
-      exploreHike: 'Prozkoumat hike',
       breadcrumbs: 'Drobečková navigace',
       about: 'O hiku',
       starRating: {

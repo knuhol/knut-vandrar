@@ -13,7 +13,7 @@ export function CollageHero({
   children: ReactNode
   media?: ReactNode
   tone?: 'green' | 'light'
-  placement?: 'feature' | 'compact' | 'map'
+  placement?: 'feature' | 'map'
   mediaOnMobile?: boolean
 }) {
   return (

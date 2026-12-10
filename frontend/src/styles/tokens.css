@@ -116,7 +116,6 @@
   --scale-hike-locator-collage: 318%;
   --spacing-hike-panel-inset: 8px;
   --spacing-hike-panel-desktop-inset: calc(var(--spacing-hike-panel-inset) + var(--spacing));
-  --spacing-collage-compact: 40rem;
 
   --color-cover-shadow: color-mix(in srgb, var(--color-forest-dark) 24%, transparent);
   --background-map-shadow: linear-gradient(

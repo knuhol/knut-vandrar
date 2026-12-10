@@ -43,8 +43,9 @@ and outdated translations remain public. Missing translations are omitted;
 translated pages are not canonicalized to English. Native section identifiers
 such as `#resources` remain stable across languages. Canonicals omit fragments.
 
-The production `/sitemap.xml` is an index. `/sitemaps/pages-0.xml` contains public
-homepages, and `/sitemaps/hikes-N.xml` contains at most 1,000 hikes per file (up to
+The production `/sitemap.xml` is an index. `/sitemaps/pages-0.xml` contains localized
+homepages, Hikes collection pages, and indexable content pages. `/sitemaps/hikes-N.xml`
+contains at most 1,000 published hikes per file (up to
 three language URLs per hike). The lightweight, public `/api/discovery/hikes`
 endpoint pages through URL records without loading stories or photo collections.
 Sitemap responses permit shared caching for five minutes.

@@ -190,7 +190,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
             client, "hike", "summary_markdown", str(SOURCE), language, "Fixture."
         ).is_success
     assert client.get(TOOLS + "/sources", headers={"Authorization": ""}).status_code == 401
-    original = _select_uploaded_cover(client, str(SOURCE), _png_image((900, 600)))
+    original_cover = _select_uploaded_cover(client, str(SOURCE), _png_image((900, 600)))
     assert client.get(TOOLS + "/sources").json() == [{"id": str(SOURCE), "title": "Fixture hike"}]
     historical = client.get(f"/api/hikes/{SOURCE}/tracking-replay").json()
     assert datetime.fromisoformat(historical["start"]) == recording.start
@@ -253,12 +253,13 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     cover = preview.json()["announcement"]["cover_sources"]["card"]
     assert f"/{hike_id}/cover-image" in cover
     assert client.get(cover, headers=anonymous).status_code == 404
-    assert client.get(cover).content == client.get(original["cover_sources"]["card"]).content
+    assert client.get(cover).content == client.get(original_cover["cover_sources"]["card"]).content
     thumbnail = preview.json()["announcement"]["cover_sources"]["thumbnail"]
     assert f"/{hike_id}/cover-image" in thumbnail
     assert client.get(thumbnail, headers=anonymous).status_code == 404
     assert (
-        client.get(thumbnail).content == client.get(original["cover_sources"]["thumbnail"]).content
+        client.get(thumbnail).content
+        == client.get(original_cover["cover_sources"]["thumbnail"]).content
     )
     private_hike_path = f"/api/hikes/{hike_id}"
     for path in (

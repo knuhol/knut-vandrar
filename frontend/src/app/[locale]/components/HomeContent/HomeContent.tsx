@@ -13,9 +13,9 @@ export function HomeContent({
 }) {
   return (
     <div className={styles.stack}>
-      {featured && <div className={styles.promotion}>{featured}</div>}
+      {featured && <div>{featured}</div>}
       {children}
-      <div className={styles.promotion}>{promotion}</div>
+      <div>{promotion}</div>
     </div>
   )
 }

@@ -126,7 +126,7 @@ function HikeCardFooter({ hike }: { hike: CollectionHike }) {
   )
 }
 
-export function HikeCard({ hike, group }: { hike: CollectionHike; group: string }) {
+function HikeCard({ hike, group }: { hike: CollectionHike; group: string }) {
   const t = useTranslations('Site')
   const titleId = `${group}-card-${hike.id}`
   const cover = hikeCoverSources(hike)
