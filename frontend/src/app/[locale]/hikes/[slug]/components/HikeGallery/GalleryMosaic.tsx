@@ -5,11 +5,9 @@ import { useMemo, type Ref } from 'react'
 import { composeGallery } from './composition'
 import styles from './GalleryMosaic.module.css'
 
-import type { getPhotos } from '@/api/hikes'
+import type { HikeGalleryPhoto } from '@/api/hikes'
 import { imageUrl } from '@/api/images'
 import { RevealImage } from '@/components/RevealImage'
-
-type Photo = Awaited<ReturnType<typeof getPhotos>>['items'][number]
 
 export function GalleryMosaic({
   items,
@@ -19,7 +17,7 @@ export function GalleryMosaic({
   shortcutEnabled,
   onOpen,
 }: {
-  items: readonly Photo[]
+  items: readonly HikeGalleryPhoto[]
   batchSizes: readonly number[]
   draft: boolean
   firstPhotoButton: Ref<HTMLButtonElement>

@@ -35,14 +35,14 @@ export function SiteHeader({
     if (!element) {
       return
     }
-    const main = element.nextElementSibling
+    const main = element.parentElement?.querySelector(':scope > main')
     let frame: number | undefined
 
     const updateSurface = () => {
       frame = undefined
       const backdrop = main?.querySelector('[data-header-backdrop]')
       const backdropBottom = backdrop?.getBoundingClientRect().bottom ?? Infinity
-      element.toggleAttribute('data-header-backdrop-passed', backdropBottom <= 0)
+      element.toggleAttribute('data-header-backdrop-passed', backdropBottom <= element.offsetHeight)
     }
 
     const scheduleSurface = () => {
@@ -104,7 +104,8 @@ export function SiteHeader({
           <div className={styles.brandIcon}>{brandIcon ?? brand}</div>
         </div>
         {showHikeAction && <div className="shrink-0">{hikeAction}</div>}
-        <div className="min-w-0 flex-1 overflow-hidden">
+        {/* A clipped track can slide without becoming a second horizontal scroll container. */}
+        <div className="min-w-0 flex-1 overflow-clip">
           <div className={`${styles.track} ${reading ? styles.trackReading : ''}`}>
             <div
               inert={reading}

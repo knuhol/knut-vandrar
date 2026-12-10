@@ -14,3 +14,6 @@ next-env.d.ts
 package-lock.json
 
 public/assets/tag-icons/
+
+# Generated Natural Earth locator geometry
+src/maps/locator/*.json

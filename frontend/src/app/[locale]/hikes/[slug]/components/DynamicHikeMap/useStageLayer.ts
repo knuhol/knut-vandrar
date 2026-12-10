@@ -10,13 +10,15 @@ import type {
   Popup,
 } from 'maplibre-gl'
 
+import { detailGroup, detailIcon, detailRow, detailText } from './mapDetailContent'
 import { stageCursor, type StageCursor } from './positionMotion'
 import type { stageFeatures } from './stageFeatures'
-import { detailGroup, detailIcon, detailRow, detailText } from './mapDetailContent'
-import { openMapDetails } from './mapDetailsPopup'
 import { overnightInteractiveLayers } from './useOvernightLayer'
+import { addRouteLayer } from './routeLayerOrder'
 import styles from './RouteMap.module.css'
+
 import type { PlannedMap, RouteStage, StageStatuses } from '@/api/tracking'
+import { openMapDetails } from '@/maps/mapDetailsPopup'
 import { motionDuration } from '@/navigation/motion'
 
 const source = 'hike-stages'
@@ -175,7 +177,6 @@ export function useStageLayer({
     const style = getComputedStyle(canvas)
     const color = style.getPropertyValue('--color-orange-dark').trim()
     const outline = route.tokens[route.overlay.outlineColorToken]
-    const above = instance.getLayer('hike-live-position') ? 'hike-live-position' : undefined
     const enlargement = route.overlay.markerStrokeWidth / 2
     const selectedRadius = route.overlay.markerRadius + enlargement
     const loopRing = 'endpoint-loop-ring'
@@ -199,76 +200,61 @@ export function useStageLayer({
     ]
     const layout = { 'line-cap': 'round', 'line-join': 'round' } as const
     instance.addSource(source, { type: 'geojson', data })
-    instance.addLayer(
-      {
-        id: hit,
-        source,
-        type: 'line',
-        filter: ['==', ['geometry-type'], 'LineString'],
-        layout,
-        paint: { 'line-width': 36, 'line-opacity': 0 },
+    addRouteLayer(instance, {
+      id: hit,
+      source,
+      type: 'line',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      layout,
+      paint: { 'line-width': 36, 'line-opacity': 0 },
+    })
+    addRouteLayer(instance, {
+      id: hover,
+      source,
+      type: 'line',
+      layout,
+      filter: stageLine(''),
+      paint: {
+        'line-width': route.overlay.outlineWidth,
+        'line-color': color,
+        'line-opacity': 0,
       },
-      above,
-    )
-    instance.addLayer(
-      {
-        id: hover,
-        source,
-        type: 'line',
-        layout,
-        filter: stageLine(''),
-        paint: {
-          'line-width': route.overlay.outlineWidth,
-          'line-color': color,
-          'line-opacity': 0,
-        },
+    })
+    addRouteLayer(instance, {
+      id: highlight,
+      source,
+      type: 'line',
+      layout,
+      filter: stageLine(''),
+      paint: {
+        'line-width': route.overlay.outlineWidth,
+        'line-color': color,
       },
-      above,
-    )
-    instance.addLayer(
-      {
-        id: highlight,
-        source,
-        type: 'line',
-        layout,
-        filter: stageLine(''),
-        paint: {
-          'line-width': route.overlay.outlineWidth,
-          'line-color': color,
-        },
+    })
+    addRouteLayer(instance, {
+      id: boundaries,
+      source: pointSource,
+      type: 'circle',
+      filter: ['has', 'boundary'],
+      paint: {
+        'circle-radius': route.overlay.markerRadius * 0.65,
+        'circle-color': color,
+        'circle-stroke-color': outline,
+        'circle-stroke-width': route.overlay.markerStrokeWidth / 2,
       },
-      above,
-    )
-    instance.addLayer(
-      {
-        id: boundaries,
-        source: pointSource,
-        type: 'circle',
-        filter: ['has', 'boundary'],
-        paint: {
-          'circle-radius': route.overlay.markerRadius * 0.65,
-          'circle-color': color,
-          'circle-stroke-color': outline,
-          'circle-stroke-width': route.overlay.markerStrokeWidth / 2,
-        },
+    })
+    addRouteLayer(instance, {
+      id: endpoints,
+      source: pointSource,
+      type: 'circle',
+      filter: stageEndpoints(''),
+      paint: {
+        'circle-radius': selectedRadius,
+        'circle-color': color,
+        'circle-stroke-color': outline,
+        'circle-stroke-width': route.overlay.markerStrokeWidth,
       },
-      above,
-    )
-    instance.addLayer(
-      {
-        id: endpoints,
-        source: pointSource,
-        type: 'circle',
-        filter: stageEndpoints(''),
-        paint: {
-          'circle-radius': selectedRadius,
-          'circle-color': color,
-          'circle-stroke-color': outline,
-          'circle-stroke-width': route.overlay.markerStrokeWidth,
-        },
-      },
-      above,
-    )
+    })
 
     const green = route.tokens[route.overlay.startColorToken]
     updatePaint.current = (tracking, completed, cursor, statuses) => {
@@ -412,7 +398,7 @@ export function useStageLayer({
         event.lngLat,
         content,
         closeLabel(),
-        true,
+        { keepOpen: true },
       )
       current = popup
       select(stage.track_id)

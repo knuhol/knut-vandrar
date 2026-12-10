@@ -4,11 +4,10 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { IconMenu2 } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 import { usePathname } from 'next/navigation'
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useState } from 'react'
 
 import type { ComponentProps } from 'react'
 
-import { SectionLink } from '../SectionLink'
 import { MenuItem } from '../MenuItem/MenuItem'
 import { DropdownSurface } from '../DropdownSurface'
 import type { UIComponentProps } from '../uiComponentProps'
@@ -18,50 +17,18 @@ import styles from './Navigation.module.css'
 import { Link } from '@/i18n/navigation'
 import { routing, type Locale } from '@/i18n/routing'
 import { prefetchAuthorPortrait } from '@/navigation/prefetchAuthorPortrait'
-import { navigateToSection, sectionForHash } from '@/navigation/sectionLink'
 import { useCharacterShortcutsEnabled } from '@/navigation/shortcutPreferences'
-import { useClickShortcut, usePageShortcut } from '@/navigation/usePageShortcut'
-
-function subscribe(onChange: () => void) {
-  window.addEventListener('scroll', onChange, { passive: true })
-  window.addEventListener('resize', onChange)
-  window.addEventListener('popstate', onChange)
-
-  return () => {
-    window.removeEventListener('scroll', onChange)
-    window.removeEventListener('resize', onChange)
-    window.removeEventListener('popstate', onChange)
-  }
-}
-
-function isAtHikes() {
-  if (window.scrollY === 0 && window.location.hash !== '#hikes') {
-    return false
-  }
-
-  const section = document.getElementById('hikes')
-  const rootStyle = getComputedStyle(document.documentElement)
-  const activationLine = Number.parseFloat(rootStyle.scrollPaddingTop)
-  const spacing = Number.parseFloat(rootStyle.getPropertyValue('--spacing'))
-
-  return section !== null && section.getBoundingClientRect().top <= activationLine + spacing * 2
-}
+import { useClickShortcut } from '@/navigation/usePageShortcut'
 
 function NavigationLink({
-  section,
   label,
   menuLabel = false,
   ...props
 }: UIComponentProps<ComponentProps<typeof Link>> & {
-  section: boolean
   label: string
   menuLabel?: boolean
 }) {
-  const Component = section ? SectionLink : Link
-
-  return (
-    <Component {...props}>{menuLabel ? <span data-menu-label="">{label}</span> : label}</Component>
-  )
+  return <Link {...props}>{menuLabel ? <span data-menu-label="">{label}</span> : label}</Link>
 }
 
 export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
@@ -70,23 +37,9 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
   const homeRouteActive = pathname === `/${locale}` || pathname === `/${locale}/`
   const showShortcutHints = useCharacterShortcutsEnabled() && homeRouteActive
   const authorLink = useClickShortcut<HTMLAnchorElement>('a', { enabled: homeRouteActive })
-  usePageShortcut(
-    'h',
-    () => {
-      const hikes = sectionForHash('#hikes')
-      if (!hikes) {
-        return false
-      }
-      navigateToSection(hikes, '#hikes')
-    },
-    { enabled: homeRouteActive },
-  )
-  const localizedHikeRoute = routing.pathnames['/hikes/[slug]'][locale]
-  const hikeActive = pathname.startsWith(`/${locale}${localizedHikeRoute.replace('[slug]', '')}`)
-  const atHikesOnPage = useSyncExternalStore(subscribe, isAtHikes, () => false)
-  const atHikes = homeRouteActive && atHikesOnPage
-  const hikesActive = hikeActive || atHikes
-  const homeActive = homeRouteActive && !hikesActive
+  const hikesLink = useClickShortcut<HTMLAnchorElement>('h', { enabled: homeRouteActive })
+  const hikesPath = `/${locale}${routing.pathnames['/hikes'][locale]}`
+  const hikeActive = pathname === hikesPath || pathname.startsWith(`${hikesPath}/`)
   const navigating = useRef(false)
   const [open, setOpen] = useState(false)
   const links = [
@@ -94,16 +47,14 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
       id: 'home',
       href: '/',
       label: t('home'),
-      'aria-current': homeActive ? 'page' : undefined,
-      section: false,
+      'aria-current': homeRouteActive ? 'page' : undefined,
     },
     {
       id: 'hikes',
-      href: { pathname: '/', hash: 'hikes' },
+      href: '/hikes',
       label: t('hikes'),
       'aria-keyshortcuts': showShortcutHints ? 'H' : undefined,
-      'aria-current': hikesActive ? 'location' : undefined,
-      section: true,
+      'aria-current': hikeActive ? 'page' : undefined,
     },
     {
       id: 'about',
@@ -115,7 +66,6 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
       'aria-keyshortcuts': showShortcutHints ? 'A' : undefined,
       'aria-current':
         pathname === `/${locale}${routing.pathnames['/about'][locale]}` ? 'page' : undefined,
-      section: false,
     },
   ] as const
 
@@ -126,7 +76,11 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
         aria-label={t('navigation')}
       >
         {links.map(({ id, ...link }) => (
-          <NavigationLink key={id} ref={id === 'about' ? authorLink : undefined} {...link} />
+          <NavigationLink
+            key={id}
+            ref={id === 'about' ? authorLink : id === 'hikes' ? hikesLink : undefined}
+            {...link}
+          />
         ))}
       </nav>
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>

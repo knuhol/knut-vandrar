@@ -1,6 +1,7 @@
 import Image from 'next/image'
 
 import styles from './AboutHero.module.css'
+import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 
 import { Heading } from '@/components/Heading'
 import { SignedPortrait } from '@/components/SignedPortrait/SignedPortrait'
@@ -17,7 +18,8 @@ type AboutHeroProps = {
 
 export function AboutHero({ eyebrow, title, introduction, portraitAlt, caption }: AboutHeroProps) {
   return (
-    <header className="photo-collage-backdrop" data-header-backdrop>
+    <header className="relative isolate bg-cream" data-header-backdrop>
+      <CollageArtwork tone="light" beneathHeader />
       <div className={styles.layout}>
         <div className={styles.copy}>
           <div className={styles.intro}>

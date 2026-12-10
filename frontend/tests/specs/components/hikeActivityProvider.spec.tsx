@@ -14,6 +14,9 @@ const hike: OngoingHike = {
   awaiting_departure: false,
 }
 const mockProgress = jest.fn<Promise<{ ok: boolean; json: () => Promise<TrackingProgress> }>, []>()
+const mockRouter = { refresh: jest.fn() }
+
+jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }))
 
 jest.mock('@/api/tracking', () => ({
   trackingClient: (_endpoint: string, adminPreview = false) => ({

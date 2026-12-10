@@ -45,8 +45,8 @@ export function scrollAlignmentOffset(
   element: HTMLElement,
   pagePadding = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0,
 ) {
-  // Explicit margins align full-bleed sections to the header instead of the reading gap.
-  return Number.parseFloat(getComputedStyle(element).scrollMarginTop) || pagePadding
+  // Match native anchors, which combine the target margin with the viewport padding.
+  return pagePadding + (Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0)
 }
 
 export function scrollToElement(

@@ -5528,6 +5528,133 @@ export const openapi = {
         }
       }
     },
+    "/api/hikes/collection": {
+      "get": {
+        "tags": [
+          "hikes"
+        ],
+        "summary": "Public Collection",
+        "operationId": "public_collection_api_hikes_collection_get",
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionHikeRead"
+                  },
+                  "title": "Response Public Collection Api Hikes Collection Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hikes/collection-drafts": {
+      "get": {
+        "tags": [
+          "hikes"
+        ],
+        "summary": "Draft Collection",
+        "operationId": "draft_collection_api_hikes_collection_drafts_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionHikeRead"
+                  },
+                  "title": "Response Draft Collection Api Hikes Collection Drafts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      }
+    },
+    "/api/hikes/collection-map": {
+      "get": {
+        "tags": [
+          "hikes"
+        ],
+        "summary": "Collection Map",
+        "operationId": "collection_map_api_hikes_collection_map_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionMapRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/hikes/ongoing": {
       "get": {
         "tags": [
@@ -5544,6 +5671,16 @@ export const openapi = {
               "type": "string",
               "default": "en",
               "title": "Locale"
+            }
+          },
+          {
+            "name": "include_announcement",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Announcement"
             }
           }
         ],
@@ -5911,6 +6048,12 @@ export const openapi = {
                   "type": "string"
                 },
                 {
+                  "type": "string",
+                  "enum": [
+                    "thumbnail"
+                  ]
+                },
+                {
                   "type": "null"
                 }
               ],
@@ -5996,6 +6139,16 @@ export const openapi = {
             "schema": {
               "type": "string",
               "title": "Slug"
+            }
+          },
+          {
+            "name": "include_page_content",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Page Content"
             }
           }
         ],
@@ -11408,6 +11561,254 @@ export const openapi = {
         ],
         "title": "BulkWandChange"
       },
+      "CollectionHikeRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "published": {
+            "type": "boolean",
+            "title": "Published"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HikeStatus"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "long_distance",
+                  "multi_day",
+                  "day"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "geographic_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geographic Label"
+          },
+          "location_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Name"
+          },
+          "country_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Country Codes"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "start_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Name"
+          },
+          "end_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Name"
+          },
+          "start_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start At"
+          },
+          "end_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End At"
+          },
+          "actual_end_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual End At"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          },
+          "distance_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Km"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "cover_sources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HikeCoverSources"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "published",
+          "status",
+          "category",
+          "title",
+          "slug",
+          "geographic_label",
+          "location_name",
+          "country_codes",
+          "start",
+          "end",
+          "start_name",
+          "end_name",
+          "start_at",
+          "end_at",
+          "actual_end_at",
+          "time_zone",
+          "distance_km",
+          "duration_minutes",
+          "cover_sources"
+        ],
+        "title": "CollectionHikeRead"
+      },
+      "CollectionMapRead": {
+        "properties": {
+          "style": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Style"
+          },
+          "tokens": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "style",
+          "tokens"
+        ],
+        "title": "CollectionMapRead"
+      },
       "CollectionStage": {
         "properties": {
           "id": {
@@ -13553,6 +13954,47 @@ export const openapi = {
         "title": "HealthUnavailable",
         "description": "Error response when the database cannot be reached."
       },
+      "HikeAnnouncementRead": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "geographic_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geographic Label"
+          },
+          "cover_sources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HikeCoverSources"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "private_cover": {
+            "type": "boolean",
+            "title": "Private Cover"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "geographic_label",
+          "cover_sources",
+          "private_cover"
+        ],
+        "title": "HikeAnnouncementRead"
+      },
       "HikeAutomationEdits": {
         "properties": {
           "expected": {
@@ -13634,6 +14076,24 @@ export const openapi = {
           "card": {
             "type": "string",
             "title": "Card"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail"
+          },
+          "responsive": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Responsive"
           }
         },
         "type": "object",
@@ -13957,6 +14417,22 @@ export const openapi = {
         ],
         "title": "HikeNeighborsRead"
       },
+      "HikePageContentRead": {
+        "properties": {
+          "gallery": {
+            "$ref": "#/components/schemas/PhotoGalleryPage"
+          },
+          "neighbors": {
+            "$ref": "#/components/schemas/HikeNeighborsRead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gallery",
+          "neighbors"
+        ],
+        "title": "HikePageContentRead"
+      },
       "HikeRead": {
         "properties": {
           "section_translations": {
@@ -14121,6 +14597,16 @@ export const openapi = {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RouteDirection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page_content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HikePageContentRead"
               },
               {
                 "type": "null"
@@ -16909,6 +17395,16 @@ export const openapi = {
             "type": "boolean",
             "title": "Awaiting Departure",
             "default": false
+          },
+          "announcement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HikeAnnouncementRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

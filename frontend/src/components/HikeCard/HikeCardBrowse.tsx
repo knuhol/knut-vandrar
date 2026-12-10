@@ -1,0 +1,102 @@
+'use client'
+
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslations } from 'next-intl'
+import { IconArrowLeft, IconArrowRight } from '@tabler/icons-react'
+
+import styles from './HikeCard.module.css'
+
+import { Button } from '@/components/Button'
+
+export function HikeCardBrowse({ children, label }: { children: ReactNode; label: string }) {
+  const t = useTranslations('Site.hikeCollection')
+  const site = useTranslations('Site')
+  const viewport = useRef<HTMLDivElement>(null)
+  const [range, setRange] = useState({ first: 1, last: 1, total: 0, cardsPerPage: 1 })
+
+  useEffect(() => {
+    const element = viewport.current
+    const grid = element?.querySelector(`.${styles.grid}`)
+    if (!element || !grid) {
+      return
+    }
+
+    const update = () => {
+      const boundary = element.getBoundingClientRect()
+      const cards = [...element.querySelectorAll('a')]
+      const visible = cards.flatMap((card, index) => {
+        const { left, right, width } = card.getBoundingClientRect()
+        const overlap = Math.min(right, boundary.right) - Math.max(left, boundary.left)
+        return overlap >= width / 2 ? [index + 1] : []
+      })
+      const columns = getComputedStyle(grid).getPropertyValue('--hike-grid-columns')
+      setRange({
+        first: visible[0] ?? 1,
+        last: visible.at(-1) ?? 1,
+        total: cards.length,
+        cardsPerPage: Number.parseInt(columns, 10) || 1,
+      })
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    element.addEventListener('scroll', update, { passive: true })
+    return () => {
+      observer.disconnect()
+      element.removeEventListener('scroll', update)
+    }
+  }, [children])
+
+  function step(direction: -1 | 1) {
+    const element = viewport.current
+    const cards = element?.querySelectorAll('a')
+    const card = cards?.item(range.first - 1 + direction)
+    if (element && card) {
+      element.scrollTo({
+        left: card.offsetLeft - element.querySelectorAll('a')[0].offsetLeft,
+        behavior: 'auto',
+      })
+    }
+  }
+
+  const totalPages = Math.ceil(range.total / range.cardsPerPage)
+  // The final page can share cards with the preceding page when the scroll reaches its limit.
+  const currentPage =
+    range.last === range.total ? totalPages : Math.ceil(range.first / range.cardsPerPage)
+
+  return (
+    <div className={styles.browse}>
+      <div className={styles.viewport} ref={viewport}>
+        {children}
+      </div>
+      {totalPages > 1 && (
+        <div className={styles.browseControls} role="group" aria-label={label}>
+          <Button
+            variant="secondary"
+            size="small"
+            disabled={range.first === 1}
+            aria-label={t('previousCards')}
+            onClick={() => {
+              step(-1)
+            }}
+          >
+            <IconArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+            {site('previous')}
+          </Button>
+          <span>{t('pagePosition', { current: currentPage, total: totalPages })}</span>
+          <Button
+            variant="secondary"
+            size="small"
+            disabled={range.last === range.total}
+            aria-label={t('nextCards')}
+            onClick={() => {
+              step(1)
+            }}
+          >
+            {site('next')}
+            <IconArrowRight className="size-4 shrink-0" aria-hidden="true" />
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}

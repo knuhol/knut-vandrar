@@ -8,7 +8,7 @@ import { TrailRatings } from './TrailRatings'
 import { TrailPracticalities } from './TrailPracticalities'
 
 import { HikeSection } from './HikeSection/HikeSection'
-import { HikeStatus } from '@/app/[locale]/components/HikeStatus'
+import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { hasCountryFlag } from '@/components/Flag/assets'
 import { PublicFlag } from '@/components/PublicFlag'
 
@@ -44,7 +44,7 @@ export function TrailFacts({
       title={t(`locationKind.${location.kind}`)}
       heading="prominent"
       introduction={t(location.kind === 'trail' ? 'trailGeneralIntro' : 'areaGeneralIntro')}
-      beforeTitle={!location.published && <HikeStatus status="draft" />}
+      beforeTitle={!location.published && <PublicHikeStatus status="draft" />}
     >
       <div className="mb-8 grid items-center gap-8 tablet:grid-cols-2">
         <div className={location.logo_url ? 'min-w-0' : 'min-w-0 tablet:col-span-2'}>

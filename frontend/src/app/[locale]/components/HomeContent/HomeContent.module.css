@@ -1,0 +1,17 @@
+@reference '../../../globals.css';
+
+.stack {
+  --section-gap: var(--spacing-collection-section);
+  display: flex;
+  flex-direction: column;
+  gap: var(--section-gap);
+  padding-block: var(--section-gap);
+
+  @variant tablet {
+    --section-gap: var(--spacing-wide-gutter-tablet);
+  }
+
+  @variant desktop {
+    --section-gap: var(--spacing-collection-section);
+  }
+}

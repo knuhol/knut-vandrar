@@ -232,6 +232,7 @@ class HikeCover(Base):
     content_type: Mapped[str] = mapped_column(String(100))
     sha256: Mapped[str] = mapped_column(String(64))
     hike: Mapped[Hike] = relationship(back_populates="cover_image")
+    photo: Mapped[Photo] = relationship(lazy="joined", viewonly=True)
     assets: Mapped[dict[str, "HikeCoverDerivative"]] = relationship(
         collection_class=attribute_keyed_dict("kind"), cascade="all, delete-orphan"
     )
@@ -310,3 +311,17 @@ class HikeInfoCard(Base):
     )
 
     hike: Mapped[Hike] = relationship(back_populates="cards")
+
+
+class HikeRouteCountries(Base):
+    """A replaceable projection of observed country codes from current route evidence."""
+
+    __tablename__ = "hike_route_countries"
+
+    hike_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(12))
+    country_codes: Mapped[list[str]] = mapped_column(JSON)
+    hike_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

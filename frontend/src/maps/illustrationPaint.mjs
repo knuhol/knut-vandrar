@@ -8,16 +8,40 @@ const mix = (a, b, t) =>
     )
     .join('')
 
+export function mapSurfaceColors(tokens) {
+  return {
+    land: tokens.cream,
+    water: mix(tokens.sage, tokens.paper, 0.52),
+  }
+}
+
+export function mapSurfacesFromDesign(css) {
+  const tokens = Object.fromEntries(
+    Array.from(css.matchAll(/--color-([\w-]+):\s*(#[\da-fA-F]{6});/g), ([, name, value]) => [
+      name,
+      value,
+    ]),
+  )
+  const paper = css.match(
+    /--color-paper:\s*color-mix\(in srgb, var\(--color-([\w-]+)\) ([\d.]+)%, white\);/,
+  )
+  if (!paper) {
+    throw new Error('The paper color is required for the map surfaces')
+  }
+  tokens.paper = mix(tokens.white, tokens[paper[1]], Number(paper[2]) / 100)
+  return mapSurfaceColors(tokens)
+}
+
 export function illustrationPaint(base, tokens) {
   const style = structuredClone(base)
   delete style.metadata['vandrar:tokens']
-  const water = mix(tokens.sage, tokens.paper, 0.52)
+  const { land, water } = mapSurfaceColors(tokens)
   for (const layer of style.layers) {
     const id = layer.id
     const source = layer['source-layer']
     const paint = (layer.paint ??= {})
     if (layer.type === 'background') {
-      paint['background-color'] = tokens.cream
+      paint['background-color'] = land
     }
     if (layer.type === 'raster') {
       layer.layout = { ...layer.layout, visibility: 'none' }

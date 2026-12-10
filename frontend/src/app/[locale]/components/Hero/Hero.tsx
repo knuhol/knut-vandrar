@@ -1,10 +1,11 @@
 import { useTranslations } from 'next-intl'
 import Image from 'next/image'
-import { IconArrowDown } from '@tabler/icons-react'
+import { IconArrowRight } from '@tabler/icons-react'
 
 import { HomePortraitLink } from './HomePortraitLink'
 import { HeroLandscape } from './HeroLandscape'
 import styles from './Hero.module.css'
+import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 
 import { ButtonLink } from '@/components/Button'
 import { Heading } from '@/components/Heading'
@@ -16,7 +17,8 @@ export function Hero() {
   const t = useTranslations('Site')
 
   return (
-    <section className="photo-collage-backdrop" data-header-backdrop>
+    <section className="relative isolate bg-cream" data-header-backdrop>
+      <CollageArtwork tone="light" beneathHeader />
       <HeroLandscape />
       <div className={styles.copy}>
         <div className={styles.identity}>
@@ -29,7 +31,8 @@ export function Hero() {
                   sizes={homePortraitSizes}
                   alt=""
                   loading="eager"
-                  className="object-cover"
+                  fetchPriority="high"
+                  className="card-photo-motion object-cover"
                 />
               </SignedPortrait>
             </HomePortraitLink>
@@ -40,9 +43,9 @@ export function Hero() {
             {t('title')}
           </Heading>
           <p className="page-lead mb-copy-action">{t('intro')}</p>
-          <ButtonLink variant="primary" href={{ pathname: '/', hash: 'hikes' }}>
+          <ButtonLink variant="primary" href="/hikes">
             {t('explore')}
-            <IconArrowDown className="size-4.5 shrink-0" aria-hidden="true" />
+            <IconArrowRight className="size-4.5 shrink-0" aria-hidden="true" />
           </ButtonLink>
         </div>
       </div>

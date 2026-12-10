@@ -1,0 +1,132 @@
+@reference '../../../app/globals.css';
+
+.locator {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+  background-color: var(--hike-title);
+  color: var(--color-cream);
+}
+
+.locator::before {
+  @apply photo-collage;
+  position: absolute;
+  inset: 0;
+  background-size: var(--scale-hike-locator-collage) auto;
+  opacity: 0.23;
+  content: '';
+}
+
+.locator:has(.itinerary) .geography {
+  mask-image: linear-gradient(90deg, transparent, #000 49%);
+}
+
+.geography {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.countries {
+  fill: var(--color-cream);
+  fill-opacity: 0.37;
+  stroke: var(--hike-locator);
+  stroke-width: 0.6;
+}
+
+.highlights {
+  fill: var(--color-cream);
+  fill-opacity: 0.88;
+  stroke: var(--hike-locator);
+  stroke-width: 0.65;
+}
+
+.geography[data-regional='false'] .highlights {
+  fill-opacity: 0.78;
+}
+
+.boundaries {
+  fill: none;
+  stroke: var(--hike-locator);
+  stroke-opacity: 0.4;
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+
+.pin {
+  fill: var(--hike-locator);
+  stroke: var(--color-cream);
+  stroke-width: 1.25;
+}
+
+.geography[data-single-country] .countries,
+.geography[data-single-country] .highlights {
+  stroke: none;
+}
+
+.geography[data-single-country] .highlights {
+  fill-opacity: 0.91;
+}
+
+.geography[data-single-country] .boundaries {
+  stroke: var(--color-cream);
+  stroke-opacity: 0.22;
+}
+
+.scope,
+.country {
+  position: absolute;
+  inset-inline: 51.071% 6.071%;
+  color: var(--color-cream);
+  text-align: end;
+  line-height: var(--leading-display);
+}
+
+.scope {
+  inset-block-start: 5.14%;
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.locator[data-multiple-countries] .scope {
+  inset-inline-start: 40%;
+  font-size: var(--text-caption-compact);
+}
+
+.country {
+  inset-block-start: 91.59%;
+  font-size: var(--text-caption-compact);
+  opacity: 0.75;
+}
+
+.itinerary {
+  position: absolute;
+  inset-inline-start: 7%;
+  inset-block-end: 10%;
+  display: grid;
+  gap: var(--spacing-heading-copy);
+  inline-size: 47%;
+  line-height: var(--leading-heading);
+  overflow-wrap: anywhere;
+}
+
+.itinerary:has(> :only-child) {
+  inset-block-end: 14%;
+}
+
+.itinerary dt {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  opacity: 0.85;
+}
+
+.itinerary dd {
+  margin-block-start: var(--spacing);
+  @apply font-display;
+  font-size: clamp(var(--text-sm), 6.43cqw, var(--text-xl));
+  font-weight: var(--font-weight-bold);
+}

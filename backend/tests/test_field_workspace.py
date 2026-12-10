@@ -150,6 +150,14 @@ def test_field_poll_health_recovers_without_changing_last_point(client: TestClie
     assert recovered["poll_error"] is None
     assert recovered["last_point"] == waiting["last_point"]
     assert client.get(f"/api/hikes/{hike_id}/tracking-progress").json()["status"] == "active"
+    with _db_session(client) as db, db.begin():
+        hike = db.get(Hike, hike_id)
+        assert hike is not None
+        hike.tracking_end_at = datetime.now(UTC)
+    stopped = client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
+    assert stopped["status"] == "stopped"
+    assert stopped["latest_recorded_at"] is not None
+    assert client.get(FIELD).json()["ongoing"]["id"] == str(hike_id)
 
 
 @pytest.mark.usefixtures("mapshare_ready")

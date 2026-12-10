@@ -425,7 +425,7 @@ export function DynamicHikeMap({
   const percentage = finished ? 100 : Math.min(99, Math.round(shown?.percentage ?? 0))
 
   return (
-    <section id="map" aria-label={t('title')} className="min-w-0 scroll-mt-(--header-height)">
+    <section id="map" aria-label={t('title')} className="section-anchor-flush min-w-0">
       {shown?.status === 'conflict' ? (
         <p role="status" className="p-3">
           {t('status.conflict')}

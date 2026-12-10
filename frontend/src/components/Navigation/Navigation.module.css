@@ -4,6 +4,10 @@
   @apply nav-current;
 }
 
+.links a:not([aria-current]):hover {
+  @apply nav-hover;
+}
+
 .links {
   @variant desktop {
     display: flex;

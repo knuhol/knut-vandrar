@@ -1,25 +1,49 @@
 import 'server-only'
 
 import { cache } from 'react'
+import { createClient, type FromSchema, type NormalizeOAS } from 'fets'
 
-import { client } from './client'
+import { adminApiHeaders, client } from './client'
 
 import type { Locale } from '@/i18n/routing'
-import { collectionPageSize } from '@/hiking/pagination'
-import type { HikeCategory } from '@/hiking/categories'
+import { serverConfig } from '@/config/server'
+import type { openapi } from '@/generated/openapi'
 
-export const getHikes = cache(async (locale: Locale, offset = 0, category?: HikeCategory) => {
-  const response = await client['/api/hikes'].get({
-    query: { locale, limit: collectionPageSize, offset, ...(category ? { category } : {}) },
-  })
+type Api = NormalizeOAS<typeof openapi>
+type Schemas = Api['components']['schemas']
+
+const publicHikes = createClient<Api>({
+  endpoint: serverConfig.apiBaseUrl,
+  globalParams: { cache: 'no-store' },
+})
+
+export type CollectionHike = FromSchema<Schemas['CollectionHikeRead']>
+
+export const getHikeCollection = cache(async (locale: Locale) => {
+  const response = await publicHikes['/api/hikes/collection'].get({ query: { locale } })
   if (!response.ok) {
     throw new Error('Could not load hikes')
   }
   return response.json()
 })
 
-export const getHike = cache(async (locale: Locale, slug: string) => {
-  const response = await client['/api/hikes/{locale}/{slug}'].get({ params: { locale, slug } })
+export async function getDraftHikeCollection(locale: Locale) {
+  const headers = await adminApiHeaders()
+  if (!headers) {
+    return []
+  }
+  const response = await client['/api/hikes/collection-drafts'].get({ query: { locale }, headers })
+  if (!response.ok) {
+    throw new Error('Could not load draft hikes')
+  }
+  return response.json()
+}
+
+export const getHike = cache(async (locale: Locale, slug: string, includePageContent = false) => {
+  const response = await client['/api/hikes/{locale}/{slug}'].get({
+    params: { locale, slug },
+    query: includePageContent ? { include_page_content: true } : undefined,
+  })
 
   if (response.status === 404) {
     return undefined
@@ -31,14 +55,16 @@ export const getHike = cache(async (locale: Locale, slug: string) => {
   return response.json()
 })
 
-export async function getOngoingHike(locale: Locale) {
+export const getOngoingHike = cache(async (locale: Locale) => {
   try {
-    const response = await client['/api/hikes/ongoing'].get({ query: { locale } })
+    const response = await client['/api/hikes/ongoing'].get({
+      query: { locale, include_announcement: true },
+    })
     return response.ok ? await response.json() : null
   } catch {
     return null
   }
-}
+})
 
 export async function getHikeDiscovery(offset = 0, limit = 100) {
   const response = await client['/api/discovery/hikes'].get({ query: { offset, limit } })
@@ -49,8 +75,21 @@ export async function getHikeDiscovery(offset = 0, limit = 100) {
 }
 
 export type Hike = NonNullable<Awaited<ReturnType<typeof getHike>>>
-export type HikesPage = Awaited<ReturnType<typeof getHikes>>
-export type HikeSummary = HikesPage['items'][number]
+export type HikeSummary = FromSchema<Schemas['HikeSummaryRead']>
+export type HikeGalleryPhoto = Pick<
+  FromSchema<Schemas['PhotoRead']>,
+  | 'id'
+  | 'width'
+  | 'height'
+  | 'featured'
+  | 'thumbnail_url'
+  | 'image_url'
+  | 'sources'
+  | 'alt'
+  | 'caption'
+>
+export type HikeGalleryPage = { items: HikeGalleryPhoto[]; total: number }
+export type HikeNeighbors = FromSchema<Schemas['HikeNeighborsRead']>
 
 export async function getPhotos(hikeId: string, locale: Locale, offset = 0) {
   const response = await client['/api/hikes/{hike_id}/photos'].get({
@@ -62,6 +101,46 @@ export async function getPhotos(hikeId: string, locale: Locale, offset = 0) {
   }
   return response.json()
 }
+
+export const getHikePage = cache(async (locale: Locale, slug: string) => {
+  const hike = await getHike(locale, slug, true)
+  if (!hike) {
+    return undefined
+  }
+
+  // Keep the first render complete while the frontend and API are on different versions.
+  const [{ items, total }, neighbors] = await Promise.all([
+    hike.page_content?.gallery ?? getPhotos(hike.id, locale),
+    hike.page_content?.neighbors ?? getHikeNeighbors(hike.id, locale),
+  ])
+  const gallery: HikeGalleryPage = {
+    total,
+    items: items.map(
+      ({
+        id,
+        width,
+        height,
+        featured = false,
+        thumbnail_url,
+        image_url,
+        sources,
+        alt,
+        caption,
+      }) => ({
+        id,
+        width,
+        height,
+        featured,
+        thumbnail_url,
+        image_url,
+        sources,
+        alt,
+        caption,
+      }),
+    ),
+  }
+  return { hike, gallery, neighbors }
+})
 
 export const getHikeNeighbors = cache(async (hikeId: string, locale: Locale) => {
   const response = await client['/api/hikes/{hike_id}/neighbors/{locale}'].get({

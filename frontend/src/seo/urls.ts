@@ -1,7 +1,6 @@
 import 'server-only'
 
 import { serverConfig } from '@/config/server'
-import { collectionQuery } from '@/hiking/pagination'
 import { getPathname } from '@/i18n/navigation'
 import { routing, type Locale } from '@/i18n/routing'
 
@@ -12,12 +11,18 @@ export function absoluteUrl(path: string) {
   return new URL(path, `${siteOrigin}/`).href
 }
 
-export function homePath(locale: Locale, offset = 0, multiDayOffset = 0) {
-  const query = collectionQuery(offset, multiDayOffset)
-  return getPathname({
-    locale,
-    href: Object.keys(query).length > 0 ? { pathname: '/', query } : '/',
-  })
+export function homePath(locale: Locale) {
+  return getPathname({ locale, href: '/' })
+}
+
+export function hikesPath(locale: Locale) {
+  return getPathname({ locale, href: '/hikes' })
+}
+
+export function hikesLanguages() {
+  return Object.fromEntries(
+    routing.locales.map((locale) => [locale, absoluteUrl(hikesPath(locale))]),
+  )
 }
 
 export function hikePath(locale: Locale, slug: string) {
@@ -28,9 +33,9 @@ export function hikeSharingImage(locale: Locale, slug: string) {
   return absoluteUrl(`/brand/hikes/${locale}/${encodeURIComponent(slug)}`)
 }
 
-export function homeLanguages(offset = 0) {
+export function homeLanguages() {
   return Object.fromEntries(
-    routing.locales.map((locale) => [locale, absoluteUrl(homePath(locale, offset))]),
+    routing.locales.map((locale) => [locale, absoluteUrl(homePath(locale))]),
   )
 }
 

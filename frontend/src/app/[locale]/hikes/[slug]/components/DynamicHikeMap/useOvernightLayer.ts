@@ -6,14 +6,16 @@ import type { FeatureCollection, Point } from 'geojson'
 import type { GeoJSONSource, Map, MapLayerMouseEvent, Popup } from 'maplibre-gl'
 
 import { detailGroup, detailOutlineIcon, detailRow, detailText } from './mapDetailContent'
-import { openMapDetails } from './mapDetailsPopup'
+import { addRouteLayer } from './routeLayerOrder'
 import { overnightDateLabel, overnightLabel, overnightNightRanges } from './overnightLabels'
 import styles from './RouteMap.module.css'
+
 import type { OvernightStay } from '@/api/tracking'
 import { accommodationType } from '@/hiking/presentation'
 import { accommodationIcons } from '@/icons/accommodation'
 import { drawOutlineIcon } from '@/maps/drawOutlineIcon'
 import { outdoorPoiLabelSize } from '@/maps/detailLabels'
+import { openMapDetails } from '@/maps/mapDetailsPopup'
 
 const source = 'overnight-stays'
 const cluster = 'overnight-clusters'
@@ -236,7 +238,7 @@ export function useOvernightLayer({
       cluster: true,
       clusterRadius: 36,
     })
-    map.addLayer({
+    addRouteLayer(map, {
       id: cluster,
       source,
       type: 'circle',
@@ -248,7 +250,7 @@ export function useOvernightLayer({
         'circle-stroke-width': 2,
       },
     })
-    map.addLayer({
+    addRouteLayer(map, {
       id: clusterCount,
       source,
       type: 'symbol',
@@ -261,7 +263,7 @@ export function useOvernightLayer({
       },
       paint: { 'text-color': paper },
     })
-    map.addLayer({
+    addRouteLayer(map, {
       id: markers,
       source,
       type: 'symbol',
@@ -281,7 +283,7 @@ export function useOvernightLayer({
         ],
       },
     })
-    map.addLayer({
+    addRouteLayer(map, {
       id: labels,
       source,
       type: 'symbol',

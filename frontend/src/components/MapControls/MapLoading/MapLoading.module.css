@@ -1,0 +1,26 @@
+@reference '../../../app/globals.css';
+
+.surface {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-cream);
+  pointer-events: none;
+
+  @variant motion-safe {
+    transition:
+      opacity var(--duration-map-overlay) ease-out,
+      visibility var(--duration-map-overlay);
+  }
+}
+
+.surface[data-beneath-header] {
+  @apply beneath-header;
+}
+
+.surface[data-ready] {
+  opacity: 0;
+  visibility: hidden;
+}
