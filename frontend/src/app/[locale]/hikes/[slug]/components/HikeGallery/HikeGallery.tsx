@@ -9,16 +9,15 @@ import styles from './HikeGallery.module.css'
 
 import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import { Button } from '@/components/Button'
+import { PhotoPlaceholder } from '@/components/PhotoPlaceholder/PhotoPlaceholder'
 import { RevealImage } from '@/components/RevealImage'
 import { MediaControl } from '@/components/MediaModal/MediaControl/MediaControl'
 import { MediaModal } from '@/components/MediaModal/MediaModal'
-import type { getPhotos } from '@/api/hikes'
+import type { HikeGalleryPage } from '@/api/hikes'
 import type { Locale } from '@/i18n/routing'
 import { imageUrl } from '@/api/images'
 import { useCharacterShortcutsEnabled } from '@/navigation/shortcutPreferences'
 import { useClickShortcut } from '@/navigation/usePageShortcut'
-
-type GalleryPage = Awaited<ReturnType<typeof getPhotos>>
 
 type GalleryPhoto = {
   id: string
@@ -240,6 +239,7 @@ function PhotoViewer({
               }
             >
               <div className="relative" style={photoFrameStyle(image)}>
+                <PhotoPlaceholder />
                 <RevealImage
                   src={image.src}
                   alt={image.alt}
@@ -333,7 +333,7 @@ export function HikeGallery({
   locale,
 }: {
   draft?: boolean
-  initialPage: GalleryPage
+  initialPage: HikeGalleryPage
   hikeId: string
   hikeTitle: string | null
   locale: Locale
@@ -365,8 +365,8 @@ export function HikeGallery({
     setBusy(true)
     setError(false)
     try {
-      const additional: GalleryPage['items'] = []
-      let latest: GalleryPage
+      const additional: HikeGalleryPage['items'] = []
+      let latest: HikeGalleryPage
       let count = page.items.length
       do {
         const response = await fetch(
@@ -376,7 +376,7 @@ export function HikeGallery({
         if (!response.ok) {
           throw new Error('Gallery request failed')
         }
-        latest = (await response.json()) as GalleryPage
+        latest = (await response.json()) as HikeGalleryPage
         additional.push(...latest.items)
         count += latest.items.length
       } while (throughEnd && latest.items.length > 0 && count < latest.total)

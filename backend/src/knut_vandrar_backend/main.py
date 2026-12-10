@@ -40,6 +40,7 @@ from knut_vandrar_backend.api.translation_configurations import (
 )
 from knut_vandrar_backend.api.translations import router as translations_router
 from knut_vandrar_backend.database.session import SessionLocal, engine
+from knut_vandrar_backend.hikes.route_countries import refresh_route_country_batch
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.overnights.osm import enrich_next
 from knut_vandrar_backend.overnights.worker import advance
@@ -81,6 +82,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(run_periodically(stop, poll, interval=15)),
         asyncio.create_task(run_periodically(stop, enrich_discovery, interval=60)),
         asyncio.create_task(run_periodically(stop, advance, interval=30)),
+        asyncio.create_task(run_periodically(stop, refresh_route_country_batch, interval=15)),
         asyncio.create_task(run_periodically(stop, enrich_next, interval=60)),
     ]
     if local_replay:

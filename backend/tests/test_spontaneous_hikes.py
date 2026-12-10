@@ -260,8 +260,11 @@ def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
     empty = client.get(path + "/planned-map", headers=anonymous)
     assert empty.status_code == 204 and empty.headers["Cache-Control"] == "no-store"
     empty_progress = client.get(path + "/tracking-progress", headers=anonymous)
-    assert empty_progress.json()["status"] == "unavailable"
-    assert empty_progress.json()["position"] is None
+    assert empty_progress.status_code == 200
+    empty_data = empty_progress.json()
+    assert empty_data["status"] == "stopped"
+    assert empty_data["tracking_interval_minutes"] is None
+    assert empty_data["position"] is None
 
     with factory.begin() as db:
         db.add_all([point(hike_id, 0, 5), point(hike_id, 60, 6)])
@@ -271,8 +274,11 @@ def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
             path + "/tracking-progress", params={"locale": locale}, headers=anonymous
         )
         assert map_data.json()["lines"] == [[[5, 50], [6, 50]]]
-        assert progress.json()["position"]["coordinates"] == [6, 50]
-        assert progress.json()["revision"] == map_data.json()["revision"]
+        progress_data = progress.json()
+        assert progress_data["status"] == "stopped"
+        assert progress_data["tracking_interval_minutes"] is None
+        assert progress_data["position"]["coordinates"] == [6, 50]
+        assert progress_data["revision"] == map_data.json()["revision"]
         for response in (map_data, progress):
             assert "synthetic-unit-" not in response.text and "synthetic note" not in response.text
 

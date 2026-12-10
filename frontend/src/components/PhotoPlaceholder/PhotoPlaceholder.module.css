@@ -1,0 +1,18 @@
+@reference '../../app/globals.css';
+
+.placeholder {
+  @apply pointer-events-none absolute inset-0 grid place-items-center bg-forest-soft text-paper;
+}
+
+.mark {
+  inline-size: min(calc(var(--spacing-brand-icon) * 1.5), 33%);
+  block-size: auto;
+}
+
+.placeholder:has(~ picture img[data-image-ready], ~ img[data-image-ready]) {
+  visibility: hidden;
+
+  @variant motion-safe {
+    transition: visibility var(--duration-image-reveal) step-end;
+  }
+}

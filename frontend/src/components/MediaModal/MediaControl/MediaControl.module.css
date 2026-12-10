@@ -3,7 +3,7 @@
   --control-accent: var(--color-forest);
   --control-ink: var(--color-forest-dark);
   --control-fill: var(--control-neutral);
-  --control-hover-fill: color-mix(in srgb, var(--control-fill) 85%, var(--color-ink));
+  --control-hover-fill: color-mix(in srgb, var(--control-fill) 85%, var(--color-neutral-base));
 
   inline-size: var(--map-control-size, var(--spacing-map-control));
   block-size: var(--map-control-size, var(--spacing-map-control));
@@ -53,7 +53,7 @@
   }
 
   .map[aria-pressed='false']:enabled:hover {
-    color: color-mix(in srgb, var(--control-ink) 85%, var(--color-ink));
+    color: color-mix(in srgb, var(--control-ink) 85%, var(--color-neutral-base));
   }
 }
 

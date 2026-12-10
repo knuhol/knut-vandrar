@@ -1,7 +1,7 @@
 import { getPathname } from '@/i18n/navigation'
 import { siteIdentity } from '@/config/site'
-import { absoluteUrl, homePath, hikePath } from '@/seo/urls'
-import type { Hike, HikesPage } from '@/api/hikes'
+import { absoluteUrl, hikesPath, hikePath } from '@/seo/urls'
+import type { CollectionHike, Hike } from '@/api/hikes'
 import type { Locale } from '@/i18n/routing'
 import { plainText } from '@/seo/text'
 
@@ -39,9 +39,9 @@ export function identityData(locale: Locale) {
 
 export function collectionData(
   locale: Locale,
-  page: HikesPage,
+  hikes: CollectionHike[],
   title: string,
-  path = homePath(locale, page.offset),
+  path = hikesPath(locale),
 ) {
   const url = absoluteUrl(path)
   return {
@@ -55,11 +55,11 @@ export function collectionData(
     author: { '@id': authorId },
     mainEntity: {
       '@type': 'ItemList',
-      itemListElement: page.items.map((hike, index) => ({
+      itemListElement: hikes.map((hike, index) => ({
         '@type': 'ListItem',
-        position: page.offset + index + 1,
-        name: hike.translation.title,
-        url: absoluteUrl(hikePath(locale, hike.translation.slug)),
+        position: index + 1,
+        name: hike.title,
+        url: absoluteUrl(hikePath(locale, hike.slug)),
       })),
     },
   }
@@ -91,7 +91,7 @@ export function hikeData(locale: Locale, hike: Hike, collection: string, image?:
             '@type': 'ListItem',
             position: 1,
             name: collection,
-            item: absoluteUrl(homePath(locale)),
+            item: absoluteUrl(hikesPath(locale)),
           },
           { '@type': 'ListItem', position: 2, name: hike.translation.title, item: url },
         ],

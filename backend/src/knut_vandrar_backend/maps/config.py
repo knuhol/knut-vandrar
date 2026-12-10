@@ -17,6 +17,8 @@ OVERNIGHT_POI_EXCLUSIONS = {
 def load_config(root: Path = ROOT) -> tuple[dict[str, Any], dict[str, Any], dict[str, str]]:
     config = json.loads((root / "maps/config.json").read_text())
     style = json.loads((root / "maps/vandrar.json").read_text())
+    credits = json.loads((root / "frontend/src/maps/attribution.json").read_text())
+    style["sources"]["openmaptiles"]["attribution"] = credits["basemap"]
     tokens = dict(
         re.findall(
             r"--color-([\w-]+):\s*(#[0-9a-fA-F]{6});",

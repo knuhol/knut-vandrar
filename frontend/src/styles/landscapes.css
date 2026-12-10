@@ -1,23 +1,12 @@
+@utility beneath-header {
+  inset-block-start: calc(-1 * var(--header-height));
+}
+
 @utility photo-collage {
   background-image: url('/brand/hero-collage.webp');
   background-position: center;
   background-size: var(--photo-collage-size, cover);
   background-repeat: no-repeat;
-}
-
-@utility photo-collage-backdrop {
-  @apply relative isolate bg-cream;
-
-  &::before {
-    @apply photo-collage pointer-events-none absolute inset-0 -z-1 bg-cream;
-    content: '';
-    top: calc(-1 * var(--header-height));
-  }
-
-  &::after {
-    @apply pointer-events-none absolute inset-0 -z-1 bg-cream/60 tablet:bg-cream/30 desktop:hidden;
-    content: '';
-  }
 }
 
 @utility forest-landscape {
@@ -34,4 +23,21 @@
     right bottom;
   background-size: cover;
   background-repeat: no-repeat;
+}
+
+@utility hike-colors {
+  --hike-title: var(--color-ink);
+  --hike-footer: color-mix(in srgb, var(--color-ink) 88%, white);
+  --hike-locator: var(--hike-footer);
+
+  &[data-hike-category='multi_day'] {
+    --hike-title: var(--color-forest);
+    --hike-footer: color-mix(in srgb, var(--color-forest) 88%, white);
+  }
+
+  &[data-hike-category='day'] {
+    --hike-title: var(--color-hike-day-title);
+    --hike-footer: var(--color-hike-day-footer);
+    --hike-locator: var(--color-hike-day-locator);
+  }
 }

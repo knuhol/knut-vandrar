@@ -1,6 +1,7 @@
 import { Container } from './Container'
 import { Heading } from './Heading'
 import type { UIComponentProps } from './uiComponentProps'
+import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 
 export function PageHeader({
   eyebrow,
@@ -14,12 +15,12 @@ export function PageHeader({
   entrance?: boolean
 }>) {
   return (
-    <header
-      className="photo-collage-backdrop border-b border-beige [--photo-collage-size:max(100%,var(--container-page))_auto]"
-      data-header-backdrop
-    >
+    <header className="relative isolate bg-cream border-b border-beige" data-header-backdrop>
+      <CollageArtwork tone="light" beneathHeader />
       <Container>
-        <div className={`py-section-block ${entrance ? 'content-enter' : ''}`}>
+        <div
+          className={`py-public-section-mobile tablet:py-section-block ${entrance ? 'content-enter' : ''}`}
+        >
           <Heading tone="brand" eyebrow={eyebrow}>
             {title}
           </Heading>

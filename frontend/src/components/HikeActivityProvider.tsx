@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
 
 import {
   ActivityContext,
@@ -29,11 +30,15 @@ export function HikeActivityProvider({
   adminPreview?: boolean
   children: ReactNode
 }) {
+  const router = useRouter()
   const client = adminPreview ? adminClient : publicClient
   const [hike, setHike] = useState(initialHike)
+  const lastOngoingId = useRef(initialHike?.id)
   const [sendingHikeId, setSendingHikeId] = useState<string>()
   const [mapActivity, setMapActivity] = useState<HikeActivity>()
-  const mapControlsStatus = mapActivity !== undefined && !mapActivity.replay
+  const mapControlsStatus = Boolean(
+    mapActivity && !mapActivity.replay && mapActivity.slug === hike?.slug,
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -52,6 +57,11 @@ export function HikeActivityProvider({
         const current = await response.json()
         controller.signal.throwIfAborted()
         setHike(current)
+        if (lastOngoingId.current !== current?.id) {
+          // Both public collections render the authoritative announcement on the server.
+          lastOngoingId.current = current?.id
+          router.refresh()
+        }
         if (!current) {
           setSendingHikeId(undefined)
           return
@@ -61,6 +71,7 @@ export function HikeActivityProvider({
         }
         const result = await client['/api/hikes/{hike_id}/tracking-progress'].get({
           params: { hike_id: current.id },
+          query: { locale },
           signal: controller.signal,
         })
         const progress = result.ok ? await result.json() : undefined
@@ -85,7 +96,7 @@ export function HikeActivityProvider({
       controller.abort()
       globalThis.clearTimeout(timer)
     }
-  }, [client, locale, mapControlsStatus])
+  }, [client, locale, mapControlsStatus, router])
 
   const activity =
     mapActivity && !mapActivity.replay && mapActivity.slug === hike?.slug

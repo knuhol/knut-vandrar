@@ -1,4 +1,4 @@
-export function allowsPageShortcut(event: KeyboardEvent) {
+export function allowsPageShortcut(event: KeyboardEvent, { allowShift = false } = {}) {
   if (
     event.defaultPrevented ||
     event.repeat ||
@@ -6,7 +6,7 @@ export function allowsPageShortcut(event: KeyboardEvent) {
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
-    (event.shiftKey && event.key !== '?')
+    (event.shiftKey && !allowShift && event.key !== '?')
   ) {
     return false
   }

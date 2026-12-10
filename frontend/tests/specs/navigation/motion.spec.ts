@@ -102,7 +102,7 @@ describe('motion duration', () => {
 
 describe('page scrolling', () => {
   test('aligns targets with an explicit margin directly below the header', async () => {
-    targetMargin = '64px'
+    targetMargin = '-36px'
     const completed = scrollToElement(elementAt(700), { anchor: true })
     advance(300)
     await expect(completed).resolves.toBe(true)

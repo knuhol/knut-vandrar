@@ -12,6 +12,10 @@ function minimumWidth(name: string) {
 const desktop = minimumWidth('desktop')
 const wide = minimumWidth('wide')
 const ultraWide = minimumWidth('ultra-wide')
+const featuredCoverSizes = JSON.parse(process.env.NEXT_PUBLIC_FEATURED_COVER_SIZES || '{}') as {
+  home?: string
+  collection?: string
+}
 
 export const responsiveMedia = {
   tablet: minimumWidth('tablet'),
@@ -19,6 +23,8 @@ export const responsiveMedia = {
   desktop,
   wide,
   ultraWide,
+  homeFeatureCover: featuredCoverSizes.home,
+  collectionFeatureCover: featuredCoverSizes.collection,
   fullHikeCover: `${ultraWide}, ${wide} and (min-resolution: 2dppx)`,
   desktopHikeCover: `${wide}, ${desktop} and (min-resolution: 1.5dppx)`,
 }

@@ -1261,6 +1261,13 @@ def test_ongoing_hike_link_requires_exactly_one_ongoing_hike(client: TestClient)
         "slug": first.json()["translation"]["slug"],
         "awaiting_departure": True,
     }
+    public = client.get(f"{path}&include_announcement=true", headers={"Authorization": ""})
+    assert public.json()["announcement"] == {
+        "title": first.json()["translation"]["title"],
+        "geographic_label": first.json()["translation"]["geographic_label"],
+        "cover_sources": None,
+        "private_cover": False,
+    }
     second = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
     blocked = client.post(f"/api/admin/field/{second}/start")
     assert blocked.status_code == 409, blocked.text

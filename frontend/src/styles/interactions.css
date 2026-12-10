@@ -21,6 +21,10 @@
   --focus-outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
+@utility section-anchor-flush {
+  scroll-margin-top: calc(var(--header-height) - var(--section-scroll-offset));
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -32,7 +36,24 @@
 
 /* Preserve HikeCard's interaction without changing card backgrounds or borders. */
 @utility card-interactive {
-  @apply transition-[transform,box-shadow] duration-(--duration-fast) hover:-translate-y-1 hover:shadow-lg;
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    transition:
+      transform var(--duration-fast) ease,
+      box-shadow var(--duration-fast) ease;
+
+    &:hover {
+      transform: translateY(calc(-1 * var(--spacing-hike-card-lift)));
+      box-shadow: var(--shadow-lg);
+    }
+
+    &:hover .card-photo-motion {
+      scale: var(--scale-hike-cover-hover);
+    }
+  }
+}
+
+@utility card-photo-motion {
+  transition: scale var(--duration-fast) ease;
 }
 
 @utility link-interaction {
@@ -68,6 +89,11 @@ button.link-dotted:is(:hover, :focus-visible) {
   text-underline-offset: var(--link-underline-offset);
 }
 
+@utility nav-hover {
+  @apply link-interaction;
+  text-underline-offset: var(--link-underline-offset);
+}
+
 @utility directional-link {
   @apply hover:text-ink focus-visible:text-ink;
 }
@@ -98,31 +124,6 @@ button.link-dotted:is(:hover, :focus-visible) {
     &:not([data-image-ready]) {
       opacity: 0;
     }
-  }
-}
-
-@utility live-position-pulse {
-  @media (prefers-reduced-motion: no-preference) {
-    &::before {
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      background: inherit;
-      content: '';
-      animation: live-position-pulse var(--duration-live-pulse) ease-out infinite;
-    }
-  }
-}
-
-@keyframes live-position-pulse {
-  from {
-    opacity: 0.65;
-    transform: scale(1);
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(2.6);
   }
 }
 

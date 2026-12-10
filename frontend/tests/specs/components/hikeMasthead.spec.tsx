@@ -106,9 +106,11 @@ test.each([true, false])(
     )
 
     const cover = within(screen.getByRole('banner'))
-    const ongoing = cover.getByText('ongoing')
+    const ongoing = cover.getByText('ongoing').closest('[data-status]')
     if (sending) {
-      expect(ongoing.nextElementSibling).toBe(cover.getByText('hikeLiveBadge'))
+      expect(ongoing?.nextElementSibling).toBe(
+        cover.getByText('hikeLiveBadge').closest('[data-status]'),
+      )
     } else {
       expect(cover.queryByText('hikeLiveBadge')).not.toBeInTheDocument()
     }

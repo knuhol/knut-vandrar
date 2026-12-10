@@ -63,3 +63,4 @@ show_error_codes = true
 
 [tool.setuptools.package-data]
 "knut_vandrar_backend.tags" = ["icons.txt"]
+"knut_vandrar_backend.maps" = ["route-country-boundaries.json.gz"]

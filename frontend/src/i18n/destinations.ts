@@ -46,6 +46,7 @@ const destinations = {
     (await getPage(PageKey.PrivacyPolicy, target)) ? staticPages[PageKey.PrivacyPolicy].href : '/',
   '/about': async (_locale, target) =>
     (await getPage(PageKey.About, target)) ? staticPages[PageKey.About].href : '/',
+  '/hikes': () => Promise.resolve('/hikes' as const),
   '/hikes/[slug]': hikeDestination('/hikes/[slug]'),
 } satisfies Record<Route, ResolveDestination>
 

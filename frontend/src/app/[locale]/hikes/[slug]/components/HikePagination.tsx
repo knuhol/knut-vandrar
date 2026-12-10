@@ -3,14 +3,10 @@ import { IconArrowLeft, IconArrowRight } from '@tabler/icons-react'
 
 import { HikeKeyboardNavigation } from './HikeKeyboardNavigation'
 
-import type { getHikeNeighbors } from '@/api/hikes'
+import type { HikeNeighbors } from '@/api/hikes'
 import { Link } from '@/i18n/navigation'
 
-export function HikePagination({
-  neighbors,
-}: {
-  neighbors: Awaited<ReturnType<typeof getHikeNeighbors>>
-}) {
+export function HikePagination({ neighbors }: { neighbors: HikeNeighbors }) {
   const t = useTranslations('Site')
   if (!neighbors.previous && !neighbors.next) {
     return null
@@ -19,7 +15,7 @@ export function HikePagination({
   return (
     <nav
       aria-label={t('hikeNavigation')}
-      className="grid grid-cols-1 gap-6 py-8 tablet:grid-cols-2 desktop:py-12"
+      className="grid grid-cols-1 gap-6 py-public-section-mobile tablet:grid-cols-2 tablet:py-8 desktop:py-12"
     >
       <HikeKeyboardNavigation
         previousSlug={neighbors.previous?.slug}

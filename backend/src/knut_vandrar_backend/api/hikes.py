@@ -31,15 +31,21 @@ from knut_vandrar_backend.api.hike_operations import fingerprint, saved_operatio
 from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE, require_visible_hike
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
+    fit_image_dimensions,
     image_response,
 )
 from knut_vandrar_backend.api.locations import read_location
+from knut_vandrar_backend.api.photos import read_gallery_page
 from knut_vandrar_backend.api.schemas.hike import (
+    CollectionHikeRead,
+    CollectionMapRead,
     DraftHikeWrite,
+    HikeAnnouncementRead,
     HikeCoverSources,
     HikeLocalizedRead,
     HikeNeighborRead,
     HikeNeighborsRead,
+    HikePageContentRead,
     HikeRead,
     HikeSlugRead,
     HikeSummaryRead,
@@ -60,6 +66,15 @@ from knut_vandrar_backend.hikes.automation import (
     json_value,
     protect,
     view_groups,
+)
+from knut_vandrar_backend.hikes.collection import (
+    collection_distance,
+    collection_duration,
+    collection_endpoint,
+    collection_minutes,
+    collection_overnights,
+    collection_period,
+    experience_category,
 )
 from knut_vandrar_backend.hikes.lifecycle import (
     DATE_EDITABILITY,
@@ -83,7 +98,12 @@ from knut_vandrar_backend.hikes.reconcile import (
     selected_route,
     validate_actual_dates,
 )
-from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES
+from knut_vandrar_backend.media.covers import (
+    COVER_DERIVATIVE_TYPES,
+    COVER_VARIANTS,
+    effective_hike_cover,
+)
+from knut_vandrar_backend.media.photos import GALLERY_VARIANTS
 from knut_vandrar_backend.media.storage import file_key, media_path
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus
@@ -91,8 +111,8 @@ from knut_vandrar_backend.models.hike import (
     CoverVariant,
     Hike,
     HikeCover,
-    HikeCoverDerivative,
     HikeInfoCard,
+    HikeRouteCountries,
     HikeSlugAlias,
     HikeTranslation,
 )
@@ -101,7 +121,9 @@ from knut_vandrar_backend.models.location import (
     HikeGeographicLabel,
     HikeGeographicLabelTranslation,
     HikingLocation,
+    LocationTranslation,
 )
+from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import InfoCardType
 from knut_vandrar_backend.models.tracking import GarminSettings, HikeReplay
@@ -117,6 +139,7 @@ from knut_vandrar_backend.tracking.replay import (
     require_field_replay_lifecycle,
     require_local,
 )
+from knut_vandrar_backend.tracking.routes import presentation
 from knut_vandrar_backend.tracking.store import awaiting_departure
 from knut_vandrar_backend.tracking.worker import ongoing_hikes
 from knut_vandrar_backend.tracks.itinerary import RouteScopeError, select_itinerary
@@ -216,10 +239,187 @@ def list_hikes(
     )
 
 
-@router.get("/ongoing", response_model=OngoingHikeRead | None)
+@router.get("/collection")
+def public_collection(
+    request: Request, db: DatabaseSession, locale: str = SOURCE_LOCALE
+) -> list[CollectionHikeRead]:
+    return _collection(request, db, locale, drafts=False)
+
+
+@router.get(
+    "/collection-drafts",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def draft_collection(
+    request: Request, response: Response, db: DatabaseSession, locale: str = SOURCE_LOCALE
+) -> list[CollectionHikeRead]:
+    response.headers["Cache-Control"] = "private, no-store"
+    return _collection(request, db, locale, drafts=True)
+
+
+@router.get("/collection-map")
+def collection_map() -> CollectionMapRead:
+    _, style, tokens = presentation()
+    return CollectionMapRead(style=style, tokens=tokens)
+
+
+def _collection(
+    request: Request, db: Session, locale: str, *, drafts: bool
+) -> list[CollectionHikeRead]:
+    _require_locale(db, locale)
+    cover = selectinload(HikeTranslation.hike).selectinload(Hike.cover_image)
+    rows = db.scalars(
+        select(HikeTranslation)
+        .join(Hike)
+        .where(
+            Hike.published.is_(not drafts),
+            hike_locale_row_condition(db, locale, preview=drafts),
+        )
+        .options(cover.selectinload(HikeCover.assets))
+        .order_by(Hike.id)
+    ).all()
+    historical = [row.hike_id for row in rows if row.hike.status in TERMINAL]
+    stays = {
+        hike_id
+        for hike_id, nights in db.execute(
+            select(OvernightStay.hike_id, OvernightStay.overnight_dates).where(
+                OvernightStay.hike_id.in_(historical),
+                OvernightStay.deleted.is_(False),
+            )
+        )
+        if nights
+    }
+    location_ids = {row.hike.location_id for row in rows if row.hike.location_id is not None}
+    collection_ids = [row.hike_id for row in rows]
+    locales = {SOURCE_LOCALE, locale}
+    rules = policies(db)
+    english = {
+        row.hike_id: row
+        for row in db.scalars(
+            select(HikeTranslation).where(
+                HikeTranslation.hike_id.in_(collection_ids),
+                HikeTranslation.locale_code == SOURCE_LOCALE,
+            )
+        )
+    }
+    geographic = {
+        (label.label_id, label.locale_code): label
+        for label in db.scalars(
+            select(HikeGeographicLabelTranslation).where(
+                HikeGeographicLabelTranslation.label_id.in_(collection_ids),
+                HikeGeographicLabelTranslation.locale_code.in_(locales),
+            )
+        )
+    }
+    location_text = {
+        (location.location_id, location.locale_code): location
+        for location in db.scalars(
+            select(LocationTranslation).where(
+                LocationTranslation.location_id.in_(location_ids),
+                LocationTranslation.locale_code.in_(locales),
+            )
+        )
+    }
+    locations = {
+        location_id: project_row(
+            "location",
+            location_text.get((location_id, SOURCE_LOCALE)),
+            location_text.get((location_id, locale)),
+            locale,
+            rules,
+        ).name
+        for location_id in location_ids
+    }
+    countries = {
+        snapshot.hike_id: snapshot
+        for snapshot in db.scalars(
+            select(HikeRouteCountries).where(HikeRouteCountries.hike_id.in_(collection_ids))
+        )
+    }
+    projected = []
+    for row in rows:
+        hike = row.hike
+        text_locale = row.locale_code
+        title = project_row("hike", english.get(hike.id), row, text_locale, rules).title
+        geographic_label = project_row(
+            "hike_geographic_label",
+            geographic.get((hike.id, SOURCE_LOCALE)),
+            geographic.get((hike.id, text_locale)),
+            text_locale,
+            rules,
+        ).geographic_label
+        snapshot = countries.get(hike.id)
+        country_codes = (
+            snapshot.country_codes
+            if snapshot is not None
+            and snapshot.status == hike.status
+            and instant(snapshot.hike_updated_at) == instant(hike.updated_at)
+            else []
+        )
+        projected.append(
+            _collection_hike(
+                row,
+                request,
+                title=title,
+                geographic_label=geographic_label,
+                confirmed_stay=hike.id in stays,
+                country_codes=country_codes,
+                location_name=locations.get(hike.location_id) if hike.location_id else None,
+            )
+        )
+    return projected
+
+
+def _collection_hike(
+    row: HikeTranslation,
+    request: Request,
+    *,
+    title: str,
+    geographic_label: str | None,
+    confirmed_stay: bool,
+    country_codes: list[str],
+    location_name: str | None,
+) -> CollectionHikeRead:
+    hike = row.hike
+    start, end = collection_period(hike)
+    elapsed = collection_duration(start, end)
+    kilometres = collection_distance(hike)
+    overnight = collection_overnights(hike, start, end, confirmed_stay=confirmed_stay)
+    return CollectionHikeRead(
+        id=hike.id,
+        status=hike.status,
+        published=hike.published,
+        category=experience_category(kilometres, elapsed, overnight),
+        title=title,
+        slug=row.slug,
+        geographic_label=geographic_label,
+        location_name=location_name,
+        country_codes=country_codes,
+        start=collection_endpoint(hike, start=True),
+        end=collection_endpoint(hike, start=False),
+        start_name=hike.start_point,
+        end_name=hike.end_point if hike.status != HikeStatus.ABORTED else None,
+        start_at=start,
+        end_at=end,
+        actual_end_at=instant(hike.actual_end_at) if hike.actual_end_at else None,
+        time_zone=hike.time_zone,
+        distance_km=kilometres,
+        duration_minutes=collection_minutes(elapsed),
+        cover_sources=_cover_sources(hike, request, row.locale_code),
+    )
+
+
+@router.get("/ongoing", response_model=OngoingHikeRead | None, response_model_exclude_unset=True)
 def get_ongoing_hike(
-    db: DatabaseSession, admin: AdminViewer, locale: str = SOURCE_LOCALE
+    request: Request,
+    response: Response,
+    db: DatabaseSession,
+    admin: AdminViewer,
+    locale: str = SOURCE_LOCALE,
+    include_announcement: bool = False,
 ) -> OngoingHikeRead | None:
+    response.headers["Cache-Control"] = "private, no-store"
     _require_locale(db, locale)
     active = ongoing_hikes(db)
     if len(active) != 1:
@@ -227,21 +427,41 @@ def get_ongoing_hike(
     hike = active[0]
     if not admin and not hike.published:
         return None
-    if (not admin or not local_replay_available() or not hike.published) and (
-        hike.id == active_replay_id(db)
-    ):
+    replay = hike.id == active_replay_id(db)
+    if replay and (not admin or not local_replay_available() or not hike.published):
         return None
     translation = _display_translation(db, hike, locale)
-    return (
-        OngoingHikeRead(
-            id=hike.id,
-            locale=locale,
-            slug=translation.slug,
-            awaiting_departure=awaiting_departure(db, hike),
-        )
-        if translation
-        else None
+    if translation is None:
+        return None
+    active_hike = OngoingHikeRead(
+        id=hike.id,
+        locale=locale,
+        slug=translation.slug,
+        awaiting_departure=awaiting_departure(db, hike),
     )
+    if include_announcement and hike.published:
+        localized = _localized(db, translation, locale)
+        geographic_label = localized.geographic_label
+        if not geographic_label and hike.location_id:
+            geographic_label = project_row(
+                "location",
+                db.get(LocationTranslation, (hike.location_id, SOURCE_LOCALE)),
+                db.get(LocationTranslation, (hike.location_id, locale)),
+                locale,
+                policies(db),
+            ).name
+        active_hike.announcement = HikeAnnouncementRead(
+            title=localized.title,
+            geographic_label=geographic_label or None,
+            cover_sources=_cover_sources(
+                hike,
+                request,
+                locale,
+                cover=effective_hike_cover(db, hike, allow_replay_source=replay),
+            ),
+            private_cover=replay,
+        )
+    return active_hike
 
 
 def _hike_order(reverse: bool = False) -> tuple[Any, ...]:
@@ -262,6 +482,10 @@ def get_hike_neighbors(
     hike = require_visible_hike(db, hike_id, locale, admin)
     if _display_translation(db, hike, locale, preview=admin) is None:
         raise HTTPException(status_code=404, detail="Hike translation not found")
+    return _read_hike_neighbors(db, hike, locale, admin=admin)
+
+
+def _read_hike_neighbors(db: Session, hike: Hike, locale: str, *, admin: bool) -> HikeNeighborsRead:
     start = func.coalesce(Hike.actual_start_at, Hike.planned_start_at)
     current_start = hike.actual_start_at or hike.planned_start_at
     query = (
@@ -271,7 +495,7 @@ def get_hike_neighbors(
     )
 
     def neighbor(previous: bool) -> HikeNeighborRead | None:
-        id_condition = Hike.id < hike_id if previous else Hike.id > hike_id
+        id_condition = Hike.id < hike.id if previous else Hike.id > hike.id
         if current_start is None:
             condition = and_(start.is_(None), id_condition)
             if previous:
@@ -326,32 +550,35 @@ def get_hike_cover_image(
     request: Request,
     db: DatabaseSession,
     admin: AdminViewer,
-    variant: CoverVariant | None = None,
+    variant: CoverVariant | Literal["thumbnail"] | None = None,
     v: str | None = None,
     locale: str = SOURCE_LOCALE,
 ) -> Response:
-    require_visible_hike(db, hike_id, locale, admin)
-    derivative = db.get(HikeCoverDerivative, (hike_id, variant)) if variant is not None else None
-    asset: HikeCoverDerivative | HikeCover
-    if derivative is not None:
-        asset = derivative
-        content_type = COVER_DERIVATIVE_TYPES[derivative.kind]
+    hike = require_visible_hike(db, hike_id, locale, admin)
+    cover = effective_hike_cover(db, hike, allow_replay_source=admin and local_replay_available())
+    if cover is None:
+        raise HTTPException(status_code=404, detail="Hike cover image not found")
+    if variant == "thumbnail":
+        checksum = cover.photo.thumbnail_sha256
+        content_type = "image/webp"
     else:
-        cover = db.get(HikeCover, hike_id)
-        if cover is None:
-            raise HTTPException(status_code=404, detail="Hike cover image not found")
-        asset = cover
-        content_type = cover.content_type
+        derivative = cover.assets.get(variant) if variant is not None else None
+        checksum = derivative.sha256 if derivative is not None else cover.sha256
+        content_type = (
+            COVER_DERIVATIVE_TYPES[derivative.kind]
+            if derivative is not None
+            else cover.content_type
+        )
 
-    if v is not None and v != asset.sha256:
-        current = request.url.include_query_params(v=asset.sha256)
+    if v is not None and v != checksum:
+        current = request.url.include_query_params(v=checksum)
         return RedirectResponse(
             f"{current.path}?{current.query}", headers={"Cache-Control": "no-store"}
         )
-    path = media_path(settings.media_root, file_key(asset.sha256))
+    path = media_path(settings.media_root, file_key(checksum))
     if not path.is_file():
         raise HTTPException(404, "Cover file not found")
-    response = image_response(path.read_bytes, content_type, asset.sha256, request)
+    response = image_response(path.read_bytes, content_type, checksum, request)
     response.headers["Cache-Control"] = "private, no-store" if admin else PUBLIC_MEDIA_CACHE
     return response
 
@@ -365,7 +592,12 @@ def get_hike_cover_image(
     },
 )
 def get_hike_by_slug(
-    locale: str, slug: str, request: Request, db: DatabaseSession, admin: AdminViewer
+    locale: str,
+    slug: str,
+    request: Request,
+    db: DatabaseSession,
+    admin: AdminViewer,
+    include_page_content: bool = False,
 ) -> HikeRead | Response:
     _require_locale(db, locale)
     translation = db.scalar(
@@ -385,8 +617,9 @@ def get_hike_by_slug(
                 raise HTTPException(404, "Hike translation not found")
             canonical = current.slug
             if canonical != slug:
+                query = "?include_page_content=true" if include_page_content else ""
                 return RedirectResponse(
-                    url=f"/api/hikes/{locale}/{canonical}",
+                    url=f"/api/hikes/{locale}/{canonical}{query}",
                     status_code=308,
                     headers={"Cache-Control": "no-store"},
                 )
@@ -404,7 +637,16 @@ def get_hike_by_slug(
     if translation is None:
         raise HTTPException(404, "Hike translation not found")
     hike = require_visible_hike(db, translation.hike_id, locale, admin)
-    return _detail(db, hike, translation, request, locale, admin=admin, public_route=True)
+    return _detail(
+        db,
+        hike,
+        translation,
+        request,
+        locale,
+        admin=admin,
+        public_route=True,
+        include_page_content=include_page_content,
+    )
 
 
 class CompletionPreview(BaseModel):
@@ -985,6 +1227,7 @@ def _detail(
     *,
     admin: bool = False,
     public_route: bool = False,
+    include_page_content: bool = False,
 ) -> HikeRead:
     locale = requested_locale if hike.published else translation.locale_code
     card_adapter = TypeAdapter(InfoCard)
@@ -1042,6 +1285,12 @@ def _detail(
         )
     )
     return HikeRead(
+        page_content=HikePageContentRead(
+            gallery=read_gallery_page(db, hike.id, requested_locale, admin=admin),
+            neighbors=_read_hike_neighbors(db, hike, requested_locale, admin=admin),
+        )
+        if include_page_content
+        else None,
         awaiting_departure=awaiting_departure(db, hike),
         initial_status=hike.initial_status if admin else None,
         first_stage_number=first_stage,
@@ -1155,8 +1404,10 @@ def _summary(
     )
 
 
-def _cover_sources(hike: Hike, request: Request, locale: str) -> HikeCoverSources | None:
-    cover = hike.cover_image
+def _cover_sources(
+    hike: Hike, request: Request, locale: str, *, cover: HikeCover | None = None
+) -> HikeCoverSources | None:
+    cover = cover if cover is not None else hike.cover_image
     if cover is None:
         return None
     url = request.url_for("get_hike_cover_image", hike_id=str(hike.id)).include_query_params(
@@ -1168,12 +1419,24 @@ def _cover_sources(hike: Hike, request: Request, locale: str) -> HikeCoverSource
         for key, asset in cover.assets.items()
         if key in COVER_DERIVATIVE_TYPES
     }
+    photo = cover.photo
+    thumbnail = str(url.include_query_params(variant="thumbnail", v=photo.thumbnail_sha256))
+    responsive: dict[int, str] = {}
+    profiles = GALLERY_VARIANTS | COVER_VARIANTS
+    for kind in ("thumbnail", "card", "mobile", "desktop"):
+        source = thumbnail if kind == "thumbnail" else variants.get(kind)
+        if source is not None:
+            bound = profiles[kind][0]
+            width, _ = fit_image_dimensions((photo.width, photo.height), bound)
+            responsive.setdefault(width, source)
     return HikeCoverSources(
         full=full,
         desktop=variants.get("desktop", full),
         wide=variants.get("wide"),
         mobile=variants.get("mobile", full),
         card=variants.get("card", full),
+        thumbnail=thumbnail,
+        responsive=responsive,
     )
 
 

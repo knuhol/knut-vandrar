@@ -726,15 +726,20 @@ def get_tracking_progress(
     if requested.status not in (HikeStatus.PLANNED, HikeStatus.ONGOING):
         raise HTTPException(404, "Live tracking unavailable")
     playback = _map_playback(db, hike_id) if requested.status == HikeStatus.ONGOING else None
+    now = datetime.now(UTC)
     progress = read_tracking_progress(
         db,
         requested,
-        playback.time if playback else datetime.now(UTC),
+        playback.time if playback else now,
         replaying=playback is not None,
         include_stages=True,
         live_only=True,
     )
     progress.operational_replay = playback
+    _, tracking_end = tracking_window(requested)
+    if not playback and tracking_end is not None and tracking_end <= now:
+        progress.status = "stopped"
+        progress.tracking_interval_minutes = None
     return progress
 
 

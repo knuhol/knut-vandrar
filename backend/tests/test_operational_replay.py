@@ -42,7 +42,7 @@ from knut_vandrar_backend.tracking import connection, replay, routes, worker
 from knut_vandrar_backend.tracking.fixtures import load_recording
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracks.gpx import store
-from tests.helpers import _db_session
+from tests.helpers import _db_session, _png_image, _select_uploaded_cover
 from tests.replay_fixtures import synthetic_kml
 
 SOURCE = UUID("00000000-0000-4000-8000-000000000001")
@@ -190,6 +190,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
             client, "hike", "summary_markdown", str(SOURCE), language, "Fixture."
         ).is_success
     assert client.get(TOOLS + "/sources", headers={"Authorization": ""}).status_code == 401
+    original_cover = _select_uploaded_cover(client, str(SOURCE), _png_image((900, 600)))
     assert client.get(TOOLS + "/sources").json() == [{"id": str(SOURCE), "title": "Fixture hike"}]
     historical = client.get(f"/api/hikes/{SOURCE}/tracking-replay").json()
     assert datetime.fromisoformat(historical["start"]) == recording.start
@@ -243,6 +244,23 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     anonymous = {"Authorization": ""}
     assert client.get("/api/hikes/ongoing", headers=anonymous).json() is None
     assert client.get("/api/hikes/ongoing").json()["id"] == str(hike_id)
+    announcement_path = "/api/hikes/ongoing?include_announcement=true"
+    assert client.get(announcement_path, headers=anonymous).json() is None
+    preview = client.get(announcement_path)
+    assert preview.json()["id"] == str(hike_id)
+    assert preview.json()["announcement"]["private_cover"] is True
+    assert preview.headers["Cache-Control"] == "private, no-store"
+    cover = preview.json()["announcement"]["cover_sources"]["card"]
+    assert f"/{hike_id}/cover-image" in cover
+    assert client.get(cover, headers=anonymous).status_code == 404
+    assert client.get(cover).content == client.get(original_cover["cover_sources"]["card"]).content
+    thumbnail = preview.json()["announcement"]["cover_sources"]["thumbnail"]
+    assert f"/{hike_id}/cover-image" in thumbnail
+    assert client.get(thumbnail, headers=anonymous).status_code == 404
+    assert (
+        client.get(thumbnail).content
+        == client.get(original_cover["cover_sources"]["thumbnail"]).content
+    )
     private_hike_path = f"/api/hikes/{hike_id}"
     for path in (
         private_hike_path,

@@ -6,7 +6,7 @@ import { HikeCoverPicture } from './HikeCoverPicture'
 import { Heading } from '@/components/Heading'
 import { Container } from '@/components/Container'
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
-import { HikeStatus } from '@/app/[locale]/components/HikeStatus'
+import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { HikeStats } from '@/app/[locale]/components/HikeStats'
 import { hasCompleteHikeStats } from '@/hiking/stats'
 import { hikeCoverSources } from '@/api/images'
@@ -36,7 +36,7 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
             <ol className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <li>
                 <Link
-                  href={{ pathname: '/', hash: 'hikes' }}
+                  href="/hikes"
                   className="text-cream no-underline decoration-2 hover:underline focus-visible:underline"
                 >
                   {t('hikes')}
@@ -52,10 +52,13 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
         <div className="content-enter pt-32 pb-12 tablet:pt-40 tablet:pb-16">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <span className={`${styles.status} flex-wrap items-center gap-2`}>
-              {hike.published === false && <HikeStatus status="draft" />}
-              <HikeStatus status={hike.status} />
+              {hike.published === false && (
+                <PublicHikeStatus appearance="inverted" status="draft" />
+              )}
+              <PublicHikeStatus appearance="inverted" status={hike.status} />
               {hike.status === 'ongoing' && (
                 <HikeLiveBadge
+                  appearance="inverted"
                   slug={hike.translation.slug}
                   awaitingDeparture={hike.awaiting_departure}
                 />

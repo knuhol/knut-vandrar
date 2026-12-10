@@ -2,21 +2,26 @@ import { hasLocale } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
 
-import { HomeCoverPrefetch } from '@/app/[locale]/components/HomeCoverPrefetch'
-import { Hero } from '@/app/[locale]/components/Hero/Hero'
-import { LanguageNotice } from '@/app/[locale]/components/LanguageNotice'
-import { HikeCollection } from '@/app/[locale]/components/HikeCollection'
+import { FeaturedFilm } from './components/FeaturedFilm/FeaturedFilm'
+import { HomeContent } from './components/HomeContent/HomeContent'
+import { Hero } from './components/Hero/Hero'
+import { LanguageNotice } from './components/LanguageNotice'
+
 import { languageNoticeParameter, missingHikeTranslation } from '@/i18n/languageNotice'
 import { routing } from '@/i18n/routing'
-import { getHikes } from '@/api/hikes'
-import { hikeCoverSources } from '@/api/images'
-import { hikeCategories } from '@/hiking/categories'
-import { StructuredData } from '@/components/StructuredData'
-import { collectionData } from '@/seo/structuredData'
+import { getHikeCollection, getOngoingHike } from '@/api/hikes'
+import { sortHikeCollection } from '@/hiking/collection'
+import { HikeCardGrid } from '@/components/HikeCard/HikeCard'
+import { HikeCardBrowse } from '@/components/HikeCard/HikeCardBrowse'
+import { HikeAnnouncement } from '@/components/HikeCard/HikeAnnouncement'
+import { Container } from '@/components/Container'
+import { ButtonLink } from '@/components/Button'
+import { CollagePromotion } from '@/components/CollageHero/CollagePromotion'
+import { Heading } from '@/components/Heading'
+import { featuredFilm } from '@/config/featuredFilm'
+import { youtubeId } from '@/media/youtube'
 import { pageMetadata } from '@/seo/metadata'
-import { homeLanguages, homePath, absoluteUrl } from '@/seo/urls'
-import { collectionOffset, collectionPageSize } from '@/hiking/pagination'
-import type { Locale } from '@/i18n/routing'
+import { homeLanguages, homePath, hikesPath, absoluteUrl } from '@/seo/urls'
 
 type Query = {
   offset?: string | string[]
@@ -25,99 +30,91 @@ type Query = {
 }
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<Query> }
 
-async function collection(locale: Locale, query: Query) {
-  const offset = collectionOffset(query.offset)
-  const multiDayOffset = collectionOffset(query.multiDayOffset)
-  if (
-    (query.offset !== undefined && (offset === 0 || query.offset !== String(offset))) ||
-    (query.multiDayOffset !== undefined &&
-      (multiDayOffset === 0 || query.multiDayOffset !== String(multiDayOffset)))
-  ) {
-    permanentRedirect(homePath(locale, offset, multiDayOffset))
-  }
-  const [longDistance, multiDay] = await Promise.all([
-    getHikes(locale, offset, 'long_distance'),
-    getHikes(locale, multiDayOffset, 'multi_day'),
-  ])
-  if (
-    (offset > 0 && longDistance.items.length === 0) ||
-    (multiDayOffset > 0 && multiDay.items.length === 0)
-  ) {
-    notFound()
-  }
-  return {
-    pages: { long_distance: longDistance, multi_day: multiDay },
-    offset,
-    multiDayOffset,
-    items: [...longDistance.items, ...multiDay.items],
-    total: longDistance.total + multiDay.total,
-  }
-}
-
-export async function generateMetadata({ params, searchParams }: Props) {
+export async function generateMetadata({ params }: Props) {
   const { locale } = await params
-
   if (!hasLocale(routing.locales, locale)) {
     return {}
   }
 
   const t = await getTranslations({ locale, namespace: 'Site' })
-  const page = await collection(locale, await searchParams)
-
   return pageMetadata({
     locale,
-    title:
-      page.offset === 0 && page.multiDayOffset === 0
-        ? t('homeMetadataTitle')
-        : t('collectionPageTitle', {
-            page: Math.max(page.offset, page.multiDayOffset) / collectionPageSize + 1,
-          }),
+    title: t('homeMetadataTitle'),
     description: t('metadataDescription'),
-    path: homePath(locale, page.offset, page.multiDayOffset),
-    languages:
-      page.offset === 0 && page.multiDayOffset === 0
-        ? { ...homeLanguages(), 'x-default': absoluteUrl('/') }
-        : {},
+    path: homePath(locale),
+    languages: { ...homeLanguages(), 'x-default': absoluteUrl('/') },
     imageAlt: t('sharingImageAlt'),
   })
 }
 
 export default async function Home({ params, searchParams }: Props) {
   const { locale } = await params
-
   if (!hasLocale(routing.locales, locale)) {
     notFound()
   }
 
   const query = await searchParams
-  const hikesPage = await collection(locale, query)
-  const t = await getTranslations({ locale, namespace: 'Site' })
-  const covers = hikeCategories.flatMap(({ key }) => {
-    const page = hikesPage.pages[key]
-    return page.offset === 0
-      ? page.items.slice(0, collectionPageSize).flatMap((hike) => hikeCoverSources(hike) ?? [])
-      : []
-  })
+  if (query.offset !== undefined || query.multiDayOffset !== undefined) {
+    permanentRedirect(hikesPath(locale))
+  }
+
+  const [published, ongoing, t] = await Promise.all([
+    getHikeCollection(locale),
+    getOngoingHike(locale),
+    getTranslations({ locale, namespace: 'Site.hikeCollection' }),
+  ])
+  const { upcoming, selected } = sortHikeCollection(published)
+  const videoId = featuredFilm ? youtubeId(featuredFilm.url) : undefined
 
   return (
     <>
-      <StructuredData
-        data={collectionData(
-          locale,
-          {
-            items: hikesPage.items,
-            total: hikesPage.total,
-            offset: 0,
-            limit: collectionPageSize * 2,
-          },
-          t('collection'),
-          homePath(locale, hikesPage.offset, hikesPage.multiDayOffset),
-        )}
-      />
-      <HomeCoverPrefetch covers={covers} />
       {query[languageNoticeParameter] === missingHikeTranslation && <LanguageNotice />}
       <Hero />
-      <HikeCollection pages={hikesPage.pages} />
+      <Container gutter="wide">
+        <HomeContent
+          featured={
+            ongoing?.announcement ? (
+              <HikeAnnouncement slug={ongoing.slug} announcement={ongoing.announcement} />
+            ) : featuredFilm && videoId ? (
+              <FeaturedFilm
+                videoId={videoId}
+                thumbnail={featuredFilm.thumbnail}
+                trailer={featuredFilm.trailers[locale]}
+              />
+            ) : null
+          }
+          promotion={
+            <CollagePromotion
+              id="explore-all-hikes"
+              tone="light"
+              title={t('explore')}
+              description={t('exploreDescription')}
+              action={<ButtonLink href="/hikes">{t('explore')}</ButtonLink>}
+            />
+          }
+        >
+          {(
+            [
+              { id: 'upcoming', hikes: upcoming },
+              { id: 'selected', hikes: selected },
+            ] as const
+          ).map(
+            ({ id, hikes }) =>
+              hikes.length > 0 && (
+                <section key={id} aria-labelledby={`${id}-heading`}>
+                  <div className="mb-section-content">
+                    <Heading as="h2" id={`${id}-heading`} eyebrow={t(`eyebrows.${id}`)}>
+                      {t(id)}
+                    </Heading>
+                  </div>
+                  <HikeCardBrowse label={t(id)}>
+                    <HikeCardGrid hikes={hikes} id={id} />
+                  </HikeCardBrowse>
+                </section>
+              ),
+          )}
+        </HomeContent>
+      </Container>
     </>
   )
 }

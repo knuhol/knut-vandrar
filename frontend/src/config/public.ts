@@ -12,6 +12,9 @@ if (parsedApiUrl.username || parsedApiUrl.password) {
   throw new Error('NEXT_PUBLIC_API_URL must not include credentials')
 }
 
+const apiBaseUrl = configuredApiUrl.replace(/\/+$/, '')
+
 export const publicConfig = Object.freeze({
-  apiBaseUrl: configuredApiUrl.replace(/\/+$/, ''),
+  apiBaseUrl,
+  collectionMapUrl: `${apiBaseUrl}/api/hikes/collection-map`,
 })

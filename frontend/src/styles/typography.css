@@ -3,6 +3,17 @@
   overflow-wrap: anywhere;
 }
 
+@utility trim-heading-start {
+  /* Match the cap-height alignment in browsers without text-box trimming. */
+  margin-block-start: -0.23em;
+
+  @supports (text-box-trim: trim-start) {
+    margin-block-start: 0;
+    text-box-trim: trim-start;
+    text-box-edge: cap alphabetic;
+  }
+}
+
 @utility page-lead {
   @apply mt-title-lead max-w-reading text-lg leading-reading tablet:text-xl;
 }
