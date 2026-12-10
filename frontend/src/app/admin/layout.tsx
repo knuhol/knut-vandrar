@@ -14,7 +14,8 @@ import { FocusIndicator } from '@/components/FocusIndicator'
 import messages from '@/admin/messages/en.json'
 
 const roboto = Roboto({
-  subsets: ['latin', 'latin-ext'],
+  // Keep the admin font out of the public routes' generated preload manifest.
+  preload: false,
   weight: ['300', '400', '500', '700'],
   variable: '--font-admin-roboto',
   display: 'swap',

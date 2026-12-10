@@ -18,6 +18,12 @@ export function Hero() {
 
   return (
     <section className="relative isolate bg-cream" data-header-backdrop>
+      <link
+        rel="preload"
+        as="image"
+        href="/brand/forest.svg#transparent-sky"
+        fetchPriority="high"
+      />
       <CollageArtwork tone="light" beneathHeader />
       <HeroLandscape />
       <div className={styles.copy}>

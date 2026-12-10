@@ -1,21 +1,9 @@
 import type { Metadata } from 'next'
-import { Montserrat, Source_Sans_3 } from 'next/font/google'
 import { NextIntlClientProvider } from 'next-intl'
 
 import '../globals.css'
 import { messages } from '@/i18n/messages'
-
-const heading = Montserrat({
-  subsets: ['latin', 'latin-ext'],
-  variable: '--font-heading',
-  weight: ['700'],
-  display: 'swap',
-})
-const body = Source_Sans_3({
-  subsets: ['latin', 'latin-ext'],
-  variable: '--font-body',
-  display: 'swap',
-})
+import { body, heading } from '@/styles/fonts'
 
 export const metadata: Metadata = { robots: { index: false, follow: false } }
 

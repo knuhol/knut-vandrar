@@ -3,6 +3,7 @@ import { useFormatter, useLocale, useTranslations } from 'next-intl'
 import { IconLeaf, IconSnowflake, IconSeedling, IconSun } from '@tabler/icons-react'
 
 import { HikeCardLink } from './HikeCardLink'
+import { HikeBrowsePhoto } from './HikeBrowsePhoto'
 import { HikeLocator } from './HikeLocator/HikeLocator'
 import styles from './HikeCard.module.css'
 
@@ -29,15 +30,17 @@ function HikeCover({ hike }: { hike: CollectionHike }) {
   return (
     <div className={styles.media}>
       {cover ? (
-        <picture>
-          {sources && (
-            <source
-              srcSet={sources}
-              sizes={`auto, ${responsiveMedia.desktop} 33vw, ${responsiveMedia.tablet} 50vw, 100vw`}
-            />
-          )}
-          <Image src={cover.card} alt="" fill className={styles.photo} unoptimized />
-        </picture>
+        <HikeBrowsePhoto>
+          <picture>
+            {sources && (
+              <source
+                srcSet={sources}
+                sizes={`auto, ${responsiveMedia.desktop} 33vw, ${responsiveMedia.tablet} 50vw, 100vw`}
+              />
+            )}
+            <Image src={cover.card} alt="" fill className={styles.photo} unoptimized />
+          </picture>
+        </HikeBrowsePhoto>
       ) : (
         <HikeLocator hike={hike} />
       )}

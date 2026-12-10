@@ -13,9 +13,9 @@
 .shade {
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--color-ink) 65%, transparent),
-    color-mix(in srgb, var(--color-ink) 35%, transparent) 35%,
-    color-mix(in srgb, var(--color-ink) 85%, transparent)
+    color-mix(in srgb, var(--color-neutral-base) 65%, transparent),
+    color-mix(in srgb, var(--color-neutral-base) 35%, transparent) 35%,
+    color-mix(in srgb, var(--color-neutral-base) 85%, transparent)
   );
 }
 

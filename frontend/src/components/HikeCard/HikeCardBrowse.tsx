@@ -5,14 +5,46 @@ import { useTranslations } from 'next-intl'
 import { IconArrowLeft, IconArrowRight } from '@tabler/icons-react'
 
 import styles from './HikeCard.module.css'
+import { BrowseMediaVisible } from './HikeBrowsePhoto'
 
 import { Button } from '@/components/Button'
+
+const coverLoadMargin = '500px 0px'
 
 export function HikeCardBrowse({ children, label }: { children: ReactNode; label: string }) {
   const t = useTranslations('Site.hikeCollection')
   const site = useTranslations('Site')
   const viewport = useRef<HTMLDivElement>(null)
+  const [mediaVisible, setMediaVisible] = useState(false)
   const [range, setRange] = useState({ first: 1, last: 1, total: 0, cardsPerPage: 1 })
+
+  useEffect(() => {
+    const element = viewport.current
+    if (!element) {
+      return
+    }
+    if (typeof IntersectionObserver === 'undefined') {
+      queueMicrotask(() => {
+        setMediaVisible(true)
+      })
+      return
+    }
+
+    // Let the browser load covers normally once the carousel is near the viewport.
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setMediaVisible(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: coverLoadMargin },
+    )
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
 
   useEffect(() => {
     const element = viewport.current
@@ -66,7 +98,7 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
   return (
     <div className={styles.browse}>
       <div className={styles.viewport} ref={viewport}>
-        {children}
+        <BrowseMediaVisible.Provider value={mediaVisible}>{children}</BrowseMediaVisible.Provider>
       </div>
       {totalPages > 1 && (
         <div className={styles.browseControls} role="group" aria-label={label}>

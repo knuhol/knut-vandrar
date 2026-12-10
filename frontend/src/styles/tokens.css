@@ -1,17 +1,17 @@
 @theme static {
-  /* Primary palette from the style guide; paper is the only additional tint. */
+  /* Primary palette and reusable colour bases. */
   --color-*: initial;
   --color-orange: #f39200;
   --color-white: #ffffff;
   --color-error: #c94f3d;
-  --color-error-ink: color-mix(in srgb, var(--color-error) 80%, var(--color-ink));
+  --color-error-ink: color-mix(in srgb, var(--color-error) 80%, var(--color-neutral-base));
   --color-live-position: var(--color-error);
   --color-live-halo: var(--color-live-position);
   --color-orange-dark: #d97a00;
   --color-cream: #faf4e5;
   --color-beige: #e8dec4;
   --color-forest: #2f4f3e;
-  --color-forest-dark: color-mix(in srgb, var(--color-forest) 50%, var(--color-ink));
+  --color-forest-dark: color-mix(in srgb, var(--color-forest) 50%, var(--color-neutral-base));
   --color-forest-soft: color-mix(in srgb, var(--color-sage) 18%, var(--color-paper));
   --color-forest-outline: color-mix(in srgb, var(--color-forest) 28%, var(--color-forest-soft));
   --color-glass-control-border: color-mix(in srgb, var(--color-forest) 24%, var(--color-beige));
@@ -23,7 +23,9 @@
   --color-warning: var(--color-orange-dark);
   --color-orange-outline: color-mix(in srgb, var(--color-orange) 30%, transparent);
   --color-sage: #6b8f71;
-  --color-ink: #222222;
+  --color-ink: #1b211e;
+  /* Neutral base for shades and shadows that are independent of ink. */
+  --color-neutral-base: #222222;
   --color-muted: #6b6b6b;
   --color-paper: color-mix(in srgb, var(--color-cream) 25%, white);
 
@@ -34,7 +36,11 @@
 
   /* Semantic status palette. */
   --color-status-success: #3d8054;
-  --color-status-success-ink: color-mix(in srgb, var(--color-status-success) 80%, var(--color-ink));
+  --color-status-success-ink: color-mix(
+    in srgb,
+    var(--color-status-success) 80%,
+    var(--color-neutral-base)
+  );
   --color-status-success-surface: color-mix(
     in srgb,
     var(--color-status-success) 12%,
@@ -46,7 +52,11 @@
   --color-status-info-surface: color-mix(in srgb, var(--color-status-info) 12%, var(--color-paper));
 
   --color-status-warning: #b58420;
-  --color-status-warning-ink: color-mix(in srgb, var(--color-status-warning) 70%, var(--color-ink));
+  --color-status-warning-ink: color-mix(
+    in srgb,
+    var(--color-status-warning) 70%,
+    var(--color-neutral-base)
+  );
   --color-status-warning-surface: color-mix(
     in srgb,
     var(--color-status-warning) 12%,
@@ -116,6 +126,7 @@
   --scale-hike-locator-collage: 318%;
   --spacing-hike-panel-inset: 8px;
   --spacing-hike-panel-desktop-inset: calc(var(--spacing-hike-panel-inset) + var(--spacing));
+  --spacing-collage-compact: 40rem;
 
   --color-cover-shadow: color-mix(in srgb, var(--color-forest-dark) 24%, transparent);
   --background-map-shadow: linear-gradient(
@@ -217,12 +228,12 @@
   --radius-sm: 8px;
   --radius-lg: 16px;
   --radius-full: 9999px;
-  --text-shadow-on-image: 0 1px 3px var(--color-ink);
-  --shadow-badge-on-image: 0 1px 3px color-mix(in srgb, var(--color-ink) 35%, transparent);
+  --text-shadow-on-image: 0 1px 3px var(--color-neutral-base);
+  --shadow-badge-on-image: 0 1px 3px color-mix(in srgb, var(--color-neutral-base) 35%, transparent);
 
   --shadow-*: initial;
-  --shadow-sm: 0 2px 8px color-mix(in srgb, var(--color-ink) 10%, transparent);
-  --shadow-lg: 0 16px 48px color-mix(in srgb, var(--color-ink) 20%, transparent);
+  --shadow-sm: 0 2px 8px color-mix(in srgb, var(--color-neutral-base) 10%, transparent);
+  --shadow-lg: 0 16px 48px color-mix(in srgb, var(--color-neutral-base) 20%, transparent);
   --duration-live-pulse: 1.8s;
   --duration-control-color: 150ms;
   --duration-map-position: 500ms;
