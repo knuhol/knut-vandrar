@@ -40,6 +40,10 @@ jobs:
           fi
           main_tree="$(jq -er .base_commit.commit.tree.sha <<< "$comparison")"
           dev_tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
+          if [[ ! "$main_tree" =~ ^[0-9a-f]{40}$ || ! "$dev_tree" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Cannot compare the main and dev trees without both full tree SHAs."
+            exit 1
+          fi
           if [[ "$dev_tree" == "$main_tree" ]]; then
             echo "Both revisions already deliver the same tree."
             exit 0

@@ -1,6 +1,7 @@
 """Verify read-only promotion decisions and release intent on temporary Git refs."""
 
 import contextlib
+import io
 import json
 import os
 import runpy
@@ -33,11 +34,28 @@ def promotion(source, result):
 
 
 class EventIdentity(unittest.TestCase):
+    def test_private_verification_uses_only_read_only_checkout_credentials(self):
+        workflow = yaml.load(
+            (ROOT / ".github/workflows/verify-promotion.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        self.assertEqual(workflow["permissions"], {"contents": "read", "pull-requests": "read"})
+        verify = workflow["jobs"]["verify"]
+        self.assertNotIn("permissions", verify)
+        self.assertNotIn("environment", verify)
+        checkout = next(
+            step for step in verify["steps"] if step.get("uses", "").startswith("actions/checkout@")
+        )
+        self.assertEqual(checkout["with"], {"fetch-depth": "0", "persist-credentials": "true"})
+        self.assertNotIn("secrets.", str(workflow))
+
     def test_exact_merged_review(self):
         source, result = "a" * 40, "b" * 40
         verify = PROMOTION["promotion_length"]
         pr = promotion(source, result)
         self.assertEqual(verify(pr, REPO, source, result), 2)
+        for count in (0, -1, True, None, "2"):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "commit count"):
+                verify(pr | {"commits": count}, REPO, source, result)
         for field, value in (("merged", False), ("merge_commit_sha", source)):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 verify(pr | {field: value}, REPO, source, result)
@@ -120,11 +138,13 @@ class SyntheticRefs(unittest.TestCase):
         self.git("cherry-pick", self.first, self.source)
         self.result = self.git("rev-parse", "HEAD")
         self.assertNotEqual(self.source, self.result)
-        self.git("push", self.remote, "dev", "main")
+        self.git("push", self.remote, "dev", "main", "dev:refs/pull/7/head")
         self.enterContext(contextlib.chdir(self.checkout))
 
     def verify(self):
-        return PROMOTION["verify"](self.remote, self.source, self.result, 2)
+        self.observed = io.StringIO()
+        with contextlib.redirect_stdout(self.observed):
+            return PROMOTION["verify"](self.remote, 7, self.source, self.result, 2)
 
     def tip(self, branch):
         return self.git("--git-dir", self.remote, "rev-parse", "refs/heads/" + branch)
@@ -132,10 +152,16 @@ class SyntheticRefs(unittest.TestCase):
     def test_read_only_replay_and_already_synchronized(self):
         for _ in range(2):
             self.assertIn("Owner review required", self.verify())
+            self.assertEqual(
+                self.observed.getvalue(), f"Observed dev={self.source} main={self.result}\n"
+            )
             self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, self.result))
         # Seed the already-synchronized case independently of the verifier.
         self.git("--git-dir", self.remote, "update-ref", "refs/heads/dev", self.result, self.source)
         self.assertEqual(self.verify(), "Already synchronized.")
+        self.assertEqual(
+            self.observed.getvalue(), f"Observed dev={self.result} main={self.result}\n"
+        )
         self.assertEqual(self.tip("dev"), self.result)
 
     def test_cli_rejects_apply(self):
@@ -172,9 +198,13 @@ class SyntheticRefs(unittest.TestCase):
 
         with patch.dict(PROMOTION["verify"].__globals__, check_tips=advance_after_check):
             self.verify()
+        self.assertEqual(
+            self.observed.getvalue(), f"Observed dev={self.source} main={self.result}\n"
+        )
         self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, advanced))
         with self.assertRaisesRegex(ValueError, "main has moved"):
             self.verify()
+        self.assertEqual(self.observed.getvalue(), f"Observed dev={self.source} main={advanced}\n")
 
     def test_advanced_dev_is_preserved(self):
         self.git("checkout", "dev")
@@ -182,7 +212,31 @@ class SyntheticRefs(unittest.TestCase):
         self.git("push", self.remote, "dev")
         with self.assertRaisesRegex(ValueError, "dev has advanced"):
             self.verify()
+        self.assertEqual(self.observed.getvalue(), f"Observed dev={advanced} main={self.result}\n")
         self.assertEqual((self.tip("dev"), self.tip("main")), (advanced, self.result))
+
+    def test_main_change_during_history_walk_is_reported_as_drift(self):
+        advanced = self.commit("fix", "new", "concurrent hotfix")
+        original_history = PROMOTION["feature_history"]
+
+        def walk(revision, count):
+            history = original_history(revision, count)
+            if revision == self.source:
+                self.git("push", self.remote, "main")
+            return history
+
+        with (
+            patch.dict(PROMOTION["verify"].__globals__, feature_history=walk),
+            self.assertRaisesRegex(ValueError, "main has moved"),
+        ):
+            self.verify()
+        self.assertEqual(self.observed.getvalue(), f"Observed dev={self.source} main={advanced}\n")
+
+    def test_absent_dev_is_reported_with_current_main_sha(self):
+        self.git("--git-dir", self.remote, "update-ref", "-d", "refs/heads/dev", self.source)
+        with self.assertRaisesRegex(ValueError, "dev has advanced"):
+            self.verify()
+        self.assertEqual(self.observed.getvalue(), f"Observed dev=missing main={self.result}\n")
 
     def test_changed_main_or_changed_feature_history_keeps_dev(self):
         self.commit("fix", "hotfix", "emergency change")
@@ -199,11 +253,17 @@ class SyntheticRefs(unittest.TestCase):
         self.git("merge", "--squash", "dev")
         self.git("commit", "-m", "all features")
         self.result = self.git("rev-parse", "HEAD")
+        self.git(
+            "push",
+            f"--force-with-lease=refs/heads/main:{self.tip('main')}",
+            self.remote,
+            "HEAD:main",
+        )
         self.assertEqual(
             self.git("rev-parse", self.result + "^{tree}"),
             self.git("rev-parse", self.source + "^{tree}"),
         )
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "linear feature commits|feature history differs"):
             self.verify()
         self.assertEqual(self.tip("dev"), self.source)
 
@@ -227,12 +287,14 @@ esac
         gh.chmod(0o700)
         calls = tmp / "opened"
 
-        def run(status, main_sha):
+        def run(status, main_sha, dev_tree=None, main_tree=None):
+            if dev_tree is None:
+                dev_tree = self.git("rev-parse", self.source + "^{tree}")
+            if main_tree is None:
+                main_tree = self.git("rev-parse", main_sha + "^{tree}")
             comparison = {
                 "status": status,
-                "base_commit": {
-                    "commit": {"tree": {"sha": self.git("rev-parse", main_sha + "^{tree}")}}
-                },
+                "base_commit": {"commit": {"tree": {"sha": main_tree}}},
             }
             env = os.environ | {
                 "PATH": f"{tmp}:{os.environ['PATH']}",
@@ -241,7 +303,7 @@ esac
                 "GITHUB_REPOSITORY": REPO,
                 "GITHUB_REPOSITORY_OWNER": "owner",
                 "COMPARISON": json.dumps(comparison),
-                "DEV_TREE": self.git("rev-parse", self.source + "^{tree}"),
+                "DEV_TREE": dev_tree,
                 "CALLS": str(calls),
             }
             return subprocess.run(
@@ -258,6 +320,12 @@ esac
         self.assertEqual(replay.returncode, 0, replay.stderr)
         self.assertIn("same tree", replay.stdout)
         self.assertFalse(calls.exists())
+
+        for malformed in ({"main_tree": "123"}, {"dev_tree": ""}, {"dev_tree": "g" * 40}):
+            with self.subTest(malformed=malformed):
+                unproven = run("ahead", self.base, **malformed)
+                self.assertNotEqual(unproven.returncode, 0)
+                self.assertFalse(calls.exists())
 
         hotfix = self.commit("fix", "new", "urgent change")
         divergent = run("diverged", hotfix)

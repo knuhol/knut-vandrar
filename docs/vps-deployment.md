@@ -197,7 +197,7 @@ Install the matching public key in the VPS deployment account's `authorized_keys
 
 The workflow assumes the environment checkouts are at `/srv/knut-vandrar/dev` and `/srv/knut-vandrar/prod`. If you choose different locations, update the paths in `.github/workflows/ci.yml`.
 
-Protect application `dev` and `main` from direct agent writes. Require the reviewed PR, successful validation checks and applicable owner-approved deployment. Only the owner merges into either branch. Keep the token that opens promotion PRs separate from deployment and branch-update credentials. Post-promotion Actions verification has read-only access. The owner checks actual rulesets, environment reviewers, bypass actors and secret locations before enabling release. A skipped deployment check supplies no evidence that a release was deployed.
+Protect application `dev` and `main` from direct agent writes. Require the reviewed PR, successful validation checks and applicable owner-approved deployment. Only the owner merges into either branch. Keep the token that opens promotion PRs separate from deployment and branch-update credentials. Post-promotion Actions verification has read-only access. The owner checks actual rulesets, environment reviewers, bypass actors and secret locations before enabling release. On every PR targeting `main`, the required **Deploy to VPS** check fails unless the eligible development deployment succeeded. PRs targeting `dev` or the integration branch run validation and skip deployment.
 
 ## Branch behavior
 
@@ -207,9 +207,9 @@ Protect application `dev` and `main` from direct agent writes. Require the revie
 
 ### Verifying a merged promotion
 
-The read-only **Verify merged promotion** workflow checks the merged PR and reports the observed development and main branch state. For manual replay, select `main` and supply the original PR number, reviewed dev SHA and promoted main SHA. Verification compares the base tree and each linear feature's complete tree, author and message in order. A GitHub rebase can change commit IDs.
+The read-only **Verify merged promotion** workflow checks the merged PR and reports both branch SHAs from one Git ref advertisement, including when a tip has advanced. For manual replay, select `main` and supply the original PR number, reviewed dev SHA and promoted main SHA. Verification compares the base tree and each linear feature's complete tree, author and message in order. A GitHub rebase can change commit IDs.
 
-The owner can repeat the check from a full Git checkout with the GitHub CLI authenticated for the repository. Supply the precise recorded inputs:
+The owner can repeat the check from a full Git checkout with the GitHub CLI authenticated for the repository. A private repository also requires Git HTTPS read access. Supply the precise recorded inputs:
 
 ```sh
 python scripts/verify-promotion.py --repo "$repository" --pr "$promotion_pr" \

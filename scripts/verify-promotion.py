@@ -29,7 +29,7 @@ def promotion_length(pr: dict, repository: str, source: str, result: str) -> int
         "Source or result differs from the exact reviewed promotion.",
     )
     count = pr["commits"]
-    require(isinstance(count, int) and count > 0, "Missing reviewed commit count.")
+    require(type(count) is int and count > 0, "Expected a positive reviewed commit count.")
     return count
 
 
@@ -50,18 +50,37 @@ def feature_history(tip: str, count: int) -> list[str]:
 def check_tips(remote: str, source: str, result: str) -> bool:
     lines = output("git", "ls-remote", "--refs", remote, "refs/heads/dev", "refs/heads/main")
     tips = {ref: sha for sha, ref in (line.split() for line in lines.splitlines())}
-    require(tips.get("refs/heads/main") == result, "main has moved from the reviewed result.")
     dev = tips.get("refs/heads/dev")
+    main = tips.get("refs/heads/main")
+    print(f"Observed dev={dev or 'missing'} main={main or 'missing'}", flush=True)
+    require(main == result, "main has moved from the reviewed result.")
     require(dev in {source, result}, "dev has advanced or diverged. Reconcile it by review.")
     return dev == result
 
 
-def verify(remote: str, source: str, result: str, count: int) -> str:
-    require(
-        feature_history(source, count) == feature_history(result, count),
-        "The promoted feature history differs. Review the base, commit messages and trees.",
-    )
-    if check_tips(remote, source, result):
+def verify(remote: str, pr_number: int, source: str, result: str, count: int) -> str:
+    try:
+        subprocess.run(
+            [
+                "git",
+                "fetch",
+                "--no-tags",
+                "--no-write-fetch-head",
+                remote,
+                "refs/heads/main",
+                "refs/heads/dev",
+                f"refs/pull/{pr_number}/head",
+            ],
+            check=True,
+        )
+        require(
+            feature_history(source, count) == feature_history(result, count),
+            "The promoted feature history differs. Review the base, commit messages and trees.",
+        )
+    finally:
+        # Observe both tips after the walk, even if a ref disappeared during the fetch.
+        synchronized = check_tips(remote, source, result)
+    if synchronized:
         return "Already synchronized."
     return "Verified promotion. dev still identifies the reviewed source. Owner review required."
 
@@ -81,21 +100,7 @@ def main() -> None:
     pr = json.loads(output("gh", "api", f"repos/{args.repo}/pulls/{args.pr}"))
     count = promotion_length(pr, repository["full_name"], args.source, args.result)
     # Read evidence from the verified repository even if local origin is a fork.
-    remote = repository["clone_url"]
-    subprocess.run(
-        [
-            "git",
-            "fetch",
-            "--no-tags",
-            "--no-write-fetch-head",
-            remote,
-            "refs/heads/main",
-            "refs/heads/dev",
-            f"refs/pull/{args.pr}/head",
-        ],
-        check=True,
-    )
-    print(verify(remote, args.source, args.result, count))
+    print(verify(repository["clone_url"], args.pr, args.source, args.result, count))
 
 
 if __name__ == "__main__":

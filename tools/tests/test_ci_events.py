@@ -68,7 +68,11 @@ class CIEvents(unittest.TestCase):
     def test_validation_jobs_are_available_without_deployment_authority(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
         self.assertEqual(set(self.workflow["on"]), {"pull_request", "push", "workflow_dispatch"})
-        self.assertEqual(set(self.workflow["on"]["pull_request"]), {"branches"})
+        self.assertEqual(set(self.workflow["on"]["pull_request"]), {"branches", "types"})
+        self.assertCountEqual(
+            self.workflow["on"]["pull_request"]["types"],
+            ["opened", "synchronize", "reopened", "edited"],
+        )
         self.assertCountEqual(
             self.workflow["on"]["pull_request"]["branches"], ["main", "dev", INTEGRATION]
         )
@@ -166,6 +170,42 @@ printf '%s\\n' "$PROTECTION"
                 self.assertTrue(self.reporter_runs("", preflight, "production"))
                 self.assertEqual(self.report_succeeds(preflight, deploy), passed)
         self.assertTrue(self.reporter_runs("", "failure", "none"))
+
+    def test_same_revision_retargeted_to_main_requires_fresh_deployment(self):
+        trigger = self.workflow["on"]["pull_request"]
+        classify = self.workflow["jobs"]["release_event"]["steps"][0]["run"]
+        for old_base, head, repo, expected_environment in (
+            ("dev", "feature", REPOSITORY, "none"),
+            (INTEGRATION, "dev", "fork/project", "none"),
+            (INTEGRATION, "Dev", REPOSITORY, "none"),
+            (INTEGRATION, "dev", REPOSITORY, "development"),
+        ):
+            with self.subTest(old_base=old_base, head=head, repo=repo):
+                source = {"ref": head, "repo": {"full_name": repo}, "sha": "a" * 40}
+                for action, base in (("opened", old_base), ("edited", "main")):
+                    payload = {
+                        "repository": {"full_name": REPOSITORY},
+                        "action": action,
+                        "pull_request": {
+                            "state": "open",
+                            "base": {"ref": base, "repo": {"full_name": REPOSITORY}},
+                            "head": source,
+                        },
+                    }
+                    if action == "edited":
+                        payload["changes"] = {"base": {"ref": {"from": old_base}}}
+                    self.assertIn(action, trigger["types"])
+                    self.assertIn(base, trigger["branches"])
+                    environment = selected_environment(classify, "pull_request", payload)
+                    self.assertEqual(
+                        environment, expected_environment if base == "main" else "none"
+                    )
+                    self.assertEqual(
+                        self.reporter_runs(base, "success", environment), base == "main"
+                    )
+                # The new main check must fail if there is no successful protected deployment,
+                # including when the source qualifies but fresh owner approval has not been given.
+                self.assertFalse(self.report_succeeds("success", "skipped"))
 
     def test_synthetic_events(self):
         # Expected outcomes are CI selection, protected deployment, and its required status.
