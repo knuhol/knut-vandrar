@@ -59,9 +59,12 @@ class SecretScanTests(unittest.TestCase):
                 workflow.parent.mkdir(parents=True)
                 marker = "KV47_PRIVATE_TEST_CANARY_" + "dollar"
                 neighbor = "9qX7zKm2a8B3wF4D6xLp" * 2
-                workflow.write_text(
-                    f"  OPENAI_API_KEY: {marker}\n  OPENAI_API_KEY: {neighbor}\n"
-                )
+                workflow.write_text(f"  OPENAI_API_KEY: {marker}\n  OPENAI_API_KEY: {neighbor}\n")
                 git("add", ".github/workflows/ci.yml")
                 findings = scan(binary, "git", repo, "--pre-commit", "--staged")
                 self.assertEqual(findings, {(".github/workflows/ci.yml", 2, "generic-api-key")})
+                with tempfile.TemporaryDirectory() as working:
+                    copy = Path(working) / ".github/workflows/ci.yml"
+                    copy.parent.mkdir(parents=True)
+                    copy.write_bytes(workflow.read_bytes())
+                    self.assertEqual(scan(binary, "dir", Path(working)), findings)

@@ -34,9 +34,9 @@ def scan(binary, command, target, *options):
         "--report-path",
         "-",
         *options,
-        str(target),
+        "." if command == "dir" else str(target),
     ]
-    completed = subprocess.run(args, cwd=ROOT, capture_output=True)
+    completed = subprocess.run(args, cwd=target if command == "dir" else ROOT, capture_output=True)
     if completed.returncode not in (0, 1):
         raise ValueError(
             f"Gitleaks could not complete its {command} scan (exit {completed.returncode})."

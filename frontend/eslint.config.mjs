@@ -501,7 +501,30 @@ export default typescriptEslint.config(
       'import/named': ['error'],
       'import/default': ['error'],
       'import/namespace': ['error'],
-      'import/no-restricted-paths': ['error'],
+      'import/no-restricted-paths': [
+        'error',
+        {
+          basePath: configDirectory,
+          zones: [
+            {
+              target: ['./src/admin', './src/app/admin'],
+              from: './src/styles',
+              except: ['./developerTokens.css'],
+              message: 'Keep public styling out of admin.',
+            },
+            {
+              target: ['./src/admin', './src/app/admin'],
+              from: './src/app/globals.css',
+              message: 'Admin owns its stylesheet entry.',
+            },
+            {
+              target: './src/config/public.ts',
+              from: ['./src/config/server.ts', './src/admin/config.ts', './src/preview/config.ts'],
+              message: 'Browser config may only depend on intentionally public values.',
+            },
+          ],
+        },
+      ],
       'import/no-absolute-path': ['error'],
       'import/no-dynamic-require': ['error'],
       'import/no-webpack-loader-syntax': ['error'],
@@ -574,5 +597,4 @@ export default typescriptEslint.config(
     files: ['src/app/**/{not-found,global-not-found}.tsx'],
     rules: { 'unicorn/filename-case': 'off' },
   },
-
 )
