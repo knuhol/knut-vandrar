@@ -1,8 +1,59 @@
-name: knut-vandrar
+name: knut-vandrar-unbound
 
 services:
+  # Setup binds local persistent stores. The checker mounts them read-only before PostgreSQL can start.
+  storage-check:
+    image: python:${PYTHON_VERSION:-setup-required}-slim
+    command: ["python", "-B", "/check.py", "check-mounted"]
+    network_mode: none
+    read_only: true
+    environment:
+      LOCAL_PROJECT: ${COMPOSE_PROJECT_NAME}
+      LOCAL_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
+    volumes:
+      - type: bind
+        source: ./docker-compose.override.yml
+        target: /binding.json
+        read_only: true
+        bind: { create_host_path: false }
+      - ./scripts/local_storage.py:/check.py:ro
+      - ./.nvmrc:/runtime/node:ro
+      - ./.python-version:/runtime/python:ro
+      - type: bind
+        source: ./.kv-storage-checkout
+        target: /current-checkout
+        read_only: true
+        bind: { create_host_path: false }
+      - type: volume
+        source: postgres_data_v18
+        target: /stores/postgres
+        read_only: true
+        volume: { nocopy: true }
+      - type: volume
+        source: gallery_media
+        target: /stores/gallery
+        read_only: true
+        volume: { nocopy: true }
+      - type: volume
+        source: admin_sessions
+        target: /stores/sessions
+        read_only: true
+        volume: { nocopy: true }
+      - type: bind
+        source: ${MEDIA_ROOT:-./backend/.media}/tracks
+        target: /stores/tracks
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ./frontend/.preview
+        target: /stores/preview
+        read_only: true
+        bind: { create_host_path: false }
   postgres:
     image: postgres:18.6-alpine
+    depends_on:
+      storage-check:
+        condition: service_completed_successfully
     command: ["postgres", "-p", "${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}"]
     environment:
       POSTGRES_DB: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
@@ -12,10 +63,6 @@ services:
       - "${POSTGRES_PORT:?Set POSTGRES_PORT in .env}:${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}"
     volumes:
       - postgres_data_v18:/var/lib/postgresql
-    networks:
-      default:
-        aliases:
-          - ${DATABASE_SERVICE_HOST:?Set DATABASE_SERVICE_HOST in .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -p ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env} -U ${POSTGRES_USER:?Set POSTGRES_USER in .env} -d ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}"]
       interval: 10s
@@ -28,11 +75,11 @@ services:
       dockerfile: backend/Dockerfile
       target: ${DOCKER_TARGET:?Set DOCKER_TARGET in .env}
       args:
-        PYTHON_VERSION: ${PYTHON_VERSION:?Set PYTHON_VERSION from .python-version}
         API_PORT: ${API_PORT:?Set API_PORT in .env}
         API_HOST: ${API_HOST:?Set API_HOST in .env}
     environment: &backend-database-environment
-      DATABASE_SERVICE_HOST: ${DATABASE_SERVICE_HOST:?Set DATABASE_SERVICE_HOST in .env}
+      DATABASE_SERVICE_HOST: postgres
+      DATABASE_URL: ""
       POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}
       POSTGRES_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
@@ -46,7 +93,10 @@ services:
       - ./backend:/app
       - gallery_media:/media
       # Share workstation-imported GPX files with the container exporter and API.
-      - ${MEDIA_ROOT:-./backend/.media}/tracks:/media/tracks
+      - type: bind
+        source: ${MEDIA_ROOT:-./backend/.media}/tracks
+        target: /media/tracks
+        bind: { create_host_path: false }
     command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
     depends_on:
       postgres:
@@ -77,9 +127,11 @@ services:
         condition: service_completed_successfully
 
   translation-worker:
+    profiles: ["translations"]
     build: *backend-build
     environment:
-      DATABASE_SERVICE_HOST: ${DATABASE_SERVICE_HOST:?Set DATABASE_SERVICE_HOST in .env}
+      DATABASE_SERVICE_HOST: postgres
+      DATABASE_URL: ""
       POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}
       POSTGRES_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
@@ -103,7 +155,6 @@ services:
       dockerfile: frontend/Dockerfile
       target: ${DOCKER_TARGET:?Set DOCKER_TARGET in .env}
       args:
-        NODE_VERSION: ${NODE_VERSION:?Set NODE_VERSION from .nvmrc}
         FRONTEND_INTERNAL_PORT: ${FRONTEND_INTERNAL_PORT:?Set FRONTEND_INTERNAL_PORT in .env}
         NEXT_PUBLIC_SOURCE_REVISION: ${NEXT_PUBLIC_SOURCE_REVISION:-}
     environment:
@@ -115,6 +166,7 @@ services:
       ADMIN_ORIGIN: ${ADMIN_ORIGIN:-}
       SITE_URL: ${SITE_URL:-}
       ADMIN_SESSION_DATABASE: /admin-data/sessions.sqlite
+      DEV_GATE_DATABASE: /app/.preview/attempts.sqlite
       INTERNAL_API_URL: http://backend:${API_PORT}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in .env}
       NEXT_PUBLIC_SOURCE_REVISION: ${NEXT_PUBLIC_SOURCE_REVISION:-}
@@ -125,6 +177,10 @@ services:
     volumes:
       - admin_sessions:/admin-data
       - ./frontend:/app
+      - type: bind
+        source: ./frontend/.preview
+        target: /app/.preview
+        bind: { create_host_path: false }
       - frontend_node_modules:/app/node_modules
       - frontend_next:/app/.next
     command: ["sh", "./scripts/docker-entrypoint.sh"]
@@ -143,10 +199,10 @@ services:
         condition: service_healthy
 
 volumes:
-  gallery_media:
-  admin_sessions:
-  postgres_data_v18:
-    name: knut-vandrar_postgres_data_v18
+  # Setup supplies the exact physical names. External stores survive ordinary Compose cleanup.
+  gallery_media: { external: true }
+  admin_sessions: { external: true }
+  postgres_data_v18: { external: true }
   frontend_node_modules:
   frontend_next:
 

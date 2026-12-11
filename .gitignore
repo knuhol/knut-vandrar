@@ -46,6 +46,8 @@ backups/
 
 # Docker
 docker-compose.override.yml
+.kv-storage-checkout/
+.kv-binding-*
 Dockerfile.dockerignore
 
 # Logs and temporary files

@@ -36,6 +36,10 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5
 
 
+class WorkerConfigurationError(RuntimeError):
+    """The worker cannot safely begin processing the queue."""
+
+
 def claim_key(token: UUID) -> int:
     return int.from_bytes(token.bytes[:8], byteorder="big", signed=True)
 
@@ -167,7 +171,7 @@ def dispatched_attempt(db: Session, job_id: UUID, token: UUID) -> TranslationJob
 
 
 def process_job(
-    db: Session, job_id: UUID, token: UUID, translate: Callable[..., FieldResult]
+    db: Session, job_id: UUID, token: UUID, translate: Callable[..., FieldResult], *, api_key: str
 ) -> None:
     with db.begin():
         work = locked_work(db, job_id, token)
@@ -176,17 +180,15 @@ def process_job(
         job, unit = work
         args = {"locale": unit.locale, "source": unit.source, "configuration": job.configuration}
         profile = job.profile_fingerprint
-        if settings.openai_api_key and job.configuration is not None:
+        if job.configuration is not None:
             job.dispatched_at = now_utc()
             job.provider_outcome = "pending"
             job.attempts += 1
     result: FieldResult | None = None
     try:
-        if not settings.openai_api_key:
-            raise ProviderFailure("authentication", "Configure the OpenAI API key before retrying")
         if args["configuration"] is None:
             raise ProviderFailure("configuration", "The effective request configuration is missing")
-        result = translate(api_key=settings.openai_api_key, **args)
+        result = translate(api_key=api_key, **args)
         try:
             value = unit.field.clean(result.text)
             if not present(value):
@@ -267,6 +269,9 @@ def run_once(
     translate: Callable[..., FieldResult] = translate_field,
     factory: sessionmaker[Session] | None = None,
 ) -> bool:
+    api_key = settings.openai_api_key
+    if not api_key:
+        raise WorkerConfigurationError("Set OPENAI_API_KEY before starting the translation worker")
     factory = factory or SessionLocal
     engine = cast(Engine, factory.kw["bind"])
     with engine.connect() as connection, factory(bind=connection) as db:
@@ -276,7 +281,7 @@ def run_once(
             return False
         job_id, token = claim
         try:
-            process_job(db, job_id, token, translate)
+            process_job(db, job_id, token, translate, api_key=api_key)
         finally:
             if engine.dialect.name == "postgresql":
                 with db.begin():
@@ -290,6 +295,8 @@ def run_forever() -> None:
         try:
             if not run_once():
                 sleep(3)
+        except WorkerConfigurationError:
+            raise
         except Exception:
             logger.exception("Translation worker error")
             sleep(3)

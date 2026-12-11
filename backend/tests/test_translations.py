@@ -59,6 +59,37 @@ def request_model(client: TestClient, model: str = "test-model") -> int:
     return int(response.json()["queued"])
 
 
+@pytest.mark.parametrize("abandoned_claim", [False, True])
+def test_keyless_worker_start_preserves_populated_queue(
+    client: TestClient,
+    worker_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    abandoned_claim: bool,
+) -> None:
+    location(client)
+    assert request_model(client) == 6
+    with worker_factory.begin() as db:
+        if abandoned_claim:
+            job = db.scalars(select(TranslationJob).order_by(TranslationJob.id)).first()
+            assert job is not None
+            job.status = "running"
+            job.provider_outcome = "pending"
+
+    snapshot = select(TranslationJob.__table__).order_by(TranslationJob.id)
+    with worker_factory() as db:
+        before = db.execute(snapshot).all()
+
+    monkeypatch.setattr(worker, "settings", replace(settings, openai_api_key=None))
+    monkeypatch.setattr(worker, "SessionLocal", worker_factory)
+    monkeypatch.setattr(worker, "sleep", lambda _: pytest.fail("Invalid configuration retried"))
+    monkeypatch.setattr(field_provider, "urlopen", lambda *a, **k: pytest.fail("Provider called"))
+    with pytest.raises(worker.WorkerConfigurationError, match="OPENAI_API_KEY"):
+        worker.run_forever()
+
+    with worker_factory() as db:
+        assert db.execute(snapshot).all() == before
+
+
 def test_model_queue_is_explicit_and_field_specific(
     client: TestClient, worker_factory: sessionmaker[Session]
 ) -> None:
@@ -315,7 +346,11 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
             set_source(editor, "tag", store, {"name": "New source"})
             apply_action(editor, read_unit(editor, field, owner_id, "sv"), "save", "Mänsklig")
         worker.process_job(
-            db, job_id, second[1], lambda **_: pytest.fail("Superseded claim called provider")
+            db,
+            job_id,
+            second[1],
+            lambda **_: pytest.fail("Superseded claim called provider"),
+            api_key="mock-key",
         )
         worker.record_failure(db, job_id, second[1], ProviderFailure("network", "Late failure"))
         job = db.get(TranslationJob, job_id)
@@ -483,7 +518,7 @@ def test_native_postgres_crash_after_dispatch_is_terminal(
         claim = worker.claim_job(db)
         assert claim is not None
         with pytest.raises(WorkerCrash):
-            worker.process_job(db, *claim, accepted_then_crashed)
+            worker.process_job(db, *claim, accepted_then_crashed, api_key="fake-test-key")
         connection.invalidate()
     assert not worker.run_once(
         lambda **_: pytest.fail("Uncertain call was resubmitted"), migrated_postgres

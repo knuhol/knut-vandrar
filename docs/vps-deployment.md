@@ -5,6 +5,10 @@ the Google/Bing launch checklist, and sitemap and sharing-image configuration.
 
 After validation and owner approval, CI deploys the current head of an open `dev` → `main` promotion to `dev.vandrar.se` and the current `main` push to `knut.vandrar.se`.
 
+## Translation processing
+
+Enable the `translations` Compose profile in an environment only when its operator intends to process explicitly submitted jobs. Set `COMPOSE_PROFILES=translations` in that deployment environment’s private configuration together with its provider credential. A missing provider key stops the enabled worker before it recovers or claims any job. Ordinary site and tracking startup do not require the profile. A profile change applies to future starts. When disabling processing or switching installations, quiesce the existing worker before changing the binding and verify the stopped state.
+
 ## VPS preparation
 
 Run these steps as the account that owns Docker deployments. Replace `<repository-url>` with the repository's SSH clone URL.

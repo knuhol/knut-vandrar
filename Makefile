@@ -1,4 +1,4 @@
-.PHONY: generate-api generate-api-docker check-api check-backup-artifacts translations-retranslate format-check format-fix lint test check
+.PHONY: setup generate-api generate-api-docker check-api check-backup-artifacts translations-retranslate format-check format-fix lint test check
 
 BACKEND_PYTHON ?= .venv/bin/python
 
@@ -40,3 +40,6 @@ check-backup-artifacts:
 	cd backend && $(BACKEND_PYTHON) ../scripts/check-backup-artifacts.py
 
 check: check-backup-artifacts format-check lint test check-api
+
+setup:
+	python3 scripts/local_storage.py setup
