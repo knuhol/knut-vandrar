@@ -13,7 +13,7 @@ compose=(docker compose)
 case "$environment" in
   local)
     config=.env
-    compose+=(-f docker-compose.yml)
+    compose=("$root/scripts/compose.sh")
     ;;
   dev|prod)
     if [[ "$environment" == dev ]]; then name=development; else name=production; fi
@@ -25,7 +25,7 @@ case "$environment" in
   *) printf 'Invalid deployment environment.\n' >&2; exit 2 ;;
 esac
 [[ -r "$config" ]] || { printf 'Missing configuration for %s.\n' "$environment" >&2; exit 1; }
-compose+=(--env-file "$config")
+if [[ "$environment" != local ]]; then compose+=(--env-file "$config"); fi
 case "$service" in
   backend)
     revision="$(git rev-parse HEAD)"

@@ -6,7 +6,7 @@ The application software is licensed under [GNU AGPL-3.0-only](LICENSE). Persona
 
 See the [search and sharing guide](docs/search-and-sharing.md) for production metadata, crawler policies, sitemap discovery, sharing screenshots, and Google/Bing ownership setup.
 
-Runtime versions are defined only in `.nvmrc` and `.python-version`, and CI reads those files. Docker builds use the official Node Alpine and Python slim images with the versions from those files. `./scripts/compose.sh` exports `NODE_VERSION` and `PYTHON_VERSION` for Compose; use it because the Compose files require both build arguments. Use `nvm install` and `nvm use` locally; Python version managers such as pyenv can read `.python-version`.
+Runtime versions are defined only in `.nvmrc` and `.python-version`, and CI reads those files. Docker builds use the official Node Alpine and Python slim images with the versions from those files. `make setup` reads both runtime files into the local Compose override. Use `nvm install` and `nvm use` locally; Python version managers such as pyenv can read `.python-version`.
 
 npm saves exact dependency versions via `.npmrc`; keep direct dependency pins exact and synchronize both npm lockfiles when updating them. Python installs use `backend/constraints.txt` to pin transitive dependencies; keep it aligned with the pins in `pyproject.toml` and `requirements.txt`.
 
@@ -15,12 +15,11 @@ npm saves exact dependency versions via `.npmrc`; keep direct dependency pins ex
 Install Docker Desktop (or Docker Engine with the Compose plugin), then run this from the repository root:
 
 ```sh
-# First run only, and only if .env does not already exist.
-cp .env.example .env
+make setup
 ./scripts/compose.sh up --build
 ```
 
-Compose starts PostgreSQL, waits for its health check, applies Alembic migrations, then starts the API, translation worker, and frontend. `.env` is the source for local configuration. `.env.example` has the same variables and structure with safe local placeholders. The PostgreSQL database name, user, and password are required. Set `OPENAI_API_KEY` for the admin API to list available models and for the worker to process explicitly requested translations. The key needs read access to OpenAI’s Models endpoint. The existing host-run `DATABASE_URL` is preserved; Compose creates its container URL from the PostgreSQL variables because containers use Docker service DNS rather than the host address.
+Setup creates a missing `.env` from the safe template, binds this checkout to its local PostgreSQL, gallery, tracks, session and preview stores, and records the binding in an ignored Compose override. Both `./scripts/compose.sh up --build` and `docker compose up --build` use that binding. A read-only check must pass before PostgreSQL starts, followed by its health check, migrations, API and frontend. `.env` is the source for local configuration. `.env.example` has the same variables and structure with safe local placeholders. The PostgreSQL database name, user, and password are required. Set `OPENAI_API_KEY` for the admin API to list available models and for the worker to process explicitly requested translations. The key needs read access to OpenAI’s Models endpoint. The translation worker starts only when explicitly selected. For local processing, start it with `./scripts/compose.sh --profile translations up -d translation-worker` and stop it with `./scripts/compose.sh stop translation-worker`. Submitting paid work still requires separate editorial confirmation. The existing host-run `DATABASE_URL` is preserved; Compose creates its container URL from the PostgreSQL variables because containers use Docker service DNS rather than the host address.
 
 The root npm shortcut for the foreground startup command above is `npm run dev`. Other root shortcuts are listed below.
 
@@ -33,7 +32,7 @@ Use the configured host ports from `.env` (shown here with the template defaults
 
 `FRONTEND_PORT`, `BACKEND_PORT`, and `POSTGRES_PORT` are host-published ports. `FRONTEND_INTERNAL_PORT`, `API_PORT`, and `POSTGRES_INTERNAL_PORT` configure the ports inside the containers. The browser uses the public `NEXT_PUBLIC_API_URL`; the backend container uses `DATABASE_SERVICE_HOST` and PostgreSQL's internal port. `127.0.0.1` in the backend health check refers to the backend container itself.
 
-Stop the foreground services with `Ctrl+C`, or run `./scripts/compose.sh down` (shortcut: `npm stop`) to remove containers while preserving volumes. PostgreSQL data persists in the named `postgres_data_v18` volume. `./scripts/compose.sh down -v` removes all project volumes, including the database and frontend caches; use it only when you intentionally want to reset local container data.
+Stop services with Ctrl+C or `./scripts/compose.sh down`. The named database, gallery and session volumes are external to the Compose lifecycle, and tracks and preview attempts remain on the host. Normal shutdown preserves these stores. Keep the local override with its checkout. If setup encounters established storage, review its physical targets and a matched restore before explicitly adopting it. A separate fresh checkout can select empty local storage. The setup command's help describes both choices.
 
 ### Root npm scripts
 
@@ -45,11 +44,10 @@ Run these commands from the repository root:
 | `npm run build`                    | Builds the Compose service images without starting them.                                                                                           |
 | `npm start`                        | Starts the Compose stack in the background without forcing an image rebuild.                                                                       |
 | `npm stop`                         | Stops and removes the Compose containers while preserving volumes.                                                                                 |
-| `npm run fresh`                    | Removes the Compose containers and **all project volumes**, then rebuilds and starts the stack. This deletes local database and other volume data. |
 | `npm run install:all`              | Installs npm workspace dependencies and backend Python requirements for local development outside Docker. Activate `backend/.venv` first.          |
 | `npm run translations:retranslate` | Submits eligible fields up to the confirmed count for one model. Takes `-- --model MODEL --authorized-count COUNT --confirm-paid`.                 |
 
-The Compose commands in this table use `scripts/compose.sh`, which supplies the Node and Python build versions from `.nvmrc` and `.python-version`.
+The Compose commands in this table use `scripts/compose.sh`, which verifies the local checkout binding.
 
 ## VPS deployment
 

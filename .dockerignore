@@ -21,3 +21,8 @@ backend/dev-data
 **/.media-staging/
 tmp/
 frontend/tests/
+
+docker-compose.override.yml
+
+.kv-storage-checkout/
+.kv-binding-*
