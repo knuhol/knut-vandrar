@@ -1,12 +1,15 @@
 """Scan candidate source with the approved Gitleaks CLI and report only safe finding locations."""
 
 import argparse
+import errno
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 
 from bootstrap_tool import install
@@ -16,6 +19,29 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
+
+
+def snapshot_file(root, name, snapshot):
+    """Read only regular files in this checkout, without following a renamed or linked parent."""
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    with ExitStack() as opened:
+        directory = os.open(root, directory_flags)
+        opened.callback(os.close, directory)
+        try:
+            for part in name.parts[:-1]:
+                directory = os.open(part, directory_flags, dir_fd=directory)
+                opened.callback(os.close, directory)
+            fd = os.open(name.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        except OSError as error:
+            if error.errno in (errno.ENOENT, errno.ELOOP, errno.ENOTDIR):
+                return
+            raise
+        opened.callback(os.close, fd)
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            output = snapshot / name
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with os.fdopen(fd, "rb", closefd=False) as source, output.open("wb") as target:
+                shutil.copyfileobj(source, target)
 
 
 def scan(binary, command, target, *options):
@@ -70,7 +96,9 @@ def main():
             )
             base = git("merge-base", "HEAD", tip).decode().strip()
             log_range = f"{base}..HEAD"
-        findings.update(scan(binary, "git", ROOT, "--log-opts", log_range))
+        findings.update(
+            scan(binary, "git", ROOT, "--log-opts", f"--diff-merges=first-parent {log_range}")
+        )
     findings.update(scan(binary, "git", ROOT, "--pre-commit", "--staged"))
     # Include modified and new unignored files without reading the local .env, private stores
     # or untracked symlink destinations. Git can also have a staged and a different working version.
@@ -78,13 +106,7 @@ def main():
     with tempfile.TemporaryDirectory() as working:
         changed = Path(working)
         for raw in filter(None, names):
-            name = Path(os.fsdecode(raw))
-            source = ROOT / name
-            destination = changed / name
-            if source.is_symlink() or not source.is_file():
-                continue
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, destination)
+            snapshot_file(ROOT, Path(os.fsdecode(raw)), changed)
         if any(changed.iterdir()):
             findings.update(scan(binary, "dir", changed))
     for name, line, rule in sorted(findings):

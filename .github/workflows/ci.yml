@@ -49,6 +49,10 @@ jobs:
         run: python scripts/config.py run test frontend-build -- npm --workspace frontend run build
       - name: Check production browser output for the synthetic private canary
         run: python tools/tests/config_artifacts.py bundle
+      - name: Check production theme isolation and browser history
+        run: |
+          node node_modules/playwright-core/cli.js install --with-deps chromium
+          python scripts/config.py run test frontend-build -- node tools/tests/production_browser.mjs "$GITHUB_WORKSPACE/frontend"
 
   backend:
     name: Backend
@@ -141,7 +145,7 @@ jobs:
   docker:
     name: Docker build and health
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
@@ -174,6 +178,8 @@ jobs:
           curl --fail --silent --show-error --output /dev/null "http://localhost:$backend_port/health"
       - name: Verify storage isolation, persistence and matched restore
         run: python3 tools/tests/local_storage_smoke.py
+      - name: Build production images and verify reproducible extension archives
+        run: python scripts/check_builds.py
       - name: Stop services
         if: always()
         run: ./scripts/compose.sh down

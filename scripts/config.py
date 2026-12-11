@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -510,8 +511,12 @@ def run_scope(root, target, scope, command, parent):
         if target == "test":
             native = parent.get("TEST_POSTGRES_URL")
             if native:
+                try:
+                    loopback = ip_address(urlsplit(native).hostname or "").is_loopback
+                except ValueError:
+                    loopback = False
                 require(
-                    urlsplit(native).hostname in ("127.0.0.1", "::1"),
+                    loopback,
                     "TEST_POSTGRES_URL must select a disposable loopback PostgreSQL instance.",
                 )
                 env["TEST_POSTGRES_URL"] = native

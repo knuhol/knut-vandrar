@@ -39,7 +39,7 @@ python3 -m venv .venv
 python -m pip install -c constraints.txt -e ".[dev]"
 ```
 
-From this directory, use Ruff for formatting and linting, and mypy for static type checks:
+From this directory, run Ruff, mypy and the backend test suite. The test command loads the scoped synthetic settings.
 
 ```sh
 python -m ruff format --check .
@@ -47,7 +47,8 @@ python -m ruff format .
 python -m ruff check .
 python -m ruff check --fix .
 python -m mypy
-python -m pytest
+env -u TEST_POSTGRES_URL -u REQUIRE_NATIVE_POSTGRES_TESTS \
+  python3 ../scripts/config.py run test backend -- .venv/bin/python -m pytest --no-cov
 ```
 
 ### Test databases and request identities

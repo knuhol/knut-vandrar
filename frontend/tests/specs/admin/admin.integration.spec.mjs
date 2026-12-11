@@ -2,7 +2,7 @@
 
 import { randomBytes, scryptSync } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -66,11 +66,12 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
   cpSync(path.join(process.cwd(), 'tests/support/adminIntegrationServer.mjs'), launcher)
   let child
   let origin
-  let startupStage = 'starting backend'
+  let stage = 'starting backend'
   // Next also compiles the admin page on its first request in a cold dev server.
   const startup = AbortSignal.timeout(75_000)
   let serverOutput = ''
   async function call(route, method = 'GET', body, cookie, requestOrigin = origin) {
+    stage = `checking ${method} ${route}`
     return fetch(`${origin}${route}`, {
       method,
       signal: AbortSignal.timeout(30_000),
@@ -86,7 +87,7 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
   try {
     backend.listen(0, '127.0.0.1')
     await once(backend, 'listening', { signal: startup })
-    startupStage = 'preparing frontend'
+    stage = 'preparing frontend'
     child = fork(launcher, {
       cwd: project,
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
@@ -113,7 +114,7 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
       }),
     ])
     origin = `http://127.0.0.1:${port}`
-    startupStage = 'warming the admin page, auth handler, and backend proxy'
+    stage = 'warming the admin page, auth handler, and backend proxy'
     const [pageReady, authReady, proxyReady] = await Promise.all([
       fetch(origin + '/admin', { signal: startup }),
       fetch(origin + '/api/admin/auth', { signal: startup }),
@@ -131,7 +132,6 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
       throw new Error(`Unauthenticated proxy readiness returned HTTP ${proxyReady.status}.`)
     }
     await proxyReady.body?.cancel()
-    startupStage = 'running HTTP checks'
     const anonymous = await call('/api/admin/auth')
     expect(await anonymous.json()).toEqual({ authenticated: false })
     expect(anonymous.headers.get('cache-control')).toBe('no-store')
@@ -174,13 +174,52 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
       Cookie: cookie,
       'Content-Type': 'application/octet-stream',
     }
-    const photoUpload = await fetch(`${origin}/api/admin/backend/hikes/test-hike/photos`, {
-      method: 'POST',
-      headers: uploadHeaders,
-      body: new Uint8Array(6_000_000),
-    })
+    function upload(route, method, body) {
+      stage = `uploading ${body.byteLength} bytes with ${method} ${route}`
+      return new Promise((resolve, reject) => {
+        // A size rejection can arrive while a request is still writing. Give each
+        // upload its own connection and require a complete HTTP response.
+        const outgoing = httpRequest(origin + route, {
+          agent: false,
+          method,
+          headers: { ...uploadHeaders, 'Content-Length': body.byteLength },
+        })
+        let receivedResponse = false
+        let offset = 0
+        function writeNext(error) {
+          if (error) {
+            reject(error)
+            return
+          }
+          if (receivedResponse) return
+          if (offset === body.byteLength) {
+            outgoing.end()
+            return
+          }
+          const chunk = body.subarray(offset, offset + outgoing.writableHighWaterMark)
+          offset += chunk.byteLength
+          outgoing.write(chunk, writeNext)
+        }
+        outgoing.once('error', reject)
+        outgoing.once('response', (response) => {
+          receivedResponse = true
+          response.once('error', reject)
+          response.once('end', () => {
+            outgoing.destroy()
+            resolve(response.statusCode)
+          })
+          response.resume()
+        })
+        writeNext()
+      })
+    }
+    const photoStatus = await upload(
+      '/api/admin/backend/hikes/test-hike/photos',
+      'POST',
+      new Uint8Array(6_000_000),
+    )
     // Gallery uploads accept photos larger than 5 MiB
-    expect(photoUpload.status).toBe(200)
+    expect(photoStatus).toBe(200)
     expect(bodyBytes).toBe(6_000_000)
     const coverPath = '/api/admin/backend/hikes/test-hike/photos/cover'
     const selection = { photo_id: 'photo-id', expected: null }
@@ -198,20 +237,20 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     )
     expect(retiredUpload.status).toBe(404)
     const callsBeforeOversized = calls
-    const logoUpload = await fetch(`${origin}/api/admin/backend/locations/test-location/logo`, {
-      method: 'PUT',
-      headers: uploadHeaders,
-      body: new Uint8Array(6_000_000),
-    })
+    const logoStatus = await upload(
+      '/api/admin/backend/locations/test-location/logo',
+      'PUT',
+      new Uint8Array(6_000_000),
+    )
     // Logos retain their existing size limit
-    expect(logoUpload.status).toBe(413)
-    const oversizedPhoto = await fetch(`${origin}/api/admin/backend/hikes/test-hike/photos`, {
-      method: 'POST',
-      headers: uploadHeaders,
-      body: new Uint8Array(25_000_001),
-    })
+    expect(logoStatus).toBe(413)
+    const oversizedStatus = await upload(
+      '/api/admin/backend/hikes/test-hike/photos',
+      'POST',
+      new Uint8Array(25_000_001),
+    )
     // Gallery uploads enforce the 25 MB limit
-    expect(oversizedPhoto.status).toBe(413)
+    expect(oversizedStatus).toBe(413)
     // Rejected uploads must not reach the backend
     expect(calls).toBe(callsBeforeOversized)
     const logo = await call(
@@ -280,7 +319,7 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     expect(rateLimited.headers.get('retry-after')).toBe('900')
   } catch (error) {
     throw new Error(
-      `Admin integration failed while ${startupStage}: ${error.message}.\n${serverOutput
+      `Admin integration failed while ${stage}: ${error.message}.\n${serverOutput
         .replaceAll(password, '[redacted]')
         .replaceAll(token, '[redacted]')
         .replace(/scrypt:[a-f0-9]+:[a-f0-9]+/g, '[redacted]')}`,

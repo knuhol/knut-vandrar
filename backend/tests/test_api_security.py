@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import replace
 
 import pytest
@@ -12,9 +13,12 @@ from knut_vandrar_backend.api import auth
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking import replay
+from tests.conftest import seed_published_hike
 from tests.helpers import (
     TEST_WRITE_TOKEN,
 )
+
+ADMIN_BEARER: dict[str, list[str]] = {"AdminBearer": []}
 
 # Public reads can serve a filtered anonymous response or an editorial preview. All other
 # operations are private. Review this public surface whenever adding a route.
@@ -135,6 +139,28 @@ def test_new_write_routes_inherit_authentication(editor_client: TestClient) -> N
         app.router.routes.remove(route)
 
 
+def documents_access(
+    schema: Mapping[str, object], operation: Mapping[str, object], *, private: bool
+) -> bool:
+    # Each entry in a security array is an alternative. An operation-level array
+    # replaces the schema default, including an explicit empty array on a public read.
+    effective = operation.get("security", schema.get("security", []))
+    expected = [ADMIN_BEARER] if private else []
+    return effective == expected
+
+
+def test_openapi_security_inheritance_and_anonymous_alternatives() -> None:
+    defaults = {"security": [ADMIN_BEARER]}
+    assert documents_access(defaults, {}, private=True)
+    assert not documents_access(defaults, {}, private=False)
+    assert documents_access(defaults, {"security": []}, private=False)
+    assert not documents_access(defaults, {"security": []}, private=True)
+    optional = {"security": [ADMIN_BEARER, {}]}
+    assert not documents_access(defaults, optional, private=True)
+    assert not documents_access(optional, {}, private=True)
+    assert not documents_access({}, {"security": [ADMIN_BEARER, {"OtherScheme": []}]}, private=True)
+
+
 def test_openapi_documents_the_runtime_and_intended_access_policy(
     reader_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -145,7 +171,7 @@ def test_openapi_documents_the_runtime_and_intended_access_policy(
     assert schema["components"]["securitySchemes"]["AdminBearer"]["scheme"] == "bearer"
     seen_public = set()
     for route in iter_route_contexts(app.routes):
-        if not isinstance(route.route, APIRoute) or not route.include_in_schema:
+        if not isinstance(route.route, APIRoute):
             continue
         pending = [route.dependant]
         guards = set()
@@ -155,7 +181,6 @@ def test_openapi_documents_the_runtime_and_intended_access_policy(
             pending.extend(dependency.dependencies)
         for method in route.methods or ():
             assert route.path_format
-            operation = schema["paths"][route.path_format][method.lower()]
             write = method not in auth.READ_METHODS
             if write:
                 assert auth.require_write_auth in guards, (method, route.path_format)
@@ -170,9 +195,16 @@ def test_openapi_documents_the_runtime_and_intended_access_policy(
                     assert reader_client.get(path).status_code == 401, route.path_format
                 else:
                     seen_public.add(route.path_format)
-            assert bool(operation.get("security")) == private, (method, route.path_format)
+            if not route.include_in_schema:
+                assert (method, route.path_format, route.route.endpoint) == (
+                    "POST",
+                    "/_test/published-hikes",
+                    seed_published_hike,
+                ), "Production API routes require a reviewed schema declaration"
+                continue
+            operation = schema["paths"][route.path_format][method.lower()]
+            assert documents_access(schema, operation, private=private), (method, route.path_format)
             if private:
-                assert {"AdminBearer": []} in operation["security"]
                 assert {"401", "503"} <= operation["responses"].keys()
     assert seen_public == PUBLIC_READS
     assert TEST_WRITE_TOKEN not in json.dumps(schema)

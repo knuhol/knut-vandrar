@@ -93,7 +93,7 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
                         "OPENAI_API_KEY": "foreign",
                         "GH_TOKEN": "foreign",
                         "DOTENV_PRIVATE_KEY_PRODUCTION": "foreign",
-                        "TEST_POSTGRES_URL": "postgresql://fixture@127.0.0.1:41413/kv_test",
+                        "TEST_POSTGRES_URL": "postgresql://fixture@127.0.0.2:41413/kv_test",
                         "REQUIRE_NATIVE_POSTGRES_TESTS": "1",
                     },
                 )

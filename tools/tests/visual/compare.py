@@ -1,7 +1,6 @@
-"""Compare two immutable Git revisions using the same real browser and disposable hiking API."""
+"""Compare two immutable Git revisions using one real browser and independently seeded production APIs."""
 
 import argparse
-import contextlib
 import hashlib
 import io
 import json
@@ -9,6 +8,7 @@ import os
 import platform
 import re
 import subprocess
+import sys
 import tarfile
 import tempfile
 from pathlib import Path
@@ -38,11 +38,20 @@ def extract(rev, workspace, paths):
         source.extractall(workspace, filter="data")
 
 
-def prepare(rev, workspace, api_origin):
+def export_revision(rev, workspace):
     extract(
         rev,
         workspace,
-        ["frontend", ".nvmrc", ".python-version", ".npmrc", "package.json", "package-lock.json"],
+        [
+            "backend",
+            "frontend",
+            "maps",
+            ".nvmrc",
+            ".python-version",
+            ".npmrc",
+            "package.json",
+            "package-lock.json",
+        ],
     )
     node = subprocess.check_output(["node", "--version"], text=True).strip().removeprefix("v")
     if (
@@ -50,6 +59,9 @@ def prepare(rev, workspace, api_origin):
         or platform.python_version() != (workspace / ".python-version").read_text().strip()
     ):
         raise ValueError(f"Use the pinned runtimes for both revisions. Mismatch at {rev}.")
+
+
+def build_frontend(workspace, api_origin):
     env = {
         **{
             k: os.environ[k]
@@ -70,6 +82,54 @@ def prepare(rev, workspace, api_origin):
         hashlib.sha256(font.read_bytes()).hexdigest()
         for font in (workspace / "frontend/.next/static").rglob("*.woff*")
     )
+
+
+def capture_revision(rev, role_dir, area, widths, matrix, key, cert, ambient):
+    workspace = role_dir / "source"
+    export_revision(rev, workspace)
+    environment = role_dir / "env"
+    subprocess.run([sys.executable, "-m", "venv", environment], check=True)
+    python = environment / "bin/python"
+    subprocess.run(
+        [
+            python,
+            "-m",
+            "pip",
+            "install",
+            "--disable-pip-version-check",
+            "-c",
+            "constraints.txt",
+            ".[dev]",
+        ],
+        cwd=workspace / "backend",
+        check=True,
+    )
+    with fixture_api.isolated_api(python, workspace, role_dir / "data") as api_origin:
+        fonts = build_frontend(workspace, api_origin)
+        if not fonts:
+            raise RuntimeError("The production build contains no local fonts.")
+        env = {
+            **ambient,
+            "TZ": "UTC",
+            "NODE_ENV": "production",
+            "NEXT_PUBLIC_API_URL": api_origin,
+            "INTERNAL_API_URL": api_origin,
+            "API_WRITE_TOKEN": fixture_api.TOKEN,
+            "VISUAL_CERT": str(cert),
+            "VISUAL_KEY": str(key),
+            "NEXT_TELEMETRY_DISABLED": "1",
+        }
+        capture = subprocess.run(
+            ["node", HERE / "capture.mjs", workspace, area, json.dumps(sorted(widths)), matrix],
+            cwd=workspace / "frontend",
+            env=env,
+            timeout=120 + 90 * len(widths),
+        )
+        manifest = area / "capture.json"
+        if capture.returncode or not manifest.is_file():
+            detail = json.loads(manifest.read_text()).get("failure") if manifest.is_file() else None
+            raise RuntimeError(f"Capture failed: {detail or capture.returncode}")
+    return fonts
 
 
 def breakpoint_changes(base, candidate):
@@ -123,6 +183,10 @@ def main():
         "channelDelta": DELTA,
         "regionFraction": LIMIT,
         "fixture": "juniper",
+        "fixtureAssetSha256": {
+            name: hashlib.sha256(data).hexdigest()
+            for name, data in fixture_api.seed_images().items()
+        },
         "platform": {
             "system": platform.system(),
             "machine": platform.machine(),
@@ -147,21 +211,9 @@ def main():
     os.environ.update(ambient, TZ="UTC", PYTHONDONTWRITEBYTECODE="1")
     report = output / "report.json"
     try:
-        with contextlib.ExitStack() as stack:
-            tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="kv-visual-")))
-            fixture_source = tmp / "fixture-source"
-            extract(
-                args.candidate,
-                fixture_source,
-                [
-                    "backend/src",
-                    "maps",
-                    "frontend/src/styles/tokens.css",
-                    "frontend/src/maps/attribution.json",
-                ],
-            )
-            api_origin = stack.enter_context(fixture_api.serve(tmp, fixture_source))
-            key, cert = Path(tmp) / "localhost.key", Path(tmp) / "localhost.crt"
+        with tempfile.TemporaryDirectory(prefix="kv-visual-") as temporary:
+            tmp = Path(temporary)
+            key, cert = tmp / "localhost.key", tmp / "localhost.crt"
             subprocess.run(
                 [
                     "openssl",
@@ -184,46 +236,25 @@ def main():
                 check=True,
             )
             for role, rev in (("base", args.base), ("candidate", args.candidate)):
-                workspace = Path(tmp) / role
-                fonts = prepare(rev, workspace, api_origin)
-                if not fonts:
-                    raise RuntimeError(f"No local production font files in {role}.")
                 area = output / role
                 area.mkdir()
-                # Run exactly the same scenarios and the candidate workspace's pinned Chromium for both sides.
-                env = {
-                    **ambient,
-                    "TZ": "UTC",
-                    "NODE_ENV": "production",
-                    "NEXT_PUBLIC_API_URL": api_origin,
-                    "INTERNAL_API_URL": api_origin,
-                    "API_WRITE_TOKEN": fixture_api.TOKEN,
-                    "VISUAL_CERT": str(cert),
-                    "VISUAL_KEY": str(key),
-                    "NEXT_TELEMETRY_DISABLED": "1",
+                role_dir = tmp / role
+                role_dir.mkdir()
+                inputs[role + "Source"] = {
+                    "revision": rev,
+                    **{
+                        part + "Tree": subprocess.check_output(
+                            ["git", "rev-parse", rev + ":" + part], cwd=ROOT, text=True
+                        ).strip()
+                        for part in ("backend", "frontend")
+                    },
                 }
-                capture = subprocess.run(
-                    [
-                        "node",
-                        HERE / "capture.mjs",
-                        workspace,
-                        area,
-                        json.dumps(sorted(widths)),
-                        args.matrix,
-                    ],
-                    cwd=workspace / "frontend",
-                    env=env,
-                    timeout=120 + 90 * len(widths),
-                )
-                manifest = area / "capture.json"
-                if capture.returncode or not manifest.is_file():
-                    detail = (
-                        json.loads(manifest.read_text()).get("failure")
-                        if manifest.is_file()
-                        else None
+                try:
+                    inputs[role + "Fonts"] = capture_revision(
+                        rev, role_dir, area, widths, args.matrix, key, cert, ambient
                     )
-                    raise RuntimeError(f"{role} capture failed: {detail or capture.returncode}")
-                inputs[role + "Fonts"] = fonts
+                except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+                    raise RuntimeError(f"{role} {rev}: {error}") from error
         left, right = [
             json.loads((output / role / "capture.json").read_text())
             for role in ("base", "candidate")

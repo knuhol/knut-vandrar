@@ -2,16 +2,20 @@
 
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from functools import cache
 from io import BytesIO
+from pathlib import Path
 from uuid import UUID
 
 HIKE = UUID("a0000000-0000-4000-8000-000000000001")
 LOCATION = UUID("b0000000-0000-4000-8000-000000000001")
+PHOTO = UUID("c0000000-0000-4000-8000-000000000001")
 TITLES = {"en": "Juniper ridge", "sv": "Enåsen", "cs": "Jalovcový hřeben"}
 TOKEN = "visual-fixture-only-" + "x" * 36
 
@@ -48,6 +52,55 @@ def map_tile(elevation=False):
     return output.getvalue()
 
 
+@cache
+def seed_images():
+    # Generate the input once using the coordinator's Pillow. Each backend processes its own copy.
+    return {
+        "landscape.png": landscape(),
+        "tile.png": map_tile(),
+        "dem.png": map_tile(elevation=True),
+    }
+
+
+@contextmanager
+def isolated_api(python, source, directory):
+    """Start this source tree in a fresh interpreter, with private media and SQLite."""
+    directory.mkdir()
+    for name, content in seed_images().items():
+        (directory / name).write_bytes(content)
+    parent, child = socket.socketpair()
+    with (
+        parent,
+        child,
+        subprocess.Popen(
+            [python, "-I", __file__, source, directory, str(child.fileno())],
+            cwd=source,
+            env={
+                key: os.environ[key]
+                for key in ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ")
+                if key in os.environ
+            },
+            pass_fds=(child.fileno(),),
+        ) as worker,
+    ):
+        child.close()
+        try:
+            parent.settimeout(60)
+            with parent.makefile("rb") as ready:
+                port = ready.readline(8).strip()
+            if not port.isdigit() or not 1 <= int(port) <= 65535:
+                raise RuntimeError("The synthetic API exited before reporting its listening port.")
+            yield f"http://127.0.0.1:{int(port)}"
+        finally:
+            # Closing the parent's end also stops the worker if the coordinator itself exits.
+            parent.close()
+            try:
+                worker.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                worker.kill()
+                worker.wait()
+
+
 @contextmanager
 def serve(directory, source):
     import uvicorn
@@ -55,7 +108,8 @@ def serve(directory, source):
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import sessionmaker
 
-    sys.path.insert(0, str(source / "backend/src"))
+    backend_source = (source / "backend/src").resolve()
+    sys.path.insert(0, str(backend_source))
     # Disable legacy discovery as well, so older revisions cannot acquire workstation configuration.
     os.environ.update(
         PYTHON_DOTENV_DISABLED="1",
@@ -68,10 +122,10 @@ def serve(directory, source):
         DEPLOYMENT_ENVIRONMENT="local",
         MEDIA_ROOT=str(directory / "media"),
     )
+    from knut_vandrar_backend import main
     from knut_vandrar_backend.database import dependencies
     from knut_vandrar_backend.database.base import Base
     from knut_vandrar_backend.database.session import create_database_engine
-    from knut_vandrar_backend.main import app
     from knut_vandrar_backend.models.enums import HikeStatus
     from knut_vandrar_backend.models.hike import Hike, HikeTranslation
     from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
@@ -82,6 +136,9 @@ def serve(directory, source):
     )
     from knut_vandrar_backend.translations.fields import FIELDS
 
+    if not Path(main.__file__).resolve().is_relative_to(backend_source):
+        raise RuntimeError("FastAPI was imported from outside the exported backend tree.")
+    app = main.app
     engine = create_database_engine(f"sqlite:///{directory / 'fixture.sqlite'}")
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine, autoflush=False)
@@ -140,6 +197,7 @@ def serve(directory, source):
                 )
             )
         policy = TranslationConfiguration(
+            id=UUID("d0000000-0000-4000-8000-000000000001"),
             name="Fixture content",
             model="fixture",
             reasoning_effort="medium",
@@ -157,8 +215,9 @@ def serve(directory, source):
                     missing=field.default_missing,
                 )
             )
-    art = landscape()
-    tile, dem = map_tile(), map_tile(elevation=True)
+    art = (directory / "landscape.png").read_bytes()
+    tile = (directory / "tile.png").read_bytes()
+    dem = (directory / "dem.png").read_bytes()
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
@@ -178,7 +237,7 @@ def serve(directory, source):
         return await call_next(request)
 
     client = TestClient(app, base_url=origin, headers={"Authorization": f"Bearer {TOKEN}"})
-    photo = client.post(f"/api/hikes/{HIKE}/photos", content=art)
+    photo = client.post(f"/api/hikes/{HIKE}/photos", params={"request_id": str(PHOTO)}, content=art)
     photo.raise_for_status()
     applied = client.put(
         f"/api/hikes/{HIKE}/photos/cover", json={"photo_id": photo.json()["id"], "expected": None}
@@ -199,9 +258,16 @@ def serve(directory, source):
             if not thread.is_alive() or time.monotonic() >= until:
                 raise RuntimeError("The synthetic API failed to start.")
             time.sleep(0.05)
-        yield origin
+        yield sock.getsockname()[1]
     finally:
         server.should_exit = True
         thread.join(timeout=10)
         sock.close()
         engine.dispose()
+
+
+if __name__ == "__main__":
+    source, data, channel = sys.argv[1:]
+    with socket.socket(fileno=int(channel)) as parent, serve(Path(data), Path(source)) as port:
+        parent.sendall(f"{port}\n".encode("ascii"))
+        parent.recv(1)

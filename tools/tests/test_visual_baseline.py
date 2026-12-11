@@ -1,10 +1,15 @@
-"""A small but meaningful visual difference must still fail its own stable region."""
+"""Production visual comparison boundaries and backend source isolation."""
 
+import json
+import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.request import urlopen
 
 from PIL import Image
+from visual.fixture_api import HIKE, isolated_api
 from visual.pixels import LIMIT, compare_png
 
 
@@ -26,3 +31,37 @@ class VisualBudgetTests(unittest.TestCase):
             image.save(b)
             measured, _ = compare_png(a, b, regions)
             self.assertGreater(measured["page"]["ratio"], LIMIT)
+
+
+class VisualBackendTests(unittest.TestCase):
+    def test_backend_only_change_reaches_its_own_collection(self):
+        def read_collection(origin):
+            with urlopen(origin + "/api/hikes/collection?locale=en", timeout=5) as response:
+                return json.load(response)
+
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as work:
+            scratch = Path(work)
+            before, after = scratch / "before", scratch / "after"
+            for side in (before, after):
+                shutil.copytree(root / "backend/src", side / "backend/src")
+                for path in ("maps", "frontend"):
+                    (side / path).symlink_to(root / path, target_is_directory=True)
+            # Change only a throwaway backend. The collection is the actual browser's data source.
+            main = after / "backend/src/knut_vandrar_backend/main.py"
+            with main.open("a") as source:
+                source.write(
+                    '\n@app.middleware("http")\n'
+                    "async def empty_collection(request, call_next):\n"
+                    '    if request.url.path == "/api/hikes/collection":\n'
+                    "        return JSONResponse([])\n"
+                    "    return await call_next(request)\n"
+                )
+            with (
+                isolated_api(sys.executable, before, scratch / "base-data") as base_api,
+                isolated_api(sys.executable, after, scratch / "candidate-data") as candidate_api,
+            ):
+                self.assertEqual(read_collection(candidate_api), [])
+                self.assertEqual([row["id"] for row in read_collection(base_api)], [str(HIKE)])
+                for role in ("base", "candidate"):
+                    self.assertTrue((scratch / (role + "-data") / "fixture.sqlite").is_file())
