@@ -9,7 +9,7 @@ import { messages } from '@/i18n/messages'
 
 test.each([
   ['en', 'Night', 'Nights'],
-  ['sv', 'Natt', 'Nätter'],
+  ['sv', 'Natt', 'Nätterna'],
   ['cs', 'Noc', 'Noci'],
 ] as const)(
   'formats overnight labels in %s using the hike’s local dates',
