@@ -1,0 +1,154 @@
+.control {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  padding: 0;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-bold);
+  inline-size: calc(var(--spacing) * 11);
+  block-size: calc(var(--spacing) * 11);
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+}
+.control:where([data-compact]) {
+  inline-size: calc(var(--spacing) * 10);
+  block-size: calc(var(--spacing) * 10);
+}
+
+.standard,
+.alert {
+  color: var(--color-cream);
+  &[aria-pressed='true'] {
+    box-shadow: 0 0 0 2px var(--color-cream);
+  }
+}
+.standard {
+  background-color: color-mix(in oklab, var(--color-ink) 55%, transparent);
+  @media (hover: hover) {
+    &:hover {
+      background-color: color-mix(in oklab, var(--color-ink) 80%, transparent);
+    }
+  }
+  &:focus-visible {
+    background-color: color-mix(in oklab, var(--color-ink) 80%, transparent);
+  }
+  &[aria-pressed='true'] {
+    background-color: var(--color-forest);
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--color-forest-dark);
+      }
+    }
+    &:focus-visible {
+      background-color: var(--color-forest-dark);
+    }
+  }
+}
+.alert {
+  background-color: var(--color-error);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--color-status-error-ink);
+    }
+  }
+  &:focus-visible,
+  &[aria-pressed='true'] {
+    background-color: var(--color-status-error-ink);
+  }
+}
+.icon {
+  inline-size: calc(var(--spacing) * 5);
+  block-size: calc(var(--spacing) * 5);
+}
+.control[data-compact] .icon {
+  inline-size: calc(var(--spacing) * 4.5);
+  block-size: calc(var(--spacing) * 4.5);
+}
+.labelled {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing);
+}
+.caption {
+  border-radius: var(--radius-sm);
+  background-color: var(--color-map-caption);
+  padding-inline: var(--spacing);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-forest-dark);
+  &[data-alert] {
+    color: var(--color-error-ink);
+  }
+}
+
+.map {
+  --control-neutral: var(--color-muted);
+  --control-accent: var(--color-forest);
+  --control-ink: var(--color-forest-dark);
+  --control-fill: var(--control-neutral);
+  --control-hover-fill: color-mix(in srgb, var(--control-fill) 85%, var(--color-neutral-base));
+
+  inline-size: var(--map-control-size, var(--spacing-map-control));
+  block-size: var(--map-control-size, var(--spacing-map-control));
+  background-color: var(--control-fill);
+  color: var(--color-cream);
+  transition:
+    background-color var(--duration-control-color),
+    color var(--duration-control-color);
+}
+
+.map[data-map-control='alert'] {
+  --control-neutral: var(--color-error);
+  --control-accent: var(--color-error);
+  --control-ink: var(--color-error-ink);
+}
+
+.map[aria-pressed='false'] {
+  --control-tint: color-mix(in srgb, var(--control-accent) 20%, var(--color-paper));
+  --control-fill: color-mix(in srgb, var(--control-tint) 92%, transparent);
+  --control-hover-fill: var(--control-tint);
+  color: var(--control-ink);
+}
+
+.map[aria-pressed='true'] {
+  --control-fill: var(--control-accent);
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+[aria-pressed='false'] .ring {
+  stroke-dasharray: 3 2;
+}
+
+@media (hover: hover) {
+  .map:enabled:hover {
+    background-color: var(--control-hover-fill);
+  }
+
+  .map[aria-pressed='false']:enabled:hover {
+    color: color-mix(in srgb, var(--control-ink) 85%, var(--color-neutral-base));
+  }
+}
+
+@media (forced-colors: active) {
+  .ring {
+    stroke: ButtonText;
+  }
+}

@@ -15,7 +15,7 @@ const sharedStyle = 'styles/developerTokens.css'
 // Today's shared Flag owns just its neutral asset geometry. Its imports still undergo
 // the ownership check. No other module may import this stylesheet on the admin path.
 const flagOwner = 'components/Flag/Flag.tsx'
-const flagStyle = 'components/Flag/Flag.module.css'
+const flagStyle = 'components/Flag/Flag.module.scss'
 
 function* sourceFiles(directory, relative = '') {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {

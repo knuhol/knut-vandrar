@@ -6,7 +6,7 @@ import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
 import { ActivityContext } from '@/components/HikeActivity'
 import { Navigation } from '@/components/Navigation/Navigation'
 import { OngoingHikeLink } from '@/components/Navigation/OngoingHikeLink'
-import { LanguageSwitcher } from '@/components/LanguageSwitcher'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher/LanguageSwitcher'
 import { KeyboardShortcuts } from '@/components/KeyboardShortcuts'
 import { authorPortrait } from '@/config/authorPortrait'
 import { messages } from '@/i18n/messages'
@@ -240,7 +240,8 @@ test('links to the ongoing hike from its header button', () => {
 
   const link = screen.getByRole('link', { name: 'I’m hiking!' })
   expect(link).toHaveAttribute('href', '/en/hikes/forest-trail')
-  expect(link.querySelector('.bg-orange')).toBeInTheDocument()
+  expect(link.querySelector('[aria-hidden="true"]')?.firstElementChild).toBeInTheDocument()
+  expect(link.querySelector('[data-live-indicator]')).not.toBeInTheDocument()
 })
 
 test('the compact ongoing hike link keeps the full accessible label', () => {

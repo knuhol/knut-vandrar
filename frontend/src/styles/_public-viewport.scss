@@ -1,0 +1,22 @@
+@use 'sass:map';
+
+$breakpoints: () !default;
+
+@function width($name) {
+  @if not map.has-key($breakpoints, $name) {
+    @error 'Unknown public breakpoint: #{$name}';
+  }
+  @return map.get($breakpoints, $name);
+}
+
+@mixin from($name) {
+  @media (width >= #{width($name)}) {
+    @content;
+  }
+}
+
+@mixin below($name) {
+  @media (width < #{width($name)}) {
+    @content;
+  }
+}

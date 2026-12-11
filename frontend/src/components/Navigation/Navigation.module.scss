@@ -1,0 +1,69 @@
+@use '../../styles/public-interactions' as interaction;
+
+.links {
+  margin-inline-start: auto;
+  display: none;
+  align-items: center;
+  gap: calc(var(--spacing) * 7);
+  font-weight: var(--font-weight-semibold);
+  @include viewport.from(desktop) {
+    display: flex;
+  }
+}
+.links a[aria-current]:not([data-link-kind]) {
+  @include interaction.current-link;
+}
+@media (hover: hover) {
+  .links a:not([aria-current]):hover {
+    @include interaction.text-link;
+  }
+}
+
+.menuTrigger {
+  @include interaction.header-surface;
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--spacing) * 2);
+  color: var(--color-forest);
+  cursor: pointer;
+  @include viewport.from(desktop) {
+    display: none;
+  }
+}
+.menuIcon {
+  flex-shrink: 0;
+  inline-size: calc(var(--spacing) * 5.5);
+  block-size: calc(var(--spacing) * 5.5);
+}
+.ongoing {
+  @include interaction.header-control;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.indicator {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: calc(var(--spacing) * 2.5);
+  block-size: calc(var(--spacing) * 2.5);
+}
+.dot {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-paper);
+  background-color: var(--color-orange);
+}
+.compact {
+  @include viewport.from(desktop) {
+    display: none;
+  }
+}
+.full {
+  display: none;
+  @include viewport.from(desktop) {
+    display: inline;
+  }
+}

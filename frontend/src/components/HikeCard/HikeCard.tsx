@@ -5,13 +5,13 @@ import { IconLeaf, IconSnowflake, IconSeedling, IconSun } from '@tabler/icons-re
 import { HikeCardLink } from './HikeCardLink'
 import { HikeBrowsePhoto } from './HikeBrowsePhoto'
 import { HikeLocator } from './HikeLocator/HikeLocator'
-import styles from './HikeCard.module.css'
+import styles from './HikeCard.module.scss'
 
 import type { CollectionHike } from '@/api/hikes'
 import { coverSourceSet, hikeCoverSources } from '@/api/images'
-import { ButtonLink } from '@/components/Button'
+import { ButtonLink } from '@/components/Button/Button'
 import { Flag } from '@/components/Flag/Flag'
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
 import { responsiveMedia } from '@/config/breakpoints'
@@ -111,7 +111,7 @@ function HikeCardFooter({ hike }: { hike: CollectionHike }) {
                   {seasons.length <= 2 ? (
                     seasons.map((season) => {
                       const Icon = seasonIcons[season]
-                      return <Icon key={season} className="size-6" aria-hidden="true" />
+                      return <Icon key={season} className={styles.seasonIcon} aria-hidden="true" />
                     })
                   ) : (
                     <span aria-hidden="true">
@@ -166,10 +166,10 @@ export function HikeMapPreview({ hike }: { hike: CollectionHike }) {
     >
       <HikeCover hike={hike} />
       <div className={styles.title}>
-        <Heading as="h2" className="text-xl" tone="inverse">
+        <Heading as="h2" variant="subsection" tone="inverse">
           {hike.title || t('untitledHike')}
         </Heading>
-        <div className={`mt-heading-copy ${styles.previewAction}`}>
+        <div className={styles.previewAction}>
           <ButtonLink
             size="small"
             href={{ pathname: '/hikes/[slug]', params: { slug: hike.slug } }}

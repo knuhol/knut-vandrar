@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 
 import createNextIntlPlugin from 'next-intl/plugin'
 
+import { readPublicTokens } from './src/styles/publicTokens.mjs'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 /** @type {import('next').NextConfig} */
@@ -12,34 +14,16 @@ if (!publicApiUrl) {
   throw new Error('NEXT_PUBLIC_API_URL must be configured before the frontend builds')
 }
 
-// Picture media queries must use the same values as Tailwind's design tokens.
-const tokenCss = fs.readFileSync(path.join(__dirname, 'src/styles/tokens.css'), 'utf8')
-const breakpoints = Object.fromEntries(
-  [...tokenCss.matchAll(/--breakpoint-([a-z]+(?:-[a-z]+)*):\s*([\d.]+px);/g)].map((match) => [
-    match[1],
-    match[2],
-  ]),
-)
-const space = Number(tokenCss.match(/--spacing:\s*([\d.]+)px;/)?.[1])
-const page = Number(tokenCss.match(/--container-page:\s*(\d+)px;/)?.[1])
-const gutter = (name) =>
-  Number(
-    tokenCss.match(
-      new RegExp(`--spacing-${name}:\\s*calc\\(var\\(--spacing\\) \\* (\\d+)\\);`),
-    )?.[1],
-  ) * space
-const wideTablet = gutter('wide-gutter-tablet')
-const wideDesktop = gutter('wide-gutter-desktop')
-const collectionGutter = gutter('content-gutter-tablet') + gutter('hike-selection-side')
-if (![page, wideTablet, wideDesktop, collectionGutter].every(Number.isFinite)) {
-  throw new Error('The responsive featured cover sizes need the public layout tokens')
-}
-const featuredCoverSizes = {
-  home: `(min-width: ${breakpoints.desktop}) min(${page / 2}px, calc(50vw - ${wideDesktop}px)), min(${page / 2}px, calc(50vw - ${wideTablet}px))`,
-  collection: `calc(min(50vw, ${page / 2}px) - ${collectionGutter}px)`,
-}
+const { breakpoints, featuredCoverSizes } = readPublicTokens()
+const sassBreakpoints = Object.entries(breakpoints)
+  .map(([name, width]) => `"${name}": ${width}`)
+  .join(', ')
 
 const nextConfig = {
+  sassOptions: {
+    loadPaths: [path.join(__dirname, 'src/styles')],
+    additionalData: `@use "public-viewport" as viewport with ($breakpoints: (${sassBreakpoints}));`,
+  },
   allowedDevOrigins: ['knuholmac.tailbb043d.ts.net'],
   experimental: { globalNotFound: true },
   // Let next-intl resolve the original localized URL before rewriting it.

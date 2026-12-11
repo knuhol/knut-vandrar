@@ -1,6 +1,7 @@
 import type { KeyboardEventHandler, ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
+import revealStyles from '@/components/RevealImage/RevealImage.module.scss'
 import { HikeGallery } from '@/app/[locale]/hikes/[slug]/components/HikeGallery/HikeGallery'
 import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import { imageUrl } from '@/api/images'
@@ -97,13 +98,13 @@ test('End loads later pages and jumps to the last photo, and Home returns to the
 
 test('opens the first fullscreen photo with P and records one gallery opening', () => {
   renderGallery()
-  expect(screen.getByAltText('Photo 1')).toHaveClass('image-reveal')
+  expect(screen.getByAltText('Photo 1')).toHaveClass(revealStyles.image)
   fireEvent.keyDown(window, { key: 'p', metaKey: true })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
   fireEvent.keyDown(window, { key: 'p' })
   const viewer = within(screen.getByRole('dialog'))
-  expect(viewer.getByAltText('Photo 1')).toHaveClass('image-reveal')
+  expect(viewer.getByAltText('Photo 1')).toHaveClass(revealStyles.image)
 
   fireEvent.keyDown(window, { key: 'p' })
   expect(trackHikeInteraction).toHaveBeenCalledTimes(1)

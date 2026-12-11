@@ -1,13 +1,14 @@
 import Image from 'next/image'
 import { useTranslations } from 'next-intl'
 import { IconMapPin } from '@tabler/icons-react'
+import styles from './HikeAnnouncement.module.scss'
 
 import type { OngoingHike } from '@/api/tracking'
 import { coverSourceSet, hikeCoverSources } from '@/api/images'
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
-import { ButtonLink } from '@/components/Button'
+import { ButtonLink } from '@/components/Button/Button'
 import { CollageHero } from '@/components/CollageHero/CollageHero'
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 import { responsiveMedia } from '@/config/breakpoints'
 
 // An inline fallback keeps the picture valid without requesting the desktop asset on mobile.
@@ -56,14 +57,14 @@ export function HikeAnnouncement({
               fill
               loading="eager"
               fetchPriority="high"
-              className="object-cover"
+              className={styles.photo}
               unoptimized
             />
           </picture>
         )
       }
     >
-      <div className="grid min-h-status-height items-center">
+      <div className={styles.status}>
         <HikeLiveBadge
           slug={slug}
           showDeparture={false}
@@ -73,14 +74,14 @@ export function HikeAnnouncement({
       <Heading as="h2" tone={tone === 'green' ? 'inverse' : 'brand'}>
         {collection('ongoingAnnouncement')}
       </Heading>
-      <p className="text-xl font-semibold">{announcement.title}</p>
+      <p className={styles.title}>{announcement.title}</p>
       {geography && (
-        <p className="flex items-center gap-2 text-sm">
-          <IconMapPin className="size-4 shrink-0" aria-hidden="true" />
+        <p className={styles.geography}>
+          <IconMapPin className={styles.pin} aria-hidden="true" />
           {geography}
         </p>
       )}
-      <div className="mt-2">
+      <div className={styles.action}>
         <ButtonLink href={{ pathname: '/hikes/[slug]', params: { slug } }}>{t('read')}</ButtonLink>
       </div>
     </CollageHero>

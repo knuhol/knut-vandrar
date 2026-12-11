@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 
-import styles from './MapLoading.module.css'
+import styles from './MapLoading.module.scss'
 import { Logo } from '@/components/Logo'
 
 export function MapLoading({

@@ -10,6 +10,7 @@ import { ReadingNavigationProvider } from '@/components/ReadingNavigation'
 import { FocusIndicator } from '@/components/FocusIndicator'
 
 import '../globals.css'
+import '@/styles/publicLayout.scss'
 import '@/styles/developerTokens.css'
 import { heading, body, numbers } from '@/styles/fonts'
 import { PageMotion } from '@/components/PageMotion'

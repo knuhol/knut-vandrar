@@ -34,35 +34,6 @@
   }
 }
 
-/* Preserve HikeCard's interaction without changing card backgrounds or borders. */
-@utility card-interactive {
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    transition:
-      transform var(--duration-fast) ease,
-      box-shadow var(--duration-fast) ease;
-
-    &:hover {
-      transform: translateY(calc(-1 * var(--spacing-hike-card-lift)));
-      box-shadow: var(--shadow-lg);
-    }
-
-    &:hover .card-photo-motion {
-      scale: var(--scale-hike-cover-hover);
-    }
-  }
-}
-
-@utility card-photo-motion {
-  transition: scale var(--duration-fast) ease;
-}
-
-@utility link-interaction {
-  @apply underline;
-  color: var(--link-interaction-color, var(--color-forest));
-  text-decoration-color: var(--link-interaction-color, var(--color-forest));
-  text-decoration-thickness: auto;
-}
-
 /* Set on a dark surface so nested text links retain readable interaction colors. */
 @utility links-on-dark {
   --link-interaction-color: var(--color-cream);
@@ -75,22 +46,6 @@
 /* Keep text underlines at the same distance in every interaction state. */
 a[href]:not([data-link-kind]),
 button.link-dotted {
-  text-underline-offset: var(--link-underline-offset);
-}
-
-/* Text links share their active appearance, with contrast supplied by the surface. */
-a[href]:not([data-link-kind]):not([aria-current]):is(:hover, :focus-visible),
-button.link-dotted:is(:hover, :focus-visible) {
-  @apply link-interaction;
-}
-
-@utility nav-current {
-  @apply underline decoration-orange decoration-3;
-  text-underline-offset: var(--link-underline-offset);
-}
-
-@utility nav-hover {
-  @apply link-interaction;
   text-underline-offset: var(--link-underline-offset);
 }
 
@@ -114,34 +69,4 @@ button.link-dotted:is(:hover, :focus-visible) {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-/* Set the starting opacity before the browser can paint decoded image pixels. */
-@utility image-reveal {
-  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-    transition: opacity var(--duration-image-reveal) var(--ease-entrance);
-
-    &:not([data-image-ready]) {
-      opacity: 0;
-    }
-  }
-}
-
-@utility header-control-surface {
-  @apply rounded-sm border;
-  border-color: var(--header-control-border, var(--color-beige));
-  background-color: var(--header-control-surface, transparent);
-
-  @variant hover {
-    background-color: var(--header-control-hover, var(--color-beige));
-  }
-
-  &:active,
-  &[data-state='open'] {
-    background-color: var(--header-control-hover, var(--color-beige));
-  }
-}
-
-@utility header-control {
-  @apply header-control-surface flex items-center gap-1.25 p-2 text-sm font-normal text-ink tablet:gap-2.25 tablet:px-3;
 }

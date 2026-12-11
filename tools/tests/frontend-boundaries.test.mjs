@@ -80,19 +80,19 @@ test('shared developer accents and neutral Flag geometry have narrow exceptions'
   const files = {
     'app/admin/layout.ts': "import '@/styles/developerTokens.css'; import '@/components/Flag/Flag'",
     'styles/developerTokens.css': '',
-    'components/Flag/Flag.tsx': "import './Flag.module.css'",
-    'components/Flag/Flag.module.css': '',
+    'components/Flag/Flag.tsx': "import './Flag.module.scss'",
+    'components/Flag/Flag.module.scss': '',
   }
   assert.deepEqual(check(t, files), [])
   assert.equal(
-    check(t, { ...files, 'app/admin/other.ts': "import '@/components/Flag/Flag.module.css'" })
+    check(t, { ...files, 'app/admin/other.ts': "import '@/components/Flag/Flag.module.scss'" })
       .length,
     1,
   )
   assert.equal(
     check(t, {
       ...files,
-      'components/Flag/Flag.module.css': "@import '../../styles/colors.css'",
+      'components/Flag/Flag.module.scss': "@import '../../styles/colors.css'",
       'styles/colors.css': '',
     }).length,
     1,

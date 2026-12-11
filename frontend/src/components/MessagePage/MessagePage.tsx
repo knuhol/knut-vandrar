@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 import styles from './MessagePage.module.css'
 
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 
 export function MessagePage({
   code,

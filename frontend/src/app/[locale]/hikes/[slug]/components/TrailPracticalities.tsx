@@ -5,7 +5,7 @@ import { AccommodationOptions } from './AccommodationOptions'
 import { FactTag } from './FactTag'
 import { FactItems } from './FactItems'
 
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 import type { TrailDetails } from '@/hiking/details'
 import type { Locale } from '@/i18n/routing'
 

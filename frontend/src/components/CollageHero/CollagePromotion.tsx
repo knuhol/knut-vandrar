@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { CollageArtwork } from './CollageArtwork'
 import styles from './CollageHero.module.css'
 
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 
 export function CollagePromotion({
   id,

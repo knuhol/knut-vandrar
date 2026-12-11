@@ -1,7 +1,7 @@
 import styles from './HikeMasthead.module.css'
 
 import type { CoverSources } from '@/api/images'
-import { RevealImage } from '@/components/RevealImage'
+import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { responsiveMedia } from '@/config/breakpoints'
 
 export function HikeCoverPicture({ covers, title }: { covers: CoverSources; title: string }) {

@@ -2,7 +2,7 @@ import { getTranslations } from 'next-intl/server'
 
 import { MessagePage } from '@/components/MessagePage/MessagePage'
 
-import { ButtonLink } from '@/components/Button'
+import { ButtonLink } from '@/components/Button/Button'
 
 export default async function NotFoundPage() {
   const t = await getTranslations('Site')

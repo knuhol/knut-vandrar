@@ -3,7 +3,7 @@ import Image from 'next/image'
 import styles from './AboutHero.module.css'
 import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 import { SignedPortrait } from '@/components/SignedPortrait/SignedPortrait'
 import { SocialLinks } from '@/components/SocialLinks'
 import { authorPortrait } from '@/config/authorPortrait'

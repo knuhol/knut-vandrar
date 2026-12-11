@@ -3,7 +3,7 @@ import { useTranslations } from 'next-intl'
 import { FactTag } from './FactTag'
 
 import { SupportedIcon } from '@/icons/SupportedIcon'
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 import type { HikeDetails } from '@/hiking/details'
 import type { Hike } from '@/api/hikes'
 

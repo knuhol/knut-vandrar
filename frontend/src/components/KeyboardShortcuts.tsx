@@ -3,7 +3,7 @@
 import { useId, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { Heading } from './Heading'
+import { Heading } from './Heading/Heading'
 import { MediaControl } from './MediaModal/MediaControl/MediaControl'
 
 import {
@@ -86,7 +86,7 @@ export function KeyboardShortcuts() {
         className="m-auto max-h-[85dvh] w-[calc(100%-var(--spacing)*8)] max-w-popover overflow-auto rounded-lg bg-paper p-5 text-left text-sm text-ink shadow-lg backdrop:bg-ink/55 tablet:p-7"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Heading as="h2" className="text-xl" id={titleId} tone="brand">
+          <Heading as="h2" variant="subsection" id={titleId} tone="brand">
             {t('keyboardShortcuts.title')}
           </Heading>
           <MediaControl
@@ -112,7 +112,7 @@ export function KeyboardShortcuts() {
         <div className="mt-4 grid gap-4">
           {groups.map(({ title, entries }) => (
             <section key={title}>
-              <Heading as="h3" className="text-sm" tone="brand">
+              <Heading as="h3" variant="label" tone="brand">
                 {title}
               </Heading>
               <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1">

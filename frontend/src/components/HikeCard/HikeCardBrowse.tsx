@@ -4,10 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { IconArrowLeft, IconArrowRight } from '@tabler/icons-react'
 
-import styles from './HikeCard.module.css'
+import styles from './HikeCard.module.scss'
 import { BrowseMediaVisible } from './HikeBrowsePhoto'
 
-import { Button } from '@/components/Button'
+import { Button } from '@/components/Button/Button'
 
 const coverLoadMargin = '500px 0px'
 
@@ -111,7 +111,7 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
               step(-1)
             }}
           >
-            <IconArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+            <IconArrowLeft className={styles.browseIcon} aria-hidden="true" />
             {site('previous')}
           </Button>
           <span>{t('pagePosition', { current: currentPage, total: totalPages })}</span>
@@ -125,7 +125,7 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
             }}
           >
             {site('next')}
-            <IconArrowRight className="size-4 shrink-0" aria-hidden="true" />
+            <IconArrowRight className={styles.browseIcon} aria-hidden="true" />
           </Button>
         </div>
       )}

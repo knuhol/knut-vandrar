@@ -1,6 +1,6 @@
 import { useLocale, useTranslations } from 'next-intl'
 
-import styles from './HikeLocator.module.css'
+import styles from './HikeLocator.module.scss'
 
 import type { CollectionHike } from '@/api/hikes'
 import { locatorArtwork } from '@/maps/locator/geography'

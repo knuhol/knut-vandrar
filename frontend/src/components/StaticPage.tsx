@@ -1,4 +1,4 @@
-import { Container } from './Container'
+import { Container } from './Container/Container'
 import { PageHeader } from './PageHeader'
 import { Markdown } from './Markdown/Markdown'
 

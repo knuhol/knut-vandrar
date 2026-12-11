@@ -1,0 +1,131 @@
+.chapter {
+  overflow: clip;
+  --chapter-heading-gap: calc(var(--spacing) * 4);
+  --chapter-indent: 0px;
+  counter-increment: chapter;
+
+  @include viewport.from(tablet) {
+    --chapter-heading-gap: var(--spacing-chapter-gap);
+    --chapter-indent: var(--spacing-chapter-indent);
+  }
+}
+
+.chapter + .chapter {
+  margin-block-start: 0;
+  border-top: 1px solid var(--color-beige);
+}
+
+.chapter[open] {
+  padding-block-end: calc(var(--spacing) * 4);
+}
+
+.chapter > :not(summary) {
+  margin-inline-start: var(--chapter-indent);
+}
+
+.chapter > summary + * {
+  margin-block-start: calc(var(--spacing) * 2);
+}
+
+.chapter > summary {
+  --focus-outline-offset: calc(-1 * var(--focus-outline-width));
+  display: grid;
+  cursor: pointer;
+  list-style: none;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  padding-block: calc(var(--spacing) * 4);
+  color: var(--color-forest);
+  gap: var(--chapter-heading-gap);
+}
+
+.chapter > summary::before {
+  content: counter(chapter, decimal-leading-zero);
+  font-family: var(--font-statistic);
+  font-size: var(--text-base);
+  line-height: var(--leading-tight);
+  color: var(--color-orange-dark);
+  width: var(--spacing-chapter-number);
+}
+
+.chapter > summary::-webkit-details-marker {
+  display: none;
+}
+
+.chapterArrow {
+  width: 0;
+  height: 0;
+  border-top: calc(var(--spacing) * 1.5) solid transparent;
+  border-bottom: calc(var(--spacing) * 1.5) solid transparent;
+  border-left: calc(var(--spacing) * 2) solid var(--color-forest);
+  align-self: center;
+}
+
+.chapter[data-expanded='true'] > summary > .chapterArrow,
+.chapter[open]:not([data-expanded]) > summary > .chapterArrow {
+  transform: rotate(90deg);
+}
+
+.chapter > summary h2,
+.chapter > summary h3 {
+  position: relative;
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.chapter > summary :is(h2, h3)::before {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--spacing) * -3);
+  width: calc(var(--spacing) * 0.75);
+  background: var(--color-orange);
+  content: '';
+  opacity: 0;
+}
+
+:where(:root:not([data-touch-input])) .chapter > summary:focus-visible :is(h2, h3)::before,
+.chapter[data-expanded='true'] > summary :is(h2, h3)::before,
+.chapter[open]:not([data-expanded]) > summary :is(h2, h3)::before {
+  opacity: 1;
+}
+
+.chapter > summary:focus-visible {
+  outline: none;
+
+  @media (forced-colors: active) {
+    outline: var(--focus-outline-width) solid Highlight;
+  }
+}
+
+:where(:root:not([data-touch-input])) .chapter > summary:focus-visible > .chapterArrow {
+  border-left-color: var(--color-orange-dark);
+}
+
+@media (hover: hover) {
+  :where(:root:not([data-touch-input])) .chapter > summary:hover :is(h2, h3)::before {
+    opacity: 1;
+  }
+}
+
+.toggle {
+  display: inline-flex;
+  min-height: calc(var(--spacing) * 9);
+  cursor: pointer;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-forest);
+  @media (hover: hover) {
+    &:hover {
+      color: var(--color-ink);
+    }
+  }
+  &:focus-visible {
+    color: var(--color-ink);
+  }
+}
+.toggleIcon {
+  inline-size: calc(var(--spacing) * 4);
+  block-size: calc(var(--spacing) * 4);
+}

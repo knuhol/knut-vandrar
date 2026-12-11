@@ -8,7 +8,7 @@ import { HikeAchievements } from './HikeAchievements'
 import { HikeSection } from './HikeSection/HikeSection'
 import { SupportedIcon } from '@/icons/SupportedIcon'
 
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 import type { HikeDetails } from '@/hiking/details'
 import type { Hike } from '@/api/hikes'
 

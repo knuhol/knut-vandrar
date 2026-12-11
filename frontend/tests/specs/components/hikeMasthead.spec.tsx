@@ -1,5 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import revealStyles from '@/components/RevealImage/RevealImage.module.scss'
 
+import { responsiveMedia } from '@/config/breakpoints'
+import { prefetchHikeCover } from '@/hiking/prefetchCovers'
+import { hikeCoverSources } from '@/api/images'
 import { ActivityContext } from '@/components/HikeActivity'
 
 import type { Hike } from '@/api/hikes'
@@ -8,12 +12,6 @@ import { HikeMasthead } from '@/app/[locale]/hikes/[slug]/components/HikeMasthea
 jest.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 jest.mock('@/i18n/navigation', () => ({ Link: 'a' }))
 jest.mock('@/config/public', () => ({ publicConfig: { apiBaseUrl: 'https://api.example.test' } }))
-jest.mock('@/config/breakpoints', () => ({
-  responsiveMedia: {
-    fullHikeCover: '(min-width: 2560px)',
-    desktopHikeCover: '(min-width: 1500px)',
-  },
-}))
 
 test.each(['Sörmland · Southeastern Sweden', null])(
   'renders the optional location above the title and keeps the season off the cover (%s)',
@@ -59,7 +57,7 @@ test('provides responsive cover sources and reveals the image once it loads', as
     throw new Error('Missing responsive cover picture')
   }
   const sources = picture.querySelectorAll('source')
-  expect(sources[0]).toHaveAttribute('media', '(min-width: 2560px)')
+  expect(sources[0]).toHaveAttribute('media', responsiveMedia.fullHikeCover)
   expect(sources[0]).toHaveAttribute('type', 'image/avif')
   expect(sources[0]).toHaveAttribute(
     'srcset',
@@ -69,7 +67,7 @@ test('provides responsive cover sources and reveals the image once it loads', as
     'srcset',
     'https://api.example.test/api/hikes/example/cover-image?v=large',
   )
-  expect(sources[2]).toHaveAttribute('media', '(min-width: 1500px)')
+  expect(sources[2]).toHaveAttribute('media', responsiveMedia.desktopHikeCover)
   expect(sources[2]).toHaveAttribute(
     'srcset',
     'https://api.example.test/api/hikes/example/cover-image?variant=desktop&v=desktop',
@@ -80,8 +78,22 @@ test('provides responsive cover sources and reveals the image once it loads', as
   )
   expect(image).toHaveAttribute('loading', 'eager')
   expect(image).toHaveAttribute('fetchpriority', 'high')
-  expect(image).toHaveClass('image-reveal')
+  expect(image).toHaveClass(revealStyles.image)
   expect(image).not.toHaveAttribute('data-image-ready')
+
+  const urls = hikeCoverSources(hike)
+  if (!urls) {
+    throw new Error('Missing cover URLs')
+  }
+  const ImageConstructor = window.Image
+  const prefetched = new ImageConstructor()
+  jest.spyOn(window, 'Image').mockImplementation(() => prefetched)
+  window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+    matches: query === sources[2].media,
+  }))
+  await prefetchHikeCover(urls)
+  expect(prefetched.src).toBe(sources[2].srcset)
+  prefetched.dispatchEvent(new Event('load'))
 
   // JSDOM does not apply the cover's Tailwind positioning or compute the image's layout.
   picture.style.position = 'absolute'

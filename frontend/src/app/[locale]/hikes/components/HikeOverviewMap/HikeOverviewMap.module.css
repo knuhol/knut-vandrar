@@ -83,7 +83,6 @@
 }
 
 .marker {
-  @apply hike-colors;
   --marker-check-size: 15px;
   --marker-check-gap: calc(var(--spacing) * 1.5);
   --marker-label-reserve: calc(var(--marker-check-size) + var(--marker-check-gap));
@@ -437,7 +436,7 @@
 }
 
 .chooserRow {
-  @apply hike-colors focus-inset;
+  @apply focus-inset;
   display: flex;
   width: 100%;
   min-height: calc(var(--spacing) * 18);

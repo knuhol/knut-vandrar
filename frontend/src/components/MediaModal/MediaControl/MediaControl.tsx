@@ -21,7 +21,7 @@ import {
   IconZoom,
 } from '@tabler/icons-react'
 
-import styles from './MediaControl.module.css'
+import styles from './MediaControl.module.scss'
 import { stageRoute } from '@/icons/OutdoorIcons'
 
 const icons = {
@@ -44,13 +44,6 @@ const icons = {
   stop: IconPlayerStop,
 }
 
-const tones = {
-  standard:
-    'bg-ink/55 text-cream hover:bg-ink/80 focus-visible:bg-ink/80 aria-pressed:bg-forest aria-pressed:hover:bg-forest-dark aria-pressed:focus-visible:bg-forest-dark',
-  alert:
-    'bg-error text-cream hover:bg-status-error-ink focus-visible:bg-status-error-ink aria-pressed:bg-status-error-ink',
-}
-
 export function MediaControl({
   action,
   label,
@@ -70,7 +63,7 @@ export function MediaControl({
   caption?: string
   disabled?: boolean
   size?: 'default' | 'compact'
-  tone?: keyof typeof tones
+  tone?: 'standard' | 'alert'
   pressed?: boolean
   expanded?: boolean
   rotation?: number
@@ -92,7 +85,8 @@ export function MediaControl({
       disabled={disabled}
       onClick={onClick}
       onKeyDown={onKeyDown}
-      className={`relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full p-0 text-base font-bold disabled:cursor-default disabled:opacity-40 ${map ? styles.map : `aria-pressed:ring-2 aria-pressed:ring-cream ${tones[tone]}`} ${compact ? 'size-10' : 'size-11'}`}
+      className={`${styles.control} ${map ? styles.map : styles[tone]}`}
+      data-compact={compact || undefined}
     >
       {map && pressed !== undefined && (
         <svg className={styles.ring} viewBox="0 0 44 44" aria-hidden="true">
@@ -100,7 +94,7 @@ export function MediaControl({
         </svg>
       )}
       <Icon
-        className={compact ? 'size-4.5' : 'size-5'}
+        className={styles.icon}
         strokeWidth="var(--icon-stroke-emphasis)"
         aria-hidden="true"
         style={rotation === undefined ? undefined : { rotate: `${String(rotation)}deg` }}
@@ -108,11 +102,12 @@ export function MediaControl({
     </button>
   )
   return caption ? (
-    <span className="inline-flex flex-col items-center gap-1">
+    <span className={styles.labelled}>
       {button}
       <span
         aria-hidden="true"
-        className={`rounded-sm bg-map-caption px-1 text-xs font-semibold ${tone === 'alert' ? 'text-error-ink' : 'text-forest-dark'}`}
+        className={styles.caption}
+        data-alert={tone === 'alert' || undefined}
       >
         {caption}
       </span>

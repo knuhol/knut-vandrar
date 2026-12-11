@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { NextIntlClientProvider } from 'next-intl'
 
 import '../globals.css'
+import '@/styles/publicLayout.scss'
 import { messages } from '@/i18n/messages'
 import { body, heading } from '@/styles/fonts'
 

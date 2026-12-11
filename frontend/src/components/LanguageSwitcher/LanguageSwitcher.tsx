@@ -7,12 +7,13 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { IconChevronDown as ChevronDown } from '@tabler/icons-react'
 
-import { MenuItem } from './MenuItem/MenuItem'
-import { DropdownSurface } from './DropdownSurface'
-import { languageCountries } from './Flag/Flag'
-import { PublicFlag } from './PublicFlag'
-import type { UIComponentProps } from './uiComponentProps'
+import { MenuItem } from '../MenuItem/MenuItem'
+import { DropdownSurface } from '../DropdownSurface/DropdownSurface'
+import { languageCountries } from '../Flag/Flag'
+import { PublicFlag } from '../PublicFlag'
+import type { UIComponentProps } from '../uiComponentProps'
 
+import styles from './LanguageSwitcher.module.scss'
 import { usePathname } from '@/i18n/navigation'
 import { routing } from '@/i18n/routing'
 import type { Locale } from '@/i18n/routing'
@@ -46,16 +47,16 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
       <DropdownMenu.Trigger
         ref={trigger}
         data-keyboard-focus-only=""
-        className="header-control ml-auto cursor-pointer desktop:ml-0"
+        className={styles.trigger}
         aria-label={t('language')}
         aria-keyshortcuts={characterShortcutsEnabled ? 'L' : undefined}
       >
         <PublicFlag country={languageCountries[locale]} />
-        <span className="hidden tablet:inline">{t(`languages.${locale}`)}</span>
-        <span className="tablet:hidden" aria-hidden="true">
+        <span className={styles.full}>{t(`languages.${locale}`)}</span>
+        <span className={styles.compact} aria-hidden="true">
           {locale.toUpperCase()}
         </span>
-        <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
+        <ChevronDown className={styles.icon} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownSurface
         align="end"

@@ -1,0 +1,38 @@
+@use './public-interactions' as interaction;
+
+@include viewport.from(tablet) {
+  :root {
+    --header-block-padding: calc(var(--spacing) * 5.5);
+  }
+}
+
+@layer utilities {
+  .card-photo-motion {
+    @include interaction.card-photo-transition;
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .card-interactive {
+      transition:
+        transform var(--duration-fast) ease,
+        box-shadow var(--duration-fast) ease;
+      &:hover {
+        @include interaction.card-lift;
+      }
+      &:hover .card-photo-motion {
+        scale: var(--scale-hike-cover-hover);
+      }
+    }
+  }
+}
+
+a[href]:not([data-link-kind]):not([aria-current]):focus-visible,
+button.link-dotted:focus-visible {
+  @include interaction.text-link;
+}
+
+@media (hover: hover) {
+  a[href]:not([data-link-kind]):not([aria-current]):hover,
+  button.link-dotted:hover {
+    @include interaction.text-link;
+  }
+}
