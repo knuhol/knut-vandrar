@@ -761,19 +761,21 @@ test('failed status refresh keeps the draft, focus and last known poll diagnosti
   }
 })
 
-test('Garmin saves each panel independently and ties the connection result to the saved password', async () => {
+const savedConnectionTest = { status: 'empty' as const, tested_at: '2026-09-17T08:00:00Z' }
+
+async function renderEditableGarmin(verification: MapShareOperations['verification'] = null) {
   const request = jest.mocked(api).mockReset()
   const snapshot = operations()
+  snapshot.verification = verification
   let savedPassword = 'current'
-  const tested = { status: 'empty' as const, tested_at: '2026-09-17T08:00:00Z' }
   request.mockImplementation((path, method, body) => {
     if (path === 'settings/mapshare/operations') {
       return Promise.resolve({ ...snapshot })
     }
     if (path === 'settings/mapshare/connection-test' && method === 'POST') {
       expect(body).toEqual({ configuration_revision: 'saved-config' })
-      snapshot.verification = tested
-      return Promise.resolve(tested)
+      snapshot.verification = savedConnectionTest
+      return Promise.resolve(savedConnectionTest)
     }
     if (path === 'settings/mapshare' && method === 'GET') {
       return Promise.resolve(garminConfig(snapshot, savedPassword))
@@ -795,6 +797,11 @@ test('Garmin saves each panel independently and ties the connection result to th
     return Promise.reject(new Error('Unexpected request'))
   })
   await act(() => Promise.resolve(renderGarmin()))
+  return request
+}
+
+test('Garmin tracks the open section and validates unchanged tracking settings without saving', async () => {
+  const request = await renderEditableGarmin()
   const index = screen.getByRole('navigation', { name: messages.editor.sections })
   fireEvent.click(
     within(index).getByRole('button', {
@@ -822,8 +829,12 @@ test('Garmin saves each panel independently and ties the connection result to th
   expect(saveTracking).toBeEnabled()
   await clickAndSettle(saveTracking)
   expect(request).not.toHaveBeenCalledWith('settings/mapshare', 'PATCH', expect.anything())
-  fireEvent.change(tracking.getByRole('spinbutton'), { target: { value: '15' } })
+})
 
+test('Garmin tests the saved password while a replacement is pending', async () => {
+  const request = await renderEditableGarmin()
+  const tracking = openGarminSettings()
+  fireEvent.change(tracking.getByRole('spinbutton'), { target: { value: '15' } })
   const connection = openGarminConnection()
   const setupPanel = connection.getByRole('region', { name: messages.garmin.setup })
   const testPanel = connection.getByRole('region', { name: messages.garmin.connectionTest })
@@ -852,9 +863,23 @@ test('Garmin saves each panel independently and ties the connection result to th
   const result = within(testPanel).getByRole('alert')
   expect(result).toHaveClass('MuiAlert-colorSuccess')
   expect(result).toHaveTextContent(messages.garmin.verification.connected)
-  expect(within(result).getByRole('time')).toHaveAttribute('datetime', tested.tested_at)
+  expect(within(result).getByRole('time')).toHaveAttribute(
+    'datetime',
+    savedConnectionTest.tested_at,
+  )
   expect(connection.getByText(messages.garmin.saveBeforeTest)).toBeVisible()
-  openGarminSettings()
+})
+
+test('Garmin preserves the password draft and verification when only tracking settings are saved', async () => {
+  const request = await renderEditableGarmin(savedConnectionTest)
+  const connection = openGarminConnection()
+  const savePassword = connection.getByRole('button', { name: messages.garmin.saveConnection })
+  fireEvent.change(connection.getByLabelText(messages.mapsharePassword), {
+    target: { value: 'proposed' },
+  })
+  const tracking = openGarminSettings()
+  fireEvent.change(tracking.getByRole('spinbutton'), { target: { value: '15' } })
+  const saveTracking = tracking.getByRole('button', { name: messages.saveMapshareSettings })
   expect(saveTracking).toBeEnabled()
   await clickAndSettle(saveTracking)
   expect(tracking.getByText(messages.persistence.saved)).toBeVisible()

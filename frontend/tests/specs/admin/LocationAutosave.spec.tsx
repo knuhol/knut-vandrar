@@ -16,7 +16,7 @@ const resource = resources.find(({ name }) => name === 'locations')
 const path = 'locations/test-location'
 const website = 'https://example.com/trail'
 
-function renderLocation(published: boolean, fail = false) {
+async function renderLocation(published: boolean, fail = false) {
   if (!resource) {
     throw new Error('Missing location resource')
   }
@@ -52,16 +52,17 @@ function renderLocation(published: boolean, fail = false) {
       }
       return Promise.resolve(route === path + '?locale=en' ? location : [])
     })
-  render(
+  const editor = (
     <AdminPage>
       <ResourceEditor resource={resource} recordId="test-location" onDirtyChange={jest.fn()} />
-    </AdminPage>,
+    </AdminPage>
   )
+  await act(() => Promise.resolve(render(editor)))
 }
 
 async function openSection(name: string) {
-  const heading = await screen.findByRole('button', { name })
-  fireEvent.click(heading)
+  const heading = screen.getByRole('button', { name })
+  await act(() => Promise.resolve(fireEvent.click(heading)))
   const section = heading.closest<HTMLElement>('[data-admin-section]')
   if (!section) {
     throw new Error('Missing location section')
@@ -71,7 +72,7 @@ async function openSection(name: string) {
 }
 
 async function openLocation(published: boolean, fail = false) {
-  renderLocation(published, fail)
+  await renderLocation(published, fail)
   const { form, heading } = await openSection('Location information')
   return { form, heading, input: form.getByRole('textbox', { name: 'Official website' }) }
 }
@@ -144,7 +145,7 @@ test('a rejected location autosave keeps the edit visible with inline validation
 })
 
 test('hiking months stay neutral until the first selection and resume after the last month is cleared', async () => {
-  renderLocation(false)
+  await renderLocation(false)
   const { form } = await openSection('Hiking season')
   jest.useFakeTimers()
   try {
@@ -214,7 +215,7 @@ test.each([
 ])(
   '%s waits for the first selection in a new row',
   async (section, add, label, name, key, value) => {
-    renderLocation(false)
+    await renderLocation(false)
     const { form } = await openSection(section)
     jest.useFakeTimers()
     try {
