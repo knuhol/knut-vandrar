@@ -36,6 +36,35 @@ class CIEvents(unittest.TestCase):
         # Keep GitHub's "on" key literal rather than treating it as a YAML 1.1 boolean.
         cls.workflow = yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
 
+    def reporter_runs(self, base_ref, preflight, environment):
+        condition = self.workflow["jobs"]["deployment_result"]["if"]
+        self.assertTrue(condition.startswith("always() && "))
+        # These string comparisons and Boolean operators use Bash's [[ ]] syntax
+        # as well. Bind synthetic context values and match Actions' case folding.
+        predicate = (
+            condition.removeprefix("always() && ")
+            .replace("github.base_ref", '"$BASE_REF"')
+            .replace("needs.release_event.result", '"$PREFLIGHT"')
+            .replace("needs.release_event.outputs.environment", '"$TARGET"')
+        )
+        run = subprocess.run(
+            ["bash", "-eu", "-c", f"shopt -s nocasematch\n[[ {predicate} ]]"],
+            env=os.environ | {"BASE_REF": base_ref, "PREFLIGHT": preflight, "TARGET": environment},
+            check=False,
+        )
+        self.assertIn(run.returncode, (0, 1))
+        return run.returncode == 0
+
+    def report_succeeds(self, preflight, deployment):
+        command = self.workflow["jobs"]["deployment_result"]["steps"][0]["run"]
+        run = subprocess.run(
+            ["bash", "-eu", "-c", command],
+            env=os.environ | {"PREFLIGHT": preflight, "DEPLOYMENT": deployment},
+            capture_output=True,
+            check=False,
+        )
+        return run.returncode == 0
+
     def test_validation_jobs_are_available_without_deployment_authority(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
         self.assertEqual(set(self.workflow["on"]), {"pull_request", "push", "workflow_dispatch"})
@@ -51,7 +80,8 @@ class CIEvents(unittest.TestCase):
         self.assertEqual(jobs["deployment_result"]["needs"], ["release_event", "deploy"])
         self.assertEqual(
             jobs["deployment_result"]["if"],
-            "always() && (needs.release_event.result != 'success' || needs.release_event.outputs.environment != 'none')",
+            "always() && (needs.release_event.result != 'success' || "
+            "needs.release_event.outputs.environment != 'none' || github.base_ref == 'main')",
         )
         self.assertIn("release_event", jobs["deploy"]["needs"])
         self.assertEqual(
@@ -125,7 +155,6 @@ printf '%s\\n' "$PROTECTION"
                     self.assertEqual(run.returncode == 0, allowed)
 
     def test_required_status_rejects_failed_preflight_or_skipped_deploy(self):
-        report = self.workflow["jobs"]["deployment_result"]["steps"][0]["run"]
         for preflight, deploy, passed in (
             ("success", "success", True),
             ("failure", "skipped", False),
@@ -134,35 +163,32 @@ printf '%s\\n' "$PROTECTION"
             ("cancelled", "skipped", False),
         ):
             with self.subTest(preflight=preflight, deploy=deploy):
-                run = subprocess.run(
-                    ["bash", "-eu", "-c", report],
-                    capture_output=True,
-                    check=False,
-                    env=os.environ | {"PREFLIGHT": preflight, "DEPLOYMENT": deploy},
-                )
-                self.assertEqual(run.returncode == 0, passed)
+                self.assertTrue(self.reporter_runs("", preflight, "production"))
+                self.assertEqual(self.report_succeeds(preflight, deploy), passed)
+        self.assertTrue(self.reporter_runs("", "failure", "none"))
 
     def test_synthetic_events(self):
-        # Each row specifies the remote branch, source repo, and expected CI/deploy decisions.
+        # Expected outcomes are CI selection, protected deployment, and its required status.
         cases = [
-            ("pull_request", INTEGRATION, "codex/kv-47-01", REPOSITORY, True, False),
-            ("pull_request", INTEGRATION, "dev", REPOSITORY, True, False),
-            ("pull_request", INTEGRATION, "dev", "fork/project", True, False),
-            ("pull_request", "dev", INTEGRATION, REPOSITORY, True, False),
-            ("pull_request", "main", INTEGRATION, REPOSITORY, True, False),
-            ("pull_request", "unrelated", "feature", REPOSITORY, False, False),
-            ("pull_request", "main", "dev", REPOSITORY, True, True),
-            ("pull_request", "main", "dev", "fork/project", True, False),
-            ("pull_request", "main", "Dev", REPOSITORY, True, False),
-            ("pull_request", "main", "dev", "Owner/project", True, False),
-            ("push", INTEGRATION, "", REPOSITORY, False, False),
-            ("push", "dev", "", REPOSITORY, False, False),
-            ("push", "main", "", REPOSITORY, True, True),
-            ("workflow_dispatch", "main", "", REPOSITORY, True, False),
+            ("pull_request", INTEGRATION, "codex/kv-47-01", REPOSITORY, True, "none", "skipped"),
+            ("pull_request", INTEGRATION, "dev", REPOSITORY, True, "none", "skipped"),
+            ("pull_request", INTEGRATION, "dev", "fork/project", True, "none", "skipped"),
+            ("pull_request", "dev", INTEGRATION, REPOSITORY, True, "none", "skipped"),
+            ("pull_request", "main", INTEGRATION, REPOSITORY, True, "none", "failure"),
+            ("pull_request", "main", "feature", REPOSITORY, True, "none", "failure"),
+            ("pull_request", "unrelated", "feature", REPOSITORY, False, "none", "skipped"),
+            ("pull_request", "main", "dev", REPOSITORY, True, "development", "success"),
+            ("pull_request", "main", "dev", "fork/project", True, "none", "failure"),
+            ("pull_request", "main", "Dev", REPOSITORY, True, "none", "failure"),
+            ("pull_request", "main", "dev", "Owner/project", True, "none", "failure"),
+            ("push", INTEGRATION, "", REPOSITORY, False, "none", "skipped"),
+            ("push", "dev", "", REPOSITORY, False, "none", "skipped"),
+            ("push", "main", "", REPOSITORY, True, "production", "success"),
+            ("workflow_dispatch", "main", "", REPOSITORY, True, "none", "skipped"),
         ]
         triggers = self.workflow["on"]
         command = self.workflow["jobs"]["release_event"]["steps"][0]["run"]
-        for event, branch, head, repo, validate, deploy in cases:
+        for event, branch, head, repo, validate, expected_environment, required_status in cases:
             with self.subTest(event=event, branch=branch, head=head, repo=repo):
                 triggered = event == "workflow_dispatch" or branch in triggers[event]["branches"]
                 payload = {
@@ -176,5 +202,12 @@ printf '%s\\n' "$PROTECTION"
                     },
                 }
                 self.assertEqual(triggered, validate)
-                expected = ("development" if head else "production") if deploy else "none"
-                self.assertEqual(selected_environment(command, event, payload), expected)
+                environment = selected_environment(command, event, payload)
+                self.assertEqual(environment, expected_environment)
+                base_ref = branch if event == "pull_request" else ""
+                if self.reporter_runs(base_ref, "success", environment):
+                    deployment = "success" if environment != "none" else "skipped"
+                    passed = self.report_succeeds("success", deployment)
+                    self.assertEqual(required_status, "success" if passed else "failure")
+                else:
+                    self.assertEqual(required_status, "skipped")

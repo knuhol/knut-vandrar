@@ -249,7 +249,7 @@ jobs:
     needs: [release_event, deploy]
     if: >-
       always() && (needs.release_event.result != 'success' ||
-      needs.release_event.outputs.environment != 'none')
+      needs.release_event.outputs.environment != 'none' || github.base_ref == 'main')
     runs-on: ubuntu-latest
     permissions: {}
     steps:
