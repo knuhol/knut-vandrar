@@ -1,16 +1,21 @@
 """Preserve existing photographs and migrate independent covers into their galleries."""
 
 import hashlib
+from io import BytesIO
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 import sqlalchemy as sa
+from PIL import Image
 from sqlalchemy.engine import Connection
 
 from alembic import op
 from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES
-from knut_vandrar_backend.media.encoding import ImageEncodingError, inspect_legacy_raster
-from knut_vandrar_backend.media.photos import process_photo
+from knut_vandrar_backend.media.encoding import (
+    ImageEncodingError,
+    encode_legacy_gallery,
+    inspect_legacy_raster,
+)
 from knut_vandrar_backend.media.storage import publish_bytes, volume_lock
 from knut_vandrar_backend.media.transactions import lock_publication
 from knut_vandrar_backend.settings import settings
@@ -95,7 +100,11 @@ def migrate_covers(db: Connection, root: Path) -> None:
             raise RuntimeError(f"{label}: missing original. Restore it from a matching backup.")
         content = checked_bytes(bytes(original.content), original.sha256, f"{label} original")
         try:
-            gallery, original_type, (width, height) = process_photo(content)
+            gallery, original_type = encode_legacy_gallery(
+                content, {"thumbnail": (640, 82), "fullscreen": (2560, 82)}
+            )
+            with Image.open(BytesIO(gallery["fullscreen"])) as fullscreen:
+                width, height = fullscreen.size
         except ImageEncodingError as error:
             raise RuntimeError(f"{label}: {error}") from error
         hashes = {}

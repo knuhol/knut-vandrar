@@ -2,7 +2,7 @@
 
 import warnings
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from io import BytesIO
 from threading import Lock
@@ -49,10 +49,15 @@ class _RasterLimits:
             raise ImageTooLarge(self.dimension_error())
 
 
+_LEGACY_LIMITS = _RasterLimits(_LEGACY_PHOTO_PIXELS, edge=None)
+
+
 def inspect_legacy_raster(content: bytes) -> str:
     """Identify a stored revision-056 raster, which predates the per-edge limit."""
-    limits = _RasterLimits(_LEGACY_PHOTO_PIXELS, edge=None)
-    with _raster_operation(content, limits), _open_raster(content, limits) as (_, original_type):
+    with (
+        _raster_operation(content, _LEGACY_LIMITS),
+        _open_raster(content, _LEGACY_LIMITS) as (_, original_type),
+    ):
         return original_type
 
 
@@ -86,18 +91,22 @@ def optimize_images(
         return images, original_type
 
 
-def reproduce_legacy_gallery_webp(content: bytes, profile: tuple[int, int]) -> bytes:
-    """Reproduce an existing checksum from before gallery variants shared a resize."""
-    size, quality = profile
-    limits = _RasterLimits(_LEGACY_PHOTO_PIXELS)
+def encode_legacy_gallery(
+    content: bytes, profiles: dict[str, tuple[int, int]]
+) -> tuple[dict[str, bytes], str]:
+    """Reproduce revision 056: orient once, then resize each variant from that original."""
     with (
-        _raster_operation(content, limits),
-        _open_raster(content, limits) as (source, _),
-        ImageOps.exif_transpose(source) as image,
+        _raster_operation(content, _LEGACY_LIMITS),
+        _open_raster(content, _LEGACY_LIMITS) as (source, original_type),
+        ImageOps.exif_transpose(source) as oriented,
     ):
-        image.thumbnail((size, size), Image.Resampling.LANCZOS)
-        with _delivery_image(image) as normalized:
-            return _encode(normalized, quality, lossless=False, avif=False)
+        derivatives = {}
+        for name, (size, quality) in profiles.items():
+            with oriented.copy() if len(profiles) > 1 else nullcontext(oriented) as image:
+                image.thumbnail((size, size), Image.Resampling.LANCZOS)
+                with _delivery_image(image) as normalized:
+                    derivatives[name] = _encode(normalized, quality, lossless=False, avif=False)
+        return derivatives, original_type
 
 
 @contextmanager

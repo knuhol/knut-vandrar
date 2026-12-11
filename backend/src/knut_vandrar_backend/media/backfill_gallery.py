@@ -8,7 +8,11 @@ from uuid import UUID
 from sqlalchemy import func, select
 
 from knut_vandrar_backend.database.session import SessionLocal
-from knut_vandrar_backend.media.encoding import ImageEncodingError, reproduce_legacy_gallery_webp
+from knut_vandrar_backend.media.encoding import (
+    ImageEncodingError,
+    ImageTooLarge,
+    encode_legacy_gallery,
+)
 from knut_vandrar_backend.media.inventory import check_references
 from knut_vandrar_backend.media.photos import (
     RESPONSIVE_VARIANTS,
@@ -53,27 +57,40 @@ def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) 
         if hashlib.sha256(content).hexdigest() != photo.digest:
             raise ValueError("Original checksum mismatch")
         if not dry_run:
-            derivatives, _ = encode_gallery_images(content, profiles)
-            repairs = {kind: data for kind, data in derivatives.items() if kind in saved}
-            for kind, data in repairs.items():
-                if file_key(hashlib.sha256(data).hexdigest()) == saved[kind]:
-                    continue
-                try:
-                    legacy = reproduce_legacy_gallery_webp(content, profiles[kind])
-                except ImageEncodingError as error:
-                    raise ValueError(
-                        "Restore the exact referenced derivative from a verified backup"
-                    ) from error
-                if file_key(hashlib.sha256(legacy).hexdigest()) != saved[kind]:
-                    raise ValueError(
-                        "Restore the exact referenced derivative from a verified backup"
-                    )
-                repairs[kind] = legacy
-            for kind, data in repairs.items():
-                publish_bytes(root, data)
-                del derivatives[kind]
+            derivatives = _recover_derivatives(content, profiles, saved)
+            for kind in profiles:
+                if kind in saved:
+                    publish_bytes(root, derivatives.pop(kind))
             store_responsive(db, root, photo, derivatives)
         return len(profiles)
+
+
+def _recover_derivatives(
+    content: bytes, profiles: dict[str, tuple[int, int]], saved: dict[str, str]
+) -> dict[str, bytes]:
+    try:
+        derivatives, _ = encode_gallery_images(content, profiles)
+    except ImageTooLarge:
+        # Stored legacy originals can exceed the current upload edge within the old pixel budget.
+        derivatives, _ = encode_legacy_gallery(content, profiles)
+    else:
+        mismatched = {
+            kind: profiles[kind]
+            for kind, data in derivatives.items()
+            if kind in saved and file_key(hashlib.sha256(data).hexdigest()) != saved[kind]
+        }
+        if mismatched:
+            try:
+                legacy, _ = encode_legacy_gallery(content, mismatched)
+            except ImageEncodingError as error:
+                raise ValueError(
+                    "Restore the exact referenced derivative from a verified backup"
+                ) from error
+            derivatives.update(legacy)
+    for kind in saved.keys() & derivatives.keys():
+        if file_key(hashlib.sha256(derivatives[kind]).hexdigest()) != saved[kind]:
+            raise ValueError("Restore the exact referenced derivative from a verified backup")
+    return derivatives
 
 
 def backfill_gallery(
