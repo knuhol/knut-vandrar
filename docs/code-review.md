@@ -21,4 +21,6 @@ Use the highest applicable tier. Flag an unapproved dependency, change to approv
 
 Ordinary feature branches start from current `origin/dev`. For an approved coordinated transformation, internal branches start from its dedicated integration branch and target that branch in their PRs. The owner personally handles every application merge into `dev` and `main`. The agreed merge methods are squash for feature integration and rebase-and-merge for release promotion.
 
-Changes to protected branches can trigger deployment automation. An internal PR and its test jobs must use disposable resources and run without a deployment environment or deployment secrets. Agents cannot deploy, connect to the VPS, access production credentials, bypass gates or rewrite shared history. Repository or environment protections and appropriately scoped credentials enforce these boundaries independently of this guide.
+Changes to release branches can trigger deployment automation. An internal PR and its test jobs must use disposable resources and run without a deployment environment or deployment secrets. Agents cannot deploy, connect to the VPS, access production credentials, bypass gates or rewrite shared history.
+
+The owner verifies the effective branch rules, environment restrictions and credential scopes before relying on them. GitHub treats actions taken with the same account and credentials as the same actor. Keep owner-only credentials outside agent access and record any limits on enforcement in the review evidence.

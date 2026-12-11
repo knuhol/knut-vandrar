@@ -67,6 +67,7 @@ class CIEvents(unittest.TestCase):
         # Each row specifies the remote branch, source repo, and expected CI/deploy decisions.
         cases = [
             ("pull_request", INTEGRATION, "codex/kv-47-01", REPOSITORY, True, False),
+            ("pull_request", INTEGRATION, "dev", REPOSITORY, True, False),
             ("pull_request", INTEGRATION, "dev", "fork/project", True, False),
             ("pull_request", "dev", INTEGRATION, REPOSITORY, True, False),
             ("pull_request", "main", INTEGRATION, REPOSITORY, True, False),
