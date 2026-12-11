@@ -147,8 +147,16 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         self.assertEqual(read_backend(container, self.root)[0], expected)
         backend = self.root / "backend"
         backend.mkdir()
-        for configured in ("./backend/.media", str(self.root / "absolute-media")):
-            with patch.object(config, "load", return_value=values | {"MEDIA_ROOT": configured}):
+        for configured in (None, "", "./backend/.media", str(self.root / "absolute-media")):
+            declaration = "" if configured is None else f"MEDIA_ROOT={configured}\n"
+            (self.root / ".env").write_text(
+                source.replace("MEDIA_ROOT=./backend/.media\n", declaration)
+            )
+            values = self.get()
+            media = (self.root / (configured or "backend/.media")).resolve()
+            projections = json.loads(config.local_services(self.root, values))["services"]
+            self.assertEqual(projections["backend"]["volumes"][0]["source"], str(media / "tracks"))
+            with patch.object(config, "load", return_value=values):
                 with patch.object(os, "execvpe") as execute:
                     config.run_scope(self.root, "local", "backend", ["probe"], {})
                 env = execute.call_args.args[2]
@@ -156,7 +164,7 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
                     with self.subTest(media=configured, cwd=cwd):
                         self.assertEqual(
                             read_backend(env, cwd),
-                            [expected, str((self.root / configured).resolve())],
+                            [expected, str(media)],
                         )
 
     def test_each_environment_requires_its_own_ciphertext_and_private_key(self):

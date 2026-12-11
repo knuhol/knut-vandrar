@@ -241,6 +241,7 @@ def validate(values, target):
         "API_HOST": "0.0.0.0",
         "FRONTEND_HOST": "0.0.0.0",
         "DATABASE_SERVICE_HOST": "postgres",
+        "MEDIA_ROOT": "./backend/.media",
         "OPENAI_REQUEST_TIMEOUT_SECONDS": "600",
         "GARMIN_POLL_SECONDS": "120",
         "DOCKER_TARGET": "development" if expected == "local" else "production",
@@ -382,7 +383,7 @@ def local_services(root, values):
     )
     if revision.returncode == 0:
         frontend["NEXT_PUBLIC_SOURCE_REVISION"] = revision.stdout.strip()
-    tracks = str((root / v.get("MEDIA_ROOT", "./backend/.media") / "tracks").absolute())
+    tracks = str((root / v["MEDIA_ROOT"] / "tracks").absolute())
 
     def tracks_mount(target, read_only=False):
         return {
@@ -443,7 +444,7 @@ def prepare_local(root, parent, binding=None):
     before = digest(source)
     values = load(root, "local", parent)
     if binding:
-        tracks = (root / values.get("MEDIA_ROOT", "./backend/.media") / "tracks").resolve()
+        tracks = (root / values["MEDIA_ROOT"] / "tracks").resolve()
         require(
             str(tracks) == binding["tracks"] and values["POSTGRES_DATABASE"] == binding["database"],
             "Track path or database selection changed since setup. Preserve the existing binding.",
@@ -505,7 +506,7 @@ def run_scope(root, target, scope, command, parent):
     elif scope == "backend":
         env.update(select(values, API | {"DATABASE_URL"}))
         if target != "test":
-            env["MEDIA_ROOT"] = str((root / values.get("MEDIA_ROOT", "backend/.media")).resolve())
+            env["MEDIA_ROOT"] = str((root / values["MEDIA_ROOT"]).resolve())
         if target == "test":
             native = {f"KV{issue}_TEST_POSTGRES_URL" for issue in (45, 48, 54, 55, 56)}
             for name, value in select(parent, native).items():
