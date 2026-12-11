@@ -155,7 +155,11 @@ make test         # run frontend Jest and backend pytest suites
 make check        # run formatting checks, linting, and tests
 ```
 
-Frontend tests use Jest and React Testing Library in `frontend/tests/specs`; run them with `npm --workspace frontend test` or use `npm --workspace frontend run test:watch` during development. CI runs `test:ci`, including the isolated admin integration checks. Backend tests use in-memory SQLite. GitHub Actions runs frontend, backend, and Docker build/health checks on pull requests targeting `main` or `dev`, on pushes to `main`, and when manually dispatched (manual runs perform checks only). Successful `dev` → `main` pull requests deploy the proposed commit to development; pushes to `main` deploy production. The promotion workflow opens the `dev` → `main` pull request, and another workflow resets the `dev` branch to the merged `main` commit. The promotion workflow authenticates the GitHub CLI with the `PROMOTION_PR_TOKEN` Actions repository secret so checks start automatically on newly opened promotion PRs. The secret holds a fine-grained personal access token scoped to `knut-vandrar` with Pull requests read and write access. CI and deployment do not commit source changes.
+Frontend tests use Jest and React Testing Library in `frontend/tests/specs`; run them with `npm --workspace frontend test` or use `npm --workspace frontend run test:watch` during development. CI runs `test:ci`, including the isolated admin integration checks. The backend request fixture uses a temporary SQLite file. The native integration lane uses PostgreSQL.
+
+GitHub Actions runs frontend, backend, and Docker build/health checks on PRs targeting `dev`, `main`, or the dedicated KV-47 integration branch, on pushes to `main`, and on manual dispatch. Internal PRs and manual runs execute validation only. See the [code review and merge policy](docs/code-review.md) for reviewer independence and owner approval.
+
+Successful `dev` → `main` pull requests deploy the proposed commit to development; pushes to `main` deploy production. The promotion workflow opens the `dev` → `main` pull request, and another workflow resets the `dev` branch to the merged `main` commit. The promotion workflow authenticates the GitHub CLI with the `PROMOTION_PR_TOKEN` Actions repository secret so checks start automatically on newly opened promotion PRs. The secret holds a fine-grained personal access token scoped to `knut-vandrar` with Pull requests read and write access. CI and deployment do not commit source changes.
 
 ## Project layout
 
