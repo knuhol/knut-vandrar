@@ -52,38 +52,39 @@ def private_path_kind(path: str) -> str | None:
     return None
 
 
-def tracked_blobs(base: str | None) -> tuple[dict[bytes, str], dict[str, str]]:
-    blobs = {}
-    private_files = {}
-    for entry in git("ls-files", "--full-name", "--stage", "-z", "--", ":/").split(
-        b"\0"
-    ):
+def candidate_files(base: str | None):
+    for entry in git("ls-files", "--full-name", "--stage", "-z", "--", ":/").split(b"\0"):
         if entry:
             metadata, path = entry.split(b"\t", 1)
             mode, oid, _ = metadata.split()
-            name = path.decode(errors="backslashreplace")
-            if mode == b"100644" and APPROVED_REPLAY_BLOBS.get(name) == oid:
-                continue
-            if kind := private_path_kind(name):
-                private_files[name] = kind
-            if kind is None and mode.startswith(b"100"):
-                blobs[oid] = name
-    if base:
-        revision = (
-            git("rev-parse", "--verify", "--end-of-options", base + "^{commit}")
-            .strip()
-            .decode()
-        )
-        for entry in git("rev-list", "--objects", "HEAD", "^" + revision).splitlines():
-            oid, _, path = entry.partition(b" ")
-            if path:
-                name = path.decode(errors="backslashreplace")
-                if APPROVED_REPLAY_BLOBS.get(name) == oid:
-                    continue
-                if kind := private_path_kind(name):
-                    private_files[name] = kind
-                else:
-                    blobs.setdefault(oid, name)
+            yield mode, oid, path.decode(errors="backslashreplace")
+    if not base:
+        return
+    revision = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
+    commits = git("rev-list", "HEAD", "^" + revision)
+    # Inspect each changed path, even if its blob is also reachable under a different name.
+    # Recursive raw diffs have modes and blob IDs for files, and omit directory tree objects.
+    raw = subprocess.check_output(
+        ["git", "diff-tree", "--stdin", "--root", "-m", "-r", "--raw", "-z",
+         "--no-commit-id", "--no-renames", "--diff-filter=ACMT", "--no-abbrev"],
+        input=commits,
+    )
+    items = iter(raw.rstrip(b"\0").split(b"\0")) if raw else iter(())
+    for metadata, path in zip(items, items, strict=True):
+        _, mode, _, oid, _ = metadata.split()
+        yield mode, oid, path.decode(errors="backslashreplace")
+
+
+def tracked_blobs(base: str | None) -> tuple[dict[bytes, str], dict[str, str]]:
+    blobs = {}
+    private_files = {}
+    for mode, oid, name in candidate_files(base):
+        if mode == b"100644" and APPROVED_REPLAY_BLOBS.get(name) == oid:
+            continue
+        if kind := private_path_kind(name):
+            private_files[name] = kind
+        elif mode.startswith(b"100"):
+            blobs.setdefault(oid, name)
     return blobs, private_files
 
 

@@ -1,0 +1,15 @@
+title = "Knut vandrar source disclosure checks"
+
+[extend]
+useDefault = true
+
+# The Docker and frontend jobs check that this exact public test value stays out of images and bundles.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Exact synthetic frontend build canary in the CI workflow"
+condition = "AND"
+paths = ['''^\.github/workflows/ci\.yml$''']
+regexTarget = "line"
+regexes = ['''^\s*OPENAI_API_KEY: KV47_PRIVATE_TEST_CANARY_dollar\s*$''']
