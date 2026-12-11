@@ -1,7 +1,5 @@
 """Admin endpoints for route templates and independently ordered stages."""
 
-import base64
-import binascii
 import hashlib
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,7 +47,12 @@ from knut_vandrar_backend.tracks.source_metrics import (
     SOURCE_GEOMETRY_DIGEST,
     source_geometry_digest,
 )
-from knut_vandrar_backend.tracks.uploads import Orientation, prepare_template, stage_from_gpx
+from knut_vandrar_backend.tracks.uploads import (
+    Orientation,
+    RouteFile,
+    prepare_template,
+    stage_from_gpx,
+)
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
 router = APIRouter(
@@ -85,19 +88,6 @@ class TrackCollectionDetail(TrackCollectionRead):
     relations: list[ListingRelation]
     stages: list[CollectionStage]
     itinerary_version: str
-
-
-class RouteFile(BaseModel):
-    filename: str = Field(min_length=1, max_length=255)
-    content: str = Field(min_length=1, max_length=47_000_000)
-
-    metadata: str | None = Field(default=None, max_length=1_000_000)
-
-    def decode(self) -> bytes:
-        try:
-            return base64.b64decode(self.content, validate=True)
-        except (ValueError, binascii.Error) as exc:
-            raise ValueError("Upload a valid file.") from exc
 
 
 class CreateTemplate(BaseModel):

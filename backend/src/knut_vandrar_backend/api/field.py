@@ -43,6 +43,7 @@ from knut_vandrar_backend.tracking.connection import (
     saved_field_test,
 )
 from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start, reset_discovery
+from knut_vandrar_backend.tracking.fixtures import ReplaySourceError
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.replay import ReplayState
 from knut_vandrar_backend.tracking.routes import compiled_route
@@ -265,7 +266,7 @@ def test_replay_hike(hike_id: UUID, db: DatabaseSession) -> FieldTest:
         raise HTTPException(404, "Planned replay hike not found")
     try:
         recording = replay.fixture(session)
-    except HTTPException:
+    except ReplaySourceError:
         session.verified_at = None
         session.fixture_revision = None
         db.commit()

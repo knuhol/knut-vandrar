@@ -9,13 +9,12 @@ from pathlib import Path
 from uuid import UUID
 from xml.etree import ElementTree as ET
 
-from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, model_validator
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api.hike_operations import ImportedHike, record_operation
-from knut_vandrar_backend.api.schemas.hike import DatasetOutcome
-from knut_vandrar_backend.api.tracks import RouteFile
+from knut_vandrar_backend.hikes.errors import HikeConflict, HikeFieldError, OversizedHikeFile
+from knut_vandrar_backend.hikes.operations import ImportedHike, record_operation, saved_operation
+from knut_vandrar_backend.hikes.values import DatasetOutcome
 from knut_vandrar_backend.media.storage import publish_bytes
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus
@@ -40,6 +39,7 @@ from knut_vandrar_backend.tracking.recordings import (
 from knut_vandrar_backend.tracking.store import has_raw_live
 from knut_vandrar_backend.tracks.gpx import MAX_GPX_BYTES
 from knut_vandrar_backend.tracks.import_zip import MAX_ARCHIVE_BYTES
+from knut_vandrar_backend.tracks.uploads import RouteFile
 
 DatasetRole = ImportedSource
 
@@ -89,20 +89,10 @@ class DatasetChanges:
         return any(result.changed for result in self.applied.values())
 
 
-def dataset_field_error(field: str, message: str) -> HTTPException:
-    return HTTPException(422, [{"loc": [field], "msg": message}])
-
-
 def check_file_size(field: str, actual: int, limit: int) -> None:
     if actual > limit:
-        raise HTTPException(
-            413,
-            [
-                {
-                    "loc": [field],
-                    "msg": f"The upload is {actual:,} bytes. The limit is {limit:,} bytes.",
-                }
-            ],
+        raise OversizedHikeFile(
+            field, f"The upload is {actual:,} bytes. The limit is {limit:,} bytes."
         )
 
 
@@ -119,7 +109,7 @@ def recording_input(file: RouteFile | None) -> RecordingRead:
     try:
         return read_members(bounded_recording_members(file))
     except (ValueError, ET.ParseError) as error:
-        raise dataset_field_error("recorded", str(error)) from error
+        raise HikeFieldError("recorded", str(error)) from error
 
 
 @dataclass(frozen=True)
@@ -151,7 +141,7 @@ def kml_input(file: RouteFile | None) -> MapShareImport | None:
     try:
         return parse_mapshare(file.filename, bounded_kml(file))
     except (ValueError, ET.ParseError) as error:
-        raise dataset_field_error("mapshare", str(error)) from error
+        raise HikeFieldError("mapshare", str(error)) from error
 
 
 def replace_mapshare(db: Session, hike: Hike, upload: MapShareImport | None, root: Path) -> None:
@@ -196,7 +186,7 @@ def prepare_recording(
             )
         recording = read_members(members)
     except (ValueError, ET.ParseError) as error:
-        raise dataset_field_error("recorded", str(error)) from error
+        raise HikeFieldError("recorded", str(error)) from error
     fixes = recorded_fixes(recording.parts)
     inputs.recorded = recording.parts
     inputs.timed["recorded"] = fixes
@@ -228,7 +218,7 @@ def prepare_mapshare(
             return PreparedDataset(AppliedDataset(saved.duplicates, removed=False, changed=False))
         upload = parse_mapshare(file.filename, raw)
     except (ValueError, ET.ParseError) as error:
-        raise dataset_field_error("mapshare", str(error)) from error
+        raise HikeFieldError("mapshare", str(error)) from error
     inputs.mapshare = upload.fixes
     return PreparedDataset(
         AppliedDataset(upload.duplicates, removed=False, changed=True),
@@ -240,9 +230,9 @@ def apply_datasets(
     db: Session, hike: Hike, edits: dict[DatasetRole, RouteFile | None], root: Path
 ) -> DatasetChanges:
     if hike.status == HikeStatus.ONGOING:
-        raise HTTPException(409, "Recorded datasets cannot be changed while the hike is ongoing.")
+        raise HikeConflict("Recorded datasets cannot be changed while the hike is ongoing.")
     if edits.get("mapshare") and has_raw_live(db, hike):
-        raise HTTPException(409, "This hike already collected live inReach observations.")
+        raise HikeConflict("This hike already collected live inReach observations.")
     inputs = ImportedInputs()
     handlers = {"recorded": prepare_recording, "mapshare": prepare_mapshare}
     prepared = {role: handlers[role](db, hike, file, root, inputs) for role, file in edits.items()}
@@ -272,17 +262,23 @@ class DatasetReceipt(ImportedHike):
 
 
 @dataclass(frozen=True)
-class AppliedDatasetEdits:
-    request_id: UUID
-    digest: str
-    changes: DatasetChanges
+class DatasetRequest:
+    """The proposed file changes and the fingerprint of their original wire representation."""
 
-    def acknowledge(self, db: Session, hike: Hike, root: Path) -> dict[str, DatasetOutcome]:
+    edits: DatasetEdits
+    fingerprint: str
+
+    def saved_receipt(self, db: Session) -> DatasetReceipt | None:
+        saved = saved_operation(db, self.edits.request_id, self.fingerprint)
+        return DatasetReceipt.model_validate(saved.outcome) if saved is not None else None
+
+    def acknowledge(
+        self, db: Session, hike: Hike, root: Path, changes: DatasetChanges
+    ) -> dict[str, DatasetOutcome]:
         outcomes: dict[str, DatasetOutcome] = {
             role: dataset_outcome(db, hike, role, result, root)
-            for role, result in self.changes.applied.items()
+            for role, result in changes.applied.items()
         }
-        record_operation(
-            db, self.request_id, self.digest, DatasetReceipt(id=hike.id, dataset_outcomes=outcomes)
-        )
-        return outcomes
+        receipt = DatasetReceipt(id=hike.id, dataset_outcomes=outcomes)
+        record_operation(db, self.edits.request_id, self.fingerprint, receipt)
+        return receipt.dataset_outcomes

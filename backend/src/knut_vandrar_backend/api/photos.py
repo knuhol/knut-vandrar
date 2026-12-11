@@ -21,7 +21,7 @@ from knut_vandrar_backend.api.hike_visibility import (
     public_hike,
     require_visible_hike,
 )
-from knut_vandrar_backend.api.image_uploads import PhotoBody
+from knut_vandrar_backend.api.image_uploads import PhotoBody, image_upload_error
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.api.schemas.photo import (
     PhotoCoverRead,
@@ -35,6 +35,7 @@ from knut_vandrar_backend.api.schemas.photo import (
 )
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.media.covers import optimize_cover_images
+from knut_vandrar_backend.media.encoding import ImageEncodingError
 from knut_vandrar_backend.media.inventory import check_references
 from knut_vandrar_backend.media.photos import (
     GALLERY_VARIANTS,
@@ -98,7 +99,7 @@ def repair_upload(db: Session, photo: Photo, content: bytes) -> None:
         _, missing, corrupt = check_references(root, keys.values())
         if missing or corrupt:
             raise ValueError("The saved photo files failed verification after repair")
-    except (HTTPException, OSError, ValueError) as error:
+    except (ImageEncodingError, OSError, ValueError) as error:
         raise HTTPException(
             503,
             "The saved upload has missing or corrupted files. Restore its exact file versions "
@@ -261,7 +262,10 @@ def upload_photo(
             raise HTTPException(409, "This upload identifier already belongs to another photo.")
         repair_upload(db, saved, content)
         return read_photo(db, saved, "en")
-    variants, original_type, (width, height) = process_photo(content, responsive=True)
+    try:
+        variants, original_type, (width, height) = process_photo(content, responsive=True)
+    except ImageEncodingError as error:
+        raise image_upload_error(error) from error
     try:
         publish_bytes(settings.media_root, content)
         thumbnail = publish_bytes(settings.media_root, variants["thumbnail"])
@@ -461,7 +465,7 @@ def set_cover(
                 kind: publish_bytes(settings.media_root, content)
                 for kind, content in derivatives.items()
             }
-        except HTTPException as error:
+        except ImageEncodingError as error:
             raise HTTPException(
                 422, "The original could not be decoded. Restore the original and retry."
             ) from error

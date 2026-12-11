@@ -16,10 +16,9 @@ from knut_vandrar_backend.api.editing import (
 )
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
-    MAX_LOGO_PIXELS,
     ImageBody,
     image_response,
-    optimize_images,
+    image_upload_error,
 )
 from knut_vandrar_backend.api.schemas.location import (
     DiscoveryBounds,
@@ -30,8 +29,10 @@ from knut_vandrar_backend.api.schemas.location import (
     TranslationMetadata,
 )
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
+from knut_vandrar_backend.api.tag_registry import tags_for
 from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
 from knut_vandrar_backend.hikes.publication import normalize_discoveries
+from knut_vandrar_backend.media.encoding import MAX_LOGO_PIXELS, ImageEncodingError, optimize_images
 from knut_vandrar_backend.media.svg_logo import InvalidSVG, sanitize_svg_logo
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import (
@@ -46,7 +47,6 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.tags.service import (
     assignments,
-    tags_for,
     write_assignments,
 )
 from knut_vandrar_backend.tracking.discovery import lock_tracking
@@ -336,9 +336,12 @@ def upload_location_logo(
             raise HTTPException(415, str(error)) from error
         mime = "image/svg+xml"
     else:
-        variants, _ = optimize_images(
-            content, {"logo": (512, 82)}, lossless=True, max_pixels=MAX_LOGO_PIXELS
-        )
+        try:
+            variants, _ = optimize_images(
+                content, {"logo": (512, 82)}, lossless=True, max_pixels=MAX_LOGO_PIXELS
+            )
+        except ImageEncodingError as error:
+            raise image_upload_error(error) from error
         content, mime = variants["logo"], "image/webp"
     logo = db.get(LocationLogo, location_id) or LocationLogo(location_id=location_id)
     logo.content, logo.content_type, logo.sha256 = (

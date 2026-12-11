@@ -1,12 +1,12 @@
 """Typed contracts for destinations and manually authored achievements."""
 
 from datetime import date
-from typing import Annotated, Any
+from typing import Any
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
-from knut_vandrar_backend.api.editing import FieldProblem, SectionTranslations
+from knut_vandrar_backend.api.editing import SectionTranslations
 from knut_vandrar_backend.api.schemas.tag import PublishedTag
 from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead
 from knut_vandrar_backend.models.enums import (
@@ -17,9 +17,8 @@ from knut_vandrar_backend.models.enums import (
     WaterSourceType,
 )
 from knut_vandrar_backend.tags.icons import IconReference
-from knut_vandrar_backend.translations.fields import nonblank, source_schema
-
-IdentityText = Annotated[str, AfterValidator(nonblank)]
+from knut_vandrar_backend.translations.fields import source_schema
+from knut_vandrar_backend.validation import FieldProblem, IdentityText
 
 
 class LocationEnglish(BaseModel):

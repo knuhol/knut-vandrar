@@ -3,10 +3,10 @@
 import hashlib
 from uuid import UUID
 
-from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.hikes.errors import HikeConflict
 from knut_vandrar_backend.models.tracking import HikeImportOperation
 
 
@@ -29,7 +29,7 @@ def saved_operation(db: Session, request_id: UUID, digest: str) -> HikeImportOpe
     if saved is None:
         return None
     if saved.fingerprint != digest:
-        raise HTTPException(409, "This operation ID was already used with different inputs.")
+        raise HikeConflict("This operation ID was already used with different inputs.")
     return saved
 
 

@@ -8,12 +8,12 @@ from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.database.session import SessionLocal
+from knut_vandrar_backend.hikes.errors import HikeConflict
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import GarminSync, HikeReplay
@@ -26,7 +26,12 @@ from knut_vandrar_backend.tracking.connection import (
     MapShareConnection,
 )
 from knut_vandrar_backend.tracking.discovery import lock_tracking
-from knut_vandrar_backend.tracking.fixtures import Recording, load_recording
+from knut_vandrar_backend.tracking.fixtures import (
+    Recording,
+    ReplaySourceError,
+    ReplayUnavailable,
+    load_recording,
+)
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.ingest import ingest_fixes
 
@@ -50,7 +55,7 @@ def fixture_root() -> Path:
 
 def require_local() -> None:
     if not local_replay_available():
-        raise HTTPException(404, "Developer tools are unavailable")
+        raise ReplayUnavailable("Developer tools are unavailable")
 
 
 def fixture(replay: HikeReplay) -> Recording:
@@ -64,7 +69,7 @@ def replay_test(replay: HikeReplay) -> FieldTest:
     try:
         if fixture(replay).revision != replay.fixture_revision:
             return FieldTest()
-    except HTTPException:
+    except ReplaySourceError:
         return FieldTest()
     tested = utc(replay.verified_at)
     return FieldTest(
@@ -81,9 +86,9 @@ def activate(replay: HikeReplay, now: datetime) -> datetime:
         or evidence.valid_until <= now
         or replay.fixture_revision != recording.revision
     ):
-        raise HTTPException(409, "Run the simulated field test before starting this replay.")
+        raise HikeConflict("Run the simulated field test before starting this replay.")
     if replay.position is not None:
-        raise HTTPException(409, "Create another duplicate to replay this hike again.")
+        raise HikeConflict("Create another duplicate to replay this hike again.")
     replay.position = recording.start
     replay.end_at = recording.end
     replay.running_since = now
@@ -114,7 +119,7 @@ def advance_replay(db: Session, hike: Hike, replay: HikeReplay, now: datetime) -
         return
     recording = fixture(replay)
     if recording.revision != replay.fixture_revision:
-        raise HTTPException(409, "The replay recording changed. Create a new duplicate to use it.")
+        raise HikeConflict("The replay recording changed. Create a new duplicate to use it.")
     position = utc(replay.position)
     end = utc(replay.end_at)
     target = min(
@@ -157,7 +162,7 @@ def tick_replay() -> None:
                 db.refresh(hike, with_for_update=True)
                 try:
                     advance_replay(db, hike, replay, datetime.now(UTC))
-                except HTTPException:
+                except (ReplaySourceError, HikeConflict):
                     replay.running_since = None
 
 
@@ -174,11 +179,11 @@ def recover_replay() -> None:
 def finish_replay(db: Session, hike: Hike, replay: HikeReplay, now: datetime) -> datetime:
     require_local()
     # A missing or replaced fixture must not prevent finalizing retained observations.
-    with suppress(HTTPException):
+    with suppress(ReplaySourceError, HikeConflict):
         advance_replay(db, hike, replay, now)
     replay.running_since = None
     if replay.position is None:
-        raise HTTPException(409, "The replay has not started")
+        raise HikeConflict("The replay has not started")
     return utc(replay.position)
 
 
@@ -188,7 +193,7 @@ def require_field_replay_lifecycle(db: Session, hike: Hike, status: HikeStatus) 
         and status == HikeStatus.ONGOING
         and db.get(HikeReplay, hike.id) is not None
     ):
-        raise HTTPException(409, "Start operational replays in the Field workspace.")
+        raise HikeConflict("Start operational replays in the Field workspace.")
 
 
 def active_replay_id(db: Session) -> UUID | None:

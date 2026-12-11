@@ -6,8 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from knut_vandrar_backend.translations.editing import FieldTranslationWrite as FieldTranslationWrite
 from knut_vandrar_backend.translations.fields import MissingPolicy, TargetLocale, present
-from knut_vandrar_backend.translations.lifecycle import Action, Unit
+from knut_vandrar_backend.translations.lifecycle import Unit
 
 
 class FieldTranslationRead(BaseModel):
@@ -71,16 +72,6 @@ class FieldTranslationRead(BaseModel):
             configuration_fingerprint=state.configuration_fingerprint if state else None,
             generated_at=state.generated_at if state else None,
         )
-
-
-class FieldTranslationWrite(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    action: Action
-    source_fingerprint: str
-    source_revision: UUID | None
-    target_revision: UUID | None
-    text: str | None = None
-    confirm_protected_removal: bool = False
 
 
 class TranslatedSectionRead(BaseModel):

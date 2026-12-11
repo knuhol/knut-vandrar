@@ -18,7 +18,7 @@ from knut_vandrar_backend.models.tracking import HikeReplay
 from knut_vandrar_backend.tags.service import assignments, write_assignments
 from knut_vandrar_backend.tracking import replay
 from knut_vandrar_backend.tracking.discovery import lock_tracking
-from knut_vandrar_backend.tracking.fixtures import load_recording
+from knut_vandrar_backend.tracking.fixtures import ReplaySourceError, load_recording
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracks.selection import validate_selection
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE, unique_slug
@@ -60,7 +60,7 @@ def sources(db: DatabaseSession) -> list[ReplaySource]:
     for hike_id, title in rows:
         try:
             load_recording(replay.fixture_root(), hike_id, operational=True)
-        except HTTPException:
+        except ReplaySourceError:
             continue
         result.append(ReplaySource(id=hike_id, title=title))
     return result

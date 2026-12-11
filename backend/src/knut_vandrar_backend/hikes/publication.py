@@ -1,20 +1,40 @@
 """Evaluate the publication predicate against the complete proposed state."""
 
+import hashlib
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfoNotFoundError
 
-from fastapi.encoders import jsonable_encoder
+from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.hikes.lifecycle import duration, hike_zone
+from knut_vandrar_backend.hikes.lifecycle import duration, hike_zone, instant
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.tags.service import assignments
 from knut_vandrar_backend.translations.public import publication_translation_blockers
+
+
+def publication_revision(hike: Hike) -> str:
+    fields = [
+        str(hike.updated_at),
+        str(hike.published),
+        str(hike.status),
+        str(hike.track_collection_id),
+        *(
+            str(instant(value)) if (value := getattr(hike, key)) else "None"
+            for key in ("planned_start_at", "planned_end_at", "actual_start_at", "actual_end_at")
+        ),
+        *(
+            repr((row.locale_code, row.title, row.slug, row.updated_at))
+            for row in sorted(hike.translations, key=lambda row: row.locale_code)
+        ),
+    ]
+    return hashlib.sha256(repr(fields).encode()).hexdigest()
 
 
 class PublicationError(ValueError):
@@ -74,7 +94,7 @@ def publication_issues(db: Session, hike: Hike) -> list[dict[str, object]]:
             {
                 "loc": ["translation_blockers", translation["locale"], translation["field_type"]],
                 "msg": f"{translation['field_label']} is required for publication.",
-                "translation": jsonable_encoder(translation),
+                "translation": TypeAdapter(dict[str, Any]).dump_python(translation, mode="json"),
             }
         )
     return issues

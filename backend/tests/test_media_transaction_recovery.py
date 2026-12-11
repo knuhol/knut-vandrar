@@ -24,11 +24,12 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.api import photos
 from knut_vandrar_backend.api.photos import set_cover, upload_photo
 from knut_vandrar_backend.api.schemas.photo import PhotoCoverWrite
-from knut_vandrar_backend.api.tracks import CreateTemplate, RouteFile, create_collection
+from knut_vandrar_backend.api.tracks import CreateTemplate, create_collection
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.media.inventory import media_references
 from knut_vandrar_backend.media.storage import file_digest, key_digest
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracks.uploads import RouteFile
 from tests.test_track_bundle import export
 
 HIKE, PHOTO, OTHER, REQUEST, LOCATION = (UUID(int=i) for i in range(1, 6))

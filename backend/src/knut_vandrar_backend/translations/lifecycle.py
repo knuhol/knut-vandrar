@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import HTTPException
 from sqlalchemy import case, delete, select, update
 from sqlalchemy.orm import Session
 
@@ -18,6 +17,11 @@ from knut_vandrar_backend.models.translation import (
 )
 from knut_vandrar_backend.translations.configuration import policy_for
 from knut_vandrar_backend.translations.core import unique_slug
+from knut_vandrar_backend.translations.errors import (
+    InvalidTranslation,
+    TranslationConflict,
+    TranslationContextChanged,
+)
 from knut_vandrar_backend.translations.fields import (
     FIELDS_BY_OWNER,
     SOURCE,
@@ -105,7 +109,7 @@ class Unit:
             source_fingerprint,
             target_revision,
         ):
-            raise HTTPException(412, {"code": "context_changed", "field": self.field.key})
+            raise TranslationContextChanged(self.field.key)
 
 
 @dataclass(frozen=True)
@@ -180,8 +184,7 @@ def active_unit(db: Session, unit: Unit) -> bool:
 
 def require_protection_editable(db: Session, unit: Unit) -> None:
     if active_unit(db, unit):
-        raise HTTPException(
-            409,
+        raise TranslationConflict(
             {
                 "code": "translation_work_active",
                 "message": "Wait for translation processing to finish before changing protection.",
@@ -226,8 +229,7 @@ def remove_targets(
     units = [read_unit(db, field, owner_id, locale) for locale in TARGETS]
     protected = {unit.locale: unit.revision for unit in units if unit.protected}
     if protected != confirmation:
-        raise HTTPException(
-            409,
+        raise TranslationConflict(
             {
                 "code": "protected_translation_removal",
                 "field": field.key,
@@ -243,7 +245,7 @@ def normalize_text(field: TextField, value: str | None) -> str | None:
     try:
         return field.clean(value)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
+        raise InvalidTranslation(str(exc)) from exc
 
 
 def editorial_action(unit: Unit, value: str | None) -> Action | None:
@@ -262,7 +264,7 @@ def apply_action(
     db: Session, unit: Unit, action: Action, text: str | None = None, *, rebase_source: bool = False
 ) -> None:
     if not present(unit.source):
-        raise HTTPException(422, "Add English source text first")
+        raise InvalidTranslation("Add English source text first")
     if action == "save":
         value = normalize_text(unit.field, text)
         if (value == unit.target and not rebase_source) or not (
@@ -274,13 +276,12 @@ def apply_action(
         write_target(db, unit, value, action="manual")
         return
     if not present(unit.target) or unit.state is None:
-        raise HTTPException(422, "This action requires an existing translation")
+        raise InvalidTranslation("This action requires an existing translation")
     state = unit.state
     match action:
         case "request_retranslation" | "cancel_retranslation":
             if active_unit(db, unit):
-                raise HTTPException(
-                    409,
+                raise TranslationConflict(
                     {
                         "code": "translation_work_active",
                         "message": "Wait for translation processing to finish before changing the request.",
@@ -290,8 +291,7 @@ def apply_action(
             if requested and (
                 unit.protected or policy_for(db, unit.field, lock=True).configuration_id is None
             ):
-                raise HTTPException(
-                    422,
+                raise InvalidTranslation(
                     "Only unprotected translations with an AI configuration can request retranslation",
                 )
             if requested == state.retranslation_requested:
@@ -299,7 +299,7 @@ def apply_action(
             state.retranslation_requested = requested
         case "approve":
             if not unit.current:
-                raise HTTPException(422, "Promote the outdated translation to current first")
+                raise InvalidTranslation("Promote the outdated translation to current first")
             state.approved = True
         case "revoke_approval":
             state.approved = False

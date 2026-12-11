@@ -4,12 +4,12 @@ from datetime import UTC, datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from tzfpy import get_tzs
 
 from knut_vandrar_backend.database.session import SessionLocal
+from knut_vandrar_backend.hikes.errors import HikeConflict
 from knut_vandrar_backend.maps.place_names import nearby_place
 from knut_vandrar_backend.models.enums import HikeStatus, LocationKind
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
@@ -59,13 +59,13 @@ def reset_discovery(config: GarminSettings, armed_at: datetime | None = None) ->
 def prepare_start(db: Session, *, simulated: bool = False) -> None:
     config = db.get(GarminSettings, 1, with_for_update=True)
     if db.scalar(select(Hike.id).where(Hike.status == HikeStatus.ONGOING).limit(1)):
-        raise HTTPException(409, "Another hike is ongoing")
+        raise HikeConflict("Another hike is ongoing")
     if config and config.armed_at:
-        raise HTTPException(409, "Disarm automatic discovery before starting a hike.")
+        raise HikeConflict("Disarm automatic discovery before starting a hike.")
     if simulated:
         return
     if not settings.garmin_feed_url or not config or not config.password.strip():
-        raise HTTPException(409, "Configure Garmin MapShare before starting a hike.")
+        raise HikeConflict("Configure Garmin MapShare before starting a hike.")
     config.poll_target = None
 
 

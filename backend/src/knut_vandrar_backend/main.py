@@ -40,15 +40,31 @@ from knut_vandrar_backend.api.translation_configurations import (
 )
 from knut_vandrar_backend.api.translations import router as translations_router
 from knut_vandrar_backend.database.session import SessionLocal, engine
+from knut_vandrar_backend.hikes.errors import (
+    HikeConflict,
+    HikeContextChanged,
+    HikeEditError,
+    HikeFieldError,
+    HikeMissing,
+    OversizedHikeFile,
+)
+from knut_vandrar_backend.hikes.publication import PublicationError
 from knut_vandrar_backend.hikes.route_countries import refresh_route_country_batch
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.overnights.osm import enrich_next
 from knut_vandrar_backend.overnights.worker import advance
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tags.service import TagViolation
 from knut_vandrar_backend.tracking.credentials import decrypt_password
 from knut_vandrar_backend.tracking.discovery import enrich_discovery
+from knut_vandrar_backend.tracking.fixtures import ReplaySourceError, ReplayUnavailable
 from knut_vandrar_backend.tracking.replay import recover_replay, tick_replay
 from knut_vandrar_backend.tracking.worker import poll
+from knut_vandrar_backend.translations.errors import (
+    TranslationConflict,
+    TranslationContextChanged,
+    TranslationError,
+)
 
 
 async def run_periodically(stop: asyncio.Event, job: Callable[[], None], interval: int) -> None:
@@ -128,6 +144,45 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(HikeEditError)
+async def hike_edit_error(_: Request, exc: HikeEditError) -> JSONResponse:
+    if isinstance(exc, HikeFieldError):
+        status = 413 if isinstance(exc, OversizedHikeFile) else 422
+        return JSONResponse(
+            status_code=status, content={"detail": [{"loc": [exc.field], "msg": str(exc)}]}
+        )
+    status = {HikeMissing: 404, HikeConflict: 409, HikeContextChanged: 412}.get(type(exc), 422)
+    return JSONResponse(status_code=status, content={"detail": exc.detail})
+
+
+@app.exception_handler(PublicationError)
+async def publication_error(_: Request, exc: PublicationError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.issues)})
+
+
+@app.exception_handler(ReplaySourceError)
+async def replay_source_error(_: Request, exc: ReplaySourceError) -> JSONResponse:
+    status = 404 if isinstance(exc, ReplayUnavailable) else 503
+    return JSONResponse(status_code=status, content={"detail": str(exc)})
+
+
+@app.exception_handler(TagViolation)
+async def tag_validation_error(_: Request, exc: TagViolation) -> JSONResponse:
+    issue = {"loc": [exc.field], "msg": str(exc), **exc.context}
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder([issue])})
+
+
+@app.exception_handler(TranslationError)
+async def translation_error(_: Request, exc: TranslationError) -> JSONResponse:
+    if isinstance(exc, TranslationContextChanged):
+        return JSONResponse(
+            status_code=412, content={"detail": {"code": "context_changed", "field": exc.field}}
+        )
+    if isinstance(exc, TranslationConflict):
+        return JSONResponse(status_code=409, content={"detail": exc.reason})
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 @app.exception_handler(RequestValidationError)

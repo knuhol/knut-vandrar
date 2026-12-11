@@ -1,5 +1,7 @@
 """Public import contracts for templates and independent observation datasets."""
 
+import hashlib
+import json
 from datetime import UTC, datetime
 from io import BytesIO
 from typing import Any, cast
@@ -16,6 +18,7 @@ from knut_vandrar_backend.hikes.publication import PublicationError
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.stage import StageCompletion
+from knut_vandrar_backend.models.tracking import HikeImportOperation
 from tests.helpers import _get_jobs
 from tests.test_garmin_tracking import _fix, _kml
 from tests.test_kv55_domain import GPX, file, location
@@ -167,10 +170,9 @@ def test_assisted_creation_preserves_both_datasets_and_manual_source_choices(
     assert set(after["automation"]["actual_end"]["alternatives"]) == {"recorded"}
 
 
-def test_automation_acknowledgement_can_predate_its_own_commit(
+def test_automation_acknowledgement_is_the_next_write_precondition(
     editor_client: TestClient, api_database: sessionmaker[Session]
 ) -> None:
-    # Batch 06 must make the write acknowledgement usable as the next precondition.
     kml = file(_kml(_fix(0, 15), _fix(30, 15.01)), "tracker.kml")
     ident = draft(
         editor_client, location(editor_client), status="completed", recorded=file(), mapshare=kml
@@ -178,19 +180,53 @@ def test_automation_acknowledgement_can_predate_its_own_commit(
     path = f"/api/hikes/{ident}"
     with api_database.begin() as db:
         db.get_one(Hike, UUID(ident)).updated_at = datetime(2000, 1, 1, tzinfo=UTC)
+    stale = editor_client.get(path).json()["publication_revision"]
     saved = editor_client.put(path + "/automation/actual_end", json={"source": "mapshare"})
     assert saved.is_success, saved.text
     committed = editor_client.get(path).json()
     assert committed["automation"]["actual_end"] == saved.json()["automation"]["actual_end"]
     acknowledgement = saved.json()["publication_revision"]
-    assert acknowledgement != committed["publication_revision"]
+    assert acknowledgement == committed["publication_revision"]
+    assert stale != acknowledgement
     request = {"request_id": str(uuid4()), "file": None, "expected": acknowledgement}
     dataset = f"{IMPORTS}/{ident}/datasets/mapshare"
-    rejected = editor_client.put(dataset, json=request)
+    rejected = editor_client.put(dataset, json={**request, "expected": stale})
     assert rejected.status_code == 412 and "context_changed" in rejected.text
     assert editor_client.get(path).json() == committed
-    request["expected"] = committed["publication_revision"]
     assert editor_client.put(dataset, json=request).is_success
+
+
+def test_dataset_receipt_created_before_command_extraction_is_still_replayable(
+    editor_client: TestClient, api_database: sessionmaker[Session]
+) -> None:
+    hike_id = draft(editor_client, location(editor_client))["id"]
+    path = f"/api/hikes/{hike_id}"
+    request_id = UUID("00000000-0000-4000-8000-000000000001")
+    # Bytes produced by the pre-extraction editor, including explicit null and omitted recorded.
+    original = (
+        '{"changes":[],"context":{"published":false,"status":"planned"},"datasets":'
+        '{"request_id":"00000000-0000-4000-8000-000000000001","expected":"earlier-revision","mapshare":null}}'
+    )
+    outcomes = {"mapshare": {"points": 17, "duplicates": 2, "excluded": 1, "removed": True}}
+    with api_database.begin() as db:
+        db.add(
+            HikeImportOperation(
+                id=request_id,
+                hike_id=UUID(hike_id),
+                fingerprint=hashlib.sha256(
+                    f"{hike_id}:actual-route-files:{original}".encode()
+                ).hexdigest(),
+                outcome={"id": hike_id, "dataset_outcomes": outcomes},
+            )
+        )
+    body = json.loads(original)
+    replayed = editor_client.patch(path, json=body)
+    assert replayed.is_success, replayed.text
+    assert replayed.json()["dataset_outcomes"] == outcomes
+    body["datasets"]["recorded"] = None
+    conflict = editor_client.patch(path, json=body)
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"] == "This operation ID was already used with different inputs."
 
 
 def test_untimed_gpx_geometry_does_not_replace_dates_and_invalid_upload_is_atomic(

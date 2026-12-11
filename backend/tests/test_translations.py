@@ -370,11 +370,11 @@ def test_native_postgres_field_editor_rejects_context_changed_while_waiting_for_
 ) -> None:
     from threading import Event
 
-    from fastapi import HTTPException
     from sqlalchemy import func
 
     from knut_vandrar_backend.models.tag import Tag, TagTranslation
     from knut_vandrar_backend.translations.content import set_source
+    from knut_vandrar_backend.translations.errors import TranslationContextChanged
 
     owner_id = uuid4()
     field = FIELDS["tag.name"]
@@ -410,9 +410,9 @@ def test_native_postgres_field_editor_rejects_context_changed_while_waiting_for_
             pending = pool.submit(stale_save)
             assert started.wait(5)
             assert not pending.done()
-        with pytest.raises(HTTPException) as error:
+        with pytest.raises(TranslationContextChanged) as error:
             pending.result(5)
-        assert error.value.status_code == 412
+        assert error.value.field == field.key
     with migrated_postgres() as db:
         saved = read_unit(db, field, owner_id, "sv")
         assert saved.source == ("New source" if change_source else "Original")

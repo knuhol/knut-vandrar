@@ -2,7 +2,7 @@
 
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api.image_uploads import optimize_images
+from knut_vandrar_backend.media.encoding import optimize_images
 from knut_vandrar_backend.models.hike import Hike, HikeCover
 from knut_vandrar_backend.models.tracking import HikeReplay
 

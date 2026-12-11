@@ -1,7 +1,11 @@
 """Parse explicitly selected route uploads before persisting a template."""
 
+import base64
+import binascii
 from dataclasses import dataclass, replace
 from typing import Literal
+
+from pydantic import BaseModel, Field
 
 from knut_vandrar_backend.maps.geometry import segments
 from knut_vandrar_backend.tracks.admin_bundle import prepare_bundle, single_route_stage
@@ -12,6 +16,19 @@ from knut_vandrar_backend.tracks.metadata import template_title
 from knut_vandrar_backend.tracks.service import StageUpload
 
 Orientation = Literal["preserve", "reverse"]
+
+
+class RouteFile(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content: str = Field(min_length=1, max_length=47_000_000)
+
+    metadata: str | None = Field(default=None, max_length=1_000_000)
+
+    def decode(self) -> bytes:
+        try:
+            return base64.b64decode(self.content, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise ValueError("Upload a valid file.") from exc
 
 
 @dataclass(frozen=True)

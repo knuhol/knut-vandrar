@@ -10,8 +10,11 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.translations.fields import FIELDS, STORES, TargetLocale, present
-from knut_vandrar_backend.translations.lifecycle import apply_action, normalize_text, read_unit
+from knut_vandrar_backend.translations import editing as translation_edits
+from knut_vandrar_backend.translations.editing import (
+    SectionTranslationChange as SectionTranslationChange,
+)
+from knut_vandrar_backend.validation import FieldProblem
 
 if TYPE_CHECKING:
     from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead
@@ -33,14 +36,6 @@ def check_image_revision(expected: str | None, current: str | None) -> None:
         raise HTTPException(
             412, [{"loc": ["image"], "msg": "The saved image changed.", "current": current}]
         )
-
-
-class FieldProblem(ValueError):
-    """Point a cross-field constraint at the control that can resolve it."""
-
-    def __init__(self, field: str, message: str):
-        super().__init__(message)
-        self.field = field
 
 
 class FieldChange(BaseModel):
@@ -115,17 +110,6 @@ class SectionPatch(BaseModel):
             ) from error
 
 
-class SectionTranslationChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    field_type: str
-    locale: TargetLocale
-    source_revision: UUID | None
-    source_fingerprint: str | None
-    target_revision: UUID | None
-    text: str | None
-    confirm_protected_removal: bool = False
-
-
 class SectionTranslations(BaseModel):
     translation_changes: list[SectionTranslationChange] = Field(default_factory=list, max_length=64)
 
@@ -134,62 +118,21 @@ class SectionTranslations(BaseModel):
     ) -> list[FieldTranslationRead]:
         from knut_vandrar_backend.api.translations import field_read
 
-        result = []
-        for change in self.translation_changes:
-            field = FIELDS.get(change.field_type)
-            if field is None or field.owner != kind:
-                raise HTTPException(422, "Translation field is outside this editor")
-            unit = read_unit(db, field, owner_id, change.locale)
-            expected = normalize_text(field, change.text)
-            if expected != unit.target and (present(expected) or present(unit.target)):
-                raise HTTPException(
-                    409,
-                    "This creation request already saved different translations. Reopen the saved record.",
-                )
-            result.append(field_read(db, unit))
-        return result
+        units = translation_edits.acknowledge_creation(db, owner_id, self.translation_changes, kind)
+        return [field_read(db, unit) for unit in units]
 
     def prepare_translations(
         self, db: Session, owner_id: UUID, *kinds: str
     ) -> Callable[[], list[FieldTranslationRead]]:
-        """Validate saved contexts before the section write, then apply under the same locks."""
-        prepared = {}
-        for change in self.translation_changes:
-            field = FIELDS.get(change.field_type)
-            if field is None or field.owner not in kinds:
-                raise HTTPException(422, "Translation field is outside this editor")
-            key = field.key, change.locale
-            if key in prepared:
-                raise HTTPException(422, "Each translation can appear only once per save")
-            db.get(STORES[field.owner].owner, owner_id, with_for_update=True)
-            unit = read_unit(db, field, owner_id, change.locale)
-            unit.require_context(
-                change.source_revision, change.source_fingerprint, change.target_revision
-            )
-            value = normalize_text(field, change.text)
-            if unit.protected and not present(value) and not change.confirm_protected_removal:
-                raise HTTPException(
-                    409,
-                    {"code": "protected_target_removal", "field": field.key, "locale": unit.locale},
-                )
-            prepared[key] = field, value, unit.source_fingerprint
+        prepared = translation_edits.prepare_translations(
+            db, owner_id, self.translation_changes, *kinds
+        )
 
         def finish() -> list[FieldTranslationRead]:
             from knut_vandrar_backend.api.translations import field_read
 
-            # Sessions disable autoflush. Persist pending source edits before re-reading
-            # the source revision and text for the target writes.
-            db.flush()
-            results = []
-            for (_, locale), (field, value, previous_fingerprint) in prepared.items():
-                unit = read_unit(db, field, owner_id, locale)
-                if present(unit.source) or present(value):
-                    if value == unit.target and unit.source_fingerprint != previous_fingerprint:
-                        apply_action(db, unit, "save", value, rebase_source=True)
-                    else:
-                        apply_action(db, unit, "save", value)
-                results.append(field_read(db, read_unit(db, field, owner_id, locale)))
-            return results
+            units = translation_edits.apply_translations(db, owner_id, prepared)
+            return [field_read(db, unit) for unit in units]
 
         return finish
 

@@ -8,7 +8,7 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api.image_uploads import optimize_images
+from knut_vandrar_backend.media.encoding import optimize_images
 from knut_vandrar_backend.media.storage import publish_bytes
 from knut_vandrar_backend.models.photo import Photo, PhotoDerivative
 

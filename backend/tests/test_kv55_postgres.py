@@ -236,7 +236,7 @@ def test_field_and_full_editor_cannot_start_the_same_hike_twice(native_client: T
 def test_poll_boundary_finish_and_retry_are_serialized(
     native_client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from knut_vandrar_backend.api import hikes
+    from knut_vandrar_backend.hikes import editing
     from knut_vandrar_backend.models.tracking import GarminSync
     from knut_vandrar_backend.tracking import worker
     from tests.test_kv55_domain import GPX, file, publishable_plan
@@ -280,7 +280,7 @@ def test_poll_boundary_finish_and_retry_are_serialized(
         assert release_feed.wait(8)
         return fixes
 
-    monkeypatch.setattr(hikes, "lock_tracking", edit_lock)
+    monkeypatch.setattr(editing, "lock_tracking", edit_lock)
     monkeypatch.setattr(worker, "fetch_fixes", feed)
     with ThreadPoolExecutor(max_workers=2) as threads:
         poll = threads.submit(worker.poll)
@@ -360,7 +360,7 @@ def test_poll_boundary_finish_and_retry_are_serialized(
 def test_stage_lifecycle_rolls_back_both_stage_groups_on_postgres(
     native_client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from knut_vandrar_backend.api import hikes
+    from knut_vandrar_backend.hikes import editing
     from knut_vandrar_backend.hikes.publication import PublicationError
     from knut_vandrar_backend.models.stage import StageCompletion
     from tests.test_kv55_domain import publishable_plan
@@ -385,7 +385,7 @@ def test_stage_lifecycle_rolls_back_both_stage_groups_on_postgres(
         raise PublicationError([{"loc": ["status"], "msg": "Fixture validation failed"}])
 
     with monkeypatch.context() as failure:
-        failure.setattr(hikes, "validate_final_publication", reject)
+        failure.setattr(editing, "validate_final_publication", reject)
         assert native_client.patch(editor, json=completion).status_code == 422
     with Session(postgres) as db:
         assert db.get_one(Hike, UUID(hike_id)).status == HikeStatus.PLANNED
@@ -408,7 +408,7 @@ def test_stage_lifecycle_rolls_back_both_stage_groups_on_postgres(
 def test_scoped_actual_route_save_is_atomic_and_retryable_on_postgres(
     native_client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from knut_vandrar_backend.api import hikes
+    from knut_vandrar_backend.hikes import editing
     from knut_vandrar_backend.hikes.publication import PublicationError
     from knut_vandrar_backend.models.tracking import HikeImportOperation, HikeRecordedFile
     from tests.test_garmin_tracking import _fix, _kml
@@ -446,7 +446,7 @@ def test_scoped_actual_route_save_is_atomic_and_retryable_on_postgres(
         raise PublicationError([{"loc": ["recorded"], "msg": "Fixture rejects the final state"}])
 
     with monkeypatch.context() as failure:
-        failure.setattr(hikes, "validate_final_publication", reject)
+        failure.setattr(editing, "validate_final_publication", reject)
         refused = native_client.patch(editor, json=payload)
     assert refused.status_code == 422
     assert native_client.get(editor).json() == before
@@ -493,7 +493,7 @@ def test_scoped_actual_route_save_is_atomic_and_retryable_on_postgres(
 def test_imported_evidence_identity_and_independent_source_candidates(
     native_client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from knut_vandrar_backend.api import hike_datasets
+    from knut_vandrar_backend.hikes import datasets
     from knut_vandrar_backend.models.tracking import HikeMapShareFile
     from knut_vandrar_backend.tracking import garmin, imported_evidence, recordings
     from tests.test_garmin_tracking import _fix, _kml
@@ -538,7 +538,7 @@ def test_imported_evidence_identity_and_independent_source_candidates(
         return original_kml(raw, retrieved_at)
 
     monkeypatch.setattr(recordings, "read_part", read_gpx)
-    monkeypatch.setattr(hike_datasets, "parse_kml_import", read_kml)
+    monkeypatch.setattr(datasets, "parse_kml_import", read_kml)
     monkeypatch.setattr(imported_evidence, "parse_kml_import", read_kml)
     archive = packed([("001_first.gpx", GPX), ("002_second.gpx", second)], 0)
     same = packed([("inner/new-second.gpx", second), ("new-first.gpx", GPX)], ZIP_DEFLATED)

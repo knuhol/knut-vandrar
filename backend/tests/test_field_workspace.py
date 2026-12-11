@@ -18,6 +18,7 @@ from sqlalchemy.orm import sessionmaker
 
 from knut_vandrar_backend.api import field, field_overnights, mapshare
 from knut_vandrar_backend.database.base import Base
+from knut_vandrar_backend.hikes.errors import HikeConflict
 from knut_vandrar_backend.models.enums import AccommodationType, HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
@@ -737,6 +738,8 @@ def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.M
                         )
                     else:
                         field.start_field_hike(item, db)
+                except HikeConflict:
+                    return 409
                 except HTTPException as error:
                     return error.status_code
                 return 200
