@@ -191,7 +191,9 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
             reject(error)
             return
           }
-          if (receivedResponse) return
+          if (receivedResponse) {
+            return
+          }
           if (offset === body.byteLength) {
             outgoing.end()
             return
