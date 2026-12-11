@@ -141,7 +141,9 @@ def test_configuration_and_all_paid_entry_points_require_documented_effort(
     from sqlalchemy.orm import sessionmaker
 
     with _db_session(client) as db:
-        monkeypatch.setattr(cli, "SessionLocal", sessionmaker(bind=db.get_bind()))
+        monkeypatch.setattr(
+            "knut_vandrar_backend.database.session.SessionLocal", sessionmaker(bind=db.get_bind())
+        )
     monkeypatch.setattr(
         "sys.argv",
         ["translate", "--model", "gpt-6.1-sol", "--confirm-paid", "--authorized-count", "100"],

@@ -3,6 +3,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -105,7 +106,7 @@ def publish_override(root: Path, document: dict, *, first=False):
     # link() also refuses to overwrite a user-supplied override on first setup.
     with tempfile.TemporaryDirectory(dir=root, prefix=".kv-binding-") as temporary:
         staged = Path(temporary) / OVERRIDE
-        with staged.open("x") as out:
+        with open(staged, "x", opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
             out.write(json.dumps(document, indent=2) + "\n")
             out.flush()
             os.fsync(out.fileno())
@@ -306,6 +307,19 @@ def mounted_check(claim):
         and os.environ["LOCAL_DATABASE"] == binding["database"],
         "Project or database differs from its stored binding.",
     )
+    for name in ("source", "services"):
+        require(
+            hashlib.sha256(Path("/runtime", name).read_bytes()).hexdigest()
+            == binding.get("configuration", {}).get(name),
+            "Local configuration is missing or stale. Run make setup before starting.",
+        )
+    requested = os.environ.get("REQUESTED_MEDIA_ROOT", "")
+    if requested and not requested.startswith("encrypted:"):
+        require(
+            os.path.normpath(os.path.join(binding["checkout"], requested, "tracks"))
+            == binding["tracks"],
+            "Configured tracks directory differs from its bound physical source.",
+        )
     verify_stores(
         binding,
         {role: Path("/stores") / role for role in ROLES},
@@ -636,10 +650,7 @@ def local_docker_context():
     )
 
 
-def setup(root, args):
-    if not (root / ".env").exists():
-        with (root / ".env").open("x") as env:
-            env.write((root / ".env.example").read_text())
+def setup(root, args, configuration=None):
     existing = (root / OVERRIDE).exists()
     if existing:
         binding = binding_from(root, ready=False, refresh_runtimes=True)
@@ -698,6 +709,7 @@ def setup(root, args):
             "tracks": tracks,
             "recovery_set": args.verified_recovery_set,
             "ready": False,
+            "configuration": configuration,
         }
         check_host_isolation(root, tracks, fresh=not binding["recovery_set"])
         live_mounts(root, binding, adopting=bool(binding["recovery_set"]))
@@ -706,6 +718,9 @@ def setup(root, args):
         publish_override(root, override(binding, root), first=True)
     config = checked_config(root, binding)
     live_mounts(root, binding, adopting=bool(binding["recovery_set"]) and not binding["ready"])
+    if configuration is not None and binding.get("configuration") != configuration:
+        binding["configuration"] = configuration
+        publish_override(root, override(binding, root))
     if binding["ready"]:
         check_volumes(binding)
         mounted_preflight(root)
@@ -766,6 +781,8 @@ def setup(root, args):
         (tracks, "/stores/tracks", ""),
         (tracks, "/bound-tracks", ",readonly"),
         (preview, "/stores/preview", ""),
+        (root / ".env", "/runtime/source", ",readonly"),
+        (root / ".kv-local-services.json", "/runtime/services", ",readonly"),
         (root / ".python-version", "/runtime/python", ",readonly"),
         (root / ".nvmrc", "/runtime/node", ",readonly"),
         (root / OVERRIDE, "/binding.json", ",readonly"),
@@ -836,7 +853,15 @@ def main():
     if args.command == "setup":
         with (root / "scripts/local_storage.py").open() as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            setup(root, args)
+            from config import prepare_local
+
+            binding = (
+                binding_from(root, ready=False, refresh_runtimes=True)
+                if (root / OVERRIDE).exists()
+                else None
+            )
+            configuration = prepare_local(root, os.environ, binding)
+            setup(root, args, configuration)
     else:
         binding = binding_from(root)
         checked_config(root, binding)

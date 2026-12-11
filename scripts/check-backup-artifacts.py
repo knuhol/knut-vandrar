@@ -2,6 +2,8 @@
 """Reject operational backups and private local data in candidate Git content."""
 
 import argparse
+import base64
+import binascii
 import gzip
 import json
 import re
@@ -30,6 +32,59 @@ def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args])
 
 
+DEPLOYMENT_FILES = {
+    ".env.development": "DOTENV_PUBLIC_KEY_DEVELOPMENT",
+    ".env.production": "DOTENV_PUBLIC_KEY_PRODUCTION",
+}
+
+
+def valid_deployment_blob(path: str, oid: bytes) -> bool:
+    """Only these exact files can contain a dotenvx deployment payload."""
+    if int(git("cat-file", "-s", oid.decode())) > BLOCK:
+        return False
+    if git("cat-file", "-t", oid.decode()).strip() != b"blob":
+        return False
+    content = git("cat-file", "blob", oid.decode())
+    if content == b"# Awaiting owner provisioning\n":
+        return True
+    try:
+        lines = content.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        return False
+    keys = set()
+    recipient = DEPLOYMENT_FILES[path]
+    public_comments = {
+        "#/-------------------[DOTENV_PUBLIC_KEY]--------------------/",
+        "#/            public-key encryption for .env files          /",
+        "#/       [how it works](https://dotenvx.com/encryption)     /",
+        "#/----------------------------------------------------------/",
+        f"# {path}",
+    }
+    for line in lines:
+        if not line.strip() or line in public_comments:
+            continue
+        item = re.fullmatch(r'([A-Z][A-Z0-9_]*)=("?)([^"\s]+)\2', line)
+        if not item:
+            return False
+        key, _, value = item.groups()
+        if key in keys or key.startswith("DOTENV_PRIVATE_KEY"):
+            return False
+        keys.add(key)
+        if key == recipient:
+            if not re.fullmatch(r"0[23][a-fA-F0-9]{64}", value):
+                return False
+        elif value.startswith("encrypted:"):
+            try:
+                payload = base64.b64decode(value.removeprefix("encrypted:"), validate=True)
+            except (ValueError, binascii.Error):
+                return False
+            if len(payload) < 33:
+                return False
+        else:
+            return False
+    return recipient in keys and len(keys) > 1
+
+
 def private_path_kind(path: str) -> str | None:
     parts = PurePosixPath(path).parts
     name = parts[-1]
@@ -39,14 +94,11 @@ def private_path_kind(path: str) -> str | None:
         return "private Garmin replay data"
     if {".media", ".admin", ".preview"} & set(parts):
         return "private local application data"
-    if name == ".env" or (
+    if name == ".kv-local-services.json" or name.startswith(".kv-config-"):
+        return "private generated service configuration"
+    if name == ".env" or name.endswith(".keys") or (
         name.startswith(".env.")
-        and path
-        not in {
-            ".env.example",
-            ".env.vps.development.example",
-            ".env.vps.production.example",
-        }
+        and path != ".env.example"
     ):
         return "private environment configuration"
     return None
@@ -62,6 +114,8 @@ def tracked_blobs(base: str | None) -> tuple[dict[bytes, str], dict[str, str]]:
             metadata, path = entry.split(b"\t", 1)
             mode, oid, _ = metadata.split()
             name = path.decode(errors="backslashreplace")
+            if name in DEPLOYMENT_FILES and mode == b"100644" and valid_deployment_blob(name, oid):
+                continue
             if mode == b"100644" and APPROVED_REPLAY_BLOBS.get(name) == oid:
                 continue
             if kind := private_path_kind(name):
@@ -78,6 +132,8 @@ def tracked_blobs(base: str | None) -> tuple[dict[bytes, str], dict[str, str]]:
             oid, _, path = entry.partition(b" ")
             if path:
                 name = path.decode(errors="backslashreplace")
+                if name in DEPLOYMENT_FILES and valid_deployment_blob(name, oid):
+                    continue
                 if APPROVED_REPLAY_BLOBS.get(name) == oid:
                     continue
                 if kind := private_path_kind(name):

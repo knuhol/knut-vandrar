@@ -8,12 +8,11 @@
     "backend"
   ],
   "scripts": {
-    "dev": "./scripts/compose.sh up --build",
-    "build": "./scripts/compose.sh build",
-    "start": "./scripts/compose.sh up -d",
-    "stop": "./scripts/compose.sh down",
-    "install:all": "npm install && cd frontend && npm install && cd ../backend && pip install -r requirements.txt",
-    "translations:retranslate": "./scripts/compose.sh exec -T backend python -m knut_vandrar_backend.translations.cli"
+    "dev": "make dev",
+    "build": "make build",
+    "start": "make up",
+    "stop": "make down",
+    "translations:retranslate": "./scripts/translations-retranslate.sh"
   },
   "keywords": [
     "hiking",

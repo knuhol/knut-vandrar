@@ -1,45 +1,123 @@
-.PHONY: setup generate-api generate-api-docker check-api check-backup-artifacts translations-retranslate format-check format-fix lint test check
-
+.DEFAULT_GOAL := help
 BACKEND_PYTHON ?= .venv/bin/python
+PYTHON := $(if $(filter /%,$(BACKEND_PYTHON)),$(BACKEND_PYTHON),$(abspath backend/$(BACKEND_PYTHON)))
+CONFIG := $(abspath scripts/config.py)
+NATIVE_INPUTS := $(foreach issue,45 48 54 55 56,-u KV$(issue)_TEST_POSTGRES_URL) -u REQUIRE_NATIVE_POSTGRES_TESTS
+BACKEND_TEST := env $(NATIVE_INPUTS) python3 "$(CONFIG)" run test backend --
+FRONTEND_TEST := python3 "$(CONFIG)" run test frontend-build --
+COMPOSE := ./scripts/compose.sh
+export BASE SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
 
-generate-api:
-	cd backend && $(BACKEND_PYTHON) scripts/export_openapi.py
+##@ Local development
+help: ## Show commands, prerequisites and effects.
+	@awk '/^##@ / {print "\n" substr($$0,5)} /^[a-z][a-z-]*:.* ## / {split($$0,a,":"); sub(/^.* ## /,""); printf "  %-24s %s\n",a[1],$$0}' $(MAKEFILE_LIST)
 
-generate-api-docker:
-	@set -e; temp=frontend/src/generated/openapi.ts.tmp; \
+setup: ## Check pinned Node/Python and Docker Compose, then prepare this checkout's local stores.
+	@python3 scripts/check_runtimes.py --docker
+	@python3 scripts/local_storage.py setup
+
+host-tools: ## Install locked host test tools with the pinned runtimes. Required for host quality checks.
+	@python3 scripts/check_runtimes.py
+	npm ci
+	@test -x backend/.venv/bin/python || python3 -m venv backend/.venv
+	@backend/.venv/bin/python scripts/check_runtimes.py
+	cd backend && .venv/bin/python -m pip install -c constraints.txt -e '.[dev]'
+
+build: ## Build the local service images without starting services.
+	$(COMPOSE) build
+
+up: ## Start the local stack in the background, building missing images.
+	$(COMPOSE) up --detach --wait
+
+rebuild: ## Build images and recreate the local containers in the background.
+	$(COMPOSE) up --build --force-recreate --detach --wait
+
+dev: ## Build and start in the foreground with mounted code reload (npm run dev).
+	$(COMPOSE) up --build
+
+restart: ## Restart existing local containers without a build.
+	$(COMPOSE) restart
+
+down: ## Stop and remove local containers while preserving persistent data.
+	$(COMPOSE) down
+
+logs: ## Show recent sanitized local service events. SERVICE optionally selects one service.
+	@if [ -n "$$SERVICE" ]; then python3 scripts/local_logs.py "$$SERVICE"; else python3 scripts/local_logs.py; fi
+
+status: ## Show the local target, service state, health and published ports.
+	@echo 'Target: local'
+	@$(COMPOSE) ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.ExitCode}}\t{{.Ports}}'
+
+##@ Quality checks
+format: ## Apply Prettier formatting and Ruff formatting and fixes.
+	npm --workspace frontend run format:fix
+	cd backend && "$(PYTHON)" -m ruff check --fix . && "$(PYTHON)" -m ruff format .
+
+format-fix: format
+
+format-check: ## Check formatting without modifying source.
+	npm --workspace frontend run format:check
+	cd backend && "$(PYTHON)" -m ruff format --check .
+
+lint: ## Run ESLint and Ruff with the repository rules.
+	$(FRONTEND_TEST) python3 scripts/frontend_check.py lint
+	cd backend && "$(PYTHON)" -m ruff check .
+
+typecheck: ## Generate Next route types, run TypeScript, and check strict mypy.
+	$(FRONTEND_TEST) python3 scripts/frontend_check.py typecheck
+	cd backend && "$(PYTHON)" -m mypy
+
+test: ## Run isolated Jest, pytest and repository Node/Python tests. Native coverage is separate.
+	$(FRONTEND_TEST) npm --workspace frontend run test:ci
+	cd backend && $(BACKEND_TEST) "$(PYTHON)" -m pytest --no-cov
+	"$(PYTHON)" -m unittest discover -s tools/tests
+	node --test tools/tests/*.test.mjs
+
+test-postgres: ## Require a disposable loopback PostgreSQL cluster on local Docker for the native suite.
+	$(BACKEND_TEST) "$(PYTHON)" scripts/test_postgres.py
+
+coverage: ## Record backend and frontend coverage under coverage/<current commit>.
+	@set -eu; git diff --quiet HEAD && test -z "$$(git ls-files --others --exclude-standard)" || { echo "Coverage evidence requires a clean checkout at the measured commit." >&2; exit 1; }; \
+	sha=$$(git rev-parse --verify HEAD); out="$(CURDIR)/coverage/$$sha"; mkdir -p "$$out"; \
+	(cd backend && $(BACKEND_TEST) "$(PYTHON)" -m pytest --cov-report="json:$$out/backend.json"); \
+	$(FRONTEND_TEST) npm --workspace frontend run test:ci -- --coverage --coverageReporters=json-summary --coverageDirectory="$$out/frontend"
+
+check-backup-artifacts: ## Scan tracked paths for private backup artifacts.
+	"$(PYTHON)" scripts/check-backup-artifacts.py
+
+check: format-check lint typecheck test check-api check-backup-artifacts ## Run everyday nonmutating checks with synthetic settings.
+
+check-all: check test-postgres ## Add image builds, browser style/navigation checks and extension packaging.
+	$(FRONTEND_TEST) python3 scripts/frontend_check.py browser
+	python3 scripts/check_builds.py
+
+analyze: ## Report advisory complexity, coverage and duplication evidence.
+	python3 scripts/analyze.py
+
+analyze-changes: ## Compare changes to an explicit reviewed merge base (BASE=<ref>).
+	@test -n "$$BASE" || { echo 'Set BASE to the reviewed merge base.' >&2; exit 2; }
+	@python3 scripts/analyze.py --base "$$BASE"
+
+##@ Contracts and operations
+generate-api: ## Regenerate the tracked feTS schema from FastAPI.
+	cd backend && $(BACKEND_TEST) "$(PYTHON)" scripts/export_openapi.py
+
+check-api: ## Check the tracked API schema without changing it.
+	cd backend && $(BACKEND_TEST) "$(PYTHON)" scripts/export_openapi.py --check
+
+generate-api-docker: ## Regenerate the schema using the bound, running backend.
+	@set -eu; temp=$$(mktemp frontend/src/generated/openapi.ts.XXXXXX); \
 	trap 'rm -f "$$temp"' EXIT; \
-	./scripts/compose.sh exec -T backend python scripts/export_openapi.py --stdout > "$$temp"; \
-	mv "$$temp" frontend/src/generated/openapi.ts; \
-	trap - EXIT
+	$(COMPOSE) exec -T backend python scripts/export_openapi.py --stdout > "$$temp"; \
+	chmod 644 "$$temp"; mv "$$temp" frontend/src/generated/openapi.ts
 
-check-api:
-	cd backend && $(BACKEND_PYTHON) scripts/export_openapi.py --check
+operations-help: ## List backup, restore, sync and media operations and their individual help.
+	@./scripts/operations.sh --help
 
-translations-retranslate:
-	./scripts/compose.sh exec -T backend python -m knut_vandrar_backend.translations.cli
+translations-retranslate: ## Show paid submission options. To submit, set MODEL, AUTHORIZED_COUNT and CONFIRM_PAID=yes.
+	@if [ -z "$$MODEL$$AUTHORIZED_COUNT$$CONFIRM_PAID" ]; then ./scripts/translations-retranslate.sh --help; \
+	elif [ "$$CONFIRM_PAID" = yes ] && [ -n "$$MODEL" ] && [ -n "$$AUTHORIZED_COUNT" ]; then \
+	  ./scripts/translations-retranslate.sh --model "$$MODEL" --authorized-count "$$AUTHORIZED_COUNT" --confirm-paid; \
+	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
 
-format-check:
-	cd frontend && npm run format:check
-	cd backend && $(BACKEND_PYTHON) -m ruff format --check .
-
-format-fix:
-	cd frontend && npm run format:fix
-	cd backend && $(BACKEND_PYTHON) -m ruff format .
-	cd backend && $(BACKEND_PYTHON) -m ruff check --fix .
-
-lint:
-	cd frontend && npm run lint
-	cd backend && $(BACKEND_PYTHON) -m ruff check .
-	cd backend && $(BACKEND_PYTHON) -m mypy
-
-test:
-	cd frontend && npm test
-	cd backend && $(BACKEND_PYTHON) -m pytest
-
-check-backup-artifacts:
-	cd backend && $(BACKEND_PYTHON) ../scripts/check-backup-artifacts.py
-
-check: check-backup-artifacts format-check lint test check-api
-
-setup:
-	python3 scripts/local_storage.py setup
+.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate

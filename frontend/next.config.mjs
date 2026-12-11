@@ -2,19 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import nextEnv from '@next/env'
 import createNextIntlPlugin from 'next-intl/plugin'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const loadEnvConfig = Reflect.get(nextEnv, 'loadEnvConfig')
-
-// Also load the repository-root .env for commands run from frontend/.
-loadEnvConfig(
-  path.resolve(__dirname, '..'),
-  process.env.NODE_ENV === 'development',
-  undefined,
-  true,
-)
 
 /** @type {import('next').NextConfig} */
 const publicApiUrl = process.env.NEXT_PUBLIC_API_URL
