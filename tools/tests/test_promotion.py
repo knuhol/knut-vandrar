@@ -1,0 +1,384 @@
+"""Verify read-only promotion decisions and release intent on temporary Git refs."""
+
+import contextlib
+import io
+import json
+import os
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+PROMOTION = runpy.run_path(str(ROOT / "scripts/verify-promotion.py"))
+RELEASE = runpy.run_path(str(ROOT / "scripts/check-deployment.py"))["release_target"]
+REPO = "owner/project"
+
+
+def promotion(source, result):
+    return {
+        "number": 7,
+        "merged": True,
+        "state": "closed",
+        "commits": 2,
+        "base": {"ref": "main", "repo": {"full_name": REPO}},
+        "head": {"ref": "dev", "sha": source, "repo": {"full_name": REPO}},
+        "merge_commit_sha": result,
+    }
+
+
+class EventIdentity(unittest.TestCase):
+    def test_private_verification_uses_only_read_only_checkout_credentials(self):
+        workflow = yaml.load(
+            (ROOT / ".github/workflows/verify-promotion.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        self.assertEqual(workflow["permissions"], {"contents": "read", "pull-requests": "read"})
+        verify = workflow["jobs"]["verify"]
+        self.assertNotIn("permissions", verify)
+        self.assertNotIn("environment", verify)
+        checkout = next(
+            step for step in verify["steps"] if step.get("uses", "").startswith("actions/checkout@")
+        )
+        self.assertEqual(checkout["with"], {"fetch-depth": "0", "persist-credentials": "true"})
+        self.assertNotIn("secrets.", str(workflow))
+
+    def test_exact_merged_review(self):
+        source, result = "a" * 40, "b" * 40
+        verify = PROMOTION["promotion_length"]
+        pr = promotion(source, result)
+        self.assertEqual(verify(pr, REPO, source, result), 2)
+        for count in (0, -1, True, None, "2"):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "commit count"):
+                verify(pr | {"commits": count}, REPO, source, result)
+        for field, value in (("merged", False), ("merge_commit_sha", source)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify(pr | {field: value}, REPO, source, result)
+        for side in ("base", "head"):
+            for alteration in ({"ref": "wrong"}, {"repo": {"full_name": "fork/project"}}):
+                with self.subTest(side=side, alteration=alteration), self.assertRaises(ValueError):
+                    verify(pr | {side: pr[side] | alteration}, REPO, source, result)
+        with self.assertRaises(ValueError):
+            verify(pr, REPO, result, result)
+
+    def test_deployments_select_only_current_exact_revisions(self):
+        source, result = "a" * 40, "b" * 40
+        pr = promotion(source, result) | {"merged": False, "state": "open"}
+        responses = {
+            "pulls/7": deepcopy(pr),
+            "git/ref/heads/dev": {"object": {"sha": source}},
+            "git/ref/heads/main": {"object": {"sha": result}},
+        }
+        event = {"repository": {"full_name": REPO}}
+        push = event | {"ref": "refs/heads/main", "after": result, "deleted": False}
+        request = event | {"pull_request": pr}
+        self.assertEqual(
+            RELEASE("pull_request", request, REPO, responses.__getitem__), ("dev", source)
+        )
+        self.assertEqual(RELEASE("push", push, REPO, responses.__getitem__), ("prod", result))
+        for name, invalid in (
+            ("workflow_dispatch", event),
+            ("push", push | {"after": source}),
+            ("push", push | {"ref": "refs/heads/dev"}),
+            ("push", push | {"repository": {"full_name": "fork/project"}}),
+            (
+                "pull_request",
+                request | {"pull_request": pr | {"base": pr["base"] | {"ref": "dev"}}},
+            ),
+        ):
+            with self.subTest(name=name, invalid=invalid), self.assertRaises(ValueError):
+                RELEASE(name, invalid, REPO, responses.__getitem__)
+        for changed in (
+            pr | {"state": "closed"},
+            pr | {"head": pr["head"] | {"sha": result}},
+            pr | {"head": pr["head"] | {"repo": {"full_name": "fork/project"}}},
+        ):
+            with self.subTest(current=changed), self.assertRaises(ValueError):
+                RELEASE(
+                    "pull_request", request, REPO, (responses | {"pulls/7": changed}).__getitem__
+                )
+
+
+class SyntheticRefs(unittest.TestCase):
+    def git(self, *args):
+        return subprocess.check_output(
+            ["git", *args], cwd=self.checkout, text=True, stderr=subprocess.PIPE
+        ).strip()
+
+    def commit(self, file, value, message):
+        (self.checkout / file).write_text(value)
+        self.git("add", file)
+        self.git("commit", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def setUp(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.checkout = tmp / "local"
+        self.checkout.mkdir()
+        self.remote = str(tmp / "upstream.git")
+        # All repository refs, hooks, URLs and author data in these tests are synthetic.
+        self.enterContext(
+            patch.dict(os.environ, {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull})
+        )
+        self.git("init", "--initial-branch=main")
+        self.git("init", "--bare", self.remote)
+        self.git("config", "user.name", "Author")
+        self.git("config", "user.email", "author@example.invalid")
+        self.base = self.commit("README.md", "base", "base")
+        self.git("checkout", "-b", "dev")
+        self.first = self.commit("feature", "one", "feature one (#1)")
+        self.source = self.commit("feature", "two", "feature two (#2)")
+        self.git("checkout", "main")
+        self.git("config", "user.name", "Owner")
+        self.git("cherry-pick", self.first, self.source)
+        self.result = self.git("rev-parse", "HEAD")
+        self.assertNotEqual(self.source, self.result)
+        self.git("push", self.remote, "dev", "main", "dev:refs/pull/7/head")
+        self.enterContext(contextlib.chdir(self.checkout))
+
+    def verify(self):
+        self.observed = io.StringIO()
+        with contextlib.redirect_stdout(self.observed):
+            return PROMOTION["verify"](self.remote, 7, self.source, self.result, 2)
+
+    def tip(self, branch):
+        return self.git("--git-dir", self.remote, "rev-parse", "refs/heads/" + branch)
+
+    def test_read_only_replay_and_already_synchronized(self):
+        for _ in range(2):
+            self.assertIn("Owner review required", self.verify())
+            self.assertEqual(
+                self.observed.getvalue(), f"Observed dev={self.source} main={self.result}\n"
+            )
+            self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, self.result))
+        # Seed the already-synchronized case independently of the verifier.
+        self.git("--git-dir", self.remote, "update-ref", "refs/heads/dev", self.result, self.source)
+        self.assertEqual(self.verify(), "Already synchronized.")
+        self.assertEqual(
+            self.observed.getvalue(), f"Observed dev={self.result} main={self.result}\n"
+        )
+        self.assertEqual(self.tip("dev"), self.result)
+
+    def test_cli_rejects_apply(self):
+        run = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "scripts/verify-promotion.py"),
+                "--repo",
+                REPO,
+                "--pr",
+                "7",
+                "--source",
+                self.source,
+                "--result",
+                self.result,
+                "--apply",
+            ],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("unrecognized arguments: --apply", run.stderr)
+        self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, self.result))
+
+    def test_late_main_advance_cannot_change_dev(self):
+        original_check = PROMOTION["check_tips"]
+        advanced = self.commit("fix", "new", "concurrent hotfix")
+
+        def advance_after_check(*args):
+            decision = original_check(*args)
+            self.git("push", self.remote, "main")
+            return decision
+
+        with patch.dict(PROMOTION["verify"].__globals__, check_tips=advance_after_check):
+            self.verify()
+        self.assertEqual(
+            self.observed.getvalue(), f"Observed dev={self.source} main={self.result}\n"
+        )
+        self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, advanced))
+        with self.assertRaisesRegex(ValueError, "main has moved"):
+            self.verify()
+        self.assertEqual(self.observed.getvalue(), f"Observed dev={self.source} main={advanced}\n")
+
+    def test_advanced_dev_is_preserved(self):
+        self.git("checkout", "dev")
+        advanced = self.commit("feature", "third", "concurrent feature")
+        self.git("push", self.remote, "dev")
+        with self.assertRaisesRegex(ValueError, "dev has advanced"):
+            self.verify()
+        self.assertEqual(self.observed.getvalue(), f"Observed dev={advanced} main={self.result}\n")
+        self.assertEqual((self.tip("dev"), self.tip("main")), (advanced, self.result))
+
+    def test_main_change_during_history_walk_is_reported_as_drift(self):
+        advanced = self.commit("fix", "new", "concurrent hotfix")
+        original_history = PROMOTION["feature_history"]
+
+        def walk(revision, count):
+            history = original_history(revision, count)
+            if revision == self.source:
+                self.git("push", self.remote, "main")
+            return history
+
+        with (
+            patch.dict(PROMOTION["verify"].__globals__, feature_history=walk),
+            self.assertRaisesRegex(ValueError, "main has moved"),
+        ):
+            self.verify()
+        self.assertEqual(self.observed.getvalue(), f"Observed dev={self.source} main={advanced}\n")
+
+    def test_absent_dev_is_reported_with_current_main_sha(self):
+        self.git("--git-dir", self.remote, "update-ref", "-d", "refs/heads/dev", self.source)
+        with self.assertRaisesRegex(ValueError, "dev has advanced"):
+            self.verify()
+        self.assertEqual(self.observed.getvalue(), f"Observed dev=missing main={self.result}\n")
+
+    def test_changed_main_or_changed_feature_history_keeps_dev(self):
+        self.commit("fix", "hotfix", "emergency change")
+        self.git("push", self.remote, "main")
+        with self.assertRaisesRegex(ValueError, "main has moved"):
+            self.verify()
+        self.result = self.tip("main")
+        with self.assertRaisesRegex(ValueError, "history differs"):
+            self.verify()
+        self.assertEqual(self.tip("dev"), self.source)
+
+    def test_matching_final_tree_alone_cannot_authorize_squashed_changes(self):
+        self.git("checkout", "-b", "squashed", self.base)
+        self.git("merge", "--squash", "dev")
+        self.git("commit", "-m", "all features")
+        self.result = self.git("rev-parse", "HEAD")
+        self.git(
+            "push",
+            f"--force-with-lease=refs/heads/main:{self.tip('main')}",
+            self.remote,
+            "HEAD:main",
+        )
+        self.assertEqual(
+            self.git("rev-parse", self.result + "^{tree}"),
+            self.git("rev-parse", self.source + "^{tree}"),
+        )
+        with self.assertRaisesRegex(ValueError, "linear feature commits|feature history differs"):
+            self.verify()
+        self.assertEqual(self.tip("dev"), self.source)
+
+    def test_promotion_opener_distinguishes_rebase_replay_new_work_and_hotfix(self):
+        workflow = yaml.load(
+            (ROOT / ".github/workflows/dev-to-main-pr.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        command = workflow["jobs"]["create-promotion-pr"]["steps"][0]["run"]
+        tmp = self.checkout.parent
+        gh = tmp / "gh"
+        gh.write_text("""#!/bin/sh
+case "$*" in
+    *git/ref/heads/dev*) echo "$GITHUB_SHA" ;;
+    *compare/main...*) printf '%s\\n' "$COMPARISON" ;;
+    *git/commits/*) echo "$DEV_TREE" ;;
+    *pulls*) echo '[]' ;;
+    'pr create'*) echo created >> "$CALLS" ;;
+    *) exit 2 ;;
+esac
+""")
+        gh.chmod(0o700)
+        calls = tmp / "opened"
+
+        def run(status, main_sha, dev_tree=None, main_tree=None):
+            if dev_tree is None:
+                dev_tree = self.git("rev-parse", self.source + "^{tree}")
+            if main_tree is None:
+                main_tree = self.git("rev-parse", main_sha + "^{tree}")
+            comparison = {
+                "status": status,
+                "base_commit": {"commit": {"tree": {"sha": main_tree}}},
+            }
+            env = os.environ | {
+                "PATH": f"{tmp}:{os.environ['PATH']}",
+                "GITHUB_SHA": self.source,
+                "GH_TOKEN": "synthetic",
+                "GITHUB_REPOSITORY": REPO,
+                "GITHUB_REPOSITORY_OWNER": "owner",
+                "COMPARISON": json.dumps(comparison),
+                "DEV_TREE": dev_tree,
+                "CALLS": str(calls),
+            }
+            return subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", command],
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+        # A normal two-commit GitHub-style rebase creates new SHAs with identical content.
+        self.assertEqual(self.git("rev-list", "--count", "main..dev"), "2")
+        replay = run("diverged", self.result)
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        self.assertIn("same tree", replay.stdout)
+        self.assertFalse(calls.exists())
+
+        for malformed in ({"main_tree": "123"}, {"dev_tree": ""}, {"dev_tree": "g" * 40}):
+            with self.subTest(malformed=malformed):
+                unproven = run("ahead", self.base, **malformed)
+                self.assertNotEqual(unproven.returncode, 0)
+                self.assertFalse(calls.exists())
+
+        hotfix = self.commit("fix", "new", "urgent change")
+        divergent = run("diverged", hotfix)
+        self.assertNotEqual(divergent.returncode, 0)
+        self.assertIn("Owner reconciliation", divergent.stdout)
+        self.assertFalse(calls.exists())
+
+        fresh = run("ahead", self.base)
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        self.assertEqual(calls.read_text().splitlines(), ["created"])
+
+    def test_deploy_launcher_rejects_stale_sha_before_checkout_or_compose(self):
+        self.git("remote", "add", "origin", self.remote)
+        tmp = self.checkout.parent
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        for name, body in (
+            ("flock", "exit 0"),
+            ("docker", 'printf "%s %s\\n" "$NEXT_PUBLIC_SOURCE_REVISION" "$*" >> "$CALL_LOG"'),
+        ):
+            stub = bin_dir / name
+            stub.write_text(f"#!/bin/sh\n{body}\n")
+            stub.chmod(0o700)
+        (tmp / "development.env").touch()
+        for version in (".nvmrc", ".python-version"):
+            (self.checkout / version).write_text((ROOT / version).read_text())
+        calls = tmp / "calls"
+        env = os.environ | {
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "DEPLOY_CONFIG_DIR": str(tmp),
+            "XDG_STATE_HOME": str(tmp / "state"),
+            "CALL_LOG": str(calls),
+        }
+        launcher = (ROOT / "scripts/deploy.sh").read_text()
+
+        def deploy(revision):
+            return subprocess.run(
+                ["bash", "-s", "--", "dev", revision],
+                input=launcher,
+                check=False,
+                text=True,
+                capture_output=True,
+                env=env,
+            )
+
+        stale = deploy(self.first)
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn("Deployment is stale", stale.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.result)
+        self.assertFalse(calls.exists())
+        current = deploy(self.source)
+        self.assertEqual(current.returncode, 0, current.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.source)
+        invocations = calls.read_text().splitlines()
+        self.assertEqual(len(invocations), 1)
+        self.assertIn(f"{self.source} compose --project-name knut-vandrar-dev", invocations[0])

@@ -5,6 +5,7 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches:
       - main
       - dev
@@ -92,13 +93,11 @@ jobs:
           else
             python scripts/check-backup-artifacts.py
           fi
-          python -m unittest discover -s tools/tests -p test_backup_artifacts.py
-          python -m unittest discover -s tools/tests -p test_local_storage.py
       - name: Install backend and development dependencies
         working-directory: backend
         run: python -m pip install -c constraints.txt -e ".[dev]"
-      - name: Verify validation and deployment event boundaries
-        run: python -m unittest discover -s tools/tests -p test_ci_events.py
+      - name: Test release workflows and repository guards
+        run: python -m unittest discover -s tools/tests
       - name: Check formatting
         working-directory: backend
         run: python -m ruff format --check .
@@ -139,8 +138,6 @@ jobs:
           for name in FRONTEND_PORT BACKEND_PORT; do
             printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
           done
-      - name: Check storage binding and adoption controls
-        run: python3 -m unittest discover -s tools/tests -p test_local_storage.py
       - name: Bind isolated local storage
         run: make setup
       - name: Build and start services
@@ -155,23 +152,76 @@ jobs:
         if: always()
         run: ./scripts/compose.sh down
 
+  release_event:
+    name: Identify release event
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      environment: ${{ steps.select.outputs.environment }}
+    steps:
+      - name: Check exact event identities before requesting an environment
+        id: select
+        shell: bash
+        run: |
+          environment="$(jq -er --arg event "$GITHUB_EVENT_NAME" --arg repo "$GITHUB_REPOSITORY" '
+            if .repository.full_name != $repo then "none"
+            elif $event == "push" and .ref == "refs/heads/main" and .deleted == false then
+              "production"
+            elif $event == "pull_request" and .pull_request.state == "open" and
+                 .pull_request.base.repo.full_name == $repo and .pull_request.base.ref == "main" and
+                 .pull_request.head.repo.full_name == $repo and .pull_request.head.ref == "dev" then
+              "development"
+            else "none" end' "$GITHUB_EVENT_PATH")"
+          printf 'environment=%s\n' "$environment" >> "$GITHUB_OUTPUT"
+      - name: Require an environment gated by the repository owner
+        if: steps.select.outputs.environment != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.select.outputs.environment }}
+        shell: bash
+        run: |
+          # GitHub permits any listed reviewer to approve, so a mixed list is insufficient.
+          if ! gh api "repos/$GITHUB_REPOSITORY/environments/$TARGET" | \
+            jq -e --arg target "$TARGET" --arg owner "$GITHUB_REPOSITORY_OWNER_ID" '
+              .name == $target and
+              ([.protection_rules[] | select(.type == "required_reviewers")] |
+               length == 1 and (.[0].reviewers | length == 1 and
+                 (.[0] | .type == "User" and (.reviewer.id | type == "number" and tostring == $owner))))' >/dev/null; then
+            echo "::error::Cannot verify $TARGET requires the repository owner as its sole reviewer. The owner must check its protection rules and API access."
+            exit 1
+          fi
+
   deploy:
-    name: Deploy to VPS
-    needs: [frontend, backend, docker]
+    name: Deploy selected revision
+    permissions:
+      contents: read
+      pull-requests: read
+    needs: [frontend, backend, docker, release_event]
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.base.ref == 'main' &&
-       github.event.pull_request.head.ref == 'dev' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+      needs.release_event.outputs.environment == 'development' ||
+      needs.release_event.outputs.environment == 'production'
     runs-on: ubuntu-latest
     environment:
-      name: ${{ github.event_name == 'pull_request' && 'development' || 'production' }}
+      name: ${{ needs.release_event.outputs.environment }}
       url: ${{ github.event_name == 'pull_request' && 'https://dev.vandrar.se' || 'https://knut.vandrar.se' }}
     concurrency:
       group: deploy-${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
       cancel-in-progress: false
     steps:
+      - name: Check out the selected release
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Verify the release event is still current
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/check-deployment.py
       - name: Configure SSH
         shell: bash
         env:
@@ -188,13 +238,32 @@ jobs:
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
-          DEPLOY_ENV: ${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
-          DEPLOY_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          DEPLOY_ENV: ${{ steps.release.outputs.target }}
+          DEPLOY_SHA: ${{ steps.release.outputs.revision }}
         run: |
           case "$DEPLOY_ENV" in
-            dev) checkout=/srv/knut-vandrar/dev; branch=dev ;;
-            prod) checkout=/srv/knut-vandrar/prod; branch=main ;;
+            dev) checkout=/srv/knut-vandrar/dev ;;
+            prod) checkout=/srv/knut-vandrar/prod ;;
             *) exit 2 ;;
           esac
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$SERVER_USER@$SERVER_HOST" \
-            "git -C '$checkout' fetch --prune origin '+refs/heads/$branch:refs/remotes/origin/$branch' && git -C '$checkout' checkout --detach '$DEPLOY_SHA' && cd '$checkout' && ./scripts/deploy.sh '$DEPLOY_ENV' '$DEPLOY_SHA'"
+            "cd '$checkout' && bash -s -- '$DEPLOY_ENV' '$DEPLOY_SHA'" < scripts/deploy.sh
+
+  deployment_result:
+    name: Deploy to VPS
+    needs: [release_event, deploy]
+    if: >-
+      always() && (needs.release_event.result != 'success' ||
+      needs.release_event.outputs.environment != 'none' || github.base_ref == 'main')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Report the required deployment check
+        env:
+          PREFLIGHT: ${{ needs.release_event.result }}
+          DEPLOYMENT: ${{ needs.deploy.result }}
+        run: |
+          if [[ "$PREFLIGHT" != success || "$DEPLOYMENT" != success ]]; then
+            echo "::error::Deployment preflight was $PREFLIGHT and deployment was $DEPLOYMENT."
+            exit 1
+          fi

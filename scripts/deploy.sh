@@ -18,7 +18,13 @@ if [[ ! "$commit_sha" =~ ^[0-9a-f]{40}$ ]]; then
   exit 2
 fi
 
-repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+# CI streams the selected release's script into its target checkout. Direct
+# invocation still resolves the checkout from the script's location.
+if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
+  repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+else
+  repo_root="$(git rev-parse --show-toplevel)"
+fi
 config_dir="${DEPLOY_CONFIG_DIR:-/etc/knut-vandrar}"
 env_file="$config_dir/$config_name.env"
 lock_dir="${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar"
@@ -31,12 +37,8 @@ if [[ ! -r "$env_file" ]]; then
   exit 1
 fi
 git -C "$repo_root" fetch --prune origin "+refs/heads/$branch:refs/remotes/origin/$branch"
-if ! git -C "$repo_root" cat-file -e "$commit_sha^{commit}" 2>/dev/null; then
-  echo "Commit $commit_sha was not fetched from origin/$branch" >&2
-  exit 1
-fi
-if ! git -C "$repo_root" merge-base --is-ancestor "$commit_sha" "origin/$branch"; then
-  echo "Commit $commit_sha is not on origin/$branch" >&2
+if [[ "$(git -C "$repo_root" rev-parse "refs/remotes/origin/$branch")" != "$commit_sha" ]]; then
+  echo "Deployment is stale. The selected commit no longer matches origin/$branch." >&2
   exit 1
 fi
 

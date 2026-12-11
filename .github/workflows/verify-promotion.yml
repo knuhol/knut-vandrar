@@ -1,0 +1,49 @@
+name: Verify merged promotion
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Merged dev-to-main PR number
+        required: true
+      source:
+        description: Reviewed dev SHA
+        required: true
+      result:
+        description: Rebase-and-merge result SHA
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  verify:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.merged &&
+       github.event.pull_request.head.ref == 'dev' &&
+       github.event.pull_request.base.ref == 'main' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          # The verifier also reads the private repository's current refs over HTTPS.
+          persist-credentials: true
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Verify the exact promotion without updating shared refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr || github.event.pull_request.number }}
+          SOURCE_SHA: ${{ inputs.source || github.event.pull_request.head.sha }}
+          RESULT_SHA: ${{ inputs.result || github.event.pull_request.merge_commit_sha }}
+        run: >-
+          python scripts/verify-promotion.py --repo "$GITHUB_REPOSITORY"
+          --pr "$PR_NUMBER" --source "$SOURCE_SHA" --result "$RESULT_SHA"
