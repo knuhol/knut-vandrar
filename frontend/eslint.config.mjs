@@ -553,7 +553,7 @@ export default typescriptEslint.config(
       'import/prefer-default-export': ['off'],
       'import/no-unassigned-import': [
         'error',
-        { allow: ['**/*.css', 'server-only', '@testing-library/jest-dom'] },
+        { allow: ['**/*.css', '**/*.scss', 'server-only', '@testing-library/jest-dom'] },
       ],
       'import/no-named-default': ['error'],
       'import/no-anonymous-default-export': ['error'],

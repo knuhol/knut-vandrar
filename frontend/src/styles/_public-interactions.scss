@@ -1,0 +1,54 @@
+@use 'public-viewport' as viewport;
+
+@mixin text-link {
+  color: var(--link-interaction-color, var(--color-forest));
+  text-decoration-line: underline;
+  text-decoration-color: var(--link-interaction-color, var(--color-forest));
+  text-decoration-thickness: auto;
+  text-underline-offset: var(--link-underline-offset);
+}
+
+@mixin current-link {
+  text-decoration: underline var(--color-orange) 3px;
+  text-underline-offset: var(--link-underline-offset);
+}
+
+@mixin header-surface {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--header-control-border, var(--color-beige));
+  background-color: var(--header-control-surface, transparent);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--header-control-hover, var(--color-beige));
+    }
+  }
+  &:active,
+  &[data-state='open'] {
+    background-color: var(--header-control-hover, var(--color-beige));
+  }
+}
+
+@mixin header-control {
+  @include header-surface;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 1.25);
+  padding: calc(var(--spacing) * 2);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: normal;
+  @include viewport.from(tablet) {
+    gap: calc(var(--spacing) * 2.25);
+    padding-inline: calc(var(--spacing) * 3);
+  }
+}
+
+@mixin card-lift {
+  transform: translateY(calc(-1 * var(--spacing-hike-card-lift)));
+  box-shadow: var(--shadow-lg);
+}
+
+@mixin card-photo-transition {
+  transition: scale var(--duration-fast) ease;
+}

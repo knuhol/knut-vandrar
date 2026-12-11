@@ -3,7 +3,7 @@
 }
 
 @utility photo-collage {
-  background-image: url('/brand/hero-collage.webp');
+  background-image: var(--image-photo-collage);
   background-position: center;
   background-size: var(--photo-collage-size, cover);
   background-repeat: no-repeat;
@@ -25,7 +25,8 @@
   background-repeat: no-repeat;
 }
 
-@utility hike-colors {
+/* The card and map chooser carry the same public category state. */
+[data-hike-category] {
   --hike-title: var(--color-ink);
   --hike-footer: color-mix(in srgb, var(--color-ink) 88%, white);
   --hike-locator: var(--hike-footer);

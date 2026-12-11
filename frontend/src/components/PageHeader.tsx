@@ -1,5 +1,5 @@
-import { Container } from './Container'
-import { Heading } from './Heading'
+import { Container } from './Container/Container'
+import { Heading } from './Heading/Heading'
 import type { UIComponentProps } from './uiComponentProps'
 import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 

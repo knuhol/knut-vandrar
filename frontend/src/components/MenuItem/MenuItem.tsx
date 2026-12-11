@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react'
 
 import type { UIComponentProps } from '../uiComponentProps'
 
-import styles from './MenuItem.module.css'
+import styles from './MenuItem.module.scss'
 
 export function MenuItem({
   active = false,
@@ -18,6 +18,7 @@ export function MenuItem({
   return (
     <DropdownMenu.Item
       {...props}
+      style={undefined}
       data-active={active || undefined}
       data-level={level}
       className={styles.item}

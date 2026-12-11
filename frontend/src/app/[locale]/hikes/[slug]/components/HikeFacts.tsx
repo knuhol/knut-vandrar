@@ -4,7 +4,7 @@ import { IconArrowRight as ArrowRight } from '@tabler/icons-react'
 import { EndpointLocation } from './EndpointLocation'
 
 import { HikeStats } from '@/app/[locale]/components/HikeStats'
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 import type { Hike } from '@/api/hikes'
 import type { HikeEndpoints } from '@/hiking/presentation'
 
@@ -31,7 +31,7 @@ export function HikeFacts({ hike, endpoints }: { hike: Hike; endpoints?: HikeEnd
   return (
     <div className="min-w-0">
       <div className="sr-only">
-        <Heading as="h2" className="text-xl">
+        <Heading as="h2" variant="subsection">
           {t('hikeFacts')}
         </Heading>
       </div>

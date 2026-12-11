@@ -1,0 +1,14 @@
+.frame {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+}
+.viewport {
+  height: calc(100svh - var(--header-height));
+}
+.route {
+  aspect-ratio: 1;
+  @include viewport.from(tablet) {
+    aspect-ratio: 16 / 9;
+  }
+}

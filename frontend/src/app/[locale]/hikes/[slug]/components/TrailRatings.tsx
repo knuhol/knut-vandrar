@@ -2,7 +2,7 @@ import { IconInfoCircle } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 
 import { Disclosure } from '@/components/Disclosure/Disclosure'
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 import { StarRating } from '@/components/StarRating'
 import type { TrailRatings as Ratings } from '@/hiking/presentation'
 

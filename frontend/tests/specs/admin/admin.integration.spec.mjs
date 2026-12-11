@@ -56,6 +56,7 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
     'tsconfig.json',
     'next.config.mjs',
     'postcss.config.mjs',
+    'tailwind.config.mjs',
   ]) {
     cpSync(path.join(process.cwd(), entry), path.join(project, entry), { recursive: true })
   }

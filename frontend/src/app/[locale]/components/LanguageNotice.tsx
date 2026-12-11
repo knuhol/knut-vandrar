@@ -3,8 +3,8 @@
 import { useTranslations } from 'next-intl'
 import { useEffect, useId, useRef } from 'react'
 
-import { Button } from '@/components/Button'
-import { Heading } from '@/components/Heading'
+import { Button } from '@/components/Button/Button'
+import { Heading } from '@/components/Heading/Heading'
 import { languageNoticeParameter } from '@/i18n/languageNotice'
 
 export function LanguageNotice() {
@@ -30,7 +30,7 @@ export function LanguageNotice() {
         window.history.replaceState(null, '', url)
       }}
     >
-      <Heading as="h2" className="text-xl" id={titleId} tone="brand">
+      <Heading as="h2" variant="subsection" id={titleId} tone="brand">
         {t('title')}
       </Heading>
       <p id={descriptionId} className="mt-2">

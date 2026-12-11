@@ -9,10 +9,10 @@ import { useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
 
 import { MenuItem } from '../MenuItem/MenuItem'
-import { DropdownSurface } from '../DropdownSurface'
+import { DropdownSurface } from '../DropdownSurface/DropdownSurface'
 import type { UIComponentProps } from '../uiComponentProps'
 
-import styles from './Navigation.module.css'
+import styles from './Navigation.module.scss'
 
 import { Link } from '@/i18n/navigation'
 import { routing, type Locale } from '@/i18n/routing'
@@ -87,10 +87,7 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
 
   return (
     <>
-      <nav
-        className={`ml-auto hidden items-center gap-7 font-semibold ${styles.links}`}
-        aria-label={t('navigation')}
-      >
+      <nav className={styles.links} aria-label={t('navigation')}>
         {links.map(({ id, ...link }) => (
           <NavigationLink
             key={id}
@@ -102,10 +99,10 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <DropdownMenu.Trigger
           data-keyboard-focus-only=""
-          className={`header-control-surface order-3 inline-flex cursor-pointer items-center justify-center p-2 text-forest ${styles.menuTrigger}`}
+          className={styles.menuTrigger}
           aria-label={t('navigation')}
         >
-          <IconMenu2 className="size-5.5 shrink-0" aria-hidden="true" />
+          <IconMenu2 className={styles.menuIcon} aria-hidden="true" />
         </DropdownMenu.Trigger>
         <DropdownSurface
           align="end"

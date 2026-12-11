@@ -2,23 +2,21 @@
 
 import Image, { type ImageProps } from 'next/image'
 
-import type { UIComponentProps } from './uiComponentProps'
+import type { UIComponentProps } from '../uiComponentProps'
 
-const fitClasses = {
-  cover: 'object-cover',
-  contain: 'object-contain',
-}
+import styles from './RevealImage.module.scss'
 
 export function RevealImage({
   fit,
   onLoad,
   onError,
   ...props
-}: UIComponentProps<ImageProps> & { fit: keyof typeof fitClasses }) {
+}: UIComponentProps<ImageProps> & { fit: 'cover' | 'contain' }) {
   return (
     <Image
       {...props}
-      className={`image-reveal ${fitClasses[fit]}`}
+      style={undefined}
+      className={`${styles.image} ${styles[fit]}`}
       onLoad={(event) => {
         event.currentTarget.dataset.imageReady = ''
         onLoad?.(event)

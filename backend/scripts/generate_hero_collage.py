@@ -4,7 +4,6 @@ import argparse
 import json
 import math
 import random
-import re
 from collections.abc import Iterator
 from io import BytesIO
 from pathlib import Path
@@ -14,6 +13,8 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from PIL import Image, ImageFilter, ImageOps
+
+from knut_vandrar_backend.maps.config import public_colors
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 OUTPUT = FRONTEND / "public/brand/hero-collage.webp"
@@ -49,11 +50,7 @@ def gallery_images(api_url: str) -> list[str]:
 
 
 def cream_color() -> str:
-    tokens = (FRONTEND / "src/styles/tokens.css").read_text()
-    match = re.search(r"--color-cream:\s*(#[0-9a-fA-F]{6})\s*;", tokens)
-    if match is None:
-        raise ValueError("Expected a six-digit --color-cream in the frontend design tokens")
-    return match[1]
+    return public_colors(FRONTEND / "src/styles/tokens.css")["cream"]
 
 
 def print_image(data: bytes, width: int, angle: float) -> Image.Image:

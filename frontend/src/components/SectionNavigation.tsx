@@ -6,7 +6,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { IconChevronDown } from '@tabler/icons-react'
 
 import { MenuItem } from '@/components/MenuItem/MenuItem'
-import { DropdownSurface } from '@/components/DropdownSurface'
+import { DropdownSurface } from '@/components/DropdownSurface/DropdownSurface'
 import { useReadingNavigation } from '@/components/ReadingNavigation'
 import {
   getAnchorScrollTarget,

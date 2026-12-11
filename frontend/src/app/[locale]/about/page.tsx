@@ -10,8 +10,8 @@ import {
 
 import { AboutHero } from './components/AboutHero/AboutHero'
 import { AboutTrailCallout } from './components/AboutTrailCallout/AboutTrailCallout'
-import { Container } from '@/components/Container'
-import { Heading } from '@/components/Heading'
+import { Container } from '@/components/Container/Container'
+import { Heading } from '@/components/Heading/Heading'
 import { Markdown } from '@/components/Markdown/Markdown'
 import { siteIdentity } from '@/config/site'
 import { formatAuthorContent } from '@/content/author'
@@ -62,7 +62,7 @@ export default async function AboutPage({ params }: PageProps) {
             </div>
           </div>
           <aside className="rounded-lg bg-cream p-6 tablet:p-8" aria-labelledby="author-follow">
-            <Heading as="h2" className="text-xl" id="author-follow">
+            <Heading as="h2" variant="subsection" id="author-follow">
               {content.aside_title}
             </Heading>
             <p className="mt-heading-copy text-muted">{content.aside_text}</p>

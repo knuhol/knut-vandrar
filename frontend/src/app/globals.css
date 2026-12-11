@@ -4,6 +4,14 @@
 @import '../styles/interactions.css';
 @import '../styles/landscapes.css';
 
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+}
+@config '../../tailwind.config.mjs';
+
 @layer base {
   p {
     line-height: var(--leading-reading);

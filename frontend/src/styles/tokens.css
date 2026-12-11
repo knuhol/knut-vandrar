@@ -1,6 +1,8 @@
-@theme static {
+/* Public design tokens. Admin owns its MUI theme and stylesheet. */
+:root {
+  --image-photo-collage: url('/brand/hero-collage.webp');
+
   /* Primary palette and reusable colour bases. */
-  --color-*: initial;
   --color-orange: #f39200;
   --color-white: #ffffff;
   --color-error: #c94f3d;
@@ -203,7 +205,6 @@
   --breakpoint-wide: 1500px;
   --breakpoint-ultra-wide: 2560px;
 
-  --text-*: initial;
   --text-xs: 0.75rem;
   --text-caption-compact: 0.6875rem;
   --text-sm: 0.875rem;
@@ -223,15 +224,12 @@
   --tracking-tight: -0.035em;
   --tracking-widest: 0.16em;
 
-  --radius-*: initial;
   --radius-status: 5px;
   --radius-sm: 8px;
   --radius-lg: 16px;
   --radius-full: 9999px;
   --text-shadow-on-image: 0 1px 3px var(--color-neutral-base);
-  --shadow-badge-on-image: 0 1px 3px color-mix(in srgb, var(--color-neutral-base) 35%, transparent);
 
-  --shadow-*: initial;
   --shadow-sm: 0 2px 8px color-mix(in srgb, var(--color-neutral-base) 10%, transparent);
   --shadow-lg: 0 16px 48px color-mix(in srgb, var(--color-neutral-base) 20%, transparent);
   --duration-live-pulse: 1.8s;
@@ -248,7 +246,7 @@
   --duration-loading: 1.2s;
 }
 
-@theme inline {
+body {
   --spacing-public-section-mobile: var(--spacing-content-gutter);
   --font-sans: var(--font-body), sans-serif;
   --font-display: var(--font-heading), sans-serif;
@@ -267,8 +265,4 @@
   --header-block-padding: calc(var(--spacing) * 3);
   /* Reserve the header space before its ResizeObserver measures the live height. */
   --header-height: calc(var(--spacing-header-brand-height) + 2 * var(--header-block-padding) + 1px);
-
-  @variant tablet {
-    --header-block-padding: calc(var(--spacing) * 5.5);
-  }
 }

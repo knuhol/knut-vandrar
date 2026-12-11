@@ -8,7 +8,7 @@ import styles from './GalleryMosaic.module.css'
 import type { HikeGalleryPhoto } from '@/api/hikes'
 import { imageUrl } from '@/api/images'
 import { PhotoPlaceholder } from '@/components/PhotoPlaceholder/PhotoPlaceholder'
-import { RevealImage } from '@/components/RevealImage'
+import { RevealImage } from '@/components/RevealImage/RevealImage'
 
 export function GalleryMosaic({
   items,

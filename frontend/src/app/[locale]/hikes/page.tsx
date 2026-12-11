@@ -7,8 +7,8 @@ import styles from './HikeCollection.module.css'
 
 import { getDraftHikeCollection, getHikeCollection, getOngoingHike } from '@/api/hikes'
 import { hikeCoverSources } from '@/api/images'
-import { Container } from '@/components/Container'
-import { Heading } from '@/components/Heading'
+import { Container } from '@/components/Container/Container'
+import { Heading } from '@/components/Heading/Heading'
 import { HikeAnnouncement } from '@/components/HikeCard/HikeAnnouncement'
 import { HikeCardGrid, HikeMapPreview } from '@/components/HikeCard/HikeCard'
 import { HikeSelectionFrame } from '@/components/HikeCard/HikeSelectionFrame'
@@ -48,7 +48,7 @@ function YearRows({ rows }: { rows: ReturnType<typeof yearRows> }) {
       {rows.map(({ id, label, hikes }) => (
         <section key={id} id={id} className={collectionRow} aria-labelledby={`${id}-heading`}>
           <div className="desktop:pt-hike-selection-top desktop:[&>h3]:trim-heading-start">
-            <Heading as="h3" id={`${id}-heading`} className="text-xl" tone="brand">
+            <Heading as="h3" id={`${id}-heading`} variant="subsection" tone="brand">
               {label}
             </Heading>
           </div>
@@ -165,7 +165,7 @@ export default async function Hikes({ params }: Props) {
         browseTarget={firstCollection}
         introduction={
           <>
-            <Heading as="h1" className="text-3xl" tone="inverse">
+            <Heading as="h1" variant="section" tone="inverse">
               {t('hikes')}
             </Heading>
             <p className="text-base">{t('hikeCollection.introduction')}</p>

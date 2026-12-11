@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 import type { HikeSectionId } from '../hikeSections'
 
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 
 export function HikeSection({
   id,
@@ -32,7 +32,7 @@ export function HikeSection({
             <Heading
               as="h2"
               id={`${id}-title`}
-              className={heading === 'prominent' ? 'text-3xl' : 'text-xl'}
+              variant={heading === 'prominent' ? 'section' : 'subsection'}
               tone="brand"
             >
               {title}

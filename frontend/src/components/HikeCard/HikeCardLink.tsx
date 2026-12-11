@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 import { HikeSelectionLabel } from './HikeSelectionLabel'
 import { useHikeSelection } from './HikeSelection'
-import styles from './HikeCard.module.css'
+import styles from './HikeCard.module.scss'
 
 import type { CollectionHike } from '@/api/hikes'
 import type { CoverSources } from '@/api/images'

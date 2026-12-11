@@ -8,8 +8,8 @@ import { IconPlayerPlayFilled } from '@tabler/icons-react'
 
 import styles from './FeaturedFilm.module.css'
 
-import { Button, ExternalButtonLink } from '@/components/Button'
-import { Heading } from '@/components/Heading'
+import { Button, ExternalButtonLink } from '@/components/Button/Button'
+import { Heading } from '@/components/Heading/Heading'
 import { CollageHero } from '@/components/CollageHero/CollageHero'
 import { VideoModal } from '@/components/VideoModal/VideoModal'
 

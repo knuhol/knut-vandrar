@@ -1,4 +1,4 @@
-@reference '../../app/globals.css';
+@use '../../styles/public-interactions' as interaction;
 
 .grid {
   --hike-grid-gap: var(--spacing-section-content);
@@ -6,18 +6,17 @@
   grid-template-columns: repeat(var(--hike-grid-columns, 1), minmax(0, 1fr));
   gap: var(--hike-grid-gap);
 
-  @variant tablet {
+  @include viewport.from(tablet) {
     --hike-grid-columns: 2;
   }
 
-  @variant desktop {
+  @include viewport.from(desktop) {
     --hike-grid-columns: 3;
   }
 }
 
 .card,
 .preview {
-  @apply hike-colors;
   position: relative;
   min-width: 0;
   background: var(--hike-title);
@@ -50,7 +49,7 @@
   box-shadow: none;
   overflow: visible;
 
-  @variant max-tablet {
+  @include viewport.below(tablet) {
     &:not([data-map-selected]) {
       border-width: 0;
     }
@@ -83,7 +82,7 @@
   transition: box-shadow var(--duration-fast);
 }
 
-@variant tablet {
+@include viewport.from(tablet) {
   /* The backdrop follows the visible card inside the reserved map-selection border. */
   :where(:root:not([data-touch-input]))
     .card[data-map-selectable]:not([data-map-selected]):focus-visible {
@@ -124,7 +123,7 @@
 }
 
 .photo {
-  @apply card-photo-motion;
+  @include interaction.card-photo-transition;
   object-fit: cover;
 }
 
@@ -147,11 +146,11 @@
   padding: calc(var(--spacing) * 4);
   overflow-wrap: anywhere;
 
-  @variant tablet {
+  @include viewport.from(tablet) {
     min-height: var(--spacing-hike-title-compact);
   }
 
-  @variant desktop {
+  @include viewport.from(desktop) {
     min-height: var(--spacing-hike-title-min);
   }
 }
@@ -176,7 +175,7 @@
 }
 
 .footer {
-  @apply font-sans;
+  font-family: var(--font-sans);
   min-height: var(--spacing-hike-footer-min);
   flex-wrap: wrap;
   justify-content: space-between;
@@ -189,7 +188,9 @@
 }
 
 .identity {
-  @apply font-statistic text-base font-semibold;
+  font-family: var(--font-statistic);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
   flex: 1 1 max-content;
   gap: calc(var(--spacing) * 1.75);
   line-height: 1.08;
@@ -259,8 +260,7 @@
 
 @media (hover: hover) {
   .card:hover {
-    transform: translateY(calc(-1 * var(--spacing-hike-card-lift)));
-    box-shadow: var(--shadow-lg);
+    @include interaction.card-lift;
   }
 
   .card:hover[data-map-selectable]:not([data-map-selected]) {
@@ -299,7 +299,7 @@
 .browse .grid {
   --hike-grid-gap: var(--spacing-hike-card-gap);
 
-  @variant max-desktop {
+  @include viewport.below(desktop) {
     /* Include every column in the grid width so the trailing scroll inset follows the last card. */
     inline-size: max-content;
     grid-template-columns: none;
@@ -314,7 +314,7 @@
 }
 
 .viewport {
-  @variant max-desktop {
+  @include viewport.below(desktop) {
     --browse-inset: calc(var(--spacing) * 2);
     container-type: inline-size;
     position: relative;
@@ -325,7 +325,7 @@
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
 
-    @variant motion-safe {
+    @media (prefers-reduced-motion: no-preference) {
       scroll-behavior: smooth;
     }
   }
@@ -344,13 +344,13 @@
   text-align: center;
   font-size: var(--text-sm);
 
-  @variant desktop {
+  @include viewport.from(desktop) {
     display: none;
   }
 }
 
 .preview {
-  @variant max-tablet {
+  @include viewport.below(tablet) {
     .title {
       gap: var(--spacing-heading-copy);
     }
@@ -364,7 +364,7 @@
 }
 
 .preview[data-cover='photo'] {
-  @variant max-tablet {
+  @include viewport.below(tablet) {
     display: grid;
     grid-template-columns: minmax(0, 0.32fr) minmax(0, 0.68fr);
 
@@ -386,4 +386,23 @@
 .selectionFrame {
   position: relative;
   border-radius: var(--radius-lg);
+}
+
+.previewAction {
+  margin-block-start: var(--spacing-heading-copy);
+}
+
+.seasonIcon {
+  inline-size: calc(var(--spacing) * 6);
+  block-size: calc(var(--spacing) * 6);
+}
+.selectionIcon {
+  inline-size: calc(var(--spacing) * 4.5);
+  block-size: calc(var(--spacing) * 4.5);
+  flex-shrink: 0;
+}
+.browseIcon {
+  inline-size: calc(var(--spacing) * 4);
+  block-size: calc(var(--spacing) * 4);
+  flex-shrink: 0;
 }

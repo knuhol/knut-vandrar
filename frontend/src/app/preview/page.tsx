@@ -1,8 +1,8 @@
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 
-import { Button } from '@/components/Button'
-import { Heading } from '@/components/Heading'
+import { Button } from '@/components/Button/Button'
+import { Heading } from '@/components/Heading/Heading'
 import { Logo } from '@/components/Logo'
 import { messages } from '@/i18n/messages'
 import { serverConfig } from '@/config/server'
@@ -41,7 +41,7 @@ export default async function PreviewPage({
         <div className="mb-8">
           <Logo size="compact" />
         </div>
-        <Heading className="text-3xl" id="preview-title" tone="brand" eyebrow={t.eyebrow}>
+        <Heading variant="section" id="preview-title" tone="brand" eyebrow={t.eyebrow}>
           {t.title}
         </Heading>
         <p className="mt-4 text-muted">{t.description}</p>

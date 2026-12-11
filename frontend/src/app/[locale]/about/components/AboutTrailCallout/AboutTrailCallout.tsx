@@ -1,4 +1,4 @@
-import { ButtonLink } from '@/components/Button'
+import { ButtonLink } from '@/components/Button/Button'
 import { CollagePromotion } from '@/components/CollageHero/CollagePromotion'
 
 export function AboutTrailCallout({

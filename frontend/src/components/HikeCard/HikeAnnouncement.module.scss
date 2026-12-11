@@ -1,0 +1,26 @@
+.photo {
+  object-fit: cover;
+}
+.status {
+  display: grid;
+  min-height: var(--spacing-status-height);
+  align-items: center;
+}
+.title {
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+}
+.geography {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  font-size: var(--text-sm);
+}
+.pin {
+  inline-size: calc(var(--spacing) * 4);
+  block-size: calc(var(--spacing) * 4);
+  flex-shrink: 0;
+}
+.action {
+  margin-block-start: calc(var(--spacing) * 2);
+}

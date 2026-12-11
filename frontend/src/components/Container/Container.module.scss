@@ -1,0 +1,21 @@
+.container {
+  margin-inline: auto;
+  max-width: var(--container-page);
+}
+
+.standard {
+  width: 100%;
+  padding-inline: var(--spacing-content-gutter);
+  @include viewport.from(tablet) {
+    padding-inline: var(--spacing-content-gutter-tablet);
+  }
+}
+.wide {
+  width: calc(100% - var(--spacing-wide-gutter) * 2);
+  @include viewport.from(tablet) {
+    width: calc(100% - var(--spacing-wide-gutter-tablet) * 2);
+  }
+  @include viewport.from(desktop) {
+    width: calc(100% - var(--spacing-wide-gutter-desktop) * 2);
+  }
+}

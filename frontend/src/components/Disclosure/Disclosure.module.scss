@@ -1,0 +1,6 @@
+.disclosure {
+  overflow: clip;
+  > summary {
+    --focus-outline-offset: calc(-1 * var(--focus-outline-width));
+  }
+}
