@@ -32,12 +32,7 @@ Run these steps as the account that owns Docker deployments. Replace `<repositor
 
    Configure a read-only deploy key for these checkouts if the repository is private. The deploy account needs Docker access and permission to bind the PostgreSQL ports.
 
-3. Create the environment files outside the repository. The checked-in dev and production templates mirror the complete root `.env.example` key set and add environment-specific preset values. Copy the matching template and replace the placeholder password with a unique random hexadecimal value (for example, `openssl rand -hex 32`; this is safe in Compose env files):
-
-   - `.env.vps.development.example` → `/etc/knut-vandrar/development.env`
-   - `.env.vps.production.example` → `/etc/knut-vandrar/production.env`
-
-   Protect them with `chmod 600`. Set `OPENAI_API_KEY` in each environment file to enable automatic translation there; if it is blank, translations remain queued until a key is configured. The VPS Compose configuration binds PostgreSQL to loopback on port `5433` for development and `5432` for production. See the [database backup guide](database-backups.md) for SSH access. Do not reuse passwords across environments. The deploy script reads `.nvmrc` and `.python-version` and supplies their versions as build arguments.
+3. The owner provisions the selected checkout's encrypted `.env.development` or `.env.production` and its separate mode-0600 key at `/etc/knut-vandrar/development.keys` or `/etc/knut-vandrar/production.keys`. The unprovisioned marker blocks release. Keep an independently retrievable offline key copy with the matched recovery set. PostgreSQL host bindings remain loopback-only, normally port 5433 for development and 5432 for production. The deploy script retains its revision lock, reads the pinned runtimes and invokes the scoped configuration launcher. See [configuration and recovery](configuration.md).
 
 4. Ensure Traefik and these Compose projects share the `vandrar_web-net` external Docker network. The web containers have no host-published ports; Traefik routes HTTPS requests for each domain to the frontend and `/api` paths to FastAPI. PostgreSQL is reachable by application containers on the private Compose network and by authorized external operators through an SSH tunnel to its loopback-only host binding.
 
@@ -92,7 +87,7 @@ node frontend/scripts/admin-password.mjs /tmp/knut-preview-password.env --dev-ga
 ```
 
 Copy the generated `DEV_GATE_PASSWORD_HASH` entry into
-`/etc/knut-vandrar/development.env`, then delete the temporary file. Do not reuse
+the encrypted development configuration, then delete the temporary file. Do not reuse
 the admin password. The next authorized development deployment loads this setting;
 no manual Traefik configuration is required. A missing or invalid hash leaves the
 preview locked. Authentication endpoints require the configured website origin

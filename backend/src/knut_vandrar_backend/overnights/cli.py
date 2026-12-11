@@ -5,19 +5,20 @@ from pathlib import Path
 from uuid import UUID
 from xml.etree.ElementTree import ParseError
 
-from knut_vandrar_backend.database.session import SessionLocal
-from knut_vandrar_backend.models.enums import HikeStatus
-from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.overnights.service import reconcile
-from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tracking.garmin import read_kml
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("hike_id", type=UUID)
     parser.add_argument("export", type=Path)
     args = parser.parse_args()
+
+    from knut_vandrar_backend.database.session import SessionLocal
+    from knut_vandrar_backend.models.enums import HikeStatus
+    from knut_vandrar_backend.models.hike import Hike
+    from knut_vandrar_backend.overnights.service import reconcile
+    from knut_vandrar_backend.settings import settings
+    from knut_vandrar_backend.tracking.garmin import read_kml
+
     if settings.deployment_environment not in {"local", "dev"}:
         parser.error("Historical reconstruction requires a development environment")
     try:

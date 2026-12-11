@@ -214,6 +214,54 @@ def verify_writer_only_override(root):
         path.write_bytes(original)
 
 
+def verify_stale_configuration(root):
+    # Both files are private synthetic inputs. Restore the exact byte sequences after each probe.
+    for name in (".env", ".kv-local-services.json"):
+        path = root / name
+        original = path.read_bytes()
+        compose(root, "stop", "postgres")
+        try:
+            path.write_bytes(original + b"\n")
+            compose(
+                root,
+                "up",
+                "--detach",
+                "--wait",
+                "--wait-timeout",
+                "30",
+                "postgres",
+                expect_failure=True,
+            )
+            assert "Local configuration is missing or stale." in compose(
+                root, "logs", "--no-log-prefix", "storage-check"
+            )
+            assert not compose(root, "ps", "--status", "running", "--quiet", "postgres")
+        finally:
+            path.write_bytes(original)
+        start_postgres(root)
+    compose(root, "stop", "postgres")
+    projection = root / ".kv-local-services.json"
+    held = root / "synthetic-held-services"
+    projection.rename(held)
+    try:
+        # Discovery of the required extends file must fail before Docker can start a writer.
+        output = compose(
+            root,
+            "up",
+            "--detach",
+            "--wait",
+            "--wait-timeout",
+            "30",
+            "postgres",
+            expect_failure=True,
+        )
+        assert ".kv-local-services.json" in output
+    finally:
+        held.rename(projection)
+    assert not compose(root, "ps", "--status", "running", "--quiet", "postgres")
+    start_postgres(root)
+
+
 def verify_pair(first, second):
     first_binding = checkout(first)
     start_postgres(first)
@@ -232,6 +280,8 @@ def verify_pair(first, second):
             in compose(root, "--profile", "translations", "config", "--services").splitlines()
         )
 
+    verify_stale_configuration(second)
+    assert postgres(second, read_marker) == second.name
     verify_writer_only_override(second)
     start_postgres(second)
     assert postgres(second, read_marker) == second.name
@@ -292,6 +342,44 @@ def verify_pair(first, second):
     assert not compose(second, "ps", "--status", "running", "--quiet", "postgres")
     compose(second, "down")
 
+    # Substitute a mounted directory physically while preserving the original declared binding.
+    # This additional file is a disposable fault-injection fixture for the actual checker.
+    fault = second / "synthetic-copied-target.json"
+    fault.write_text(
+        json.dumps(
+            {
+                "services": {
+                    "storage-check": {
+                        "volumes": [
+                            {
+                                "type": "bind",
+                                "source": str(copied_tracks),
+                                "target": "/stores/tracks",
+                                "read_only": True,
+                                "bind": {"create_host_path": False},
+                            }
+                        ]
+                    }
+                }
+            }
+        )
+    )
+    output = compose(
+        second,
+        "-f",
+        "docker-compose.yml",
+        "-f",
+        OVERRIDE,
+        "-f",
+        fault.name,
+        "run",
+        "--rm",
+        "--no-deps",
+        "storage-check",
+        expect_failure=True,
+    )
+    assert "Configured tracks directory differs from its bound physical source." in output
+
     # Reuse a completed checker, identical project/volume names, and the original track path.
     # A raw Compose startup from the wrong checkout must fail before starting the stopped DB.
     compose(first, "stop", "postgres")
@@ -313,5 +401,11 @@ def verify_pair(first, second):
 if __name__ == "__main__":
     if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise SystemExit("Local storage smoke requires an ephemeral GitHub-hosted runner")
+    # The preceding hosted step started this exact synthetic checkout through raw Compose.
+    # The Make entry must recognize all its persistent mounts and reuse its running database.
+    original = compose(ROOT, "ps", "--status", "running", "--quiet", "postgres")
+    assert original
+    command(ROOT, "make", "up")
+    assert compose(ROOT, "ps", "--status", "running", "--quiet", "postgres") == original
     with TemporaryDirectory(prefix="kv47-storage-", dir=os.environ["RUNNER_TEMP"]) as temporary:
         verify_pair(Path(temporary) / "first", Path(temporary) / "second")

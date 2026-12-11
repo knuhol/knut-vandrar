@@ -7,6 +7,8 @@
 **/.ruff_cache
 **/.env
 **/.env.*
+**/*.keys
+.tools/
 **/.admin
 **/.preview
 **/.media
@@ -26,3 +28,7 @@ docker-compose.override.yml
 
 .kv-storage-checkout/
 .kv-binding-*
+
+.kv-local-services.json
+.kv-config-*
+.kv-frontend-*/

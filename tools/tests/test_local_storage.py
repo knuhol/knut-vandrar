@@ -13,6 +13,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
+from scripts import bootstrap_tool
+from scripts import config as runtime_config
 from scripts import local_storage as storage
 
 
@@ -476,6 +478,10 @@ class StorageBindingTest(unittest.TestCase):
         for name in ("docker-compose.yml", ".env.example", ".nvmrc", ".python-version"):
             shutil.copyfile(source / name, self.root / name)
         shutil.copyfile(self.root / ".env.example", self.root / ".env")
+        selected = runtime_config.load(self.root, "test", {}, binary=bootstrap_tool.install(source))
+        (self.root / runtime_config.LOCAL_SERVICES).write_bytes(
+            runtime_config.local_services(self.root, selected)
+        )
         self.binding.update(
             database="knut_vandrar", tracks=str(self.root / "backend/.media/tracks")
         )
@@ -561,6 +567,11 @@ class StorageBindingTest(unittest.TestCase):
 
     def test_mounted_guard_rejects_an_override_that_only_changes_a_writer(self):
         # Map the container mount paths onto the same real files and directories in this fixture.
+        self.binding["configuration"] = {}
+        for name in ("source", "services"):
+            path = self.root / ("fixture-" + name)
+            path.write_text(name)
+            self.binding["configuration"][name] = runtime_config.digest(path)
         self.write_override()
         storage.verify_stores(self.binding, self.roots, claim=True)
         mounts = {
@@ -573,7 +584,10 @@ class StorageBindingTest(unittest.TestCase):
             "/stores": self.root,
         }
 
-        def mounted_path(name):
+        def mounted_path(*parts):
+            name = str(Path(*parts))
+            if name in ("/runtime/source", "/runtime/services"):
+                return self.root / ("fixture-" + Path(name).name)
             return mounts.get(name, Path(name))
 
         with (

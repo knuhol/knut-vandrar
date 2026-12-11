@@ -1,5 +1,6 @@
 """Regression tests for the Git-based operational backup safeguard."""
 
+import base64
 import gzip
 import io
 import json
@@ -212,6 +213,27 @@ class CheckBackupArtifacts(unittest.TestCase):
         self.assertIn("'custom/.backup-temporary'", result.stderr)
         self.assertIn("'custom/.media-pins/incoming.json'", result.stderr)
 
+    def test_only_selected_ciphertext_or_unprovisioned_target_is_accepted(self) -> None:
+        recipient = b'DOTENV_PUBLIC_KEY_DEVELOPMENT="02' + b"ab" * 32 + b'"\n'
+        payload = b'ADMIN_PASSWORD_HASH="encrypted:' + base64.b64encode(bytes(range(96))) + b'"\n'
+        self.put(".env.development", recipient + payload)
+        self.put(".env.production", b"# Awaiting owner provisioning\n")
+        self.assertEqual(self.check().returncode, 0)
+        for extra in (
+            b"UNEXPECTED=synthetic-plaintext\n",
+            b"# private synthetic note\n",
+            b"API_WRITE_TOKEN=encrypted:fake\n",
+            b"DOTENV_PRIVATE_KEY_DEVELOPMENT=unused\n",
+        ):
+            with self.subTest(extra=extra):
+                self.put(".env.development", recipient + payload + extra)
+                result = self.check()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("'.env.development'", result.stderr)
+                self.assertNotIn(extra.decode().strip(), result.stderr)
+        self.put(".env.development", recipient.replace(b"DEVELOPMENT", b"PRODUCTION") + payload)
+        self.assertEqual(self.check().returncode, 1)
+
     def test_private_replay_media_and_environment_paths_are_rejected(self) -> None:
         for path in (
             "backend/.replay-data/example/track.kml",
@@ -230,7 +252,8 @@ class CheckBackupArtifacts(unittest.TestCase):
         self.assertIn(
             "private environment configuration: '.env.vps.production'", result.stderr
         )
-        self.assertNotIn(".example", result.stderr)
+        self.assertIn("'.env.vps.production.example'", result.stderr)
+        self.assertNotIn("'.env.example'", result.stderr)
 
     def test_garmin_export_disguised_as_a_fixture_is_rejected(self) -> None:
         self.put(
