@@ -184,6 +184,36 @@ def fixture_files(root):
     return {role: f"{root.name}/{role}" for role in FILE_ROLES}
 
 
+def verify_writer_only_override(root):
+    # Keep the previously successful guard container to exercise normal Compose reuse.
+    compose(root, "stop", "postgres")
+    path = root / OVERRIDE
+    original = path.read_bytes()
+    document = json.loads(original)
+    document["services"]["postgres"] = {
+        "volumes": [{"type": "tmpfs", "target": "/var/lib/postgresql/18/docker"}]
+    }
+    modified = root / "synthetic-modified-override.json"
+    modified.write_text(json.dumps(document))
+    modified.replace(path)
+    try:
+        compose(
+            root,
+            "up",
+            "--detach",
+            "--wait",
+            "--wait-timeout",
+            "30",
+            "postgres",
+            expect_failure=True,
+        )
+        logs = compose(root, "logs", "--no-log-prefix", "storage-check")
+        assert "Local storage override differs from its generated binding or runtime pins." in logs
+        assert not compose(root, "ps", "--status", "running", "--quiet", "postgres")
+    finally:
+        path.write_bytes(original)
+
+
 def verify_pair(first, second):
     first_binding = checkout(first)
     start_postgres(first)
@@ -202,6 +232,9 @@ def verify_pair(first, second):
             in compose(root, "--profile", "translations", "config", "--services").splitlines()
         )
 
+    verify_writer_only_override(second)
+    start_postgres(second)
+    assert postgres(second, read_marker) == second.name
     verify_borrowed_stores(first, first_binding, second)
     restore_fixture(first, first_binding, first.parent / "restored", read_marker)
 

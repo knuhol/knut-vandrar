@@ -116,8 +116,15 @@ def publish_override(root: Path, document: dict, *, first=False):
 
 
 def override(binding, root):
-    python = (root / ".python-version").read_text().strip()
-    node = (root / ".nvmrc").read_text().strip()
+    return generated_override(
+        binding,
+        (root / ".python-version").read_text().strip(),
+        (root / ".nvmrc").read_text().strip(),
+    )
+
+
+def generated_override(binding, python, node):
+    root = Path(binding["checkout"])
     args = {"build": {"args": {"PYTHON_VERSION": python}}}
     return {
         BINDING: binding,
@@ -283,16 +290,15 @@ def check_checkout(current, bound):
 def mounted_check(claim):
     document = json.loads(Path("/binding.json").read_text())
     binding = document[BINDING]
-    if not claim:
-        for service, key, file in [
-            ("frontend", "NODE_VERSION", "/runtime/node"),
-            ("migrate", "PYTHON_VERSION", "/runtime/python"),
-        ]:
-            require(
-                document["services"][service]["build"]["args"][key]
-                == Path(file).read_text().strip(),
-                "Runtime pins changed. Run make setup before starting.",
-            )
+    expected = generated_override(
+        binding,
+        Path("/runtime/python").read_text().strip(),
+        Path("/runtime/node").read_text().strip(),
+    )
+    require(
+        document == expected,
+        "Local storage override differs from its generated binding or runtime pins. Run make setup or review the existing file.",
+    )
     require(claim or binding["ready"], "Incomplete storage setup. No writer may start.")
     check_checkout(Path("/current-checkout"), Path("/bound-checkout"))
     require(
@@ -760,6 +766,8 @@ def setup(root, args):
         (tracks, "/stores/tracks", ""),
         (tracks, "/bound-tracks", ",readonly"),
         (preview, "/stores/preview", ""),
+        (root / ".python-version", "/runtime/python", ",readonly"),
+        (root / ".nvmrc", "/runtime/node", ",readonly"),
         (root / OVERRIDE, "/binding.json", ",readonly"),
         (root / "scripts/local_storage.py", "/check.py", ",readonly"),
         (root / WITNESS, "/current-checkout", ",readonly"),

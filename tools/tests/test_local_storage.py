@@ -559,6 +559,49 @@ class StorageBindingTest(unittest.TestCase):
                 guard.main()
                 check.assert_called_once_with(command == "claim-mounted")
 
+    def test_mounted_guard_rejects_an_override_that_only_changes_a_writer(self):
+        # Map the container mount paths onto the same real files and directories in this fixture.
+        self.write_override()
+        storage.verify_stores(self.binding, self.roots, claim=True)
+        mounts = {
+            "/binding.json": self.root / storage.OVERRIDE,
+            "/runtime/python": self.root / ".python-version",
+            "/runtime/node": self.root / ".nvmrc",
+            "/current-checkout": self.root / storage.WITNESS,
+            "/bound-checkout": self.root / storage.WITNESS,
+            "/bound-tracks": self.roots["tracks"],
+            "/stores": self.root,
+        }
+
+        def mounted_path(name):
+            return mounts.get(name, Path(name))
+
+        with (
+            patch.object(storage, "Path", side_effect=mounted_path),
+            patch.dict(
+                os.environ,
+                {
+                    "LOCAL_PROJECT": self.binding["project"],
+                    "LOCAL_DATABASE": self.binding["database"],
+                },
+            ),
+        ):
+            storage.mounted_check(False)
+            path = mounts["/binding.json"]
+            modified = json.loads(path.read_text())
+            modified["services"]["postgres"] = {
+                "volumes": [{"type": "tmpfs", "target": "/var/lib/postgresql/18/docker"}]
+            }
+            path.write_text(json.dumps(modified))
+            for claim in (False, True):
+                with (
+                    self.subTest(claim=claim),
+                    self.assertRaisesRegex(
+                        ValueError, "override differs from its generated binding"
+                    ),
+                ):
+                    storage.mounted_check(claim)
+
     def test_preflight_leaves_the_entire_operator_input_stream_available(self):
         # Deliberately drain any stdin received by Docker, as an attached Compose job may do.
         docker = self.root / "docker"
