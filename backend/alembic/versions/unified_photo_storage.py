@@ -5,12 +5,11 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 import sqlalchemy as sa
-from fastapi import HTTPException
 from sqlalchemy.engine import Connection
 
 from alembic import op
-from knut_vandrar_backend.api.image_uploads import optimize_images
 from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES
+from knut_vandrar_backend.media.encoding import ImageEncodingError, inspect_legacy_raster
 from knut_vandrar_backend.media.photos import process_photo
 from knut_vandrar_backend.media.storage import publish_bytes, volume_lock
 from knut_vandrar_backend.media.transactions import lock_publication
@@ -32,9 +31,9 @@ def checked_bytes(data: bytes, checksum: str, label: str) -> bytes:
 def checked_raster(data: bytes, content_type: str, label: str) -> None:
     try:
         # Legacy presentation files can have any raster MIME supported when they were written.
-        detected = optimize_images(data, {}, raster_only=True)[1]
-    except HTTPException as error:
-        raise RuntimeError(f"{label}: {error.detail}") from error
+        detected = inspect_legacy_raster(data)
+    except ImageEncodingError as error:
+        raise RuntimeError(f"{label}: {error}") from error
     if detected != content_type and {detected, content_type} != {"image/heic", "image/heif"}:
         raise RuntimeError(f"{label}: expected {content_type}, found {detected}")
 
@@ -97,8 +96,8 @@ def migrate_covers(db: Connection, root: Path) -> None:
         content = checked_bytes(bytes(original.content), original.sha256, f"{label} original")
         try:
             gallery, original_type, (width, height) = process_photo(content)
-        except HTTPException as error:
-            raise RuntimeError(f"{label}: {error.detail}") from error
+        except ImageEncodingError as error:
+            raise RuntimeError(f"{label}: {error}") from error
         hashes = {}
         for kind, asset in assets.items():
             if kind not in COVER_DERIVATIVE_TYPES:

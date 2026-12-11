@@ -26,6 +26,7 @@ from knut_vandrar_backend.models.translation import TranslationConfiguration, Tr
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.configuration import missing_policy, policy_for
+from knut_vandrar_backend.translations.editing import apply_field_changes
 from knut_vandrar_backend.translations.editorial import editorial_instances, editorial_items
 from knut_vandrar_backend.translations.field_queue import (
     WorkloadExpanded,
@@ -48,7 +49,6 @@ from knut_vandrar_backend.translations.lifecycle import (
     Action,
     Unit,
     active_unit,
-    apply_action,
     editorial_action,
     lock_owner,
     normalize_text,
@@ -132,7 +132,7 @@ def update_field_translation(
     draft_owner: UUID | None = None,
 ) -> FieldTranslationRead:
     field = require_field(f"{kind}.{name}")
-    return persist_target_changes(db, field, owner_id, [(locale, payload)], draft_owner)[0]
+    return persist_target_changes(db, field, owner_id, {locale: payload}, draft_owner)[0]
 
 
 @router.patch("/fields/{kind}/{name}/{owner_id}")
@@ -143,10 +143,10 @@ def update_field_translations(
     payload: FieldTranslationBatch,
     db: DatabaseSession,
 ) -> list[FieldTranslationRead]:
-    changes: list[tuple[TargetLocale, FieldTranslationWrite]] = [
-        (change.locale, change) for change in payload.changes
-    ]
-    if len({locale for locale, _ in changes}) != len(changes):
+    changes: dict[TargetLocale, FieldTranslationWrite] = {
+        change.locale: change for change in payload.changes
+    }
+    if len(changes) != len(payload.changes):
         raise HTTPException(422, "Each language can be changed only once per save")
     field = require_field(f"{kind}.{name}")
     return persist_target_changes(db, field, owner_id, changes)
@@ -156,7 +156,7 @@ def persist_target_changes(
     db: Session,
     field: TextField,
     owner_id: UUID,
-    changes: list[tuple[TargetLocale, FieldTranslationWrite]],
+    changes: dict[TargetLocale, FieldTranslationWrite],
     draft_owner: UUID | None = None,
 ) -> list[FieldTranslationRead]:
     lock_tracking(db)
@@ -165,23 +165,9 @@ def persist_target_changes(
     if entity is None:
         raise HTTPException(404, "Translation owner not found")
     require_draft_owner(db, draft_owner, STORES[field.owner].hike_id(entity))
-    units = [(read_unit(db, field, owner_id, locale), payload) for locale, payload in changes]
-    for unit, payload in units:
-        unit.require_context(
-            payload.source_revision, payload.source_fingerprint, payload.target_revision
-        )
-        if (
-            payload.action == "save"
-            and not present(normalize_text(field, payload.text))
-            and unit.protected
-            and not payload.confirm_protected_removal
-        ):
-            raise HTTPException(409, {"code": "protected_translation_removal", "field": field.key})
-    for unit, payload in units:
-        apply_action(db, unit, payload.action, payload.text)
-    db.flush()
+    apply_field_changes(db, field, owner_id, changes)
     normalize_discoveries(db)
-    result = [field_read(db, read_unit(db, field, owner_id, unit.locale)) for unit, _ in units]
+    result = [field_read(db, read_unit(db, field, owner_id, locale)) for locale in changes]
     db.commit()
     return result
 

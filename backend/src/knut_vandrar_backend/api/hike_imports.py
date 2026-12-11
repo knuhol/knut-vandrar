@@ -10,26 +10,28 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from knut_vandrar_backend.api.auth import require_admin_auth
-from knut_vandrar_backend.api.hike_datasets import (
+from knut_vandrar_backend.api.hikes import DatabaseSession
+from knut_vandrar_backend.api.tracks import lock_location
+from knut_vandrar_backend.api.upload_limits import UploadBoundRoute
+from knut_vandrar_backend.hikes.datasets import (
     apply_datasets,
     dataset_outcome,
     kml_input,
     recording_input,
     replace_mapshare,
 )
-from knut_vandrar_backend.api.hike_operations import (
+from knut_vandrar_backend.hikes.errors import HikeFieldError
+from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone
+from knut_vandrar_backend.hikes.operations import (
     ImportedHike,
     commit_operation,
     fingerprint,
     receipt,
 )
-from knut_vandrar_backend.api.hikes import DatabaseSession, hike_field_error, publication_revision
-from knut_vandrar_backend.api.tracks import RouteFile, lock_location
-from knut_vandrar_backend.api.upload_limits import UploadBoundRoute
-from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone
 from knut_vandrar_backend.hikes.publication import (
     PublicationError,
     publication_issues,
+    publication_revision,
     validate_final_publication,
 )
 from knut_vandrar_backend.hikes.reconcile import reconcile_hike, selected_route
@@ -69,7 +71,12 @@ from knut_vandrar_backend.tracks.service import (
     new_template,
     stages_for,
 )
-from knut_vandrar_backend.tracks.uploads import Orientation, PreparedTemplate, prepare_template
+from knut_vandrar_backend.tracks.uploads import (
+    Orientation,
+    PreparedTemplate,
+    RouteFile,
+    prepare_template,
+)
 from knut_vandrar_backend.translations.core import unique_slug
 from knut_vandrar_backend.translations.lifecycle import preserve_public_slug
 
@@ -271,7 +278,7 @@ def preparation_preview(template: PreparedTemplate) -> PreparationPreview:
 @router.post("/template-preview")
 def preview_template(body: PreparationInput) -> PreparationPreview:
     if body.file is None:
-        raise hike_field_error("file", "Choose a GPX or ZIP file.")
+        raise HikeFieldError("file", "Choose a GPX or ZIP file.")
     try:
         file = body.file
         prepared = (
@@ -281,7 +288,7 @@ def preview_template(body: PreparationInput) -> PreparationPreview:
         )
         return preparation_preview(prepared)
     except (ValueError, ET.ParseError) as error:
-        raise hike_field_error("file", str(error)) from error
+        raise HikeFieldError("file", str(error)) from error
 
 
 @router.get(
@@ -298,7 +305,7 @@ def preview_recorded_template(hike_id: UUID, db: DatabaseSession) -> Preparation
             prepare_recorded_template(stored_recordings(db, hike_id, settings.media_root))
         )
     except ValueError as error:
-        raise hike_field_error("recorded", str(error)) from error
+        raise HikeFieldError("recorded", str(error)) from error
 
 
 def assign_template(
@@ -395,7 +402,7 @@ def preview_source(role: Literal["planning", "recorded", "mapshare"], file: Rout
                 point_count=sum(len(parse_gpx(stage.data)[1]) for stage in uploads),
             )
         except (ValueError, ET.ParseError) as error:
-            raise hike_field_error("planning", str(error)) from error
+            raise HikeFieldError("planning", str(error)) from error
     if role == "recorded":
         recording = recording_input(file)
         parts = recording.parts
@@ -435,7 +442,7 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
     if status == HikeStatus.PLANNED and (
         body.recorded or body.mapshare or (body.template and body.template.mode == "recorded")
     ):
-        raise hike_field_error("recorded", "Use the past hike form to import actual observations.")
+        raise HikeFieldError("recorded", "Use the past hike form to import actual observations.")
     recordings = recording_input(body.recorded).parts
     inreach = kml_input(body.mapshare)
     lock_location(db, body.location_id)
@@ -454,9 +461,9 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
             assign_template(db, hike, body.template, recordings) if body.template else None
         )
     except RouteScopeError as error:
-        raise hike_field_error(error.field, str(error)) from error
+        raise HikeFieldError(error.field, str(error)) from error
     except ValueError as error:
-        raise hike_field_error("template", str(error)) from error
+        raise HikeFieldError("template", str(error)) from error
     hike.time_zone = determine_time_zone(db, hike, recordings, inreach.fixes if inreach else [])
     if recordings:
         replace_recording(db, hike, recordings, settings.media_root)
@@ -555,7 +562,7 @@ def import_template(hike_id: UUID, body: TemplateImport, db: DatabaseSession) ->
         return prior
     hike = require_hike(db, hike_id, body.expected)
     if body.selection.mode == "recorded" and hike.status not in TERMINAL:
-        raise hike_field_error("template", "A recording-derived template requires a finished hike.")
+        raise HikeFieldError("template", "A recording-derived template requires a finished hike.")
     previous_template_id = hike.track_collection_id
     if previous_template_id is not None:
         protect_transaction(db, settings.media_root)
@@ -567,9 +574,9 @@ def import_template(hike_id: UUID, body: TemplateImport, db: DatabaseSession) ->
     try:
         assign_template(db, hike, body.selection, recordings, confirmed=body.confirmed)
     except RouteScopeError as error:
-        raise hike_field_error(error.field, str(error)) from error
+        raise HikeFieldError(error.field, str(error)) from error
     except ValueError as error:
-        raise hike_field_error("template", str(error)) from error
+        raise HikeFieldError("template", str(error)) from error
     finish_operation(db, hike)
     retire_superseded_template(db, hike, previous_template_id)
     return commit_operation(

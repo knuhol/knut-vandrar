@@ -76,16 +76,18 @@ def tracking_window(hike: Hike) -> tuple[datetime | None, datetime | None]:
     )
 
 
-def requires_full_reset(
+def calendar_reset_field(
     hike: Hike, start: datetime | None, end: datetime | None, time_zone: str | None
-) -> bool:
+) -> str | None:
     previous_start = instant(hike.tracking_start_at) if hike.tracking_start_at else None
     previous_end = instant(hike.tracking_end_at) if hike.tracking_end_at else None
-    return (
-        previous_start != start
-        or time_zone != hike.time_zone
-        or (end is not None and (previous_end is None or end < previous_end))
-    )
+    if previous_start != start:
+        return "tracking_start_at"
+    if end is not None and (previous_end is None or end < previous_end):
+        return "tracking_end_at"
+    if time_zone != hike.time_zone:
+        return "time_zone"
+    return None
 
 
 def hike_zone(hike: Hike) -> ZoneInfo | None:

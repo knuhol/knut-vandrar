@@ -1,6 +1,8 @@
 """Photo delivery, upload limits, metadata, and image normalization."""
 
 import hashlib
+import json
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -13,13 +15,14 @@ from sqlalchemy import select
 
 from knut_vandrar_backend.api import photos as photos_api
 from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE
-from knut_vandrar_backend.api.image_uploads import MAX_PHOTO_EDGE, MAX_PHOTO_PIXELS
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.media import backfill_gallery
+from knut_vandrar_backend.media import backfill_gallery, endpoint
+from knut_vandrar_backend.media.encoding import MAX_PHOTO_EDGE, MAX_PHOTO_PIXELS, ImageEncodingError
 from knut_vandrar_backend.media.storage import file_key, media_path
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.photo import PhotoDerivative
 from knut_vandrar_backend.models.translation import TranslationJob
+from knut_vandrar_backend.settings import settings
 from tests.helpers import (
     _db_session,
     _planned_payload,
@@ -144,7 +147,9 @@ def test_featured_selection_is_metadata_only_and_independent_of_cover(
 def test_gallery_rejects_invalid_oversized_and_cross_hike_order(editor_client: TestClient) -> None:
     hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
     path = f"/api/hikes/{hike['id']}/photos"
-    assert editor_client.post(path, content=b"not an image").status_code == 415
+    invalid = editor_client.post(path, content=b"not an image")
+    assert invalid.status_code == 415
+    assert invalid.json()["detail"] == "Invalid or corrupt image"
     assert (
         editor_client.post(path, content=b'<svg xmlns="http://www.w3.org/2000/svg"/>').status_code
         == 415
@@ -192,10 +197,15 @@ def test_gallery_accepts_heic_and_respects_orientation(editor_client: TestClient
 
 @pytest.mark.parametrize("legacy", [False, True], ids=["bounded-upload", "legacy-upload"])
 def test_gallery_backfill_reproduces_the_referenced_derivative(
-    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, legacy: bool
+    editor_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    legacy: bool,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     root = tmp_path / "media"
     monkeypatch.setattr(backfill_gallery, "SessionLocal", app.state.testing_session_local)
+    monkeypatch.setattr(endpoint, "settings", replace(settings, media_root=root))
     hike_id = UUID(
         editor_client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
     )
@@ -228,7 +238,8 @@ def test_gallery_backfill_reproduces_the_referenced_derivative(
             path = media_path(root, file_key(row.sha256))
         else:
             path.unlink()
-    assert backfill_gallery.backfill_photo(root, hike_id, photo_id, dry_run=False) == 1
+    endpoint.serve("backfill-gallery", "local", [])
+    assert json.loads(capsys.readouterr().out) == {"checked": 1, "derivatives": 1, "failed": 0}
     assert path.read_bytes() == expected
 
 
@@ -558,6 +569,19 @@ def test_failed_replacement_preserves_cover_and_delete_checks_consequence(
     gallery = editor_client.get(path + "/photos").json()
     old_cover = editor_client.get(path + "/cover-image").content
     replacement = {"photo_id": second, "expected": first}
+
+    def unreadable_original(_content: bytes) -> dict[str, bytes]:
+        raise ImageEncodingError("Invalid or corrupt image")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(photos, "optimize_cover_images", unreadable_original)
+        invalid = editor_client.put(path + "/photos/cover", json=replacement)
+        assert invalid.status_code == 422
+        assert (
+            invalid.json()["detail"]
+            == "The original could not be decoded. Restore the original and retry."
+        )
+    assert editor_client.get(path + "/cover-image").content == old_cover
 
     def disk_full(_root: object, _content: object) -> str:
         raise OSError("disk full")

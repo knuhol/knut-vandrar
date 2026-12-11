@@ -9,9 +9,19 @@ from pathlib import Path
 from uuid import UUID
 from xml.etree.ElementTree import ParseError
 
-from fastapi import HTTPException
-
 from knut_vandrar_backend.tracking.garmin import Fix, read_kml
+
+
+class ReplaySourceError(Exception):
+    """The selected historical recording cannot be used."""
+
+
+class ReplayUnavailable(ReplaySourceError):
+    """The recording or local replay tools are unavailable."""
+
+
+class InvalidRecording(ReplaySourceError):
+    """The recording could not be read as usable tracking data."""
 
 
 @dataclass(frozen=True)
@@ -50,12 +60,12 @@ def load_recording(root: Path, source: UUID, *, operational: bool = False) -> Re
             versions.append((path, info.st_mtime_ns, info.st_size))
         paths = tuple(versions)
         if not paths:
-            raise HTTPException(404, "Historical replay is unavailable")
+            raise ReplayUnavailable("Historical replay is unavailable")
         recording = _recording(paths)
     except (OSError, ValueError, ParseError) as exc:
-        raise HTTPException(503, "Historical replay data could not be loaded") from exc
+        raise InvalidRecording("Historical replay data could not be loaded") from exc
     if not recording.fixes or (
         operational and not any(fix.data.get("valid") for fix in recording.fixes)
     ):
-        raise HTTPException(503, "Historical replay contains no usable tracking data")
+        raise InvalidRecording("Historical replay contains no usable tracking data")
     return recording

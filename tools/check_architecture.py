@@ -11,36 +11,12 @@ PACKAGE = "knut_vandrar_backend"
 # symbol so importing a new HTTP dependency from the same existing module still fails.
 HTTP_EXCEPTIONS = {
     "database.dependencies": {"fastapi.Request"},  # FastAPI dependency wiring, to move into HTTP.
-    "hikes.publication": {"fastapi.encoders.jsonable_encoder"},  # Existing publication payload.
-    "media.backfill_gallery": {
-        "fastapi.HTTPException",
-        "api.image_uploads.reproduce_legacy_gallery_webp",
-    },
-    "media.covers": {"api.image_uploads.optimize_images"},
-    "media.photos": {"api.image_uploads.optimize_images"},
-    "tags.service": {
-        "fastapi.HTTPException",
-        "api.schemas.tag.MembershipAvailability",
-        "api.schemas.tag.MembershipPreview",
-        "api.schemas.tag.PublishedTag",
-        "api.schemas.tag.RegistryItem",
-        "api.schemas.tag.TagDefinition",
-        "api.schemas.tag.TagGroupDefinition",
-        "api.schemas.tag.TagGroupSummary",
-        "api.schemas.tag.TagSummary",
-        "api.schemas.tag.TagUsage",
-        "api.schemas.tag.TagUsageSummary",
-    },
     "tracking.connection": {"fastapi.HTTPException"},
-    "tracking.discovery": {"fastapi.HTTPException"},
-    "tracking.fixtures": {"fastapi.HTTPException"},
-    "tracking.replay": {"fastapi.HTTPException"},
-    "translations.lifecycle": {"fastapi.HTTPException"},
 }
 
 
 # Both deferred call paths predate domain consolidation; an eager import of these same
-# symbols remains forbidden. The tag/media/tracking/etc. owners retire HTTP pins above.
+# symbols remains forbidden.
 DEFERRED_CYCLE_EXCEPTIONS = {
     ("hikes.metrics", "hikes.reconcile.HikeEvidence"),
     ("api.editing", "api.translations.field_read"),

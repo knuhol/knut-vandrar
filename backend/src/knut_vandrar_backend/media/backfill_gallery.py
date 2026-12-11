@@ -5,11 +5,10 @@ from collections.abc import Callable
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from knut_vandrar_backend.api.image_uploads import reproduce_legacy_gallery_webp
 from knut_vandrar_backend.database.session import SessionLocal
+from knut_vandrar_backend.media.encoding import ImageEncodingError, reproduce_legacy_gallery_webp
 from knut_vandrar_backend.media.inventory import check_references
 from knut_vandrar_backend.media.photos import (
     RESPONSIVE_VARIANTS,
@@ -61,7 +60,7 @@ def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) 
                     continue
                 try:
                     legacy = reproduce_legacy_gallery_webp(content, profiles[kind])
-                except HTTPException as error:
+                except ImageEncodingError as error:
                     raise ValueError(
                         "Restore the exact referenced derivative from a verified backup"
                     ) from error
@@ -106,7 +105,7 @@ def backfill_gallery(
             except ValueError as error:
                 failures += 1
                 diagnostic(f"Photo {photo_id}: {error}")
-            except (HTTPException, OSError):
+            except (ImageEncodingError, OSError):
                 failures += 1
                 diagnostic(
                     f"Photo {photo_id}: check the preserved original and media storage, then retry."

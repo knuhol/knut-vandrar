@@ -17,19 +17,18 @@ from knut_vandrar_backend.api import auth
 from knut_vandrar_backend.api.hikes import (
     DatabaseSession,
     _detail,
-    _replace_cards,
-    _set_source_label,
 )
-from knut_vandrar_backend.api.schemas.hike import (
+from knut_vandrar_backend.api.schemas.hike import HikeRead
+from knut_vandrar_backend.database import dependencies
+from knut_vandrar_backend.database.base import Base
+from knut_vandrar_backend.database.session import create_database_engine
+from knut_vandrar_backend.hikes.editing import _replace_cards, _set_source_label
+from knut_vandrar_backend.hikes.values import (
     GpxCollectionCard,
-    HikeRead,
     HikeWrite,
     RouteCard,
     YouTubeVideoCard,
 )
-from knut_vandrar_backend.database import dependencies
-from knut_vandrar_backend.database.base import Base
-from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation

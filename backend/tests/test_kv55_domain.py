@@ -492,13 +492,46 @@ def test_overnight_register_adds_only_supported_nights_and_respects_protection(
     assert group["enabled"] and group["source"] is None and not group["alternatives"]
 
 
+def test_replacement_names_the_reset_field_when_its_default_changes_a_saved_value(
+    editor_client: TestClient,
+) -> None:
+    place = location(editor_client)
+    created = editor_client.post(
+        "/api/hike-imports", json={"request_id": str(uuid4()), "location_id": place}
+    )
+    assert created.is_success, created.text
+    path = f"/api/hikes/{created.json()['id']}"
+    original = editor_client.get(path).json()
+    changed = editor_client.patch(
+        path,
+        json={
+            "context": {"published": False, "status": "planned"},
+            "changes": [
+                {"path": ["time_zone"], "before": original["time_zone"], "value": "Europe/Helsinki"}
+            ],
+            "confirm_calendar_reset": True,
+        },
+    )
+    assert changed.is_success, changed.text
+    saved = editor_client.get(path).json()
+    refused = editor_client.put(path, json={"english": {"title": "Replacement"}})
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == [
+        {
+            "loc": ["time_zone"],
+            "msg": "Confirm that recalculation removes manual stay and stage corrections.",
+        }
+    ]
+    assert editor_client.get(path).json() == saved
+
+
 def test_confirmed_ongoing_calendar_reset_rebuilds_stays_from_retained_fixes(
     editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from sqlalchemy import func, select
 
-    from knut_vandrar_backend.api import hikes
+    from knut_vandrar_backend.hikes import editing
     from knut_vandrar_backend.models.hike import HikeTranslation
     from knut_vandrar_backend.models.overnight import OvernightStay
     from knut_vandrar_backend.models.tracking import GarminPoint
@@ -514,7 +547,7 @@ def test_confirmed_ongoing_calendar_reset_rebuilds_stays_from_retained_fixes(
         def now(cls, tz: tzinfo | None = None) -> "Clock":
             return cls.fromtimestamp(clock.timestamp(), tz)
 
-    monkeypatch.setattr(hikes, "datetime", Clock)
+    monkeypatch.setattr(editing, "datetime", Clock)
     monkeypatch.setattr(service, "check_location", lambda *_: "land")
     monkeypatch.setattr(service, "resolve_accommodation", lambda *_: None)
     old_id = uuid4()

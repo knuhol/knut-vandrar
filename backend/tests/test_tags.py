@@ -9,7 +9,6 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from sqlalchemy.orm import Session, sessionmaker
@@ -17,7 +16,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tags.service import assignments, write_assignments
+from knut_vandrar_backend.tags.service import (
+    TagViolation,
+    assignments,
+    lock_registry,
+    write_assignments,
+)
 from knut_vandrar_backend.tracking import routes
 from knut_vandrar_backend.tracks.gpx import store
 from tests.helpers import _db_session, _planned_payload
@@ -141,6 +145,7 @@ def test_incompatible_scope_membership_and_atomic_editor_write(editor_client: Te
         path, json={**base, "english": {"name": "Wrong"}, "tag_ids": [marked, unmarked]}
     )
     assert rejected.status_code == 422
+    assert rejected.json()["detail"][0]["loc"] == ["tag_ids"]
     assert "Remove one" in rejected.json()["detail"][0]["msg"]
     assert editor_client.get(path).json()["name"] == "Forest"
     incompatible = editor_client.put(
@@ -206,13 +211,11 @@ def test_concurrent_assignments_cannot_commit_a_conflicting_group(
             hike = db.get(Hike, hike_id)
             assert hike is not None
             barrier.wait(timeout=5)
-            from knut_vandrar_backend.tags.service import lock_registry
-
             lock_registry(db)
             try:
                 write_assignments(db, hike, [*assignments(db, hike), tag_id])
-            except HTTPException as error:
-                assert error.status_code == 422
+            except TagViolation as error:
+                assert error.field == "tag_ids"
                 return False
             return True
 
@@ -688,9 +691,15 @@ def test_assignment_applicability_follows_the_persisted_owner_kind(
     with _db_session(editor_client) as db:
         owner = db.get(Hike, UUID(hike["id"]))
         assert owner is not None
-        with pytest.raises(HTTPException, match="unavailable"):
-            write_assignments(db, owner, [UUID(trail_tag)])
-        assert assignments(db, owner) == [UUID(hike_tag)]
+        for selected, message in (
+            ([UUID(trail_tag)], "unavailable"),
+            ([UUID(hike_tag), UUID(hike_tag)], "only once"),
+            ([uuid4()], "deleted"),
+        ):
+            with pytest.raises(TagViolation, match=message) as invalid_tags:
+                write_assignments(db, owner, selected)
+            assert invalid_tags.value.field == "tag_ids"
+            assert assignments(db, owner) == [UUID(hike_tag)]
     base = {"english": {"name": "Woodland"}, "country_codes": ["SE"]}
     trail = editor_client.post("/api/locations", json={**base, "tag_ids": [trail_tag]}).json()
     path = "/api/locations/" + trail["id"]

@@ -11,21 +11,23 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
 from knut_vandrar_backend.api.hike_visibility import require_visible_hike
-from knut_vandrar_backend.api.hikes import (
-    DatabaseSession,
-    apply_hike_automation,
-    publication_revision,
-)
-from knut_vandrar_backend.api.schemas.hike import BulkWandChange, WandChange
+from knut_vandrar_backend.api.hikes import DatabaseSession
+from knut_vandrar_backend.api.schemas.hike import BulkWandChange
 from knut_vandrar_backend.api.schemas.overnight import (
     OvernightPoiRead,
     OvernightStayRead,
     OvernightStayWrite,
 )
 from knut_vandrar_backend.hikes.automation import GROUPS, apply_choice, protect, view_groups
+from knut_vandrar_backend.hikes.editing import apply_hike_automation
 from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone, instant
-from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
+from knut_vandrar_backend.hikes.publication import (
+    PublicationError,
+    publication_revision,
+    validate_final_publication,
+)
 from knut_vandrar_backend.hikes.reconcile import HikeEvidence
+from knut_vandrar_backend.hikes.values import WandChange
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.location import check_location

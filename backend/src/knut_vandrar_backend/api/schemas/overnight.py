@@ -6,9 +6,9 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
-from knut_vandrar_backend.api.editing import FieldProblem
 from knut_vandrar_backend.models.enums import AccommodationType
 from knut_vandrar_backend.overnights.location import LocationStatus
+from knut_vandrar_backend.validation import FieldProblem
 
 
 class OvernightDetails(BaseModel):

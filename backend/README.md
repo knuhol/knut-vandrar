@@ -71,8 +71,6 @@ The native lane uses one disposable PostgreSQL cluster. `make test-postgres` cre
 
 The second workload seeds 1,000 hikes and 53 locations on migrated PostgreSQL. It includes a private hike and location, shared locations, an absent Czech title, cover photos, child gallery records, a logo and a tag. Both identities check 1, 5, 10 and 50 row pages, the empty page and the full public collection. The test profiles the real 50-row English selectors after refreshing fixture statistics. On PostgreSQL 18.6, both identities issued 607 English hike statements and 453 English location statements at 50 rows. Swedish and Czech issued 707 and 503 respectively. The full compact collection issued 13 statements. These are pre-consolidation measurements. Timings depend on the machine, connection transport and cache state. Compare results with the same fixture and pinned runtimes.
 
-The automation acknowledgement test in `tests/test_hike_imports.py` seeds a historical update time. It records the existing stale revision after a successful manual source change and verifies recovery with the committed revision. The write-consolidation change must make the first acknowledgement usable by the next write.
-
 Migrations are applied automatically at container startup. Revision 004 migrates existing trails into hiking locations without replacing IDs, logos, country associations, or hike translations. It also supports fresh databases through the existing migration chain. Back up before upgrading; reversal requires restoring that backup. Create future revisions from this directory with `alembic revision --autogenerate -m "describe the change"` and review them before use.
 
 Translation requests use `OPENAI_REQUEST_TIMEOUT_SECONDS` from the root `.env` (default: 600 seconds). This is a network inactivity timeout, not a strict total generation deadline. Increase it for slower high-effort translations. A worker claim expires after the provider inactivity timeout plus a grace period.
@@ -100,6 +98,14 @@ seed routine or development fixture executed by migrations. Required language,
 information-card and translation configuration and assignments remains in the migration chain.
 The checked-in FastAPI OpenAPI export is the frontend contract; regenerate it with
 `python scripts/export_openapi.py` and verify with `--check` after API changes.
+
+### Following an editor save
+
+`ResourceEditor.save` sends the changed fields and their acknowledged values through the admin client and same-origin proxy. The PATCH handler in `api/hikes.py` reads the incoming section and builds the response. `hikes/editing.py` owns the edit transaction, acquires the tracking lock before the hike row, and applies the selected changes. Route selection, tag assignments and conditional translation writes use the same session. A staged media reference stays pinned through commit or rollback.
+
+`tags/service.py` checks registry scope and group exclusivity for hikes, locations and replay copies. `translations/editing.py` applies source and target revisions to the fields submitted by the editor. The HTTP boundary maps stale context to 412 and invalid controls to field-specific 422 responses. The editor keeps its draft on either failure and acknowledges saved fields after success.
+
+`tests/test_hike_imports.py` verifies that the first acknowledgement of a successful automation edit can immediately authorize a dependent dataset write. The native transaction tests in `tests/test_kv55_postgres.py` exercise rollback, original receipt replay and competing edits.
 
 ## Backend write authentication
 

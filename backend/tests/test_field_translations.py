@@ -68,6 +68,49 @@ def edit_source(
     )
 
 
+def test_non_http_location_edit_preserves_manual_text_and_reports_the_stale_field(
+    api_database: sessionmaker[Session],
+) -> None:
+    from knut_vandrar_backend.models.location import HikingLocation
+    from knut_vandrar_backend.models.translation import TranslationJob
+    from knut_vandrar_backend.translations.content import set_source
+    from knut_vandrar_backend.translations.editing import (
+        SectionTranslationChange,
+        apply_translations,
+        prepare_translations,
+    )
+    from knut_vandrar_backend.translations.errors import TranslationContextChanged
+
+    field = FIELDS["location.name"]
+    with api_database.begin() as db:
+        location = HikingLocation()
+        db.add(location)
+        db.flush()
+        owner_id = location.id
+        set_source(db, "location", location, {"name": "First name"})
+        before = read_unit(db, field, owner_id, "sv")
+        edit = SectionTranslationChange(
+            field_type=field.key,
+            locale="sv",
+            text="Nytt namn",
+            source_revision=before.source_revision,
+            source_fingerprint=before.source_fingerprint,
+            target_revision=before.revision,
+        )
+        prepared = prepare_translations(db, owner_id, [edit], "location")
+        set_source(db, "location", location, {"name": "New name"})
+        (saved,) = apply_translations(db, owner_id, prepared)
+        assert (saved.source, saved.target) == ("New name", "Nytt namn")
+        assert saved.current and saved.approved and saved.protected
+
+    with api_database() as db:
+        with pytest.raises(TranslationContextChanged) as stale:
+            prepare_translations(db, owner_id, [edit], "location")
+        assert stale.value.field == field.key
+        assert read_unit(db, field, owner_id, "sv").target == "Nytt namn"
+        assert db.scalar(select(TranslationJob.id).limit(1)) is None
+
+
 def test_source_restoration_and_review_use_independent_field_context(
     editor_client: TestClient,
 ) -> None:
@@ -86,7 +129,9 @@ def test_source_restoration_and_review_use_independent_field_context(
     assert edit_source(editor_client, owner, "season_note", "Summer", "Winter").is_success
     outdated = read(editor_client, endpoint)
     assert outdated["protected"] and outdated["approved"] and outdated["freshness"] == "outdated"
-    assert change(editor_client, endpoint, saved, action="approve").status_code == 412
+    stale = change(editor_client, endpoint, saved, action="approve")
+    assert stale.status_code == 412
+    assert stale.json() == {"detail": {"code": "context_changed", "field": "location.season_note"}}
     assert edit_source(editor_client, owner, "season_note", "Winter", "Summer").is_success
     restored = read(editor_client, endpoint)
     assert restored["freshness"] == "current"
@@ -625,10 +670,9 @@ def test_section_save_rolls_back_source_and_both_targets_on_second_target_failur
     migrated_postgres: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from fastapi import HTTPException
-
-    from knut_vandrar_backend.api import editing
     from knut_vandrar_backend.database import dependencies
+    from knut_vandrar_backend.translations import editing
+    from knut_vandrar_backend.translations.errors import InvalidTranslation
 
     monkeypatch.setattr(dependencies, "SessionLocal", migrated_postgres)
     response = editor_client.post(
@@ -657,11 +701,13 @@ def test_section_save_rolls_back_source_and_both_targets_on_second_target_failur
         ],
     }
 
-    def fail_second(db: Session, unit: Unit, action: Action, value: str | None) -> None:
+    def fail_second(
+        db: Session, unit: Unit, action: Action, value: str | None, *, rebase_source: bool = False
+    ) -> None:
         if unit.locale == "sv":
             assert read_unit(db, field, owner, "cs").target == "Český text"
-            raise HTTPException(422, "Second target failed")
-        apply_action(db, unit, action, value)
+            raise InvalidTranslation("Second target failed")
+        apply_action(db, unit, action, value, rebase_source=rebase_source)
 
     with monkeypatch.context() as patch:
         patch.setattr(editing, "apply_action", fail_second)
@@ -677,7 +723,9 @@ def test_section_save_rolls_back_source_and_both_targets_on_second_target_failur
         for locale, value in target_values:
             unit = read_unit(db, field, owner, locale)
             assert unit.source == "New source" and unit.target == value and unit.approved
-    assert editor_client.patch(endpoint, json=inputs).status_code == 412
+    stale = editor_client.patch(endpoint, json=inputs)
+    assert stale.status_code == 412
+    assert stale.json() == {"detail": {"code": "context_changed", "field": "tag.name"}}
 
 
 def test_normalization_forecasts_noop_actions_and_matches_protected_deletion(

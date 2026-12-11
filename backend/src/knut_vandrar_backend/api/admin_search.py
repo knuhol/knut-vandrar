@@ -10,6 +10,7 @@ from sqlalchemy import String, and_, case, cast, func, literal, or_, select, uni
 from knut_vandrar_backend.api.admin_listings import DatabaseSession, ListingQuery, listings
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.schemas.tag import TagUsageSummary
+from knut_vandrar_backend.api.tag_registry import usage_summaries
 from knut_vandrar_backend.database.search_text import search_text, search_text_column
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikeAchievement
@@ -17,7 +18,6 @@ from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.tag import HikeTag, LocationTag, TagTranslation
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
-from knut_vandrar_backend.tags.service import usage_summaries
 from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, SOURCE, STORES, TARGETS
 
 router = APIRouter(

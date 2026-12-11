@@ -34,29 +34,31 @@ from knut_vandrar_backend.api.schemas.tag import (
     TagWrite,
 )
 from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead
+from knut_vandrar_backend.api.tag_registry import (
+    group_definition,
+    group_summary,
+    membership_options,
+    ordered,
+    problem,
+    tag_definitions,
+    tag_summaries,
+    tag_summary_query,
+    usage_counts,
+    usage_row,
+    usage_summaries,
+    validate_editor_name,
+)
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.database.search_text import search_text, search_text_column
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tag import HikeTag, Tag, TagEntity, TagGroup, TagTranslation
 from knut_vandrar_backend.tags.service import (
-    check_name,
     consequence_signature,
     global_items,
-    group_definition,
-    group_summary,
     lock_registry,
     members,
-    membership_options,
-    ordered,
-    problem,
     renumber,
-    tag_definitions,
-    tag_summaries,
-    tag_summary_query,
-    usage_counts,
     usage_query,
-    usage_row,
-    usage_summaries,
     validate_usage,
 )
 from knut_vandrar_backend.translations.content import set_source
@@ -346,7 +348,7 @@ def save_member(
             raise HTTPException(412, "A member tag changed. Reload before saving.")
     finish = member.prepare_translations(db, tag.id, "tag")
     if member.english is not None:
-        check_name(db, tag, member.english.name, member.similarity_acknowledgment)
+        validate_editor_name(db, tag, member.english.name, member.similarity_acknowledgment)
     if member.icon is not None:
         tag.icon = member.icon
     tag.group_id = group.id
@@ -464,7 +466,7 @@ def get_tag(tag_id: UUID, db: DatabaseSession) -> TagDefinition:
 def save_tag(db: Session, tag: Tag, payload: TagWrite) -> TagDefinition:
     finish = payload.prepare_translations(db, tag.id, "tag")
     previous = tag.group_id
-    check_name(db, tag, payload.english.name, payload.similarity_acknowledgment)
+    validate_editor_name(db, tag, payload.english.name, payload.similarity_acknowledgment)
     group = require(db, TagGroup, payload.group_id) if payload.group_id else None
     if tag.position is None or previous != payload.group_id:
         tag.position = len(members(db, group.id)) if group else len(global_items(db))
