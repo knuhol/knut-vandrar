@@ -6,10 +6,10 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database.base import Base
+from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.maps.geometry import SelectedTracks, route_data, segments, track_bytes
 from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike
@@ -24,7 +24,7 @@ GPX = b"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk>
 
 @pytest.fixture()
 def route_environment(tmp_path: Path) -> Iterator[tuple[sessionmaker[Session], Path, UUID]]:
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine)
     hike_id = uuid4()

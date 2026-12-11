@@ -5,10 +5,11 @@ from typing import Literal
 from uuid import UUID, uuid4
 from xml.etree import ElementTree as ET
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
+from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.hike_datasets import (
     apply_datasets,
     dataset_outcome,
@@ -283,7 +284,11 @@ def preview_template(body: PreparationInput) -> PreparationPreview:
         raise hike_field_error("file", str(error)) from error
 
 
-@router.get("/{hike_id}/recording-template-preview", openapi_extra={"x-admin-only": True})
+@router.get(
+    "/{hike_id}/recording-template-preview",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
 def preview_recorded_template(hike_id: UUID, db: DatabaseSession) -> PreparationPreview:
     hike = db.get(Hike, hike_id)
     if hike is None or hike.status not in TERMINAL:
@@ -492,7 +497,11 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
     )
 
 
-@router.get("/{hike_id}/datasets", openapi_extra={"x-admin-only": True})
+@router.get(
+    "/{hike_id}/datasets",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
 def dataset_state(hike_id: UUID, db: DatabaseSession) -> DatasetState:
     hike = db.get(Hike, hike_id)
     if hike is None:

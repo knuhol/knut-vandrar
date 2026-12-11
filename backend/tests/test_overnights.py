@@ -62,16 +62,18 @@ def test_overnight_section_uses_the_local_confirmation_boundary(
     assert overnights_applicable(hike) is applicable
 
 
-def test_admin_hike_read_marks_the_overnight_section_inapplicable(client: TestClient) -> None:
+def test_admin_hike_read_marks_the_overnight_section_inapplicable(
+    editor_client: TestClient,
+) -> None:
     payload = _planned_payload()
     payload.update(
         planned_start_at=when(17, 20).isoformat(),
         planned_end_at=when(18, 3, 59).isoformat(),
         time_zone=STOCKHOLM.key,
     )
-    created = client.post("/_test/published-hikes", json=payload)
+    created = editor_client.post("/_test/published-hikes", json=payload)
     assert created.status_code == 201, created.text
-    result = client.get(f"/api/hikes/{created.json()['id']}")
+    result = editor_client.get(f"/api/hikes/{created.json()['id']}")
     assert result.status_code == 200
     assert result.json()["overnights_applicable"] is False
 
@@ -253,31 +255,30 @@ def test_tile_has_poi_tags_and_excludes_buffer_copies() -> None:
 
 
 @pytest.mark.usefixtures("mapshare_ready")
-def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: TestClient) -> None:
+def test_admin_corrections_and_deleted_dates_survive_reconstruction(
+    reader_client: TestClient, editor_client: TestClient
+) -> None:
     fields = _planned_payload(
         status="ongoing",
         actual_start_at=when(17, 9).isoformat(),
     )
-    created = client.post("/_test/published-hikes", json=fields)
+    created = editor_client.post("/_test/published-hikes", json=fields)
     assert created.status_code == 201
     hike_id = UUID(created.json()["id"])
     path = f"/api/hikes/{hike_id}/overnight-stays"
 
     def calculate(fixes: list[Fix], at: datetime, *, live: bool = True) -> None:
-        with _db_session(client) as db, db.begin():
+        with _db_session(editor_client) as db, db.begin():
             hike = db.get(Hike, hike_id)
             assert hike
             reconcile(db, hike, fixes, at, live=live)
 
     camp = fix(17, 18)
     calculate([camp], when(17, 19))
-    presumed = client.get(path).json()[0]
+    presumed = editor_client.get(path).json()[0]
     assert presumed["night_count"] == 0
-    assert client.get(f"/api/hikes/{hike_id}").json()["overnights"] == []
-    assert (
-        client.put(f"{path}/{presumed['id']}", headers={"Authorization": ""}, json={}).status_code
-        == 401
-    )
+    assert editor_client.get(f"/api/hikes/{hike_id}").json()["overnights"] == []
+    assert reader_client.put(f"{path}/{presumed['id']}", json={}).status_code == 401
     payload = {
         "latitude": 59,
         "longitude": 15.0002,
@@ -285,34 +286,34 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: Test
         "accommodation_type": "shelter",
         "overnight_dates": ["2026-09-17"],
     }
-    corrected = client.put(f"{path}/{presumed['id']}", json=payload)
+    corrected = editor_client.put(f"{path}/{presumed['id']}", json=payload)
     assert corrected.status_code == 200, corrected.text
 
     fixes = [camp, fix(18, 18), fix(19, 18, 15.02), fix(20, 9, 15.03)]
     calculate(fixes, when(20, 10), live=False)
-    edited, removed = client.get(path).json()
+    edited, removed = editor_client.get(path).json()
     assert edited["id"] == presumed["id"]
     assert edited["name"] == "My shelter"
     assert edited["longitude"] == 15.0002
     assert edited["overnight_dates"] == ["2026-09-17", "2026-09-18"]
-    assert client.delete(f"{path}/{removed['id']}").status_code == 204
+    assert editor_client.delete(f"{path}/{removed['id']}").status_code == 204
 
     for _ in range(2):
         calculate(fixes, when(20, 10), live=False)
-        assert client.get(path).json() == [edited]
-    assert client.get(f"/api/hikes/{hike_id}").json()["overnights"] == [
+        assert editor_client.get(path).json() == [edited]
+    assert editor_client.get(f"/api/hikes/{hike_id}").json()["overnights"] == [
         {"accommodation_type": "shelter", "night_count": 2}
     ]
 
     calculate([*fixes, fix(20, 17, 15.04)], when(20, 19))
-    before_finish = client.get(path).json()
+    before_finish = editor_client.get(path).json()
     assert len(before_finish) == 2
     assert before_finish[1]["provisional_date"] is not None
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, hike_id)
         assert hike
         hike.provisional = True
-    completed = client.patch(
+    completed = editor_client.patch(
         f"/api/hikes/{hike_id}",
         json={
             "context": {"published": True, "status": "ongoing"},
@@ -323,11 +324,11 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(client: Test
         },
     )
     assert completed.status_code == 200, completed.text
-    assert client.get(path).json() == before_finish
+    assert editor_client.get(path).json() == before_finish
 
 
 def test_water_stays_are_withheld_until_a_land_location_is_saved(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    reader_client: TestClient, editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.api import overnights
     from knut_vandrar_backend.overnights import location
@@ -344,29 +345,29 @@ def test_water_stays_are_withheld_until_a_land_location_is_saved(
             poi.NearbyPoi(59.0, 14.9998, "West shelter", AccommodationType.SHELTER, 11),
         ],
     )
-    created = client.post("/_test/published-hikes", json=_planned_payload())
+    created = editor_client.post("/_test/published-hikes", json=_planned_payload())
     assert created.status_code == 201
     hike_id = UUID(created.json()["id"])
     path = f"/api/hikes/{hike_id}/overnight-stays"
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, hike_id)
         assert hike
         reconcile(db, hike, [fix(17, 18)], when(18, 4), live=False)
 
-    assert client.get(path).json() == []
-    assert client.get(f"{path}/review", headers={"Authorization": ""}).status_code == 401
-    (stay,) = client.get(f"{path}/review").json()
+    assert editor_client.get(path).json() == []
+    assert reader_client.get(f"{path}/review").status_code == 401
+    (stay,) = editor_client.get(f"{path}/review").json()
     assert stay["location_status"] == "water"
     assert stay["night_count"] == 1
     candidate_path = f"{path}/{stay['id']}/nearby-pois"
-    assert client.get(candidate_path, headers={"Authorization": ""}).status_code == 401
-    suggestions = client.get(candidate_path)
+    assert reader_client.get(candidate_path).status_code == 401
+    suggestions = editor_client.get(candidate_path)
     assert suggestions.headers["Cache-Control"] == "no-store"
     assert [row["name"] for row in suggestions.json()] == [
         "East shelter",
         "West shelter",
     ]
-    assert client.get(path).json() == []
+    assert editor_client.get(path).json() == []
 
     edit = {
         "latitude": 59,
@@ -374,27 +375,27 @@ def test_water_stays_are_withheld_until_a_land_location_is_saved(
         "overnight_dates": ["2026-09-17"],
         "accommodation_type": "shelter",
     }
-    assert client.put(f"{path}/{stay['id']}", json=edit).status_code == 422
+    assert editor_client.put(f"{path}/{stay['id']}", json=edit).status_code == 422
     edit["longitude"] = 15.0002
-    saved = client.put(f"{path}/{stay['id']}", json=edit)
+    saved = editor_client.put(f"{path}/{stay['id']}", json=edit)
     assert saved.status_code == 200
     assert saved.json()["manual"] is True
     assert saved.json()["location_status"] == "land"
-    assert len(client.get(path).json()) == 1
+    assert len(editor_client.get(path).json()) == 1
 
 
 def test_water_fix_can_be_replaced_by_observed_land_fix_in_same_cluster(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.overnights import location
 
     monkeypatch.setattr(
         location, "_check", lambda lat, lon, window: "water" if lon == 15 else "land"
     )
-    created = client.post("/_test/published-hikes", json=_planned_payload())
+    created = editor_client.post("/_test/published-hikes", json=_planned_payload())
     hike_id = UUID(created.json()["id"])
     first, second = fix(17, 18), fix(17, 18, 15.0002, minute=10)
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, hike_id)
         assert hike
         (stay,) = reconcile(db, hike, [first, second], when(18, 4), live=False)
@@ -449,17 +450,17 @@ def test_shore_projection_prefers_trail_when_shores_are_close(
 
 
 def test_water_stay_publishes_projected_land_without_a_poi(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.overnights import location
 
     monkeypatch.setattr(
         location, "_check", lambda lat, lon, window: "water" if lat < 59.0002 else "land"
     )
-    created = client.post("/_test/published-hikes", json=_planned_payload())
+    created = editor_client.post("/_test/published-hikes", json=_planned_payload())
     hike_id = UUID(created.json()["id"])
     first = fix(17, 18)
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, hike_id)
         assert hike
         (stay,) = reconcile(db, hike, [first], when(18, 4), live=False)
@@ -470,7 +471,7 @@ def test_water_stay_publishes_projected_land_without_a_poi(
 
 
 def test_first_provisional_marker_uses_kind_from_projected_land(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.overnights import location, service
 
@@ -483,14 +484,14 @@ def test_first_provisional_marker_uses_kind_from_projected_land(
         return AccommodationType.SHELTER, "Shore shelter"
 
     monkeypatch.setattr(service, "resolve_accommodation", match)
-    created = client.post("/_test/published-hikes", json=_planned_payload())
+    created = editor_client.post("/_test/published-hikes", json=_planned_payload())
     hike_id = UUID(created.json()["id"])
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, hike_id)
         assert hike
         reconcile(db, hike, [fix(17, 18)], when(17, 20), live=True)
 
-    (marker,) = client.get(f"/api/hikes/{hike_id}/overnight-stays").json()
+    (marker,) = editor_client.get(f"/api/hikes/{hike_id}/overnight-stays").json()
     assert marker["provisional_date"] == "2026-09-17"
     assert marker["location_status"] == "land"
     assert marker["accommodation_type"] == "shelter"
@@ -498,27 +499,27 @@ def test_first_provisional_marker_uses_kind_from_projected_land(
 
 
 def test_provisional_marker_waits_for_lookup_but_tent_is_valid_after_no_match(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.overnights import service
 
-    created = client.post("/_test/published-hikes", json=_planned_payload())
+    created = editor_client.post("/_test/published-hikes", json=_planned_payload())
     hike_id = UUID(created.json()["id"])
     path = f"/api/hikes/{hike_id}/overnight-stays"
 
     def calculate() -> None:
-        with _db_session(client) as db, db.begin():
+        with _db_session(editor_client) as db, db.begin():
             hike = db.get(Hike, hike_id)
             assert hike
             reconcile(db, hike, [fix(17, 18)], when(17, 20), live=True)
 
     monkeypatch.setattr(service, "resolve_accommodation", lambda *args: None)
     calculate()
-    assert client.get(path).json() == []
-    assert len(client.get(f"{path}/review").json()) == 1
+    assert editor_client.get(path).json() == []
+    assert len(editor_client.get(f"{path}/review").json()) == 1
     monkeypatch.setattr(service, "resolve_accommodation", lambda *args: poi.DEFAULT)
     calculate()
-    (marker,) = client.get(path).json()
+    (marker,) = editor_client.get(path).json()
     assert marker["accommodation_type"] == "tent"
     assert marker["provisional_date"] == "2026-09-17"
 

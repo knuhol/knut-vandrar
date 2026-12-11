@@ -41,7 +41,7 @@ def single_route_zip(metadata: object) -> bytes:
 
 @pytest.mark.parametrize("kind", ["zip", "sidecar", "gpx"])
 def test_single_plotaroute_preview_and_save_preserve_route(
-    client: TestClient, tmp_path: Path, kind: str
+    editor_client: TestClient, tmp_path: Path, kind: str
 ) -> None:
     original = GPX.replace(b"Trail 7A", ROUTE.encode())
     if kind == "zip":
@@ -53,22 +53,22 @@ def test_single_plotaroute_preview_and_save_preserve_route(
         file = {"filename": FILENAME, "content": b64encode(original).decode()}
         if kind == "sidecar":
             file["metadata"] = json.dumps(METADATA)
-    preview = client.post("/api/hike-imports/template-preview", json={"file": file})
+    preview = editor_client.post("/api/hike-imports/template-preview", json={"file": file})
     assert preview.status_code == 200, preview.text
     assert preview.json()["name"] == ROUTE
     assert preview.json()["total"] == 1
-    location = client.post(
+    location = editor_client.post(
         "/api/locations", json={"english": {"name": "Fulufjället"}, "country_codes": ["SE"]}
     )
     assert location.status_code == 201, location.text
-    saved = client.post(
+    saved = editor_client.post(
         "/api/track-collections",
         json={"location_id": location.json()["id"], "orientation": "preserve", "file": file},
     )
     assert saved.status_code == 201, saved.text
     assert saved.json()["name"] == ROUTE
     stage_id = UUID(saved.json()["stages"][0]["id"])
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         stage = db.get(TrackRoute, stage_id)
         assert stage is not None
         assert track_path(tmp_path / "media", stage.digest).read_bytes() == original
@@ -92,9 +92,9 @@ def test_single_plotaroute_preview_and_save_preserve_route(
     ],
 )
 def test_plotaroute_preview_reports_actionable_metadata_errors(
-    client: TestClient, metadata: dict[str, Any], message: str
+    editor_client: TestClient, metadata: dict[str, Any], message: str
 ) -> None:
-    response = client.post(
+    response = editor_client.post(
         "/api/hike-imports/template-preview",
         json={
             "file": {

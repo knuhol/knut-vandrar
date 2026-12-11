@@ -12,7 +12,8 @@ from knut_vandrar_backend.translations.core import usable_slug
 from knut_vandrar_backend.translations.fields import fingerprint
 
 
-def _install_sqlite_functions(connection: Connection, _: ConnectionPoolEntry) -> None:
+def _configure_sqlite(connection: Connection, _: ConnectionPoolEntry) -> None:
+    connection.execute("PRAGMA foreign_keys=ON")
     connection.create_function("field_fingerprint", 1, fingerprint, deterministic=True)
     connection.create_function("usable_slug", 1, usable_slug, deterministic=True)
     connection.create_function(
@@ -26,7 +27,7 @@ def _install_sqlite_functions(connection: Connection, _: ConnectionPoolEntry) ->
 def create_database_engine(url: str | URL) -> Engine:
     engine = create_engine(url, pool_pre_ping=True, hide_parameters=True)
     if engine.dialect.name == "sqlite":
-        event.listen(engine, "connect", _install_sqlite_functions)
+        event.listen(engine, "connect", _configure_sqlite)
     return engine
 
 

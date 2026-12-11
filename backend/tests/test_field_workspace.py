@@ -4,7 +4,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from email.message import Message
-from os import getenv
 from threading import Barrier, Event
 from time import monotonic, sleep
 from typing import cast
@@ -54,59 +53,63 @@ def record(hike_id: UUID, observed: Fix) -> GarminPoint:
     )
 
 
-def test_field_detect_now_keeps_the_early_stay_in_the_standard_review(client: TestClient) -> None:
-    hike_id = UUID(client.post("/_test/published-hikes", json=_planned_payload()).json()["id"])
+def test_field_detect_now_keeps_the_early_stay_in_the_standard_review(
+    reader_client: TestClient, editor_client: TestClient
+) -> None:
+    hike_id = UUID(
+        editor_client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    )
     path = f"{FIELD}/{hike_id}/nights"
     now = datetime.now(UTC)
     arrival = now - timedelta(minutes=2)
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, hike_id)
         assert hike is not None
         hike.status = HikeStatus.ONGOING
         hike.actual_start_at = arrival
 
-    assert client.post(f"{path}/detect", headers={"Authorization": ""}).status_code == 401
-    assert client.post(f"{path}/detect").status_code == 409
-    with _db_session(client) as db, db.begin():
+    assert reader_client.post(f"{path}/detect").status_code == 401
+    assert editor_client.post(f"{path}/detect").status_code == 409
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, hike_id)
         assert hike is not None
         db.add(record(hike_id, fix(arrival)))
         db.flush()
         advance_hike(db, hike, now)
-    assert client.get(FIELD).json()["ongoing"]["attention"] == []
+    assert editor_client.get(FIELD).json()["ongoing"]["attention"] == []
 
-    assert client.post(f"{path}/detect").status_code == 204
-    (night,) = client.get(FIELD).json()["ongoing"]["attention"]
+    assert editor_client.post(f"{path}/detect").status_code == 204
+    (night,) = editor_client.get(FIELD).json()["ongoing"]["attention"]
     assert not night["confirmed"]
     assert night["has_detection_location"]
-    assert client.post(f"{path}/detect").status_code == 409
-    with _db_session(client) as db, db.begin():
+    assert editor_client.post(f"{path}/detect").status_code == 409
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, hike_id)
         assert hike is not None
         advance_hike(db, hike, now + timedelta(minutes=1))
-    (current,) = client.get(FIELD).json()["ongoing"]["attention"]
+    (current,) = editor_client.get(FIELD).json()["ongoing"]["attention"]
     assert current["id"] == night["id"]
     assert (
-        client.put(
+        editor_client.put(
             f"{path}/{night['id']}",
             json={"revision": current["revision"], "accommodation_type": "tent", "name": "Camp"},
         ).status_code
         == 204
     )
-    ongoing = client.get(FIELD).json()["ongoing"]
+    ongoing = editor_client.get(FIELD).json()["ongoing"]
     assert ongoing["attention"] == []
     assert ongoing["recorded_nights"] == 1
     assert ongoing["last_night"]["name"] == "Camp"
     assert ongoing["has_active_night"]
-    response = client.post(f"{path}/detect")
+    response = editor_client.post(f"{path}/detect")
     assert response.status_code == 409
     assert response.json()["detail"] == "An overnight stay is already active."
 
 
 @pytest.mark.usefixtures("mapshare_ready")
-def test_field_poll_health_recovers_without_changing_last_point(client: TestClient) -> None:
+def test_field_poll_health_recovers_without_changing_last_point(editor_client: TestClient) -> None:
     now = datetime.now(UTC)
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = Hike(
             status=HikeStatus.ONGOING,
             actual_start_at=now - timedelta(hours=1),
@@ -121,11 +124,13 @@ def test_field_poll_health_recovers_without_changing_last_point(client: TestClie
         password = config.password
 
     def tracking_read() -> dict[str, str | int | None]:
-        return cast(dict[str, str | int | None], client.get(FIELD).json()["ongoing"]["tracking"])
+        return cast(
+            dict[str, str | int | None], editor_client.get(FIELD).json()["ongoing"]["tracking"]
+        )
 
     waiting = tracking_read()
     assert waiting["polling_health"] == "waiting"
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         config = db.get(GarminSettings, 1)
         assert config is not None
         config.poll_target = connection.poll_target(password, str(hike_id))
@@ -135,13 +140,13 @@ def test_field_poll_health_recovers_without_changing_last_point(client: TestClie
     assert failed["polling_health"] == "failed"
     assert failed["poll_error"] == "The MapShare feed timed out."
     assert failed["last_point"] == waiting["last_point"]
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         config = db.get(GarminSettings, 1)
         assert config is not None
         config.poll_attempted_at = now - timedelta(hours=1)
         config.poll_error = None
     assert tracking_read()["polling_health"] == "stale"
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         config = db.get(GarminSettings, 1)
         assert config is not None
         config.poll_attempted_at = config.poll_succeeded_at = now
@@ -149,50 +154,50 @@ def test_field_poll_health_recovers_without_changing_last_point(client: TestClie
     assert recovered["polling_health"] == "healthy"
     assert recovered["poll_error"] is None
     assert recovered["last_point"] == waiting["last_point"]
-    assert client.get(f"/api/hikes/{hike_id}/tracking-progress").json()["status"] == "active"
-    with _db_session(client) as db, db.begin():
+    assert editor_client.get(f"/api/hikes/{hike_id}/tracking-progress").json()["status"] == "active"
+    with _db_session(editor_client) as db, db.begin():
         tracked_hike = db.get(Hike, hike_id)
         assert tracked_hike is not None
         tracked_hike.tracking_end_at = datetime.now(UTC)
-    stopped = client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
+    stopped = editor_client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
     assert stopped["status"] == "stopped"
     assert stopped["latest_recorded_at"] is not None
-    assert client.get(FIELD).json()["ongoing"]["id"] == str(hike_id)
+    assert editor_client.get(FIELD).json()["ongoing"]["id"] == str(hike_id)
 
 
 @pytest.mark.usefixtures("mapshare_ready")
 def test_field_start_gates_and_eligible_order(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    reader_client: TestClient, editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests.test_kv55_domain import publishable_plan
 
-    late, _, _ = publishable_plan(client)
-    early = client.post(
+    late, _, _ = publishable_plan(editor_client)
+    early = editor_client.post(
         "/_test/published-hikes", json=_planned_payload(planned_start_at="2026-02-01T10:00:00Z")
     ).json()["id"]
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         draft = Hike(id=uuid4(), status=HikeStatus.PLANNED, published=False)
         undated = Hike(id=uuid4(), status=HikeStatus.PLANNED, published=True)
         ended = Hike(id=uuid4(), status=HikeStatus.ABORTED, published=True)
         db.add_all([draft, undated, ended])
         draft_id, undated_id, ended_id = str(draft.id), str(undated.id), str(ended.id)
-    auth = client.get(FIELD, headers={"Authorization": ""})
+    auth = reader_client.get(FIELD)
     assert auth.status_code == 401
-    workspace = client.get(FIELD)
+    workspace = editor_client.get(FIELD)
     assert workspace.headers["cache-control"] == "private, no-store"
     assert [hike["id"] for hike in workspace.json()["planned"]] == [early, late, undated_id]
     assert workspace.json()["can_start_live"] is True
 
     url = f"{FIELD}/{late}/start"
-    assert client.put(FIELD + "/discovery", json={"armed": True}).status_code == 409
+    assert editor_client.put(FIELD + "/discovery", json={"armed": True}).status_code == 409
     for ineligible in (draft_id, ended_id):
-        assert client.post(f"{FIELD}/{ineligible}/start").status_code == 409
-    assert client.post(TEST).json()["status"] == "empty"
-    armed = client.put(FIELD + "/discovery", json={"armed": True, **start_body(client)}).json()[
-        "armed_at"
-    ]
-    assert client.post(url).status_code == 409
-    assert client.put(
+        assert editor_client.post(f"{FIELD}/{ineligible}/start").status_code == 409
+    assert editor_client.post(TEST).json()["status"] == "empty"
+    armed = editor_client.put(
+        FIELD + "/discovery", json={"armed": True, **start_body(editor_client)}
+    ).json()["armed_at"]
+    assert editor_client.post(url).status_code == 409
+    assert editor_client.put(
         FIELD + "/discovery", json={"armed": False, "expected_armed_at": armed}
     ).is_success
 
@@ -201,10 +206,10 @@ def test_field_start_gates_and_eligible_order(
 
     with monkeypatch.context() as unavailable:
         unavailable.setattr(connection, "fetch_fixes", failed)
-        assert client.post(TEST).json()["status"] == "feed_failed"
+        assert editor_client.post(TEST).json()["status"] == "feed_failed"
         start_before = datetime.now(UTC)
-        assert client.post(url).status_code == 204
-    snapshot = client.get(FIELD).json()["ongoing"]
+        assert editor_client.post(url).status_code == 204
+    snapshot = editor_client.get(FIELD).json()["ongoing"]
     assert snapshot["id"] == late and snapshot["tracking"] == {
         "polling_health": "waiting",
         "poll_error": None,
@@ -212,23 +217,23 @@ def test_field_start_gates_and_eligible_order(
         "interval_minutes": 10,
     }
     assert snapshot["last_night"] is None
-    assert client.post(f"{FIELD}/{early}/start").status_code == 409
-    assert client.get("/api/hikes/ongoing").json()["awaiting_departure"] is True
-    with _db_session(client) as db, db.begin():
+    assert editor_client.post(f"{FIELD}/{early}/start").status_code == 409
+    assert editor_client.get("/api/hikes/ongoing").json()["awaiting_departure"] is True
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, UUID(late))
         assert hike and hike.tracking_start_at and hike.published
         started = hike.tracking_start_at.replace(tzinfo=UTC)
         assert start_before <= started <= datetime.now(UTC)
         assert hike.actual_start_at is None
         db.add(record(hike.id, fix(started)))
-    assert client.get("/api/hikes/ongoing").json()["awaiting_departure"] is False
+    assert editor_client.get("/api/hikes/ongoing").json()["awaiting_departure"] is False
 
 
 @pytest.mark.parametrize("terminal", ["completed", "aborted"])
 @pytest.mark.parametrize("field_workspace", [True, False])
 @pytest.mark.parametrize("fails", [True, False])
 def test_field_finish_preserves_observations_and_unreviewed_stays(
-    client: TestClient,
+    editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     terminal: str,
     field_workspace: bool,
@@ -254,7 +259,7 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
         return [previous, last, fix(end + timedelta(minutes=5))]
 
     monkeypatch.setattr(worker, "fetch_fixes", retrieve)
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         db.add(
             Hike(
                 id=hike_id,
@@ -297,12 +302,13 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
         )
     before = datetime.now(UTC)
     if field_workspace:
-        result = client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal})
+        result = editor_client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal})
         assert (
-            client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal}).status_code == 409
+            editor_client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal}).status_code
+            == 409
         )
     else:
-        result = client.patch(
+        result = editor_client.patch(
             f"/api/hikes/{hike_id}",
             json={
                 "context": {"published": True, "status": "ongoing"},
@@ -316,8 +322,8 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
     error = result.json()["final_mapshare_error"]
     assert "429" in error if fails else error is None
     assert len(windows) == 1
-    assert client.get(FIELD).json()["ongoing"] is None
-    with _db_session(client) as db:
+    assert editor_client.get(FIELD).json()["ongoing"] is None
+    with _db_session(editor_client) as db:
         hike = db.get(Hike, hike_id)
         stay = db.get(OvernightStay, night_id)
         assert hike and hike.actual_start_at and hike.actual_end_at and hike.published
@@ -350,13 +356,13 @@ def test_after_midnight_arrival_and_departure_same_local_date() -> None:
 
 
 def test_early_and_confirmed_detections_on_the_same_date_share_a_number(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
     zone = ZoneInfo("Europe/Stockholm")
     arrival = datetime(2026, 9, 17, 20, tzinfo=zone).astimezone(UTC)
     next_location = arrival + timedelta(hours=5)
     now = next_location + timedelta(minutes=5)
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = Hike(
             id=uuid4(), status=HikeStatus.ONGOING, time_zone=zone.key, actual_start_at=arrival
         )
@@ -378,11 +384,11 @@ def test_early_and_confirmed_detections_on_the_same_date_share_a_number(
         assert [night.number for night, _, _ in field_overnights.field_nights(db, hike)] == [1, 1]
 
 
-def test_field_night_numbers_keep_gaps_after_rejection(client: TestClient) -> None:
+def test_field_night_numbers_keep_gaps_after_rejection(editor_client: TestClient) -> None:
     hike_id = uuid4()
     zone = ZoneInfo("Europe/Stockholm")
     local_start = datetime(2026, 10, 24, 0, 15, tzinfo=zone)
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = Hike(
             id=hike_id,
             status=HikeStatus.ONGOING,
@@ -400,22 +406,22 @@ def test_field_night_numbers_keep_gaps_after_rejection(client: TestClient) -> No
                     overnight_dates=[f"2026-10-{day}"],
                 )
             )
-    ongoing = client.get(FIELD).json()["ongoing"]
+    ongoing = editor_client.get(FIELD).json()["ongoing"]
     assert [night["number"] for night in ongoing["attention"]] == [4, 4, 3, 1]
     assert ongoing["recorded_nights"] == 3
     third_night = ongoing["attention"][2]
     assert (
-        client.delete(
+        editor_client.delete(
             f"{FIELD}/{hike_id}/nights/{third_night['id']}",
             params={"revision": third_night["revision"]},
         ).status_code
         == 204
     )
-    ongoing = client.get(FIELD).json()["ongoing"]
+    ongoing = editor_client.get(FIELD).json()["ongoing"]
     assert [night["number"] for night in ongoing["attention"]] == [4, 4, 1]
     assert ongoing["recorded_nights"] == 2
     assert (
-        client.post(
+        editor_client.post(
             f"/api/hikes/{hike_id}/overnight-stays",
             json={
                 "overnight_dates": ["2026-10-26"],
@@ -426,7 +432,7 @@ def test_field_night_numbers_keep_gaps_after_rejection(client: TestClient) -> No
         ).status_code
         == 201
     )
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         saved = db.get(Hike, hike_id)
         assert saved is not None
         assert [night.number for night, _, _ in field_overnights.field_nights(db, saved)] == [
@@ -437,48 +443,52 @@ def test_field_night_numbers_keep_gaps_after_rejection(client: TestClient) -> No
         ]
 
 
-def test_rejecting_a_grouped_night_preserves_the_other_night(client: TestClient) -> None:
+def test_rejecting_a_grouped_night_preserves_the_other_night(editor_client: TestClient) -> None:
     start = datetime(2026, 9, 17, 18, tzinfo=UTC)
     end = start + timedelta(days=2)
     hike_id = uuid4()
     observed = [fix(start), fix(end)]
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = Hike(id=hike_id, status=HikeStatus.ONGOING, actual_start_at=start, published=True)
         db.add(hike)
         db.flush()
         (grouped,) = service.reconcile(db, hike, observed, end, live=True)
         assert grouped.overnight_dates == ["2026-09-17", "2026-09-18"]
 
-    latest, oldest = client.get(FIELD).json()["ongoing"]["attention"]
+    latest, oldest = editor_client.get(FIELD).json()["ongoing"]["attention"]
     path = f"{FIELD}/{hike_id}/nights/{latest['id']}"
-    assert client.post(f"{FIELD}/{hike_id}/nights/detect").status_code == 409
-    assert client.delete(path, params={"revision": "stale"}).status_code == 409
-    assert client.delete(path, params={"revision": latest["revision"]}).status_code == 204
-    with _db_session(client) as db, db.begin():
+    assert editor_client.post(f"{FIELD}/{hike_id}/nights/detect").status_code == 409
+    assert editor_client.delete(path, params={"revision": "stale"}).status_code == 409
+    assert editor_client.delete(path, params={"revision": latest["revision"]}).status_code == 204
+    with _db_session(editor_client) as db, db.begin():
         saved = db.get(Hike, hike_id)
         assert saved is not None
         (visible,) = service.reconcile(db, saved, observed, end, live=True)
         assert visible.overnight_dates == ["2026-09-17"]
-    ongoing = client.get(FIELD).json()["ongoing"]
+    ongoing = editor_client.get(FIELD).json()["ongoing"]
     assert [night["id"] for night in ongoing["attention"]] == [oldest["id"]]
     assert ongoing["recorded_nights"] == 1
 
 
-def test_rejected_provisional_stay_does_not_block_another_location(client: TestClient) -> None:
+def test_rejected_provisional_stay_does_not_block_another_location(
+    editor_client: TestClient,
+) -> None:
     zone = ZoneInfo("Europe/Stockholm")
     start = datetime(2026, 9, 17, 20, tzinfo=zone).astimezone(UTC)
     move = start + timedelta(hours=5)
     later = move + timedelta(minutes=5)
     hike_id = uuid4()
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = Hike(id=hike_id, status=HikeStatus.ONGOING, time_zone=zone.key)
         db.add(hike)
         db.flush()
         service.reconcile(db, hike, [fix(start)], start, live=True, detect_now=True)
-    (provisional,) = client.get(FIELD).json()["ongoing"]["attention"]
+    (provisional,) = editor_client.get(FIELD).json()["ongoing"]["attention"]
     path = f"{FIELD}/{hike_id}/nights/{provisional['id']}"
-    assert client.delete(path, params={"revision": provisional["revision"]}).status_code == 204
-    with _db_session(client) as db, db.begin():
+    assert (
+        editor_client.delete(path, params={"revision": provisional["revision"]}).status_code == 204
+    )
+    with _db_session(editor_client) as db, db.begin():
         saved = db.get(Hike, hike_id)
         assert saved is not None
         assert not service.reconcile(db, saved, [fix(start)], start, live=True, detect_now=True)
@@ -497,14 +507,14 @@ def test_rejected_provisional_stay_does_not_block_another_location(client: TestC
 
 @pytest.mark.parametrize("first_review", ["after_departure", "before_departure", "with_correction"])
 def test_tracking_retains_each_automatically_confirmed_night_until_review(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, first_review: str
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch, first_review: str
 ) -> None:
     monkeypatch.setattr(service, "check_location", lambda *_: "land")
     monkeypatch.setattr(service, "resolve_accommodation", lambda *_: None)
     arrival = datetime(2026, 9, 18, 2, tzinfo=UTC)
     departure = arrival + timedelta(hours=31)
     hike_id = uuid4()
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         db.add(
             Hike(id=hike_id, status=HikeStatus.ONGOING, actual_start_at=arrival, time_zone="UTC")
         )
@@ -512,17 +522,17 @@ def test_tracking_retains_each_automatically_confirmed_night_until_review(
         db.add(record(hike_id, fix(arrival)))
 
     def advance(at: datetime) -> list[field_overnights.FieldNight]:
-        with _db_session(client) as db, db.begin():
+        with _db_session(editor_client) as db, db.begin():
             hike = db.get(Hike, hike_id)
             assert hike is not None
             advance_hike(db, hike, at)
         return [
             field_overnights.FieldNight.model_validate(item)
-            for item in client.get(FIELD).json()["ongoing"]["attention"]
+            for item in editor_client.get(FIELD).json()["ongoing"]["attention"]
         ]
 
     def review(night: field_overnights.FieldNight, name: str | None) -> None:
-        assert client.put(
+        assert editor_client.put(
             f"{FIELD}/{hike_id}/nights/{night.id}",
             json={
                 "revision": night.revision,
@@ -541,7 +551,7 @@ def test_tracking_retains_each_automatically_confirmed_night_until_review(
     assert [night.date.isoformat() for night in (second, first)] == ["2026-09-18", "2026-09-17"]
     assert first.id == provisional.id
     assert all(night.confirmed and night.attention and night.ongoing for night in (first, second))
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         (grouped,) = service.read_stays(db, hike_id)
         assert service.reviewed_nights(grouped) == set()
 
@@ -550,7 +560,7 @@ def test_tracking_retains_each_automatically_confirmed_night_until_review(
         review(first, name)
         assert [night.id for night in advance(second_morning + timedelta(minutes=5))] == [second.id]
 
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         db.add(record(hike_id, fix(departure, 15.01)))
 
     now = departure + timedelta(hours=4)
@@ -567,7 +577,7 @@ def test_tracking_retains_each_automatically_confirmed_night_until_review(
             *expected_ids,
         ]
 
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         hike = db.get(Hike, hike_id)
         assert hike is not None
         nights = field_overnights.field_nights(db, hike)
@@ -581,13 +591,13 @@ def test_tracking_retains_each_automatically_confirmed_night_until_review(
 
 
 def test_overnight_attention_and_explicit_snap(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    reader_client: TestClient, editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(service, "resolve_accommodation", lambda *_: None)
     start = datetime(2026, 9, 17, 17, tzinfo=UTC)
     first = start + timedelta(days=2)
     hike_id = uuid4()
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = Hike(id=hike_id, status=HikeStatus.ONGOING, actual_start_at=start, published=True)
         db.add(hike)
         db.flush()
@@ -601,7 +611,7 @@ def test_overnight_attention_and_explicit_snap(
         )
 
     def attention() -> list[field_overnights.FieldNight]:
-        data = client.get(FIELD).json()["ongoing"]["attention"]
+        data = editor_client.get(FIELD).json()["ongoing"]["attention"]
         return [field_overnights.FieldNight.model_validate(item) for item in data]
 
     current, latest, oldest = attention()
@@ -615,25 +625,27 @@ def test_overnight_attention_and_explicit_snap(
 
     monkeypatch.setattr(field_overnights, "nearby_pois", nearby)
     path = f"{FIELD}/{hike_id}/nights/{current.id}"
-    assert client.get(path + "/pois", headers={"Authorization": ""}).status_code == 401
-    assert client.get(path + "/pois").json()[0]["name"] == "Hut"
+    assert reader_client.get(path + "/pois").status_code == 401
+    assert editor_client.get(path + "/pois").json()[0]["name"] == "Hut"
     matches.clear()
-    assert client.get(path + "/pois").json() == []
+    assert editor_client.get(path + "/pois").json() == []
     matches.extend(
         [
             NearbyPoi(59, 15.1002, "Hut", AccommodationType.SHELTER, 11),
             NearbyPoi(59, 15.1004, "Camp", AccommodationType.TENT, 22),
         ]
     )
-    assert [poi["name"] for poi in client.get(path + "/pois").json()] == ["Hut", "Camp"]
+    assert [poi["name"] for poi in editor_client.get(path + "/pois").json()] == ["Hut", "Camp"]
     review = {"revision": current.revision, "accommodation_type": "tent", "name": "My camp"}
-    assert client.put(path, json={**review, "revision": "stale"}).status_code == 409
+    assert editor_client.put(path, json={**review, "revision": "stale"}).status_code == 409
     assert (
-        client.put(path, json={**review, "snap": {"latitude": 59, "longitude": 15.2}}).status_code
+        editor_client.put(
+            path, json={**review, "snap": {"latitude": 59, "longitude": 15.2}}
+        ).status_code
         == 422
     )
     assert (
-        client.put(
+        editor_client.put(
             path, json={**review, "snap": {"latitude": 59, "longitude": 15.1002}}
         ).status_code
         == 204
@@ -641,7 +653,7 @@ def test_overnight_attention_and_explicit_snap(
     assert [night.id for night in attention()] == [latest.id, oldest.id]
     latest_path = f"{FIELD}/{hike_id}/nights/{latest.id}"
     assert (
-        client.put(
+        editor_client.put(
             latest_path,
             json={
                 "revision": latest.revision,
@@ -651,7 +663,7 @@ def test_overnight_attention_and_explicit_snap(
         ).status_code
         == 204
     )
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         saved_hike = db.get(Hike, hike_id)
         assert saved_hike is not None
         leave = first + timedelta(hours=4)
@@ -675,12 +687,10 @@ def test_overnight_attention_and_explicit_snap(
     assert [night.id for night in attention()] == [oldest.id]
 
 
-def test_native_postgres_tracking_races(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     from knut_vandrar_backend.tracking import discovery
 
-    url = getenv("KV45_TEST_POSTGRES_URL")
-    if not url:
-        pytest.skip("Set KV45_TEST_POSTGRES_URL to a disposable PostgreSQL database")
+    url = postgres_url
     isolated = "kv45_" + uuid4().hex
     admin = create_engine(url)
     with admin.begin() as conn:

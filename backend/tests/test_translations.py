@@ -1,7 +1,6 @@
 """Durable field requests, failures, recovery and protection."""
 
 import json
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -35,14 +34,15 @@ from knut_vandrar_backend.translations.lifecycle import (
     read_unit,
 )
 from tests.helpers import _db_session
-from tests.test_dependency_integrity import migrated_postgres as migrated_postgres
 from tests.test_field_translations import change, edit_source, location, read
 
 
 @pytest.fixture
-def worker_factory(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> sessionmaker[Session]:
+def worker_factory(
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> sessionmaker[Session]:
     monkeypatch.setattr(worker, "settings", replace(settings, openai_api_key="mock-key"))
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         return sessionmaker(bind=db.get_bind(), autoflush=False)
 
 
@@ -61,13 +61,13 @@ def request_model(client: TestClient, model: str = "test-model") -> int:
 
 @pytest.mark.parametrize("abandoned_claim", [False, True])
 def test_keyless_worker_start_preserves_populated_queue(
-    client: TestClient,
+    editor_client: TestClient,
     worker_factory: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
     abandoned_claim: bool,
 ) -> None:
-    location(client)
-    assert request_model(client) == 6
+    location(editor_client)
+    assert request_model(editor_client) == 6
     with worker_factory.begin() as db:
         if abandoned_claim:
             job = db.scalars(select(TranslationJob).order_by(TranslationJob.id)).first()
@@ -91,21 +91,21 @@ def test_keyless_worker_start_preserves_populated_queue(
 
 
 def test_model_queue_is_explicit_and_field_specific(
-    client: TestClient, worker_factory: sessionmaker[Session]
+    editor_client: TestClient, worker_factory: sessionmaker[Session]
 ) -> None:
-    _, endpoint = location(client)
-    assert client.get("/api/translations/editorial-counts").json()["ai"] == 6
-    assert client.get("/api/translations/processing").json()["jobs"]["total"] == 0
+    _, endpoint = location(editor_client)
+    assert editor_client.get("/api/translations/editorial-counts").json()["ai"] == 6
+    assert editor_client.get("/api/translations/processing").json()["jobs"]["total"] == 0
     assert (
-        client.post(
+        editor_client.post(
             "/api/translations/models/submit",
             json={"model": "test-model", "confirm_paid": False, "authorized_count": 6},
         ).status_code
         == 422
     )
-    assert request_model(client, "another-model") == 0
-    assert request_model(client) == 6 and request_model(client) == 0
-    assert client.get("/api/translations/editorial-counts").json()["ai"] == 0
+    assert request_model(editor_client, "another-model") == 0
+    assert request_model(editor_client) == 6 and request_model(editor_client) == 0
+    assert editor_client.get("/api/translations/editorial-counts").json()["ai"] == 0
     calls = []
 
     def translate(**args: Any) -> FieldResult:
@@ -122,45 +122,45 @@ def test_model_queue_is_explicit_and_field_specific(
         for text in ("National Park", "Summer", "No fires")
         for locale in ("sv", "cs")
     }
-    assert client.get("/api/translations/editorial-counts").json()["review"] == 3
-    unit = read(client, endpoint)
+    assert editor_client.get("/api/translations/editorial-counts").json()["review"] == 3
+    unit = read(editor_client, endpoint)
     assert unit["freshness"] == "current" and not unit["approved"] and not unit["protected"]
     assert unit["model"] == "mock-returned-model" and unit["provider"] == "openai"
-    processing = client.get("/api/translations/processing").json()
+    processing = editor_client.get("/api/translations/processing").json()
     assert processing["models"][0]["counts"] == {"succeeded": 6}
     assert all(row["owner"]["title"] == "National Park" for row in processing["jobs"]["items"])
     assert {row["owner"]["entity"] for row in processing["jobs"]["items"]} == {"trail"}
 
 
 def test_edit_during_provider_call_supersedes_one_job(
-    client: TestClient, worker_factory: sessionmaker[Session]
+    editor_client: TestClient, worker_factory: sessionmaker[Session]
 ) -> None:
-    owner, endpoint = location(client)
+    owner, endpoint = location(editor_client)
     with worker_factory.begin() as db:
         assert enqueue(
             db, FIELDS["location.season_note"], UUID(endpoint.split("/")[-1]), "sv", "test-model"
         )
 
     def translate(**_: Any) -> FieldResult:
-        unit = read(client, endpoint)
-        assert change(client, endpoint, unit, action="save", text="Human").status_code == 409
-        assert edit_source(client, owner, "season_note", "Summer", "Winter").is_success
+        unit = read(editor_client, endpoint)
+        assert change(editor_client, endpoint, unit, action="save", text="Human").status_code == 409
+        assert edit_source(editor_client, owner, "season_note", "Summer", "Winter").is_success
         assert change(
-            client, endpoint, read(client, endpoint), action="save", text="Human"
+            editor_client, endpoint, read(editor_client, endpoint), action="save", text="Human"
         ).is_success
         return FieldResult("Late", "test-model", {})
 
     assert worker.run_once(translate, worker_factory)
-    assert read(client, endpoint)["target"] == "Human"
-    assert client.get("/api/translations/processing").json()["models"][0]["counts"] == {
+    assert read(editor_client, endpoint)["target"] == "Human"
+    assert editor_client.get("/api/translations/processing").json()["models"][0]["counts"] == {
         "superseded": 1
     }
 
 
 def test_backoff_limit_and_explicit_retry(
-    client: TestClient, worker_factory: sessionmaker[Session]
+    editor_client: TestClient, worker_factory: sessionmaker[Session]
 ) -> None:
-    _, endpoint = location(client)
+    _, endpoint = location(editor_client)
     owner = UUID(endpoint.split("/")[-1])
     with worker_factory.begin() as db:
         assert enqueue(db, FIELDS["location.season_note"], owner, "sv", "test-model")
@@ -181,41 +181,45 @@ def test_backoff_limit_and_explicit_retry(
             else:
                 assert job.status == "failed" and job.failure_code == "rate_limit"
             job_id = job.id
-    data = client.get("/api/translations/processing").json()["jobs"]["items"][0]
+    data = editor_client.get("/api/translations/processing").json()["jobs"]["items"][0]
     assert data["retry_model"] == "test-model" and data["last_error"] == "Retry later"
     retry_path = f"/api/translations/processing/{job_id}/retry"
     payload = {"model": "test-model", "confirm_paid": True, "confirm_additional_charge": True}
-    assert client.post(retry_path, json=payload).json() == {"queued": 1, "skipped": 0}
-    assert client.post(retry_path, json=payload).status_code == 409
-    progress = client.get("/api/translations/processing").json()
+    assert editor_client.post(retry_path, json=payload).json() == {"queued": 1, "skipped": 0}
+    assert editor_client.post(retry_path, json=payload).status_code == 409
+    progress = editor_client.get("/api/translations/processing").json()
     assert progress["models"][0]["counts"] == {"queued": 1}
     assert progress["jobs"]["total"] == 2
     for scope, status in (("history", "failed"), ("current", "queued")):
-        (scoped_job,) = client.get("/api/translations/processing", params={"scope": scope}).json()[
-            "jobs"
-        ]["items"]
+        (scoped_job,) = editor_client.get(
+            "/api/translations/processing", params={"scope": scope}
+        ).json()["jobs"]["items"]
         assert scoped_job["status"] == status and scoped_job["current_submission"] == (
             scope == "current"
         )
 
 
 def test_manual_only_cannot_queue_and_protection_removal_does_not_pay(
-    client: TestClient, worker_factory: sessionmaker[Session]
+    editor_client: TestClient, worker_factory: sessionmaker[Session]
 ) -> None:
-    owner_uri, endpoint = location(client)
-    saved = change(client, endpoint, read(client, endpoint), action="save", text="Sommar").json()
-    assert edit_source(client, owner_uri, "season_note", "Summer", "Winter").is_success
-    assert client.get("/api/translations/editorial-counts").json()["manual"] == 1
-    released = change(client, endpoint, read(client, endpoint), action="remove_protection").json()
+    owner_uri, endpoint = location(editor_client)
+    saved = change(
+        editor_client, endpoint, read(editor_client, endpoint), action="save", text="Sommar"
+    ).json()
+    assert edit_source(editor_client, owner_uri, "season_note", "Summer", "Winter").is_success
+    assert editor_client.get("/api/translations/editorial-counts").json()["manual"] == 1
+    released = change(
+        editor_client, endpoint, read(editor_client, endpoint), action="remove_protection"
+    ).json()
     assert released["target"] == saved["target"] and not released["protected"]
-    assert client.get("/api/translations/editorial-counts").json()["ai"] == 6
-    assert client.put(
+    assert editor_client.get("/api/translations/editorial-counts").json()["ai"] == 6
+    assert editor_client.put(
         "/api/translations/policies/location/season_note",
         json={"configuration_id": None, "missing": "fallback"},
     ).is_success
-    assert client.get("/api/translations/editorial-counts").json()["manual"] == 1
-    assert client.get("/api/translations/processing").json()["jobs"]["total"] == 0
-    assert request_model(client) == 4
+    assert editor_client.get("/api/translations/editorial-counts").json()["manual"] == 1
+    assert editor_client.get("/api/translations/processing").json()["jobs"]["total"] == 0
+    assert request_model(editor_client) == 4
 
 
 @pytest.mark.parametrize(
@@ -416,22 +420,22 @@ def test_native_postgres_field_editor_rejects_context_changed_while_waiting_for_
 
 
 def test_model_submission_refuses_unconfirmed_expansion_and_freezes_active_settings(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
-    owner_uri, field_uri = location(client)
+    owner_uri, field_uri = location(editor_client)
     root = "/api/translations"
     payload = {"model": "test-model", "confirm_paid": True, "authorized_count": 5}
-    response = client.post(f"{root}/models/submit", json=payload)
+    response = editor_client.post(f"{root}/models/submit", json=payload)
     assert response.status_code == 409 and response.json()["detail"]["eligible_count"] == 6
-    assert client.get(f"{root}/processing").json()["jobs"]["total"] == 0
+    assert editor_client.get(f"{root}/processing").json()["jobs"]["total"] == 0
 
     assert (
-        client.post(f"{root}/models/submit", json={**payload, "authorized_count": 6}).json()[
+        editor_client.post(f"{root}/models/submit", json={**payload, "authorized_count": 6}).json()[
             "queued"
         ]
         == 6
     )
-    configuration = client.get(f"{root}/configurations").json()[0]
+    configuration = editor_client.get(f"{root}/configurations").json()[0]
     assert configuration["active"]
     values = {
         key: value
@@ -439,29 +443,36 @@ def test_model_submission_refuses_unconfirmed_expansion_and_freezes_active_setti
         if key not in ("id", "active", "field_types")
     }
     assert (
-        client.put(f"{root}/configurations/{configuration['id']}", json=values).status_code == 409
+        editor_client.put(f"{root}/configurations/{configuration['id']}", json=values).status_code
+        == 409
     )
     policy_uri = f"{root}/policies/location/season_note"
     assert (
-        client.put(policy_uri, json={"configuration_id": None, "missing": "fallback"}).status_code
+        editor_client.put(
+            policy_uri, json={"configuration_id": None, "missing": "fallback"}
+        ).status_code
         == 409
     )
-    assert read(client, field_uri)["protection_locked"]
+    assert read(editor_client, field_uri)["protection_locked"]
     assert (
-        change(client, field_uri, read(client, field_uri), action="save", text="Sommar").status_code
+        change(
+            editor_client, field_uri, read(editor_client, field_uri), action="save", text="Sommar"
+        ).status_code
         == 409
     )
-    assert edit_source(client, owner_uri, "season_note", "Summer", "Winter").is_success
-    assert not read(client, field_uri)["protection_locked"]
-    assert client.put(policy_uri, json={"configuration_id": None, "missing": "fallback"}).is_success
+    assert edit_source(editor_client, owner_uri, "season_note", "Summer", "Winter").is_success
+    assert not read(editor_client, field_uri)["protection_locked"]
+    assert editor_client.put(
+        policy_uri, json={"configuration_id": None, "missing": "fallback"}
+    ).is_success
 
 
 def test_uncertain_transport_requires_specific_retry(
-    client: TestClient, worker_factory: sessionmaker[Session]
+    editor_client: TestClient, worker_factory: sessionmaker[Session]
 ) -> None:
     from urllib.error import URLError
 
-    _, uri = location(client)
+    _, uri = location(editor_client)
     owner = UUID(uri.split("/")[-1])
     with worker_factory.begin() as db:
         assert enqueue(db, FIELDS["location.season_note"], owner, "sv", "test-model")
@@ -471,14 +482,14 @@ def test_uncertain_transport_requires_specific_retry(
 
     assert worker.run_once(lose_outcome, worker_factory)
     assert not worker.run_once(lose_outcome, worker_factory)
-    job = client.get("/api/translations/processing").json()["jobs"]["items"][0]
+    job = editor_client.get("/api/translations/processing").json()["jobs"]["items"][0]
     assert job["failure_code"] == "provider_outcome_uncertain" and job["attempts"] == 1
-    assert client.get("/api/translations/editorial-counts").json()["ai"] == 5
+    assert editor_client.get("/api/translations/editorial-counts").json()["ai"] == 5
     retry_path = f"/api/translations/processing/{job['id']}/retry"
     payload = {"model": "test-model", "confirm_paid": True}
-    assert client.post(retry_path, json=payload).status_code == 422
+    assert editor_client.post(retry_path, json=payload).status_code == 422
     assert (
-        client.post(retry_path, json={**payload, "confirm_additional_charge": True}).json()[
+        editor_client.post(retry_path, json={**payload, "confirm_additional_charge": True}).json()[
             "queued"
         ]
         == 1
@@ -666,18 +677,22 @@ def test_native_postgres_unicode_presence_matches_python(
 
 
 def test_retranslation_stays_independent_of_freshness_approval_and_public_text(
-    client: TestClient,
+    editor_client: TestClient,
+    reader_client: TestClient,
 ) -> None:
-    owner, field = location(client)
+    owner, field = location(editor_client)
+    assert editor_client.post(owner + "/publication", json={"published": True}).is_success
     from tests.helpers import _save_translation
 
     assert _save_translation(
-        client, "location", "name", owner.split("/")[-1], "sv", "Nationalparken"
+        editor_client, "location", "name", owner.split("/")[-1], "sv", "Nationalparken"
     ).is_success
-    saved = change(client, field, read(client, field), action="save", text="Sommar").json()
-    assert change(client, field, saved, action="request_retranslation").status_code == 422
-    saved = change(client, field, saved, action="remove_protection").json()
-    requested = change(client, field, saved, action="request_retranslation").json()
+    saved = change(
+        editor_client, field, read(editor_client, field), action="save", text="Sommar"
+    ).json()
+    assert change(editor_client, field, saved, action="request_retranslation").status_code == 422
+    saved = change(editor_client, field, saved, action="remove_protection").json()
+    requested = change(editor_client, field, saved, action="request_retranslation").json()
     assert (
         requested["retranslation_requested"]
         and requested["target_revision"] != saved["target_revision"]
@@ -685,38 +700,39 @@ def test_retranslation_stays_independent_of_freshness_approval_and_public_text(
     assert {key: requested[key] for key in ("freshness", "approved", "protected", "target")} == {
         key: saved[key] for key in ("freshness", "approved", "protected", "target")
     }
-    assert (
-        client.get(owner + "?locale=sv", headers={"Authorization": ""}).json()["season_note"]
-        == "Sommar"
-    )
-    assert client.get("/api/translations/processing").json()["jobs"]["total"] == 0
-    assert change(client, field, saved, action="cancel_retranslation").status_code == 412
-    assert change(client, field, requested, action="save", text="Sommar").json()[
+    assert reader_client.get(owner + "?locale=sv").json()["season_note"] == "Sommar"
+    assert editor_client.get("/api/translations/processing").json()["jobs"]["total"] == 0
+    assert change(editor_client, field, saved, action="cancel_retranslation").status_code == 412
+    assert change(editor_client, field, requested, action="save", text="Sommar").json()[
         "retranslation_requested"
     ]
-    assert edit_source(client, owner, "season_note", "Summer", "Autumn").is_success
-    promoted = change(client, field, read(client, field), action="promote").json()
+    assert edit_source(editor_client, owner, "season_note", "Summer", "Autumn").is_success
+    promoted = change(editor_client, field, read(editor_client, field), action="promote").json()
     assert promoted["freshness"] == "current" and promoted["retranslation_requested"]
-    cancelled = change(client, field, promoted, action="cancel_retranslation").json()
+    cancelled = change(editor_client, field, promoted, action="cancel_retranslation").json()
     assert (
         cancelled["freshness"] == "current"
         and cancelled["approved"]
         and not cancelled["retranslation_requested"]
     )
-    assert client.put(
+    assert editor_client.put(
         "/api/translations/policies/location/season_note",
         json={"configuration_id": None, "missing": "fallback"},
     ).is_success
-    assert change(client, field, cancelled, action="request_retranslation").status_code == 422
-    config_id = client.get("/api/translations/configurations").json()[0]["id"]
-    assert client.put(
+    assert (
+        change(editor_client, field, cancelled, action="request_retranslation").status_code == 422
+    )
+    config_id = editor_client.get("/api/translations/configurations").json()[0]["id"]
+    assert editor_client.put(
         "/api/translations/policies/location/season_note",
         json={"configuration_id": config_id, "missing": "fallback"},
     ).is_success
-    assert change(client, field, cancelled, action="request_retranslation").is_success
-    corrected = change(client, field, read(client, field), action="save", text="Höst").json()
+    assert change(editor_client, field, cancelled, action="request_retranslation").is_success
+    corrected = change(
+        editor_client, field, read(editor_client, field), action="save", text="Höst"
+    ).json()
     assert corrected["freshness"] == "current" and not corrected["retranslation_requested"]
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         from knut_vandrar_backend.models.translation import FieldTranslationHistory
 
         history = db.scalars(
@@ -735,22 +751,29 @@ def test_retranslation_stays_independent_of_freshness_approval_and_public_text(
 
 
 def test_requested_current_target_obeys_known_and_uncertain_worker_outcomes(
-    client: TestClient, worker_factory: sessionmaker[Session]
+    editor_client: TestClient, worker_factory: sessionmaker[Session]
 ) -> None:
-    owner, field = location(client)
+    owner, field = location(editor_client)
     owner_id = UUID(owner.split("/")[-1])
-    saved = change(client, field, read(client, field), action="save", text="Sommar").json()
-    released = change(client, field, saved, action="remove_protection").json()
-    requested = change(client, field, released, action="request_retranslation").json()
+    saved = change(
+        editor_client, field, read(editor_client, field), action="save", text="Sommar"
+    ).json()
+    released = change(editor_client, field, saved, action="remove_protection").json()
+    requested = change(editor_client, field, released, action="request_retranslation").json()
     assert requested["freshness"] == "current"
-    assert client.get("/api/translations/editorial-counts").json()["ai"] == 6
+    assert editor_client.get("/api/translations/editorial-counts").json()["ai"] == 6
     with worker_factory.begin() as db:
         assert enqueue(db, FIELDS["location.season_note"], owner_id, "sv", "test-model")
     assert (
-        change(client, field, read(client, field), action="cancel_retranslation").status_code == 409
+        change(
+            editor_client, field, read(editor_client, field), action="cancel_retranslation"
+        ).status_code
+        == 409
     )
     assert (
-        change(client, field, read(client, field), action="request_retranslation").status_code
+        change(
+            editor_client, field, read(editor_client, field), action="request_retranslation"
+        ).status_code
         == 409
     )
 
@@ -758,16 +781,18 @@ def test_requested_current_target_obeys_known_and_uncertain_worker_outcomes(
         raise field_provider.uncertain_outcome()
 
     assert worker.run_once(lose_outcome, worker_factory)
-    failed = read(client, field)
+    failed = read(editor_client, field)
     assert (
         failed["target"] == "Sommar"
         and failed["retranslation_requested"]
         and failed["freshness"] == "current"
     )
-    assert change(client, field, failed, action="cancel_retranslation").is_success
-    assert change(client, field, read(client, field), action="request_retranslation").is_success
-    assert client.get("/api/translations/editorial-counts").json()["ai"] == 5
-    assert read(client, field)["processing"] == "failed"
+    assert change(editor_client, field, failed, action="cancel_retranslation").is_success
+    assert change(
+        editor_client, field, read(editor_client, field), action="request_retranslation"
+    ).is_success
+    assert editor_client.get("/api/translations/editorial-counts").json()["ai"] == 5
+    assert read(editor_client, field)["processing"] == "failed"
     with worker_factory.begin() as db:
         assert not enqueue(db, FIELDS["location.season_note"], owner_id, "sv", "test-model")
         previous = db.scalars(select(TranslationJob)).one()
@@ -775,19 +800,19 @@ def test_requested_current_target_obeys_known_and_uncertain_worker_outcomes(
             db, FIELDS["location.season_note"], owner_id, "sv", "test-model", retry_of=previous.id
         )
     assert worker.run_once(lambda **_: FieldResult("Sommar", "test-model", {}), worker_factory)
-    finished = read(client, field)
+    finished = read(editor_client, field)
     assert (
         finished["freshness"] == "current"
         and not finished["approved"]
         and not finished["retranslation_requested"]
     )
-    assert client.get("/api/translations/editorial-counts").json()["review"] == 1
+    assert editor_client.get("/api/translations/editorial-counts").json()["review"] == 1
 
 
 def test_prior_submission_history_and_current_processing_attention(
-    client: TestClient, worker_factory: sessionmaker[Session]
+    editor_client: TestClient, worker_factory: sessionmaker[Session]
 ) -> None:
-    owner, field = location(client)
+    owner, field = location(editor_client)
     owner_id = UUID(owner.split("/")[-1])
     processing = "/api/translations/processing"
     with worker_factory.begin() as db:
@@ -797,19 +822,22 @@ def test_prior_submission_history_and_current_processing_attention(
         raise field_provider.uncertain_outcome()
 
     assert worker.run_once(lose_outcome, worker_factory)
-    failed = client.get(processing + "?scope=attention").json()["jobs"]["items"][0]
+    failed = editor_client.get(processing + "?scope=attention").json()["jobs"]["items"][0]
     with worker_factory.begin() as db:
         assert enqueue(db, FIELDS["location.name"], owner_id, "sv", "test-model")
-    assert client.get("/api/translations/editorial-counts").json()["processing_signal"] == "error"
-    history = client.get(processing + "/submissions?limit=1").json()
+    assert (
+        editor_client.get("/api/translations/editorial-counts").json()["processing_signal"]
+        == "error"
+    )
+    history = editor_client.get(processing + "/submissions?limit=1").json()
     assert history["total"] == 1
     assert history["items"][0]["submission_id"] == failed["submission_id"]
     assert history["items"][0]["counts"] == {"failed": 1}
-    details = client.get(processing + f"?submission_id={failed['submission_id']}").json()
+    details = editor_client.get(processing + f"?submission_id={failed['submission_id']}").json()
     assert details["jobs"]["total"] == 1
     assert details["jobs"]["items"][0]["field_label"] == "Location season note"
     assert details["jobs"]["items"][0]["retry_model"] == "test-model"
-    assert read(client, field)["processing"] == "failed"
+    assert read(editor_client, field)["processing"] == "failed"
 
 
 @pytest.mark.parametrize("original_schema", [True, False])
@@ -875,7 +903,7 @@ def test_job_metadata_migration_repairs_original_schema_and_preserves_known_disp
 
 @pytest.mark.parametrize("outcome", ["ambiguous", "success", "worker_loss", "review_only"])
 def test_dispatched_provider_outcomes_survive_writeback_changes(
-    client: TestClient,
+    editor_client: TestClient,
     migrated_postgres: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
     outcome: str,
@@ -970,17 +998,12 @@ def test_dispatched_provider_outcomes_survive_writeback_changes(
             assert job.provider_outcome == "succeeded" and job.usage == {"input_tokens": 3}
 
     if outcome in {"ambiguous", "worker_loss"}:
-        from knut_vandrar_backend.database.dependencies import get_db
-        from knut_vandrar_backend.main import app
+        from knut_vandrar_backend.database import dependencies
 
-        def isolated_session() -> Iterator[Session]:
-            with migrated_postgres() as db:
-                yield db
-
-        monkeypatch.setitem(app.dependency_overrides, get_db, isolated_session)
-        assert request_model(client) == 0
+        monkeypatch.setattr(dependencies, "SessionLocal", migrated_postgres)
+        assert request_model(editor_client) == 0
         path = f"/api/translations/processing/{job_id}/retry"
         request = {"model": "test-model", "confirm_paid": True}
-        assert client.post(path, json=request).status_code == 422
-        retry = client.post(path, json={**request, "confirm_additional_charge": True})
+        assert editor_client.post(path, json=request).status_code == 422
+        retry = editor_client.post(path, json={**request, "confirm_additional_charge": True})
         assert retry.is_success and retry.json() == {"queued": 1, "skipped": 0}

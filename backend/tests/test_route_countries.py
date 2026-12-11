@@ -21,10 +21,10 @@ def test_route_country_order_and_unknown_positions() -> None:
 
 
 def test_collection_reads_country_snapshot_without_falling_back_to_area_membership(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
     now = datetime.now(UTC)
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         hike = Hike(
             status=HikeStatus.PLANNED,
             published=True,
@@ -52,18 +52,18 @@ def test_collection_reads_country_snapshot_without_falling_back_to_area_membersh
         db.commit()
 
     endpoint = "/api/hikes/collection?locale=en"
-    assert client.get(endpoint).json()[0]["country_codes"] == ["SE", "NO"]
+    assert editor_client.get(endpoint).json()[0]["country_codes"] == ["SE", "NO"]
 
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         persisted = db.get(Hike, hike_id)
         assert persisted is not None
         persisted.status = HikeStatus.ONGOING
         persisted.updated_at = now + timedelta(seconds=1)
         db.commit()
 
-    assert client.get(endpoint).json()[0]["country_codes"] == []
+    assert editor_client.get(endpoint).json()[0]["country_codes"] == []
 
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         assert refresh_route_countries(db, now + timedelta(seconds=2)) == 1
         db.commit()
         snapshot = db.get(HikeRouteCountries, hike_id)

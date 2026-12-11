@@ -54,11 +54,8 @@ def run_python(env: dict[str, str], *args: str, data: bytes = b"") -> bytes:
 
 
 @pytest.fixture
-def native_media(tmp_path: Path) -> Iterator[Native]:
-    raw = os.getenv("KV54_TEST_POSTGRES_URL")
-    if not raw:
-        pytest.skip("Set KV54_TEST_POSTGRES_URL to a disposable PostgreSQL cluster")
-    url = make_url(raw)
+def native_media(postgres_url: str, tmp_path: Path) -> Iterator[Native]:
+    url = make_url(postgres_url)
     admin = create_database_engine(url)
     name = f"kv54_test_{uuid4().hex}"
     engine = create_database_engine(url.set(database=name))

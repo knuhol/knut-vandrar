@@ -59,7 +59,7 @@ def native_endpoint(
     engine, env, _ = native
     for name in ("pg_dump", "pg_restore", "createdb"):
         if shutil.which(name) is None:
-            pytest.skip(f"Native restore tests require {name} on PATH")
+            pytest.fail(f"Native restore tests require {name} on PATH", pytrace=False)
     for key in ("DATABASE_URL", "POSTGRES_PORT", "PYTHONPATH", "MEDIA_ROOT"):
         monkeypatch.setenv(key, env[key])
     monkeypatch.setenv(

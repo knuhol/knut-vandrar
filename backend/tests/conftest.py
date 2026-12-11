@@ -1,7 +1,7 @@
 """Isolated API database and media storage; never uses a running service."""
 
-import os
-from collections.abc import Generator, Iterator
+from collections.abc import Iterator
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy.orm import Session, sessionmaker
 
-from knut_vandrar_backend import main
+from knut_vandrar_backend import settings as config
 from knut_vandrar_backend.api import auth
 from knut_vandrar_backend.api.hikes import (
     DatabaseSession,
@@ -27,8 +27,8 @@ from knut_vandrar_backend.api.schemas.hike import (
     RouteCard,
     YouTubeVideoCard,
 )
+from knut_vandrar_backend.database import dependencies
 from knut_vandrar_backend.database.base import Base
-from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.enums import RouteDirection
@@ -47,14 +47,7 @@ from knut_vandrar_backend.translations.core import unique_slug
 from knut_vandrar_backend.translations.fields import FIELDS
 from tests.helpers import TEST_WRITE_TOKEN
 
-
-def pytest_sessionstart(session: pytest.Session) -> None:
-    if os.getenv("REQUIRE_NATIVE_POSTGRES_TESTS") != "1":
-        return
-    variables = [f"KV{issue}_TEST_POSTGRES_URL" for issue in (45, 48, 54, 55, 56)]
-    missing = [name for name in variables if not os.getenv(name)]
-    if missing:
-        raise pytest.UsageError("Native PostgreSQL coverage requires " + ", ".join(missing))
+pytest_plugins = ("tests.postgres",)
 
 
 def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSession) -> HikeRead:
@@ -93,7 +86,15 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
 
 
 @pytest.fixture(autouse=True)
-def isolate_replay_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
+def isolate_migration_media(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Historical migrations import settings at execution, including in an Alembic subprocess.
+    media = tmp_path / "migration-media"
+    monkeypatch.setenv("MEDIA_ROOT", str(media))
+    monkeypatch.setattr(config, "settings", replace(settings, media_root=media))
+
+
+@pytest.fixture(autouse=True)
+def isolate_request_workers(monkeypatch: pytest.MonkeyPatch) -> None:
     from knut_vandrar_backend.tracking import credentials
 
     monkeypatch.setattr(
@@ -101,17 +102,23 @@ def isolate_replay_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
         "settings",
         replace(settings, garmin_encryption_key=SecretStr(Fernet.generate_key().decode())),
     )
-    monkeypatch.setattr(main, "validate_garmin_credential", lambda: None)
-    # Request fixtures use test databases. Native replay tests drive the scheduler explicitly.
-    monkeypatch.setattr(main, "settings", replace(settings, deployment_environment="prod"))
+    # Ordinary requests use the production router and session policy without starting jobs.
+    # Scheduler and worker tests exercise their real entry points explicitly.
+    monkeypatch.setattr(app.router, "lifespan_context", lambda _: nullcontext())
     monkeypatch.setattr(worker, "fetch_fixes", lambda *_: [])
 
 
+@pytest.fixture
+def api_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    configured = replace(settings, api_write_token=SecretStr(TEST_WRITE_TOKEN))
+    monkeypatch.setattr(auth, "settings", configured)
+    monkeypatch.setattr(dependencies, "settings", configured)
+
+
 @pytest.fixture()
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    monkeypatch.setattr(
-        auth, "settings", replace(settings, api_write_token=SecretStr(TEST_WRITE_TOKEN))
-    )
+def api_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[sessionmaker[Session]]:
     test_models = {"test-model", "another-model"}
     monkeypatch.setattr(
         model_catalog,
@@ -184,13 +191,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
                 )
             )
 
-    def override_get_db() -> Generator[Session, None, None]:
-        db = testing_session_local()
-        try:
-            yield db
-        finally:
-            db.close()
-
+    monkeypatch.setattr(dependencies, "SessionLocal", testing_session_local)
     app.add_api_route(
         "/_test/published-hikes",
         seed_published_hike,
@@ -199,20 +200,28 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         include_in_schema=False,
     )
     seed_route = app.router.routes[-1]
-    app.dependency_overrides[get_db] = override_get_db
     try:
-        with TestClient(app) as test_client:
-            test_client.headers["Authorization"] = f"Bearer {TEST_WRITE_TOKEN}"
-            yield test_client
+        yield testing_session_local
     finally:
         app.router.routes.remove(seed_route)
-        app.dependency_overrides.pop(get_db, None)
         del app.state.testing_session_local
         engine.dispose()
 
 
+@pytest.fixture
+def reader_client(api_database: sessionmaker[Session], api_auth: None) -> Iterator[TestClient]:
+    with TestClient(app) as reader:
+        yield reader
+
+
+@pytest.fixture
+def editor_client(api_database: sessionmaker[Session], api_auth: None) -> Iterator[TestClient]:
+    with TestClient(app, headers={"Authorization": f"Bearer {TEST_WRITE_TOKEN}"}) as editor:
+        yield editor
+
+
 @pytest.fixture()
-def mapshare_ready(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def mapshare_ready(editor_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     from knut_vandrar_backend.api import field, mapshare
     from knut_vandrar_backend.tracking import discovery
 
@@ -221,4 +230,4 @@ def mapshare_ready(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(module, "settings", configured)
     monkeypatch.setattr(connection, "settings", configured)
     monkeypatch.setattr(connection, "fetch_fixes", lambda *_: [])
-    assert client.put("/api/settings/mapshare", json={"password": "fixture"}).is_success
+    assert editor_client.put("/api/settings/mapshare", json={"password": "fixture"}).is_success

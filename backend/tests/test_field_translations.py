@@ -1,7 +1,6 @@
 """Field context, restoration and protection through actual editor writes."""
 
 import hashlib
-from collections.abc import Iterator
 from typing import Any, cast
 from uuid import UUID
 
@@ -15,8 +14,6 @@ from knut_vandrar_backend.models.translation import FieldTranslationHistory
 from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale
 from knut_vandrar_backend.translations.lifecycle import Action, Unit, apply_action, read_unit
 from tests.helpers import _db_session
-from tests.test_dependency_integrity import migrated_postgres as migrated_postgres
-from tests.test_dependency_integrity import postgres_editor_client as postgres_editor_client
 
 
 def location(client: TestClient, name: str = "National Park") -> tuple[str, str]:
@@ -71,50 +68,56 @@ def edit_source(
     )
 
 
-def test_source_restoration_and_review_use_independent_field_context(client: TestClient) -> None:
-    owner, endpoint = location(client)
-    initial = read(client, endpoint)
-    corrected = change(client, endpoint, initial, action="save", text="Sommar")
+def test_source_restoration_and_review_use_independent_field_context(
+    editor_client: TestClient,
+) -> None:
+    owner, endpoint = location(editor_client)
+    initial = read(editor_client, endpoint)
+    corrected = change(editor_client, endpoint, initial, action="save", text="Sommar")
     assert corrected.status_code == 200, corrected.text
     saved = corrected.json()
     assert saved["protected"] and saved["approved"] and saved["freshness"] == "current"
     assert saved["provider"] is None
-    assert client.get(endpoint).json()[1]["availability"] == "missing"
+    assert editor_client.get(endpoint).json()[1]["availability"] == "missing"
     assert edit_source(
-        client, owner, "overnight_restrictions_note", "No fires", "No stoves"
+        editor_client, owner, "overnight_restrictions_note", "No fires", "No stoves"
     ).is_success
-    assert read(client, endpoint) == saved
-    assert edit_source(client, owner, "season_note", "Summer", "Winter").is_success
-    outdated = read(client, endpoint)
+    assert read(editor_client, endpoint) == saved
+    assert edit_source(editor_client, owner, "season_note", "Summer", "Winter").is_success
+    outdated = read(editor_client, endpoint)
     assert outdated["protected"] and outdated["approved"] and outdated["freshness"] == "outdated"
-    assert change(client, endpoint, saved, action="approve").status_code == 412
-    assert edit_source(client, owner, "season_note", "Winter", "Summer").is_success
-    restored = read(client, endpoint)
+    assert change(editor_client, endpoint, saved, action="approve").status_code == 412
+    assert edit_source(editor_client, owner, "season_note", "Winter", "Summer").is_success
+    restored = read(editor_client, endpoint)
     assert restored["freshness"] == "current"
     assert restored["source_revision"] != saved["source_revision"]
-    assert change(client, endpoint, saved, action="revoke_approval").status_code == 412
-    revoked = change(client, endpoint, restored, action="revoke_approval").json()
+    assert change(editor_client, endpoint, saved, action="revoke_approval").status_code == 412
+    revoked = change(editor_client, endpoint, restored, action="revoke_approval").json()
     assert revoked["protected"] and not revoked["approved"]
-    assert change(client, endpoint, restored, action="save", text="Vår").status_code == 412
-    assert edit_source(client, owner, "season_note", "Summer", "Winter").is_success
-    promoted = change(client, endpoint, read(client, endpoint), action="promote").json()
+    assert change(editor_client, endpoint, restored, action="save", text="Vår").status_code == 412
+    assert edit_source(editor_client, owner, "season_note", "Summer", "Winter").is_success
+    promoted = change(
+        editor_client, endpoint, read(editor_client, endpoint), action="promote"
+    ).json()
     assert promoted["freshness"] == "current" and promoted["approved"] and promoted["protected"]
     assert promoted["target"] == "Sommar"
 
 
 def test_protected_source_clear_is_atomic_and_requires_fresh_confirmation(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
-    owner, endpoint = location(client)
-    saved = change(client, endpoint, read(client, endpoint), action="save", text="Sommar").json()
-    failure = edit_source(client, owner, "season_note", "Summer", None)
+    owner, endpoint = location(editor_client)
+    saved = change(
+        editor_client, endpoint, read(editor_client, endpoint), action="save", text="Sommar"
+    ).json()
+    failure = edit_source(editor_client, owner, "season_note", "Summer", None)
     assert failure.status_code == 409, failure.text
-    assert read(client, endpoint) == saved
+    assert read(editor_client, endpoint) == saved
     confirmation = {"location.season_note": {"sv": saved["target_revision"]}}
-    assert change(client, endpoint, saved, action="save", text="Sommartid").is_success
+    assert change(editor_client, endpoint, saved, action="save", text="Sommartid").is_success
     assert (
         edit_source(
-            client,
+            editor_client,
             owner,
             "season_note",
             "Summer",
@@ -123,13 +126,18 @@ def test_protected_source_clear_is_atomic_and_requires_fresh_confirmation(
         ).status_code
         == 409
     )
-    confirmation["location.season_note"]["sv"] = read(client, endpoint)["target_revision"]
+    confirmation["location.season_note"]["sv"] = read(editor_client, endpoint)["target_revision"]
     assert edit_source(
-        client, owner, "season_note", "Summer", None, protected_translation_removals=confirmation
+        editor_client,
+        owner,
+        "season_note",
+        "Summer",
+        None,
+        protected_translation_removals=confirmation,
     ).is_success
-    cleared = read(client, endpoint)
+    cleared = read(editor_client, endpoint)
     assert cleared["availability"] == "not_applicable" and cleared["target"] is None
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         history = db.scalars(
             select(FieldTranslationHistory).where(
                 FieldTranslationHistory.owner_id == UUID(owner.split("/")[-1]),
@@ -139,10 +147,10 @@ def test_protected_source_clear_is_atomic_and_requires_fresh_confirmation(
 
 
 def test_legacy_migration_preserves_text_urls_and_job_history(
+    postgres_url: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from dataclasses import replace
-    from os import getenv
     from uuid import uuid4
 
     from alembic.config import Config
@@ -151,10 +159,7 @@ def test_legacy_migration_preserves_text_urls_and_job_history(
     from alembic import command
     from knut_vandrar_backend import settings as config
 
-    url = getenv("KV48_TEST_POSTGRES_URL")
-    if not url:
-        pytest.skip("Set KV48_TEST_POSTGRES_URL to a disposable PostgreSQL database")
-    admin = create_engine(url)
+    admin = create_engine(postgres_url)
     assert admin.dialect.name == "postgresql"
     schema = f"kv48_{uuid4().hex}"
     with admin.begin() as conn:
@@ -287,16 +292,18 @@ def test_legacy_migration_preserves_text_urls_and_job_history(
         admin.dispose()
 
 
-def test_configuration_management_and_policy_independence(client: TestClient) -> None:
-    _, endpoint = location(client)
-    source = read(client, endpoint)
-    saved = change(client, endpoint, source, action="save", text="Sommar").json()
+def test_configuration_management_and_policy_independence(editor_client: TestClient) -> None:
+    _, endpoint = location(editor_client)
+    source = read(editor_client, endpoint)
+    saved = change(editor_client, endpoint, source, action="save", text="Sommar").json()
     root = "/api/translations"
-    configuration = client.get(f"{root}/configurations").json()[0]
+    configuration = editor_client.get(f"{root}/configurations").json()[0]
     configuration_id = configuration["id"]
     assert "location.season_note" in configuration["field_types"]
-    assert client.delete(f"{root}/configurations/{configuration_id}").status_code == 409
-    copy = client.post(f"{root}/configurations/{configuration_id}/duplicate", json={"name": "Copy"})
+    assert editor_client.delete(f"{root}/configurations/{configuration_id}").status_code == 409
+    copy = editor_client.post(
+        f"{root}/configurations/{configuration_id}/duplicate", json={"name": "Copy"}
+    )
     assert copy.status_code == 201, copy.text
     duplicate = copy.json()
     assert duplicate["swedish"] == configuration["swedish"] and not duplicate["field_types"]
@@ -306,12 +313,14 @@ def test_configuration_management_and_policy_independence(client: TestClient) ->
         if key not in ("id", "field_types", "active")
     }
     payload["instructions"] = "New instructions"
-    assert client.put(f"{root}/configurations/{configuration_id}", json=payload).is_success
+    assert editor_client.put(f"{root}/configurations/{configuration_id}", json=payload).is_success
     policy = f"{root}/policies/location/season_note"
-    assert client.put(policy, json={"configuration_id": None, "missing": "required"}).is_success
-    assert client.put(policy, json={"missing": "fallback"}).status_code == 422
-    assert client.delete(f"{root}/configurations/{duplicate['id']}").status_code == 204
-    assert read(client, endpoint) == {
+    assert editor_client.put(
+        policy, json={"configuration_id": None, "missing": "required"}
+    ).is_success
+    assert editor_client.put(policy, json={"missing": "fallback"}).status_code == 422
+    assert editor_client.delete(f"{root}/configurations/{duplicate['id']}").status_code == 204
+    assert read(editor_client, endpoint) == {
         **saved,
         "missing_policy": "required",
         "configuration_id": None,
@@ -319,9 +328,9 @@ def test_configuration_management_and_policy_independence(client: TestClient) ->
     }
 
 
-def test_field_assignments_reject_conflicts_atomically(client: TestClient) -> None:
+def test_field_assignments_reject_conflicts_atomically(editor_client: TestClient) -> None:
     path = "/api/translations/policies"
-    saved = {policy["field_type"]: policy for policy in client.get(path).json()}
+    saved = {policy["field_type"]: policy for policy in editor_client.get(path).json()}
     fields = ("location.season_note", "photo.caption")
     changes = [
         {
@@ -335,69 +344,82 @@ def test_field_assignments_reject_conflicts_atomically(client: TestClient) -> No
         }
         for field in fields
     ]
-    assert client.put(
+    assert editor_client.put(
         path + "/photo/caption", json={"configuration_id": None, "missing": "fallback"}
     ).is_success
-    assert client.put(path, json=changes).status_code == 412
-    after = {policy["field_type"]: policy for policy in client.get(path).json()}
+    assert editor_client.put(path, json=changes).status_code == 412
+    after = {policy["field_type"]: policy for policy in editor_client.get(path).json()}
     assert after[fields[0]] == saved[fields[0]]
     changes[1]["expected"] = {"configuration_id": None, "missing": "fallback"}
-    result = client.put(path, json=changes)
+    result = editor_client.put(path, json=changes)
     assert result.is_success, result.text
     assert [(policy["field_type"], policy["missing"]) for policy in result.json()] == [
         (field, "optional") for field in fields
     ]
 
 
-def test_public_reads_apply_per_field_policy_and_keep_outdated_text(client: TestClient) -> None:
-    owner, endpoint = location(client)
-    public = {"Authorization": ""}
+def test_public_reads_apply_per_field_policy_and_keep_outdated_text(
+    editor_client: TestClient, reader_client: TestClient
+) -> None:
+    owner, endpoint = location(editor_client)
+    assert editor_client.post(owner + "/publication", json={"published": True}).is_success
     from tests.helpers import _save_translation
 
-    assert client.get(owner + "?locale=sv", headers=public).status_code == 404
+    assert reader_client.get(owner + "?locale=sv").status_code == 404
     for locale, name in (("sv", "Nationalparken"), ("cs", "Národní park")):
         assert _save_translation(
-            client, "location", "name", owner.split("/")[-1], locale, name
+            editor_client, "location", "name", owner.split("/")[-1], locale, name
         ).is_success
-    assert client.get(owner + "?locale=sv", headers=public).json()["season_note"] == "Summer"
-    assert change(client, endpoint, read(client, endpoint), action="save", text="Sommar").is_success
-    assert edit_source(client, owner, "season_note", "Summer", "Winter").is_success
-    assert change(client, endpoint, read(client, endpoint), action="revoke_approval").is_success
-    assert client.get(owner + "?locale=sv", headers=public).json()["season_note"] == "Sommar"
-    assert client.get(owner + "?locale=cs", headers=public).json()["season_note"] == "Winter"
+    assert reader_client.get(owner + "?locale=sv").json()["season_note"] == "Summer"
+    assert change(
+        editor_client, endpoint, read(editor_client, endpoint), action="save", text="Sommar"
+    ).is_success
+    assert edit_source(editor_client, owner, "season_note", "Summer", "Winter").is_success
+    assert change(
+        editor_client, endpoint, read(editor_client, endpoint), action="revoke_approval"
+    ).is_success
+    assert reader_client.get(owner + "?locale=sv").json()["season_note"] == "Sommar"
+    assert reader_client.get(owner + "?locale=cs").json()["season_note"] == "Winter"
     policy = "/api/translations/policies/location/season_note"
-    cfg = read(client, endpoint)["configuration_id"]
-    assert client.put(policy, json={"configuration_id": cfg, "missing": "optional"}).is_success
-    assert client.get(owner + "?locale=cs", headers=public).json()["season_note"] is None
-    assert client.put(policy, json={"configuration_id": cfg, "missing": "required"}).is_success
-    assert client.get(owner + "?locale=cs", headers=public).status_code == 404
-    assert client.get(owner + "?locale=sv", headers=public).json()["season_note"] == "Sommar"
-    assert client.get(owner, headers=public).json()["season_note"] == "Winter"
+    cfg = read(editor_client, endpoint)["configuration_id"]
+    assert editor_client.put(
+        policy, json={"configuration_id": cfg, "missing": "optional"}
+    ).is_success
+    assert reader_client.get(owner + "?locale=cs").json()["season_note"] is None
+    assert editor_client.put(
+        policy, json={"configuration_id": cfg, "missing": "required"}
+    ).is_success
+    assert reader_client.get(owner + "?locale=cs").status_code == 404
+    assert reader_client.get(owner + "?locale=sv").json()["season_note"] == "Sommar"
+    assert reader_client.get(owner).json()["season_note"] == "Winter"
 
 
-def test_hike_public_availability_and_aliases_follow_title_policy(client: TestClient) -> None:
+def test_hike_public_availability_and_aliases_follow_title_policy(
+    reader_client: TestClient, editor_client: TestClient
+) -> None:
     from tests.helpers import _planned_payload
 
-    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
     owner = hike["id"]
-    public = {"Authorization": ""}
-    assert client.get(f"/api/hikes/{owner}?locale=cs", headers=public).status_code == 404
+    assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
     field = f"/api/translations/fields/hike/title/{owner}"
-    assert change(client, field, read(client, field), action="save", text="Vår vandring").is_success
     assert change(
-        client, field, read(client, field), action="save", text="Höstens vandring"
+        editor_client, field, read(editor_client, field), action="save", text="Vår vandring"
     ).is_success
-    get = client.get("/api/hikes/sv/var-vandring", follow_redirects=False, headers=public)
+    assert change(
+        editor_client, field, read(editor_client, field), action="save", text="Höstens vandring"
+    ).is_success
+    get = reader_client.get("/api/hikes/sv/var-vandring", follow_redirects=False)
     assert get.status_code == 308 and get.headers["location"].endswith("/hostens-vandring")
     assert {
         row["locale"]
-        for row in client.get(f"/api/hikes/{owner}?locale=sv", headers=public).json()[
+        for row in reader_client.get(f"/api/hikes/{owner}?locale=sv").json()[
             "available_translations"
         ]
     } == {"en", "sv"}
     for missing in ("fallback", "optional"):
         assert (
-            client.put(
+            editor_client.put(
                 "/api/translations/policies/hike/title",
                 json={"configuration_id": None, "missing": missing},
             ).status_code
@@ -406,66 +428,68 @@ def test_hike_public_availability_and_aliases_follow_title_policy(client: TestCl
 
 
 def test_invalid_localized_slug_is_a_blocker_and_never_appears_in_discovery(
-    client: TestClient,
+    reader_client: TestClient,
+    editor_client: TestClient,
 ) -> None:
     from sqlalchemy import update
 
     from knut_vandrar_backend.models.hike import HikeTranslation
     from tests.helpers import _db_session, _planned_payload, _save_translation
 
-    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
     owner = hike["id"]
-    assert _save_translation(client, "hike", "title", owner, "cs", "Lesní výlet").is_success
-    with _db_session(client) as db, db.begin():
+    assert _save_translation(editor_client, "hike", "title", owner, "cs", "Lesní výlet").is_success
+    with _db_session(editor_client) as db, db.begin():
         db.execute(
             update(HikeTranslation).where(HikeTranslation.locale_code == "cs").values(slug="")
         )
-    blockers = client.get(f"/api/hikes/{owner}/translation-readiness").json()
+    blockers = editor_client.get(f"/api/hikes/{owner}/translation-readiness").json()
     assert any(
         item["locale"] == "cs" and item["reason"] == "invalid_slug" and item["owner"]["id"] == owner
         for item in blockers
     )
-    public = {"Authorization": ""}
-    assert client.get(f"/api/hikes/{owner}?locale=cs", headers=public).status_code == 404
-    discovery = client.get("/api/discovery/hikes", headers=public).json()["items"]
+    assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
+    discovery = reader_client.get("/api/discovery/hikes").json()["items"]
     assert {item["locale"] for item in discovery[0]["translations"]} == {"en"}
 
 
-def test_editorial_focus_uses_identity_when_other_items_move(client: TestClient) -> None:
-    _, endpoint = location(client)
-    _, another = location(client, "Another park")
-    assert client.put(
+def test_editorial_focus_uses_identity_when_other_items_move(editor_client: TestClient) -> None:
+    _, endpoint = location(editor_client)
+    _, another = location(editor_client, "Another park")
+    assert editor_client.put(
         "/api/translations/policies/location/season_note",
         json={"configuration_id": None, "missing": "fallback"},
     ).is_success
     url = "/api/translations/editorial/manual"
-    first = client.get(url).json()
+    first = editor_client.get(url).json()
     assert first["total"] == 2 and first["position"] == 1 and first["previous"] is None
-    assert client.get("/api/translations/editorial-counts").json()["manual"] == 2
-    second = client.get(url, params={"focus": first["next"]}).json()
+    assert editor_client.get("/api/translations/editorial-counts").json()["manual"] == 2
+    second = editor_client.get(url, params={"focus": first["next"]}).json()
     assert second["total"] == 2 and second["position"] == 2
     first_endpoint = next(
         path for path in (endpoint, another) if path.endswith(first["item"]["owner_id"])
     )
-    assert change(client, first_endpoint, first["item"], action="save", text="Léto").is_success
-    half_done = client.get(url, params={"focus": first["item"]["key"]}).json()
+    assert change(
+        editor_client, first_endpoint, first["item"], action="save", text="Léto"
+    ).is_success
+    half_done = editor_client.get(url, params={"focus": first["item"]["key"]}).json()
     assert half_done["item"]["key"] == first["item"]["key"] and half_done["total"] == 2
     assert half_done["item"]["locale"] != first["item"]["locale"]
     assert change(
-        client, first_endpoint, half_done["item"], action="save", text="Sommar"
+        editor_client, first_endpoint, half_done["item"], action="save", text="Sommar"
     ).is_success
-    focused = client.get(url, params={"focus": second["item"]["key"]}).json()
+    focused = editor_client.get(url, params={"focus": second["item"]["key"]}).json()
     assert focused["item"]["key"] == second["item"]["key"]
     assert focused["total"] == 1 and focused["position"] == 1
-    moved = client.get(url, params={"focus": first["item"]["key"]}).json()
+    moved = editor_client.get(url, params={"focus": first["item"]["key"]}).json()
     assert moved["item"] is None and moved["next"] == focused["item"]["key"] and moved["total"] == 1
 
 
-def test_editorial_batch_is_atomic_and_keeps_unresolved_requests(client: TestClient) -> None:
-    owner, endpoint = location(client)
+def test_editorial_batch_is_atomic_and_keeps_unresolved_requests(editor_client: TestClient) -> None:
+    owner, endpoint = location(editor_client)
 
     def targets() -> dict[str, dict[str, Any]]:
-        return {unit["locale"]: unit for unit in client.get(endpoint).json()}
+        return {unit["locale"]: unit for unit in editor_client.get(endpoint).json()}
 
     def transition(unit: dict[str, Any], action: str, value: str | None = None) -> dict[str, Any]:
         return {
@@ -478,22 +502,26 @@ def test_editorial_batch_is_atomic_and_keeps_unresolved_requests(client: TestCli
         }
 
     for locale, value in (("sv", "Sommar"), ("cs", "Léto")):
-        assert change(client, endpoint, targets()[locale], action="save", text=value).is_success
-    assert edit_source(client, owner, "season_note", "Summer", "Autumn").is_success
-    assert change(client, endpoint, targets()["cs"], action="remove_protection").is_success
-    assert change(client, endpoint, targets()["cs"], action="request_retranslation").is_success
-    assert change(client, endpoint, targets()["cs"], action="protect").is_success
+        assert change(
+            editor_client, endpoint, targets()[locale], action="save", text=value
+        ).is_success
+    assert edit_source(editor_client, owner, "season_note", "Summer", "Autumn").is_success
+    assert change(editor_client, endpoint, targets()["cs"], action="remove_protection").is_success
+    assert change(
+        editor_client, endpoint, targets()["cs"], action="request_retranslation"
+    ).is_success
+    assert change(editor_client, endpoint, targets()["cs"], action="protect").is_success
     before = targets()
     edit = transition(before["sv"], "save", "Höst")
     promote = transition(before["cs"], "promote")
     assert (
-        client.patch(
+        editor_client.patch(
             endpoint, json={"changes": [edit, {**promote, "target_revision": None}]}
         ).status_code
         == 412
     )
     assert targets() == before
-    result = client.patch(endpoint, json={"changes": [edit, promote]})
+    result = editor_client.patch(endpoint, json={"changes": [edit, promote]})
     assert result.status_code == 200, result.text
     sv, cs = result.json()
     assert sv["target"] == "Höst" and sv["approved"] and sv["protected"]
@@ -503,29 +531,29 @@ def test_editorial_batch_is_atomic_and_keeps_unresolved_requests(client: TestCli
 
 
 def test_nested_translation_blockers_keep_child_identity_and_link_to_parent(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
     from tests.helpers import _planned_payload
 
-    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
     owner = hike["id"]
     names = {
-        name: client.post(
+        name: editor_client.post(
             "/api/achievements",
             json={"hike_id": owner, "icon": "trophy", "sort_order": 0, "english": {"title": name}},
         ).json()["id"]
         for name in ("Summit", "Beach")
     }
-    assert client.put(
+    assert editor_client.put(
         "/api/translations/policies/achievement/title",
         json={"configuration_id": None, "missing": "required"},
     ).is_success
-    focused = client.get("/api/translations/editorial/manual").json()["item"]
+    focused = editor_client.get("/api/translations/editorial/manual").json()["item"]
     assert focused["field_type"] == "achievement.title"
     assert focused["owner_id"] in names.values()
     assert focused["owner"]["entity"] == "hike"
     assert focused["owner"]["path"] == f"/admin/hikes/{owner}#achievements"
-    blockers = client.get(f"/api/hikes/{owner}/translation-readiness").json()
+    blockers = editor_client.get(f"/api/hikes/{owner}/translation-readiness").json()
     assert {
         item["nested_title"]: item["owner_id"]
         for item in blockers
@@ -593,20 +621,19 @@ def test_hike_section_saves_both_targets_against_the_new_source(
 
 
 def test_section_save_rolls_back_source_and_both_targets_on_second_target_failure(
-    client: TestClient, migrated_postgres: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient,
+    migrated_postgres: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from fastapi import HTTPException
 
     from knut_vandrar_backend.api import editing
-    from knut_vandrar_backend.database.dependencies import get_db
-    from knut_vandrar_backend.main import app
+    from knut_vandrar_backend.database import dependencies
 
-    def isolated_session() -> Iterator[Session]:
-        with migrated_postgres() as db:
-            yield db
-
-    monkeypatch.setitem(app.dependency_overrides, get_db, isolated_session)
-    response = client.post("/api/admin/tags", json={"english": {"name": "Original"}, "icon": "tag"})
+    monkeypatch.setattr(dependencies, "SessionLocal", migrated_postgres)
+    response = editor_client.post(
+        "/api/admin/tags", json={"english": {"name": "Original"}, "icon": "tag"}
+    )
     assert response.is_success, response.text
     owner = UUID(response.json()["id"])
     endpoint = f"/api/admin/tags/{owner}"
@@ -638,27 +665,27 @@ def test_section_save_rolls_back_source_and_both_targets_on_second_target_failur
 
     with monkeypatch.context() as patch:
         patch.setattr(editing, "apply_action", fail_second)
-        assert client.patch(endpoint, json=inputs).status_code == 422
+        assert editor_client.patch(endpoint, json=inputs).status_code == 422
     with migrated_postgres() as db:
         for locale in ("cs", "sv"):
             unit = read_unit(db, field, owner, locale)
             assert unit.source == "Original" and unit.target is None
-    success = client.patch(endpoint, json=inputs)
+    success = editor_client.patch(endpoint, json=inputs)
     assert success.is_success, success.text
     target_values: list[tuple[TargetLocale, str]] = [("cs", "Český text"), ("sv", "Svensk text")]
     with migrated_postgres() as db:
         for locale, value in target_values:
             unit = read_unit(db, field, owner, locale)
             assert unit.source == "New source" and unit.target == value and unit.approved
-    assert client.patch(endpoint, json=inputs).status_code == 412
+    assert editor_client.patch(endpoint, json=inputs).status_code == 412
 
 
 def test_normalization_forecasts_noop_actions_and_matches_protected_deletion(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
     from tests.helpers import _planned_payload
 
-    hike = client.post(
+    hike = editor_client.post(
         "/_test/published-hikes",
         json=_planned_payload(
             english={
@@ -671,14 +698,18 @@ def test_normalization_forecasts_noop_actions_and_matches_protected_deletion(
     field = "hike_geographic_label.geographic_label"
     endpoint = f"/api/translations/fields/hike_geographic_label/geographic_label/{hike['id']}"
     saved = change(
-        client, endpoint, read(client, endpoint), action="save", text="  Národní\u0085park "
+        editor_client,
+        endpoint,
+        read(editor_client, endpoint),
+        action="save",
+        text="  Národní\u0085park ",
     ).json()
     assert saved["target"] == "Národní park"
-    saved = change(client, endpoint, saved, action="revoke_approval").json()
+    saved = change(editor_client, endpoint, saved, action="revoke_approval").json()
     root = "/api/translations/normalize"
 
     def forecast(value: str) -> dict[str, Any]:
-        response = client.post(
+        response = editor_client.post(
             root,
             json=[
                 {
@@ -697,12 +728,12 @@ def test_normalization_forecasts_noop_actions_and_matches_protected_deletion(
     from knut_vandrar_backend.models.location import HikeGeographicLabel
     from knut_vandrar_backend.translations.content import set_source
 
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         owner = db.get(HikeGeographicLabel, UUID(hike["id"]))
         assert owner is not None
         set_source(db, "hike_geographic_label", owner, {"geographic_label": "Another park"})
         db.commit()
-    saved = read(client, endpoint)
+    saved = read(editor_client, endpoint)
     assert forecast(" Národní   park ") == {**expected, "action": "promote"}
     assert forecast("\u0085")["empty"] is True
     assert forecast("\ufeff") == {
@@ -711,7 +742,7 @@ def test_normalization_forecasts_noop_actions_and_matches_protected_deletion(
         "changed": True,
         "action": "save",
     }
-    assert change(client, endpoint, saved, action="save", text="\u0085").status_code == 409
+    assert change(editor_client, endpoint, saved, action="save", text="\u0085").status_code == 409
     assert change(
-        client, endpoint, saved, action="save", text="\u0085", confirm_protected_removal=True
+        editor_client, endpoint, saved, action="save", text="\u0085", confirm_protected_removal=True
     ).is_success

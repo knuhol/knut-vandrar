@@ -31,11 +31,11 @@ from tests.test_stage_management import create_template
     ],
 )
 def test_public_aborted_hike_uses_effective_endpoint_and_stage(
-    client: TestClient, direction: str, scope: str, boundary: bool, recorded: bool
+    editor_client: TestClient, direction: str, scope: str, boundary: bool, recorded: bool
 ) -> None:
-    place = location(client)
-    template = create_template(client, place, [1, 2, 3])
-    result = client.patch(
+    place = location(editor_client)
+    template = create_template(editor_client, place, [1, 2, 3])
+    result = editor_client.patch(
         f"/api/track-collections/{template.id}",
         json={
             "changes": [
@@ -58,7 +58,7 @@ def test_public_aborted_hike_uses_effective_endpoint_and_stage(
     if scope != "all":
         selected.update(start_stage=str(itinerary[0].id), end_stage=str(itinerary[-1].id))
     created = draft(
-        client,
+        editor_client,
         place,
         status="aborted",
         template=selected,
@@ -66,7 +66,7 @@ def test_public_aborted_hike_uses_effective_endpoint_and_stage(
     )
     hike_id = UUID(created["id"])
     path = f"/api/hikes/{hike_id}"
-    planned = client.get(path + "/planned-map").json()
+    planned = editor_client.get(path + "/planned-map").json()
     line = planned["lines"][0]
     longitude, latitude = (
         line[-1][:2] if boundary else [sum(point[i] for point in line[:2]) / 2 for i in range(2)]
@@ -84,8 +84,8 @@ def test_public_aborted_hike_uses_effective_endpoint_and_stage(
             stage = StageCompletion(hike_id=hike_id, track_id=itinerary[0].id)
             db.add(stage)
         stage.override_status = "completed"
-    admin = client.get(path).json()
-    public = client.get("/api/hikes/en/" + admin["translation"]["slug"]).json()
+    admin = editor_client.get(path).json()
+    public = editor_client.get("/api/hikes/en/" + admin["translation"]["slug"]).json()
     assert (public["end_longitude"], public["end_latitude"]) == pytest.approx((longitude, latitude))
     assert public["start_point"] == "Original start" and public["end_point"] is None
     assert (
@@ -96,8 +96,8 @@ def test_public_aborted_hike_uses_effective_endpoint_and_stage(
     assert public["route_direction"] == admin["route_direction"] == direction
     assert (public["distance_km"], public["ascent_m"]) == (admin["distance_km"], admin["ascent_m"])
     assert admin["end_point"] == "Planned finish" and admin["end_latitude"] == 60
-    assert client.get(path + "/stages").json()[0]["status"] == "completed"
-    mapped = client.get(path + "/planned-map").json()
+    assert editor_client.get(path + "/stages").json()[0]["status"] == "completed"
+    mapped = editor_client.get(path + "/planned-map").json()
     assert mapped["stop"] is not None
     assert mapped["lines"] == planned["lines"]
     if scope == "single":
@@ -109,21 +109,21 @@ def test_public_aborted_hike_uses_effective_endpoint_and_stage(
 
 
 def test_original_kml_and_gpx_commit_together_and_survive_failed_replacement(
-    client: TestClient, tmp_path: Path
+    editor_client: TestClient, tmp_path: Path
 ) -> None:
-    created = draft(client, location(client), status="completed")
+    created = draft(editor_client, location(editor_client), status="completed")
     identity = UUID(created["id"])
     path = f"/api/hikes/{identity}"
     original = _kml(_fix(0, 15), _fix(30, 15.01))
 
     def upload(recorded: bytes, mapshare: bytes) -> int:
-        return client.patch(
+        return editor_client.patch(
             path,
             json={
                 "changes": [],
                 "context": {"published": False, "status": "completed"},
                 "datasets": {
-                    "expected": client.get(path).json()["publication_revision"],
+                    "expected": editor_client.get(path).json()["publication_revision"],
                     "request_id": str(uuid4()),
                     "recorded": file(recorded),
                     "mapshare": file(mapshare, "original.kml"),
@@ -147,9 +147,9 @@ def test_original_kml_and_gpx_commit_together_and_survive_failed_replacement(
         )
 
 
-def test_route_upload_requests_are_bounded_before_parsing(client: TestClient) -> None:
+def test_route_upload_requests_are_bounded_before_parsing(editor_client: TestClient) -> None:
     size = HIKE_PATCH_BYTES + 1
-    response = client.patch(
+    response = editor_client.patch(
         f"/api/hikes/{uuid4()}", content=b"", headers={"Content-Length": str(size)}
     )
     assert response.status_code == 413

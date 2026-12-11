@@ -22,7 +22,7 @@ from knut_vandrar_backend.tracking.garmin import Fix, utc
 
 @pytest.mark.usefixtures("mapshare_ready")
 def test_first_fix_publishes_once_and_completion_clips_tracking(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    reader_client: TestClient, editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     factory = app.state.testing_session_local
     config = replace(settings, garmin_mapshare_username="fixture")
@@ -37,13 +37,13 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
         connection.create_function("pg_try_advisory_xact_lock", 1, lambda _: 1)
 
     path = "/api/settings/mapshare/discovery"
-    assert client.get(path, headers={"Authorization": ""}).status_code == 401
-    assert client.put("/api/settings/mapshare", json={"password": "fixture"}).is_success
-    arming = client.put(path, json={"armed": True})
+    assert reader_client.get(path).status_code == 401
+    assert editor_client.put("/api/settings/mapshare", json={"password": "fixture"}).is_success
+    arming = editor_client.put(path, json={"armed": True})
     assert arming.is_success, arming.text
     armed = arming.json()
     assert armed["armed_at"]
-    assert client.put(path, json={"armed": True}).json() == armed
+    assert editor_client.put(path, json={"armed": True}).json() == armed
     activation = datetime.now(UTC) - timedelta(hours=1)
     with factory.begin() as db:
         db.get(GarminSettings, 1).armed_at = activation
@@ -72,14 +72,14 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
         assert db.query(GarminPoint).count() == 3
         assert utc(hike.actual_start_at) == fix(0).recorded_at
         hike_id = hike.id
-    assert client.put(path, json={"armed": True}).status_code == 409
+    assert editor_client.put(path, json={"armed": True}).status_code == 409
     prefix = f"/api/hikes/{hike_id}"
-    assert client.get(prefix + "/planned-map").json()["tracking_only"]
+    assert editor_client.get(prefix + "/planned-map").json()["tracking_only"]
     assert (
-        client.get(prefix + "/tracking-progress").json()["position"]["coordinates"]
+        editor_client.get(prefix + "/tracking-progress").json()["position"]["coordinates"]
         == fix(20).data["coordinates"]
     )
-    field_view = client.get("/api/admin/field").json()["ongoing"]
+    field_view = editor_client.get("/api/admin/field").json()["ongoing"]
     assert field_view["stages"] is None
     assert (
         utc(datetime.fromisoformat(field_view["hiking_progress"]["first_recorded_at"]))
@@ -87,10 +87,10 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
     )
     assert field_view["hiking_progress"]["average_metres_per_day"] is None
     cutoff = fix(15).recorded_at.isoformat()
-    preview = client.post(prefix + "/completion-preview", params={"cutoff": cutoff})
+    preview = editor_client.post(prefix + "/completion-preview", params={"cutoff": cutoff})
     assert preview.is_success, preview.text
     assert preview.json()["retained_points"] == 2
-    result = client.patch(
+    result = editor_client.patch(
         prefix,
         json={
             "context": {"published": True, "status": "ongoing"},
@@ -103,23 +103,25 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
     )
     assert result.is_success, result.text
     assert datetime.fromisoformat(result.json()["actual_end_at"]) == fix(10).recorded_at
-    assert client.get(prefix + "/planned-map").json()["finish"] == fix(10).data["coordinates"]
-    assert client.get(prefix + "/tracking-progress").status_code == 404
+    assert (
+        editor_client.get(prefix + "/planned-map").json()["finish"] == fix(10).data["coordinates"]
+    )
+    assert editor_client.get(prefix + "/tracking-progress").status_code == 404
     with factory() as db:
         assert db.query(GarminPoint).count() == 3
-    assert client.get(path).json()["armed_at"] is None
+    assert editor_client.get(path).json()["armed_at"] is None
 
 
 @pytest.mark.usefixtures("mapshare_ready")
-def test_manually_started_hike_without_fixes_keeps_entered_end(client: TestClient) -> None:
+def test_manually_started_hike_without_fixes_keeps_entered_end(editor_client: TestClient) -> None:
     start = "2026-09-17T08:00:00Z"
     end = "2026-09-17T10:30:00Z"
     from tests.test_kv55_domain import publishable_plan
 
-    hike_id, _, _ = publishable_plan(client)
+    hike_id, _, _ = publishable_plan(editor_client)
     field = f"/api/admin/field/{hike_id}"
-    assert client.post(field + "/start").is_success
-    result = client.patch(
+    assert editor_client.post(field + "/start").is_success
+    result = editor_client.patch(
         f"/api/hikes/{hike_id}",
         json={
             "context": {"published": True, "status": "ongoing"},
@@ -136,17 +138,17 @@ def test_manually_started_hike_without_fixes_keeps_entered_end(client: TestClien
 
 @pytest.mark.parametrize("initial_role", ["planning", "recorded"])
 def test_optimised_actual_route_replaces_the_existing_template(
-    client: TestClient, initial_role: str
+    editor_client: TestClient, initial_role: str
 ) -> None:
     from tests.test_garmin_tracking import GPX
     from tests.test_kv55_domain import file, location
 
     planning = {"planning": file(GPX), "direction": "forward"} if initial_role == "planning" else {}
-    created = client.post(
+    created = editor_client.post(
         "/api/hike-imports",
         json={
             "request_id": str(uuid4()),
-            "location_id": location(client),
+            "location_id": location(editor_client),
             "status": "completed",
             "recorded": file(GPX),
             "template": {
@@ -160,7 +162,7 @@ def test_optimised_actual_route_replaces_the_existing_template(
     assert created.is_success, created.text
     hike_id = UUID(created.json()["id"])
     path = f"/api/hikes/{hike_id}"
-    old = client.get(path).json()
+    old = editor_client.get(path).json()
     with app.state.testing_session_local.begin() as db:
         original = db.scalar(
             select(TrackRoute).where(TrackRoute.collection_id == UUID(old["track_collection_id"]))
@@ -169,7 +171,7 @@ def test_optimised_actual_route_replaces_the_existing_template(
         old_digest = original.digest
 
     updated = GPX.replace(b'lon="15.04"', b'lon="15.011"')
-    changed = client.put(
+    changed = editor_client.put(
         f"/api/hike-imports/{hike_id}/datasets/recorded",
         json={
             "request_id": str(uuid4()),
@@ -178,9 +180,9 @@ def test_optimised_actual_route_replaces_the_existing_template(
         },
     )
     assert changed.is_success, changed.text
-    loaded = client.get(path).json()
+    loaded = editor_client.get(path).json()
     assert loaded["track_collection_id"] == old["track_collection_id"]
-    replacement = client.put(
+    replacement = editor_client.put(
         f"/api/hike-imports/{hike_id}/template",
         json={
             "request_id": str(uuid4()),
@@ -216,7 +218,7 @@ def test_visual_gap_boundary(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    reader_client: TestClient, editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.tracking.imported_evidence import ImportedEvidence
 
@@ -256,10 +258,9 @@ def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
         )
 
     path = f"/api/hikes/{hike_id}"
-    anonymous = {"Authorization": ""}
-    empty = client.get(path + "/planned-map", headers=anonymous)
+    empty = reader_client.get(path + "/planned-map")
     assert empty.status_code == 204 and empty.headers["Cache-Control"] == "no-store"
-    empty_progress = client.get(path + "/tracking-progress", headers=anonymous)
+    empty_progress = reader_client.get(path + "/tracking-progress")
     assert empty_progress.status_code == 200
     empty_data = empty_progress.json()
     assert empty_data["status"] == "stopped"
@@ -269,10 +270,8 @@ def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
     with factory.begin() as db:
         db.add_all([point(hike_id, 0, 5), point(hike_id, 60, 6)])
     for locale in ("en", "cs", "sv"):
-        map_data = client.get(path + "/planned-map", params={"locale": locale}, headers=anonymous)
-        progress = client.get(
-            path + "/tracking-progress", params={"locale": locale}, headers=anonymous
-        )
+        map_data = reader_client.get(path + "/planned-map", params={"locale": locale})
+        progress = reader_client.get(path + "/tracking-progress", params={"locale": locale})
         assert map_data.json()["lines"] == [[[5, 50], [6, 50]]]
         progress_data = progress.json()
         assert progress_data["status"] == "stopped"
@@ -286,8 +285,8 @@ def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
         hike = db.get_one(Hike, hike_id)
         hike.status = HikeStatus.COMPLETED
         hike.published = False
-    assert client.get(path + "/planned-map", headers=anonymous).status_code == 404
-    assert client.get(path + "/tracking-progress", headers=anonymous).status_code == 404
+    assert reader_client.get(path + "/planned-map").status_code == 404
+    assert reader_client.get(path + "/tracking-progress").status_code == 404
 
 
 def discovery_fixture(db: Session, start: datetime) -> Hike:

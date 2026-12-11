@@ -26,13 +26,13 @@ pytestmark = pytest.mark.usefixtures("mapshare_ready")
 
 
 def test_standalone_checks_only_saved_feed_and_invalidates_on_change(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    reader_client: TestClient, editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert client.get(OPERATIONS, headers={"Authorization": ""}).status_code == 401
-    assert client.post(TEST, headers={"Authorization": ""}).status_code == 401
-    tested = client.post(TEST).json()
+    assert reader_client.get(OPERATIONS).status_code == 401
+    assert reader_client.post(TEST).status_code == 401
+    tested = editor_client.post(TEST).json()
     assert tested["status"] == "empty"
-    current = client.get(OPERATIONS).json()
+    current = editor_client.get(OPERATIONS).json()
     assert current["verification"] == tested
     assert current["last_poll_attempt"] is None
     assert current["discovery"]["armed_at"] is None
@@ -43,22 +43,22 @@ def test_standalone_checks_only_saved_feed_and_invalidates_on_change(
         assert password == "replacement"
         return [Fix("test", end, end, {"valid": True, "coordinates": [14, 58]})]
 
-    assert client.put(MAPSHARE, json={"password": "replacement"}).is_success
-    assert client.get(OPERATIONS).json()["verification"] is None
+    assert editor_client.put(MAPSHARE, json={"password": "replacement"}).is_success
+    assert editor_client.get(OPERATIONS).json()["verification"] is None
     assert (
-        client.post(
+        editor_client.post(
             TEST, params={"configuration_revision": current["configuration_revision"]}
         ).status_code
         == 409
     )
     assert (
-        client.post(
+        editor_client.post(
             TEST, json={"configuration_revision": current["configuration_revision"]}
         ).status_code
         == 409
     )
     monkeypatch.setattr(connection, "fetch_fixes", read_feed)
-    tested = client.post(TEST).json()
+    tested = editor_client.post(TEST).json()
     assert tested["status"] == "connected"
     with app.state.testing_session_local.begin() as db:
         assert db.query(Hike).count() == db.query(GarminPoint).count() == 0
@@ -78,34 +78,38 @@ def test_standalone_checks_only_saved_feed_and_invalidates_on_change(
     ],
 )
 def test_failed_fresh_check_leaves_activation_unchanged(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, error: Exception, status: str, reason: str
+    editor_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    status: str,
+    reason: str,
 ) -> None:
     from tests.test_kv55_domain import publishable_plan
 
-    hike_id, _, _ = publishable_plan(client)
-    assert client.post(TEST).json()["status"] == "empty"
+    hike_id, _, _ = publishable_plan(editor_client)
+    assert editor_client.post(TEST).json()["status"] == "empty"
 
     def failed(*_: object) -> list[Fix]:
         raise error
 
     monkeypatch.setattr(connection, "fetch_fixes", failed)
-    assert client.put(DISCOVERY, json={"armed": True}).status_code == 409
-    tested = client.post(TEST).json()
+    assert editor_client.put(DISCOVERY, json={"armed": True}).status_code == 409
+    tested = editor_client.post(TEST).json()
     assert tested["status"] == status and reason in tested["detail"]
-    assert client.get(OPERATIONS).json()["verification"] == tested
-    assert not client.get(OPERATIONS).json()["polling_expected"]
-    start = client.post(f"/api/admin/field/{hike_id}/start")
+    assert editor_client.get(OPERATIONS).json()["verification"] == tested
+    assert not editor_client.get(OPERATIONS).json()["polling_expected"]
+    start = editor_client.post(f"/api/admin/field/{hike_id}/start")
     assert start.status_code == 204, start.text
-    assert client.get(f"/api/hikes/{hike_id}").json()["status"] == "ongoing"
+    assert editor_client.get(f"/api/hikes/{hike_id}").json()["status"] == "ongoing"
 
 
 def test_active_connection_edit_preserves_saved_configuration_and_lifecycle_on_failure(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests.test_kv55_domain import publishable_plan
 
-    armed = client.put(DISCOVERY, json={"armed": True}).json()["armed_at"]
-    hike_id, _, _ = publishable_plan(client)
+    armed = editor_client.put(DISCOVERY, json={"armed": True}).json()["armed_at"]
+    hike_id, _, _ = publishable_plan(editor_client)
     start = f"/api/admin/field/{hike_id}/start"
 
     def verify(_url: str, password: str, *_: object) -> list[Fix]:
@@ -115,34 +119,37 @@ def test_active_connection_edit_preserves_saved_configuration_and_lifecycle_on_f
 
     monkeypatch.setattr(connection, "fetch_fixes", verify)
     body = {"password": "wrong", "tracking_interval_minutes": 15}
-    assert client.put(MAPSHARE, json=body).status_code == 409
-    configuration = client.get(MAPSHARE).json()
+    assert editor_client.put(MAPSHARE, json=body).status_code == 409
+    configuration = editor_client.get(MAPSHARE).json()
     assert configuration.pop("configuration_revision")
     assert configuration == {"password": "fixture", "tracking_interval_minutes": 10}
-    assert client.post(start).status_code == 409
-    assert client.get(DISCOVERY).json()["armed_at"] == armed
+    assert editor_client.post(start).status_code == 409
+    assert editor_client.get(DISCOVERY).json()["armed_at"] == armed
     for password in ("working", "wrong"):
-        result = client.put(MAPSHARE, json={**body, "password": password})
+        result = editor_client.put(MAPSHARE, json={**body, "password": password})
         assert result.status_code == (200 if password == "working" else 409)
 
-    assert client.post(start).status_code == 409
-    assert client.get(DISCOVERY).json()["armed_at"] == armed
-    assert client.put(DISCOVERY, json={"armed": False, "expected_armed_at": armed}).is_success
-    assert client.post(start).is_success
-    current = client.get(OPERATIONS).json()
+    assert editor_client.post(start).status_code == 409
+    assert editor_client.get(DISCOVERY).json()["armed_at"] == armed
+    assert editor_client.put(
+        DISCOVERY, json={"armed": False, "expected_armed_at": armed}
+    ).is_success
+    assert editor_client.post(start).is_success
+    current = editor_client.get(OPERATIONS).json()
     assert current["ongoing_hike"]["id"] == hike_id
     assert current["discovery"] == {"ongoing": True, "armed_at": None, "can_arm": False}
     assert current["polling_expected"] and current["polling_health"] == "waiting"
-    assert client.put(DISCOVERY, json={"armed": True}).status_code == 409
+    assert editor_client.put(DISCOVERY, json={"armed": True}).status_code == 409
     assert (
-        client.put(DISCOVERY, json={"armed": False, "expected_armed_at": armed}).status_code == 409
+        editor_client.put(DISCOVERY, json={"armed": False, "expected_armed_at": armed}).status_code
+        == 409
     )
-    assert client.put(MAPSHARE, json=body).status_code == 409
-    assert client.get(MAPSHARE).json()["password"] == "working"
+    assert editor_client.put(MAPSHARE, json=body).status_code == 409
+    assert editor_client.get(MAPSHARE).json()["password"] == "working"
 
 
 def test_discovery_recovers_and_hands_polling_to_the_hike(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from sqlite3 import Connection
 
@@ -159,7 +166,9 @@ def test_discovery_recovers_and_hands_polling_to_the_hike(
     def register_lock(dbapi: Connection, *_: object) -> None:
         dbapi.create_function("pg_try_advisory_xact_lock", 1, lambda _: 1)
 
-    armed = datetime.fromisoformat(client.put(DISCOVERY, json={"armed": True}).json()["armed_at"])
+    armed = datetime.fromisoformat(
+        editor_client.put(DISCOVERY, json={"armed": True}).json()["armed_at"]
+    )
     now = armed + timedelta(minutes=5)
     stamp = armed + timedelta(minutes=1)
     point = Fix("recovered", stamp, now, {"valid": True, "coordinates": [14, 58]})
@@ -180,14 +189,14 @@ def test_discovery_recovers_and_hands_polling_to_the_hike(
     monkeypatch.setattr(worker, "fetch_fixes", fetch)
     monkeypatch.setattr(worker, "datetime", Clock)
     worker.poll()
-    failed = client.get(OPERATIONS).json()
+    failed = editor_client.get(OPERATIONS).json()
     assert failed["polling_health"] == "failed"
     assert failed["last_poll_attempt"] and failed["last_successful_poll"] is None
     assert "timed out" in failed["poll_error"]
     assert failed["discovery"]["armed_at"] and not failed["ongoing_hike"]
     now += timedelta(seconds=configured.garmin_poll_seconds)
     worker.poll()
-    recovered = client.get(OPERATIONS).json()
+    recovered = editor_client.get(OPERATIONS).json()
     assert windows[0][0] == windows[1][0] == armed
     assert recovered["polling_health"] == "healthy" and recovered["poll_error"] is None
     assert recovered["last_successful_poll"]
@@ -200,13 +209,13 @@ def test_discovery_recovers_and_hands_polling_to_the_hike(
 
 
 def test_password_values_are_absent_from_validation_conflicts_and_diagnostics(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     saved = "private-test-value"
-    assert client.put(MAPSHARE, json={"password": saved}).is_success
-    invalid = client.put(MAPSHARE, json={"password": saved * 20})
+    assert editor_client.put(MAPSHARE, json={"password": saved}).is_success
+    invalid = editor_client.put(MAPSHARE, json={"password": saved * 20})
     assert invalid.status_code == 422 and saved not in invalid.text
-    conflict = client.patch(
+    conflict = editor_client.patch(
         MAPSHARE, json={"changes": [{"path": ["password"], "before": "old", "value": "new"}]}
     )
     assert conflict.status_code == 412 and saved not in conflict.text
@@ -216,13 +225,13 @@ def test_password_values_are_absent_from_validation_conflicts_and_diagnostics(
         raise ValueError(f"Untrusted upstream detail: {saved}")
 
     monkeypatch.setattr(connection, "fetch_fixes", fail)
-    result = client.post(TEST)
+    result = editor_client.post(TEST)
     assert result.json()["status"] == "feed_failed" and saved not in result.text
-    assert client.get(OPERATIONS).json()["verification"] == result.json()
+    assert editor_client.get(OPERATIONS).json()["verification"] == result.json()
 
 
 def test_discovery_enriches_localized_titles_without_queuing_paid_work(
-    client: TestClient,
+    editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     factory = app.state.testing_session_local
@@ -258,12 +267,12 @@ def test_discovery_enriches_localized_titles_without_queuing_paid_work(
         assert titles == {"en": "Forest", "sv": "Skogen", "cs": "Forest"}
         (job,) = db.scalars(select(TranslationJob))
         assert job.id == existing_id and job.status == "queued"
-    units = client.get(f"/api/translations/fields/hike/title/{hike_id}").json()
+    units = editor_client.get(f"/api/translations/fields/hike/title/{hike_id}").json()
     assert len(units) == 2
     for unit in units:
         assert unit["protected"] and unit["approved"] and unit["freshness"] == "current"
         assert unit["provider"] is None
-    response = client.post(
+    response = editor_client.post(
         "/api/translations/models/submit",
         json={"model": "test-model", "confirm_paid": True, "authorized_count": 1},
     )
@@ -271,15 +280,15 @@ def test_discovery_enriches_localized_titles_without_queuing_paid_work(
 
 
 def test_planned_hike_with_imported_points_never_reports_live_tracking(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from uuid import UUID
 
     from knut_vandrar_backend.api import tracking
 
     monkeypatch.setattr(tracking, "settings", replace(settings, garmin_mapshare_username="fixture"))
-    assert client.put(MAPSHARE, json={"password": "fixture"}).is_success
-    hike_id = client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    assert editor_client.put(MAPSHARE, json={"password": "fixture"}).is_success
+    hike_id = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
     now = datetime.now(UTC)
     with app.state.testing_session_local.begin() as db:
         db.add(
@@ -291,13 +300,13 @@ def test_planned_hike_with_imported_points_never_reports_live_tracking(
                 data={"valid": True, "coordinates": [14, 58]},
             )
         )
-    progress = client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
+    progress = editor_client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
     assert progress["status"] == "notStarted"
     assert progress["tracking_interval_minutes"] is None
 
 
 def test_start_ignores_saved_import_end_and_keeps_imported_points(
-    client: TestClient,
+    editor_client: TestClient,
     tmp_path: Path,
 ) -> None:
     from uuid import UUID
@@ -307,7 +316,7 @@ def test_start_ignores_saved_import_end_and_keeps_imported_points(
     from knut_vandrar_backend.tracking.legacy_evidence import store_legacy_evidence
     from tests.test_kv55_domain import publishable_plan
 
-    ident, _, _ = publishable_plan(client)
+    ident, _, _ = publishable_plan(editor_client)
     hike_id = UUID(ident)
     now = datetime.now(UTC)
     with app.state.testing_session_local.begin() as db:
@@ -322,19 +331,19 @@ def test_start_ignores_saved_import_end_and_keeps_imported_points(
         )
         digest = store_legacy_evidence(tmp_path / "media", "mapshare", [fix])
         db.add(HikeLegacyEvidence(hike_id=hike_id, source="mapshare", digest=digest))
-    response = client.post(f"/api/admin/field/{hike_id}/start")
+    response = editor_client.post(f"/api/admin/field/{hike_id}/start")
     assert response.status_code == 204, response.text
-    row = client.get(f"/api/hikes/{hike_id}").json()
+    row = editor_client.get(f"/api/hikes/{hike_id}").json()
     assert row["tracking_end_at"] is None
     assert row["actual_start_at"] is None
     assert row["awaiting_departure"] is True
-    assert client.get(OPERATIONS).json()["last_tracking_point"] is None
+    assert editor_client.get(OPERATIONS).json()["last_tracking_point"] is None
     with app.state.testing_session_local() as db:
         assert db.get(HikeLegacyEvidence, (hike_id, "mapshare")) is not None
 
 
 def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(
-    client: TestClient,
+    editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from tests.helpers import _save_translation
@@ -350,11 +359,11 @@ def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(
             db, config, Fix("first", stamp, stamp, {"valid": True, "coordinates": [15, 59]})
         )
         owner = str(hike.id)
-    assert _save_translation(client, "hike", "title", owner, "sv", "Min vandring").is_success
+    assert _save_translation(editor_client, "hike", "title", owner, "sv", "Min vandring").is_success
     discovery.enrich_discovery()
     fields = {
         item["locale"]: item
-        for item in client.get(f"/api/translations/fields/hike/title/{owner}").json()
+        for item in editor_client.get(f"/api/translations/fields/hike/title/{owner}").json()
     }
     assert fields["sv"]["target"] == "Min vandring" and fields["sv"]["freshness"] == "outdated"
     assert fields["cs"]["target"].startswith("Forest · ") and fields["cs"]["freshness"] == "current"
@@ -367,7 +376,7 @@ def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(
 
 
 def test_discovery_keeps_matching_area_and_enforces_required_languages(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    reader_client: TestClient, editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.models.enums import LocationKind
     from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
@@ -392,35 +401,37 @@ def test_discovery_keeps_matching_area_and_enforces_required_languages(
         )
         owner, area_id = str(hike.id), str(area.id)
         assert hike.location_id == area.id and hike.published
-    public = {"Authorization": ""}
-    assert client.get(f"/api/hikes/{owner}?locale=en", headers=public).is_success
-    assert client.get(f"/api/hikes/{owner}?locale=sv", headers=public).status_code == 404
-    assert client.get(f"/api/hikes/{owner}?locale=cs", headers=public).status_code == 404
-    assert _save_translation(client, "location", "name", area_id, "sv", "Skogen").is_success
-    assert client.get(f"/api/hikes/{owner}?locale=sv", headers=public).is_success
-    assert client.get(f"/api/hikes/{owner}?locale=cs", headers=public).status_code == 404
-    assert client.get("/api/translations/processing").json()["jobs"]["total"] == 0
+    assert reader_client.get(f"/api/hikes/{owner}?locale=en").is_success
+    assert reader_client.get(f"/api/hikes/{owner}?locale=sv").status_code == 404
+    assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
+    assert _save_translation(editor_client, "location", "name", area_id, "sv", "Skogen").is_success
+    assert reader_client.get(f"/api/hikes/{owner}?locale=sv").is_success
+    assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
+    assert editor_client.get("/api/translations/processing").json()["jobs"]["total"] == 0
 
 
 def test_mapshare_credential_requires_admin_and_is_written_only_as_ciphertext(
-    client: TestClient,
+    reader_client: TestClient,
+    editor_client: TestClient,
 ) -> None:
     private = "synthetic-round-trip-fixture"
-    assert client.put(MAPSHARE, json={"password": private, "active": True}).status_code == 422
+    assert (
+        editor_client.put(MAPSHARE, json={"password": private, "active": True}).status_code == 422
+    )
     for route in (MAPSHARE, OPERATIONS):
-        response = client.get(route, headers={"Authorization": ""})
+        response = reader_client.get(route)
         assert response.status_code == 401 and private not in response.text
-    result = client.put(MAPSHARE, json={"password": private})
+    result = editor_client.put(MAPSHARE, json={"password": private})
     assert result.is_success and result.headers["Cache-Control"] == "no-store"
-    result = client.get(MAPSHARE)
+    result = editor_client.get(MAPSHARE)
     assert result.json()["password"] == private and result.headers["Cache-Control"] == "no-store"
-    status = client.get(OPERATIONS)
+    status = editor_client.get(OPERATIONS)
     assert status.json()["configuration_revision"] == result.json()["configuration_revision"]
     assert private not in status.text and "password" not in status.json()
     with app.state.testing_session_local.begin() as db:
         config = db.get_one(GarminSettings, 1)
         ciphertext = config.password_ciphertext
         assert ciphertext and private not in ciphertext and config.password == private
-    assert client.put(MAPSHARE, json={"password": private}).is_success
+    assert editor_client.put(MAPSHARE, json={"password": private}).is_success
     with app.state.testing_session_local.begin() as db:
         assert db.get_one(GarminSettings, 1).password_ciphertext == ciphertext

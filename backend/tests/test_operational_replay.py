@@ -3,7 +3,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, tzinfo
-from os import getenv
 from pathlib import Path
 from threading import Barrier
 from typing import Self
@@ -71,7 +70,11 @@ def replay_root(tmp_path: Path) -> Path:
 
 
 def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, replay_root: Path
+    reader_client: TestClient,
+    editor_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    replay_root: Path,
 ) -> None:
     local = replace(
         settings,
@@ -100,8 +103,8 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     from tests.helpers import _save_translation
     from tests.test_kv55_domain import publishable_plan
 
-    fixture_hike_id, _, tag_id = publishable_plan(client)
-    with _db_session(client) as db, db.begin():
+    fixture_hike_id, _, tag_id = publishable_plan(editor_client)
+    with _db_session(editor_client) as db, db.begin():
         fixture_hike = db.get_one(Hike, UUID(fixture_hike_id))
         source = Hike(
             id=SOURCE,
@@ -184,27 +187,29 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         db.add(GarminSettings(id=1, password="saved-password"))
     for language in ("cs", "sv"):
         assert _save_translation(
-            client, "hike", "title", str(SOURCE), language, "Fixture hike"
+            editor_client, "hike", "title", str(SOURCE), language, "Fixture hike"
         ).is_success
         assert _save_translation(
-            client, "hike", "summary_markdown", str(SOURCE), language, "Fixture."
+            editor_client, "hike", "summary_markdown", str(SOURCE), language, "Fixture."
         ).is_success
-    assert client.get(TOOLS + "/sources", headers={"Authorization": ""}).status_code == 401
-    original_cover = _select_uploaded_cover(client, str(SOURCE), _png_image((900, 600)))
-    assert client.get(TOOLS + "/sources").json() == [{"id": str(SOURCE), "title": "Fixture hike"}]
-    historical = client.get(f"/api/hikes/{SOURCE}/tracking-replay").json()
+    assert reader_client.get(TOOLS + "/sources").status_code == 401
+    original_cover = _select_uploaded_cover(editor_client, str(SOURCE), _png_image((900, 600)))
+    assert editor_client.get(TOOLS + "/sources").json() == [
+        {"id": str(SOURCE), "title": "Fixture hike"}
+    ]
+    historical = editor_client.get(f"/api/hikes/{SOURCE}/tracking-replay").json()
     assert datetime.fromisoformat(historical["start"]) == recording.start
-    duplicate = client.post(f"{TOOLS}/sources/{SOURCE}")
+    duplicate = editor_client.post(f"{TOOLS}/sources/{SOURCE}")
     assert duplicate.status_code == 201 and duplicate.json()["title"] == "Replay — Fixture hike"
     hike_id = UUID(duplicate.json()["id"])
     assert (
-        next(row for row in client.get(FIELD).json()["planned"] if row["id"] == str(hike_id))[
-            "replay_test"
-        ]["valid_until"]
+        next(
+            row for row in editor_client.get(FIELD).json()["planned"] if row["id"] == str(hike_id)
+        )["replay_test"]["valid_until"]
         is None
     )
-    assert client.get(f"/api/hikes/{hike_id}/tracking-replay").status_code == 404
-    with _db_session(client) as db:
+    assert editor_client.get(f"/api/hikes/{hike_id}/tracking-replay").status_code == 404
+    with _db_session(editor_client) as db:
         row = db.get(Hike, hike_id)
         assert row and row.track_collection_id != source_id and row.published
         assert row.actual_start_at is None and row.actual_end_at is None
@@ -238,28 +243,36 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     for module in (field, replay, replay_api):
         monkeypatch.setattr(module, "datetime", Clock)
     start_path = f"{FIELD}/{hike_id}/start"
-    assert client.post(start_path, json={"configuration_revision": "fixture"}).status_code == 409
-    assert client.post(f"{FIELD}/{hike_id}/replay-test").is_success
-    assert client.post(start_path, json={"configuration_revision": "fixture"}).status_code == 204
-    anonymous = {"Authorization": ""}
-    assert client.get("/api/hikes/ongoing", headers=anonymous).json() is None
-    assert client.get("/api/hikes/ongoing").json()["id"] == str(hike_id)
+    assert (
+        editor_client.post(start_path, json={"configuration_revision": "fixture"}).status_code
+        == 409
+    )
+    assert editor_client.post(f"{FIELD}/{hike_id}/replay-test").is_success
+    assert (
+        editor_client.post(start_path, json={"configuration_revision": "fixture"}).status_code
+        == 204
+    )
+    assert reader_client.get("/api/hikes/ongoing").json() is None
+    assert editor_client.get("/api/hikes/ongoing").json()["id"] == str(hike_id)
     announcement_path = "/api/hikes/ongoing?include_announcement=true"
-    assert client.get(announcement_path, headers=anonymous).json() is None
-    preview = client.get(announcement_path)
+    assert reader_client.get(announcement_path).json() is None
+    preview = editor_client.get(announcement_path)
     assert preview.json()["id"] == str(hike_id)
     assert preview.json()["announcement"]["private_cover"] is True
     assert preview.headers["Cache-Control"] == "private, no-store"
     cover = preview.json()["announcement"]["cover_sources"]["card"]
     assert f"/{hike_id}/cover-image" in cover
-    assert client.get(cover, headers=anonymous).status_code == 404
-    assert client.get(cover).content == client.get(original_cover["cover_sources"]["card"]).content
+    assert reader_client.get(cover).status_code == 404
+    assert (
+        editor_client.get(cover).content
+        == editor_client.get(original_cover["cover_sources"]["card"]).content
+    )
     thumbnail = preview.json()["announcement"]["cover_sources"]["thumbnail"]
     assert f"/{hike_id}/cover-image" in thumbnail
-    assert client.get(thumbnail, headers=anonymous).status_code == 404
+    assert reader_client.get(thumbnail).status_code == 404
     assert (
-        client.get(thumbnail).content
-        == client.get(original_cover["cover_sources"]["thumbnail"]).content
+        editor_client.get(thumbnail).content
+        == editor_client.get(original_cover["cover_sources"]["thumbnail"]).content
     )
     private_hike_path = f"/api/hikes/{hike_id}"
     for path in (
@@ -267,37 +280,33 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         private_hike_path + "/planned-map",
         private_hike_path + "/overnight-stays",
     ):
-        assert client.get(path, headers=anonymous).status_code == 404
+        assert reader_client.get(path).status_code == 404
     assert not any(
-        item["id"] == str(hike_id)
-        for item in client.get("/api/hikes", headers=anonymous).json()["items"]
+        item["id"] == str(hike_id) for item in reader_client.get("/api/hikes").json()["items"]
     )
     with monkeypatch.context() as outside_local:
         outside_local.setattr(replay, "settings", replace(local, deployment_environment="dev"))
-        assert client.get("/api/hikes/ongoing").json() is None
-    assert client.post("/api/settings/mapshare/connection-test").status_code == 409
-    assert client.put(FIELD + "/discovery", json={"armed": True}).status_code == 409
-    assert client.delete(f"/api/hikes/{hike_id}").status_code == 409
+        assert editor_client.get("/api/hikes/ongoing").json() is None
+    assert editor_client.post("/api/settings/mapshare/connection-test").status_code == 409
+    assert editor_client.put(FIELD + "/discovery", json={"armed": True}).status_code == 409
+    assert editor_client.delete(f"/api/hikes/{hike_id}").status_code == 409
 
     controls = f"{TOOLS}/{hike_id}/control"
     public = f"/api/hikes/{hike_id}/operational-replay"
     with monkeypatch.context() as production:
         production.setattr(replay, "settings", replace(local, deployment_environment="prod"))
-        assert client.get(f"{TOOLS}/sources").status_code == 404
-        assert client.get(public).status_code == 404
-    assert (
-        client.post(controls, json={"action": "pause"}, headers={"Authorization": ""}).status_code
-        == 401
-    )
+        assert editor_client.get(f"{TOOLS}/sources").status_code == 404
+        assert editor_client.get(public).status_code == 404
+    assert reader_client.post(controls, json={"action": "pause"}).status_code == 401
 
     def command(action: str) -> replay.ReplayState:
-        response = client.post(controls, json={"action": action})
+        response = editor_client.post(controls, json={"action": action})
         assert response.is_success, response.text
         return replay.ReplayState.model_validate(response.json())
 
     # Races use the separate native test. Advance deterministic transactions here.
     def advance_to(at: datetime) -> None:
-        with _db_session(client) as db, db.begin():
+        with _db_session(editor_client) as db, db.begin():
             current = db.get(Hike, hike_id)
             session = db.get(HikeReplay, hike_id)
             assert current and session and session.position and session.running_since
@@ -327,12 +336,12 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     first = expected_nights[0]
     provisional_at = first.arrival + POLICY.provisional_delay(first.arrival.astimezone(zone).hour)
     advance_to(provisional_at + timedelta(minutes=5))
-    ongoing = client.get(FIELD).json()["ongoing"]
-    assert client.get(public, headers={"Authorization": ""}).status_code == 401
-    assert ongoing["replay"] == client.get(public).json()
+    ongoing = editor_client.get(FIELD).json()["ongoing"]
+    assert reader_client.get(public).status_code == 401
+    assert ongoing["replay"] == editor_client.get(public).json()
     progress_path = f"/api/hikes/{hike_id}/tracking-progress"
-    assert client.get(progress_path, headers={"Authorization": ""}).status_code == 404
-    progress = client.get(progress_path).json()
+    assert reader_client.get(progress_path).status_code == 404
+    progress = editor_client.get(progress_path).json()
     assert progress["operational_replay"] == ongoing["replay"]
     assert ongoing["stages"]["completed"] >= 1
     assert ongoing["tracking"]["polling_health"] is None
@@ -341,14 +350,14 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     assert not night["confirmed"]
     assert night["arrival_at"]
     advance_to(first.arrival + timedelta(hours=12))
-    (confirmed,) = client.get(FIELD).json()["ongoing"]["attention"]
+    (confirmed,) = editor_client.get(FIELD).json()["ongoing"]["attention"]
     assert confirmed["id"] == night["id"] and confirmed["confirmed"] and confirmed["ongoing"]
 
     accumulated = []
     for candidate in expected_nights:
         assert candidate.departure is not None
         advance_to(candidate.departure + timedelta(minutes=1))
-        completed = client.get(FIELD).json()["ongoing"]["attention"]
+        completed = editor_client.get(FIELD).json()["ongoing"]["attention"]
         accumulated.append(candidate.day.isoformat())
         assert [item["date"] for item in completed] == list(reversed(accumulated))
         assert all(
@@ -367,7 +376,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     monkeypatch.setattr(field_overnights, "nearby_pois", lambda *_: [poi])
     path = f"{FIELD}/{hike_id}/nights/{completed[0]['id']}"
     assert (
-        client.put(
+        editor_client.put(
             path,
             json={
                 "revision": completed[0]["revision"],
@@ -380,16 +389,16 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     )
 
     advance_to(recording.end)
-    view = client.get(FIELD).json()["ongoing"]
+    view = editor_client.get(FIELD).json()["ongoing"]
     assert view["replay"]["status"] == "exhausted" and view["id"] == str(hike_id)
-    map_progress = client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
+    map_progress = editor_client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
     assert map_progress["operational_replay"]["status"] == "exhausted"
     field_progress = view["hiking_progress"]
     assert field_progress["average_metres_per_day"] is not None
     assert field_progress == {key: map_progress[key] for key in field_progress}
     assert [item["id"] for item in view["attention"]] == [item["id"] for item in completed[1:]]
     for index, outstanding in enumerate(view["attention"]):
-        assert client.put(
+        assert editor_client.put(
             f"{FIELD}/{hike_id}/nights/{outstanding['id']}",
             json={
                 "revision": outstanding["revision"],
@@ -397,17 +406,17 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
                 "name": outstanding["name"],
             },
         ).is_success
-        assert [item["id"] for item in client.get(FIELD).json()["ongoing"]["attention"]] == [
+        assert [item["id"] for item in editor_client.get(FIELD).json()["ongoing"]["attention"]] == [
             item["id"] for item in view["attention"][index + 1 :]
         ]
-    assert client.post(f"{FIELD}/{hike_id}/finish", json={"status": "completed"}).json() == {
+    assert editor_client.post(f"{FIELD}/{hike_id}/finish", json={"status": "completed"}).json() == {
         "final_mapshare_error": None,
     }
-    assert client.get(public).status_code == 404
+    assert editor_client.get(public).status_code == 404
     for endpoint in ("/planned-map", "/route.gpx", "/overnight-stays"):
-        assert client.get(private_hike_path + endpoint, headers=anonymous).status_code == 404
-        assert client.get(private_hike_path + endpoint).is_success
-    with _db_session(client) as db:
+        assert reader_client.get(private_hike_path + endpoint).status_code == 404
+        assert editor_client.get(private_hike_path + endpoint).is_success
+    with _db_session(editor_client) as db:
         saved = db.get(Hike, hike_id)
         assert saved and saved.status == HikeStatus.COMPLETED and saved.actual_end_at
         assert utc(saved.actual_end_at) == recording.end
@@ -431,16 +440,16 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         config = db.get(GarminSettings, 1)
         assert config and config.password == "saved-password" and config.verification is None
 
-    another = client.post(f"{TOOLS}/sources/{SOURCE}").json()["id"]
+    another = editor_client.post(f"{TOOLS}/sources/{SOURCE}").json()["id"]
     assert another != str(hike_id)
-    assert client.post(f"{FIELD}/{another}/replay-test").is_success
-    assert client.post(
+    assert editor_client.post(f"{FIELD}/{another}/replay-test").is_success
+    assert editor_client.post(
         f"{FIELD}/{another}/start", json={"configuration_revision": "fixture"}
     ).is_success
-    short_finish = client.post(f"{FIELD}/{another}/finish", json={"status": "aborted"})
+    short_finish = editor_client.post(f"{FIELD}/{another}/finish", json={"status": "aborted"})
     assert short_finish.status_code == 422 and "full hike editor" in short_finish.text
-    replayed = client.get(f"/api/hikes/{another}").json()
-    corrected = client.patch(
+    replayed = editor_client.get(f"/api/hikes/{another}").json()
+    corrected = editor_client.patch(
         f"/api/hikes/{another}",
         json={
             "context": {"published": True, "status": "ongoing"},
@@ -457,22 +466,19 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     assert corrected.is_success, corrected.text
     for environment in ("dev", "prod"):
         monkeypatch.setattr(replay, "settings", replace(local, deployment_environment=environment))
-        assert client.get(TOOLS + "/sources").status_code == 404
-        assert client.post(f"{TOOLS}/sources/{SOURCE}").status_code == 404
-        assert client.get(public).status_code == 404
+        assert editor_client.get(TOOLS + "/sources").status_code == 404
+        assert editor_client.post(f"{TOOLS}/sources/{SOURCE}").status_code == 404
+        assert editor_client.get(public).status_code == 404
 
 
 def test_operational_replay_native_recovery_and_serialization(
-    monkeypatch: pytest.MonkeyPatch, replay_root: Path
+    postgres_url: str, monkeypatch: pytest.MonkeyPatch, replay_root: Path
 ) -> None:
-    url = getenv("KV45_TEST_POSTGRES_URL")
-    if not url:
-        pytest.skip("Set KV45_TEST_POSTGRES_URL to a disposable PostgreSQL database")
     isolated = "kv45_replay_" + uuid4().hex
-    admin = create_engine(url)
+    admin = create_engine(postgres_url)
     with admin.begin() as conn:
         conn.execute(text(f"CREATE SCHEMA {isolated}"))
-    engine = create_engine(url, connect_args={"options": f"-csearch_path={isolated}"})
+    engine = create_engine(postgres_url, connect_args={"options": f"-csearch_path={isolated}"})
     factory = sessionmaker(bind=engine, autoflush=False)
     local = replace(
         settings,

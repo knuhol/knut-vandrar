@@ -50,7 +50,27 @@ python -m mypy
 python -m pytest
 ```
 
-Most tests use in-memory SQLite. PostgreSQL-specific migration and concurrency tests run against a disposable database.
+### Test databases and request identities
+
+Use `reader_client` for anonymous HTTP requests and `editor_client` for authenticated requests. Both use the production request dependency on the same per-test SQLite file with foreign keys enabled on each connection. Most request tests create tables from ORM metadata. Historical SQLite migration tests build partial schemas at named revisions. The SQLite runners for revisions 017 and 021 rebuild referenced tables and use `foreign_key_check` before and after each rebuild. The PostgreSQL migration lane exercises native constraints, locking and database recovery.
+
+Request fixtures leave the scheduler stopped and give migrations a temporary media directory. Worker tests call the worker entry point with a synthetic session and controlled provider. The access-contract test checks the reviewed public route set, the actual FastAPI dependencies, protected HTTP reads and the OpenAPI bearer declarations. A change to this surface also requires regenerating the checked-in feTS schema.
+
+The native lane uses one disposable PostgreSQL cluster. `TEST_POSTGRES_URL` supplies an explicit account, IP loopback address, port and maintenance database named `kv_test`. The test account must be able to create databases and schemas. A private Unix socket uses the same URL with a single `host` query parameter containing its absolute, owner-only directory. Ambient libpq connection variables and additional query overrides are rejected. `REQUIRE_NATIVE_POSTGRES_TESTS=1` makes missing or unreachable native coverage fail before collection. Each native test owns a generated database or schema. The replay reconstruction fixture uses ORM-created tables. The migration fixture upgrades to the repository head and preserves the native-only translation snapshot table. Its comparison also records the existing target-locale column width difference.
+
+### Listing baselines
+
+`tests/test_listing_baselines.py` reproduces the audited 1, 5 and 10 published rows with a separate location per hike, three locales and no media or tags. It records both request identities on SQLite and migrated PostgreSQL. The fixture checks ordered identifiers, totals, matching responses for both identities and the ten-row response digests. Counts cover only the HTTP read. Run pytest with `-s` to see the engine, identity, path, locale, catalogue or page size, statement count, body bytes, SHA-256 and in-process elapsed milliseconds.
+
+| Read | English SQL at 1 / 5 / 10 | Swedish and Czech SQL at 1 / 5 / 10 | English bytes at 10 |
+| --- | --- | --- | --- |
+| Hikes | 18 / 66 / 126 | 20 / 76 / 146 | 11,377 |
+| Locations | 12 / 48 / 93 | 13 / 53 / 103 | 5,705 |
+| Compact collection | 10 / 10 / 10 | 10 / 10 / 10 | 4,554 |
+
+The second workload seeds 1,000 hikes and 53 locations on migrated PostgreSQL. It includes a private hike and location, shared locations, an absent Czech title, cover photos, child gallery records, a logo and a tag. Both identities check 1, 5, 10 and 50 row pages, the empty page and the full public collection. The test profiles the real 50-row English selectors after refreshing fixture statistics. On PostgreSQL 18.6, both identities issued 607 English hike statements and 453 English location statements at 50 rows. Swedish and Czech issued 707 and 503 respectively. The full compact collection issued 13 statements. These are pre-consolidation measurements. Timings depend on the machine, connection transport and cache state. Compare results with the same fixture and pinned runtimes.
+
+The automation acknowledgement test in `tests/test_hike_imports.py` seeds a historical update time. It records the existing stale revision after a successful manual source change and verifies recovery with the committed revision. The write-consolidation change must make the first acknowledgement usable by the next write.
 
 Migrations are applied automatically at container startup. Revision 004 migrates existing trails into hiking locations without replacing IDs, logos, country associations, or hike translations. It also supports fresh databases through the existing migration chain. Back up before upgrading; reversal requires restoring that backup. Create future revisions from this directory with `alembic revision --autogenerate -m "describe the change"` and review them before use.
 

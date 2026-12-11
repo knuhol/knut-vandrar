@@ -9,6 +9,8 @@ from alembic.script import ScriptDirectory
 from pytest import MonkeyPatch
 from sqlalchemy import create_engine, inspect
 
+from knut_vandrar_backend.database.session import create_database_engine
+
 
 def test_migrations_have_one_head() -> None:
     config = Config()
@@ -22,7 +24,7 @@ def test_media_receipt_migration_creates_recovery_table() -> None:
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     migration = ScriptDirectory.from_config(config).get_revision("009_media_imports")
     assert migration is not None
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     try:
         with (
             engine.begin() as connection,
@@ -47,7 +49,7 @@ def test_umami_policy_replaces_authored_fields_without_changing_other_records() 
     directory = Path(__file__).resolve().parents[1] / "alembic"
     config.set_main_option("script_location", str(directory))
     scripts = ScriptDirectory.from_config(config)
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     try:
         with (
             engine.begin() as connection,
@@ -137,7 +139,7 @@ def test_hike_collection_migration_preserves_existing_tracks() -> None:
     before = scripts.get_revision("015_track_collections")
     migration = scripts.get_revision("016_hike_track_collections")
     assert before is not None and migration is not None
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
         connection.execute(sa.text("CREATE TABLE hiking_locations (id CHAR(32) PRIMARY KEY)"))
         connection.execute(sa.text("CREATE TABLE hikes (id CHAR(32) PRIMARY KEY)"))
@@ -181,6 +183,8 @@ def test_hike_direction_migration_preserves_trail_direction_and_hike_selection()
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     scripts = ScriptDirectory.from_config(config)
+    # SQLite implements this ALTER by dropping and recreating the referenced table.
+    # FK actions would clear the link during the rebuild. Validate all links at each boundary.
     engine = create_engine("sqlite://")
     with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
         connection.execute(sa.text("CREATE TABLE hiking_locations (id CHAR(32) PRIMARY KEY)"))
@@ -208,7 +212,9 @@ def test_hike_direction_migration_preserves_trail_direction_and_hike_selection()
         )
         migration = scripts.get_revision("017_hike_collection_direction")
         assert migration is not None
+        assert not connection.exec_driver_sql("PRAGMA foreign_key_check").all()
         migration.module.upgrade()
+        assert not connection.exec_driver_sql("PRAGMA foreign_key_check").all()
         rows: dict[str, str | None] = dict(
             connection.execute(sa.text("SELECT name, direction FROM track_collections")).all()
         )
@@ -218,6 +224,7 @@ def test_hike_direction_migration_preserves_trail_direction_and_hike_selection()
             == "00000000000000000000000000000004"
         )
         migration.module.downgrade()
+        assert not connection.exec_driver_sql("PRAGMA foreign_key_check").all()
         rows = dict(
             connection.execute(sa.text("SELECT name, direction FROM track_collections")).all()
         )
@@ -234,7 +241,7 @@ def test_static_map_retirement_preserves_hikes_and_can_restore_schema() -> None:
     migration = scripts.get_revision("018_hike_map_images")
     retirement = scripts.get_revision("031_retire_static_maps")
     assert migration is not None and retirement is not None
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
         connection.execute(sa.text("CREATE TABLE hikes (id CHAR(32) PRIMARY KEY)"))
         connection.execute(sa.text("INSERT INTO hikes VALUES ('00000000000000000000000000000001')"))
@@ -263,7 +270,7 @@ def test_stopping_point_migration_transfers_legacy_fix_and_preserves_hikes() -> 
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     migration = ScriptDirectory.from_config(config).get_revision("019_hike_stopping_point")
     assert migration is not None
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
         table = sa.Table("hikes", sa.MetaData(), sa.Column("id", sa.Uuid(), primary_key=True))
         table.create(connection)
@@ -299,7 +306,7 @@ def test_editor_metadata_migration_preserves_existing_records(monkeypatch: Monke
     assert migration is not None
     # PostgreSQL enum DDL is verified separately through offline migration SQL.
     monkeypatch.setattr(migration.module, "_upgrade_enums", lambda: None)
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     fields = migration.module.RATING_FIELDS
     with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
         for table in ["hikes", "hiking_locations"]:
@@ -344,6 +351,8 @@ def test_card_status_order_migration_preserves_priorities_and_card_data() -> Non
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     migration = ScriptDirectory.from_config(config).get_revision("021_status_card_order")
     assert migration is not None
+    # SQLite rebuilds the parent table in place. Check its inbound links before and
+    # after each rebuild; the production PostgreSQL migration uses native ALTER TABLE.
     engine = create_engine("sqlite://")
     try:
         with (
@@ -387,7 +396,9 @@ def test_card_status_order_migration_preserves_priorities_and_card_data() -> Non
             ).all()
             before_cards = connection.execute(sa.text("SELECT * FROM hike_info_cards")).all()
 
+            assert not connection.exec_driver_sql("PRAGMA foreign_key_check").all()
             migration.module.upgrade()
+            assert not connection.exec_driver_sql("PRAGMA foreign_key_check").all()
             assert connection.execute(
                 sa.text(
                     "SELECT type, sort_order_active, sort_order_finished FROM info_card_types ORDER BY type"
@@ -409,6 +420,7 @@ def test_card_status_order_migration_preserves_priorities_and_card_data() -> Non
                     connection.execute(sa.text(f"UPDATE info_card_types SET {column} = -1"))
 
             migration.module.downgrade()
+            assert not connection.exec_driver_sql("PRAGMA foreign_key_check").all()
             assert connection.execute(
                 sa.text("SELECT type, sort_order FROM info_card_types ORDER BY type")
             ).all() == [("route", 9), ("youtube_video", 2)]
@@ -434,7 +446,7 @@ def test_unique_card_type_migration_preserves_rows_and_enforces_per_hike_uniquen
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     migration = ScriptDirectory.from_config(config).get_revision("022_unique_hike_card_types")
     assert migration is not None
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     try:
         with (
             engine.begin() as connection,
@@ -487,7 +499,7 @@ def test_unique_card_type_migration_refuses_to_discard_existing_duplicates() -> 
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     migration = ScriptDirectory.from_config(config).get_revision("022_unique_hike_card_types")
     assert migration is not None
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     try:
         with (
             engine.begin() as connection,
@@ -525,7 +537,7 @@ def test_geographic_label_migration_copies_region_settings_and_moves_labels() ->
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     migration = ScriptDirectory.from_config(config).get_revision("026_hike_geo_label_entity")
     assert migration is not None
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     try:
         with (
             engine.begin() as connection,
@@ -540,6 +552,8 @@ def test_geographic_label_migration_copies_region_settings_and_moves_labels() ->
             statements = (
                 "CREATE TABLE hikes (id TEXT PRIMARY KEY)",
                 "CREATE TABLE languages (code TEXT PRIMARY KEY)",
+                "INSERT INTO hikes VALUES ('hike')",
+                "INSERT INTO languages VALUES ('sv')",
                 "CREATE TABLE hike_translations (id TEXT, hike_id TEXT, locale_code TEXT, "
                 "geographic_label TEXT, review_status TEXT, provider TEXT, model TEXT, "
                 "generated_at TEXT, created_at TEXT, updated_at TEXT)",
@@ -602,7 +616,7 @@ def test_hike_import_migration_preserves_existing_hike_and_manual_totals() -> No
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     migration = ScriptDirectory.from_config(config).get_revision("039_hike_import_publication")
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
         connection.exec_driver_sql(
             "CREATE TABLE hikes (id TEXT, distance_km NUMERIC, actual_start_at TEXT)"
@@ -624,7 +638,7 @@ def test_remove_legacy_overnight_totals_preserves_individual_stays() -> None:
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     migration = ScriptDirectory.from_config(config).get_revision("044_drop_overnight_totals")
     assert migration is not None
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     try:
         with (
             engine.begin() as connection,
@@ -660,7 +674,7 @@ def test_mapshare_operations_migration_preserves_existing_configuration() -> Non
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
     migration = ScriptDirectory.from_config(config).get_revision("045_mapshare_operations")
     assert migration is not None
-    engine = create_engine("sqlite://")
+    engine = create_database_engine("sqlite://")
     try:
         with (
             engine.begin() as connection,
@@ -710,22 +724,18 @@ def test_mapshare_operations_migration_preserves_existing_configuration() -> Non
 
 
 def test_unified_tags_migrate_descriptive_metadata_and_region_history(
+    postgres_url: str,
     monkeypatch: MonkeyPatch,
 ) -> None:
     from dataclasses import replace
-    from os import getenv
     from uuid import uuid4
 
-    import pytest
     from sqlalchemy import text
 
     from alembic import command
     from knut_vandrar_backend import settings
 
-    url = getenv("KV56_TEST_POSTGRES_URL")
-    if not url:
-        pytest.skip("Set KV56_TEST_POSTGRES_URL to a disposable PostgreSQL database")
-    admin = create_engine(url)
+    admin = create_engine(postgres_url)
     schema = f"kv49_{uuid4().hex}"
     with admin.begin() as conn:
         conn.execute(text(f"CREATE SCHEMA {schema}"))
