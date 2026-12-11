@@ -11,7 +11,7 @@ test('keeps its own styles when a JavaScript caller spreads props onto the slott
       <DropdownMenu.Content>
         {/* @ts-expect-error Visual overrides are also rejected by the TypeScript contract. */}
         <MenuItem asChild active level={2} {...visual}>
-          <a href="/hikes">Hikes</a>
+          <a href="#hikes">Hikes</a>
         </MenuItem>
       </DropdownMenu.Content>
     </DropdownMenu.Root>,
@@ -21,7 +21,7 @@ test('keeps its own styles when a JavaScript caller spreads props onto the slott
   expect(item).toHaveClass(styles.item)
   expect(item).not.toHaveClass('external')
   expect(item).not.toHaveAttribute('style')
-  expect(item).toHaveAttribute('href', '/hikes')
+  expect(item).toHaveAttribute('href', '#hikes')
   expect(item).toHaveAttribute('data-active', 'true')
   expect(item).toHaveAttribute('data-level', '2')
 })
