@@ -92,12 +92,11 @@ jobs:
           else
             python scripts/check-backup-artifacts.py
           fi
-          python -m unittest discover -s tools/tests -p test_backup_artifacts.py
       - name: Install backend and development dependencies
         working-directory: backend
         run: python -m pip install -c constraints.txt -e ".[dev]"
-      - name: Verify validation and deployment event boundaries
-        run: python -m unittest discover -s tools/tests -p test_ci_events.py
+      - name: Test release workflows and repository guards
+        run: python -m unittest discover -s tools/tests
       - name: Check formatting
         working-directory: backend
         run: python -m ruff format --check .
@@ -150,6 +149,9 @@ jobs:
 
   deploy:
     name: Deploy to VPS
+    permissions:
+      contents: read
+      pull-requests: read
     needs: [frontend, backend, docker]
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
@@ -165,6 +167,19 @@ jobs:
       group: deploy-${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
       cancel-in-progress: false
     steps:
+      - name: Check out the selected release
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Verify the release event is still current
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/check-deployment.py
       - name: Configure SSH
         shell: bash
         env:
@@ -181,13 +196,13 @@ jobs:
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
-          DEPLOY_ENV: ${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
-          DEPLOY_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          DEPLOY_ENV: ${{ steps.release.outputs.target }}
+          DEPLOY_SHA: ${{ steps.release.outputs.revision }}
         run: |
           case "$DEPLOY_ENV" in
-            dev) checkout=/srv/knut-vandrar/dev; branch=dev ;;
-            prod) checkout=/srv/knut-vandrar/prod; branch=main ;;
+            dev) checkout=/srv/knut-vandrar/dev ;;
+            prod) checkout=/srv/knut-vandrar/prod ;;
             *) exit 2 ;;
           esac
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$SERVER_USER@$SERVER_HOST" \
-            "git -C '$checkout' fetch --prune origin '+refs/heads/$branch:refs/remotes/origin/$branch' && git -C '$checkout' checkout --detach '$DEPLOY_SHA' && cd '$checkout' && ./scripts/deploy.sh '$DEPLOY_ENV' '$DEPLOY_SHA'"
+            "cd '$checkout' && bash -s -- '$DEPLOY_ENV' '$DEPLOY_SHA'" < scripts/deploy.sh

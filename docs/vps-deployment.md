@@ -186,7 +186,7 @@ outside the checkout. The default `backups/` directory is ignored by Git.
 
 ## GitHub setup
 
-Create GitHub Environments named `development` and `production`. Add these secrets to both environments (or as repository secrets if you prefer shared credentials):
+The owner configures the GitHub environments `development` and `production`, with required owner review before a deployment job may run. Keep each environment's SSH credentials in that protected environment. Ordinary repository and PR jobs must have no access to them.
 
 - `SERVER_HOST`: VPS hostname or address
 - `SERVER_USER`: deployment account
@@ -197,14 +197,26 @@ Install the matching public key in the VPS deployment account's `authorized_keys
 
 The workflow assumes the environment checkouts are at `/srv/knut-vandrar/dev` and `/srv/knut-vandrar/prod`. If you choose different locations, update the paths in `.github/workflows/ci.yml`.
 
-Allow GitHub Actions to update the `dev` branch after a promotion PR merges. If branch protection or a ruleset blocks the force update, grant the workflow token a narrow bypass for that branch or adjust the rule. The promotion PR workflow itself needs Actions' `pull-requests: write` permission.
+Protect application `dev` and `main` from direct agent writes. Require the reviewed PR, successful validation checks and applicable owner-approved deployment. Only the owner merges into either branch. Keep the token that opens promotion PRs separate from deployment and branch-update credentials. Post-promotion Actions verification has read-only access. The owner checks actual rulesets, environment reviewers, bypass actors and secret locations before enabling release. A skipped deployment check supplies no evidence that a release was deployed.
 
 ## Branch behavior
 
-- Pushes to `dev` open or update a `dev` → `main` PR and deploy to development after CI passes.
-- Merging that PR resets `dev` to the merge commit on `main`.
-- Pushes to `main` deploy to production after CI passes.
-- Deployments use the exact workflow commit SHA, serialize per environment, wait for Compose health checks, and keep dev and production database volumes separate.
+- A new `dev` revision with work ahead of main opens a same-repository `dev` → `main` PR or updates the existing one. Its qualified open PR runs validation and requests owner approval to deploy that exact head to development.
+- The owner rebase-and-merges the accepted promotion to retain the sequence of feature commits. A push to `main` requests owner approval to deploy its exact revision to production. Internal PRs, fork PRs, ordinary feature PRs and manual CI dispatches never select a deployment.
+- The deployment job confirms the current branch tip, the original revision, and for development the still-open PR and its source repository. The host checks the same tip again under the deployment lock before switching checkouts, then waits for Compose health. Keep the development and production databases separate. Before a data transition, hold the environment approval until the matched code/data preparation and write fence have been verified.
+
+### Synchronizing dev after a promotion
+
+The read-only **Verify merged promotion** workflow checks the merged PR and reports whether synchronization is applicable. For manual replay, select `main` and supply the original PR number, reviewed dev SHA and promoted main SHA. Verification compares the base tree and each linear feature's complete tree, author and message in order. A GitHub rebase can change commit IDs.
+
+The owner can repeat the check from a full Git checkout with the GitHub CLI authenticated for the repository. Supply the precise recorded inputs:
+
+```sh
+python scripts/sync-promoted-dev.py --repo "$repository" --pr "$promotion_pr" \
+  --source "$reviewed_dev_sha" --result "$promoted_main_sha"
+```
+
+Only the owner may repeat this command with `--apply`. The GitHub HTTPS transport needs the owner's Git credential helper and permission to update dev. It sends a single dev refspec with a lease bound to the exact reviewed source. An already synchronized tip is a no-op. On an advanced dev/main, divergent hotfix, unexpected merge history or ruleset refusal, leave the refs in place and reconcile by reviewed PR. Keep action tokens read-only and preserve branch protection. The owner handles any required authorization for a non-fast-forward sync. Production rollback requires the matched code, configuration, database and media recovery procedure.
 
 Back up each database independently with the [database backup scripts](database-backups.md). Keep backup files off the VPS or copy them to your chosen backup storage. Never use `docker compose down -v` on either deployment project unless you intend to delete that project's database volume.
 
