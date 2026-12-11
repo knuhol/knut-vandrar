@@ -25,7 +25,7 @@ class BootstrapTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             patch.object(bootstrap.platform, "system", return_value="Linux"),
             patch.object(bootstrap.platform, "machine", return_value="x86_64"),
-            patch.dict(bootstrap.CHECKSUMS, {"linux-amd64": checksums}),
+            patch.dict(bootstrap.DOTENVX, {"linux-amd64": checksums}),
             patch.object(bootstrap.urllib.request, "urlopen") as download,
         ):
             root = Path(tmp)

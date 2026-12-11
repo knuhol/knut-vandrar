@@ -4,6 +4,7 @@ import os
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -35,6 +36,8 @@ def main():
             "--env",
             "POSTGRES_PASSWORD",
             "--env",
+            "POSTGRES_DB=kv_test",
+            "--env",
             "POSTGRES_INITDB_ARGS=--locale=C --encoding=UTF8",
             image,
         ],
@@ -56,13 +59,23 @@ def main():
         host, port = address.rsplit(":", 1)
         if host != "127.0.0.1" or not port.isdecimal():
             raise SystemExit("The disposable test database lacks a loopback-only publication.")
-        url = f"postgresql+psycopg2://postgres:{password}@127.0.0.1:{port}/postgres"
-        # Current native suites consume five issue-specific names; all point at this one test cluster.
-        env = {**os.environ, "DATABASE_URL": url, "REQUIRE_NATIVE_POSTGRES_TESTS": "1"}
-        env.update({f"KV{issue}_TEST_POSTGRES_URL": url for issue in (45, 48, 54, 55, 56)})
-        return subprocess.run(
-            [sys.executable, "-m", "pytest", "--no-cov"], cwd=ROOT / "backend", env=env
-        ).returncode
+        url = f"postgresql+psycopg2://postgres:{password}@127.0.0.1:{port}/kv_test"
+        env = {**os.environ, "TEST_POSTGRES_URL": url, "REQUIRE_NATIVE_POSTGRES_TESTS": "1"}
+        # Restore tests stream archives over stdin/stdout. Use this same disposable
+        # server's matching clients even when the host has an older PostgreSQL install.
+        with tempfile.TemporaryDirectory(prefix="kv-test-pg-clients-") as directory:
+            for tool in ("pg_dump", "pg_restore", "createdb", "dropdb"):
+                wrapper = Path(directory) / tool
+                wrapper.write_text(
+                    "#!/bin/sh\n"
+                    "exec docker exec -i --env PGHOST=127.0.0.1 --env PGPORT=5432 "
+                    f'--env PGUSER --env PGPASSWORD {name} {tool} "$@"\n'
+                )
+                wrapper.chmod(0o700)
+            env["PATH"] = directory + os.pathsep + env["PATH"]
+            return subprocess.run(
+                [sys.executable, "-m", "pytest", "--no-cov"], cwd=ROOT / "backend", env=env
+            ).returncode
     finally:
         subprocess.run(
             ["docker", "stop", "--time", "3", name],

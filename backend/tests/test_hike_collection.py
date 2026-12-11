@@ -76,9 +76,11 @@ def test_aborted_hike_uses_actuals_after_starting_with_a_long_distance_plan() ->
     assert category() == "multi_day"
 
 
-def test_collection_and_drafts_are_distinct_authorization_paths(client: TestClient) -> None:
+def test_collection_and_drafts_are_distinct_authorization_paths(
+    editor_client: TestClient, reader_client: TestClient
+) -> None:
     date = datetime(2026, 8, 1, 10, tzinfo=UTC)
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         for index, published in [(1, True), (2, False)]:
             hike = Hike(
                 id=UUID(int=index),
@@ -102,26 +104,25 @@ def test_collection_and_drafts_are_distinct_authorization_paths(client: TestClie
             db.add(hike)
         db.commit()
 
-    published = client.get("/api/hikes/collection").json()
+    published = editor_client.get("/api/hikes/collection").json()
     assert [row["title"] for row in published] == ["Hike 1"]
     assert published[0]["category"] == "day"
     assert published[0]["start"] == [12, 61]
     assert published[0]["duration_minutes"] == 381
     assert published[0]["distance_km"] == 19.73
 
-    drafts = client.get("/api/hikes/collection-drafts?locale=cs")
+    drafts = editor_client.get("/api/hikes/collection-drafts?locale=cs")
     assert drafts.headers["cache-control"] == "private, no-store"
     assert [row["title"] for row in drafts.json()] == ["Hike 2"]
     assert not drafts.json()[0]["published"]
-    first = client.get("/api/hikes?locale=cs&limit=1").json()["items"][0]
+    first = editor_client.get("/api/hikes?locale=cs&limit=1").json()["items"][0]
     assert first["id"] == drafts.json()[0]["id"]
     assert not first["published"]
 
-    client.headers.pop("Authorization")
-    assert client.get("/api/hikes/collection").json() == published
-    assert client.get("/api/hikes/collection-drafts").status_code == 401
-    assert client.get("/api/hikes?limit=1").json()["items"][0]["published"]
-    basemap = client.get("/api/hikes/collection-map").json()
+    assert reader_client.get("/api/hikes/collection").json() == published
+    assert reader_client.get("/api/hikes/collection-drafts").status_code == 401
+    assert reader_client.get("/api/hikes?limit=1").json()["items"][0]["published"]
+    basemap = reader_client.get("/api/hikes/collection-map").json()
     assert "OpenStreetMap" in basemap["style"]["sources"]["openmaptiles"]["attribution"]
 
 

@@ -93,7 +93,7 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
                         "OPENAI_API_KEY": "foreign",
                         "GH_TOKEN": "foreign",
                         "DOTENV_PRIVATE_KEY_PRODUCTION": "foreign",
-                        "KV45_TEST_POSTGRES_URL": "postgresql://127.0.0.1:41413/postgres",
+                        "TEST_POSTGRES_URL": "postgresql://fixture@127.0.0.2:41413/kv_test",
                         "REQUIRE_NATIVE_POSTGRES_TESTS": "1",
                     },
                 )
@@ -101,7 +101,7 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
                     process.call_args.kwargs["env"] if process.called else execute.call_args.args[2]
                 )
                 self.assertNotIn("foreign", env.values())
-                self.assertEqual("KV45_TEST_POSTGRES_URL" in env, scope == "backend")
+                self.assertEqual("TEST_POSTGRES_URL" in env, scope == "backend")
                 self.assertEqual("REQUIRE_NATIVE_POSTGRES_TESTS" in env, scope == "backend")
                 if scope == "frontend-build":
                     self.assertLessEqual(env.keys(), config.PUBLIC | config.OS_INPUTS)
@@ -114,7 +114,7 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
                 "test",
                 "backend",
                 ["unused"],
-                {"KV45_TEST_POSTGRES_URL": "postgresql://external.invalid/db"},
+                {"TEST_POSTGRES_URL": "postgresql://external.invalid/db"},
             )
 
     def test_driver_credentials_and_host_media_match_the_selected_checkout(self):

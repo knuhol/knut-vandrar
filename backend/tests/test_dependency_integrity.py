@@ -1,76 +1,22 @@
 """Verify relationship deletion against the database's real row and FK locks."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
-from os import getenv
-from pathlib import Path
 from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
-from alembic.config import Config
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from alembic import command
-from knut_vandrar_backend import settings as config
 from knut_vandrar_backend.api import locations, tracks
 from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.track import TrackCollection
-
-
-@pytest.fixture
-def migrated_postgres(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> Iterator[sessionmaker[Session]]:
-    url = getenv("KV56_TEST_POSTGRES_URL")
-    if not url:
-        pytest.skip("Set KV56_TEST_POSTGRES_URL to a disposable PostgreSQL database")
-    schema = f"kv56_{uuid4().hex}"
-    admin = create_engine(url)
-    assert admin.dialect.name == "postgresql"
-    with admin.begin() as conn:
-        conn.execute(text(f"CREATE SCHEMA {schema}"))
-    engine = create_engine(admin.url.update_query_dict({"options": f"-csearch_path={schema}"}))
-    try:
-        with monkeypatch.context() as patch:
-            patch.setattr(
-                config,
-                "settings",
-                replace(
-                    config.settings,
-                    database_url=engine.url,
-                    media_root=tmp_path / "migration-media",
-                ),
-            )
-            command.upgrade(Config("alembic.ini"), "head")
-        yield sessionmaker(bind=engine, autoflush=False)
-    finally:
-        engine.dispose()
-        with admin.begin() as conn:
-            conn.execute(text(f"DROP SCHEMA {schema} CASCADE"))
-        admin.dispose()
-
-
-@pytest.fixture
-def postgres_editor_client(
-    client: TestClient, migrated_postgres: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
-) -> TestClient:
-    from knut_vandrar_backend.database.dependencies import get_db
-    from knut_vandrar_backend.main import app
-
-    def isolated_session() -> Iterator[Session]:
-        with migrated_postgres() as db:
-            yield db
-
-    monkeypatch.setitem(app.dependency_overrides, get_db, isolated_session)
-    return client
 
 
 @pytest.mark.parametrize("dependency", ["location", "selection"])

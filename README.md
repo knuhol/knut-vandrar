@@ -78,14 +78,16 @@ Install the exact host dependencies once with `make host-tools`. It runs `npm ci
 
 | Command | What it checks |
 | --- | --- |
-| `make check` | Prettier, Ruff, ESLint, TypeScript after Next route generation, strict mypy, Jest, pytest, repository Python and Node tests, the API schema and tracked backup artifacts. |
+| `make check` | Prettier, Ruff, ESLint, TypeScript after Next route generation, strict mypy, Jest, pytest, repository Python and Node tests, architecture and dependency checks, the API schema, tracked backup artifacts and changed-content secret scanning. |
 | `make format` | Applies formatting and Ruff fixes. `make format-check` only checks formatting. |
-| `make test` | Component, request and repository tooling tests. The backend request fixture uses temporary SQLite files. |
+| `make test` | Component, request and repository tooling tests. The SQLite request lane uses explicit anonymous and editor sessions and enforces foreign keys. |
 | `make test-postgres` | Runs pytest with required native coverage against a new loopback-only PostgreSQL container on local Docker. Its database lives in memory and is discarded on exit. |
-| `make check-all` | Adds native PostgreSQL, production image builds, the browser theme/navigation checks on an isolated frontend, and deterministic extension ZIP builds. The browser uses pinned Playwright Chromium. Install it with `node node_modules/playwright-core/cli.js install chromium`. |
+| `make check-secrets BASE=<reviewed-ref>` | Scans working and staged content plus the committed changes since the merge base. Findings show the rule and location. Use `make check-secrets-history` for the release review. |
+| `make check-visual BASE=<reviewed-ref>` | Compares the base and candidate in production Chromium with the same synthetic dataset. The report records the measured regions alongside the images. Use the reviewed integration base for internal PRs. |
+| `make check-all` | Adds native PostgreSQL, same-run visual comparisons, production image builds, browser theme/navigation checks and deterministic extension ZIP builds. The browser uses pinned Playwright Chromium. Install it with `node node_modules/playwright-core/cli.js install chromium`. |
 | `make analyze` / `make analyze-changes BASE=<reviewed-merge-base>` | Reports advisory complexity, duplication and available coverage. Run `make coverage` in a clean checkout of each commit to produce the samples in `coverage/<full-commit-id>/`. Bring both sample directories into the reviewing checkout to compare. |
 
-The full release also uses hosted storage/restore checks and owner-held recovery evidence. Browser publish/edit workflows and performance comparisons require their dedicated fixtures and separate evidence.
+See [production visual comparisons](docs/browser-visual-baseline.md) for the full matrix, output locations and review threshold. The full release also uses hosted storage/restore checks and owner-held recovery evidence. Browser publish/edit workflows and performance comparisons require their dedicated fixtures and separate evidence.
 
 For a startup failure, check `make status` for an unhealthy service or a nonzero exit. The storage check and migration services normally exit successfully. `make logs SERVICE=backend` shows recent sanitized request methods, statuses and lifecycle events. Check `/health` on the published API port and use the browser Network panel for the request path. The frontend and backend mount their source in development. Next.js and Uvicorn reload after edits. Use the browser Sources panel with development source maps to set a TypeScript breakpoint. Rebuild when image dependencies change. If a storage guard reports a mismatch, inspect the checkout and recovery set before changing configuration.
 

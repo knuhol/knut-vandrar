@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { frontendBoundaries } from '../check_frontend_boundaries.mjs'
+
+function check(t, files) {
+  const root = mkdtempSync(path.join(tmpdir(), 'kv-boundaries-'))
+  t.after(() => rmSync(root, { force: true, recursive: true }))
+  for (const [file, text] of Object.entries(files)) {
+    const target = path.join(root, file)
+    mkdirSync(path.dirname(target), { recursive: true })
+    writeFileSync(target, text)
+  }
+  return frontendBoundaries(root)
+}
+
+test('the application respects client, server and style boundaries', () => {
+  assert.deepEqual(frontendBoundaries(), [])
+})
+
+test('client re-exports, dynamic imports and private environment reads cannot cross the boundary', (t) => {
+  const errors = check(t, {
+    'client.ts': "'use client'; export * from './shared'",
+    'shared.ts': "export const late = () => import('@/server')",
+    'server.ts': "import 'server-only'; export const token = process.env['API_WRITE_TOKEN']",
+  })
+  assert.equal(errors.length, 2)
+  assert.ok(errors.every((line) => line.includes('client.ts -> shared.ts -> server.ts')))
+  assert.ok(errors.some((line) => line.endsWith('process.env.API_WRITE_TOKEN')))
+})
+
+test('type-only imports and server rendering a client boundary are supported', (t) => {
+  assert.deepEqual(
+    check(t, {
+      'app/layout.tsx': "import { widget } from '../client'; export default widget",
+      'client.ts':
+        "'use client'; import 'client-only'; import { type Config } from './server'; " +
+        "export type { Config as Data } from './server'; export const widget = process.env.NEXT_PUBLIC_API_URL",
+      'server.ts': "import 'server-only'; export type Config = string",
+    }),
+    [],
+  )
+})
+
+test('server entries cannot reach a client-only dependency through an unmarked helper', (t) => {
+  assert.deepEqual(
+    check(t, {
+      'app/page.tsx': "export * from '../reader'",
+      'reader.ts': "import 'client-only'",
+    }),
+    ['Server entry imports client-only code: app/page.tsx -> reader.ts -> client-only'],
+  )
+})
+
+test('admin and public styles stay separate across JS and Sass imports', (t) => {
+  const errors = check(t, {
+    'app/admin/page.tsx': "import './admin.scss'",
+    'app/admin/admin.scss': "@use '../../styles/colors';",
+    'styles/_colors.scss': '',
+    'app/page.tsx': "import '@/ui'",
+    'ui.ts': "import './app/admin/admin.scss'",
+  })
+  assert.ok(
+    errors.some((line) =>
+      line.includes('Admin imports public styling: app/admin/admin.scss -> styles/_colors.scss'),
+    ),
+  )
+  assert.ok(
+    errors.some((line) =>
+      line.includes(
+        'Public code imports admin styling: app/page.tsx -> ui.ts -> app/admin/admin.scss',
+      ),
+    ),
+  )
+})
+
+test('shared developer accents and neutral Flag geometry have narrow exceptions', (t) => {
+  const files = {
+    'app/admin/layout.ts': "import '@/styles/developerTokens.css'; import '@/components/Flag/Flag'",
+    'styles/developerTokens.css': '',
+    'components/Flag/Flag.tsx': "import './Flag.module.css'",
+    'components/Flag/Flag.module.css': '',
+  }
+  assert.deepEqual(check(t, files), [])
+  assert.equal(
+    check(t, { ...files, 'app/admin/other.ts': "import '@/components/Flag/Flag.module.css'" })
+      .length,
+    1,
+  )
+  assert.equal(
+    check(t, {
+      ...files,
+      'components/Flag/Flag.module.css': "@import '../../styles/colors.css'",
+      'styles/colors.css': '',
+    }).length,
+    1,
+  )
+})

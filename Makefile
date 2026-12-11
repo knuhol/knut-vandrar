@@ -2,11 +2,12 @@
 BACKEND_PYTHON ?= .venv/bin/python
 PYTHON := $(if $(filter /%,$(BACKEND_PYTHON)),$(BACKEND_PYTHON),$(abspath backend/$(BACKEND_PYTHON)))
 CONFIG := $(abspath scripts/config.py)
-NATIVE_INPUTS := $(foreach issue,45 48 54 55 56,-u KV$(issue)_TEST_POSTGRES_URL) -u REQUIRE_NATIVE_POSTGRES_TESTS
+NATIVE_INPUTS := -u TEST_POSTGRES_URL -u REQUIRE_NATIVE_POSTGRES_TESTS
 BACKEND_TEST := env $(NATIVE_INPUTS) python3 "$(CONFIG)" run test backend --
 FRONTEND_TEST := python3 "$(CONFIG)" run test frontend-build --
 COMPOSE := ./scripts/compose.sh
-export BASE SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
+export BASE CANDIDATE VISUAL_OUTPUT SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
+BASE_ARG := $(if $(BASE),--base "$$BASE")
 
 ##@ Local development
 help: ## Show commands, prerequisites and effects.
@@ -83,11 +84,23 @@ coverage: ## Record backend and frontend coverage under coverage/<current commit
 	$(FRONTEND_TEST) npm --workspace frontend run test:ci -- --coverage --coverageReporters=json-summary --coverageDirectory="$$out/frontend"
 
 check-backup-artifacts: ## Scan tracked paths for private backup artifacts.
-	"$(PYTHON)" scripts/check-backup-artifacts.py
+	"$(PYTHON)" scripts/check-backup-artifacts.py $(BASE_ARG)
 
-check: format-check lint typecheck test check-api check-backup-artifacts ## Run everyday nonmutating checks with synthetic settings.
+check-secrets: ## Scan working and staged changes with Gitleaks. Set BASE for committed changes.
+	"$(PYTHON)" scripts/check-secrets.py $(BASE_ARG)
 
-check-all: check test-postgres ## Add image builds, browser style/navigation checks and extension packaging.
+check-secrets-history: ## Scan all reachable Git history before public release.
+	"$(PYTHON)" scripts/check-secrets.py --full-history
+
+check-visual: ## Compare production screenshots on one runner. BASE defaults to origin/dev.
+	@set -eu; base=$$(git rev-parse --verify --end-of-options "$${BASE:-origin/dev}^{commit}"); \
+	candidate=$$(git rev-parse --verify --end-of-options "$${CANDIDATE:-HEAD}^{commit}"); \
+	out=$${VISUAL_OUTPUT:-$$(mktemp -d "$${TMPDIR:-/tmp}/kv-visual-evidence.XXXXXXXX")/comparison}; \
+	"$(PYTHON)" tools/tests/visual/compare.py --base "$$base" --candidate "$$candidate" --output "$$out"
+
+check: format-check lint typecheck test check-api check-backup-artifacts check-secrets ## Run everyday nonmutating checks with synthetic settings.
+
+check-all: check test-postgres check-visual ## Add native integration, visual comparison, image builds, browser navigation and extension packaging.
 	$(FRONTEND_TEST) python3 scripts/frontend_check.py browser
 	python3 scripts/check_builds.py
 
@@ -120,4 +133,4 @@ translations-retranslate: ## Show paid submission options. To submit, set MODEL,
 	  ./scripts/translations-retranslate.sh --model "$$MODEL" --authorized-count "$$AUTHORIZED_COUNT" --confirm-paid; \
 	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
 
-.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
+.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate

@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -508,13 +509,17 @@ def run_scope(root, target, scope, command, parent):
         if target != "test":
             env["MEDIA_ROOT"] = str((root / values["MEDIA_ROOT"]).resolve())
         if target == "test":
-            native = {f"KV{issue}_TEST_POSTGRES_URL" for issue in (45, 48, 54, 55, 56)}
-            for name, value in select(parent, native).items():
+            native = parent.get("TEST_POSTGRES_URL")
+            if native:
+                try:
+                    loopback = ip_address(urlsplit(native).hostname or "").is_loopback
+                except ValueError:
+                    loopback = False
                 require(
-                    urlsplit(value).hostname in ("127.0.0.1", "localhost", "::1"),
-                    f"{name} must select a disposable loopback PostgreSQL instance.",
+                    loopback,
+                    "TEST_POSTGRES_URL must select a disposable loopback PostgreSQL instance.",
                 )
-                env[name] = value
+                env["TEST_POSTGRES_URL"] = native
             if parent.get("REQUIRE_NATIVE_POSTGRES_TESTS") == "1":
                 env["REQUIRE_NATIVE_POSTGRES_TESTS"] = "1"
     elif scope in ("frontend", "frontend-build"):

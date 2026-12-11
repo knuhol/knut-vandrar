@@ -177,7 +177,7 @@ def _matching_names(nodes: Any, term: str, dialect: str) -> Any:
     return select(ranked).where(ranked.c.choice == 1).cte("matched_names")
 
 
-@router.get("", response_model=list[SearchHit])
+@router.get("", response_model=list[SearchHit], openapi_extra={"x-admin-only": True})
 def search(
     db: DatabaseSession,
     q: Annotated[str, Query(min_length=1, max_length=120)],

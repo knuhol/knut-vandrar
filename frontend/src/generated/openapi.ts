@@ -172,6 +172,11 @@ export const openapi = {
         ],
         "summary": "Search",
         "operationId": "search_api_admin_search_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "q",
@@ -221,8 +226,15 @@ export const openapi = {
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
           }
-        }
+        },
+        "x-admin-only": true
       }
     },
     "/api/admin/tags": {

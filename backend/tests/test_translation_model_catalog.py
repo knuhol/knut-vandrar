@@ -17,10 +17,10 @@ from knut_vandrar_backend.translations.model_catalog import model_status
 
 
 def test_catalog_preserves_saved_model_when_inventory_fails(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(model_catalog, "model_inventory", lambda: (None, "authentication"))
-    response = client.get("/api/translations/models")
+    response = editor_client.get("/api/translations/models")
     assert response.is_success
     assert response.json()["error"] == "authentication"
     (model,) = response.json()["models"]
@@ -28,45 +28,45 @@ def test_catalog_preserves_saved_model_when_inventory_fails(
     assert model["available"] is None and model["shutdown_date"] is None
     assert model["configurations"][0]["name"] == "General content"
     request = {"model": "test-model", "confirm_paid": True, "authorized_count": 1}
-    assert client.post("/api/translations/models/submit", json=request).status_code == 503
+    assert editor_client.post("/api/translations/models/submit", json=request).status_code == 503
 
 
 def test_catalog_filters_incompatible_and_deprecated_choices(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = "/api/translations"
     future = date(2099, 1, 1)
     inventory = {"test-model": future, "gpt-6-luna": None, "whisper-1": None}
     monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
-    result = client.get(f"{root}/models").json()
+    result = editor_client.get(f"{root}/models").json()
     assert result["error"] is None
     assert [model["id"] for model in result["models"]] == ["gpt-6-luna", "test-model"]
     current, saved = result["models"]
     assert current["available"] is True and current["shutdown_date"] is None
     assert saved["available"] is True and saved["shutdown_date"] == future.isoformat()
-    (existing,) = client.get(f"{root}/configurations").json()
+    (existing,) = editor_client.get(f"{root}/configurations").json()
     payload: dict[str, Any] = {
         key: existing[key]
         for key in ("name", "model", "reasoning_effort", "instructions", "swedish", "czech")
     }
     destination = f"{root}/configurations/{existing['id']}"
-    assert client.put(destination, json=payload).status_code == 422
-    assert client.put(destination, json={**payload, "model": "gpt-6-luna"}).is_success
-    assert client.put(destination, json={**payload, "model": "whisper-1"}).status_code == 409
+    assert editor_client.put(destination, json=payload).status_code == 422
+    assert editor_client.put(destination, json={**payload, "model": "gpt-6-luna"}).is_success
+    assert editor_client.put(destination, json={**payload, "model": "whisper-1"}).status_code == 409
 
 
 def test_shutdown_models_cannot_be_submitted_even_if_listed(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     inventory = {"test-model": date(2000, 1, 1)}
     monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
     assert model_status("test-model", inventory).available is False
-    response = client.post(
+    response = editor_client.post(
         "/api/translations/models/submit",
         json={"model": "test-model", "confirm_paid": True, "authorized_count": 1},
     )
     assert response.status_code == 409
-    assert client.get("/api/translations/processing").json()["jobs"]["total"] == 0
+    assert editor_client.get("/api/translations/processing").json()["jobs"]["total"] == 0
 
 
 def test_read_only_model_inventory_can_retry_and_parse_shutdown_date(
@@ -101,7 +101,7 @@ def test_read_only_model_inventory_can_retry_and_parse_shutdown_date(
 
 
 def test_configuration_and_all_paid_entry_points_require_documented_effort(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from uuid import UUID
 
@@ -113,23 +113,25 @@ def test_configuration_and_all_paid_entry_points_require_documented_effort(
     inventory = {"test-model": None, "gpt-6.1-sol": None}
     monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
     base = "/api/translations"
-    (current,) = client.get(base + "/configurations").json()
+    (current,) = editor_client.get(base + "/configurations").json()
     payload = {key: current[key] for key in ("name", "instructions", "swedish", "czech")}
     payload.update(model="gpt-6.1-sol", reasoning_effort="none")
     assert (
-        client.post(base + "/configurations", json={**payload, "name": "Different"}).status_code
+        editor_client.post(
+            base + "/configurations", json={**payload, "name": "Different"}
+        ).status_code
         == 422
     )
     config = base + f"/configurations/{current['id']}"
-    assert client.put(config, json=payload).status_code == 422
-    location(client)
-    with _db_session(client) as db:
+    assert editor_client.put(config, json=payload).status_code == 422
+    location(editor_client)
+    with _db_session(editor_client) as db:
         record = db.get(TranslationConfiguration, UUID(current["id"]))
         assert record is not None
         record.model, record.reasoning_effort = "gpt-6.1-sol", "none"
         db.commit()
-    assert client.post(config + "/duplicate", json={"name": "Copy"}).status_code == 422
-    response = client.post(
+    assert editor_client.post(config + "/duplicate", json={"name": "Copy"}).status_code == 422
+    response = editor_client.post(
         base + "/models/submit",
         json={
             "model": "gpt-6.1-sol",
@@ -140,7 +142,7 @@ def test_configuration_and_all_paid_entry_points_require_documented_effort(
     assert response.status_code == 422 and "reasoning effort" in response.text
     from sqlalchemy.orm import sessionmaker
 
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         monkeypatch.setattr(
             "knut_vandrar_backend.database.session.SessionLocal", sessionmaker(bind=db.get_bind())
         )
@@ -151,4 +153,4 @@ def test_configuration_and_all_paid_entry_points_require_documented_effort(
     with pytest.raises(SystemExit) as exc:
         cli.main()
     assert exc.value.code == 2
-    assert client.get(base + "/processing").json()["jobs"]["total"] == 0
+    assert editor_client.get(base + "/processing").json()["jobs"]["total"] == 0

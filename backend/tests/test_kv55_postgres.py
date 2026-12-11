@@ -48,11 +48,8 @@ def upgrade_native(engine: Engine, revision: str) -> None:
 
 
 @pytest.fixture
-def postgres(request: pytest.FixtureRequest) -> Iterator[Engine]:
-    raw = os.getenv("KV55_TEST_POSTGRES_URL")
-    if raw is None:
-        pytest.skip("Set KV55_TEST_POSTGRES_URL to a disposable PostgreSQL cluster.")
-    url = make_url(raw).set(drivername="postgresql+psycopg2")
+def postgres(postgres_url: str, request: pytest.FixtureRequest) -> Iterator[Engine]:
+    url = make_url(postgres_url).set(drivername="postgresql+psycopg2")
     name = f"kv55_regression_{uuid4().hex}"
     driver = create_engine(url)
     engine = create_engine(url.set(database=name))
@@ -178,25 +175,20 @@ def test_background_overnight_enrichment_keeps_protected_values(
 
 @pytest.fixture
 def native_client(
-    client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, postgres: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> TestClient:
     from dataclasses import replace
 
     from sqlalchemy.orm import sessionmaker
 
     from knut_vandrar_backend.api import field
-    from knut_vandrar_backend.database.dependencies import get_db
-    from knut_vandrar_backend.main import app
+    from knut_vandrar_backend.database import dependencies
     from knut_vandrar_backend.models.tracking import GarminSettings
     from knut_vandrar_backend.tracking import discovery, worker
 
     local = sessionmaker(bind=postgres, autoflush=False)
 
-    def isolated_db() -> Iterator[Session]:
-        with local() as db:
-            yield db
-
-    monkeypatch.setitem(app.dependency_overrides, get_db, isolated_db)
+    monkeypatch.setattr(dependencies, "SessionLocal", local)
     monkeypatch.setattr(worker, "SessionLocal", local)
     for module in (field, discovery, worker):
         monkeypatch.setattr(
@@ -208,7 +200,7 @@ def native_client(
             db.add(GarminSettings(id=1, password="audit-fixture"))
         else:
             config.password = "audit-fixture"
-    return client
+    return editor_client
 
 
 def test_field_and_full_editor_cannot_start_the_same_hike_twice(native_client: TestClient) -> None:

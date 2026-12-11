@@ -61,7 +61,7 @@ def seed(root: Path, *, single: bool = False) -> UUID:
 
 
 def test_stage_results_survive_missing_and_restored_route_media(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     hike_id = seed(tmp_path)
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
@@ -101,12 +101,12 @@ def test_stage_results_survive_missing_and_restored_route_media(
     contents = missing_asset.read_bytes()
     missing_asset.unlink()
     path = f"/api/hikes/{hike_id}/stages"
-    missing = client.get(path)
+    missing = editor_client.get(path)
     assert missing.status_code == 404
     assert missing.json()["detail"] == "Planned route unavailable"
     missing_asset.write_bytes(contents)
 
-    response = client.get(path)
+    response = editor_client.get(path)
     assert response.status_code == 200
     stages = response.json()
     assert [stage["track_id"] for stage in stages] == [str(track_id) for track_id in track_ids]
@@ -151,12 +151,12 @@ def test_archived_stage_without_time_preserves_legacy_status(
 
 
 def test_archived_stage_protection_survives_recalculation_until_reenabled(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     hike_id = seed(tmp_path)
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
     path = f"/api/hikes/{hike_id}/stages"
-    first, second, third = client.get(path).json()
+    first, second, third = editor_client.get(path).json()
     historical_time = START + timedelta(minutes=45)
     historical_date = START.date() - timedelta(days=1)
     legacy: list[dict[str, Any]] = [
@@ -186,7 +186,7 @@ def test_archived_stage_protection_survives_recalculation_until_reenabled(
             protect_archived_stage_result(row, "completed")
             db.add(StageCompletion(**row, completion_documented=True))
     assert legacy[1] == explicit_override
-    initial = client.get(path).json()
+    initial = editor_client.get(path).json()
     assert initial[0]["automatic_at"] is None
     assert datetime.fromisoformat(initial[0]["completion_at"]) == historical_time
     assert initial[1]["completion_date"] == historical_date.isoformat()
@@ -198,14 +198,14 @@ def test_archived_stage_protection_survives_recalculation_until_reenabled(
         assert hike is not None
         route = routes.compiled_route(db, hike)
         reconcile(db, hike, route, [_fix(0, 15), _fix(15, 15.014)], [], "live")
-    recalculated = client.get(path).json()
+    recalculated = editor_client.get(path).json()
     assert [stage["override"] for stage in recalculated] == [stage["override"] for stage in initial]
     assert datetime.fromisoformat(recalculated[0]["completion_at"]) == historical_time
     assert recalculated[1]["completion_date"] == historical_date.isoformat()
     assert recalculated[0]["automatic_source"] == "recorded"
 
     stage_path = f"{path}/{first['track_id']}"
-    reenabled = client.patch(
+    reenabled = editor_client.patch(
         stage_path,
         json={
             "changes": [
@@ -223,7 +223,7 @@ def test_archived_stage_protection_survives_recalculation_until_reenabled(
 
 
 def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     hike_id = seed(tmp_path)
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
@@ -243,7 +243,7 @@ def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(
     )
 
     prefix = f"/api/hikes/{hike_id}"
-    initial = client.get(f"{prefix}/planned-map").json()
+    initial = editor_client.get(f"{prefix}/planned-map").json()
     stages = initial["stages"]
     assert [stage["number"] for stage in stages] == ["1", "2", "3"]
     assert stages[1]["start"] == "South"
@@ -255,7 +255,7 @@ def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(
 
     def statuses(minute: int) -> list[tuple[str | None, str | None]]:
         at = (START + timedelta(minutes=minute)).isoformat()
-        response = client.get(f"{prefix}/tracking-replay", params={"at": at})
+        response = editor_client.get(f"{prefix}/tracking-replay", params={"at": at})
         assert response.is_success
         by_id = response.json()["progress"]["stage_statuses"]
         assert all(
@@ -270,13 +270,13 @@ def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(
     assert statuses(10) == [(None, None)] * 3
     assert statuses(20) == [first, first, (None, None)]
     assert statuses(1500) == [first, first, ("2026-09-18", "2026-09-18T11:30:00Z")]
-    assert client.get(f"{prefix}/planned-map").json()["stages"] == stages
+    assert editor_client.get(f"{prefix}/planned-map").json()["stages"] == stages
     with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
         assert hike
         hike.status = HikeStatus.COMPLETED
 
-    opening = client.get(f"{prefix}/tracking-replay").json()
+    opening = editor_client.get(f"{prefix}/tracking-replay").json()
     assert all(stage["status"] == "completed" for stage in opening["route"]["stages"])
     assert all(
         stage["status"] == "pending" for stage in opening["progress"]["stage_statuses"].values()
@@ -284,19 +284,21 @@ def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(
 
 
 def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     hike_id = seed(tmp_path)
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
     stage_path = f"/api/hikes/{hike_id}/stages"
-    first, second, third = client.get(stage_path).json()
+    first, second, third = editor_client.get(stage_path).json()
     view = "/api/admin/field"
-    initial = client.get(view).json()["ongoing"]["stages"]
+    initial = editor_client.get(view).json()["ongoing"]["stages"]
     assert initial["completed"] == 0 and initial["total"] == 3
     assert initial["recorded_km"] is None and initial["planned_km"] > 1
     assert initial["current"]["number"] == first["number"]
     assert (initial["current"]["start"], initial["current"]["end"]) == ("South", "North")
-    assert client.put(f"{stage_path}/{first['track_id']}", json={"status": "completed"}).is_success
+    assert editor_client.put(
+        f"{stage_path}/{first['track_id']}", json={"status": "completed"}
+    ).is_success
     with app.state.testing_session_local.begin() as db:
         for fix in (_fix(0, 15), _fix(10, 15.004)):
             db.add(
@@ -308,7 +310,7 @@ def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
                     data=fix.data,
                 )
             )
-    updated = client.get(view).json()["ongoing"]["stages"]
+    updated = editor_client.get(view).json()["ongoing"]["stages"]
     assert updated["completed"] == 1 and updated["total"] == 3
     assert updated["current"]["number"] == second["number"]
     assert (updated["current"]["start"], updated["current"]["end"]) == ("South", "North")
@@ -319,7 +321,7 @@ def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
         assert hike and hike.track_collection_id
         hike.route_direction = RouteDirection.BACKWARD
         hike.start_stage, hike.end_stage = UUID(third["track_id"]), UUID(first["track_id"])
-    reversed_view = client.get(view).json()["ongoing"]["stages"]
+    reversed_view = editor_client.get(view).json()["ongoing"]["stages"]
     assert reversed_view["current"]["number"] == "3"
     assert (reversed_view["current"]["start"], reversed_view["current"]["end"]) == (
         "North",
@@ -328,24 +330,29 @@ def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
 
 
 def test_delayed_data_and_recalculation_preserve_manual_corrections(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    reader_client: TestClient,
+    editor_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     hike_id = seed(tmp_path)
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
     prefix = f"/api/hikes/{hike_id}"
-    assert client.get(f"{prefix}/stages", headers={"Authorization": ""}).status_code == 401
-    first, second, _ = client.get(f"{prefix}/stages").json()
+    assert reader_client.get(f"{prefix}/stages").status_code == 401
+    first, second, _ = editor_client.get(f"{prefix}/stages").json()
     first_path = f"{prefix}/stages/{first['track_id']}"
     override = {"status": "pending"}
-    assert client.put(first_path, json={"status": "skipped"}).status_code == 422
-    assert client.put(first_path, json=override, headers={"Authorization": ""}).status_code == 401
-    assert client.put(f"{prefix}/stages/{uuid4()}", json=override).status_code == 404
+    assert editor_client.put(first_path, json={"status": "skipped"}).status_code == 422
+    assert reader_client.put(first_path, json=override).status_code == 401
+    assert editor_client.put(f"{prefix}/stages/{uuid4()}", json=override).status_code == 404
     assert (
-        client.put(first_path, json={**override, "automatic_at": "2026-09-16T23:45Z"}).status_code
+        editor_client.put(
+            first_path, json={**override, "automatic_at": "2026-09-16T23:45Z"}
+        ).status_code
         == 422
     )
     assert (
-        client.put(
+        editor_client.put(
             first_path, json={"status": "completed", "completion_at": "9999-12-31T23:59:59Z"}
         ).status_code
         == 422
@@ -364,21 +371,21 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
 
     apply_fixes(1500)
     second_path = f"{prefix}/stages/{second['track_id']}"
-    assert client.put(first_path, json=override).is_success
-    assert client.put(
+    assert editor_client.put(first_path, json=override).is_success
+    assert editor_client.put(
         second_path, json={"status": "completed", "completion_date": "2026-09-16"}
     ).is_success
     apply_fixes(15, 1500)
     apply_fixes(15, 1500)
     from knut_vandrar_backend.hikes.reconcile import reconcile_hike
 
-    before = client.get(f"{prefix}/stages").json()
+    before = editor_client.get(f"{prefix}/stages").json()
     assert before[0]["status"] == "pending"
     assert before[0]["automation"]["stage_status"]["enabled"] is False
     assert before[0]["automation"]["stage_completion"]["enabled"] is True
     assert datetime.fromisoformat(before[0]["completion_at"]) == START + timedelta(minutes=15)
     assert before[1]["completion_date"] == "2026-09-16"
-    assert client.get(f"{prefix}/planned-map").json()["stages"][0]["completion_date"] is None
+    assert editor_client.get(f"{prefix}/planned-map").json()["stages"][0]["completion_date"] is None
 
     with app.state.testing_session_local.begin() as db:
         assert db.query(StageCompletion).count() == 2
@@ -387,15 +394,15 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
         hike.published = False
         # Shared lifecycle reconciliation also resolves protected Pending without media.
         reconcile_hike(db, hike, START, resolve_place=False)
-    completed = client.get(f"{prefix}/stages").json()
+    completed = editor_client.get(f"{prefix}/stages").json()
     assert all(stage["status"] == "completed" for stage in completed)
     assert all("stage_status" not in stage["automation"] for stage in completed)
     assert completed[0]["override"]["status"] == "completed"
     assert completed[1]["completion_date"] == "2026-09-16"
     assert completed[2]["completion_date"] is completed[2]["completion_at"] is None
-    assert client.put(first_path, json={"status": "pending"}).status_code == 422
+    assert editor_client.put(first_path, json={"status": "pending"}).status_code == 422
     assert (
-        client.patch(
+        editor_client.patch(
             first_path,
             json={
                 "changes": [
@@ -412,50 +419,50 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
         {"completion_at": "2026-09-16T23:45:00"},
         {"completion_date": "2026-09-17", "completion_at": timestamp},
     ):
-        assert client.put(second_path, json=invalid).status_code == 422
+        assert editor_client.put(second_path, json=invalid).status_code == 422
 
-    result = client.put(second_path, json={"completion_at": timestamp})
+    result = editor_client.put(second_path, json={"completion_at": timestamp})
     assert result.is_success, result.text
     assert result.json()["override"]["completion_at"] == timestamp
     assert result.json()["completion_date"] == "2026-09-17"
     apply_fixes(15, 1500)
-    public = client.get(f"{prefix}/planned-map").json()["stages"]
+    public = editor_client.get(f"{prefix}/planned-map").json()["stages"]
     assert public[1]["completion_at"] == timestamp
     assert public[1]["completion_date"] == "2026-09-17"
     assert public[0]["completion_at"] == _fix(15, 15.014).recorded_at.isoformat().replace(
         "+00:00", "Z"
     )
-    bulk = client.put(f"{prefix}/stages/automation", json={"enabled": False}).json()
+    bulk = editor_client.put(f"{prefix}/stages/automation", json={"enabled": False}).json()
     assert [stage["override"]["status"] for stage in bulk] == ["completed", "completed", None]
     assert all(stage["override"]["completion_documented"] for stage in bulk)
-    bulk = client.put(f"{prefix}/stages/automation", json={"enabled": True}).json()
+    bulk = editor_client.put(f"{prefix}/stages/automation", json={"enabled": True}).json()
     assert all(not stage["override"]["completion_documented"] for stage in bulk)
     assert bulk[1]["completion_at"] == public[0]["completion_at"]
 
-    saved = client.put(second_path, json={"completion_at": timestamp}).json()
+    saved = editor_client.put(second_path, json={"completion_at": timestamp}).json()
     assert saved["automation"]["stage_completion"]["enabled"] is False
     with app.state.testing_session_local.begin() as db:
         db.get_one(Hike, hike_id).status = HikeStatus.ABORTED
-    restored = client.put(second_path, json={"status": None}).json()
+    restored = editor_client.put(second_path, json={"status": None}).json()
     assert restored["automation"]["stage_status"]["enabled"] is True
     assert restored["completion_at"] == timestamp
-    restored = client.put(second_path, json={"completion_documented": False}).json()
+    restored = editor_client.put(second_path, json={"completion_documented": False}).json()
     assert restored["automation"]["stage_status"]["enabled"] is True
     assert datetime.fromisoformat(restored["completion_at"]) == START + timedelta(minutes=15)
 
 
 def test_standalone_gpx_keeps_route_without_stage_data(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     hike_id = seed(tmp_path, single=True)
     monkeypatch.setattr(routes, "settings", replace(settings, media_root=tmp_path))
     prefix = f"/api/hikes/{hike_id}"
-    planned = client.get(f"{prefix}/planned-map").json()
+    planned = editor_client.get(f"{prefix}/planned-map").json()
     assert len(planned["lines"]) == 1
     assert planned["total"] > 0
     assert planned["stages"] == []
-    assert len(client.get(f"{prefix}/stages").json()) == 1
-    overview = client.get("/api/admin/field").json()["ongoing"]["stages"]
+    assert len(editor_client.get(f"{prefix}/stages").json()) == 1
+    overview = editor_client.get("/api/admin/field").json()["ongoing"]["stages"]
     assert overview["total"] == 1 and overview["current"] is not None
     assert overview["planned_km"] == planned["total"] / 1000
 
@@ -473,7 +480,8 @@ def test_standalone_gpx_keeps_route_without_stage_data(
     ],
 )
 def test_public_stage_boundaries_match_oriented_route(
-    client: TestClient,
+    reader_client: TestClient,
+    editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     direction: RouteDirection,
@@ -511,12 +519,11 @@ def test_public_stage_boundaries_match_oriented_route(
             hike.start_stage = tracks[bounds[0]].id
             hike.end_stage = tracks[bounds[1]].id
     prefix = f"/api/hikes/{hike_id}"
-    headers = {"Authorization": ""}
-    detail = client.get(prefix, headers=headers)
+    detail = reader_client.get(prefix)
     assert detail.is_success, detail.text
     body = detail.json()
     assert (body["first_stage_number"], body["last_stage_number"]) == expected
-    planned = client.get(prefix + "/planned-map", headers=headers)
+    planned = reader_client.get(prefix + "/planned-map")
     assert planned.is_success, planned.text
     route = planned.json()
     if len(identifiers) == 1:

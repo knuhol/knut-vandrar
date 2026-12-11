@@ -57,12 +57,12 @@ def replace_recording(client: TestClient, path: str, content: bytes | None) -> N
     assert result.is_success, result.text
 
 
-def test_aborted_stop_and_intended_end_own_separate_sources(client: TestClient) -> None:
-    place = location(client)
+def test_aborted_stop_and_intended_end_own_separate_sources(editor_client: TestClient) -> None:
+    place = location(editor_client)
     kml = file(_kml(_fix(0, 15.1, lat=59.1), _fix(60, 15.2, lat=59.2)), "track.kml")
-    created = draft(client, place, status="aborted", recorded=file(), mapshare=kml)
+    created = draft(editor_client, place, status="aborted", recorded=file(), mapshare=kml)
     path = f"/api/hikes/{created['id']}"
-    hike = read(client, path)
+    hike = read(editor_client, path)
     assert (hike["end_latitude"], hike["end_longitude"]) == (None, None)
     assert hike["automation"]["end_coordinates"]["potential_sources"] == ["planned"]
     assert hike["automation"]["end_coordinates"]["alternatives"] == {}
@@ -70,61 +70,61 @@ def test_aborted_stop_and_intended_end_own_separate_sources(client: TestClient) 
         "recorded": [59.01, 15],
         "mapshare": [59.2, 15.2],
     }
-    rejected = client.put(path + "/automation/end_coordinates", json={"source": "recorded"})
+    rejected = editor_client.put(path + "/automation/end_coordinates", json={"source": "recorded"})
     assert rejected.status_code == 422, rejected.text
 
-    override = choose(client, path, "stopping_coordinates", source="mapshare")
+    override = choose(editor_client, path, "stopping_coordinates", source="mapshare")
     assert (override["stop_latitude"], override["stop_longitude"]) == (59.2, 15.2)
-    blank = patch_fields(client, path, stop_latitude=None, stop_longitude=None)
+    blank = patch_fields(editor_client, path, stop_latitude=None, stop_longitude=None)
     assert blank["automation"]["stopping_coordinates"]["enabled"] is False
-    intended = patch_fields(client, path, end_latitude=59.3, end_longitude=15.3)
+    intended = patch_fields(editor_client, path, end_latitude=59.3, end_longitude=15.3)
     assert intended["automation"]["end_coordinates"]["source"] == "manual"
-    retained = choose(client, path, "end_coordinates", enabled=True)
+    retained = choose(editor_client, path, "end_coordinates", enabled=True)
     assert (retained["end_latitude"], retained["end_longitude"]) == (59.3, 15.3)
     assert retained["automation"]["end_coordinates"]["source"] is None
 
-    template = client.post(
+    template = editor_client.post(
         TEMPLATES, json={"location_id": place, "orientation": "preserve", "file": file()}
     ).json()
     planned = patch_fields(
-        client, path, track_collection_id=template["id"], route_direction="backward"
+        editor_client, path, track_collection_id=template["id"], route_direction="backward"
     )
     assert planned["automation"]["end_coordinates"]["alternatives"] == {"planned": [59, 15]}
     assert (planned["end_latitude"], planned["end_longitude"]) == (59, 15)
     assert (planned["stop_latitude"], planned["stop_longitude"]) == (None, None)
-    stopped = choose(client, path, "stopping_coordinates", enabled=True)
+    stopped = choose(editor_client, path, "stopping_coordinates", enabled=True)
     assert (stopped["stop_latitude"], stopped["stop_longitude"]) == (59.01, 15)
-    replace_recording(client, path, None)
-    kml_removed = client.put(
+    replace_recording(editor_client, path, None)
+    kml_removed = editor_client.put(
         f"{IMPORTS}/{created['id']}/datasets/mapshare",
         json={
             "request_id": str(uuid4()),
-            "expected": read(client, path)["publication_revision"],
+            "expected": read(editor_client, path)["publication_revision"],
             "file": None,
         },
     )
     assert kml_removed.is_success, kml_removed.text
-    last_stop = read(client, path)
+    last_stop = read(editor_client, path)
     assert (last_stop["stop_latitude"], last_stop["stop_longitude"]) == (59.2, 15.2)
     assert last_stop["automation"]["stopping_coordinates"]["source"] is None
     assert last_stop["automation"]["stopping_coordinates"]["alternatives"] == {}
     assert last_stop["automation"]["end_coordinates"]["source"] == "planned"
 
-    replace_recording(client, path, GPX)
-    completed = patch_fields(client, path, status="completed")
+    replace_recording(editor_client, path, GPX)
+    completed = patch_fields(editor_client, path, status="completed")
     assert completed["automation"]["end_coordinates"]["source"] == "recorded"
     assert (completed["end_latitude"], completed["end_longitude"]) == (59.01, 15)
 
 
-def test_metrics_select_the_best_available_evidence_per_field(client: TestClient) -> None:
-    place = location(client)
-    template = client.post(
+def test_metrics_select_the_best_available_evidence_per_field(editor_client: TestClient) -> None:
+    place = location(editor_client)
+    template = editor_client.post(
         TEMPLATES, json={"location_id": place, "orientation": "preserve", "file": file()}
     ).json()
     recording = UNTIMED.replace(b'lat="59.01"', b'lat="59.02"')
     kml = file(_kml(_fix(0, 15), _fix(30, 15.03)).replace(b"102 m", b"12 m", 1), "track.kml")
     hike = draft(
-        client,
+        editor_client,
         place,
         status="completed",
         recorded=file(recording),
@@ -132,7 +132,7 @@ def test_metrics_select_the_best_available_evidence_per_field(client: TestClient
         template={"mode": "existing", "template_id": template["id"], "direction": "forward"},
     )
     path = f"/api/hikes/{hike['id']}"
-    state = read(client, path)
+    state = read(editor_client, path)
     distance = state["automation"]["distance"]
     ascent = state["automation"]["ascent"]
     assert distance["source"] == "recorded"
@@ -141,32 +141,34 @@ def test_metrics_select_the_best_available_evidence_per_field(client: TestClient
     assert ascent["source"] == "planned"
     assert ascent["alternatives"] == {"planned": [10], "mapshare": [90]}
 
-    protected = choose(client, path, "distance", source="mapshare")
+    protected = choose(editor_client, path, "distance", source="mapshare")
     assert protected["distance_km"] == distance["alternatives"]["mapshare"][0]
-    replace_recording(client, path, None)
-    assert read(client, path)["distance_km"] == protected["distance_km"]
-    enabled = choose(client, path, "distance", enabled=True)
+    replace_recording(editor_client, path, None)
+    assert read(editor_client, path)["distance_km"] == protected["distance_km"]
+    enabled = choose(editor_client, path, "distance", enabled=True)
     assert enabled["automation"]["distance"]["source"] == "planned"
     assert enabled["distance_km"] == distance["alternatives"]["planned"][0]
 
-    low = draft(client, place, status="completed", recorded=file(recording), mapshare=kml)
-    state = read(client, f"/api/hikes/{low['id']}")
+    low = draft(editor_client, place, status="completed", recorded=file(recording), mapshare=kml)
+    state = read(editor_client, f"/api/hikes/{low['id']}")
     assert state["automation"]["ascent"]["source"] == "mapshare"
     assert state["ascent_m"] == 90
     low_path = f"/api/hikes/{low['id']}"
-    replace_recording(client, low_path, None)
-    low_after_removal = read(client, low_path)
+    replace_recording(editor_client, low_path, None)
+    low_after_removal = read(editor_client, low_path)
     assert low_after_removal["automation"]["distance"]["source"] == "mapshare"
     assert low_after_removal["distance_km"] == distance["alternatives"]["mapshare"][0]
 
 
-def test_actual_start_protection_and_route_coordinate_alternatives(client: TestClient) -> None:
-    place = location(client)
+def test_actual_start_protection_and_route_coordinate_alternatives(
+    editor_client: TestClient,
+) -> None:
+    place = location(editor_client)
     kml = file(_kml(_fix(0, 15.1, lat=59.1), _fix(60, 15.2, lat=59.2)), "track.kml")
     recorded = GPX.replace(b"<time>2026-06-01T09:00:00Z</time>", b"")
-    created = draft(client, place, status="completed", recorded=file(recorded), mapshare=kml)
+    created = draft(editor_client, place, status="completed", recorded=file(recorded), mapshare=kml)
     path = f"/api/hikes/{created['id']}"
-    state = read(client, path)
+    state = read(editor_client, path)
     assert state["actual_start_at"] == "2026-06-01T08:00:00Z"
     assert state["automation"]["actual_start"]["source"] == "recorded"
     assert state["automation"]["actual_end"]["source"] == "mapshare"
@@ -174,18 +176,21 @@ def test_actual_start_protection_and_route_coordinate_alternatives(client: TestC
         "recorded": [59, 15],
         "mapshare": [59.1, 15.1],
     }
-    assert choose(client, path, "start_coordinates", source="mapshare")["start_latitude"] == 59.1
-    blank = patch_fields(client, path, actual_start_at=None)
-    assert blank["automation"]["actual_start"]["source"] == "manual"
-    replace_recording(client, path, GPX)
-    assert read(client, path)["actual_start_at"] is None
     assert (
-        choose(client, path, "actual_start", enabled=True)["actual_start_at"]
+        choose(editor_client, path, "start_coordinates", source="mapshare")["start_latitude"]
+        == 59.1
+    )
+    blank = patch_fields(editor_client, path, actual_start_at=None)
+    assert blank["automation"]["actual_start"]["source"] == "manual"
+    replace_recording(editor_client, path, GPX)
+    assert read(editor_client, path)["actual_start_at"] is None
+    assert (
+        choose(editor_client, path, "actual_start", enabled=True)["actual_start_at"]
         == "2026-06-01T08:00:00Z"
     )
-    assert choose(client, path, "start_coordinates", enabled=True)["start_latitude"] == 59
-    replace_recording(client, path, None)
-    state = read(client, path)
+    assert choose(editor_client, path, "start_coordinates", enabled=True)["start_latitude"] == 59
+    replace_recording(editor_client, path, None)
+    state = read(editor_client, path)
     assert state["automation"]["actual_start"]["source"] == "mapshare"
     assert (state["start_latitude"], state["start_longitude"]) == (59.1, 15.1)
 
@@ -201,7 +206,7 @@ def overnight_recording() -> bytes:
 
 
 def test_retrospective_lookup_failure_no_match_and_recovery_use_shared_cache(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     attempts: list[float] = []
     recovered = False
@@ -216,15 +221,18 @@ def test_retrospective_lookup_failure_no_match_and_recovery_use_shared_cache(
         monkeypatch.setattr(module, "check_location", lambda *_: "land")
     monkeypatch.setattr(service, "resolve_accommodation", lookup)
     created = draft(
-        client, location(client), status="completed", recorded=file(overnight_recording())
+        editor_client,
+        location(editor_client),
+        status="completed",
+        recorded=file(overnight_recording()),
     )
     path = f"/api/hikes/{created['id']}/overnight-stays"
-    result = client.get(path + "/review")
+    result = editor_client.get(path + "/review")
     assert result.is_success, result.text
     failed, no_match = sorted(result.json(), key=lambda row: row["latitude"])
     assert [row["accommodation_type"] for row in (failed, no_match)] == ["tent", "tent"]
     assert sorted(attempts) == [59, 59.03]
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         for data, failed_lookup in ((failed, True), (no_match, False)):
             row = db.get_one(OvernightStay, UUID(data["id"]))
             assert row.enrichment_key is not None
@@ -243,29 +251,29 @@ def test_retrospective_lookup_failure_no_match_and_recovery_use_shared_cache(
     monkeypatch.setattr(reconcile, "apply_crossings", unexpected_hike_reconciliation)
     monkeypatch.setattr(reconcile, "reconcile_route_names", unexpected_hike_reconciliation)
     recovered = True
-    manual_blank = choose(client, path + "/" + failed["id"], "accommodation", source="tent")
+    manual_blank = choose(editor_client, path + "/" + failed["id"], "accommodation", source="tent")
     assert manual_blank["name"] is None and manual_blank["accommodation_type"] == "tent"
     assert manual_blank["automation"]["accommodation"]["source"] == "manual"
     assert manual_blank["automation"]["accommodation"]["alternatives"]["osm"] == [
         "shelter",
         "Beaver shelter",
     ]
-    restored = choose(client, path + "/" + failed["id"], "accommodation", enabled=True)
+    restored = choose(editor_client, path + "/" + failed["id"], "accommodation", enabled=True)
     assert restored["automation"]["accommodation"]["source"] == "osm"
     assert restored["name"] == "Beaver shelter"
     assert sorted(attempts) == [59, 59, 59.03]
 
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         row = db.get_one(OvernightStay, UUID(failed["id"]))
         assert row.enrichment_key is not None
         cache = db.get_one(OvernightLookup, row.enrichment_key)
         assert not cache.failed and cache.name == "Beaver shelter"
 
 
-def test_ambiguous_stopping_stage_and_retained_scope_results(client: TestClient) -> None:
-    place = location(client)
+def test_ambiguous_stopping_stage_and_retained_scope_results(editor_client: TestClient) -> None:
+    place = location(editor_client)
     first, second = UNTIMED, UNTIMED.replace(b'lat="59"', b'lat="59.02"')
-    created = client.post(
+    created = editor_client.post(
         TEMPLATES,
         json={
             "location_id": place,
@@ -276,47 +284,49 @@ def test_ambiguous_stopping_stage_and_retained_scope_results(client: TestClient)
     )
     assert created.is_success, created.text
     template_id = created.json()["id"]
-    expanded = client.post(f"{TEMPLATES}/{template_id}/stages", json=file(second, "second.gpx"))
+    expanded = editor_client.post(
+        f"{TEMPLATES}/{template_id}/stages", json=file(second, "second.gpx")
+    )
     assert expanded.is_success, expanded.text
     stage_a, stage_b = [row["id"] for row in expanded.json()["stages"]]
     hike = draft(
-        client,
+        editor_client,
         place,
         status="aborted",
         recorded=file(first),
         template={"mode": "existing", "template_id": template_id, "direction": "forward"},
     )
     path = f"/api/hikes/{hike['id']}"
-    state = read(client, path)
+    state = read(editor_client, path)
     assert state["stop_stage"] == stage_a
     assert state["automation"]["stopping_stage"]["source"] == "first_pending"
-    manual = patch_fields(client, path, stop_stage=stage_b)
+    manual = patch_fields(editor_client, path, stop_stage=stage_b)
     assert manual["automation"]["stopping_stage"]["source"] == "manual"
-    ambiguous = choose(client, path, "stopping_stage", enabled=True)
+    ambiguous = choose(editor_client, path, "stopping_stage", enabled=True)
     assert ambiguous["stop_stage"] == stage_b
     assert ambiguous["automation"]["stopping_stage"]["source"] is None
-    moved = patch_fields(client, path, stop_latitude=59.001, stop_longitude=15)
+    moved = patch_fields(editor_client, path, stop_latitude=59.001, stop_longitude=15)
     assert moved["stop_stage"] == stage_a
     assert moved["automation"]["stopping_stage"]["source"] == "coordinate_match"
-    patch_fields(client, path, stop_stage=stage_b)
+    patch_fields(editor_client, path, stop_stage=stage_b)
     for stage in (stage_a, stage_b):
-        result = client.put(
+        result = editor_client.put(
             path + f"/stages/{stage}", json={"status": "completed", "completion_date": "2026-09-17"}
         )
         assert result.is_success, result.text
-    scoped = patch_fields(client, path, start_stage=stage_b, end_stage=stage_b)
+    scoped = patch_fields(editor_client, path, start_stage=stage_b, end_stage=stage_b)
     assert scoped["stop_stage"] == stage_b
     assert scoped["automation"]["stopping_stage"]["source"] == "manual"
-    (remaining,) = client.get(path + "/stages").json()
+    (remaining,) = editor_client.get(path + "/stages").json()
     assert (
         remaining["track_id"] == stage_b
         and remaining["override"]["completion_date"] == "2026-09-17"
     )
-    completed = patch_fields(client, path, status="completed")
+    completed = patch_fields(editor_client, path, status="completed")
     assert completed["status"] == "completed"
-    enabled = client.put(path + f"/stages/{stage_b}", json={"completion_documented": False})
+    enabled = editor_client.put(path + f"/stages/{stage_b}", json={"completion_documented": False})
     assert enabled.is_success, enabled.text
-    (remaining,) = client.get(path + "/stages").json()
+    (remaining,) = editor_client.get(path + "/stages").json()
     assert remaining["status"] == "completed" and remaining["automatic_source"] is None
     assert "stage_status" not in remaining["automation"]
     assert remaining["completion_at"] is None and remaining["completion_date"] == "2026-09-17"
@@ -324,7 +334,7 @@ def test_ambiguous_stopping_stage_and_retained_scope_results(client: TestClient)
 
 @pytest.mark.parametrize("initially_disabled", [(), ("arrival",), ("all",)])
 def test_overnight_poi_save_returns_canonical_wands(
-    client: TestClient,
+    editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     initially_disabled: tuple[str, ...],
 ) -> None:
@@ -332,15 +342,18 @@ def test_overnight_poi_save_returns_canonical_wands(
     from knut_vandrar_backend.overnights.poi import NearbyPoi
 
     created = draft(
-        client, location(client), status="completed", recorded=file(overnight_recording())
+        editor_client,
+        location(editor_client),
+        status="completed",
+        recorded=file(overnight_recording()),
     )
     stays = f"/api/hikes/{created['id']}/overnight-stays"
-    first, *_ = client.get(stays + "/review").json()
+    first, *_ = editor_client.get(stays + "/review").json()
     stay = f"{stays}/{first['id']}"
     for key in first["automation"] if initially_disabled == ("all",) else initially_disabled:
-        choose(client, stay, key, enabled=False)
+        choose(editor_client, stay, key, enabled=False)
     before = next(
-        item for item in client.get(stays + "/review").json() if item["id"] == first["id"]
+        item for item in editor_client.get(stays + "/review").json() if item["id"] == first["id"]
     )
     monkeypatch.setattr(
         overnights,
@@ -349,8 +362,8 @@ def test_overnight_poi_save_returns_canonical_wands(
             NearbyPoi(lat + 0.0001, lon, "Audit shelter", AccommodationType.SHELTER, 11)
         ],
     )
-    (poi,) = client.get(stay + "/nearby-pois").json()
-    record = client.patch(
+    (poi,) = editor_client.get(stay + "/nearby-pois").json()
+    record = editor_client.patch(
         stay,
         json={
             "changes": [
@@ -373,16 +386,16 @@ def test_overnight_poi_save_returns_canonical_wands(
         assert saved["automation"][group] == before["automation"][group]
         assert saved[field] == before[field]
     reloaded = next(
-        item for item in client.get(stays + "/review").json() if item["id"] == first["id"]
+        item for item in editor_client.get(stays + "/review").json() if item["id"] == first["id"]
     )
     assert reloaded == saved
-    restored = choose(client, stay, "overnight_coordinates", enabled=True)
+    restored = choose(editor_client, stay, "overnight_coordinates", enabled=True)
     assert restored["automation"]["overnight_coordinates"]["source"] == "recorded"
     assert restored["latitude"] == before["latitude"]
 
 
 def test_overlapping_stay_automation_reconciles_arrival_departure_and_dates(
-    client: TestClient,
+    editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     for module in (service, retrospective):
@@ -399,66 +412,66 @@ def test_overlapping_stay_automation_reconciles_arrival_departure_and_dates(
         "alternative.kml",
     )
     created = draft(
-        client,
-        location(client),
+        editor_client,
+        location(editor_client),
         status="completed",
         recorded=file(overnight_recording()),
         mapshare=tracker,
     )
     hike_path = f"/api/hikes/{created['id']}"
     stays_path = hike_path + "/overnight-stays"
-    first, *_ = client.get(stays_path + "/review").json()
+    first, *_ = editor_client.get(stays_path + "/review").json()
     path = stays_path + "/" + first["id"]
     for group in ("arrival", "departure", "overnight_dates", "overnight_coordinates"):
         assert first["automation"][group]["source"] == "recorded"
         assert set(first["automation"][group]["alternatives"]) == {"recorded", "mapshare"}
-    blank = client.patch(
+    blank = editor_client.patch(
         path,
         json={
             "changes": [{"path": ["departure_at"], "before": first["departure_at"], "value": None}]
         },
     )
     assert blank.is_success, blank.text
-    manual_arrival = choose(client, path, "arrival", source="mapshare")
+    manual_arrival = choose(editor_client, path, "arrival", source="mapshare")
     assert manual_arrival["automation"]["arrival"]["source"] == "manual"
     assert manual_arrival["arrival_at"] != first["arrival_at"]
-    assert choose(client, path, "overnight_coordinates", source="mapshare")[
+    assert choose(editor_client, path, "overnight_coordinates", source="mapshare")[
         "longitude"
     ] == pytest.approx(15.001)
-    dates = choose(client, path, "overnight_dates", source="mapshare")
+    dates = choose(editor_client, path, "overnight_dates", source="mapshare")
     assert dates["automation"]["overnight_dates"]["source"] == "manual"
     assert dates["overnight_dates"] == first["overnight_dates"]
-    enabled = choose(client, path, "arrival", enabled=True)
+    enabled = choose(editor_client, path, "arrival", enabled=True)
     assert enabled["arrival_at"] == first["arrival_at"] and enabled["departure_at"] is None
-    restored = choose(client, path, "departure", enabled=True)
+    restored = choose(editor_client, path, "departure", enabled=True)
     assert restored["departure_at"] == first["departure_at"]
     assert (
-        choose(client, path, "overnight_dates", enabled=True)["automation"]["overnight_dates"][
-            "source"
-        ]
+        choose(editor_client, path, "overnight_dates", enabled=True)["automation"][
+            "overnight_dates"
+        ]["source"]
         == "recorded"
     )
-    replace_recording(client, hike_path, None)
+    replace_recording(editor_client, hike_path, None)
     fallback = next(
-        row for row in client.get(stays_path + "/review").json() if row["id"] == first["id"]
+        row for row in editor_client.get(stays_path + "/review").json() if row["id"] == first["id"]
     )
     assert fallback["automation"]["arrival"]["source"] == "mapshare"
     assert fallback["automation"]["departure"]["source"] == "mapshare"
     assert fallback["automation"]["overnight_coordinates"]["source"] == "manual"
 
-    protected_dates = choose(client, path, "overnight_dates", source="mapshare")
+    protected_dates = choose(editor_client, path, "overnight_dates", source="mapshare")
     assert protected_dates["overnight_dates"] == fallback["overnight_dates"]
-    last_source = client.put(
+    last_source = editor_client.put(
         f"{IMPORTS}/{created['id']}/datasets/mapshare",
         json={
             "request_id": str(uuid4()),
-            "expected": read(client, hike_path)["publication_revision"],
+            "expected": read(editor_client, hike_path)["publication_revision"],
             "file": None,
         },
     )
     assert last_source.is_success, last_source.text
     retained = next(
-        row for row in client.get(stays_path + "/review").json() if row["id"] == first["id"]
+        row for row in editor_client.get(stays_path + "/review").json() if row["id"] == first["id"]
     )
     assert retained["overnight_dates"] == protected_dates["overnight_dates"]
     assert (retained["latitude"], retained["longitude"]) == (
@@ -475,30 +488,30 @@ def test_overlapping_stay_automation_reconciles_arrival_departure_and_dates(
         assert retained["automation"][group]["alternatives"] == {}
 
 
-def test_scoped_wand_preview_is_read_only_and_save_is_atomic(client: TestClient) -> None:
-    created = draft(client, location(client), status="completed", recorded=file())
+def test_scoped_wand_preview_is_read_only_and_save_is_atomic(editor_client: TestClient) -> None:
+    created = draft(editor_client, location(editor_client), status="completed", recorded=file())
     path = f"/api/hikes/{created['id']}"
-    original = read(client, path)
+    original = read(editor_client, path)
     assert original["automation"]["distance"]["source"] == "recorded"
     edit = {
         "expected": original["publication_revision"],
         "choices": {"distance": {"enabled": False}, "ascent": {"enabled": False}},
     }
-    preview = client.post(path + "/automation/preview", json=edit)
+    preview = editor_client.post(path + "/automation/preview", json=edit)
     assert preview.is_success, preview.text
     for group in ("distance", "ascent"):
         assert preview.json()["automation"][group]["source"] == "manual"
-        assert read(client, path)["automation"][group] == original["automation"][group]
+        assert read(editor_client, path)["automation"][group] == original["automation"][group]
     scope = {
         "context": {key: original[key] for key in ("published", "status")},
         "changes": [],
         "automation": edit,
     }
-    stale = client.patch(path, json={**scope, "automation": {**edit, "expected": "stale"}})
+    stale = editor_client.patch(path, json={**scope, "automation": {**edit, "expected": "stale"}})
     assert stale.status_code == 412
-    save = client.patch(path, json=scope)
+    save = editor_client.patch(path, json=scope)
     assert save.is_success, save.text
-    after = read(client, path)
+    after = read(editor_client, path)
     assert after["automation"]["distance"]["source"] == "manual"
     assert after["automation"]["ascent"]["source"] == "manual"
     assert after["distance_km"] == original["distance_km"]
@@ -506,14 +519,14 @@ def test_scoped_wand_preview_is_read_only_and_save_is_atomic(client: TestClient)
 
 
 def test_metric_wands_do_not_reconcile_calendar_and_reuse_unchanged_gpx(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.hikes import reconcile
     from knut_vandrar_backend.tracking import recordings
 
-    created = draft(client, location(client), status="completed", recorded=file())
+    created = draft(editor_client, location(editor_client), status="completed", recorded=file())
     path = f"/api/hikes/{created['id']}"
-    original = read(client, path)
+    original = read(editor_client, path)
     original_reader = recordings.read_part
     filenames = []
 
@@ -528,7 +541,7 @@ def test_metric_wands_do_not_reconcile_calendar_and_reuse_unchanged_gpx(
     monkeypatch.setattr(reconcile, "apply_crossings", rejected)
     monkeypatch.setattr(reconcile, "reconcile_route_names", rejected)
     for enabled in (False, True, True):
-        response = client.post(
+        response = editor_client.post(
             path + "/automation/preview",
             json={
                 "expected": original["publication_revision"],
@@ -539,26 +552,28 @@ def test_metric_wands_do_not_reconcile_calendar_and_reuse_unchanged_gpx(
         assert response.json()["values"] == {"ascent_m": original["ascent_m"]}
         assert set(response.json()["automation"]) == {"ascent"}
     assert filenames == []
-    assert read(client, path)["publication_revision"] == original["publication_revision"]
+    assert read(editor_client, path)["publication_revision"] == original["publication_revision"]
 
 
 def test_recalculate_is_local_revision_guarded_and_preserves_protected_hike_fields(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from dataclasses import replace
 
     from knut_vandrar_backend.settings import settings
     from knut_vandrar_backend.tracking import replay
 
-    created = draft(client, location(client), status="completed", recorded=file())
+    created = draft(editor_client, location(editor_client), status="completed", recorded=file())
     path = f"/api/hikes/{created['id']}"
-    original = patch_fields(client, path, distance_km=42)
+    original = patch_fields(editor_client, path, distance_km=42)
     query = {"expected": original["publication_revision"]}
     monkeypatch.setattr(replay, "settings", replace(settings, deployment_environment="prod"))
-    assert client.post(path + "/recalculate", params=query).status_code == 404
+    assert editor_client.post(path + "/recalculate", params=query).status_code == 404
     monkeypatch.setattr(replay, "settings", replace(settings, deployment_environment="local"))
-    assert client.post(path + "/recalculate", params={"expected": "stale"}).status_code == 412
-    result = client.post(path + "/recalculate", params=query)
+    assert (
+        editor_client.post(path + "/recalculate", params={"expected": "stale"}).status_code == 412
+    )
+    result = editor_client.post(path + "/recalculate", params=query)
     assert result.is_success, result.text
     assert result.json()["distance_km"] == 42
     assert result.json()["automation"]["distance"]["source"] == "manual"

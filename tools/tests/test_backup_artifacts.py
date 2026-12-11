@@ -51,22 +51,12 @@ class ApprovedReplayFixtures(unittest.TestCase):
         modified = b"0" * 40
         public = "frontend/public/replay.kml"
 
-        def fake_git(command: str, *_args: str) -> bytes:
-            if command == "ls-files":
-                entry = b"100644 " + approved + b" 0\t"
-                return entry + path.encode() + b"\0" + entry + public.encode() + b"\0"
-            if command == "rev-parse":
-                return b"baseline\n"
-            self.assertEqual(command, "rev-list")
-            return modified + b" " + path.encode() + b"\n"
-
+        files = [(b"100644", approved, path), (b"100644", approved, public)]
         tracked = guard["tracked_blobs"]
-        with patch.dict(tracked.__globals__, git=fake_git):
+        with patch.dict(tracked.__globals__, candidate_files=lambda _: files):
             self.assertEqual(tracked(None), ({approved: public}, {}))
-            self.assertEqual(
-                tracked("baseline"),
-                ({approved: public}, {path: "private Garmin replay data"}),
-            )
+            files.append((b"100644", modified, path))
+            self.assertEqual(tracked("baseline"), ({approved: public}, {path: "private Garmin replay data"}))
 
 
 class CheckBackupArtifacts(unittest.TestCase):
@@ -178,6 +168,21 @@ class CheckBackupArtifacts(unittest.TestCase):
             b"only the unstaged file was changed"
         )
         self.assertIn("PostgreSQL dump: 'custom/root-file'", self.check().stderr)
+
+    def test_history_checks_file_paths_once_even_when_a_blob_was_already_public(self) -> None:
+        self.put("public/sample.txt", b"synthetic harmless bytes")
+        commit = ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm"]
+        self.git(*commit, "Public fixture")
+        base = self.git("rev-parse", "HEAD").decode().strip()
+        private = "backend/dev-data/fixture/copied.txt"
+        self.put(private, b"synthetic harmless bytes")
+        self.git(*commit, "Private path temporarily added")
+        self.git("rm", "--quiet", private)
+        self.git(*commit, "Remove it")
+        result = self.check("--base", base)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(repr(private), result.stderr)
+        self.assertNotIn("'backend/dev-data/fixture'", result.stderr)
 
     def test_removed_backup_is_detected_in_introduced_history(self) -> None:
         base = self.git("rev-parse", "HEAD").decode().strip()

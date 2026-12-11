@@ -78,7 +78,12 @@ class CIEvents(unittest.TestCase):
         )
         self.assertEqual(self.workflow["on"]["push"], {"branches": ["main"]})
         jobs = self.workflow["jobs"]
-        checks = {"frontend": "Frontend", "backend": "Backend", "docker": "Docker build and health"}
+        checks = {
+            "frontend": "Frontend",
+            "backend": "Backend",
+            "docker": "Docker build and health",
+            "visual": "Production visual comparison",
+        }
         self.assertTrue(checks.keys() <= set(jobs["deploy"]["needs"]))
         self.assertEqual(jobs["deployment_result"]["name"], "Deploy to VPS")
         self.assertEqual(jobs["deployment_result"]["needs"], ["release_event", "deploy"])

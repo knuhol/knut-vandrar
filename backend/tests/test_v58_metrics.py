@@ -157,12 +157,12 @@ def template(client: TestClient, place: str, orientation: str) -> TemplateRespon
     ],
 )
 def test_planned_metadata_matches_oriented_stage_totals(
-    client: TestClient, orientation: str, direction: str, expected: tuple[int, int]
+    editor_client: TestClient, orientation: str, direction: str, expected: tuple[int, int]
 ) -> None:
-    place = location(client)
-    plan = template(client, place, orientation)
+    place = location(editor_client)
+    plan = template(editor_client, place, orientation)
     created = draft(
-        client,
+        editor_client,
         place,
         status="planned",
         template={
@@ -187,12 +187,12 @@ def test_planned_metadata_matches_oriented_stage_totals(
 
 
 def test_clipped_geometry_uses_hysteresis_and_complete_stage_totals_independently(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
-    place = location(client)
-    plan = template(client, place, "preserve")
+    place = location(editor_client)
+    plan = template(editor_client, place, "preserve")
     created = draft(
-        client,
+        editor_client,
         place,
         status="planned",
         template={
@@ -232,13 +232,13 @@ def test_clipped_geometry_uses_hysteresis_and_complete_stage_totals_independentl
 
 
 def test_replacing_geometry_retires_authority_but_preserves_original_metadata(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
-    place = location(client)
-    plan = template(client, place, "preserve")
+    place = location(editor_client)
+    plan = template(editor_client, place, "preserve")
     stage = plan["stages"][0]["id"]
     path = f"/api/track-collections/{plan['id']}/stages/{stage}/geometry"
-    replaced = client.put(path, json=file(geometry("Replacement", 17)))
+    replaced = editor_client.put(path, json=file(geometry("Replacement", 17)))
     assert replaced.is_success, replaced.text
     with app.state.testing_session_local() as db:
         row = db.get_one(TrackRoute, UUID(stage))

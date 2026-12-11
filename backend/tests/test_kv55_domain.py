@@ -32,22 +32,25 @@ def location(client: TestClient) -> str:
     return str(response.json()["id"])
 
 
-def test_minimal_draft_and_initial_lifecycle_floor(client: TestClient) -> None:
-    place = location(client)
+def test_minimal_draft_and_initial_lifecycle_floor(editor_client: TestClient) -> None:
+    place = location(editor_client)
     request_id = str(uuid4())
     body = {"request_id": request_id, "location_id": place, "status": "aborted"}
-    result = client.post("/api/hike-imports", json=body)
+    result = editor_client.post("/api/hike-imports", json=body)
     assert result.status_code == 201, result.text
-    assert client.post("/api/hike-imports", json=body).json() == result.json()
-    assert client.post("/api/hike-imports", json={**body, "status": "completed"}).status_code == 409
+    assert editor_client.post("/api/hike-imports", json=body).json() == result.json()
+    assert (
+        editor_client.post("/api/hike-imports", json={**body, "status": "completed"}).status_code
+        == 409
+    )
     hike_id = result.json()["id"]
     path = f"/api/hikes/{hike_id}"
-    hike = client.get(path).json()
+    hike = editor_client.get(path).json()
     assert hike["initial_status"] == "aborted"
     assert hike["status"] == "aborted"
     assert hike["translation"]["title"] == "Test area"
     assert hike["track_collection_id"] is None
-    changed = client.patch(
+    changed = editor_client.patch(
         path,
         json={
             "context": {"published": False, "status": "aborted"},
@@ -55,13 +58,13 @@ def test_minimal_draft_and_initial_lifecycle_floor(client: TestClient) -> None:
         },
     )
     assert changed.status_code == 422, changed.text
-    assert client.get(path).json()["status"] == "aborted"
-    assert client.delete(f"/api/locations/{place}").status_code == 409
+    assert editor_client.get(path).json()["status"] == "aborted"
+    assert editor_client.delete(f"/api/locations/{place}").status_code == 409
 
 
-def test_backward_association_keeps_route_stage_and_waypoint(client: TestClient) -> None:
-    place = location(client)
-    template = client.post(
+def test_backward_association_keeps_route_stage_and_waypoint(editor_client: TestClient) -> None:
+    place = location(editor_client)
+    template = editor_client.post(
         "/api/track-collections",
         json={"location_id": place, "orientation": "preserve", "file": file()},
     )
@@ -73,9 +76,9 @@ def test_backward_association_keeps_route_stage_and_waypoint(client: TestClient)
         "location_id": place,
         "template": {"mode": "existing", "template_id": template_id},
     }
-    missing = client.post("/api/hike-imports", json=body)
+    missing = editor_client.post("/api/hike-imports", json=body)
     assert missing.status_code == 422, missing.text
-    created = client.post(
+    created = editor_client.post(
         "/api/hike-imports",
         json={
             **body,
@@ -84,44 +87,44 @@ def test_backward_association_keeps_route_stage_and_waypoint(client: TestClient)
     )
     assert created.status_code == 201, created.text
     path = f"/api/hikes/{created.json()['id']}"
-    data = client.get(path).json()
+    data = editor_client.get(path).json()
     assert data["route_direction"] == "backward"
     assert data["start_latitude"] == 59.01
-    map_result = client.get(path + "/planned-map")
+    map_result = editor_client.get(path + "/planned-map")
     assert map_result.status_code == 200, map_result.text
     assert map_result.json()["stages"] == []
-    admin_stages = client.get(path + "/stages").json()
+    admin_stages = editor_client.get(path + "/stages").json()
     assert admin_stages[0]["track_id"] == stage
     assert admin_stages[0]["descent_metres"] == 10
-    downloaded = client.get(path + "/route.gpx")
+    downloaded = editor_client.get(path + "/route.gpx")
     assert downloaded.status_code == 200, downloaded.text
     assert "Spring" in downloaded.text
     assert downloaded.text.index('lat="59.01"') < downloaded.text.index('<ns0:trkpt lat="59"')
-    assert client.delete(f"/api/track-collections/{template_id}").status_code == 409
+    assert editor_client.delete(f"/api/track-collections/{template_id}").status_code == 409
     assert (
-        client.put(
+        editor_client.put(
             f"/api/track-collections/{template_id}/publication", json={"published": True}
         ).status_code
         == 422
     )
 
 
-def test_dataset_replacement_and_manual_group_ownership(client: TestClient) -> None:
-    place = location(client)
+def test_dataset_replacement_and_manual_group_ownership(editor_client: TestClient) -> None:
+    place = location(editor_client)
     body = {
         "request_id": str(uuid4()),
         "location_id": place,
         "status": "completed",
         "recorded": file(),
     }
-    response = client.post("/api/hike-imports", json=body)
+    response = editor_client.post("/api/hike-imports", json=body)
     assert response.status_code == 201, response.text
     hike_id = response.json()["id"]
     path = f"/api/hikes/{hike_id}"
-    current = client.get(path).json()
+    current = editor_client.get(path).json()
     assert current["duration_minutes"] == 60
     assert current["ascent_m"] == 10
-    override = client.patch(
+    override = editor_client.patch(
         path,
         json={
             "context": {"published": False, "status": "completed"},
@@ -133,13 +136,13 @@ def test_dataset_replacement_and_manual_group_ownership(client: TestClient) -> N
     updated = GPX.replace(b"<ele>30</ele>", b"<ele>70</ele>")
     dataset_path = f"/api/hike-imports/{hike_id}/datasets/recorded"
     change = {"request_id": str(uuid4()), "expected": revision, "file": file(updated)}
-    assert client.put(dataset_path, json=change).status_code == 200
-    assert client.put(dataset_path, json=change).status_code == 200
-    loaded = client.get(path).json()
+    assert editor_client.put(dataset_path, json=change).status_code == 200
+    assert editor_client.put(dataset_path, json=change).status_code == 200
+    loaded = editor_client.get(path).json()
     assert loaded["ascent_m"] == 44
     assert loaded["automation"]["ascent"]["alternatives"] == {"recorded": [50]}
     assert loaded["automation"]["ascent"]["enabled"] is False
-    enabled = client.put(path + "/automation/ascent", json={"enabled": True})
+    enabled = editor_client.put(path + "/automation/ascent", json={"enabled": True})
     assert enabled.status_code == 200, enabled.text
     assert enabled.json()["ascent_m"] == 50
     session = app.state.testing_session_local
@@ -227,42 +230,44 @@ def publishable_plan(client: TestClient, *, publish: bool = True) -> tuple[str, 
     return hike_id, str(template["id"]), tag
 
 
-def test_publication_dependencies_and_unpublish_hide_the_hike(client: TestClient) -> None:
+def test_publication_dependencies_and_unpublish_hide_the_hike(
+    reader_client: TestClient, editor_client: TestClient
+) -> None:
     from tests.test_tags import PATH, delete_confirmed
 
-    hike_id, template_id, tag_id = publishable_plan(client)
-    anonymous = {"Authorization": ""}
+    hike_id, template_id, tag_id = publishable_plan(editor_client)
     path = f"/api/hikes/{hike_id}"
-    assert client.get(path, headers=anonymous).is_success
+    assert reader_client.get(path).is_success
     assert (
-        client.put(
+        editor_client.put(
             f"/api/track-collections/{template_id}/publication", json={"published": False}
         ).status_code
         == 409
     )
-    assert delete_confirmed(client, f"{PATH}/{tag_id}").status_code == 409
-    assert client.post(f"/api/hike-imports/{hike_id}/unpublish").is_success
+    assert delete_confirmed(editor_client, f"{PATH}/{tag_id}").status_code == 409
+    assert editor_client.post(f"/api/hike-imports/{hike_id}/unpublish").is_success
     # The authentication dependency is bypassed by the isolated test fixture, but
     # hike and route reads still enforce public publication on their own.
-    assert client.get(path, headers=anonymous).status_code == 404
-    assert client.get(path + "/route.gpx", headers=anonymous).status_code == 404
-    assert client.post(f"/api/hike-imports/{hike_id}/publish").is_success
+    assert reader_client.get(path).status_code == 404
+    assert reader_client.get(path + "/route.gpx").status_code == 404
+    assert editor_client.post(f"/api/hike-imports/{hike_id}/publish").is_success
 
 
 def test_discovery_normalizes_with_ready_dependencies_and_finishes_after_correction(
-    client: TestClient,
+    reader_client: TestClient,
+    editor_client: TestClient,
 ) -> None:
     from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings
     from knut_vandrar_backend.tracking.discovery import discover
     from knut_vandrar_backend.tracking.garmin import Fix
     from tests.helpers import _db_session
 
-    planned, template, tag = publishable_plan(client)
-    planned_row = client.get(f"/api/hikes/{planned}").json()
+    planned, template, tag = publishable_plan(editor_client)
+    planned_row = editor_client.get(f"/api/hikes/{planned}").json()
     place = planned_row["location"]["id"]
     departure = datetime.now(UTC) - timedelta(hours=1)
     fix = Fix("initial-live-point", departure, departure, {"valid": True, "coordinates": [15, 59]})
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         config = GarminSettings(id=1, password="test-fixture")
         db.add(config)
         hike = discover(db, config, fix)
@@ -279,11 +284,11 @@ def test_discovery_normalizes_with_ready_dependencies_and_finishes_after_correct
 
     path = f"/api/hikes/{ident}"
     field = f"/api/admin/field/{ident}"
-    initial = client.get(path).json()
+    initial = editor_client.get(path).json()
     assert initial["published"] and initial["provisional"]
     context = {"published": True, "status": "ongoing"}
     original_slug = initial["translation"]["slug"]
-    renamed = client.patch(
+    renamed = editor_client.patch(
         path,
         json={
             "context": context,
@@ -297,12 +302,10 @@ def test_discovery_normalizes_with_ready_dependencies_and_finishes_after_correct
         },
     )
     assert renamed.is_success, renamed.text
-    redirect = client.get(
-        f"/api/hikes/en/{original_slug}", headers={"Authorization": ""}, follow_redirects=False
-    )
+    redirect = reader_client.get(f"/api/hikes/en/{original_slug}", follow_redirects=False)
     assert redirect.status_code == 308, redirect.text
     assert redirect.headers["location"].endswith("/en/renamed-live-hike")
-    route = client.patch(
+    route = editor_client.patch(
         path,
         json={
             "context": context,
@@ -315,7 +318,7 @@ def test_discovery_normalizes_with_ready_dependencies_and_finishes_after_correct
     )
     assert route.is_success and route.json()["provisional"], route.text
     end = datetime.now(UTC) + timedelta(hours=1)
-    normalized = client.patch(
+    normalized = editor_client.patch(
         path,
         json={
             "context": context,
@@ -326,10 +329,10 @@ def test_discovery_normalizes_with_ready_dependencies_and_finishes_after_correct
         },
     )
     assert normalized.is_success and not normalized.json()["provisional"], normalized.text
-    blocked = client.post(field + "/finish", json={"status": "completed"})
+    blocked = editor_client.post(field + "/finish", json={"status": "completed"})
     assert blocked.status_code == 422 and "full hike editor" in blocked.text
-    assert client.get(path).json()["status"] == "ongoing"
-    saved = client.patch(
+    assert editor_client.get(path).json()["status"] == "ongoing"
+    saved = editor_client.patch(
         path,
         json={
             "context": context,
@@ -347,23 +350,23 @@ def test_discovery_normalizes_with_ready_dependencies_and_finishes_after_correct
 
 
 def test_field_finish_rolls_back_until_full_editor_supplies_terminal_dates(
-    client: TestClient,
+    editor_client: TestClient,
     mapshare_ready: None,
 ) -> None:
-    hike_id, _, _ = publishable_plan(client)
+    hike_id, _, _ = publishable_plan(editor_client)
     field = f"/api/admin/field/{hike_id}"
-    started = client.post(field + "/start", json={"configuration_revision": "unverified"})
+    started = editor_client.post(field + "/start", json={"configuration_revision": "unverified"})
     assert started.status_code == 204, started.text
     path = f"/api/hikes/{hike_id}"
-    row = client.get(path).json()
+    row = editor_client.get(path).json()
     assert row["status"] == "ongoing" and row["actual_start_at"] is None
     assert row["tracking_start_at"] is not None
-    assert client.post(f"/api/hike-imports/{hike_id}/unpublish").status_code == 409
-    finished = client.post(field + "/finish", json={"status": "completed"})
+    assert editor_client.post(f"/api/hike-imports/{hike_id}/unpublish").status_code == 409
+    finished = editor_client.post(field + "/finish", json={"status": "completed"})
     assert finished.status_code == 422, finished.text
     assert "full hike editor" in finished.text
-    assert client.get(path).json()["status"] == "ongoing"
-    edited = client.patch(
+    assert editor_client.get(path).json()["status"] == "ongoing"
+    edited = editor_client.patch(
         path,
         json={
             "context": {"published": True, "status": "ongoing"},
@@ -379,22 +382,22 @@ def test_field_finish_rolls_back_until_full_editor_supplies_terminal_dates(
     assert edited.json()["duration_days"] == 2
 
 
-def test_raw_live_fix_outside_the_window_keeps_kml_upload_locked(client: TestClient) -> None:
+def test_raw_live_fix_outside_the_window_keeps_kml_upload_locked(editor_client: TestClient) -> None:
     from knut_vandrar_backend.models.tracking import GarminPoint
     from tests.helpers import _db_session
 
-    result = client.post(
+    result = editor_client.post(
         "/api/hike-imports",
         json={
             "request_id": str(uuid4()),
-            "location_id": location(client),
+            "location_id": location(editor_client),
             "status": "completed",
         },
     )
     assert result.status_code == 201, result.text
     hike_id = UUID(result.json()["id"])
     now = datetime.now(UTC)
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         hike = db.get(Hike, hike_id)
         assert hike is not None
         hike.tracking_start_at = now
@@ -409,9 +412,11 @@ def test_raw_live_fix_outside_the_window_keeps_kml_upload_locked(client: TestCli
             )
         )
         db.commit()
-    assert client.get(f"/api/hike-imports/{hike_id}/datasets").json()["mapshare_locked"] is True
-    revision = client.get(f"/api/hikes/{hike_id}").json()["publication_revision"]
-    rejected = client.put(
+    assert (
+        editor_client.get(f"/api/hike-imports/{hike_id}/datasets").json()["mapshare_locked"] is True
+    )
+    revision = editor_client.get(f"/api/hikes/{hike_id}").json()["publication_revision"]
+    rejected = editor_client.put(
         f"/api/hike-imports/{hike_id}/datasets/mapshare",
         json={
             "request_id": str(uuid4()),
@@ -423,7 +428,7 @@ def test_raw_live_fix_outside_the_window_keeps_kml_upload_locked(client: TestCli
 
 
 def test_overnight_register_adds_only_supported_nights_and_respects_protection(
-    client: TestClient,
+    editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from knut_vandrar_backend.overnights import retrospective, service
@@ -437,11 +442,11 @@ def test_overnight_register_adds_only_supported_nights_and_respects_protection(
     <trkpt lat="59" lon="15"><time>2026-06-02T06:00:00Z</time></trkpt>
     <trkpt lat="59.01" lon="15"><time>2026-06-02T08:00:00Z</time></trkpt>
     </trkseg></trk></gpx>"""
-    created = client.post(
+    created = editor_client.post(
         "/api/hike-imports",
         json={
             "request_id": str(uuid4()),
-            "location_id": location(client),
+            "location_id": location(editor_client),
             "status": "completed",
             "recorded": file(recording),
         },
@@ -451,25 +456,25 @@ def test_overnight_register_adds_only_supported_nights_and_respects_protection(
     path = f"/api/hikes/{ident}"
     stays = path + "/overnight-stays"
     register = path + "/automation/overnight_register"
-    (first,) = client.get(stays).json()
+    (first,) = editor_client.get(stays).json()
     assert first["overnight_dates"] == ["2026-06-01"]
-    protected = client.put(register, json={"enabled": False})
+    protected = editor_client.put(register, json={"enabled": False})
     assert protected.is_success, protected.text
     assert protected.json()["automation"]["overnight_register"]["alternatives"] == {
         "recorded": [["2026-06-01"]],
     }
-    assert client.delete(stays + "/" + first["id"]).is_success
-    assert client.get(stays).json() == []
-    restored = client.put(register, json={"source": "recorded"})
+    assert editor_client.delete(stays + "/" + first["id"]).is_success
+    assert editor_client.get(stays).json() == []
+    restored = editor_client.put(register, json={"source": "recorded"})
     assert restored.is_success, restored.text
-    (current,) = client.get(stays).json()
+    (current,) = editor_client.get(stays).json()
     assert current["id"] != first["id"] and current["overnight_dates"] == ["2026-06-01"]
     assert restored.json()["automation"]["overnight_register"]["enabled"] is False
 
-    reactivated = client.put(register, json={"enabled": True})
+    reactivated = editor_client.put(register, json={"enabled": True})
     assert reactivated.is_success, reactivated.text
     assert reactivated.json()["automation"]["overnight_register"]["source"] == "recorded"
-    removed = client.put(
+    removed = editor_client.put(
         f"/api/hike-imports/{ident}/datasets/recorded",
         json={
             "request_id": str(uuid4()),
@@ -478,17 +483,17 @@ def test_overnight_register_adds_only_supported_nights_and_respects_protection(
         },
     )
     assert removed.is_success, removed.text
-    assert client.get(stays).json() == []
-    (dormant,) = client.get(stays + "/review").json()
+    assert editor_client.get(stays).json() == []
+    (dormant,) = editor_client.get(stays + "/review").json()
     assert dormant["id"] == current["id"] and dormant["overnight_dates"] == []
-    readback = client.get(path).json()
+    readback = editor_client.get(path).json()
     assert readback["overnights"] == []
     group = readback["automation"]["overnight_register"]
     assert group["enabled"] and group["source"] is None and not group["alternatives"]
 
 
 def test_confirmed_ongoing_calendar_reset_rebuilds_stays_from_retained_fixes(
-    client: TestClient,
+    editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from sqlalchemy import func, select
@@ -513,7 +518,7 @@ def test_confirmed_ongoing_calendar_reset_rebuilds_stays_from_retained_fixes(
     monkeypatch.setattr(service, "check_location", lambda *_: "land")
     monkeypatch.setattr(service, "resolve_accommodation", lambda *_: None)
     old_id = uuid4()
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = Hike(
             status=HikeStatus.ONGOING,
             provisional=True,
@@ -563,18 +568,18 @@ def test_confirmed_ongoing_calendar_reset_rebuilds_stays_from_retained_fixes(
             {"path": ["time_zone"], "before": "Europe/Stockholm", "value": "Europe/Helsinki"}
         ],
     }
-    assert client.patch(path, json=patch).status_code == 422
-    assert client.get(path + "/overnight-stays").json()[0]["id"] == str(old_id)
-    changed = client.patch(path, json={**patch, "confirm_calendar_reset": True})
+    assert editor_client.patch(path, json=patch).status_code == 422
+    assert editor_client.get(path + "/overnight-stays").json()[0]["id"] == str(old_id)
+    changed = editor_client.patch(path, json={**patch, "confirm_calendar_reset": True})
     assert changed.is_success, changed.text
-    (rebuilt,) = client.get(path + "/overnight-stays").json()
+    (rebuilt,) = editor_client.get(path + "/overnight-stays").json()
     assert rebuilt["id"] != str(old_id) and rebuilt["overnight_dates"] == ["2026-09-17"]
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         assert db.scalar(select(func.count()).select_from(GarminPoint)) == 2
 
 
 def test_endpoint_name_automation_updates_on_a_manual_pin_edit(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.hikes import reconcile
 
@@ -582,13 +587,13 @@ def test_endpoint_name_automation_updates_on_a_manual_pin_edit(
         return {"name": "New start"} if (longitude, latitude) == (15.25, 59.25) else None
 
     monkeypatch.setattr(reconcile, "nearby_place", lookup)
-    created = client.post(
+    created = editor_client.post(
         "/api/hike-imports",
-        json={"request_id": str(uuid4()), "location_id": location(client)},
+        json={"request_id": str(uuid4()), "location_id": location(editor_client)},
     )
     assert created.is_success, created.text
     path = f"/api/hikes/{created.json()['id']}"
-    updated = client.patch(
+    updated = editor_client.patch(
         path,
         json={
             "context": {"published": False, "status": "planned"},
@@ -605,7 +610,7 @@ def test_endpoint_name_automation_updates_on_a_manual_pin_edit(
 
 
 def test_replacing_recording_never_counts_one_night_in_two_stays(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.overnights import retrospective, service
     from knut_vandrar_backend.overnights.poi import DEFAULT
@@ -619,11 +624,11 @@ def test_replacing_recording_never_counts_one_night_in_two_stays(
     <trkpt lat="59.05" lon="15"><time>2026-06-03T06:00:00Z</time></trkpt>
     <trkpt lat="59.1" lon="15"><time>2026-06-03T08:00:00Z</time></trkpt>
     </trkseg></trk></gpx>"""
-    created = client.post(
+    created = editor_client.post(
         "/api/hike-imports",
         json={
             "request_id": str(uuid4()),
-            "location_id": location(client),
+            "location_id": location(editor_client),
             "status": "completed",
             "recorded": file(split),
         },
@@ -632,39 +637,41 @@ def test_replacing_recording_never_counts_one_night_in_two_stays(
     identifier = created.json()["id"]
     path = f"/api/hikes/{identifier}"
     stays = path + "/overnight-stays"
-    before = {stay["id"]: stay["overnight_dates"] for stay in client.get(stays).json()}
+    before = {stay["id"]: stay["overnight_dates"] for stay in editor_client.get(stays).json()}
     assert sorted(before.values()) == [["2026-06-01"], ["2026-06-02"]]
-    result = client.put(
+    result = editor_client.put(
         f"/api/hike-imports/{identifier}/datasets/recorded",
         json={
             "request_id": str(uuid4()),
-            "expected": client.get(path).json()["publication_revision"],
+            "expected": editor_client.get(path).json()["publication_revision"],
             "file": file(split.replace(b'lat="59.05"', b'lat="59"')),
         },
     )
     assert result.is_success, result.text
-    assert {stay["id"]: stay["overnight_dates"] for stay in client.get(stays).json()} == before
-    assert client.get(path).json()["overnights"] == [
+    assert {
+        stay["id"]: stay["overnight_dates"] for stay in editor_client.get(stays).json()
+    } == before
+    assert editor_client.get(path).json()["overnights"] == [
         {"accommodation_type": "tent", "night_count": 2}
     ]
 
 
-def test_full_reverse_itinerary_exposes_official_stage_numbers(client: TestClient) -> None:
-    place = location(client)
-    created = client.post(
+def test_full_reverse_itinerary_exposes_official_stage_numbers(editor_client: TestClient) -> None:
+    place = location(editor_client)
+    created = editor_client.post(
         "/api/track-collections",
         json={"location_id": place, "orientation": "preserve", "file": file()},
     )
     assert created.is_success, created.text
     template_id = created.json()["id"]
     template_path = f"/api/track-collections/{template_id}"
-    expanded = client.post(
+    expanded = editor_client.post(
         template_path + "/stages",
         json=file(GPX.replace(b'lat="59.01"', b'lat="59.02"'), "second.gpx"),
     )
     assert expanded.is_success, expanded.text
     first, last = expanded.json()["stages"]
-    metadata = client.patch(
+    metadata = editor_client.patch(
         template_path,
         json={
             "changes": [
@@ -674,7 +681,7 @@ def test_full_reverse_itinerary_exposes_official_stage_numbers(client: TestClien
         },
     )
     assert metadata.is_success, metadata.text
-    hike = client.post(
+    hike = editor_client.post(
         "/api/hike-imports",
         json={
             "request_id": str(uuid4()),
@@ -683,7 +690,7 @@ def test_full_reverse_itinerary_exposes_official_stage_numbers(client: TestClien
         },
     )
     assert hike.is_success, hike.text
-    details = client.get(f"/api/hikes/{hike.json()['id']}").json()
+    details = editor_client.get(f"/api/hikes/{hike.json()['id']}").json()
     assert details["start_stage"] is None
     assert details["end_stage"] is None
     assert (details["first_stage_number"], details["last_stage_number"]) == ("4", "17")
@@ -691,12 +698,12 @@ def test_full_reverse_itinerary_exposes_official_stage_numbers(client: TestClien
 
 
 def test_terminal_transition_validates_the_boundary_it_prefills(
-    client: TestClient, mapshare_ready: None
+    editor_client: TestClient, mapshare_ready: None
 ) -> None:
-    hike_id, _, _ = publishable_plan(client)
+    hike_id, _, _ = publishable_plan(editor_client)
     path = f"/api/hikes/{hike_id}"
     future = datetime.now(UTC) + timedelta(days=1)
-    planned = client.patch(
+    planned = editor_client.patch(
         path,
         json={
             "context": {"published": True, "status": "planned"},
@@ -707,9 +714,9 @@ def test_terminal_transition_validates_the_boundary_it_prefills(
         },
     )
     assert planned.is_success, planned.text
-    started = client.post(f"/api/admin/field/{hike_id}/start", json={})
+    started = editor_client.post(f"/api/admin/field/{hike_id}/start", json={})
     assert started.status_code == 204, started.text
-    completed = client.patch(
+    completed = editor_client.patch(
         path,
         json={
             "context": {"published": True, "status": "ongoing"},
@@ -722,24 +729,24 @@ def test_terminal_transition_validates_the_boundary_it_prefills(
     )
     assert completed.status_code == 422, completed.text
     assert completed.json()["detail"][0]["loc"] == ["tracking_end_at"]
-    saved = client.get(path).json()
+    saved = editor_client.get(path).json()
     assert saved["status"] == "ongoing" and saved["tracking_end_at"] is None
-    finished = client.post(f"/api/admin/field/{hike_id}/finish", json={"status": "aborted"})
+    finished = editor_client.post(f"/api/admin/field/{hike_id}/finish", json={"status": "aborted"})
     assert finished.status_code == 422 and "full hike editor" in finished.text
 
 
 def test_poll_without_geocoding_retains_the_candidate_at_the_same_pin(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.hikes import reconcile
     from tests.helpers import _db_session
 
     monkeypatch.setattr(reconcile, "nearby_place", lambda *_: {"name": "Trailhead"})
-    created = client.post(
+    created = editor_client.post(
         "/api/hike-imports",
         json={
             "request_id": str(uuid4()),
-            "location_id": location(client),
+            "location_id": location(editor_client),
             "status": "completed",
             "recorded": file(),
         },
@@ -747,62 +754,68 @@ def test_poll_without_geocoding_retains_the_candidate_at_the_same_pin(
     assert created.is_success, created.text
     key = UUID(created.json()["id"])
     path = f"/api/hikes/{key}"
-    assert client.get(path).json()["automation"]["start_name"]["source"] == "reverse_geocoding"
-    with _db_session(client) as db, db.begin():
+    assert (
+        editor_client.get(path).json()["automation"]["start_name"]["source"] == "reverse_geocoding"
+    )
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get_one(Hike, key)
         reconcile.reconcile_route_names(hike, None, datetime.now(UTC), resolve_place=False)
-    assert client.get(path).json()["automation"]["start_name"]["source"] == "reverse_geocoding"
-    with _db_session(client) as db, db.begin():
+    assert (
+        editor_client.get(path).json()["automation"]["start_name"]["source"] == "reverse_geocoding"
+    )
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get_one(Hike, key)
         hike.start_latitude = hike.start_longitude = None
         reconcile.reconcile_route_names(hike, None, datetime.now(UTC), resolve_place=False)
-    retained = client.get(path).json()
+    retained = editor_client.get(path).json()
     assert retained["start_point"] == "Trailhead"
     assert retained["automation"]["start_name"]["source"] is None
 
 
 def test_endpoint_wands_offer_geocoding_below_the_template_names(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.hikes import reconcile
 
     monkeypatch.setattr(reconcile, "nearby_place", lambda *_: {"name": "Mapped place"})
-    identifier, _, _ = publishable_plan(client)
+    identifier, _, _ = publishable_plan(editor_client)
     path = f"/api/hikes/{identifier}"
     for field, planned in (("start", "East"), ("end", "West")):
         group = f"{field}_name"
         endpoint = f"{field}_point"
-        current = client.get(path).json()
+        current = editor_client.get(path).json()
         assert current[endpoint] == planned, current
         assert current["automation"][group]["alternatives"] == {
             "planned": [planned],
             "reverse_geocoding": ["Mapped place"],
         }
-        protected = client.put(path + f"/automation/{group}", json={"source": "reverse_geocoding"})
+        protected = editor_client.put(
+            path + f"/automation/{group}", json={"source": "reverse_geocoding"}
+        )
         assert protected.is_success, protected.text
         assert protected.json()[endpoint] == "Mapped place"
         assert not protected.json()["automation"][group]["enabled"]
-        enabled = client.put(path + f"/automation/{group}", json={"enabled": True})
+        enabled = editor_client.put(path + f"/automation/{group}", json={"enabled": True})
         assert enabled.is_success, enabled.text
         assert enabled.json()[endpoint] == planned
 
 
 def test_conflicting_recorded_end_is_inspectable_without_replacing_manual_dates(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
-    created = client.post(
+    created = editor_client.post(
         "/api/hike-imports",
         json={
             "request_id": str(uuid4()),
-            "location_id": location(client),
+            "location_id": location(editor_client),
             "status": "completed",
             "recorded": file(),
         },
     )
     assert created.is_success, created.text
     path = f"/api/hikes/{created.json()['id']}"
-    original = client.get(path).json()
-    fixed = client.patch(
+    original = editor_client.get(path).json()
+    fixed = editor_client.patch(
         path,
         json={
             "context": {"published": False, "status": "completed"},
@@ -817,32 +830,33 @@ def test_conflicting_recorded_end_is_inspectable_without_replacing_manual_dates(
     )
     assert fixed.is_success, fixed.text
     wand = path + "/automation/actual_end"
-    enabled = client.put(wand, json={"enabled": True})
+    enabled = editor_client.put(wand, json={"enabled": True})
     assert enabled.is_success, enabled.text
     assert enabled.json()["actual_end_at"] == "2026-06-01T11:00:00Z"
     assert enabled.json()["automation"]["actual_end"]["source"] is None
     assert enabled.json()["automation"]["actual_end"]["alternatives"] == {
         "recorded": ["2026-06-01T09:00:00+00:00"]
     }
-    rejected = client.put(wand, json={"source": "recorded"})
+    rejected = editor_client.put(wand, json={"source": "recorded"})
     assert rejected.status_code == 422, rejected.text
-    assert client.get(path).json()["actual_end_at"] == "2026-06-01T11:00:00Z"
+    assert editor_client.get(path).json()["actual_end_at"] == "2026-06-01T11:00:00Z"
 
 
-def test_slug_history_only_reserves_public_localized_urls(client: TestClient) -> None:
+def test_slug_history_only_reserves_public_localized_urls(
+    reader_client: TestClient, editor_client: TestClient
+) -> None:
     from sqlalchemy import select
 
     from knut_vandrar_backend.models.hike import HikeSlugAlias
     from tests.helpers import _db_session, _save_translation
 
-    hike_id, _, _ = publishable_plan(client, publish=False)
+    hike_id, _, _ = publishable_plan(editor_client, publish=False)
     editor = f"/api/hikes/{hike_id}"
     publication = f"/api/hike-imports/{hike_id}"
-    anonymous = {"Authorization": ""}
 
     def rename_english(value: str, target: str = editor) -> str:
-        saved = client.get(target).json()
-        changed = client.patch(
+        saved = editor_client.get(target).json()
+        changed = editor_client.patch(
             target,
             json={
                 "context": {"published": saved["published"], "status": saved["status"]},
@@ -860,12 +874,12 @@ def test_slug_history_only_reserves_public_localized_urls(client: TestClient) ->
 
     def rename_swedish(value: str | None) -> None:
         response = _save_translation(
-            client, "hike", "title", hike_id, "sv", value, confirm=value is None
+            editor_client, "hike", "title", hike_id, "sv", value, confirm=value is None
         )
         assert response.is_success, response.text
 
     def aliases() -> set[tuple[str, str]]:
-        with _db_session(client) as db:
+        with _db_session(editor_client) as db:
             return {
                 (locale, slug)
                 for locale, slug in db.execute(
@@ -876,9 +890,7 @@ def test_slug_history_only_reserves_public_localized_urls(client: TestClient) ->
             }
 
     def public_url(locale: str, slug: str, canonical: str | None = None) -> None:
-        response = client.get(
-            f"/api/hikes/{locale}/{slug}", headers=anonymous, follow_redirects=False
-        )
+        response = reader_client.get(f"/api/hikes/{locale}/{slug}", follow_redirects=False)
         if canonical is None:
             assert response.status_code == 404
         elif canonical == slug:
@@ -887,11 +899,11 @@ def test_slug_history_only_reserves_public_localized_urls(client: TestClient) ->
             assert response.status_code == 308, response.text
             assert response.headers["location"].endswith(f"/{locale}/{canonical}")
 
-    other = client.post(
+    other = editor_client.post(
         "/api/hike-imports",
         json={
             "request_id": str(uuid4()),
-            "location_id": client.get(editor).json()["location"]["id"],
+            "location_id": editor_client.get(editor).json()["location"]["id"],
         },
     )
     assert other.is_success, other.text
@@ -904,7 +916,7 @@ def test_slug_history_only_reserves_public_localized_urls(client: TestClient) ->
     assert aliases() == set()
     rename_english("Another draft title", other_path)
     assert rename_english("Working title", other_path) == "working-title"
-    assert client.post(publication + "/publish").is_success
+    assert editor_client.post(publication + "/publish").is_success
     assert aliases() == set()
     public_url("en", "first-public-hike", "first-public-hike")
     public_url("sv", "forsta-publika-vandring", "forsta-publika-vandring")
@@ -920,8 +932,8 @@ def test_slug_history_only_reserves_public_localized_urls(client: TestClient) ->
     public_url("en", "first-public-hike", "renamed-public-hike")
     rename_swedish("Helgens vandring")
     public_url("sv", "nytt-publikt-namn", "helgens-vandring")
-    assert client.post(publication + "/unpublish").is_success
-    assert client.post(publication + "/unpublish").is_success
+    assert editor_client.post(publication + "/unpublish").is_success
+    assert editor_client.post(publication + "/unpublish").is_success
     for title in ["Hidden one", "Hidden two", "Republished hike"]:
         rename_english(title)
     rename_swedish("Dolt namn")
@@ -937,7 +949,7 @@ def test_slug_history_only_reserves_public_localized_urls(client: TestClient) ->
     assert aliases() == protected
     assert rename_english("Renamed public hike", other_path) == "renamed-public-hike-2"
     public_url("en", "first-public-hike")
-    assert client.post(publication + "/publish").is_success
+    assert editor_client.post(publication + "/publish").is_success
     assert aliases() == protected
     for old in ("first-public-hike", "renamed-public-hike"):
         public_url("en", old, "republished-hike")
