@@ -150,15 +150,18 @@ class StorageBindingTest(unittest.TestCase):
         root = str(self.root)
 
         def mounts(*entries):
-            return json.dumps(
-                [
-                    {
-                        "Destination": target,
-                        "Type": kind,
-                        "Name" if kind == "volume" else "Source": source,
-                    }
-                    for target, kind, source in entries
-                ]
+            return (
+                json.dumps(
+                    [
+                        {
+                            "Destination": target,
+                            "Type": kind,
+                            "Name" if kind == "volume" else "Source": source,
+                        }
+                        for target, kind, source in entries
+                    ]
+                )
+                + "\nnull\nnull"
             )
 
         def labels(service):
@@ -306,7 +309,7 @@ class StorageBindingTest(unittest.TestCase):
         responses = [
             "synthetic-container",
             json.dumps(labels),
-            json.dumps(mounts),
+            json.dumps(mounts) + "\nnull\nnull",
             "POSTGRES_DB=another_database",
         ]
         with (
@@ -314,6 +317,145 @@ class StorageBindingTest(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "different PostgreSQL database"),
         ):
             storage.live_mounts(self.root, self.binding)
+
+    def test_operator_and_adoption_reject_mounts_masking_any_protected_subtree(self):
+        protected = storage.persistent_mounts(
+            self.root, self.binding["tracks"], self.binding["volumes"]
+        )
+        for service, target, tmpfs in [
+            ("postgres", "/var/lib/postgresql/18/docker", False),
+            ("backend", "/media/photos", False),
+            ("migrate", "/media/tracks/import", True),
+            ("frontend", "/admin-data/sessions.sqlite", False),
+            ("frontend", "/app/.preview/attempts.sqlite", True),
+            ("storage-check", "/stores/preview/attempts.sqlite", False),
+        ]:
+            for adopting in (False, True):
+                with self.subTest(service=service, target=target, adopting=adopting):
+                    mounts = [
+                        {
+                            "Destination": dest,
+                            "Type": kind,
+                            "Name" if kind == "volume" else "Source": source,
+                        }
+                        for dest, (kind, source) in protected[service].items()
+                    ]
+                    if service == "frontend":
+                        mounts.append(
+                            {
+                                "Destination": "/app",
+                                "Type": "bind",
+                                "Source": str(self.root / "frontend"),
+                            }
+                        )
+                    if not tmpfs:
+                        mounts.append(
+                            {"Destination": target, "Type": "volume", "Name": "unrelated"}
+                        )
+                    metadata = (
+                        json.dumps(mounts) + "\n" + json.dumps({target: "rw"} if tmpfs else None)
+                    )
+                    metadata += "\nnull"
+                    labels = {
+                        "com.docker.compose.project.working_dir": str(self.root),
+                        "com.docker.compose.service": service,
+                    }
+                    with (
+                        patch.object(
+                            storage, "run", side_effect=["cid", json.dumps(labels), metadata]
+                        ),
+                        self.assertRaisesRegex(
+                            ValueError, "unexpected mount masking protected storage"
+                        ),
+                    ):
+                        storage.live_mounts(self.root, self.binding, adopting=adopting)
+
+    def test_mounting_a_subdirectory_of_the_right_postgres_volume_is_rejected(self):
+        actual = [
+            {
+                "Destination": "/var/lib/postgresql",
+                "Type": "volume",
+                "Name": self.binding["volumes"]["postgres"],
+            }
+        ]
+        options = [{"Target": "/var/lib/postgresql", "VolumeOptions": {"Subpath": "other"}}]
+        metadata = "\n".join(map(json.dumps, (actual, None, options)))
+        labels = {
+            "com.docker.compose.project.working_dir": str(self.root),
+            "com.docker.compose.service": "postgres",
+        }
+        with (
+            patch.object(storage, "run", side_effect=["cid", json.dumps(labels), metadata]),
+            self.assertRaisesRegex(ValueError, "different /var/lib/postgresql mount"),
+        ):
+            storage.live_mounts(self.root, self.binding)
+
+    def test_new_never_creates_a_directory_inside_an_old_unmarked_tracks_store(self):
+        existing = self.root / "historical" / "tracks"
+        existing.mkdir(parents=True)
+        record = existing / "original.gpx"
+        record.write_bytes(b"fixture")
+        (self.root / ".env").touch()
+        standard = self.root / "backend/.media/tracks"
+        standard.parent.mkdir(parents=True)
+        standard.symlink_to(existing, target_is_directory=True)
+        for source in (existing / "more/tracks", standard):
+            with self.subTest(source=source):
+                config = {
+                    "services": {
+                        "backend": {
+                            "volumes": [
+                                {"target": "/media/tracks", "type": "bind", "source": str(source)}
+                            ]
+                        }
+                    }
+                }
+                with (
+                    patch.object(storage, "compose", return_value=json.dumps(config)),
+                    patch.object(storage, "run") as docker,
+                    self.assertRaisesRegex(ValueError, "nonsymlinked backend/.media/tracks"),
+                ):
+                    storage.setup(
+                        self.root, argparse.Namespace(new=True, verified_recovery_set=None)
+                    )
+                docker.assert_not_called()
+                self.assertEqual(list(existing.iterdir()), [record])
+                self.assertFalse((self.root / storage.OVERRIDE).exists())
+
+    def test_fresh_host_paths_must_be_disjoint_from_original_mounts_and_docker_volumes(self):
+        tracks = self.root / "backend/.media/tracks"
+        for original in (
+            tracks.parent,
+            tracks,
+            tracks / "deep",
+            self.root / "frontend/.preview" / "old",
+        ):
+            with self.subTest(original=original):
+                mounts = [{"Destination": "/media/tracks", "Type": "bind", "Source": str(original)}]
+                with (
+                    patch.object(
+                        storage,
+                        "run",
+                        side_effect=[
+                            str(self.root / "docker"),
+                            "previous",
+                            "backend",
+                            json.dumps(mounts) + "\nnull\nnull",
+                        ],
+                    ),
+                    self.assertRaisesRegex(
+                        ValueError, "overlap Docker volume storage or an established"
+                    ),
+                ):
+                    storage.check_host_isolation(self.root, str(tracks), fresh=True)
+        for store in (self.root / "engine", self.root / "engine/volumes/test/_data/tracks"):
+            with (
+                patch.object(storage, "run", return_value=str(self.root / "engine")),
+                self.assertRaisesRegex(ValueError, "overlap Docker volume"),
+            ):
+                storage.check_host_isolation(self.root, str(store), fresh=False)
+        with patch.object(storage, "run", side_effect=[str(self.root / "engine"), ""]):
+            storage.check_host_isolation(self.root, str(tracks), fresh=True)
 
     def test_remote_engine_rejected_without_accessing_it(self):
         with (
@@ -364,6 +506,18 @@ class StorageBindingTest(unittest.TestCase):
                     self.assertEqual(env["DATABASE_SERVICE_HOST"], "postgres")
                     self.assertEqual(env["DATABASE_URL"], "")
                 self.assertNotIn("192.0.2.123", json.dumps(raw["services"]["postgres"]["networks"]))
+        previous_tracks = self.root / "established/route-media/tracks"
+        previous_config = json.loads(json.dumps(config))
+        for service in ("backend", "migrate", "storage-check"):
+            for mount in previous_config["services"][service]["volumes"]:
+                if mount["target"] in ("/media/tracks", "/stores/tracks"):
+                    mount["source"] = str(previous_tracks)
+        with self.assertRaisesRegex(ValueError, "nonsymlinked backend/.media/tracks"):
+            storage.host_targets(previous_config, self.root)
+        self.assertEqual(
+            storage.host_targets(previous_config, self.root, established=True),
+            (str(previous_tracks), self.binding["database"]),
+        )
         for service in storage.DATABASE_CLIENTS:
             env = config["services"][service]["environment"]
             env["DATABASE_SERVICE_HOST"] = "192.0.2.123"
@@ -371,6 +525,15 @@ class StorageBindingTest(unittest.TestCase):
             with self.subTest(service=service), self.assertRaisesRegex(ValueError, "must connect"):
                 storage.host_targets(config, self.root)
             env["DATABASE_SERVICE_HOST"] = "postgres"
+        config["services"]["migrate"]["tmpfs"] = ["/media/tracks:rw"]
+        with self.assertRaisesRegex(ValueError, "different /media/tracks mount"):
+            storage.host_targets(config, self.root)
+        config["services"]["migrate"].pop("tmpfs")
+        config["services"]["frontend"]["volumes"].append(
+            {"type": "bind", "target": "/app/.preview/attempts.sqlite", "source": "/tmp/elsewhere"}
+        )
+        with self.assertRaisesRegex(ValueError, "masking protected storage"):
+            storage.host_targets(config, self.root)
         guard = config["services"]["storage-check"]
         self.assertEqual(
             config["services"]["postgres"]["depends_on"]["storage-check"]["condition"],

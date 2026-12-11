@@ -154,11 +154,16 @@ def override(binding, root):
     }
 
 
-def host_targets(config, root):
+def host_targets(config, root, *, established=False):
     backend = config["services"]["backend"]
     mount = next(v for v in backend["volumes"] if v["target"] == "/media/tracks")
     require(mount["type"] == "bind", "Local tracks must be an identified host directory.")
     tracks = Path(mount["source"]).resolve()
+    if not established:
+        require(
+            Path(mount["source"]) == tracks == root / "backend/.media/tracks",
+            "Fresh tracks must use this checkout's nonsymlinked backend/.media/tracks directory.",
+        )
     require(
         tracks.name == "tracks" and tracks != root and not root.is_relative_to(tracks),
         "Tracks cannot overlap the checkout root or its ancestors.",
@@ -188,6 +193,18 @@ def host_targets(config, root):
             and env["DATABASE_SERVICE_HOST"] == "postgres",
             f"{service} must connect to the bound local PostgreSQL service and database.",
         )
+    for service, protected in persistent_mounts(root, str(tracks), VOLUMES).items():
+        definition = config["services"][service]
+        mounts = [
+            (
+                m["target"],
+                m["type"],
+                None if m.get("volume", {}).get("subpath") else m.get("source"),
+            )
+            for m in definition["volumes"]
+        ]
+        mounts.extend((p.split(":", 1)[0], "tmpfs", None) for p in definition.get("tmpfs", []))
+        check_mounts(root, service, mounts, protected)
     return str(tracks), database
 
 
@@ -358,6 +375,17 @@ def check_volumes(binding, initialize=False):
                 labels.get(LABEL) == marker_value(binding, role).strip(),
                 f"Unexpected owner of {role} volume.",
             )
+        volume_root = Path(info["Mountpoint"]).resolve()
+        require(
+            all(
+                not overlaps(volume_root, host)
+                for host in (
+                    Path(binding["tracks"]),
+                    Path(binding["checkout"]) / "frontend/.preview",
+                )
+            ),
+            f"Local host stores overlap the physical {role} volume.",
+        )
     for role, name in missing:
         run(
             "docker",
@@ -421,15 +449,115 @@ def check_original_container(cid, service, labels):
         )
 
 
+def overlaps(first, second):
+    return first.is_relative_to(second) or second.is_relative_to(first)
+
+
+def persistent_mounts(root, tracks, volumes):
+    stores = {
+        "postgres": ("volume", volumes["postgres"]),
+        "gallery": ("volume", volumes["gallery"]),
+        "tracks": ("bind", tracks),
+        "sessions": ("volume", volumes["sessions"]),
+        "preview": ("bind", str(root / "frontend/.preview")),
+    }
+    media = {"/media": stores["gallery"], "/media/tracks": stores["tracks"]}
+    return {
+        "postgres": {"/var/lib/postgresql": stores["postgres"]},
+        "backend": media,
+        "migrate": media,
+        "frontend": {"/admin-data": stores["sessions"], "/app/.preview": stores["preview"]},
+        "storage-check": {"/stores/" + role: source for role, source in stores.items()},
+    }
+
+
+def check_mounts(root, service, mounts, expected, *, legacy_preview=False):
+    """Match complete protected subtrees, including legitimate parent and nested mounts."""
+    required = set(expected)
+    if service == "frontend" and legacy_preview:
+        required.discard("/app/.preview")
+        required.add("/app")
+    require(
+        required <= {target for target, _, _ in mounts},
+        f"{service} lacks a required persistent mount.",
+    )
+    for target, kind, source in mounts:
+        if service == "frontend" and target == "/app":
+            intended = ("bind", str(root / "frontend"))
+        elif target in expected:
+            intended = expected[target]
+        else:
+            require(
+                not any(overlaps(Path(target), Path(protected)) for protected in expected),
+                f"{service} has an unexpected mount masking protected storage at {target}.",
+            )
+            continue
+        require((kind, source) == intended, f"{service} uses a different {target} mount.")
+
+
+def host_source(value):
+    # Docker Desktop can expose native Darwin binds via its host filesystem prefix.
+    if sys.platform == "darwin" and value.startswith("/host_mnt/"):
+        return value.removeprefix("/host_mnt")
+    return value
+
+
+def container_mounts(cid):
+    # --tmpfs mounts can be present in HostConfig.Tmpfs instead of Mounts.
+    mounts, tmpfs, options = run(
+        "docker",
+        "inspect",
+        "--format",
+        "{{json .Mounts}}{{println}}{{json .HostConfig.Tmpfs}}{{println}}{{json .HostConfig.Mounts}}",
+        cid,
+    ).splitlines()
+    result = json.loads(mounts) or []
+    for entry in json.loads(options) or []:
+        if (entry.get("VolumeOptions") or {}).get("Subpath"):
+            result.append({"Destination": entry["Target"], "Type": "volume-subpath"})
+    return result + [{"Destination": target, "Type": "tmpfs"} for target in json.loads(tmpfs) or {}]
+
+
+def check_host_isolation(root, tracks, *, fresh):
+    hosts = (Path(tracks), root / "frontend/.preview")
+    docker_root = Path(run("docker", "info", "--format", "{{.DockerRootDir}}"))
+    require(docker_root.is_absolute(), "Cannot identify Docker's volume storage.")
+    protected = {docker_root.resolve() / "volumes"}
+    if fresh:
+        expected = persistent_mounts(root, tracks, VOLUMES)
+        # Only the previous application's project can supply historical store locations.
+        for cid in run(
+            "docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=knut-vandrar"
+        ).splitlines():
+            service = run(
+                "docker",
+                "inspect",
+                "--format",
+                '{{index .Config.Labels "com.docker.compose.service"}}',
+                cid,
+            )
+            if service not in expected:
+                continue
+            for mount in container_mounts(cid):
+                source = mount.get("Source")
+                if not source:
+                    continue
+                target = Path(mount["Destination"])
+                physical = Path(host_source(source)).resolve()
+                for location in map(Path, expected[service]):
+                    if target.is_relative_to(location):
+                        protected.add(physical)
+                    elif location.is_relative_to(target):
+                        protected.add(physical / location.relative_to(target))
+    require(
+        not any(overlaps(path, previous) for path in hosts for previous in protected),
+        "Local host stores overlap Docker volume storage or an established application store.",
+    )
+
+
 def live_mounts(root, binding, *, adopting=False):
     witnessed = set()
-    expected = {
-        "/var/lib/postgresql": binding["volumes"]["postgres"],
-        "/media": binding["volumes"]["gallery"],
-        "/media/tracks": binding["tracks"],
-        "/admin-data": binding["volumes"]["sessions"],
-        "/app/.preview": str(root / "frontend/.preview"),
-    }
+    expected = persistent_mounts(root, binding["tracks"], binding["volumes"])
     for cid in run(
         "docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={binding['project']}"
     ).splitlines():
@@ -441,37 +569,22 @@ def live_mounts(root, binding, *, adopting=False):
             "Compose project already belongs to a different checkout.",
         )
         service = labels.get("com.docker.compose.service")
-        required_mounts = {
-            "postgres": {"/var/lib/postgresql"},
-            "backend": {"/media", "/media/tracks"},
-            "migrate": {"/media", "/media/tracks"},
-            "frontend": {"/admin-data"},
-        }
-        if adopting and service == "frontend":
-            # The original frontend holds preview under its checkout-wide /app bind.
-            required_mounts["frontend"].add("/app")
-        actual_mounts = json.loads(run("docker", "inspect", "--format", "{{json .Mounts}}", cid))
-        require(
-            required_mounts.get(service, set()) <= {m["Destination"] for m in actual_mounts},
-            f"Existing {service} container lacks a required persistent mount.",
-        )
-        for mount in actual_mounts:
-            target = mount["Destination"]
-            if adopting and service == "frontend" and target == "/app":
-                intended = str(root / "frontend")
-            elif target in expected:
-                intended = expected[target]
-            else:
-                continue
-            actual = mount.get("Name") if mount["Type"] == "volume" else mount["Source"]
-            # Docker Desktop can expose native Darwin binds via its host filesystem prefix.
-            if (
-                mount["Type"] == "bind"
-                and sys.platform == "darwin"
-                and actual.startswith("/host_mnt/")
-            ):
-                actual = actual.removeprefix("/host_mnt")
-            require(actual == intended, f"Existing container uses a different {target} mount.")
+        if service in expected:
+            actual = [
+                (
+                    m["Destination"],
+                    m["Type"],
+                    m.get("Name") if m["Type"] == "volume" else host_source(m.get("Source", "")),
+                )
+                for m in container_mounts(cid)
+            ]
+            check_mounts(
+                root,
+                service,
+                actual,
+                expected[service],
+                legacy_preview=adopting or bool(binding["recovery_set"]),
+            )
         if service in ("postgres", *DATABASE_CLIENTS):
             check_database_container(cid, service, binding["database"])
         if adopting and service in ("postgres", "backend", "frontend"):
@@ -491,7 +604,8 @@ def checked_config(root, binding):
         "Compose project override conflicts with local storage binding.",
     )
     require(
-        host_targets(config, root) == (binding["tracks"], binding["database"]),
+        host_targets(config, root, established=bool(binding["recovery_set"]))
+        == (binding["tracks"], binding["database"]),
         "Track path or database selection changed since setup.",
     )
     for role, logical in VOLUMES.items():
@@ -535,7 +649,7 @@ def setup(root, args):
         config = json.loads(
             compose(root, "--profile", "*", "config", "--format", "json", bound=False)
         )
-        tracks, database = host_targets(config, root)
+        tracks, database = host_targets(config, root, established=bool(args.verified_recovery_set))
         historical = {role: f"knut-vandrar_{logical}" for role, logical in VOLUMES.items()}
         if args.verified_recovery_set:
             require(
@@ -579,6 +693,7 @@ def setup(root, args):
             "recovery_set": args.verified_recovery_set,
             "ready": False,
         }
+        check_host_isolation(root, tracks, fresh=not binding["recovery_set"])
         live_mounts(root, binding, adopting=bool(binding["recovery_set"]))
         require(not (root / WITNESS).is_symlink(), "Cannot bind a symlinked checkout identity.")
         (root / WITNESS).mkdir(exist_ok=True)
@@ -610,6 +725,8 @@ def setup(root, args):
             ),
             "Stop established writers before adoption.",
         )
+    if existing:
+        check_host_isolation(root, binding["tracks"], fresh=not binding["recovery_set"])
     check_volumes(binding, initialize=True)
     tracks = Path(binding["tracks"])
     preview = root / "frontend/.preview"

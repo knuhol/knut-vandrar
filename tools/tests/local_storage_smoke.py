@@ -216,7 +216,30 @@ def verify_pair(first, second):
 
     # A backup copy has authentic marker contents but a different physical directory.
     copied_media = second.parent / "copied-media"
-    shutil.copytree(second_binding["tracks"], copied_media / "tracks")
+    copied_tracks = copied_media / "tracks"
+    copied_tracks.mkdir(parents=True)
+    guard_image = json.loads(compose(second, "config", "--format", "json"))["services"][
+        "storage-check"
+    ]["image"]
+    # Setup publishes its markers as the container user with private permissions.
+    # A backup run by that same user can reproduce the marker without weakening it.
+    command(
+        second,
+        "docker",
+        "run",
+        "--rm",
+        "--read-only",
+        "--network",
+        "none",
+        "--mount",
+        f"type=bind,source={second_binding['tracks']},target=/source,readonly",
+        "--mount",
+        f"type=bind,source={copied_tracks},target=/copy",
+        guard_image,
+        "python",
+        "-c",
+        "import shutil; shutil.copytree('/source', '/copy', dirs_exist_ok=True)",
+    )
     command(
         second,
         "env",
