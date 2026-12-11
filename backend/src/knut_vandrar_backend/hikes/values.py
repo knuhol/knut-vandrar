@@ -3,7 +3,6 @@
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     AwareDatetime,
@@ -16,6 +15,7 @@ from pydantic import (
 )
 
 from knut_vandrar_backend.hikes.automation import HIKE_GROUPS
+from knut_vandrar_backend.hikes.time_zones import IANA_ZONE_NAMES
 from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
 from knut_vandrar_backend.translations.fields import FIELDS, source_schema
@@ -148,12 +148,8 @@ class HikeWrite(HikeExtra):
     @field_validator("time_zone")
     @classmethod
     def validate_time_zone(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError("Enter a valid time zone, such as Europe/Stockholm.") from exc
+        if value is not None and value not in IANA_ZONE_NAMES:
+            raise ValueError("Enter a valid time zone, such as Europe/Stockholm.")
         return value
 
     track_collection_id: UUID | None = None

@@ -49,6 +49,14 @@ from tests.helpers import TEST_WRITE_TOKEN
 pytest_plugins = ("tests.postgres",)
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--profile-listings",
+        action="store_true",
+        help="Measure warmed list/detail latency and concurrent pool acquisition on the native catalogue.",
+    )
+
+
 def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSession) -> HikeRead:
     """Seed a pre-import hike for regression tests of editing and public reads."""
     # Treat fixtures as already published Alpha content. This keeps read and child

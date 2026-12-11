@@ -4,7 +4,6 @@ import hashlib
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
-from zoneinfo import ZoneInfoNotFoundError
 
 from pydantic import TypeAdapter
 from sqlalchemy import select
@@ -66,10 +65,7 @@ def publication_issues(db: Session, hike: Hike) -> list[dict[str, object]]:
         bool(template and template.published),
     )
     require("route_direction", "Choose a route direction.", hike.route_direction is not None)
-    try:
-        require("time_zone", "Enter a valid time zone.", hike_zone(hike) is not None)
-    except (TypeError, ValueError, ZoneInfoNotFoundError):
-        require("time_zone", "Enter a valid time zone.", False)
+    require("time_zone", "Enter a valid time zone.", hike_zone(hike) is not None)
     start_field = "planned_start_at" if hike.status == HikeStatus.PLANNED else "actual_start_at"
     end_field = "planned_end_at" if hike.status == HikeStatus.PLANNED else "actual_end_at"
     require(start_field, "Enter a start date.", bool(hike.planned_start_at or hike.actual_start_at))

@@ -1,5 +1,6 @@
 """Public CRUD routes for hikes and localized reading."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from math import ceil
 from typing import Annotated, Any, Literal
@@ -9,7 +10,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, TypeAdapter
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, contains_eager, load_only
+from sqlalchemy.orm.interfaces import LoaderOption
 
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.authored import read_authored
@@ -17,13 +19,12 @@ from knut_vandrar_backend.api.editing import (
     TranslatedSectionPatch,
     editable_fields,
 )
-from knut_vandrar_backend.api.hike_categories import long_distance_condition
 from knut_vandrar_backend.api.hike_visibility import PUBLIC_MEDIA_CACHE, require_visible_hike
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
     image_response,
 )
-from knut_vandrar_backend.api.locations import read_location
+from knut_vandrar_backend.api.location_reads import read_location, read_locations
 from knut_vandrar_backend.api.photos import read_gallery_page
 from knut_vandrar_backend.api.schemas.hike import (
     CollectionHikeRead,
@@ -39,7 +40,7 @@ from knut_vandrar_backend.api.schemas.hike import (
     HikeSummaryRead,
     OngoingHikeRead,
 )
-from knut_vandrar_backend.api.schemas.location import AchievementRead
+from knut_vandrar_backend.api.schemas.location import AchievementRead, LocationRead
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.api.schemas.translation import TranslationBlocker
 from knut_vandrar_backend.api.tag_registry import tags_for
@@ -53,14 +54,18 @@ from knut_vandrar_backend.hikes.automation import (
     view_groups,
 )
 from knut_vandrar_backend.hikes.collection import (
+    HikeCategoryFilter,
+    category_condition,
     collection_distance,
     collection_duration,
     collection_endpoint,
     collection_minutes,
     collection_overnights,
     collection_period,
+    confirmed_stay_condition,
     experience_category,
 )
+from knut_vandrar_backend.hikes.collection_time import collection_zone_names
 from knut_vandrar_backend.hikes.datasets import DatasetEdits, DatasetRequest
 from knut_vandrar_backend.hikes.editing import (
     EXTRA_FIELDS,
@@ -121,7 +126,6 @@ from knut_vandrar_backend.models.location import (
     HikeGeographicLabelTranslation,
     LocationTranslation,
 )
-from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import InfoCardType
 from knut_vandrar_backend.overnights.service import read_stays
@@ -142,6 +146,7 @@ from knut_vandrar_backend.translations.core import (
     SOURCE_LOCALE,
     TARGET_LOCALES,
 )
+from knut_vandrar_backend.translations.fields import FIELDS
 from knut_vandrar_backend.translations.lifecycle import (
     retire_units,
 )
@@ -151,6 +156,7 @@ from knut_vandrar_backend.translations.public import (
     hike_locale_row_condition,
     policies,
     project_row,
+    project_value,
     publication_translation_blockers,
 )
 
@@ -192,7 +198,7 @@ def list_hikes(
     locale: str = SOURCE_LOCALE,
     limit: Limit = 10,
     offset: Offset = 0,
-    category: Literal["long_distance", "multi_day"] | None = None,
+    category: HikeCategoryFilter | None = None,
 ) -> Page[HikeSummaryRead]:
     _require_locale(db, locale)
     query = (
@@ -201,20 +207,41 @@ def list_hikes(
         .where(hike_locale_row_condition(db, locale, preview=admin))
     )
     if category is not None:
-        long_distance = long_distance_condition()
-        query = query.where(long_distance if category == "long_distance" else ~long_distance)
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    covers = selectinload(HikeTranslation.hike).selectinload(Hike.cover_image)
-    translations = db.scalars(
-        query.options(covers.selectinload(HikeCover.assets))
+        query = query.where(category_condition(category, db))
+    total = (
+        db.scalar(
+            select(func.count()).select_from(query.with_only_columns(HikeTranslation.id).subquery())
+        )
+        or 0
+    )
+    page = db.scalars(
+        query.options(
+            _hikes_with_covers(),
+            contains_eager(HikeTranslation.hike)
+            .defer(Hike.automation, raiseload=True)
+            .joinedload(Hike.location),
+        )
         .order_by(Hike.published, *_hike_order())
         .limit(limit)
         .offset(offset)
     ).all()
+    # Drafts can select an English fallback alongside public rows in the requested language.
+    locations = {row.hike.location.id: row.hike.location for row in page if row.hike.location}
+    location_reads = read_locations(
+        db, list(locations.values()), request, {r.locale_code for r in page}
+    )
+    localized = _localized_page(db, page)
     return Page(
         items=[
-            _summary(db, translation.hike, translation, request, locale)
-            for translation in translations
+            _summary(
+                row.hike,
+                request,
+                localized[row.hike_id],
+                location_reads.get((row.hike.location_id, row.locale_code))
+                if row.hike.location_id
+                else None,
+            )
+            for row in page
         ],
         total=total,
         limit=limit,
@@ -247,92 +274,71 @@ def collection_map() -> CollectionMapRead:
     return CollectionMapRead(style=style, tokens=tokens)
 
 
+def _hikes_with_covers() -> LoaderOption:
+    return (
+        contains_eager(HikeTranslation.hike)
+        .defer(Hike.imported_candidates, raiseload=True)
+        .defer(Hike.discovery_naming, raiseload=True)
+        .joinedload(Hike.cover_image)
+        .selectinload(HikeCover.assets, chunksize=500)
+    )
+
+
 def _collection(
     request: Request, db: Session, locale: str, *, drafts: bool
 ) -> list[CollectionHikeRead]:
     _require_locale(db, locale)
-    cover = selectinload(HikeTranslation.hike).selectinload(Hike.cover_image)
-    rows = db.scalars(
-        select(HikeTranslation)
+    english = (
+        select(HikeTranslation.hike_id, HikeTranslation.title)
+        .where(HikeTranslation.locale_code == SOURCE_LOCALE)
+        .subquery()
+    )
+    english_label = aliased(HikeGeographicLabelTranslation)
+    label = aliased(HikeGeographicLabelTranslation)
+    names = select(LocationTranslation.location_id, LocationTranslation.name)
+    english_place = names.where(LocationTranslation.locale_code == SOURCE_LOCALE).subquery()
+    place = names.where(LocationTranslation.locale_code == locale).subquery()
+    # Each join uses an owner/locale key. Only covers have multiple assets, loaded separately.
+    rows = db.execute(
+        select(
+            HikeTranslation,
+            HikeRouteCountries,
+            confirmed_stay_condition(),
+            english.c.title,
+            english_label.geographic_label,
+            label.geographic_label,
+            english_place.c.name,
+            place.c.name,
+        )
+        .select_from(HikeTranslation)
         .join(Hike)
+        .outerjoin(HikeRouteCountries, HikeRouteCountries.hike_id == Hike.id)
+        .outerjoin(english, english.c.hike_id == Hike.id)
+        .outerjoin(
+            english_label,
+            and_(english_label.label_id == Hike.id, english_label.locale_code == SOURCE_LOCALE),
+        )
+        .outerjoin(
+            label, and_(label.label_id == Hike.id, label.locale_code == HikeTranslation.locale_code)
+        )
+        .outerjoin(english_place, english_place.c.location_id == Hike.location_id)
+        .outerjoin(place, place.c.location_id == Hike.location_id)
         .where(
             Hike.published.is_(not drafts),
             hike_locale_row_condition(db, locale, preview=drafts),
         )
-        .options(cover.selectinload(HikeCover.assets))
+        .options(
+            load_only(HikeTranslation.locale_code, HikeTranslation.title, HikeTranslation.slug),
+            _hikes_with_covers(),
+        )
         .order_by(Hike.id)
-    ).all()
-    historical = [row.hike_id for row in rows if row.hike.status in TERMINAL]
-    stays = {
-        hike_id
-        for hike_id, nights in db.execute(
-            select(OvernightStay.hike_id, OvernightStay.overnight_dates).where(
-                OvernightStay.hike_id.in_(historical),
-                OvernightStay.deleted.is_(False),
-            )
-        )
-        if nights
-    }
-    location_ids = {row.hike.location_id for row in rows if row.hike.location_id is not None}
-    collection_ids = [row.hike_id for row in rows]
-    locales = {SOURCE_LOCALE, locale}
+    )
     rules = policies(db)
-    english = {
-        row.hike_id: row
-        for row in db.scalars(
-            select(HikeTranslation).where(
-                HikeTranslation.hike_id.in_(collection_ids),
-                HikeTranslation.locale_code == SOURCE_LOCALE,
-            )
-        )
-    }
-    geographic = {
-        (label.label_id, label.locale_code): label
-        for label in db.scalars(
-            select(HikeGeographicLabelTranslation).where(
-                HikeGeographicLabelTranslation.label_id.in_(collection_ids),
-                HikeGeographicLabelTranslation.locale_code.in_(locales),
-            )
-        )
-    }
-    location_text = {
-        (location.location_id, location.locale_code): location
-        for location in db.scalars(
-            select(LocationTranslation).where(
-                LocationTranslation.location_id.in_(location_ids),
-                LocationTranslation.locale_code.in_(locales),
-            )
-        )
-    }
-    locations = {
-        location_id: project_row(
-            "location",
-            location_text.get((location_id, SOURCE_LOCALE)),
-            location_text.get((location_id, locale)),
-            locale,
-            rules,
-        ).name
-        for location_id in location_ids
-    }
-    countries = {
-        snapshot.hike_id: snapshot
-        for snapshot in db.scalars(
-            select(HikeRouteCountries).where(HikeRouteCountries.hike_id.in_(collection_ids))
-        )
-    }
+    zone_names = collection_zone_names(db)
     projected = []
-    for row in rows:
+    for row, snapshot, stay, en_title, en_label, label_text, en_name, name in rows:
         hike = row.hike
         text_locale = row.locale_code
-        title = project_row("hike", english.get(hike.id), row, text_locale, rules).title
-        geographic_label = project_row(
-            "hike_geographic_label",
-            geographic.get((hike.id, SOURCE_LOCALE)),
-            geographic.get((hike.id, text_locale)),
-            text_locale,
-            rules,
-        ).geographic_label
-        snapshot = countries.get(hike.id)
         country_codes = (
             snapshot.country_codes
             if snapshot is not None
@@ -344,11 +350,21 @@ def _collection(
             _collection_hike(
                 row,
                 request,
-                title=title,
-                geographic_label=geographic_label,
-                confirmed_stay=hike.id in stays,
+                title=project_value(FIELDS["hike.title"], en_title, row.title, text_locale, rules)
+                or "",
+                geographic_label=project_value(
+                    FIELDS["hike_geographic_label.geographic_label"],
+                    en_label,
+                    label_text,
+                    text_locale,
+                    rules,
+                ),
+                confirmed_stay=stay,
+                zone_names=zone_names,
                 country_codes=country_codes,
-                location_name=locations.get(hike.location_id) if hike.location_id else None,
+                location_name=project_value(FIELDS["location.name"], en_name, name, locale, rules)
+                if hike.location_id
+                else None,
             )
         )
     return projected
@@ -361,6 +377,7 @@ def _collection_hike(
     title: str,
     geographic_label: str | None,
     confirmed_stay: bool,
+    zone_names: frozenset[str],
     country_codes: list[str],
     location_name: str | None,
 ) -> CollectionHikeRead:
@@ -368,7 +385,9 @@ def _collection_hike(
     start, end = collection_period(hike)
     elapsed = collection_duration(start, end)
     kilometres = collection_distance(hike)
-    overnight = collection_overnights(hike, start, end, confirmed_stay=confirmed_stay)
+    overnight = collection_overnights(
+        hike, start, end, confirmed_stay=confirmed_stay, zone_names=zone_names
+    )
     return CollectionHikeRead(
         id=hike.id,
         status=hike.status,
@@ -997,19 +1016,14 @@ def _detail(
 
 
 def _summary(
-    db: Session,
-    hike: Hike,
-    translation: HikeTranslation,
-    request: Request,
-    requested_locale: str,
+    hike: Hike, request: Request, translation: HikeLocalizedRead, location: LocationRead | None
 ) -> HikeSummaryRead:
-    locale = requested_locale if hike.published else translation.locale_code
     return HikeSummaryRead(
         duration_minutes=_duration_minutes(hike),
         time_zone=hike.time_zone,
         published=hike.published,
         id=hike.id,
-        location=read_location(db, hike.location, request, locale) if hike.location else None,
+        location=location,
         status=hike.status,
         planned_start_at=instant(hike.planned_start_at)
         if hike.planned_start_at is not None
@@ -1027,8 +1041,8 @@ def _summary(
             if hike.cover_image is not None
             else None
         ),
-        cover_sources=_cover_sources(hike, request, locale),
-        translation=_localized(db, translation, locale),
+        cover_sources=_cover_sources(hike, request, translation.locale),
+        translation=translation,
     )
 
 
@@ -1068,20 +1082,77 @@ def _cover_sources(
     )
 
 
+def _localized_page(db: Session, rows: Sequence[HikeTranslation]) -> dict[UUID, HikeLocalizedRead]:
+    if not rows:
+        return {}
+    targets = [row.hike_id for row in rows if row.locale_code != SOURCE_LOCALE]
+    sources = (
+        {
+            row.hike_id: row
+            for row in db.scalars(
+                select(HikeTranslation).where(
+                    HikeTranslation.hike_id.in_(targets),
+                    HikeTranslation.locale_code == SOURCE_LOCALE,
+                )
+            )
+        }
+        if targets
+        else {}
+    )
+    labels = {
+        (label.label_id, label.locale_code): label
+        for label in db.scalars(
+            select(HikeGeographicLabelTranslation).where(
+                HikeGeographicLabelTranslation.label_id.in_([row.hike_id for row in rows]),
+                HikeGeographicLabelTranslation.locale_code.in_(
+                    {SOURCE_LOCALE, *(r.locale_code for r in rows)}
+                ),
+            )
+        )
+    }
+    rules = policies(db)
+    return {
+        row.hike_id: _localized_read(
+            row,
+            row.locale_code,
+            row if row.locale_code == SOURCE_LOCALE else sources.get(row.hike_id),
+            labels.get((row.hike_id, SOURCE_LOCALE)),
+            labels.get((row.hike_id, row.locale_code)),
+            rules,
+        )
+        for row in rows
+    }
+
+
 def _localized(
     db: Session, translation: HikeTranslation, locale: str | None = None
 ) -> HikeLocalizedRead:
     locale = locale or translation.locale_code
-    rules = policies(db)
     source = (
         hike_translation(db, translation.hike_id, SOURCE_LOCALE)
         if locale != SOURCE_LOCALE
         else translation
     )
+    return _localized_read(
+        translation,
+        locale,
+        source,
+        db.get(HikeGeographicLabelTranslation, (translation.hike_id, SOURCE_LOCALE)),
+        db.get(HikeGeographicLabelTranslation, (translation.hike_id, locale)),
+        policies(db),
+    )
+
+
+def _localized_read(
+    translation: HikeTranslation,
+    locale: str,
+    source: HikeTranslation | None,
+    english_label: HikeGeographicLabelTranslation | None,
+    label: HikeGeographicLabelTranslation | None,
+    rules: dict[str, str],
+) -> HikeLocalizedRead:
     target = translation if translation.locale_code == locale else None
     text = project_row("hike", source, target, locale, rules)
-    label = db.get(HikeGeographicLabelTranslation, (translation.hike_id, locale))
-    english_label = db.get(HikeGeographicLabelTranslation, (translation.hike_id, SOURCE_LOCALE))
     label_text = project_row("hike_geographic_label", english_label, label, locale, rules)
     return HikeLocalizedRead(
         locale=locale,

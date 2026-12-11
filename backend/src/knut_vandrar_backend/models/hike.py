@@ -1,6 +1,6 @@
 """Hike records, localized text, cards, and generated translation history."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID, uuid4
@@ -28,7 +28,9 @@ from sqlalchemy import (
     Enum as SqlEnum,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, attribute_keyed_dict, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.models.enums import (
@@ -42,6 +44,22 @@ if TYPE_CHECKING:
     from knut_vandrar_backend.models.location import HikingLocation
 
 JsonType = JSON().with_variant(JSONB(), "postgresql")
+
+
+class _SQLiteHikeInstant(TypeDecorator[datetime]):
+    """SQLite stores datetimes without offsets. Write and read hike clock values in UTC."""
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        return value.astimezone(UTC) if value is not None and value.tzinfo is not None else value
+
+    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
+
+
+_hike_instant = DateTime(timezone=True).with_variant(_SQLiteHikeInstant(), "sqlite")
 
 
 class Hike(Base):
@@ -149,8 +167,8 @@ class Hike(Base):
         ),
     )
     provisional: Mapped[bool] = mapped_column(default=False, server_default=false())
-    tracking_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    tracking_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tracking_start_at: Mapped[datetime | None] = mapped_column(_hike_instant)
+    tracking_end_at: Mapped[datetime | None] = mapped_column(_hike_instant)
     route_direction: Mapped[RouteDirection | None] = mapped_column(
         SqlEnum(
             RouteDirection,
@@ -159,10 +177,10 @@ class Hike(Base):
             validate_strings=True,
         )
     )
-    planned_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    planned_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    actual_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    actual_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    planned_start_at: Mapped[datetime | None] = mapped_column(_hike_instant)
+    planned_end_at: Mapped[datetime | None] = mapped_column(_hike_instant)
+    actual_start_at: Mapped[datetime | None] = mapped_column(_hike_instant)
+    actual_end_at: Mapped[datetime | None] = mapped_column(_hike_instant)
     time_zone: Mapped[str | None] = mapped_column(
         String(64).evaluates_none(), server_default=DEFAULT_HIKE_TIME_ZONE
     )

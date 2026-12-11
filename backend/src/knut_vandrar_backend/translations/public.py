@@ -40,20 +40,33 @@ def policies(db: Session) -> dict[str, str]:
     return cached
 
 
+def project_value(
+    field: TextField,
+    english: str | None,
+    translation: str | None,
+    locale: str,
+    rules: dict[str, str],
+) -> str | None:
+    if locale == SOURCE:
+        return english if present(english) else field.empty
+    if present(english) and present(translation):
+        return translation
+    if present(english) and rules[field.key] == "fallback":
+        return english
+    return field.empty
+
+
 def project_row(kind: str, source: Any, target: Any, locale: str, rules: dict[str, str]) -> Any:
-    values = {}
-    for field in FIELDS_BY_OWNER[kind]:
-        english = getattr(source, field.name, None)
-        translation = getattr(target, field.name, None)
-        if locale == SOURCE:
-            value = english if present(english) else field.empty
-        elif present(english) and present(translation):
-            value = translation
-        elif present(english) and rules[field.key] == "fallback":
-            value = english
-        else:
-            value = field.empty
-        values[field.name] = value
+    values = {
+        field.name: project_value(
+            field,
+            getattr(source, field.name, None),
+            getattr(target, field.name, None),
+            locale,
+            rules,
+        )
+        for field in FIELDS_BY_OWNER[kind]
+    }
     return SimpleNamespace(**values)
 
 

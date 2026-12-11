@@ -1,7 +1,11 @@
 import type { CollectionHike } from '@/api/hikes'
 import { siteIdentity } from '@/config/site'
 
-export const experienceCategories = ['long_distance', 'multi_day', 'day'] as const
+export const experienceCategories = [
+  'long_distance',
+  'multi_day',
+  'day',
+] as const satisfies readonly NonNullable<CollectionHike['category']>[]
 export const draftHikesSectionId = 'draft-hikes'
 const seasons = ['winter', 'spring', 'summer', 'autumn'] as const
 const seasonMonths = [11, 2, 5, 8]

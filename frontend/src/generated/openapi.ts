@@ -5504,7 +5504,9 @@ export const openapi = {
                 {
                   "enum": [
                     "long_distance",
-                    "multi_day"
+                    "multi_day",
+                    "day",
+                    "unknown"
                   ],
                   "type": "string"
                 },

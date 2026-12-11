@@ -19,15 +19,11 @@ from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationLogo, LocationTranslation
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.tag import LocationTag, Tag, TagTranslation
+from tests.listing_latency import profile_catalogue
 
 LOCALES = ("en", "sv", "cs")
 PATHS = ("/api/hikes", "/api/locations", "/api/hikes/collection")
-# Audit series, indexed by page size. Improvements may lower a count.
-AUDIT_COUNTS = {
-    "/api/hikes": {"en": (18, 66, 126), "sv": (20, 76, 146), "cs": (20, 76, 146)},
-    "/api/locations": {"en": (12, 48, 93), "sv": (13, 53, 103), "cs": (13, 53, 103)},
-    "/api/hikes/collection": dict.fromkeys(LOCALES, (10, 10, 10)),
-}
+SQL_BUDGET = {"/api/hikes": 24, "/api/locations": 18, "/api/hikes/collection": 12}
 # Captured response bytes for the ten-row audit fixture on both engines.
 TEN_ROW_DIGESTS = {
     "/api/hikes": {
@@ -43,6 +39,99 @@ TEN_ROW_DIGESTS = {
     "/api/hikes/collection": dict.fromkeys(
         LOCALES, "cb2779297ca935f6c8930220b2ec7d5c4d4fe8e98e4ed8e7c8dc2422a43bf093"
     ),
+}
+# Complete mixed-catalogue responses captured at integration revision 51e69ff9.
+MIXED_DIGESTS = {
+    (
+        "reader",
+        "en",
+        "/api/hikes",
+    ): "9520be6ddb7e7a4a2169db694e97876a40d2c07ff8708ed5e53a17ea495fc950",
+    (
+        "reader",
+        "en",
+        "/api/locations",
+    ): "e90fe35ff90b44453e56af85cdad9fe447d8e487813bec16c09c504b47fef4d3",
+    (
+        "reader",
+        "en",
+        "/api/hikes/collection",
+    ): "7b073442680a6b6e68a73589b4e6a755422401310468417551a427da1b99dc63",
+    (
+        "reader",
+        "sv",
+        "/api/hikes",
+    ): "fd1c4b2e39fe8cb28cd5a26d63205d939465ae8a62ad00da77cb1f1792be1c06",
+    (
+        "reader",
+        "sv",
+        "/api/locations",
+    ): "b5852e28bccae8ebd05f28ddbb0a306f53ba8bfdff9bd10417a8ffbf403cbe32",
+    (
+        "reader",
+        "sv",
+        "/api/hikes/collection",
+    ): "ede3e34d4004a70fc1c0f660900ebc536d9389e51c415a62d1101a47b66f7152",
+    (
+        "reader",
+        "cs",
+        "/api/hikes",
+    ): "1faa6c573d0a2f28ac78cb7ec80188aebc9fbb5356451ff9601968eef4f8af3b",
+    (
+        "reader",
+        "cs",
+        "/api/locations",
+    ): "1f72ed7e89cfa1ef447ae374fda8ee27094ae576fb868a15aee2ab312dd8b2b0",
+    (
+        "reader",
+        "cs",
+        "/api/hikes/collection",
+    ): "d1eba92399fb770b4a5fc32f183ca2e8192ec7e9fd4f332a293a2dbeaf7fe469",
+    (
+        "editor",
+        "en",
+        "/api/hikes",
+    ): "8e7c6bf4fbefb8e7c428c127b95f996a3e228d45de6059a6aacbce7214883f71",
+    (
+        "editor",
+        "en",
+        "/api/locations",
+    ): "fbd409a0f8b3eab63ae940513d6527004951c38db72d963f9027098315417dec",
+    (
+        "editor",
+        "en",
+        "/api/hikes/collection",
+    ): "7b073442680a6b6e68a73589b4e6a755422401310468417551a427da1b99dc63",
+    (
+        "editor",
+        "sv",
+        "/api/hikes",
+    ): "4346cb19de425cd5843c62f1116d01764158c03c9a0597cd58663895aa4f719d",
+    (
+        "editor",
+        "sv",
+        "/api/locations",
+    ): "127cfd1da109de0faf87607067533adf3916404d442d065c7b45f5a91d81928f",
+    (
+        "editor",
+        "sv",
+        "/api/hikes/collection",
+    ): "ede3e34d4004a70fc1c0f660900ebc536d9389e51c415a62d1101a47b66f7152",
+    (
+        "editor",
+        "cs",
+        "/api/hikes",
+    ): "6e8c9c61a1c0dffb360aaedc210005bd5c10878c5be2c0e6cf3c9fbe7e47f0a0",
+    (
+        "editor",
+        "cs",
+        "/api/locations",
+    ): "c4ebfeeaeb080965e23a965b3c03d819996a4c6f075b8ddf0d29f2e8f493126b",
+    (
+        "editor",
+        "cs",
+        "/api/hikes/collection",
+    ): "d1eba92399fb770b4a5fc32f183ca2e8192ec7e9fd4f332a293a2dbeaf7fe469",
 }
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -61,6 +150,8 @@ def add_place(db: Session, index: int, published: bool = True) -> HikingLocation
 def add_hike(db: Session, index: int, place: HikingLocation, *, published: bool = True) -> Hike:
     hike = Hike(
         id=UUID(int=index),
+        created_at=START,
+        updated_at=START,
         status=HikeStatus.PLANNED,
         published=published,
         location_id=place.id,
@@ -75,6 +166,7 @@ def add_hike(db: Session, index: int, place: HikingLocation, *, published: bool 
         hike.translations.append(
             HikeTranslation(
                 locale_code=lang,
+                updated_at=START,
                 title=f"Hike {index}",
                 slug=f"hike-{index}",
                 summary_markdown="Summary",
@@ -175,7 +267,7 @@ def test_audited_listing_series(
     sessions = api_database if lane == "sqlite" else request.getfixturevalue("migrated_postgres")
     monkeypatch.setattr(dependencies, "SessionLocal", sessions)
     previous = 0
-    for step, size in enumerate((1, 5, 10)):
+    for size in (1, 5, 10):
         with sessions.begin() as db:
             for index in range(previous + 1, size + 1):
                 add_hike(db, index, add_place(db, index))
@@ -195,7 +287,7 @@ def test_audited_listing_series(
                     assert [row["id"] for row in rows] == [
                         str(UUID(int=offset + index)) for index in range(1, size + 1)
                     ]
-                    assert 0 < count <= AUDIT_COUNTS[path][locale][step]
+                    assert 0 < count <= SQL_BUDGET[path]
                     if size == 10:
                         assert sha256(response.content).hexdigest() == TEN_ROW_DIGESTS[path][locale]
                     if role == "reader":
@@ -204,14 +296,18 @@ def test_audited_listing_series(
                         assert response.content == reader_payload
 
 
-def test_mixed_catalogue_on_migrated_postgres(
-    migrated_postgres: sessionmaker[Session],
+@pytest.mark.parametrize("lane", ["sqlite", "postgres"])
+def test_mixed_catalogue(
+    lane: str,
+    api_database: sessionmaker[Session],
+    request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
     reader_client: TestClient,
     editor_client: TestClient,
 ) -> None:
-    monkeypatch.setattr(dependencies, "SessionLocal", migrated_postgres)
-    with migrated_postgres.begin() as db:
+    sessions = api_database if lane == "sqlite" else request.getfixturevalue("migrated_postgres")
+    monkeypatch.setattr(dependencies, "SessionLocal", sessions)
+    with sessions.begin() as db:
         public, private = add_place(db, 1), add_place(db, 2, published=False)
         shared = [add_place(db, index) for index in range(3, 54)]
         tag = Tag(id=UUID(int=20000), name_key="fixture-tag", icon="route", position=0)
@@ -259,9 +355,10 @@ def test_mixed_catalogue_on_migrated_postgres(
                 )
         db.flush()
         # Refresh statistics for only this schema's synthetic catalogue before profiling.
-        db.connection().exec_driver_sql(
-            "ANALYZE hikes, hike_translations, hiking_locations, location_translations"
-        )
+        if lane == "postgres":
+            db.connection().exec_driver_sql(
+                "ANALYZE hikes, hike_translations, hiking_locations, location_translations"
+            )
     for role, client in [("reader", reader_client), ("editor", editor_client)]:
         for locale in LOCALES:
             ids = [
@@ -273,26 +370,40 @@ def test_mixed_catalogue_on_migrated_postgres(
             if role == "editor":
                 location_ids.insert(0, str(UUID(int=10002)))
             for path, expected in [("/api/hikes", ids), ("/api/locations", location_ids)]:
+                counts = []
                 for size in (1, 5, 10, 50):
-                    response, _ = measure_read(
-                        migrated_postgres,
+                    response, count = measure_read(
+                        sessions,
                         client,
                         role,
                         path,
                         locale,
                         size,
-                        profile_page=size == 50 and locale == "en",
+                        profile_page=lane == "postgres" and size == 50 and locale == "en",
                     )
+                    assert 0 < count <= SQL_BUDGET[path], (role, locale, path, size, count)
+                    counts.append(count)
+                    if size == 50:
+                        assert (
+                            sha256(response.content).hexdigest()
+                            == MIXED_DIGESTS[role, locale, path]
+                        )
                     page = response.json()
                     assert page["total"] == len(expected)
                     assert [row["id"] for row in page["items"]] == expected[:size]
                     if path == "/api/hikes":
                         for row in page["items"]:
                             assert bool(row["cover_image_url"]) == (UUID(row["id"]).int <= 2)
+                assert max(counts) - min(counts) <= 2, (role, locale, path, counts)
                 empty = client.get(path, params={"locale": locale, "offset": len(expected)}).json()
                 assert empty["total"] == len(expected) and empty["items"] == []
-            compact, _ = measure_read(
-                migrated_postgres, client, role, "/api/hikes/collection", locale, 1000
+            compact, count = measure_read(
+                sessions, client, role, "/api/hikes/collection", locale, 1000
+            )
+            assert 0 < count <= SQL_BUDGET["/api/hikes/collection"]
+            assert (
+                sha256(compact.content).hexdigest()
+                == MIXED_DIGESTS[role, locale, "/api/hikes/collection"]
             )
             assert [row["id"] for row in compact.json()] == [
                 key for key in ids if key != str(UUID(int=1))
@@ -306,3 +417,8 @@ def test_mixed_catalogue_on_migrated_postgres(
         gallery = client.get(f"/api/hikes/{UUID(int=2)}/photos").json()
         assert gallery["total"] == 1 and gallery["items"][0]["id"] == str(UUID(int=30002))
         assert gallery["items"][0]["alt"] == "Photo 2"
+        if lane == "postgres" and request.config.getoption("--profile-listings"):
+            with sessions() as db:
+                engine = db.get_bind()
+                assert isinstance(engine, Engine)
+            profile_catalogue(engine, client, role, LOCALES)
