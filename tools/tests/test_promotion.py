@@ -349,7 +349,13 @@ esac
             stub = bin_dir / name
             stub.write_text(f"#!/bin/sh\n{body}\n")
             stub.chmod(0o700)
-        (tmp / "development.env").touch()
+        # Stub the configuration boundary; this fixture tests SHA locking and dispatch only.
+        (self.checkout / "scripts").mkdir()
+        (self.checkout / "scripts/config.py").write_text(
+            "import os, subprocess, sys\nassert sys.argv[1:5] == ['run','development','compose','--']\n"
+            "os.environ['NEXT_PUBLIC_SOURCE_REVISION']=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()\n"
+            "os.execvp(sys.argv[5],sys.argv[5:])\n"
+        )
         for version in (".nvmrc", ".python-version"):
             (self.checkout / version).write_text((ROOT / version).read_text())
         calls = tmp / "calls"

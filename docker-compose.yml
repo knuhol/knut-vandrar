@@ -3,17 +3,28 @@ name: knut-vandrar-unbound
 services:
   # Setup binds local persistent stores. The checker mounts them read-only before PostgreSQL can start.
   storage-check:
+    extends: { file: .kv-local-services.json, service: storage-check }
     image: python:${PYTHON_VERSION:-setup-required}-slim
     command: ["python", "-B", "/check.py", "check-mounted"]
     network_mode: none
     read_only: true
     environment:
       LOCAL_PROJECT: ${COMPOSE_PROJECT_NAME}
-      LOCAL_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
+      REQUESTED_MEDIA_ROOT: ${MEDIA_ROOT:-}
     volumes:
       - type: bind
         source: ./docker-compose.override.yml
         target: /binding.json
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ./.env
+        target: /runtime/source
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ./.kv-local-services.json
+        target: /runtime/services
         read_only: true
         bind: { create_host_path: false }
       - ./scripts/local_storage.py:/check.py:ro
@@ -40,84 +51,44 @@ services:
         read_only: true
         volume: { nocopy: true }
       - type: bind
-        source: ${MEDIA_ROOT:-./backend/.media}/tracks
-        target: /stores/tracks
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
         source: ./frontend/.preview
         target: /stores/preview
         read_only: true
         bind: { create_host_path: false }
   postgres:
+    extends: { file: .kv-local-services.json, service: postgres }
     image: postgres:18.6-alpine
     depends_on:
       storage-check:
         condition: service_completed_successfully
-    command: ["postgres", "-p", "${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}"]
-    environment:
-      POSTGRES_DB: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-    ports:
-      - "${POSTGRES_PORT:?Set POSTGRES_PORT in .env}:${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}"
     volumes:
       - postgres_data_v18:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -p ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env} -U ${POSTGRES_USER:?Set POSTGRES_USER in .env} -d ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}"]
+      test: ["CMD-SHELL", 'pg_isready -p "$${PGPORT}" -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 10s
       timeout: 5s
       retries: 10
 
   migrate:
+    extends: { file: .kv-local-services.json, service: migrate }
     build: &backend-build
       context: .
       dockerfile: backend/Dockerfile
-      target: ${DOCKER_TARGET:?Set DOCKER_TARGET in .env}
-      args:
-        API_PORT: ${API_PORT:?Set API_PORT in .env}
-        API_HOST: ${API_HOST:?Set API_HOST in .env}
-    environment: &backend-database-environment
-      DATABASE_SERVICE_HOST: postgres
-      DATABASE_URL: ""
-      POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}
-      POSTGRES_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      API_HOST: ${API_HOST:?Set API_HOST in .env}
-      API_PORT: ${API_PORT:?Set API_PORT in .env}
-      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS in .env}
-      GARMIN_MAPSHARE_ENCRYPTION_KEY: ${GARMIN_MAPSHARE_ENCRYPTION_KEY:-}
-      MEDIA_ROOT: /media
     volumes: &backend-media-volumes
       - ./backend:/app
       - gallery_media:/media
-      # Share workstation-imported GPX files with the container exporter and API.
-      - type: bind
-        source: ${MEDIA_ROOT:-./backend/.media}/tracks
-        target: /media/tracks
-        bind: { create_host_path: false }
     command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
     depends_on:
       postgres:
         condition: service_healthy
 
   backend:
+    extends: { file: .kv-local-services.json, service: backend }
     build: *backend-build
-    environment:
-      <<: *backend-database-environment
-      API_WRITE_TOKEN: ${API_WRITE_TOKEN:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_REQUEST_TIMEOUT_SECONDS: ${OPENAI_REQUEST_TIMEOUT_SECONDS:-600}
-      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-local}
-      GARMIN_MAPSHARE_USERNAME: ${GARMIN_MAPSHARE_USERNAME:-}
-      GARMIN_POLL_SECONDS: ${GARMIN_POLL_SECONDS:-120}
-    ports:
-      - "${BACKEND_PORT:?Set BACKEND_PORT in .env}:${API_PORT:?Set API_PORT in .env}"
     volumes: *backend-media-volumes
     command: sh -c "exec uvicorn knut_vandrar_backend.main:app --host $${API_HOST} --port $${API_PORT} --reload"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${API_PORT:?Set API_PORT in .env}/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['API_PORT'] + '/health', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -127,20 +98,9 @@ services:
         condition: service_completed_successfully
 
   translation-worker:
+    extends: { file: .kv-local-services.json, service: translation-worker }
     profiles: ["translations"]
     build: *backend-build
-    environment:
-      DATABASE_SERVICE_HOST: postgres
-      DATABASE_URL: ""
-      POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}
-      POSTGRES_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      API_HOST: ${API_HOST:?Set API_HOST in .env}
-      API_PORT: ${API_PORT:?Set API_PORT in .env}
-      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS in .env}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_REQUEST_TIMEOUT_SECONDS: ${OPENAI_REQUEST_TIMEOUT_SECONDS:-600}
     volumes:
       - ./backend:/app
     command: ["python", "-m", "knut_vandrar_backend.translations.worker"]
@@ -150,30 +110,10 @@ services:
         condition: service_healthy
 
   frontend:
+    extends: { file: .kv-local-services.json, service: frontend }
     build:
       context: .
       dockerfile: frontend/Dockerfile
-      target: ${DOCKER_TARGET:?Set DOCKER_TARGET in .env}
-      args:
-        FRONTEND_INTERNAL_PORT: ${FRONTEND_INTERNAL_PORT:?Set FRONTEND_INTERNAL_PORT in .env}
-        NEXT_PUBLIC_SOURCE_REVISION: ${NEXT_PUBLIC_SOURCE_REVISION:-}
-    environment:
-      UMAMI_SCRIPT_URL: ${UMAMI_SCRIPT_URL:-}
-      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
-      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-local}
-      API_WRITE_TOKEN: ${API_WRITE_TOKEN:-}
-      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
-      ADMIN_ORIGIN: ${ADMIN_ORIGIN:-}
-      SITE_URL: ${SITE_URL:-}
-      ADMIN_SESSION_DATABASE: /admin-data/sessions.sqlite
-      DEV_GATE_DATABASE: /app/.preview/attempts.sqlite
-      INTERNAL_API_URL: http://backend:${API_PORT}
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in .env}
-      NEXT_PUBLIC_SOURCE_REVISION: ${NEXT_PUBLIC_SOURCE_REVISION:-}
-      PORT: ${FRONTEND_INTERNAL_PORT:?Set FRONTEND_INTERNAL_PORT in .env}
-      FRONTEND_HOST: ${FRONTEND_HOST:?Set FRONTEND_HOST in .env}
-    ports:
-      - "${FRONTEND_PORT:?Set FRONTEND_PORT in .env}:${FRONTEND_INTERNAL_PORT:?Set FRONTEND_INTERNAL_PORT in .env}"
     volumes:
       - admin_sessions:/admin-data
       - ./frontend:/app

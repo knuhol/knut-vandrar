@@ -6,12 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from cryptography.fernet import Fernet
-from dotenv import load_dotenv
 from pydantic import SecretStr
 from sqlalchemy.engine import URL, make_url
-
-# Root .env supplies host development values; Compose-injected variables win.
-load_dotenv()
 
 
 def _required(name: str) -> str:
@@ -76,7 +72,7 @@ def _database_url() -> URL:
             raise RuntimeError("DATABASE_URL must be a PostgreSQL connection URL")
         if url.drivername == "postgresql":
             url = url.set(drivername="postgresql+psycopg2")
-        return url.set(port=_port("POSTGRES_PORT"))
+        return url
 
     return URL.create(
         "postgresql+psycopg2",

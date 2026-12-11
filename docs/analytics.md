@@ -2,7 +2,7 @@
 
 The public production site uses banner-free Umami at `https://umami.vandrar.se`,
 replacing GA4. Configure these runtime settings in
-`/etc/knut-vandrar/production.env`:
+the owner-provisioned encrypted `.env.production`:
 
 ```dotenv
 UMAMI_SCRIPT_URL=https://umami.vandrar.se/script.js

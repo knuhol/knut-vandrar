@@ -25,17 +25,11 @@ if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
 else
   repo_root="$(git rev-parse --show-toplevel)"
 fi
-config_dir="${DEPLOY_CONFIG_DIR:-/etc/knut-vandrar}"
-env_file="$config_dir/$config_name.env"
 lock_dir="${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar"
 mkdir -p "$lock_dir"
 exec 9>"$lock_dir/$environment.lock"
 flock -n 9 || { echo "A $environment deployment is already running" >&2; exit 1; }
 
-if [[ ! -r "$env_file" ]]; then
-  echo "Deployment environment file is missing or unreadable: $env_file" >&2
-  exit 1
-fi
 git -C "$repo_root" fetch --prune origin "+refs/heads/$branch:refs/remotes/origin/$branch"
 if [[ "$(git -C "$repo_root" rev-parse "refs/remotes/origin/$branch")" != "$commit_sha" ]]; then
   echo "Deployment is stale. The selected commit no longer matches origin/$branch." >&2
@@ -43,14 +37,9 @@ if [[ "$(git -C "$repo_root" rev-parse "refs/remotes/origin/$branch")" != "$comm
 fi
 
 git -C "$repo_root" checkout --detach "$commit_sha"
-export NODE_VERSION="$(<"$repo_root/.nvmrc")"
-export PYTHON_VERSION="$(<"$repo_root/.python-version")"
-export NEXT_PUBLIC_SOURCE_REVISION="$commit_sha"
-
 cd "$repo_root"
-docker compose \
+python3 scripts/config.py run "$config_name" compose -- docker compose \
   --project-name "$compose_project" \
-  --env-file "$env_file" \
   -f docker-compose.vps.yml \
   -f "$routing_file" \
   up --build --detach --wait --wait-timeout 240 --remove-orphans

@@ -22,13 +22,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
-      - name: Export safe frontend build settings
-        shell: bash
-        run: |
-          set -a
-          source .env.example
-          set +a
-          printf 'NEXT_PUBLIC_API_URL=%s\n' "$NEXT_PUBLIC_API_URL" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
       - name: Set up Node.js
         uses: actions/setup-node@v7.1.0
         with:
@@ -40,13 +36,19 @@ jobs:
       - name: Check formatting
         run: npm --workspace frontend run format:check
       - name: Lint
-        run: npm --workspace frontend run lint
+        run: python scripts/config.py run test frontend-build -- python scripts/frontend_check.py lint
+      - name: Type check
+        run: python scripts/config.py run test frontend-build -- python scripts/frontend_check.py typecheck
       - name: Test with Jest
-        run: npm --workspace frontend run test:ci
+        run: python scripts/config.py run test frontend-build -- npm --workspace frontend run test:ci
       - name: Test map and Plotaroute tools
         run: node --test tools/tests/*.test.mjs
       - name: Build
-        run: npm --workspace frontend run build
+        env:
+          OPENAI_API_KEY: KV47_PRIVATE_TEST_CANARY_dollar
+        run: python scripts/config.py run test frontend-build -- npm --workspace frontend run build
+      - name: Check production browser output for the synthetic private canary
+        run: python tools/tests/config_artifacts.py bundle
 
   backend:
     name: Backend
@@ -69,15 +71,6 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - name: Export backend settings from template
-        shell: bash
-        run: |
-          set -a
-          source .env.example
-          set +a
-          for name in DATABASE_URL POSTGRES_PORT CORS_ORIGINS API_HOST API_PORT; do
-            printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
-          done
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
         with:
@@ -109,7 +102,7 @@ jobs:
         run: python -m mypy
       - name: Verify generated OpenAPI schema is current
         working-directory: backend
-        run: python scripts/export_openapi.py --check
+        run: python ../scripts/config.py run test backend -- python scripts/export_openapi.py --check
       - name: Test
         working-directory: backend
         env:
@@ -119,7 +112,7 @@ jobs:
           KV54_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
           KV55_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
           KV56_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-        run: python -m pytest
+        run: python ../scripts/config.py run test backend -- python -m pytest
 
   docker:
     name: Docker build and health
@@ -128,24 +121,31 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
-      - name: Configure local Compose environment
-        shell: bash
-        run: |
-          cp .env.example .env
-          set -a
-          source .env.example
-          set +a
-          for name in FRONTEND_PORT BACKEND_PORT; do
-            printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
-          done
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Prepare disposable configuration
+        run: python tools/tests/config_artifacts.py prepare
       - name: Bind isolated local storage
         run: make setup
-      - name: Build and start services
-        run: ./scripts/compose.sh up --build --detach --wait --wait-timeout 240
+      - name: Build and start services with raw Compose in a clean shell
+        run: env -i HOME="$HOME" PATH="$PATH" docker compose up --build --detach --wait --wait-timeout 240
+      - name: Verify container, image and build configuration boundaries
+        run: python tools/tests/config_artifacts.py check
       - name: Check application endpoints
         run: |
-          curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://localhost:${FRONTEND_PORT}/"
-          curl --fail --silent --show-error --output /dev/null "http://localhost:${BACKEND_PORT}/health"
+          host_port() {
+            docker compose ps --format json "$1" | jq -er '
+              [.Publishers[] | select(.Protocol == "tcp" and .PublishedPort > 0) | .PublishedPort] |
+              unique | if length == 1 then .[0] else error("Expected one published service port") end'
+          }
+          frontend_port="$(host_port frontend)"
+          backend_port="$(host_port backend)"
+          curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://localhost:$frontend_port/"
+          curl --fail --silent --show-error --output /dev/null "http://localhost:$backend_port/health"
       - name: Verify storage isolation, persistence and matched restore
         run: python3 tools/tests/local_storage_smoke.py
       - name: Stop services

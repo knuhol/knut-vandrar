@@ -864,7 +864,19 @@ def interrupt(_signal: int, _frame: FrameType | None) -> None:
 
 
 def main() -> int:
-    operation = sys.argv[1]
+    parser = argparse.ArgumentParser(
+        prog="./scripts/operations.sh",
+        description=__doc__,
+        epilog="Pass --help after an operation to see its source, destination and options.",
+        formatter_class=argparse.RawTextHelpFormatter,
+        allow_abbrev=False,
+    )
+    choices = "\n".join(
+        f"  {key:22} {description}" for key, (_, description, _) in OPERATIONS.items()
+    )
+    parser.add_argument("operation", choices=OPERATIONS, metavar="OPERATION", help="\n" + choices)
+    # Each operation owns its parser, including --help after the operation name.
+    operation = parser.parse_args(sys.argv[1:2]).operation
     ns = arguments(operation, sys.argv[2:])
     name, _, _ = OPERATIONS[operation]
     root = Path(os.environ["KV_OPERATION_ROOT"])

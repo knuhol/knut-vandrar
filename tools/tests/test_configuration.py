@@ -1,0 +1,190 @@
+"""Use the exact dotenvx executable with isolated, synthetic configuration and key pairs."""
+
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts import bootstrap_tool, config
+
+
+class Configuration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.binary = bootstrap_tool.install(config.ROOT)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        shutil.copyfile(config.ROOT / ".env.example", self.root / ".env.example")
+
+    def get(self, target="local", parent=None):
+        return config.load(self.root, target, parent or {}, binary=self.binary)
+
+    def test_account_free_setup_preserves_inputs_and_scopes_the_host_process(self):
+        config.ensure_local_input(self.root)
+        filename = self.root / ".env"
+        original = filename.read_bytes()
+        self.assertEqual(stat.S_IMODE(filename.stat().st_mode), 0o600)
+        config.ensure_local_input(self.root)
+        self.assertEqual(original, filename.read_bytes())
+        v = self.get(parent={"BACKEND_PORT": "48719", "FRONTEND_PORT": "49351"})
+        self.assertEqual(v["NEXT_PUBLIC_API_URL"], "http://localhost:48719")
+        self.assertEqual(v["CORS_ORIGINS"], "http://localhost:49351")
+        with self.assertRaisesRegex(ValueError, "Conflicting inherited configuration"):
+            self.get(parent={"OPENAI_API_KEY": "synthetic-foreign"})
+        for key in ("COMPOSE_FILE", "DOTENV_PRIVATE_KEY_PRODUCTION"):
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, "Conflicting inherited configuration"),
+            ):
+                self.get(parent={key: "synthetic"})
+        self.assertEqual(v["OPENAI_API_KEY"], "")
+        self.assertNotIn("change-this-local-only-password", v["DATABASE_URL"])
+
+    def test_multiline_dollars_quotes_whitespace_and_explicit_ipv6_dsn_survive(self):
+        path = self.root / ".env"
+        text = (
+            (self.root / ".env.example")
+            .read_text()
+            .replace(
+                "DATABASE_URL=\n",
+                "DATABASE_URL='postgresql+psycopg2://user:p%40ss@[::1]:49171/a%20b?application_name=fixture'\n",
+            )
+        )
+        text = text.replace(
+            "OPENAI_API_KEY=\n",
+            """OPENAI_API_KEY='spaces "$\\{unused}"   and
+another line'\n""".replace(r"$\{unused}", "${unused}"),
+        )
+        path.write_text(text)
+        v = self.get()
+        self.assertEqual(
+            v["DATABASE_URL"],
+            "postgresql+psycopg2://user:p%40ss@[::1]:49171/a%20b?application_name=fixture",
+        )
+        self.assertEqual(v["OPENAI_API_KEY"], 'spaces "${unused}"   and\nanother line')
+
+    def test_test_commands_drop_operational_values_and_filter_native_targets(self):
+        v = self.get(
+            "test", {"OPENAI_API_KEY": "foreign", "DATABASE_URL": "postgresql://outside/db"}
+        )
+        for scope in ("frontend", "frontend-build", "operations", "backend"):
+            with (
+                self.subTest(scope=scope),
+                patch.object(config, "load", return_value=v),
+                patch.object(os, "execvpe") as execute,
+                patch.object(subprocess, "run") as process,
+            ):
+                config.run_scope(
+                    self.root,
+                    "test",
+                    scope,
+                    ["fixture"],
+                    {
+                        "OPENAI_API_KEY": "foreign",
+                        "GH_TOKEN": "foreign",
+                        "DOTENV_PRIVATE_KEY_PRODUCTION": "foreign",
+                        "KV45_TEST_POSTGRES_URL": "postgresql://127.0.0.1:41413/postgres",
+                        "REQUIRE_NATIVE_POSTGRES_TESTS": "1",
+                    },
+                )
+                env = (
+                    process.call_args.kwargs["env"] if process.called else execute.call_args.args[2]
+                )
+                self.assertNotIn("foreign", env.values())
+                self.assertEqual("KV45_TEST_POSTGRES_URL" in env, scope == "backend")
+                self.assertEqual("REQUIRE_NATIVE_POSTGRES_TESTS" in env, scope == "backend")
+                if scope == "frontend-build":
+                    self.assertLessEqual(env.keys(), config.PUBLIC | config.OS_INPUTS)
+        with (
+            patch.object(config, "load", return_value=v),
+            self.assertRaisesRegex(ValueError, "disposable loopback"),
+        ):
+            config.run_scope(
+                self.root,
+                "test",
+                "backend",
+                ["unused"],
+                {"KV45_TEST_POSTGRES_URL": "postgresql://external.invalid/db"},
+            )
+
+    def test_each_environment_requires_its_own_ciphertext_and_private_key(self):
+        retained = self.root / "offline"
+        retained.mkdir()
+
+        def encrypt(secret):
+            target = self.root / ".env.production"
+            target.write_text(
+                "POSTGRES_DATABASE=app\nPOSTGRES_USER=owner\nPOSTGRES_PASSWORD=" + secret + "\n"
+                "DEPLOYMENT_ENVIRONMENT=prod\nSITE_URL=https://fixture.invalid\nADMIN_ORIGIN=https://fixture.invalid\n"
+                "CORS_ORIGINS=https://fixture.invalid\nNEXT_PUBLIC_API_URL=https://fixture.invalid\nINTERNAL_API_URL=http://backend:8000\n"
+            )
+            subprocess.run(
+                [
+                    str(self.binary),
+                    "encrypt",
+                    "-f",
+                    target.name,
+                    "--no-armor",
+                    "--no-native",
+                    "--no-1password",
+                    "--no-bitwarden",
+                ],
+                cwd=self.root,
+                env={"HOME": str(self.root), "PWD": str(self.root), "PATH": os.defpath},
+                capture_output=True,
+                check=True,
+            )
+            key = self.root / "production.keys"
+            (self.root / ".env.keys").replace(key)
+            key.chmod(0o600)
+            return target, key
+
+        def load():
+            return self.get("production", {"DEPLOY_CONFIG_DIR": str(self.root)})
+
+        target, key = encrypt("synthetic-original")
+        self.assertEqual(load()["POSTGRES_PASSWORD"], "synthetic-original")
+        for file in (target, key):
+            shutil.copyfile(file, retained / file.name)
+        target, key = encrypt("synthetic-replacement")
+        self.assertEqual(load()["POSTGRES_PASSWORD"], "synthetic-replacement")
+        shutil.copyfile(retained / key.name, key)
+        with self.assertRaisesRegex(ValueError, "could not resolve"):
+            load()
+        key.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing or insecure"):
+            load()
+        for file in (target, key):
+            shutil.copyfile(retained / file.name, file)
+        key.chmod(0o600)
+        self.assertEqual(load()["POSTGRES_PASSWORD"], "synthetic-original")
+        (self.root / ".env.development").write_bytes(target.read_bytes())
+        (self.root / "development.keys").write_bytes(key.read_bytes())
+        (self.root / "development.keys").chmod(0o600)
+        with self.assertRaisesRegex(ValueError, "Missing development ciphertext recipient"):
+            self.get("development", {"DEPLOY_CONFIG_DIR": str(self.root)})
+        target.write_text("# Awaiting owner provisioning\n")
+        with self.assertRaisesRegex(ValueError, "awaits owner provisioning"):
+            load()
+
+    def test_private_projection_and_source_hash_agree_after_edit_and_rerun(self):
+        config.ensure_local_input(self.root)
+        values = self.get()
+        with patch.object(config, "load", return_value=values):
+            first = config.prepare_local(self.root, {})
+        path = self.root / config.LOCAL_SERVICES
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(first["services"], config.digest(path))
+        (self.root / ".env").write_text((self.root / ".env").read_text() + "\n# local edit\n")
+        self.assertNotEqual(first["source"], config.digest(self.root / ".env"))
+        with patch.object(config, "load", return_value=values):
+            second = config.prepare_local(self.root, {})
+        self.assertNotEqual(first["source"], second["source"])
+        self.assertEqual(first["services"], second["services"])

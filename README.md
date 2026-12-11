@@ -6,54 +6,31 @@ The application software is licensed under [GNU AGPL-3.0-only](LICENSE). Persona
 
 See the [search and sharing guide](docs/search-and-sharing.md) for production metadata, crawler policies, sitemap discovery, sharing screenshots, and Google/Bing ownership setup.
 
-Runtime versions are defined only in `.nvmrc` and `.python-version`, and CI reads those files. Docker builds use the official Node Alpine and Python slim images with the versions from those files. `make setup` reads both runtime files into the local Compose override. Use `nvm install` and `nvm use` locally; Python version managers such as pyenv can read `.python-version`.
-
-npm saves exact dependency versions via `.npmrc`; keep direct dependency pins exact and synchronize both npm lockfiles when updating them. Python installs use `backend/constraints.txt` to pin transitive dependencies; keep it aligned with the pins in `pyproject.toml` and `requirements.txt`.
-
 ## Start the application
 
-Install Docker Desktop (or Docker Engine with the Compose plugin), then run this from the repository root:
+Use a local Docker Engine with the Compose plugin, Make, and the Node and Python versions in `.nvmrc` and `.python-version`. From the repository root run:
 
 ```sh
 make setup
-./scripts/compose.sh up --build
+make up
+make status
 ```
 
-Setup creates a missing `.env` from the safe template, binds this checkout to its local PostgreSQL, gallery, tracks, session and preview stores, and records the binding in an ignored Compose override. Both `./scripts/compose.sh up --build` and `docker compose up --build` use that binding. A read-only check must pass before PostgreSQL starts, followed by its health check, migrations, API and frontend. `.env` is the source for local configuration. `.env.example` has the same variables and structure with safe local placeholders. The PostgreSQL database name, user, and password are required. Set `OPENAI_API_KEY` for the admin API to list available models and for the worker to process explicitly requested translations. The key needs read access to OpenAI’s Models endpoint. The translation worker starts only when explicitly selected. For local processing, start it with `./scripts/compose.sh --profile translations up -d translation-worker` and stop it with `./scripts/compose.sh stop translation-worker`. Submitting paid work still requires separate editorial confirmation. The existing host-run `DATABASE_URL` is preserved; Compose creates its container URL from the PostgreSQL variables because containers use Docker service DNS rather than the host address.
+Setup verifies the runtime pins, installs the checksummed dotenvx tool and prepares missing local configuration and storage. A fresh checkout needs no deployment key, provider account or existing database. Existing values in the ignored root `.env` are preserved. The generated Compose override binds PostgreSQL, gallery media, tracks, admin sessions and preview state to this checkout. Startup verifies these stores before PostgreSQL, migrations and the application can write. Historical storage adoption requires owner authorization and a verified matched recovery set. See `python3 scripts/local_storage.py setup --help` for the supported options.
 
-The root npm shortcut for the foreground startup command above is `npm run dev`. Other root shortcuts are listed below.
+Visit the frontend on the port published by `make status` (normally <http://localhost:3000>). The backend serves `/health` and `/docs` on its published port (normally <http://localhost:8000/docs>). `FRONTEND_PORT`, `BACKEND_PORT` and `POSTGRES_PORT` select local host ports. The browser uses `NEXT_PUBLIC_API_URL` and services use Docker-internal addresses. Local host database clients use the complete `DATABASE_URL`, including its own port.
 
-Use the configured host ports from `.env` (shown here with the template defaults):
+Run `make help` for commands and effects. `make build` builds images. `make up` starts the stack and builds missing images. `make rebuild` rebuilds and recreates the containers. `make restart` restarts existing services and `make down` preserves persistent data. Raw `docker compose up --build` also uses the checkout binding after setup. The root npm aliases `dev`, `build`, `start` and `stop` delegate to Make. `npm run dev` keeps the stack in the foreground.
 
-- Frontend: `http://localhost:${FRONTEND_PORT}`
-- API: `http://localhost:${BACKEND_PORT}`
-- API docs: `http://localhost:${BACKEND_PORT}/docs`
-- API health: `http://localhost:${BACKEND_PORT}/health` (also `/api/health`)
-
-`FRONTEND_PORT`, `BACKEND_PORT`, and `POSTGRES_PORT` are host-published ports. `FRONTEND_INTERNAL_PORT`, `API_PORT`, and `POSTGRES_INTERNAL_PORT` configure the ports inside the containers. The browser uses the public `NEXT_PUBLIC_API_URL`; the backend container uses `DATABASE_SERVICE_HOST` and PostgreSQL's internal port. `127.0.0.1` in the backend health check refers to the backend container itself.
-
-Stop services with Ctrl+C or `./scripts/compose.sh down`. The named database, gallery and session volumes are external to the Compose lifecycle, and tracks and preview attempts remain on the host. Normal shutdown preserves these stores. Keep the local override with its checkout. In-place adoption requires a verified matched restore, the stopped original PostgreSQL, backend and frontend containers, their recorded storage paths and the cleanly stopped PostgreSQL 18 cluster. If that evidence is unavailable, recover the matched set into a separately verified target. Fresh setup uses the nonsymlinked `backend/.media/tracks` directory in its checkout. Custom track locations require verified adoption of the original set. The guard checks nested mounts and refuses host stores that overlap Docker volumes or established storage. The setup command's help describes both choices.
-
-### Root npm scripts
-
-Run these commands from the repository root:
-
-| Command                            | What it does                                                                                                                                       |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                      | Builds and starts the Compose stack in the foreground.                                                                                             |
-| `npm run build`                    | Builds the Compose service images without starting them.                                                                                           |
-| `npm start`                        | Starts the Compose stack in the background without forcing an image rebuild.                                                                       |
-| `npm stop`                         | Stops and removes the Compose containers while preserving volumes.                                                                                 |
-| `npm run install:all`              | Installs npm workspace dependencies and backend Python requirements for local development outside Docker. Activate `backend/.venv` first.          |
-| `npm run translations:retranslate` | Submits eligible fields up to the confirmed count for one model. Takes `-- --model MODEL --authorized-count COUNT --confirm-paid`.                 |
-
-The Compose commands in this table use `scripts/compose.sh`, which verifies the local checkout binding.
+The optional local translation worker uses the `translations` profile and requires a configured provider key. Start it explicitly with `./scripts/compose.sh --profile translations up -d translation-worker` and stop it with `./scripts/compose.sh stop translation-worker`. Paid submission requires a specific model, authorized count and separate confirmation. Run `make translations-retranslate` for usage.
 
 ## VPS deployment
 
 See [the VPS deployment guide](docs/vps-deployment.md) for production and development deployment, Traefik routing, private PostgreSQL access, GitHub setup, and VPS preparation.
 
 ## Database backups and restores
+
+Run `make operations-help` to discover backup and media tools. Each operation has its own help. For example, `./scripts/db-restore.sh --help` lists verification and reconciliation options without opening an endpoint. Historical stage and overnight reconstruction tools describe their inputs with `PYTHONPATH=backend/src python3 -m knut_vandrar_backend.stages.cli --help` and the corresponding `overnights.cli` module.
 
 Use [`scripts/db-dump.sh`](scripts/db-dump.sh) and [`scripts/db-restore.sh`](scripts/db-restore.sh) to back up and restore PostgreSQL from a ZIP that includes the matched media inventory. See the [backup and restore guide](docs/database-backups.md).
 
@@ -95,65 +72,31 @@ FastAPI is the source of truth for the API contract and serves its OpenAPI docum
 
 feTS is a TypeScript client library, so it is installed in `frontend/`. The backend remains FastAPI and uses its built-in `app.openapi()` method; no feTS Python package or server is needed. The exporter imports the FastAPI app directly, so schema generation does not require a running PostgreSQL connection.
 
-After creating `backend/.venv`, installing `backend`'s `[dev]` dependencies, activating that environment, and creating the project `.env`, generate the checked-in client schema from the repository root:
+Install the exact host dependencies once with `make host-tools`. It runs `npm ci` and installs the backend development environment with `backend/constraints.txt`. Run `make generate-api` after a contract change and commit `frontend/src/generated/openapi.ts` with the backend change. `make check-api` verifies reproducibility. Both use the tracked synthetic configuration and import FastAPI without connecting to a running database. The compatibility command `make generate-api-docker` uses the bound, running backend.
+
+## Checks and debugging
+
+| Command | What it checks |
+| --- | --- |
+| `make check` | Prettier, Ruff, ESLint, TypeScript after Next route generation, strict mypy, Jest, pytest, repository Python and Node tests, the API schema and tracked backup artifacts. |
+| `make format` | Applies formatting and Ruff fixes. `make format-check` only checks formatting. |
+| `make test` | Component, request and repository tooling tests. The backend request fixture uses temporary SQLite files. |
+| `make test-postgres` | Runs pytest with required native coverage against a new loopback-only PostgreSQL container on local Docker. Its database lives in memory and is discarded on exit. |
+| `make check-all` | Adds native PostgreSQL, production image builds, the browser theme/navigation checks on an isolated frontend, and deterministic extension ZIP builds. The browser uses pinned Playwright Chromium. Install it with `node node_modules/playwright-core/cli.js install chromium`. |
+| `make analyze` / `make analyze-changes BASE=<reviewed-merge-base>` | Reports advisory complexity, duplication and available coverage. Run `make coverage` in a clean checkout of each commit to produce the samples in `coverage/<full-commit-id>/`. Bring both sample directories into the reviewing checkout to compare. |
+
+The full release also uses hosted storage/restore checks and owner-held recovery evidence. Browser publish/edit workflows and performance comparisons require their dedicated fixtures and separate evidence.
+
+For a startup failure, check `make status` for an unhealthy service or a nonzero exit. The storage check and migration services normally exit successfully. `make logs SERVICE=backend` shows recent sanitized request methods, statuses and lifecycle events. Check `/health` on the published API port and use the browser Network panel for the request path. The frontend and backend mount their source in development. Next.js and Uvicorn reload after edits. Use the browser Sources panel with development source maps to set a TypeScript breakpoint. Rebuild when image dependencies change. If a storage guard reports a mismatch, inspect the checkout and recovery set before changing configuration.
+
+Run a focused test from the repository root, for example:
 
 ```sh
-npm --workspace frontend run generate:api
+python3 scripts/config.py run test frontend-build -- npm --workspace frontend test -- --runInBand tests/specs/admin/LocationAutosave.spec.tsx
+(cd backend && python3 ../scripts/config.py run test backend -- .venv/bin/python -m pytest tests/test_translations.py -k keyless_worker)
 ```
 
-Check that the committed generated file matches the current backend schema:
-
-```sh
-npm --workspace frontend run check:api
-```
-
-When the Docker Compose stack is running, generate using the backend container's Python environment and the host-mounted frontend source:
-
-```sh
-make generate-api-docker
-```
-
-The generated `frontend/src/generated/openapi.ts` is committed. CI and `make check` verify it is current. After changing API routes or response/request models, regenerate the schema and include the updated file with the backend change. feTS itself does not require client code generation; this small exporter serializes FastAPI's OpenAPI output as a TypeScript `as const` document so feTS can infer the API types as its documented client workflow expects.
-
-Run backend tests locally from the repository root:
-
-```sh
-cd backend
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -c constraints.txt -e ".[dev]"
-python -m pytest
-```
-
-Tests use an isolated in-memory SQLite database. To run them inside Docker while the stack is up:
-
-```sh
-./scripts/compose.sh exec backend pytest
-```
-
-Create a new database migration from `backend/` with:
-
-```sh
-alembic revision --autogenerate -m "describe the change"
-```
-
-Review generated migrations before committing them.
-
-## Formatting, linting, tests, and CI
-
-Prettier formats the frontend. Ruff formats and lints the backend, and mypy checks its types. Run these commands from the repository root:
-
-Local Make targets use `backend/.venv/bin/python`, so activating the virtual environment is not required. Create it and install the backend development dependencies as shown above first. To use another environment, set `BACKEND_PYTHON` to its absolute Python executable path, for example `make format-check BACKEND_PYTHON=/path/to/venv/bin/python`.
-
-```sh
-make format-check # check both applications without modifying files
-make format-fix   # apply formatting to both applications
-make lint         # run frontend and backend lint checks
-make test         # run frontend Jest and backend pytest suites
-make check        # run formatting checks, linting, and tests
-```
-
-Frontend tests use Jest and React Testing Library in `frontend/tests/specs`; run them with `npm --workspace frontend test` or use `npm --workspace frontend run test:watch` during development. CI runs `test:ci`, including the isolated admin integration checks. The backend request fixture uses a temporary SQLite file. The native integration lane uses PostgreSQL.
+The translation tests inject worker and provider fakes. A missing provider key is a tested local state. Host Make targets default to `backend/.venv/bin/python`. Set `BACKEND_PYTHON` to an absolute executable to use an equivalent pinned environment. Keep direct dependencies exact, both npm lockfiles synchronized, and Python transitives pinned in `backend/constraints.txt`.
 
 GitHub Actions runs frontend, backend, and Docker build/health checks on PRs targeting `dev`, `main`, or the dedicated KV-47 integration branch, on pushes to `main`, and on manual dispatch. Internal PRs and manual runs execute validation only. See the [code review and merge policy](docs/code-review.md) for reviewer independence and owner approval.
 
@@ -207,7 +150,7 @@ Admin API routes require a session for reads as well as writes. Cookie-authentic
 
 Translation review, protection and freshness are independent. Only missing Required translations block publication. Existing outdated or unreviewed translations remain public. Explicit model submission authorizes paid work. The Processing workspace shows persisted progress and actionable failures.
 
-Run the isolated authentication/API integration checks with `npm run --workspace frontend test:admin`. They start temporary local Next.js and mock API servers, use throwaway credentials/session storage, and never call the real backend or translation provider.
+Run the isolated authentication/API integration checks with `python3 scripts/config.py run test frontend-build -- npm --workspace frontend run test:admin`. They start temporary local Next.js and mock API servers, use throwaway credentials/session storage, and never call the real backend or translation provider.
 
 The persistent admin environment indicator shows LOCAL (green), DEV (yellow), or PROD (red), including on the login screen. `DEPLOYMENT_ENVIRONMENT` configures the label for local/non-Compose runs; the VPS routing overrides set it automatically. It is independent of the Next.js build mode.
 

@@ -5,16 +5,6 @@ from pathlib import Path
 from uuid import UUID
 from xml.etree.ElementTree import ParseError
 
-from knut_vandrar_backend.database.session import SessionLocal
-from knut_vandrar_backend.hikes.lifecycle import tracking_window
-from knut_vandrar_backend.models.enums import HikeStatus
-from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.stages.service import project_crossings, reconcile
-from knut_vandrar_backend.tracking.garmin import read_kml
-from knut_vandrar_backend.tracking.routes import compiled_route
-from knut_vandrar_backend.tracking.store import source_fixes
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -22,6 +12,17 @@ def main() -> None:
     parser.add_argument("export", type=Path)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+
+    from knut_vandrar_backend.database.session import SessionLocal
+    from knut_vandrar_backend.hikes.lifecycle import tracking_window
+    from knut_vandrar_backend.models.enums import HikeStatus
+    from knut_vandrar_backend.models.hike import Hike
+    from knut_vandrar_backend.settings import settings
+    from knut_vandrar_backend.stages.service import project_crossings, reconcile
+    from knut_vandrar_backend.tracking.garmin import read_kml
+    from knut_vandrar_backend.tracking.routes import compiled_route
+    from knut_vandrar_backend.tracking.store import source_fixes
+
     if settings.deployment_environment not in {"local", "dev"}:
         parser.error("Historical reconstruction requires a development environment")
     try:

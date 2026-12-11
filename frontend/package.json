@@ -9,15 +9,16 @@
     "start": "next start",
     "lint": "next typegen && eslint .",
     "lint:fix": "next typegen && eslint . --fix",
-    "generate:api": "python3 ../backend/scripts/export_openapi.py",
-    "check:api": "python3 ../backend/scripts/export_openapi.py --check",
+    "generate:api": "make -C .. generate-api",
+    "check:api": "make -C .. check-api",
     "format:check": "prettier --check .",
     "format:fix": "prettier --write .",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:ci": "jest --ci --maxWorkers=2",
     "test:admin": "jest tests/specs/admin",
-    "test:admin-theme": "node tests/browser/adminTheme.mjs"
+    "test:admin-theme": "node tests/browser/adminTheme.mjs",
+    "typecheck": "next typegen && tsc --noEmit --incremental false"
   },
   "dependencies": {
     "@emotion/cache": "11.14.0",
@@ -48,7 +49,6 @@
   "devDependencies": {
     "@eslint/compat": "2.1.1",
     "@eslint/js": "10.0.1",
-    "@next/env": "16.4.5",
     "@next/eslint-plugin-next": "16.4.5",
     "@tailwindcss/postcss": "4.3.4",
     "@testing-library/dom": "10.4.2",

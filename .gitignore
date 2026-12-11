@@ -25,6 +25,10 @@ coverage/
 .env
 .env.*
 !.env.example
+!/.env.development
+!/.env.production
+*.keys
+/.tools/
 
 # IDE and editors
 .idea/
@@ -54,7 +58,6 @@ Dockerfile.dockerignore
 *.log
 tmp/
 temp/
-!.env.vps.*.example
 
 # Private admin session state
 .admin/
@@ -67,3 +70,7 @@ backend/dev-data/
 
 # MacOS
 .DS_Store
+
+.kv-local-services.json
+.kv-config-*
+.kv-frontend-*/
