@@ -159,7 +159,7 @@ Frontend tests use Jest and React Testing Library in `frontend/tests/specs`; run
 
 GitHub Actions runs frontend, backend, and Docker build/health checks on PRs targeting `dev`, `main`, or the dedicated KV-47 integration branch, on pushes to `main`, and on manual dispatch. Internal PRs and manual runs execute validation only. See the [code review and merge policy](docs/code-review.md) for reviewer independence and owner approval.
 
-Successful `dev` → `main` pull requests deploy the proposed commit to development; pushes to `main` deploy production. The promotion workflow opens the `dev` → `main` pull request, and another workflow resets the `dev` branch to the merged `main` commit. The promotion workflow authenticates the GitHub CLI with the `PROMOTION_PR_TOKEN` Actions repository secret so checks start automatically on newly opened promotion PRs. The secret holds a fine-grained personal access token scoped to `knut-vandrar` with Pull requests read and write access. CI and deployment do not commit source changes.
+The promotion workflow opens a same-repository `dev` → `main` PR with a repository-scoped `PROMOTION_PR_TOKEN` that can create pull requests. After CI passes, that PR requests owner approval to deploy its current head to development. A push to `main` requests owner approval to deploy the selected revision to production. After merge, read-only verification compares the reviewed feature history and reports the observed tips of both branches. The owner handles any required reconciliation. See [promotion and deployment procedures](docs/vps-deployment.md#verifying-a-merged-promotion).
 
 ## Project layout
 
