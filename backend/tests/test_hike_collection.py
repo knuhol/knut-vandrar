@@ -445,6 +445,7 @@ def test_loadable_host_only_files_are_unknown_and_cannot_be_submitted_as_iana_na
         f"/api/hikes/{UUID(int=1)}",
         json={
             "context": {"published": False, "status": "planned"},
+            "confirm_calendar_reset": True,
             "changes": [{"path": ["time_zone"], "before": "posixrules", "value": "US/Eastern"}],
         },
     )
