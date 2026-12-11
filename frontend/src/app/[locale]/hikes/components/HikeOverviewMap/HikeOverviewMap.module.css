@@ -207,7 +207,6 @@
   border-radius: var(--radius-full);
   background: var(--color-cream);
   color: var(--color-forest);
-  font-family: var(--font-statistic);
   font-size: var(--text-sm);
   font-weight: var(--font-weight-bold);
 }

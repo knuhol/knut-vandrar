@@ -18,6 +18,7 @@ export function MenuItem({
   return (
     <DropdownMenu.Item
       {...props}
+      style={undefined}
       data-active={active || undefined}
       data-level={level}
       className={styles.item}
