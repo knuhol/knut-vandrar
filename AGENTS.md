@@ -112,12 +112,8 @@ When instructed to implement a Linear issue:
 
 If the issue branch already exists, ask before reusing it.
 
-Do not automatically:
+When the owner authorizes internal PR delivery, branch from the designated integration branch, commit and push feature work, open internal PRs and apply the [code review and merge policy](docs/code-review.md). Record checks, independent review and owner decisions in the designated evidence register. Confirm the target and reviewed commit before merging. Agents must never merge into application `dev` or `main`, deploy, or connect to a VPS.
 
-- Commit or push changes.
-- Create pull requests.
-- Merge or deploy changes.
-- Post comments or implementation summaries to Linear.
-- Change the issue status beyond In Progress.
+Outside that authorization, obtain explicit permission before committing, pushing, opening PRs, merging feature branches or posting to Linear.
 
 Subsequent issue status transitions are handled by the Linear–GitHub integration.
