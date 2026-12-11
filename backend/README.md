@@ -85,7 +85,9 @@ The mixed workload seeds 1,000 hikes and 53 locations on SQLite and migrated Pos
 | 50 hikes, Swedish or Czech | 707 | 17 |
 | 50 locations, English | 453 | 13 |
 | 50 locations, Swedish or Czech | 503 | 13 |
-| Full compact collection, all locales | 13 | 4 |
+| Full compact collection, all locales, warm connection | 13 | 4 |
+
+On each PostgreSQL connection, the first compact collection or overnight-dependent filter also reads the server's available time zone names once. The compact projection and the category filter use the same intersection with the application's pinned IANA data. A reconnect refreshes the names. This lookup is independent of page size.
 
 With the native fixture configured, pass `--profile-listings -s` to pytest for `tests/test_listing_baselines.py::test_mixed_catalogue[postgres]`. The profile records p50 and p95 for list and detail requests after five warmups and 30 measured reads, then checks response equality and connection acquisition for five concurrent 50-row requests. Compare timings on the same host and connection transport. The blocking checks use statement counts, response digests and visibility.
 

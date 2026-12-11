@@ -1,8 +1,9 @@
 """Lifecycle, date editability and elapsed duration."""
 
 from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
+from knut_vandrar_backend.hikes.time_zones import named_zone
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.overnights.detect import next_confirmation_boundary
@@ -91,7 +92,7 @@ def calendar_reset_field(
 
 
 def hike_zone(hike: Hike) -> ZoneInfo | None:
-    return ZoneInfo(hike.time_zone) if hike.time_zone else None
+    return named_zone(hike.time_zone)
 
 
 def overnights_applicable(hike: Hike) -> bool | None:
@@ -104,8 +105,5 @@ def overnights_applicable(hike: Hike) -> bool | None:
         return None
     if start is None or end is None or instant(start) >= instant(end):
         return None
-    try:
-        zone = hike_zone(hike)
-    except (ValueError, ZoneInfoNotFoundError):
-        return None
+    zone = hike_zone(hike)
     return next_confirmation_boundary(instant(start), zone)[1] <= instant(end) if zone else None

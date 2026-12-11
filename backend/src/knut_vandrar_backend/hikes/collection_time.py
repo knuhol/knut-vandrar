@@ -1,9 +1,7 @@
 """Exact elapsed time and local overnight cutoffs on the supported databases."""
 
 from datetime import datetime
-from functools import cache
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from sqlalchemy import ARRAY, Boolean, String, any_, case, literal, text
 from sqlalchemy.ext.compiler import compiles
@@ -13,15 +11,15 @@ from sqlalchemy.sql.elements import ColumnElement, SQLColumnExpression
 from sqlalchemy.sql.functions import FunctionElement
 
 from knut_vandrar_backend.hikes.lifecycle import instant
+from knut_vandrar_backend.hikes.time_zones import IANA_ZONE_NAMES, named_zone
 from knut_vandrar_backend.overnights.detect import POLICY, next_confirmation_boundary
 
 
-def crosses_confirmation(start: datetime, end: datetime, zone: str | None) -> bool | None:
-    if zone is None:
-        return None
-    try:
-        local_zone = ZoneInfo(zone)
-    except (ZoneInfoNotFoundError, ValueError):
+def crosses_confirmation(
+    start: datetime, end: datetime, zone: str | None, names: frozenset[str] = IANA_ZONE_NAMES
+) -> bool | None:
+    local_zone = named_zone(zone, names)
+    if local_zone is None:
         return None
     return next_confirmation_boundary(start, local_zone)[1] <= end
 
@@ -44,23 +42,19 @@ def sqlite_crosses_confirmation(
     )
 
 
-@cache
-def _iana_names() -> frozenset[str]:
-    """The application tzdata shipped with this process, shared by every catalogue read."""
-    return frozenset(available_timezones())
-
-
-def _shared_zone_names(db: Session) -> list[str]:
+def collection_zone_names(db: Session) -> frozenset[str]:
+    if db.get_bind().dialect.name != "postgresql":
+        return IANA_ZONE_NAMES
     # Each pooled connection uses the timezone files of its own PostgreSQL server.
     # Read that server's available filenames once, including after a reconnect.
     connection = db.connection()
-    native_names = connection.info.get("collection_tzfile_names")
-    if native_names is None:
-        native_names = frozenset(
+    names: frozenset[str] | None = connection.info.get("collection_tzfile_names")
+    if names is None:
+        names = IANA_ZONE_NAMES.intersection(
             connection.scalars(text("SELECT name FROM pg_catalog.pg_timezone_names"))
         )
-        connection.info["collection_tzfile_names"] = native_names
-    return sorted(_iana_names().intersection(native_names))
+        connection.info["collection_tzfile_names"] = names
+    return names
 
 
 def postgres_crosses_confirmation(
@@ -69,7 +63,7 @@ def postgres_crosses_confirmation(
     end: ColumnElement[datetime],
     zone: SQLColumnExpression[str | None],
 ) -> ColumnElement[bool]:
-    known = zone == any_(literal(_shared_zone_names(db), type_=ARRAY(String)))
+    known = zone == any_(literal(sorted(collection_zone_names(db)), type_=ARRAY(String)))
     # A bare CET (among other valid IANA links) resolves to a fixed PostgreSQL
     # abbreviation. The leading colon tells its timezone loader to open the named
     # tzfile, preserving both seasonal transitions and historical local offsets.

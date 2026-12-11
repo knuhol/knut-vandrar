@@ -1,11 +1,15 @@
 """Public and draft read isolation and lifecycle-specific collection evidence."""
 
+import zoneinfo
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from importlib.resources import files
+from pathlib import Path
 from typing import Literal, cast
 from uuid import UUID
-from zoneinfo import ZoneInfo, available_timezones
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +27,7 @@ from knut_vandrar_backend.hikes.collection import (
     experience_category,
 )
 from knut_vandrar_backend.hikes.collection_time import postgres_crosses_confirmation
+from knut_vandrar_backend.hikes.time_zones import IANA_ZONE_NAMES
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
 from knut_vandrar_backend.models.overnight import OvernightStay
@@ -311,7 +316,7 @@ def test_native_cutoffs_use_zone_files_for_the_full_iana_set_and_historical_abbr
 ) -> None:
     with migrated_postgres() as db:
         native_names = set(db.scalars(text("SELECT name FROM pg_timezone_names")))
-        app_names = sorted(available_timezones())
+        app_names = sorted(IANA_ZONE_NAMES)
         # EST, HST and MST have historical local offsets. CET, EET, MET and WET
         # also name fixed PostgreSQL abbreviations whose summer offsets differ.
         historic = ["CET", "EET", "MET", "WET", "EST", "HST", "MST"]
@@ -341,7 +346,7 @@ def test_native_abbreviation_without_a_tzfile_stays_unknown_across_tzdata_releas
 ) -> None:
     # PostgreSQL parses PST as an abbreviation but does not ship a file named PST.
     # Simulate the application gaining that IANA key ahead of the server.
-    monkeypatch.setattr(collection_time, "_iana_names", lambda: frozenset({"PST"}))
+    monkeypatch.setattr(collection_time, "IANA_ZONE_NAMES", frozenset({"PST"}))
     with migrated_postgres() as db:
         assert db.scalar(text("SELECT pg_input_is_valid('2000-01-01 12:00 PST', 'timestamptz')"))
         assert not db.scalar(
@@ -352,6 +357,117 @@ def test_native_abbreviation_without_a_tzfile_stays_unknown_across_tzdata_releas
             db, literal(start), literal(start + DAY), literal("PST")
         )
         assert db.scalar(select(crossed)) is None
+
+
+@pytest.fixture
+def host_only_zone_files(tmp_path: Path) -> Iterator[tuple[str, ...]]:
+    names = ("posixrules", "localtime", "posix/UTC", "right/UTC", "Host/Expedition")
+    utc_file = files("tzdata.zoneinfo").joinpath("UTC").read_bytes()
+    for name in names:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(utc_file)
+    original_path = zoneinfo.TZPATH
+    try:
+        zoneinfo.reset_tzpath([str(tmp_path)])
+        ZoneInfo.clear_cache(only_keys=names)
+        assert all(ZoneInfo(name).key == name for name in names)
+        yield names
+    finally:
+        zoneinfo.reset_tzpath(original_path)
+        ZoneInfo.clear_cache(only_keys=names)
+
+
+def add_planned_timezone_hike(db: Session, index: int, zone: str, distance: int = 10) -> str:
+    start = datetime(2026, 6, 1, tzinfo=UTC)
+    hike = Hike(
+        id=UUID(int=index),
+        published=True,
+        status=HikeStatus.PLANNED,
+        time_zone=zone,
+        distance_km=Decimal(distance),
+        planned_start_at=start,
+        planned_end_at=start + DAY,
+    )
+    hike.translations.append(
+        HikeTranslation(
+            locale_code="en", title=f"Hike {index}", slug=f"hike-{index}", summary_markdown=""
+        )
+    )
+    db.add(hike)
+    return str(hike.id)
+
+
+def assert_public_categories(client: TestClient, expected: dict[str, HikeCategory | None]) -> None:
+    compact = client.get("/api/hikes/collection")
+    assert compact.is_success, compact.text
+    assert {row["id"]: row["category"] for row in compact.json()} == expected
+    for category in ("multi_day", "day", "long_distance", None):
+        response = client.get("/api/hikes", params={"category": category or "unknown"})
+        assert response.is_success, response.text
+        matches = {ident for ident, value in expected.items() if value == category}
+        assert response.json()["total"] == len(matches)
+        assert {row["id"] for row in response.json()["items"]} == matches
+
+
+@pytest.mark.parametrize("client_fixture", ["editor_client", "postgres_editor_client"])
+def test_loadable_host_only_files_are_unknown_and_cannot_be_submitted_as_iana_names(
+    request: pytest.FixtureRequest,
+    client_fixture: str,
+    reader_client: TestClient,
+    host_only_zone_files: tuple[str, ...],
+) -> None:
+    editor = cast(TestClient, request.getfixturevalue(client_fixture))
+    with _db_session(editor) as db, db.begin():
+        expected: dict[str, HikeCategory | None] = {
+            add_planned_timezone_hike(db, index, name): None
+            for index, name in enumerate(host_only_zone_files, start=1)
+        }
+        expected[add_planned_timezone_hike(db, 20, "localtime", 101)] = "long_distance"
+        alias = add_planned_timezone_hike(db, 21, "US/Eastern")
+        expected[alias] = "multi_day"
+    assert_public_categories(reader_client, expected)
+
+    for name in host_only_zone_files:
+        rejected = editor.put(
+            f"/api/hikes/{alias}", json={"time_zone": name, "english": {"title": "Alias"}}
+        )
+        assert rejected.status_code == 422, rejected.text
+        assert [issue["loc"][-1] for issue in rejected.json()["detail"]] == ["time_zone"]
+    stored = editor.get(f"/api/hikes/{UUID(int=1)}").json()
+    assert stored["time_zone"] == "posixrules"
+    assert stored["overnights_applicable"] is None
+    assert any(issue["loc"] == ["time_zone"] for issue in stored["publication_blockers"])
+
+    with _db_session(editor) as db, db.begin():
+        db.get_one(Hike, UUID(int=1)).published = False
+    repaired = editor.patch(
+        f"/api/hikes/{UUID(int=1)}",
+        json={
+            "context": {"published": False, "status": "planned"},
+            "changes": [{"path": ["time_zone"], "before": "posixrules", "value": "US/Eastern"}],
+        },
+    )
+    assert repaired.is_success, repaired.text
+    assert repaired.json()["time_zone"] == "US/Eastern"
+    assert repaired.json()["overnights_applicable"] is True
+
+
+def test_compact_and_filtered_reads_share_the_native_timezone_snapshot(
+    postgres_editor_client: TestClient, reader_client: TestClient
+) -> None:
+    newer_zone = "America/Coyhaique"
+    with _db_session(postgres_editor_client) as db, db.begin():
+        # A server on older tzdata has no file for this IANA key introduced in 2025.
+        names = collection_time.collection_zone_names(db)
+        assert newer_zone in IANA_ZONE_NAMES
+        db.connection().info["collection_tzfile_names"] = names - {newer_zone}
+        expected: dict[str, HikeCategory | None] = {
+            add_planned_timezone_hike(db, 1, newer_zone): None,
+            add_planned_timezone_hike(db, 2, newer_zone, 101): "long_distance",
+            add_planned_timezone_hike(db, 3, "US/Eastern"): "multi_day",
+        }
+    assert_public_categories(reader_client, expected)
 
 
 def test_aborted_hike_uses_actuals_after_starting_with_a_long_distance_plan() -> None:

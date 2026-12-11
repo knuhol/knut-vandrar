@@ -14,6 +14,7 @@ from knut_vandrar_backend.hikes.collection_time import (
     postgres_crosses_confirmation,
 )
 from knut_vandrar_backend.hikes.lifecycle import TERMINAL, instant
+from knut_vandrar_backend.hikes.time_zones import IANA_ZONE_NAMES
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
@@ -48,13 +49,18 @@ def collection_duration(start: datetime | None, end: datetime | None) -> timedel
 
 
 def collection_overnights(
-    hike: Hike, start: datetime | None, end: datetime | None, *, confirmed_stay: bool
+    hike: Hike,
+    start: datetime | None,
+    end: datetime | None,
+    *,
+    confirmed_stay: bool,
+    zone_names: frozenset[str] = IANA_ZONE_NAMES,
 ) -> bool | None:
     if hike.status in TERMINAL and confirmed_stay:
         return True
     if collection_duration(start, end) is None or start is None or end is None:
         return None
-    crosses_night = crosses_confirmation(start, end, hike.time_zone)
+    crosses_night = crosses_confirmation(start, end, hike.time_zone, zone_names)
     if crosses_night is None:
         return None
     if not crosses_night:

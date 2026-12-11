@@ -65,6 +65,7 @@ from knut_vandrar_backend.hikes.collection import (
     confirmed_stay_condition,
     experience_category,
 )
+from knut_vandrar_backend.hikes.collection_time import collection_zone_names
 from knut_vandrar_backend.hikes.datasets import DatasetEdits, DatasetRequest
 from knut_vandrar_backend.hikes.editing import (
     EXTRA_FIELDS,
@@ -333,6 +334,7 @@ def _collection(
         .order_by(Hike.id)
     )
     rules = policies(db)
+    zone_names = collection_zone_names(db)
     projected = []
     for row, snapshot, stay, en_title, en_label, label_text, en_name, name in rows:
         hike = row.hike
@@ -358,6 +360,7 @@ def _collection(
                     rules,
                 ),
                 confirmed_stay=stay,
+                zone_names=zone_names,
                 country_codes=country_codes,
                 location_name=project_value(FIELDS["location.name"], en_name, name, locale, rules)
                 if hike.location_id
@@ -374,6 +377,7 @@ def _collection_hike(
     title: str,
     geographic_label: str | None,
     confirmed_stay: bool,
+    zone_names: frozenset[str],
     country_codes: list[str],
     location_name: str | None,
 ) -> CollectionHikeRead:
@@ -381,7 +385,9 @@ def _collection_hike(
     start, end = collection_period(hike)
     elapsed = collection_duration(start, end)
     kilometres = collection_distance(hike)
-    overnight = collection_overnights(hike, start, end, confirmed_stay=confirmed_stay)
+    overnight = collection_overnights(
+        hike, start, end, confirmed_stay=confirmed_stay, zone_names=zone_names
+    )
     return CollectionHikeRead(
         id=hike.id,
         status=hike.status,
