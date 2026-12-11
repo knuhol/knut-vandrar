@@ -1,4 +1,4 @@
-"""Verify a merged promotion and optionally synchronize dev to its reviewed result."""
+"""Report the reviewed feature history and observed branch tips after a promotion."""
 
 import argparse
 import json
@@ -56,28 +56,14 @@ def check_tips(remote: str, source: str, result: str) -> bool:
     return dev == result
 
 
-def synchronize(remote: str, source: str, result: str, count: int, *, apply: bool) -> str:
+def verify(remote: str, source: str, result: str, count: int) -> str:
     require(
         feature_history(source, count) == feature_history(result, count),
         "The promoted feature history differs. Review the base, commit messages and trees.",
     )
     if check_tips(remote, source, result):
         return "Already synchronized."
-    if not apply:
-        return "Verified. The owner can synchronize these exact revisions with --apply."
-    # The explicit lease also covers a concurrent advance after the read above.
-    subprocess.run(
-        [
-            "git",
-            "push",
-            "--no-follow-tags",
-            f"--force-with-lease=refs/heads/dev:{source}",
-            remote,
-            f"{result}:refs/heads/dev",
-        ],
-        check=True,
-    )
-    return "Synchronized the reviewed promotion."
+    return "Verified promotion. dev still identifies the reviewed source. Owner review required."
 
 
 def main() -> None:
@@ -86,7 +72,6 @@ def main() -> None:
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--source", required=True, help="Reviewed dev SHA")
     parser.add_argument("--result", required=True, help="Rebase-and-merge result on main")
-    parser.add_argument("--apply", action="store_true", help="Owner only. Update dev with a lease.")
     args = parser.parse_args()
     require(bool(re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo)), "Invalid repository.")
     require(args.pr > 0, "Invalid pull request number.")
@@ -95,8 +80,7 @@ def main() -> None:
     repository = json.loads(output("gh", "api", f"repos/{args.repo}"))
     pr = json.loads(output("gh", "api", f"repos/{args.repo}/pulls/{args.pr}"))
     count = promotion_length(pr, repository["full_name"], args.source, args.result)
-    # Use the verified repository URL for both the fetch and push, even if a local
-    # origin or its push URL points at a different fork.
+    # Read evidence from the verified repository even if local origin is a fork.
     remote = repository["clone_url"]
     subprocess.run(
         [
@@ -111,7 +95,7 @@ def main() -> None:
         ],
         check=True,
     )
-    print(synchronize(remote, args.source, args.result, count, apply=args.apply))
+    print(verify(remote, args.source, args.result, count))
 
 
 if __name__ == "__main__":

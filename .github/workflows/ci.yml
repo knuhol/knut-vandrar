@@ -147,21 +147,58 @@ jobs:
         if: always()
         run: ./scripts/compose.sh down --volumes
 
+  release_event:
+    name: Identify release event
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      environment: ${{ steps.select.outputs.environment }}
+    steps:
+      - name: Check exact event identities before requesting an environment
+        id: select
+        shell: bash
+        run: |
+          environment="$(jq -er --arg event "$GITHUB_EVENT_NAME" --arg repo "$GITHUB_REPOSITORY" '
+            if .repository.full_name != $repo then "none"
+            elif $event == "push" and .ref == "refs/heads/main" and .deleted == false then
+              "production"
+            elif $event == "pull_request" and .pull_request.state == "open" and
+                 .pull_request.base.repo.full_name == $repo and .pull_request.base.ref == "main" and
+                 .pull_request.head.repo.full_name == $repo and .pull_request.head.ref == "dev" then
+              "development"
+            else "none" end' "$GITHUB_EVENT_PATH")"
+          printf 'environment=%s\n' "$environment" >> "$GITHUB_OUTPUT"
+      - name: Require an environment gated by the repository owner
+        if: steps.select.outputs.environment != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.select.outputs.environment }}
+        shell: bash
+        run: |
+          # GitHub permits any listed reviewer to approve, so a mixed list is insufficient.
+          if ! gh api "repos/$GITHUB_REPOSITORY/environments/$TARGET" | \
+            jq -e --arg target "$TARGET" --arg owner "$GITHUB_REPOSITORY_OWNER_ID" '
+              .name == $target and
+              ([.protection_rules[] | select(.type == "required_reviewers")] |
+               length == 1 and (.[0].reviewers | length == 1 and
+                 (.[0] | .type == "User" and (.reviewer.id | type == "number" and tostring == $owner))))' >/dev/null; then
+            echo "::error::Cannot verify $TARGET requires the repository owner as its sole reviewer. The owner must check its protection rules and API access."
+            exit 1
+          fi
+
   deploy:
-    name: Deploy to VPS
+    name: Deploy selected revision
     permissions:
       contents: read
       pull-requests: read
-    needs: [frontend, backend, docker]
+    needs: [frontend, backend, docker, release_event]
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.base.ref == 'main' &&
-       github.event.pull_request.head.ref == 'dev' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+      needs.release_event.outputs.environment == 'development' ||
+      needs.release_event.outputs.environment == 'production'
     runs-on: ubuntu-latest
     environment:
-      name: ${{ github.event_name == 'pull_request' && 'development' || 'production' }}
+      name: ${{ needs.release_event.outputs.environment }}
       url: ${{ github.event_name == 'pull_request' && 'https://dev.vandrar.se' || 'https://knut.vandrar.se' }}
     concurrency:
       group: deploy-${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
@@ -206,3 +243,22 @@ jobs:
           esac
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$SERVER_USER@$SERVER_HOST" \
             "cd '$checkout' && bash -s -- '$DEPLOY_ENV' '$DEPLOY_SHA'" < scripts/deploy.sh
+
+  deployment_result:
+    name: Deploy to VPS
+    needs: [release_event, deploy]
+    if: >-
+      always() && (needs.release_event.result != 'success' ||
+      needs.release_event.outputs.environment != 'none')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Report the required deployment check
+        env:
+          PREFLIGHT: ${{ needs.release_event.result }}
+          DEPLOYMENT: ${{ needs.deploy.result }}
+        run: |
+          if [[ "$PREFLIGHT" != success || "$DEPLOYMENT" != success ]]; then
+            echo "::error::Deployment preflight was $PREFLIGHT and deployment was $DEPLOYMENT."
+            exit 1
+          fi

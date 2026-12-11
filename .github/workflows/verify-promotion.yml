@@ -44,5 +44,5 @@ jobs:
           SOURCE_SHA: ${{ inputs.source || github.event.pull_request.head.sha }}
           RESULT_SHA: ${{ inputs.result || github.event.pull_request.merge_commit_sha }}
         run: >-
-          python scripts/sync-promoted-dev.py --repo "$GITHUB_REPOSITORY"
+          python scripts/verify-promotion.py --repo "$GITHUB_REPOSITORY"
           --pr "$PR_NUMBER" --source "$SOURCE_SHA" --result "$RESULT_SHA"

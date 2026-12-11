@@ -32,10 +32,21 @@ jobs:
             echo "A newer dev revision owns promotion."
             exit 0
           fi
-          ahead="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .ahead_by)"
-          if [[ "$ahead" == 0 ]]; then
+          comparison="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA?per_page=1")"
+          status="$(jq -er .status <<< "$comparison")"
+          if [[ "$status" == identical || "$status" == behind ]]; then
             echo "The development changes are already on main."
             exit 0
+          fi
+          main_tree="$(jq -er .base_commit.commit.tree.sha <<< "$comparison")"
+          dev_tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
+          if [[ "$dev_tree" == "$main_tree" ]]; then
+            echo "Both revisions already deliver the same tree."
+            exit 0
+          fi
+          if [[ "$status" != ahead ]]; then
+            echo "::error::main and dev have divergent changes. Owner reconciliation is required."
+            exit 1
           fi
           existing_pr="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
             -f state=open -f "head=$GITHUB_REPOSITORY_OWNER:dev" -f base=main | \

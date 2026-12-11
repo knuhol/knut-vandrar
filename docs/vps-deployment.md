@@ -3,7 +3,7 @@
 See [search and sharing](search-and-sharing.md) for `SITE_URL`, production indexing,
 the Google/Bing launch checklist, and sitemap and sharing-image configuration.
 
-The CI workflow deploys successful `dev` commits to `dev.vandrar.se` and successful `main` commits to `knut.vandrar.se`.
+After validation and owner approval, CI deploys the current head of an open `dev` → `main` promotion to `dev.vandrar.se` and the current `main` push to `knut.vandrar.se`.
 
 ## VPS preparation
 
@@ -186,7 +186,7 @@ outside the checkout. The default `backups/` directory is ignored by Git.
 
 ## GitHub setup
 
-The owner configures the GitHub environments `development` and `production`, with required owner review before a deployment job may run. Keep each environment's SSH credentials in that protected environment. Ordinary repository and PR jobs must have no access to them.
+The owner configures `development` and `production` with the repository owner's user account as the sole required reviewer. GitHub allows any listed reviewer to approve. Keep each environment's SSH credentials in that protected environment. Ordinary repository and PR jobs must have no access to them. Before selecting an environment, a read-only job verifies exact event identities and checks the required reviewer through the GitHub API. A missing rule, unavailable metadata or a different reviewer fails the required **Deploy to VPS** check. The current policy supports a user-owned repository. Changes to the workflow itself require owner review because a PR workflow runs from its merge revision. Enforce that review, branch restrictions and administrator bypass policy in GitHub. [GitHub environment protection](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
 
 - `SERVER_HOST`: VPS hostname or address
 - `SERVER_USER`: deployment account
@@ -201,22 +201,22 @@ Protect application `dev` and `main` from direct agent writes. Require the revie
 
 ## Branch behavior
 
-- A new `dev` revision with work ahead of main opens a same-repository `dev` → `main` PR or updates the existing one. Its qualified open PR runs validation and requests owner approval to deploy that exact head to development.
+- A new `dev` revision with work ahead of main opens a same-repository `dev` → `main` PR or updates the existing one. Equal source and destination trees, including a rebase replay with different SHAs, need no new promotion. Divergent histories with differing content require owner reconciliation. A qualified open PR runs validation and requests owner approval to deploy that exact head to development.
 - The owner rebase-and-merges the accepted promotion to retain the sequence of feature commits. A push to `main` requests owner approval to deploy its exact revision to production. Internal PRs, fork PRs, ordinary feature PRs and manual CI dispatches never select a deployment.
 - The deployment job confirms the current branch tip, the original revision, and for development the still-open PR and its source repository. The host checks the same tip again under the deployment lock before switching checkouts, then waits for Compose health. Keep the development and production databases separate. Before a data transition, hold the environment approval until the matched code/data preparation and write fence have been verified.
 
-### Synchronizing dev after a promotion
+### Verifying a merged promotion
 
-The read-only **Verify merged promotion** workflow checks the merged PR and reports whether synchronization is applicable. For manual replay, select `main` and supply the original PR number, reviewed dev SHA and promoted main SHA. Verification compares the base tree and each linear feature's complete tree, author and message in order. A GitHub rebase can change commit IDs.
+The read-only **Verify merged promotion** workflow checks the merged PR and reports the observed development and main branch state. For manual replay, select `main` and supply the original PR number, reviewed dev SHA and promoted main SHA. Verification compares the base tree and each linear feature's complete tree, author and message in order. A GitHub rebase can change commit IDs.
 
 The owner can repeat the check from a full Git checkout with the GitHub CLI authenticated for the repository. Supply the precise recorded inputs:
 
 ```sh
-python scripts/sync-promoted-dev.py --repo "$repository" --pr "$promotion_pr" \
+python scripts/verify-promotion.py --repo "$repository" --pr "$promotion_pr" \
   --source "$reviewed_dev_sha" --result "$promoted_main_sha"
 ```
 
-Only the owner may repeat this command with `--apply`. The GitHub HTTPS transport needs the owner's Git credential helper and permission to update dev. It sends a single dev refspec with a lease bound to the exact reviewed source. An already synchronized tip is a no-op. On an advanced dev/main, divergent hotfix, unexpected merge history or ruleset refusal, leave the refs in place and reconcile by reviewed PR. Keep action tokens read-only and preserve branch protection. The owner handles any required authorization for a non-fast-forward sync. Production rollback requires the matched code, configuration, database and media recovery procedure.
+If both tips already match the reviewed result, no further action is needed. If dev still identifies the reviewed source after a rebase, the owner reviews the reported SHAs before any reconciliation. A lease on dev alone cannot detect a concurrent change to main, so verification has no branch-write mode. On an advanced dev or main, divergent hotfix or unexpected feature history, preserve both refs and reconcile through a separately reviewed PR under owner control. Any future synchronization that rewrites a ref requires a mechanism that verifies both relevant tips atomically and separate owner authorization. Production rollback requires matched code, configuration, database and media recovery.
 
 Back up each database independently with the [database backup scripts](database-backups.md). Keep backup files off the VPS or copy them to your chosen backup storage. Never use `docker compose down -v` on either deployment project unless you intend to delete that project's database volume.
 

@@ -1,17 +1,21 @@
-"""Verify release intent and compare-and-swap behavior on private temporary Git refs."""
+"""Verify read-only promotion decisions and release intent on temporary Git refs."""
 
 import contextlib
+import json
 import os
 import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
-PROMOTION = runpy.run_path(str(ROOT / "scripts/sync-promoted-dev.py"))
+PROMOTION = runpy.run_path(str(ROOT / "scripts/verify-promotion.py"))
 RELEASE = runpy.run_path(str(ROOT / "scripts/check-deployment.py"))["release_target"]
 REPO = "owner/project"
 
@@ -119,46 +123,75 @@ class SyntheticRefs(unittest.TestCase):
         self.git("push", self.remote, "dev", "main")
         self.enterContext(contextlib.chdir(self.checkout))
 
-    def sync(self, *, apply=True):
-        return PROMOTION["synchronize"](self.remote, self.source, self.result, 2, apply=apply)
+    def verify(self):
+        return PROMOTION["verify"](self.remote, self.source, self.result, 2)
 
     def tip(self, branch):
         return self.git("--git-dir", self.remote, "rev-parse", "refs/heads/" + branch)
 
-    def test_read_only_then_owner_sync_and_replay(self):
-        self.assertIn("Verified", self.sync(apply=False))
-        self.assertEqual(self.tip("dev"), self.source)
-        self.assertIn("Synchronized", self.sync())
+    def test_read_only_replay_and_already_synchronized(self):
+        for _ in range(2):
+            self.assertIn("Owner review required", self.verify())
+            self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, self.result))
+        # Seed the already-synchronized case independently of the verifier.
+        self.git("--git-dir", self.remote, "update-ref", "refs/heads/dev", self.result, self.source)
+        self.assertEqual(self.verify(), "Already synchronized.")
         self.assertEqual(self.tip("dev"), self.result)
-        self.assertEqual(self.sync(), "Already synchronized.")
 
-    def test_late_dev_advance_is_rejected_by_remote_lease(self):
+    def test_cli_rejects_apply(self):
+        run = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "scripts/verify-promotion.py"),
+                "--repo",
+                REPO,
+                "--pr",
+                "7",
+                "--source",
+                self.source,
+                "--result",
+                self.result,
+                "--apply",
+            ],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("unrecognized arguments: --apply", run.stderr)
+        self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, self.result))
+
+    def test_late_main_advance_cannot_change_dev(self):
         original_check = PROMOTION["check_tips"]
-        self.git("checkout", "dev")
-        advanced = self.commit("feature", "third", "concurrent feature")
+        advanced = self.commit("fix", "new", "concurrent hotfix")
 
         def advance_after_check(*args):
             decision = original_check(*args)
-            self.git("push", self.remote, "dev")
+            self.git("push", self.remote, "main")
             return decision
 
-        with (
-            patch.dict(PROMOTION["synchronize"].__globals__, check_tips=advance_after_check),
-            self.assertRaises(subprocess.CalledProcessError),
-        ):
-            self.sync()
-        self.assertEqual(self.tip("dev"), advanced)
+        with patch.dict(PROMOTION["verify"].__globals__, check_tips=advance_after_check):
+            self.verify()
+        self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, advanced))
+        with self.assertRaisesRegex(ValueError, "main has moved"):
+            self.verify()
+
+    def test_advanced_dev_is_preserved(self):
+        self.git("checkout", "dev")
+        advanced = self.commit("feature", "third", "concurrent feature")
+        self.git("push", self.remote, "dev")
         with self.assertRaisesRegex(ValueError, "dev has advanced"):
-            self.sync()
+            self.verify()
+        self.assertEqual((self.tip("dev"), self.tip("main")), (advanced, self.result))
 
     def test_changed_main_or_changed_feature_history_keeps_dev(self):
         self.commit("fix", "hotfix", "emergency change")
         self.git("push", self.remote, "main")
         with self.assertRaisesRegex(ValueError, "main has moved"):
-            self.sync()
+            self.verify()
         self.result = self.tip("main")
         with self.assertRaisesRegex(ValueError, "history differs"):
-            self.sync()
+            self.verify()
         self.assertEqual(self.tip("dev"), self.source)
 
     def test_matching_final_tree_alone_cannot_authorize_squashed_changes(self):
@@ -171,8 +204,70 @@ class SyntheticRefs(unittest.TestCase):
             self.git("rev-parse", self.source + "^{tree}"),
         )
         with self.assertRaises(ValueError):
-            self.sync()
+            self.verify()
         self.assertEqual(self.tip("dev"), self.source)
+
+    def test_promotion_opener_distinguishes_rebase_replay_new_work_and_hotfix(self):
+        workflow = yaml.load(
+            (ROOT / ".github/workflows/dev-to-main-pr.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        command = workflow["jobs"]["create-promotion-pr"]["steps"][0]["run"]
+        tmp = self.checkout.parent
+        gh = tmp / "gh"
+        gh.write_text("""#!/bin/sh
+case "$*" in
+    *git/ref/heads/dev*) echo "$GITHUB_SHA" ;;
+    *compare/main...*) printf '%s\\n' "$COMPARISON" ;;
+    *git/commits/*) echo "$DEV_TREE" ;;
+    *pulls*) echo '[]' ;;
+    'pr create'*) echo created >> "$CALLS" ;;
+    *) exit 2 ;;
+esac
+""")
+        gh.chmod(0o700)
+        calls = tmp / "opened"
+
+        def run(status, main_sha):
+            comparison = {
+                "status": status,
+                "base_commit": {
+                    "commit": {"tree": {"sha": self.git("rev-parse", main_sha + "^{tree}")}}
+                },
+            }
+            env = os.environ | {
+                "PATH": f"{tmp}:{os.environ['PATH']}",
+                "GITHUB_SHA": self.source,
+                "GH_TOKEN": "synthetic",
+                "GITHUB_REPOSITORY": REPO,
+                "GITHUB_REPOSITORY_OWNER": "owner",
+                "COMPARISON": json.dumps(comparison),
+                "DEV_TREE": self.git("rev-parse", self.source + "^{tree}"),
+                "CALLS": str(calls),
+            }
+            return subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", command],
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+        # A normal two-commit GitHub-style rebase creates new SHAs with identical content.
+        self.assertEqual(self.git("rev-list", "--count", "main..dev"), "2")
+        replay = run("diverged", self.result)
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        self.assertIn("same tree", replay.stdout)
+        self.assertFalse(calls.exists())
+
+        hotfix = self.commit("fix", "new", "urgent change")
+        divergent = run("diverged", hotfix)
+        self.assertNotEqual(divergent.returncode, 0)
+        self.assertIn("Owner reconciliation", divergent.stdout)
+        self.assertFalse(calls.exists())
+
+        fresh = run("ahead", self.base)
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        self.assertEqual(calls.read_text().splitlines(), ["created"])
 
     def test_deploy_launcher_rejects_stale_sha_before_checkout_or_compose(self):
         self.git("remote", "add", "origin", self.remote)
@@ -202,6 +297,7 @@ class SyntheticRefs(unittest.TestCase):
             return subprocess.run(
                 ["bash", "-s", "--", "dev", revision],
                 input=launcher,
+                check=False,
                 text=True,
                 capture_output=True,
                 env=env,
