@@ -1,7 +1,7 @@
 """Destination CRUD and reusable localized response construction."""
 
 import hashlib
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -20,16 +20,13 @@ from knut_vandrar_backend.api.image_uploads import (
     image_response,
     image_upload_error,
 )
+from knut_vandrar_backend.api.location_reads import COLLECTIONS, read_location, read_locations
 from knut_vandrar_backend.api.schemas.location import (
-    DiscoveryBounds,
     LocationCreate,
     LocationRead,
     LocationWrite,
-    RatingWrite,
-    TranslationMetadata,
 )
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.api.tag_registry import tags_for
 from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
 from knut_vandrar_backend.hikes.publication import normalize_discoveries
 from knut_vandrar_backend.media.encoding import MAX_LOGO_PIXELS, ImageEncodingError, optimize_images
@@ -39,11 +36,7 @@ from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationCountry,
     LocationLogo,
-    LocationMonth,
-    LocationOvernightOption,
     LocationRating,
-    LocationRestriction,
-    LocationWaterSource,
 )
 from knut_vandrar_backend.tags.service import (
     assignments,
@@ -52,18 +45,10 @@ from knut_vandrar_backend.tags.service import (
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.lifecycle import retire_units
-from knut_vandrar_backend.translations.public import localized_content, missing_for_location
+from knut_vandrar_backend.translations.public import missing_for_location
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
-COLLECTIONS: dict[str, tuple[Any, str]] = {
-    "country_codes": (LocationCountry, "country_code"),
-    "hiking_months": (LocationMonth, "month"),
-    "water_sources": (LocationWaterSource, "source_type"),
-    "overnight_options": (LocationOvernightOption, "accommodation_type"),
-    "overnight_restrictions": (LocationRestriction, "restriction_type"),
-}
-# Preserve unknown vs explicitly known months independently of the month rows.
 
 
 def require_location(db: Session, location_id: UUID, *, for_update: bool = False) -> HikingLocation:
@@ -78,54 +63,6 @@ def lock_logo_owner(db: Session, location_id: UUID, draft_only: bool) -> HikingL
     if draft_only and entity.published:
         raise HTTPException(412, {"code": "context_changed"})
     return entity
-
-
-def read_location(
-    db: Session,
-    entity: HikingLocation,
-    request: Request,
-    locale: str,
-) -> LocationRead:
-    text, metadata = localized_content(db, "location", entity.id, locale)
-    values: dict[str, Any] = {}
-    for key, (model, column) in COLLECTIONS.items():
-        values[key] = list(
-            db.scalars(
-                select(getattr(model, column))
-                .where(model.location_id == entity.id)
-                .order_by(getattr(model, column))
-            ).all()
-        )
-    if not entity.hiking_months_known:
-        values["hiking_months"] = None
-    rating = db.get(LocationRating, entity.id)
-    logo_revision = db.scalar(
-        select(LocationLogo.sha256).where(LocationLogo.location_id == entity.id)
-    )
-    return LocationRead(
-        image_revision=logo_revision,
-        id=entity.id,
-        kind=entity.kind,
-        discovery_bounds=DiscoveryBounds.model_validate(entity.discovery_bounds)
-        if entity.discovery_bounds is not None
-        else None,
-        published=entity.published,
-        official_url=entity.official_url,
-        logo_url=str(request.url_for("get_location_logo", location_id=str(entity.id)))
-        if logo_revision
-        else None,
-        information_checked_at=entity.information_checked_at,
-        water_sources_status=entity.water_sources_status,
-        overnight_options_status=entity.overnight_options_status,
-        overnight_restrictions_status=entity.overnight_restrictions_status,
-        name=text.name,
-        tags=tags_for(db, entity, locale),
-        season_note=text.season_note,
-        overnight_restrictions_note=text.overnight_restrictions_note,
-        ratings=RatingWrite.model_validate(rating, from_attributes=True) if rating else None,
-        translation=TranslationMetadata(**metadata),
-        **values,
-    )
 
 
 def save_location(
@@ -173,21 +110,18 @@ def save_location(
 def list_locations(
     request: Request, db: DatabaseSession, locale: str = "en", limit: Limit = 10, offset: Offset = 0
 ) -> Page[LocationRead]:
+    visible = ~missing_for_location(db, HikingLocation.id, locale)
     entities = db.scalars(
         select(HikingLocation)
-        .where(~missing_for_location(db, HikingLocation.id, locale))
+        .where(visible)
         .order_by(HikingLocation.published, HikingLocation.id)
         .limit(limit)
         .offset(offset)
     ).all()
+    locations = read_locations(db, entities, request, [locale])
     return Page(
-        items=[read_location(db, entity, request, locale) for entity in entities],
-        total=db.scalar(
-            select(func.count())
-            .select_from(HikingLocation)
-            .where(~missing_for_location(db, HikingLocation.id, locale))
-        )
-        or 0,
+        items=[locations[entity.id, locale] for entity in entities],
+        total=db.scalar(select(func.count()).select_from(HikingLocation).where(visible)) or 0,
         limit=limit,
         offset=offset,
     )

@@ -2,6 +2,14 @@
 
 FastAPI API with SQLAlchemy 2 and Alembic. The application package is `knut_vandrar_backend` under `src/`; API routes, schemas, database setup, models, translation adapters, and settings each have separate modules. Hikes and reusable trails are exposed through public CRUD routes. Hike localized content has English source text plus stored Swedish and Czech translations; optional information cards use a typed API union backed by PostgreSQL JSONB. From the repository root, start the full development stack with `./scripts/compose.sh up --build`. `src/knut_vandrar_backend/settings.py` validates and loads backend configuration. Compose builds its connection using `DATABASE_SERVICE_HOST`, `POSTGRES_INTERNAL_PORT`, and the PostgreSQL credentials; a host-run backend uses the existing `DATABASE_URL` and `POSTGRES_PORT` from the root `.env`. `API_HOST` and `API_PORT` control the API listener, while `BACKEND_PORT` selects its host-published port.
 
+## Hike categories
+
+`GET /api/hikes?category=multi_day` filters before calculating the total and applying `offset` and `limit`. Accepted filters are `long_distance`, `multi_day`, `day` and `unknown`. Omit `category` for the whole visible listing. The same classification appears in `GET /api/hikes/collection` and its editor-only draft companion, with JSON `null` for unknown.
+
+A hike is `long_distance` when its evidence supports more than 100 km or more than 120 elapsed hours. Either threshold can establish the category on its own. At or below the thresholds, the hike needs a distance, a positive duration and overnight evidence. Planned and ongoing hikes use their planned window and distance. Their overnight boundary is the next 04:00 in the hike’s time zone. Completed and aborted hikes use actual times and distance. A confirmed stay establishes `multi_day`. A window ending before the next overnight boundary establishes `day`. A terminal hike crossing that boundary without a confirmed stay has an unknown category.
+
+Earlier clients used `multi_day` for the complement of the old long-distance filter. Callers selecting overnight hikes should keep `multi_day`. Callers showing every hike should omit the filter, and callers grouping the archive should use the compact collection’s category. The browser uses that collection for cards, map and homepage selection. The admin draft landing page uses the unfiltered listing. The CLI and packaging extensions do not submit a category filter.
+
 Trail logos are stored in PostgreSQL. `PUT /api/locations/{location_id}/logo` accepts a raw PNG, JPEG, GIF, WebP, or SVG body (`application/octet-stream`) up to 5 MiB. Trail responses include an absolute `logo_url`. Replace a logo with another upload or remove it through the matching `DELETE` endpoint. For example, after creating a trail and saving its ID:
 
 ```sh
@@ -63,13 +71,23 @@ The native lane uses one disposable PostgreSQL cluster. `make test-postgres` cre
 
 `tests/test_listing_baselines.py` reproduces the audited 1, 5 and 10 published rows with a separate location per hike, three locales and no media or tags. It records both request identities on SQLite and migrated PostgreSQL. The fixture checks ordered identifiers, totals, matching responses for both identities and the ten-row response digests. Counts cover only the HTTP read. Run pytest with `-s` to see the engine, identity, path, locale, catalogue or page size, statement count, body bytes, SHA-256 and in-process elapsed milliseconds.
 
-| Read | English SQL at 1 / 5 / 10 | Swedish and Czech SQL at 1 / 5 / 10 | English bytes at 10 |
+| Read before consolidation | English SQL at 1 / 5 / 10 | Swedish and Czech SQL at 1 / 5 / 10 | English bytes at 10 |
 | --- | --- | --- | --- |
 | Hikes | 18 / 66 / 126 | 20 / 76 / 146 | 11,377 |
 | Locations | 12 / 48 / 93 | 13 / 53 / 103 | 5,705 |
 | Compact collection | 10 / 10 / 10 | 10 / 10 / 10 | 4,554 |
 
-The second workload seeds 1,000 hikes and 53 locations on migrated PostgreSQL. It includes a private hike and location, shared locations, an absent Czech title, cover photos, child gallery records, a logo and a tag. Both identities check 1, 5, 10 and 50 row pages, the empty page and the full public collection. The test profiles the real 50-row English selectors after refreshing fixture statistics. On PostgreSQL 18.6, both identities issued 607 English hike statements and 453 English location statements at 50 rows. Swedish and Czech issued 707 and 503 respectively. The full compact collection issued 13 statements. These are pre-consolidation measurements. Timings depend on the machine, connection transport and cache state. Compare results with the same fixture and pinned runtimes.
+The mixed workload seeds 1,000 hikes and 53 locations on SQLite and migrated PostgreSQL. It includes a private hike and location, shared locations, an absent Czech title, covers, gallery records, a logo and a tag. Both identities check 1, 5, 10 and 50 rows, the empty page and the full public collection. The 50-row and compact responses must reproduce the saved bytes for each identity and locale. SQL ceilings are 24 statements for hikes, 18 for locations and 12 for the compact collection. Within a batch, increasing a page from 1 to 50 rows may add at most two statements. A separate cover test exercises the 500-row eager-load boundary.
+
+| PostgreSQL 18.6 mixed fixture | Previous SQL | Current SQL |
+| --- | ---: | ---: |
+| 50 hikes, English | 607 | 16 |
+| 50 hikes, Swedish or Czech | 707 | 17 |
+| 50 locations, English | 453 | 13 |
+| 50 locations, Swedish or Czech | 503 | 13 |
+| Full compact collection, all locales | 13 | 4 |
+
+With the native fixture configured, pass `--profile-listings -s` to pytest for `tests/test_listing_baselines.py::test_mixed_catalogue[postgres]`. The profile records p50 and p95 for list and detail requests after five warmups and 30 measured reads, then checks response equality and connection acquisition for five concurrent 50-row requests. Compare timings on the same host and connection transport. The blocking checks use statement counts, response digests and visibility.
 
 Migrations are applied automatically at container startup. Revision 004 migrates existing trails into hiking locations without replacing IDs, logos, country associations, or hike translations. It also supports fresh databases through the existing migration chain. Back up before upgrading; reversal requires restoring that backup. Create future revisions from this directory with `alembic revision --autogenerate -m "describe the change"` and review them before use.
 

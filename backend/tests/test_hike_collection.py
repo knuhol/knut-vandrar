@@ -1,13 +1,16 @@
 """Public and draft read isolation and lifecycle-specific collection evidence."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Literal, cast
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 
 from knut_vandrar_backend.hikes.collection import (
+    HikeCategory,
     collection_distance,
     collection_duration,
     collection_endpoint,
@@ -16,7 +19,8 @@ from knut_vandrar_backend.hikes.collection import (
     experience_category,
 )
 from knut_vandrar_backend.models.enums import HikeStatus
-from knut_vandrar_backend.models.hike import Hike, HikeTranslation
+from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
+from knut_vandrar_backend.models.overnight import OvernightStay
 from tests.helpers import _db_session
 
 DAY = timedelta(days=1)
@@ -31,6 +35,8 @@ DAY = timedelta(days=1)
         (100, timedelta(minutes=381), False, "day"),
         (None, timedelta(minutes=381), False, None),
         (50, None, True, None),
+        (50, timedelta(0), True, None),
+        (50, -DAY, False, None),
         (50, 3 * DAY, None, None),
     ],
 )
@@ -41,6 +47,242 @@ def test_category_requires_sufficient_evidence(
     expected: str | None,
 ) -> None:
     assert experience_category(distance, duration, overnight) == expected
+
+
+@dataclass(frozen=True)
+class CategoryCase:
+    title: str
+    expected: HikeCategory | None
+    distance: str | None = "10"
+    elapsed: timedelta | None = timedelta(hours=1)
+    status: HikeStatus = HikeStatus.PLANNED
+    start: datetime = datetime(2026, 5, 1, 9, tzinfo=UTC)
+    zone: str | None = "Europe/Stockholm"
+    stay: Literal["confirmed", "provisional", "deleted"] | None = None
+    source: str | None = None
+    planned_distance: int | None = None
+
+
+@pytest.mark.parametrize("client_fixture", ["editor_client", "postgres_editor_client"])
+def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table(
+    request: pytest.FixtureRequest,
+    client_fixture: str,
+) -> None:
+    client = cast(TestClient, request.getfixturevalue(client_fixture))
+    cases = [
+        CategoryCase("Just below 100 km", "day", distance="99.99"),
+        CategoryCase("Exactly 100 km", "day", distance="100.00"),
+        CategoryCase("Just above 100 km alone", "long_distance", distance="100.01", elapsed=None),
+        CategoryCase(
+            "Just below five days", "multi_day", elapsed=5 * DAY - timedelta(microseconds=1)
+        ),
+        CategoryCase("Exactly five days", "multi_day", elapsed=5 * DAY),
+        CategoryCase(
+            "Just above five days alone",
+            "long_distance",
+            distance=None,
+            elapsed=5 * DAY + timedelta(microseconds=1),
+        ),
+        CategoryCase("No distance", None, distance=None),
+        CategoryCase("No end", None, elapsed=None),
+        CategoryCase("No zone", None, zone=None),
+        CategoryCase("Unknown zone", None, zone="Missing/Zone"),
+        CategoryCase(
+            "Before spring cutoff",
+            "day",
+            start=datetime(2026, 3, 29, 0, 30, tzinfo=UTC),
+            elapsed=timedelta(minutes=89),
+        ),
+        CategoryCase(
+            "At spring cutoff",
+            "multi_day",
+            start=datetime(2026, 3, 29, 0, 30, tzinfo=UTC),
+            elapsed=timedelta(minutes=90),
+        ),
+        CategoryCase("Exact departure cutoff", "day", start=datetime(2026, 3, 29, 2, tzinfo=UTC)),
+        CategoryCase(
+            "Autumn second occurrence",
+            "multi_day",
+            start=datetime(2026, 10, 25, 1, 30, tzinfo=UTC),
+            elapsed=timedelta(minutes=90),
+        ),
+        CategoryCase(
+            "First occurrence of a repeated local cutoff",
+            "multi_day",
+            zone="Asia/Baku",
+            start=datetime(2015, 10, 24, 22, 30, tzinfo=UTC),
+            elapsed=timedelta(minutes=30),
+        ),
+        CategoryCase(
+            "Second occurrence already follows the cutoff",
+            "day",
+            zone="Asia/Baku",
+            start=datetime(2015, 10, 24, 23, 30, tzinfo=UTC),
+        ),
+        CategoryCase(
+            "Half hour offset",
+            "multi_day",
+            zone="Asia/Kolkata",
+            start=datetime(2026, 5, 1, 22, tzinfo=UTC),
+        ),
+        CategoryCase(
+            "Aborted with no confirmed night", None, status=HikeStatus.ABORTED, elapsed=2 * DAY
+        ),
+        CategoryCase(
+            "Completed with confirmed night",
+            "multi_day",
+            status=HikeStatus.COMPLETED,
+            elapsed=2 * DAY,
+            stay="confirmed",
+        ),
+        CategoryCase("Completed without overnight", "day", status=HikeStatus.COMPLETED),
+        CategoryCase(
+            "Confirmed but missing end",
+            None,
+            status=HikeStatus.COMPLETED,
+            elapsed=None,
+            stay="confirmed",
+        ),
+        CategoryCase(
+            "Provisional night",
+            None,
+            status=HikeStatus.COMPLETED,
+            elapsed=2 * DAY,
+            stay="provisional",
+        ),
+        CategoryCase(
+            "Deleted night", None, status=HikeStatus.COMPLETED, elapsed=2 * DAY, stay="deleted"
+        ),
+        CategoryCase(
+            "Terminal planned distance ignored",
+            None,
+            distance="150",
+            status=HikeStatus.COMPLETED,
+            source="planned",
+        ),
+        CategoryCase(
+            "Completed observed distance wins",
+            "long_distance",
+            distance="150",
+            status=HikeStatus.COMPLETED,
+            source="recorded",
+        ),
+        CategoryCase(
+            "Terminal manual distance and a confirmed night",
+            "multi_day",
+            distance="100",
+            status=HikeStatus.ABORTED,
+            source="manual",
+            stay="confirmed",
+        ),
+        CategoryCase(
+            "Approved time-zone alias",
+            "multi_day",
+            zone="US/Eastern",
+            start=datetime(2026, 5, 1, 7, 45, tzinfo=UTC),
+        ),
+        CategoryCase("An abbreviation outside IANA", None, zone="PST"),
+        CategoryCase(
+            "Ongoing uses planned alternative",
+            "long_distance",
+            distance="10",
+            status=HikeStatus.ONGOING,
+            source="live",
+            planned_distance=125,
+        ),
+        CategoryCase(
+            "Planned hike without planned measurement", None, distance="120", source="recorded"
+        ),
+    ]
+    expected = {}
+    with _db_session(client) as db, db.begin():
+        for index, scenario in enumerate(cases, start=1):
+            ident = UUID(int=index)
+            expected[str(ident)] = scenario.expected
+            end = scenario.start + scenario.elapsed if scenario.elapsed is not None else None
+            terminal = scenario.status in (HikeStatus.COMPLETED, HikeStatus.ABORTED)
+            hike = Hike(
+                id=ident,
+                status=scenario.status,
+                published=True,
+                time_zone=scenario.zone,
+                distance_km=Decimal(scenario.distance) if scenario.distance is not None else None,
+                # A six-day window on the unused clock must never influence the selected lifecycle.
+                planned_start_at=scenario.start,
+                planned_end_at=scenario.start + 6 * DAY if terminal else end,
+                actual_start_at=scenario.start,
+                actual_end_at=end if terminal else scenario.start + 6 * DAY,
+                automation={
+                    "distance": {
+                        "source": scenario.source,
+                        "alternatives": {"planned": [scenario.planned_distance]}
+                        if scenario.planned_distance is not None
+                        else {},
+                    }
+                },
+            )
+            for locale in ("en", "sv", "cs"):
+                hike.translations.append(
+                    HikeTranslation(
+                        locale_code=locale,
+                        title=scenario.title,
+                        slug=f"hike-{index}",
+                        summary_markdown="",
+                    )
+                )
+            db.add(hike)
+            if scenario.stay:
+                db.flush()
+                db.add(
+                    OvernightStay(
+                        hike_id=ident,
+                        latitude=60,
+                        longitude=15,
+                        accommodation_type="tent",
+                        overnight_dates=[] if scenario.stay == "provisional" else ["2026-05-01"],
+                        provisional_date="2026-05-02" if scenario.stay == "provisional" else None,
+                        deleted=scenario.stay == "deleted",
+                    )
+                )
+
+    for locale in ("en", "sv", "cs"):
+        compact = client.get("/api/hikes/collection", params={"locale": locale})
+        assert compact.is_success, compact.text
+        assert {row["id"]: row["category"] for row in compact.json()} == expected
+        all_rows = client.get("/api/hikes", params={"locale": locale, "limit": 100}).json()
+        assert all_rows["total"] == len(expected)
+        for category in ("long_distance", "multi_day", "day", None):
+            ordered = [row["id"] for row in all_rows["items"] if expected[row["id"]] == category]
+            page_params = {"locale": locale, "category": category or "unknown", "limit": "3"}
+            for offset in range(0, len(ordered) + 3, 3):
+                response = client.get("/api/hikes", params={**page_params, "offset": str(offset)})
+                assert response.is_success, response.text
+                page = response.json()
+                assert page["total"] == len(ordered)
+                assert [row["id"] for row in page["items"]] == ordered[offset : offset + 3]
+    assert client.get("/api/hikes", params={"category": "invalid"}).status_code == 422
+
+    # Aliases resolve the same visible owners as the listing, without adding listing rows.
+    visible, hidden = UUID(int=1), UUID(int=2)
+    with _db_session(client) as db, db.begin():
+        db.get_one(Hike, hidden).published = False
+        for ident in (visible, hidden):
+            db.add(HikeSlugAlias(hike_id=ident, locale_code="sv", slug=f"old-{ident.int}"))
+    reader: TestClient = request.getfixturevalue("reader_client")
+    for viewer in (client, reader):
+        listed = viewer.get(
+            "/api/hikes", params={"category": "day", "locale": "sv", "limit": 100}
+        ).json()
+        ids = [row["id"] for row in listed["items"]]
+        assert ids.count(str(visible)) == 1
+        assert (str(hidden) in ids) == (viewer is client)
+        for ident in (visible, hidden):
+            alias = viewer.get(f"/api/hikes/sv/old-{ident.int}", follow_redirects=False)
+            if viewer is reader and ident == hidden:
+                assert alias.status_code == 404
+            else:
+                assert alias.status_code == 308
+                assert alias.headers["location"] == f"/api/hikes/sv/hike-{ident.int}"
 
 
 def test_aborted_hike_uses_actuals_after_starting_with_a_long_distance_plan() -> None:

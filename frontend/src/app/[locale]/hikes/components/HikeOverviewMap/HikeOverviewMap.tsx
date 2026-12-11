@@ -61,7 +61,7 @@ function clusterPaint(hikes: MapHike[]) {
     hikes.some((hike) => hike.category === category),
   )
   const colors =
-    present.length > 0 ? present.map((category) => paints[category]) : [paints.long_distance]
+    present.length > 0 ? present.map((category) => paints[category]) : ['var(--color-ink)']
   return `conic-gradient(${colors
     .map(
       (color, index) =>
