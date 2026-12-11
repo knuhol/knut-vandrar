@@ -5,10 +5,14 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Literal, cast
 from uuid import UUID
+from zoneinfo import ZoneInfo, available_timezones
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import DateTime, String, column, literal, select, text, values
+from sqlalchemy.orm import Session, sessionmaker
 
+from knut_vandrar_backend.hikes import collection_time
 from knut_vandrar_backend.hikes.collection import (
     HikeCategory,
     collection_distance,
@@ -18,9 +22,11 @@ from knut_vandrar_backend.hikes.collection import (
     collection_period,
     experience_category,
 )
+from knut_vandrar_backend.hikes.collection_time import postgres_crosses_confirmation
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
 from knut_vandrar_backend.models.overnight import OvernightStay
+from knut_vandrar_backend.overnights.detect import next_confirmation_boundary
 from tests.helpers import _db_session
 
 DAY = timedelta(days=1)
@@ -181,6 +187,21 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
             zone="US/Eastern",
             start=datetime(2026, 5, 1, 7, 45, tzinfo=UTC),
         ),
+        CategoryCase(
+            "CET at its summer 04:00 cutoff",
+            "multi_day",
+            zone="CET",
+            start=datetime(2026, 6, 1, 1, 30, tzinfo=UTC),
+            elapsed=timedelta(minutes=45),
+        ),
+        CategoryCase(
+            "Historical HST before its local cutoff",
+            "day",
+            zone="HST",
+            start=datetime(1900, 6, 1, 13, 50, tzinfo=UTC),
+            elapsed=timedelta(minutes=20),
+        ),
+        CategoryCase("PostgreSQL file notation is not an IANA input", None, zone=":CET"),
         CategoryCase("An abbreviation outside IANA", None, zone="PST"),
         CategoryCase(
             "Ongoing uses planned alternative",
@@ -283,6 +304,54 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
             else:
                 assert alias.status_code == 308
                 assert alias.headers["location"] == f"/api/hikes/sv/hike-{ident.int}"
+
+
+def test_native_cutoffs_use_zone_files_for_the_full_iana_set_and_historical_abbreviations(
+    migrated_postgres: sessionmaker[Session],
+) -> None:
+    with migrated_postgres() as db:
+        native_names = set(db.scalars(text("SELECT name FROM pg_timezone_names")))
+        app_names = sorted(available_timezones())
+        # EST, HST and MST have historical local offsets. CET, EET, MET and WET
+        # also name fixed PostgreSQL abbreviations whose summer offsets differ.
+        historic = ["CET", "EET", "MET", "WET", "EST", "HST", "MST"]
+        for start, names in (
+            (datetime(1900, 6, 1, tzinfo=UTC), historic),
+            (datetime(1942, 6, 1, tzinfo=UTC), historic),
+            (datetime(2026, 6, 1, tzinfo=UTC), app_names),
+        ):
+            bounds = values(
+                column("name", String),
+                column("cutoff", DateTime(timezone=True)),
+                name="zone_cutoffs",
+            ).data([(name, next_confirmation_boundary(start, ZoneInfo(name))[1]) for name in names])
+            before = postgres_crosses_confirmation(
+                db, literal(start), bounds.c.cutoff - timedelta(microseconds=1), bounds.c.name
+            )
+            at = postgres_crosses_confirmation(db, literal(start), bounds.c.cutoff, bounds.c.name)
+            actual = db.execute(select(bounds.c.name, before, at)).all()
+            assert len(actual) == len(names)
+            for name, just_before, at_cutoff in actual:
+                expected = (False, True) if name in native_names else (None, None)
+                assert (just_before, at_cutoff) == expected, (start, name)
+
+
+def test_native_abbreviation_without_a_tzfile_stays_unknown_across_tzdata_releases(
+    migrated_postgres: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # PostgreSQL parses PST as an abbreviation but does not ship a file named PST.
+    # Simulate the application gaining that IANA key ahead of the server.
+    monkeypatch.setattr(collection_time, "_iana_names", lambda: frozenset({"PST"}))
+    with migrated_postgres() as db:
+        assert db.scalar(text("SELECT pg_input_is_valid('2000-01-01 12:00 PST', 'timestamptz')"))
+        assert not db.scalar(
+            text("SELECT EXISTS (SELECT FROM pg_catalog.pg_timezone_names WHERE name = 'PST')")
+        )
+        start = datetime(2026, 6, 1, tzinfo=UTC)
+        crossed = postgres_crosses_confirmation(
+            db, literal(start), literal(start + DAY), literal("PST")
+        )
+        assert db.scalar(select(crossed)) is None
 
 
 def test_aborted_hike_uses_actuals_after_starting_with_a_long_distance_plan() -> None:

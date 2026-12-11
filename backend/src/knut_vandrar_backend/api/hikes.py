@@ -206,7 +206,7 @@ def list_hikes(
         .where(hike_locale_row_condition(db, locale, preview=admin))
     )
     if category is not None:
-        query = query.where(category_condition(category, dialect=db.get_bind().dialect.name))
+        query = query.where(category_condition(category, db))
     total = (
         db.scalar(
             select(func.count()).select_from(query.with_only_columns(HikeTranslation.id).subquery())

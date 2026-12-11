@@ -5,11 +5,11 @@ from functools import cache
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
-from sqlalchemy import ARRAY, Boolean, String, and_, any_, case, func, literal
+from sqlalchemy import ARRAY, Boolean, String, any_, case, literal, text
 from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import InstrumentedAttribute
+from sqlalchemy.orm import Session
 from sqlalchemy.sql.compiler import SQLCompiler
-from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.elements import ColumnElement, SQLColumnExpression
 from sqlalchemy.sql.functions import FunctionElement
 
 from knut_vandrar_backend.hikes.lifecycle import instant
@@ -45,23 +45,35 @@ def sqlite_crosses_confirmation(
 
 
 @cache
-def _iana_names() -> list[str]:
+def _iana_names() -> frozenset[str]:
     """The application tzdata shipped with this process, shared by every catalogue read."""
-    return sorted(available_timezones())
+    return frozenset(available_timezones())
+
+
+def _shared_zone_names(db: Session) -> list[str]:
+    # Each pooled connection uses the timezone files of its own PostgreSQL server.
+    # Read that server's available filenames once, including after a reconnect.
+    connection = db.connection()
+    native_names = connection.info.get("collection_tzfile_names")
+    if native_names is None:
+        native_names = frozenset(
+            connection.scalars(text("SELECT name FROM pg_catalog.pg_timezone_names"))
+        )
+        connection.info["collection_tzfile_names"] = native_names
+    return sorted(_iana_names().intersection(native_names))
 
 
 def postgres_crosses_confirmation(
+    db: Session,
     start: ColumnElement[datetime],
     end: ColumnElement[datetime],
-    zone: InstrumentedAttribute[str | None],
+    zone: SQLColumnExpression[str | None],
 ) -> ColumnElement[bool]:
-    # The SQL server can have a different tzdata release. Check its parser before
-    # applying AT TIME ZONE. An invalid legacy value stays unknown for this hike.
-    known = and_(
-        zone == any_(literal(_iana_names(), type_=ARRAY(String))),
-        func.pg_input_is_valid("2000-01-01 12:00 " + zone, "timestamp with time zone"),
-    )
-    return case((known, CrossesConfirmation(start, end, zone)))
+    known = zone == any_(literal(_shared_zone_names(db), type_=ARRAY(String)))
+    # A bare CET (among other valid IANA links) resolves to a fixed PostgreSQL
+    # abbreviation. The leading colon tells its timezone loader to open the named
+    # tzfile, preserving both seasonal transitions and historical local offsets.
+    return case((known, CrossesConfirmation(start, end, ":" + zone)))
 
 
 class CrossesConfirmation(FunctionElement[bool]):

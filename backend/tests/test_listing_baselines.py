@@ -150,6 +150,7 @@ def add_place(db: Session, index: int, published: bool = True) -> HikingLocation
 def add_hike(db: Session, index: int, place: HikingLocation, *, published: bool = True) -> Hike:
     hike = Hike(
         id=UUID(int=index),
+        created_at=START,
         updated_at=START,
         status=HikeStatus.PLANNED,
         published=published,
@@ -165,6 +166,7 @@ def add_hike(db: Session, index: int, place: HikingLocation, *, published: bool 
         hike.translations.append(
             HikeTranslation(
                 locale_code=lang,
+                updated_at=START,
                 title=f"Hike {index}",
                 slug=f"hike-{index}",
                 summary_markdown="Summary",

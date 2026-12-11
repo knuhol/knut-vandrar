@@ -5,6 +5,7 @@ from math import ceil
 from typing import Literal
 
 from sqlalchemy import and_, case, extract, func, or_, select
+from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from knut_vandrar_backend.hikes.collection_time import (
@@ -88,8 +89,9 @@ def confirmed_stay_condition() -> ColumnElement[bool]:
     )
 
 
-def category_condition(category: HikeCategoryFilter, *, dialect: str) -> ColumnElement[bool]:
+def category_condition(category: HikeCategoryFilter, db: Session) -> ColumnElement[bool]:
     """Filter the same collection facts in SQL before counting or slicing the listing."""
+    dialect = db.get_bind().dialect.name
     terminal = Hike.status.in_(TERMINAL)
     start = case((terminal, Hike.actual_start_at), else_=Hike.planned_start_at)
     end = case((terminal, Hike.actual_end_at), else_=Hike.planned_end_at)
@@ -108,7 +110,7 @@ def category_condition(category: HikeCategoryFilter, *, dialect: str) -> ColumnE
     if category == "long_distance":
         return long_distance
     if dialect == "postgresql":
-        crossed = postgres_crosses_confirmation(start, end, Hike.time_zone)
+        crossed = postgres_crosses_confirmation(db, start, end, Hike.time_zone)
     else:
         crossed = CrossesConfirmation(start, end, Hike.time_zone)
     # A missing or invalid window is neutral even with a confirmed stay.
