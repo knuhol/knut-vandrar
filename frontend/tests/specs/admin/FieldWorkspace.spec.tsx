@@ -588,7 +588,7 @@ test('a stageless hike uses the canonical progress metrics and puts speed in liv
 
   const overview = within(screen.getByRole('region', { name: labels.overview }))
   expect(overview.getByText('30 km/day')).toBeVisible()
-  expect(overview.getByText('2 h 30 m')).toBeVisible()
+  expect(overview.getByText('2 h 30 min')).toBeVisible()
   expect(overview.getByText('2 days 0 hours')).toBeVisible()
   expect(overview.getByText('60 km')).toBeVisible()
   expect(overview.queryByText(/Stage .* out of/)).not.toBeInTheDocument()
