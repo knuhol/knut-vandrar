@@ -214,6 +214,28 @@ def verify_pair(first, second):
     assert file_sentinels(second, second_binding) == fixture_files(second)
     compose(second, "down")
 
+    # A backup copy has authentic marker contents but a different physical directory.
+    copied_media = second.parent / "copied-media"
+    shutil.copytree(second_binding["tracks"], copied_media / "tracks")
+    command(
+        second,
+        "env",
+        f"MEDIA_ROOT={copied_media}",
+        "docker",
+        "compose",
+        "up",
+        "--detach",
+        "--wait",
+        "--wait-timeout",
+        "30",
+        "postgres",
+        expect_failure=True,
+    )
+    logs = compose(second, "logs", "--no-log-prefix", "storage-check")
+    assert "Configured tracks directory differs from its bound physical source." in logs
+    assert not compose(second, "ps", "--status", "running", "--quiet", "postgres")
+    compose(second, "down")
+
     # Reuse a completed checker, identical project/volume names, and the original track path.
     # A raw Compose startup from the wrong checkout must fail before starting the stopped DB.
     compose(first, "stop", "postgres")

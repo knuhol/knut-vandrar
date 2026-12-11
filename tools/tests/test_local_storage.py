@@ -1,9 +1,12 @@
 """Exercise the local storage boundary using temporary host directories and synthetic metadata."""
 
 import argparse
+import importlib.util
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import ExitStack
@@ -63,7 +66,7 @@ class StorageBindingTest(unittest.TestCase):
         pgdata = self.roots["postgres"] / "18/docker"
         (pgdata / "global").mkdir(parents=True)
         (pgdata / "PG_VERSION").write_text("18\n")
-        (pgdata / "global/pg_control").write_bytes(b"synthetic metadata")
+        (pgdata / "global/pg_control").write_bytes(bytes(8192))
         for role, path in self.roots.items():
             (path / "evidence").write_text(role)
         # An interrupted claim has already written the first marker for this binding.
@@ -72,6 +75,158 @@ class StorageBindingTest(unittest.TestCase):
         storage.verify_stores(self.binding, self.roots)
         for role, path in self.roots.items():
             self.assertEqual((path / "evidence").read_text(), role)
+
+    def test_interrupted_marker_publication_keeps_canonical_path_absent_and_retries(self):
+        role = "tracks"
+        directory = self.roots[role]
+        marker = directory / storage.MARKER
+
+        def interrupt(staged, destination):
+            self.assertEqual(Path(staged).read_text(), storage.marker_value(self.binding, role))
+            self.assertEqual(destination, marker)
+            raise InterruptedError()
+
+        with patch.object(os, "link", side_effect=interrupt), self.assertRaises(InterruptedError):
+            storage.verify_stores(self.binding, {role: directory}, claim=True)
+        self.assertFalse(marker.exists())
+        # A SIGKILL before the link can also leave partial bytes in the private staging directory.
+        staging = next(directory.iterdir())
+        (staging / "interrupted").write_bytes(b"partial")
+        storage.verify_stores(self.binding, {role: directory}, claim=True)
+        self.assertEqual(marker.read_text(), storage.marker_value(self.binding, role))
+
+    def test_adoption_requires_cluster_at_the_original_supported_path(self):
+        self.binding["recovery_set"] = "reviewed"
+        postgres = self.roots["postgres"]
+        for version, location, size in [
+            ("17", "17/docker", 8192),
+            ("17", "18/docker", 8192),
+            ("18", ".", 8192),
+            ("18", "18/docker", 0),
+        ]:
+            with (
+                self.subTest(version=version, location=location, size=size),
+                tempfile.TemporaryDirectory(dir=postgres) as fixture,
+            ):
+                root = Path(fixture)
+                data = root / location
+                (data / "global").mkdir(parents=True)
+                (data / "PG_VERSION").write_text(version + "\n")
+                (data / "global/pg_control").write_bytes(bytes(size))
+                with self.assertRaisesRegex(ValueError, "original PostgreSQL 18"):
+                    storage.verify_stores(
+                        self.binding, {**self.roots, "postgres": root}, claim=True
+                    )
+                self.assertFalse((root / storage.MARKER).exists())
+
+    def test_legacy_control_must_be_readable_and_cleanly_stopped(self):
+        good = "Database cluster state:               shut down"
+        for code, output, error, accepted in [
+            (0, good, "", True),
+            (0, good, "pg_controldata: warning: calculated CRC differs", False),
+            (0, "Database cluster state: in production", "", False),
+            (1, "", "missing file", False),
+        ]:
+            with (
+                self.subTest(output=output, error=error),
+                patch.object(
+                    subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess([], code, output, error),
+                ) as check,
+            ):
+                if accepted:
+                    storage.check_legacy_cluster("fixture-image", "fixture-volume")
+                else:
+                    with self.assertRaisesRegex(ValueError, "separately verified target"):
+                        storage.check_legacy_cluster("fixture-image", "fixture-volume")
+                self.assertIn(
+                    "type=volume,source=fixture-volume,target=/var/lib/postgresql,readonly,volume-nocopy",
+                    check.call_args.args[0],
+                )
+
+    def test_adoption_requires_original_stopped_containers_and_application_paths(self):
+        # Responses mimic only the narrow, secret-free Docker inspect selectors used by the guard.
+        root = str(self.root)
+
+        def mounts(*entries):
+            return json.dumps(
+                [
+                    {
+                        "Destination": target,
+                        "Type": kind,
+                        "Name" if kind == "volume" else "Source": source,
+                    }
+                    for target, kind, source in entries
+                ]
+            )
+
+        def labels(service):
+            return json.dumps(
+                {
+                    "com.docker.compose.project.working_dir": root,
+                    "com.docker.compose.service": service,
+                    "com.docker.compose.oneoff": "False",
+                }
+            )
+
+        postgres = [
+            labels("postgres"),
+            mounts(("/var/lib/postgresql", "volume", "test_postgres")),
+            "POSTGRES_DB=testdb",
+            "exited",
+            "confirmed",
+        ]
+        backend = [
+            labels("backend"),
+            mounts(
+                ("/media", "volume", "test_gallery"),
+                ("/media/tracks", "bind", self.binding["tracks"]),
+            ),
+            "POSTGRES_DATABASE=testdb",
+            "local-host",
+            "exited",
+        ]
+        frontend = [
+            labels("frontend"),
+            mounts(
+                ("/admin-data", "volume", "test_sessions"), ("/app", "bind", root + "/frontend")
+            ),
+            "exited",
+            "/app session",
+        ]
+        valid = ["db\napi\nweb", *postgres, *backend, *frontend]
+        for responses, message in [
+            ([""], "original stopped"),
+            (["db\napi", *postgres, *backend], "original stopped"),
+            ([*valid[:-1], "/app session other-preview"], "Original admin session"),
+            ([*valid[:-2], "running"], "original stopped frontend"),
+            (["db", *postgres[:-1], ""], "18/docker"),
+            (["api", *backend[:3], "url-override"], "bound local PostgreSQL service"),
+        ]:
+            with (
+                patch.object(storage, "run", side_effect=responses),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                storage.live_mounts(self.root, self.binding, adopting=True)
+        with patch.object(storage, "run", side_effect=valid):
+            storage.live_mounts(self.root, self.binding, adopting=True)
+
+    def test_adoption_cannot_create_a_missing_established_preview(self):
+        (self.root / ".env").touch()
+        with (
+            patch.object(storage, "compose", return_value="{}"),
+            patch.object(storage, "host_targets", return_value=(self.binding["tracks"], "testdb")),
+            patch.object(storage, "volume_details", return_value={"Name": "fixture"}),
+            patch.object(storage, "live_mounts") as inspect,
+            self.assertRaisesRegex(ValueError, "Both established tracks and preview"),
+        ):
+            storage.setup(
+                self.root, argparse.Namespace(new=False, verified_recovery_set="reviewed")
+            )
+        inspect.assert_not_called()
+        self.assertFalse((self.root / storage.OVERRIDE).exists())
+        self.assertFalse((self.root / "frontend/.preview").exists())
 
     def test_copy_does_not_inherit_checkout_identity(self):
         self.write_override()
@@ -187,10 +342,35 @@ class StorageBindingTest(unittest.TestCase):
         environment = {
             "PATH": os.environ["PATH"],
             "DOCKER_HOST": "unix:///nonexistent-kv47-fixture.sock",
+            "DATABASE_SERVICE_HOST": "192.0.2.123",
+            "DATABASE_URL": "postgresql://192.0.2.123/external",
+            "OPENAI_API_KEY": "synthetic-provider-key",
             "HOME": os.environ["HOME"],
         }
         with patch.dict(os.environ, environment, clear=True):
             config = storage.checked_config(self.root, self.binding)
+            for profile in ([], ["--profile", "translations"]):
+                # Raw startup auto-discovers the override. Inspect its inputs before any service runs.
+                raw = json.loads(
+                    subprocess.check_output(
+                        ["docker", "compose", *profile, "config", "--format", "json"], cwd=self.root
+                    )
+                )
+                self.assertEqual("translation-worker" in raw["services"], bool(profile))
+                for service in storage.DATABASE_CLIENTS:
+                    if service == "translation-worker" and not profile:
+                        continue
+                    env = raw["services"][service]["environment"]
+                    self.assertEqual(env["DATABASE_SERVICE_HOST"], "postgres")
+                    self.assertEqual(env["DATABASE_URL"], "")
+                self.assertNotIn("192.0.2.123", json.dumps(raw["services"]["postgres"]["networks"]))
+        for service in storage.DATABASE_CLIENTS:
+            env = config["services"][service]["environment"]
+            env["DATABASE_SERVICE_HOST"] = "192.0.2.123"
+            config["services"]["postgres"]["networks"]["default"] = {"aliases": ["192.0.2.123"]}
+            with self.subTest(service=service), self.assertRaisesRegex(ValueError, "must connect"):
+                storage.host_targets(config, self.root)
+            env["DATABASE_SERVICE_HOST"] = "postgres"
         guard = config["services"]["storage-check"]
         self.assertEqual(
             config["services"]["postgres"]["depends_on"]["storage-check"]["condition"],
@@ -202,3 +382,43 @@ class StorageBindingTest(unittest.TestCase):
             {"/stores/" + role for role in storage.ROLES},
         )
         self.assertTrue(all(m["read_only"] for m in guard["volumes"]))
+
+    def test_mounted_entry_point_runs_at_filesystem_root_without_a_host_checkout(self):
+        spec = importlib.util.spec_from_file_location("mounted_storage", storage.__file__)
+        guard = importlib.util.module_from_spec(spec)
+        guard.__file__ = "/check.py"
+        spec.loader.exec_module(guard)
+        for command in ("claim-mounted", "check-mounted"):
+            with (
+                patch.object(sys, "argv", ["/check.py", command]),
+                patch.object(guard, "mounted_check") as check,
+            ):
+                guard.main()
+                check.assert_called_once_with(command == "claim-mounted")
+
+    def test_preflight_leaves_the_entire_operator_input_stream_available(self):
+        # Deliberately drain any stdin received by Docker, as an attached Compose job may do.
+        docker = self.root / "docker"
+        docker.write_text("#!/bin/sh\n/bin/cat >/dev/null\n")
+        docker.chmod(0o700)
+        operation = "from pathlib import Path; import sys; from scripts.local_storage import mounted_preflight; mounted_preflight(Path(sys.argv[1])); sys.stdout.buffer.write(sys.stdin.buffer.read())"
+        payload = b"\x00dump\xff\r\n" * 32768
+        result = subprocess.run(
+            [sys.executable, "-c", operation, str(self.root)],
+            cwd=Path(storage.__file__).resolve().parents[1],
+            env={**os.environ, "PATH": str(self.root)},
+            input=payload,
+            capture_output=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout, payload)
+
+    def test_copied_track_markers_do_not_identify_the_same_physical_source(self):
+        storage.verify_stores(self.binding, self.roots, claim=True)
+        other = self.root / "copied-tracks"
+        shutil.copytree(self.roots["tracks"], other)
+        with self.assertRaisesRegex(ValueError, "differs from its bound physical source"):
+            storage.verify_stores(
+                self.binding, {**self.roots, "tracks": other}, bound_tracks=self.roots["tracks"]
+            )
+        storage.verify_stores(self.binding, self.roots, bound_tracks=self.roots["tracks"])

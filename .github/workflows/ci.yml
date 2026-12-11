@@ -139,6 +139,8 @@ jobs:
           for name in FRONTEND_PORT BACKEND_PORT; do
             printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
           done
+      - name: Check storage binding and adoption controls
+        run: python3 -m unittest discover -s tools/tests -p test_local_storage.py
       - name: Bind isolated local storage
         run: make setup
       - name: Build and start services
@@ -147,7 +149,7 @@ jobs:
         run: |
           curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://localhost:${FRONTEND_PORT}/"
           curl --fail --silent --show-error --output /dev/null "http://localhost:${BACKEND_PORT}/health"
-      - name: Verify storage isolation and persistence in two disposable checkouts
+      - name: Verify storage isolation, persistence and matched restore
         run: python3 tools/tests/local_storage_smoke.py
       - name: Stop services
         if: always()

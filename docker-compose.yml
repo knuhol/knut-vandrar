@@ -63,10 +63,6 @@ services:
       - "${POSTGRES_PORT:?Set POSTGRES_PORT in .env}:${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}"
     volumes:
       - postgres_data_v18:/var/lib/postgresql
-    networks:
-      default:
-        aliases:
-          - ${DATABASE_SERVICE_HOST:?Set DATABASE_SERVICE_HOST in .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -p ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env} -U ${POSTGRES_USER:?Set POSTGRES_USER in .env} -d ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}"]
       interval: 10s
@@ -82,7 +78,8 @@ services:
         API_PORT: ${API_PORT:?Set API_PORT in .env}
         API_HOST: ${API_HOST:?Set API_HOST in .env}
     environment: &backend-database-environment
-      DATABASE_SERVICE_HOST: ${DATABASE_SERVICE_HOST:?Set DATABASE_SERVICE_HOST in .env}
+      DATABASE_SERVICE_HOST: postgres
+      DATABASE_URL: ""
       POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}
       POSTGRES_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
@@ -133,7 +130,8 @@ services:
     profiles: ["translations"]
     build: *backend-build
     environment:
-      DATABASE_SERVICE_HOST: ${DATABASE_SERVICE_HOST:?Set DATABASE_SERVICE_HOST in .env}
+      DATABASE_SERVICE_HOST: postgres
+      DATABASE_URL: ""
       POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:?Set POSTGRES_INTERNAL_PORT in .env}
       POSTGRES_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}

@@ -32,7 +32,7 @@ Use the configured host ports from `.env` (shown here with the template defaults
 
 `FRONTEND_PORT`, `BACKEND_PORT`, and `POSTGRES_PORT` are host-published ports. `FRONTEND_INTERNAL_PORT`, `API_PORT`, and `POSTGRES_INTERNAL_PORT` configure the ports inside the containers. The browser uses the public `NEXT_PUBLIC_API_URL`; the backend container uses `DATABASE_SERVICE_HOST` and PostgreSQL's internal port. `127.0.0.1` in the backend health check refers to the backend container itself.
 
-Stop services with Ctrl+C or `./scripts/compose.sh down`. The named database, gallery and session volumes are external to the Compose lifecycle, and tracks and preview attempts remain on the host. Normal shutdown preserves these stores. Keep the local override with its checkout. If setup encounters established storage, review its physical targets and a matched restore before explicitly adopting it. A separate fresh checkout can select empty local storage. The setup command's help describes both choices.
+Stop services with Ctrl+C or `./scripts/compose.sh down`. The named database, gallery and session volumes are external to the Compose lifecycle, and tracks and preview attempts remain on the host. Normal shutdown preserves these stores. Keep the local override with its checkout. In-place adoption requires a verified matched restore, the stopped original PostgreSQL, backend and frontend containers, their recorded storage paths and the cleanly stopped PostgreSQL 18 cluster. If that evidence is unavailable, recover the matched set into a separately verified target. A separate fresh checkout can select empty local storage. The setup command's help describes both choices.
 
 ### Root npm scripts
 

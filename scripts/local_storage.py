@@ -12,7 +12,6 @@ import tempfile
 import uuid
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
 OVERRIDE = "docker-compose.override.yml"
 BINDING = "x-knut-local-storage"
 MARKER = ".knut-vandrar-storage"
@@ -24,6 +23,8 @@ VOLUMES = {
     "sessions": "admin_sessions",
 }
 ROLES = (*VOLUMES, "tracks", "preview")
+DATABASE_CLIENTS = ("backend", "migrate", "translation-worker")
+RECOVERY_GUIDANCE = "Use matched recovery into a separately verified target."
 
 
 def require(condition, message):
@@ -36,6 +37,7 @@ def run(*args: str) -> str:
         args,
         text=True,
         capture_output=True,
+        stdin=subprocess.DEVNULL,
         check=False,
     )
     if result.returncode:
@@ -134,7 +136,14 @@ def override(binding, root):
                         "target": "/bound-checkout",
                         "read_only": True,
                         "bind": {"create_host_path": False},
-                    }
+                    },
+                    {
+                        "type": "bind",
+                        "source": binding["tracks"],
+                        "target": "/bound-tracks",
+                        "read_only": True,
+                        "bind": {"create_host_path": False},
+                    },
                 ],
             },
             "backend": args,
@@ -171,14 +180,12 @@ def host_targets(config, root):
         "Select a dedicated local application database.",
     )
     services = config["services"]
-    postgres_hosts = {"postgres", *services["postgres"]["networks"]["default"]["aliases"]}
-    postgres_hosts.difference_update(name for name in services if name != "postgres")
-    for service in ("backend", "migrate"):
-        env = config["services"][service]["environment"]
+    for service in DATABASE_CLIENTS:
+        env = services[service]["environment"]
         require(
             not env.get("DATABASE_URL")
             and env["POSTGRES_DATABASE"] == database
-            and env["DATABASE_SERVICE_HOST"] in postgres_hosts,
+            and env["DATABASE_SERVICE_HOST"] == "postgres",
             f"{service} must connect to the bound local PostgreSQL service and database.",
         )
     return str(tracks), database
@@ -188,19 +195,28 @@ def marker_value(binding, role):
     return f"{binding['owner']} {role}\n"
 
 
-def verify_stores(binding, roots, claim=False):
+def verify_stores(binding, roots, claim=False, *, bound_tracks=None):
     """Validate the entire set before creating any marker. An exclusive marker prevents double adoption."""
     missing = []
     if binding["recovery_set"] and "postgres" in roots:
         postgres = roots["postgres"]
-        clusters = [
-            version
-            for version in (postgres / "PG_VERSION", *postgres.glob("*/docker/PG_VERSION"))
-            if version.is_file() and (version.parent / "global/pg_control").is_file()
-        ]
+        pgdata = postgres / "18/docker"
+        control = pgdata / "global/pg_control"
+        version = pgdata / "PG_VERSION"
         require(
-            len(clusters) == 1,
-            "Adoption requires one initialized PostgreSQL cluster in its matched volume.",
+            {
+                p
+                for p in (postgres / "PG_VERSION", *postgres.glob("*/docker/PG_VERSION"))
+                if p.exists()
+            }
+            == {version}
+            and version.resolve() == version
+            and version.is_file()
+            and version.read_bytes() == b"18\n"
+            and control.resolve() == control
+            and control.is_file()
+            and control.stat().st_size == 8192,
+            "Adoption requires the original PostgreSQL 18 cluster and control file at 18/docker.",
         )
     for role, directory in roots.items():
         marker = directory / MARKER
@@ -214,14 +230,33 @@ def verify_stores(binding, roots, claim=False):
             )
         else:
             require(claim, f"Unclaimed {role} store. Run setup before starting.")
+            # A killed claim can leave its private staging directory. Its name is unique to
+            # this binding and role. All other entries retain the normal nonempty-store check.
+            staging = directory / f".kv-claim-{binding['owner']}-{role}"
             require(
-                binding["recovery_set"] or next(directory.iterdir(), None) is None,
+                not staging.is_symlink() and (not staging.exists() or staging.is_dir()),
+                f"Unsafe {role} claim directory.",
+            )
+            require(
+                binding["recovery_set"] or all(p == staging for p in directory.iterdir()),
                 f"Nonempty unowned {role} store. Preserve it for explicit adoption.",
             )
-            missing.append((role, marker))
-    for role, marker in missing:
-        with marker.open("x") as out:
+            missing.append((role, marker, staging))
+    if bound_tracks is not None:
+        require(
+            roots["tracks"].samefile(bound_tracks),
+            "Configured tracks directory differs from its bound physical source.",
+        )
+    for role, marker, staging in missing:
+        staging.mkdir(exist_ok=True, mode=0o700)
+        with tempfile.NamedTemporaryFile(mode="w", dir=staging) as out:
             out.write(marker_value(binding, role))
+            out.flush()
+            os.fsync(out.fileno())
+            # Publish complete bytes without replacing an existing owner's marker.
+            os.link(out.name, marker)
+        if not any(staging.iterdir()):
+            staging.rmdir()
 
 
 def check_checkout(current, bound):
@@ -248,7 +283,12 @@ def mounted_check(claim):
         and os.environ["LOCAL_DATABASE"] == binding["database"],
         "Project or database differs from its stored binding.",
     )
-    verify_stores(binding, {role: Path("/stores") / role for role in ROLES}, claim)
+    verify_stores(
+        binding,
+        {role: Path("/stores") / role for role in ROLES},
+        claim,
+        bound_tracks=Path("/bound-tracks"),
+    )
 
 
 def volume_details(name):
@@ -262,6 +302,39 @@ def volume_details(name):
         f"Volume {name} has a nonlocal or aliased storage driver. Review its binding.",
     )
     return info
+
+
+def check_legacy_cluster(image, volume):
+    # The pinned PostgreSQL tool reads the control file with the same format as the server.
+    # A CRC/format warning, unclean stop or missing control file disqualifies in-place adoption.
+    result = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--read-only",
+            "--env",
+            "LC_ALL=C",
+            "--mount",
+            f"type=volume,source={volume},target=/var/lib/postgresql,readonly,volume-nocopy",
+            "--entrypoint",
+            "pg_controldata",
+            image,
+            "/var/lib/postgresql/18/docker",
+        ],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    require(
+        result.returncode == 0
+        and not result.stderr.strip()
+        and re.search(r"^Database cluster state:\s+shut down$", result.stdout, re.MULTILINE),
+        f"PostgreSQL 18 control verification requires a cleanly stopped original cluster. {RECOVERY_GUIDANCE}",
+    )
 
 
 def check_volumes(binding, initialize=False):
@@ -298,7 +371,58 @@ def check_volumes(binding, initialize=False):
         check_volumes(binding)
 
 
-def live_mounts(root, binding):
+def check_database_container(cid, service, database):
+    key = "POSTGRES_DB" if service == "postgres" else "POSTGRES_DATABASE"
+    # Output only the selected logical DB name. Never dump unfiltered service environments.
+    template = (
+        '{{range .Config.Env}}{{if eq (index (split . "=") 0) "'
+        + key
+        + '"}}{{println .}}{{end}}{{end}}'
+    )
+    require(
+        run("docker", "inspect", "--format", template, cid) == key + "=" + database,
+        f"Existing {service} container selects a different PostgreSQL database.",
+    )
+    if service in DATABASE_CLIENTS:
+        # Print only flags. The historical container might contain a credentialed URL.
+        target = (
+            '{{range .Config.Env}}{{if eq . "DATABASE_SERVICE_HOST=postgres"}}local-host{{end}}'
+            '{{if and (eq (index (split . "=") 0) "DATABASE_URL") (ne . "DATABASE_URL=")}}'
+            "url-override{{end}}{{end}}"
+        )
+        require(
+            run("docker", "inspect", "--format", target, cid) == "local-host",
+            f"Existing {service} container must connect to the bound local PostgreSQL service.",
+        )
+
+
+def check_original_container(cid, service, labels):
+    require(
+        labels.get("com.docker.compose.oneoff", "").lower() == "false"
+        and run("docker", "inspect", "--format", "{{.State.Status}}", cid) == "exited",
+        f"Adoption requires the original stopped {service} container. {RECOVERY_GUIDANCE}",
+    )
+    if service == "postgres":
+        data_path = '{{range .Config.Env}}{{if eq . "PGDATA=/var/lib/postgresql/18/docker"}}confirmed{{end}}{{end}}'
+        require(
+            run("docker", "inspect", "--format", data_path, cid) == "confirmed",
+            f"The original PostgreSQL container must select the 18/docker cluster. {RECOVERY_GUIDANCE}",
+        )
+    if service == "frontend":
+        paths = (
+            "{{.Config.WorkingDir}}{{range .Config.Env}}"
+            '{{if eq . "ADMIN_SESSION_DATABASE=/admin-data/sessions.sqlite"}} session{{end}}'
+            '{{if and (eq (index (split . "=") 0) "DEV_GATE_DATABASE") '
+            '(ne . "DEV_GATE_DATABASE=") (ne . "DEV_GATE_DATABASE=/app/.preview/attempts.sqlite")}} other-preview{{end}}{{end}}'
+        )
+        require(
+            run("docker", "inspect", "--format", paths, cid) == "/app session",
+            f"Original admin session and preview locations must match. {RECOVERY_GUIDANCE}",
+        )
+
+
+def live_mounts(root, binding, *, adopting=False):
+    witnessed = set()
     expected = {
         "/var/lib/postgresql": binding["volumes"]["postgres"],
         "/media": binding["volumes"]["gallery"],
@@ -323,6 +447,9 @@ def live_mounts(root, binding):
             "migrate": {"/media", "/media/tracks"},
             "frontend": {"/admin-data"},
         }
+        if adopting and service == "frontend":
+            # The original frontend holds preview under its checkout-wide /app bind.
+            required_mounts["frontend"].add("/app")
         actual_mounts = json.loads(run("docker", "inspect", "--format", "{{json .Mounts}}", cid))
         require(
             required_mounts.get(service, set()) <= {m["Destination"] for m in actual_mounts},
@@ -330,7 +457,11 @@ def live_mounts(root, binding):
         )
         for mount in actual_mounts:
             target = mount["Destination"]
-            if target not in expected:
+            if adopting and service == "frontend" and target == "/app":
+                intended = str(root / "frontend")
+            elif target in expected:
+                intended = expected[target]
+            else:
                 continue
             actual = mount.get("Name") if mount["Type"] == "volume" else mount["Source"]
             # Docker Desktop can expose native Darwin binds via its host filesystem prefix.
@@ -340,26 +471,21 @@ def live_mounts(root, binding):
                 and actual.startswith("/host_mnt/")
             ):
                 actual = actual.removeprefix("/host_mnt")
-            require(
-                actual == expected[target], f"Existing container uses a different {target} mount."
-            )
-        if service in ("postgres", "migrate", "backend"):
-            key = "POSTGRES_DB" if service == "postgres" else "POSTGRES_DATABASE"
-            # Output only the selected logical DB name. Never dump unfiltered service environments.
-            template = (
-                '{{range .Config.Env}}{{if eq (index (split . "=") 0) "'
-                + key
-                + '"}}{{println .}}{{end}}{{end}}'
-            )
-            require(
-                run("docker", "inspect", "--format", template, cid)
-                == key + "=" + binding["database"],
-                f"Existing {service} container selects a different PostgreSQL database.",
-            )
+            require(actual == intended, f"Existing container uses a different {target} mount.")
+        if service in ("postgres", *DATABASE_CLIENTS):
+            check_database_container(cid, service, binding["database"])
+        if adopting and service in ("postgres", "backend", "frontend"):
+            check_original_container(cid, service, labels)
+            witnessed.add(service)
+    if adopting:
+        require(
+            witnessed == {"postgres", "backend", "frontend"},
+            f"The original stopped PostgreSQL, backend and frontend containers are required for adoption. {RECOVERY_GUIDANCE}",
+        )
 
 
 def checked_config(root, binding):
-    config = json.loads(compose(root, "config", "--format", "json"))
+    config = json.loads(compose(root, "--profile", "*", "config", "--format", "json"))
     require(
         config["name"] == binding["project"],
         "Compose project override conflicts with local storage binding.",
@@ -406,7 +532,9 @@ def setup(root, args):
             "Existing binding has a different recovery identity.",
         )
     else:
-        config = json.loads(compose(root, "config", "--format", "json", bound=False))
+        config = json.loads(
+            compose(root, "--profile", "*", "config", "--format", "json", bound=False)
+        )
         tracks, database = host_targets(config, root)
         historical = {role: f"knut-vandrar_{logical}" for role, logical in VOLUMES.items()}
         if args.verified_recovery_set:
@@ -414,7 +542,10 @@ def setup(root, args):
                 all(volume_details(name) for name in historical.values()),
                 "Complete matched legacy volume set required for adoption.",
             )
-            require(Path(tracks).is_dir(), "Missing established track directory.")
+            require(
+                Path(tracks).is_dir() and (root / "frontend/.preview").is_dir(),
+                f"Both established tracks and preview directories must exist. {RECOVERY_GUIDANCE}",
+            )
             project, volumes = "knut-vandrar", historical
             require(
                 not run(
@@ -448,12 +579,12 @@ def setup(root, args):
             "recovery_set": args.verified_recovery_set,
             "ready": False,
         }
-        live_mounts(root, binding)
+        live_mounts(root, binding, adopting=bool(binding["recovery_set"]))
         require(not (root / WITNESS).is_symlink(), "Cannot bind a symlinked checkout identity.")
         (root / WITNESS).mkdir(exist_ok=True)
         publish_override(root, override(binding, root), first=True)
     config = checked_config(root, binding)
-    live_mounts(root, binding)
+    live_mounts(root, binding, adopting=bool(binding["recovery_set"]) and not binding["ready"])
     if binding["ready"]:
         check_volumes(binding)
         mounted_preflight(root)
@@ -481,9 +612,18 @@ def setup(root, args):
         )
     check_volumes(binding, initialize=True)
     tracks = Path(binding["tracks"])
-    tracks.mkdir(parents=True, exist_ok=True)
     preview = root / "frontend/.preview"
-    preview.mkdir(parents=True, exist_ok=True)
+    if binding["recovery_set"]:
+        require(
+            tracks.is_dir() and preview.is_dir(),
+            f"Both established tracks and preview directories must exist. {RECOVERY_GUIDANCE}",
+        )
+        check_legacy_cluster(
+            config["services"]["postgres"]["image"], binding["volumes"]["postgres"]
+        )
+    else:
+        tracks.mkdir(parents=True, exist_ok=True)
+        preview.mkdir(parents=True, exist_ok=True)
     # Use exactly the stored physical names and no credentials, network or Docker socket.
     cmd = [
         "docker",
@@ -501,6 +641,7 @@ def setup(root, args):
         cmd += ["--mount", f"type=volume,source={name},target=/stores/{role},volume-nocopy"]
     for source, target, mode in [
         (tracks, "/stores/tracks", ""),
+        (tracks, "/bound-tracks", ",readonly"),
         (preview, "/stores/preview", ""),
         (root / OVERRIDE, "/binding.json", ",readonly"),
         (root / "scripts/local_storage.py", "/check.py", ",readonly"),
@@ -515,7 +656,7 @@ def setup(root, args):
         "/check.py",
         "claim-mounted",
     ]
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, stdin=subprocess.DEVNULL, check=True)
     # Publish readiness only after every role is claimed. A failed/interrupted setup is retryable.
     binding["ready"] = True
     publish_override(root, override(binding, root))
@@ -537,6 +678,8 @@ def mounted_preflight(root):
             "storage-check",
         ],
         cwd=root,
+        # Operator commands can carry database/media bytes on stdin. The guard has no input.
+        stdin=subprocess.DEVNULL,
         check=True,
     )
 
@@ -560,18 +703,21 @@ def main():
     args = parser.parse_args()
     if args.command.endswith("-mounted"):
         mounted_check(args.command == "claim-mounted")
-    elif args.command == "setup":
-        local_docker_context()
-        with (ROOT / "scripts/local_storage.py").open() as lock:
+        return
+
+    # The mounted guard runs at /check.py, outside the host repository layout.
+    root = Path(__file__).resolve().parents[1]
+    local_docker_context()
+    if args.command == "setup":
+        with (root / "scripts/local_storage.py").open() as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            setup(ROOT, args)
+            setup(root, args)
     else:
-        local_docker_context()
-        binding = binding_from(ROOT)
-        checked_config(ROOT, binding)
+        binding = binding_from(root)
+        checked_config(root, binding)
         check_volumes(binding)
-        live_mounts(ROOT, binding)
-        mounted_preflight(ROOT)
+        live_mounts(root, binding)
+        mounted_preflight(root)
 
 
 if __name__ == "__main__":
