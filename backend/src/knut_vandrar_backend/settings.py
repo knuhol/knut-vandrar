@@ -11,8 +11,8 @@ from sqlalchemy.engine import URL, make_url
 
 
 def _required(name: str) -> str:
-    value = os.getenv(name, "").strip()
-    if not value:
+    value = os.getenv(name, "")
+    if value == "":
         raise RuntimeError(f"Required configuration variable {name} is not set")
     return value
 

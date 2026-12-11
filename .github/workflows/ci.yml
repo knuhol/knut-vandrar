@@ -135,6 +135,8 @@ jobs:
         run: env -i HOME="$HOME" PATH="$PATH" docker compose up --build --detach --wait --wait-timeout 240
       - name: Verify container, image and build configuration boundaries
         run: python tools/tests/config_artifacts.py check
+      - name: Verify backend and frontend reload mounted source
+        run: python tools/tests/config_artifacts.py reload
       - name: Check application endpoints
         run: |
           host_port() {

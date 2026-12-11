@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,12 +28,29 @@ def prepare():
         (ROOT / ".env.example")
         .read_text()
         .replace("OPENAI_API_KEY=\n", f"OPENAI_API_KEY='{VALUE}'\n")
+        .replace(
+            "POSTGRES_PASSWORD=change-this-local-only-password",
+            "POSTGRES_PASSWORD='  synthetic role password  '",
+        )
     )
     with open(ROOT / ".env", "x", opener=lambda name, flags: os.open(name, flags, 0o600)) as stream:
         stream.write(contents)
+    with (ROOT / "frontend/.env.development.local").open("x") as stream:
+        stream.write("KV47_CONFIG_SMOKE=initial\n")
 
 
 def verify_runtime():
+    output(
+        "docker",
+        "compose",
+        "exec",
+        "-T",
+        "frontend",
+        "test",
+        "!",
+        "-e",
+        "/app/.env.development.local",
+    )
     model = json.loads(output("docker", "compose", "--profile", "*", "config", "--format", "json"))
     for name, service in model["services"].items():
         allowed = name in ("backend", "translation-worker")
@@ -83,12 +102,88 @@ def verify_bundle():
                 )
 
 
+def verify_reload(service, route, source, needle, replacement):
+    """Observe a code edit and its restoration through the already-running dev server."""
+    status = json.loads(output("docker", "compose", "ps", "--format", "json", service))
+    ports = {entry["PublishedPort"] for entry in status["Publishers"] if entry["PublishedPort"]}
+    require(len(ports) == 1, f"Expected one published port for {service}.")
+    endpoint = f"http://127.0.0.1:{ports.pop()}{route}"
+    with urllib.request.urlopen(endpoint, timeout=30) as response:
+        original_body = response.read()
+    marker = b"kv47-reload-probe"
+    path = ROOT / source
+    before = path.read_bytes()
+    require(
+        before.count(needle) == 1 and marker not in original_body,
+        f"Unexpected {service} fixture.",
+    )
+
+    def wait_for_response(expected):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            try:
+                with urllib.request.urlopen(endpoint, timeout=5) as response:
+                    body = response.read()
+                if expected(body):
+                    return
+            except OSError:
+                pass  # The dev server briefly stops accepting requests during a reload.
+            time.sleep(0.5)
+        raise SystemExit(f"The {service} dev server did not reload its mounted source.")
+
+    try:
+        path.write_bytes(before.replace(needle, replacement))
+        wait_for_response(lambda body: marker in body)
+    finally:
+        path.write_bytes(before)
+    wait_for_response(lambda body: body == original_body)
+
+
+def verify_mounted_reload():
+    verify_reload(
+        "backend",
+        "/",
+        "backend/src/knut_vandrar_backend/api/health.py",
+        b'"knut-vandrar API"',
+        b'"kv47-reload-probe"',
+    )
+    with (ROOT / "frontend/.env.local").open("x") as stream:
+        stream.write("KV47_CONFIG_SMOKE=later\n")
+    try:
+        output(
+            "docker",
+            "compose",
+            "exec",
+            "-T",
+            "frontend",
+            "test",
+            "!",
+            "-e",
+            "/app/.env.local",
+        )
+        verify_reload(
+            "frontend",
+            "/robots.txt",
+            "frontend/src/app/robots.txt/route.ts",
+            b"new Response(robotsText",
+            b"new Response('kv47-reload-probe' + robotsText",
+        )
+    finally:
+        (ROOT / "frontend/.env.local").unlink()
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("prepare", "check", "bundle"):
-        raise SystemExit("Choose prepare, check or bundle.")
-    if sys.argv[1] in ("prepare", "check"):
+    checks = {
+        "prepare": prepare,
+        "check": verify_runtime,
+        "bundle": verify_bundle,
+        "reload": verify_mounted_reload,
+    }
+    if len(sys.argv) != 2 or sys.argv[1] not in checks:
+        raise SystemExit("Choose prepare, check, bundle or reload.")
+    if sys.argv[1] != "bundle":
         require(
             os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
             "Requires an ephemeral GitHub-hosted Docker runner.",
         )
-    {"prepare": prepare, "check": verify_runtime, "bundle": verify_bundle}[sys.argv[1]]()
+    checks[sys.argv[1]]()

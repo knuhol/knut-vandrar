@@ -17,7 +17,7 @@ Deployment files initially contain `# Awaiting owner provisioning`. For private 
 
 The database container and application database clients use internal DNS and ports. An explicit host/test `DATABASE_URL` retains its supplied port, IPv6 address, escaping and query. Without a DSN the launcher builds a loopback URL from the published PostgreSQL port and escapes its credentials. The frontend server gets its internal API URL separately from the browser URL. Only the public API origin, revision and generated layout settings are browser inputs.
 
-Host commands can use `python3 scripts/config.py run local backend -- <command>` or select `frontend`, `frontend-build` or `operations`. The build scope passes only public application inputs. Use `run test` for isolated test commands. The Make interface selects the corresponding scope. Operations help remains available before setup. Operational database credentials stay in the target service, and backup bytes pass through the command’s standard input unchanged.
+Host commands can use `python3 scripts/config.py run local backend -- <command>` or select `frontend`, `frontend-build` or `operations`. The build scope passes only public application inputs. Use `run test` for isolated test commands. The Make interface selects the corresponding scope. The local frontend mounts its source, public assets, scripts and development configuration individually. This keeps edits visible to Next and leaves checkout-local env files outside the container. Operations help remains available before setup. Operational database credentials stay in the target service, and backup bytes pass through the command’s standard input unchanged.
 
 ## Recovery
 

@@ -116,7 +116,15 @@ services:
       dockerfile: frontend/Dockerfile
     volumes:
       - admin_sessions:/admin-data
-      - ./frontend:/app
+      # Mount development inputs individually so Next can never discover a host env file.
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - ./frontend/scripts:/app/scripts:ro
+      - ./frontend/package.json:/app/package.json:ro
+      - ./frontend/package-lock.json:/app/package-lock.json:ro
+      - ./frontend/next.config.mjs:/app/next.config.mjs:ro
+      - ./frontend/postcss.config.mjs:/app/postcss.config.mjs:ro
+      - ./frontend/tsconfig.json:/app/tsconfig.json
       - type: bind
         source: ./frontend/.preview
         target: /app/.preview

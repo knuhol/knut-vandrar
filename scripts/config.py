@@ -504,6 +504,8 @@ def run_scope(root, target, scope, command, parent):
             env["PYTHON_VERSION"] = (root / ".python-version").read_text().strip()
     elif scope == "backend":
         env.update(select(values, API | {"DATABASE_URL"}))
+        if target != "test":
+            env["MEDIA_ROOT"] = str((root / values.get("MEDIA_ROOT", "backend/.media")).resolve())
         if target == "test":
             native = {f"KV{issue}_TEST_POSTGRES_URL" for issue in (45, 48, 54, 55, 56)}
             for name, value in select(parent, native).items():

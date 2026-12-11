@@ -1,9 +1,11 @@
 """Use the exact dotenvx executable with isolated, synthetic configuration and key pairs."""
 
+import json
 import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,7 +74,8 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
 
     def test_test_commands_drop_operational_values_and_filter_native_targets(self):
         v = self.get(
-            "test", {"OPENAI_API_KEY": "foreign", "DATABASE_URL": "postgresql://outside/db"}
+            "test",
+            {"OPENAI_API_KEY": "foreign", "DATABASE_URL": "postgresql://outside/db"},
         )
         for scope in ("frontend", "frontend-build", "operations", "backend"):
             with (
@@ -113,6 +116,48 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
                 ["unused"],
                 {"KV45_TEST_POSTGRES_URL": "postgresql://external.invalid/db"},
             )
+
+    def test_driver_credentials_and_host_media_match_the_selected_checkout(self):
+        source = (
+            (self.root / ".env.example")
+            .read_text()
+            .replace(
+                "POSTGRES_PASSWORD=change-this-local-only-password",
+                "POSTGRES_PASSWORD='  synthetic role password  '",
+            )
+        )
+        (self.root / ".env").write_text(source)
+        values = self.get()
+        services = json.loads(config.local_services(self.root, values))["services"]
+        expected = services["postgres"]["environment"]["POSTGRES_PASSWORD"]
+        self.assertEqual(expected, "  synthetic role password  ")
+        settings = config.ROOT / "backend/src/knut_vandrar_backend/settings.py"
+        probe = [
+            sys.executable,
+            "-c",
+            "import json,runpy,sys; s=runpy.run_path(sys.argv[1])['settings']; "
+            "print(json.dumps([s.database_url.password, str(s.media_root)]))",
+            str(settings),
+        ]
+
+        def read_backend(env, cwd):
+            return json.loads(subprocess.check_output(probe, env=env, cwd=cwd))
+
+        container = services["backend"]["environment"]
+        self.assertEqual(read_backend(container, self.root)[0], expected)
+        backend = self.root / "backend"
+        backend.mkdir()
+        for configured in ("./backend/.media", str(self.root / "absolute-media")):
+            with patch.object(config, "load", return_value=values | {"MEDIA_ROOT": configured}):
+                with patch.object(os, "execvpe") as execute:
+                    config.run_scope(self.root, "local", "backend", ["probe"], {})
+                env = execute.call_args.args[2]
+                for cwd in (self.root, backend):
+                    with self.subTest(media=configured, cwd=cwd):
+                        self.assertEqual(
+                            read_backend(env, cwd),
+                            [expected, str((self.root / configured).resolve())],
+                        )
 
     def test_each_environment_requires_its_own_ciphertext_and_private_key(self):
         retained = self.root / "offline"
