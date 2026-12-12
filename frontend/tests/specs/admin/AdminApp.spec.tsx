@@ -865,6 +865,64 @@ test('Garmin uses server ages and elapsed time on a device ten minutes behind', 
   }
 })
 
+test('discovery keeps keyboard focus and refuses actions until the next successful read', async () => {
+  jest.useFakeTimers()
+  try {
+    const snapshot = operations()
+    const armedAt = snapshot.polling.as_of
+    snapshot.discovery.armed_at = armedAt
+    snapshot.polling_expected = true
+    snapshot.polling_health = 'waiting'
+    snapshot.polling = { ...snapshot.polling, mode: 'armed', health: 'waiting' }
+    const idle = operations()
+    const request = jest
+      .mocked(api)
+      .mockReset()
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(garminConfig(snapshot, 'saved'))
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(idle.discovery)
+      .mockResolvedValueOnce(idle)
+    renderGarmin()
+    const disarm = await screen.findByRole('button', { name: messages.disarmDiscovery })
+    act(() => {
+      disarm.focus()
+    })
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(10_000)
+    })
+    expect(disarm).toHaveFocus()
+    expect(disarm).toHaveAttribute('aria-disabled', 'true')
+    expect(disarm).toHaveClass('Mui-disabled')
+    expect(disarm).not.toBeDisabled()
+    fireEvent.click(disarm, { detail: 1 })
+    fireEvent.keyDown(disarm, { key: 'Enter' })
+    fireEvent.click(disarm, { detail: 0 })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(request.mock.calls.every(([, method]) => method === 'GET')).toBe(true)
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(10_000)
+    })
+    expect(disarm).toHaveFocus()
+    expect(disarm).not.toHaveAttribute('aria-disabled')
+    expect(disarm).not.toHaveClass('Mui-disabled')
+    fireEvent.click(disarm, { detail: 0 })
+    const dialog = screen.getByRole('dialog', {
+      name: messages.confirmActions.disarmDiscovery.title,
+    })
+    await clickAndSettle(within(dialog).getByRole('button', { name: messages.disarmDiscovery }))
+    expect(request).toHaveBeenCalledWith('settings/mapshare/discovery', 'PUT', {
+      armed: false,
+      expected_armed_at: armedAt,
+      configuration_revision: snapshot.configuration_revision,
+    })
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
 test('failed status refresh keeps the draft, focus and last known poll diagnostics', async () => {
   jest.useFakeTimers()
   try {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Box, Chip, Link, Stack, Typography } from '@mui/material'
+import { Button, Box, Chip, Link, Stack, Typography, buttonClasses } from '@mui/material'
 import { IconActivity, IconAlertCircle, IconCirclePause, IconClockHour3 } from '@tabler/icons-react'
 
 import { ConnectionTestPanel, connected } from '../ConnectionTestPanel/ConnectionTestPanel'
@@ -423,8 +423,10 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
               <EditorActionRow>
                 <Button
                   variant="contained"
-                  disabled={Boolean(operation) || readError || unavailable || (!armed && dirty)}
-                  onClick={() => void toggleDiscovery(current)}
+                  disabled={Boolean(operation) || unavailable || (!armed && dirty)}
+                  aria-disabled={readError || undefined}
+                  className={readError ? buttonClasses.disabled : undefined}
+                  onClick={readError ? undefined : () => void toggleDiscovery(current)}
                 >
                   {toggleLabel}
                 </Button>
