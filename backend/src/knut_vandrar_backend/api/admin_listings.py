@@ -24,7 +24,7 @@ from knut_vandrar_backend.models.location import (
     LocationTranslation,
 )
 from knut_vandrar_backend.models.page import PageLocale
-from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
+from knut_vandrar_backend.models.photo import Photo, PhotoDerivative, PhotoTranslation
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.tracks.selection import collection_deletable
 from knut_vandrar_backend.translations.core import SOURCE_LOCALE
@@ -144,9 +144,13 @@ def _photos() -> ListingQuery:
             STORES["photo"].search_name().label("title"),
             PhotoTranslation.caption.label("search_text"),
             HikeTranslation.title.label("context"),
-            Photo.thumbnail_sha256.label("photo_hash"),
+            PhotoDerivative.sha256.label("photo_hash"),
         )
         .select_from(Photo)
+        .outerjoin(
+            PhotoDerivative,
+            and_(PhotoDerivative.photo_id == Photo.id, PhotoDerivative.kind == "thumbnail"),
+        )
         .outerjoin(
             PhotoTranslation,
             and_(

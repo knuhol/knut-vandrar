@@ -124,8 +124,7 @@ def test_create_next_revision_on_migrated_postgres(
         config.attributes["connection"] = connection
         command.upgrade(config, next_revision)
         assert MigrationContext.configure(connection).get_current_revision() == next_revision
-        # Render the real autogenerator output in the copy as well. Its known archive
-        # and type proposals are inspection-only and must never be applied here.
+        # Render the real autogenerator output in the copy as well.
         command.revision(
             config,
             message="Synthetic schema comparison",
@@ -141,21 +140,11 @@ def test_create_next_revision_on_migrated_postgres(
         assert MigrationContext.configure(connection).get_current_revision() == current
 
 
-def test_native_metadata_differences_match_the_preserved_archive_and_locale_width(
+def test_beta_metadata_matches_native_schema(
     migrated_postgres: sessionmaker[Session],
 ) -> None:
     with migrated_postgres() as db:
-        differences = compare_metadata(MigrationContext.configure(db.connection()), Base.metadata)
-    # Only Batch 11/12 may reconcile these audited exceptions. Never apply this comparison.
-    removed = [item[1].name for item in differences if item[0] == "remove_table"]
-    types = [
-        (change[0], change[2], change[3], str(change[5]), str(change[6]))
-        for group in differences
-        if isinstance(group, list)
-        for change in group
-    ]
-    assert removed == ["legacy_translation_configuration_snapshots"]
-    assert types == [
-        ("modify_type", "field_translations", "target_locale", "VARCHAR(10)", "VARCHAR(12)")
-    ]
-    assert len(differences) == 2, differences
+        # PostgreSQL json has no equality operator. Compare physical default expressions
+        # separately in the catalogue test, including the structured defaults.
+        context = MigrationContext.configure(db.connection())
+        assert compare_metadata(context, Base.metadata) == []

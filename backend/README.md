@@ -2,6 +2,16 @@
 
 FastAPI API with SQLAlchemy 2 and Alembic. The application package is `knut_vandrar_backend` under `src/`; API routes, schemas, database setup, models, translation adapters, and settings each have separate modules. Hikes and reusable trails are exposed through public CRUD routes. Hike localized content has English source text plus stored Swedish and Czech translations; optional information cards use a typed API union backed by PostgreSQL JSONB. From the repository root, start the full development stack with `./scripts/compose.sh up --build`. `src/knut_vandrar_backend/settings.py` validates and loads backend configuration. Compose builds its connection using `DATABASE_SERVICE_HOST`, `POSTGRES_INTERNAL_PORT`, and the PostgreSQL credentials; a host-run backend uses the existing `DATABASE_URL` and `POSTGRES_PORT` from the root `.env`. `API_HOST` and `API_PORT` control the API listener, while `BACKEND_PORT` selects its host-published port.
 
+## Database generation
+
+PostgreSQL owns the database schema. [The initial Beta revision](alembic/versions/beta_initial.py) applies [fixed SQL](alembic/beta/schema.sql) to an empty schema. Its [reference rows](alembic/beta/reference.json) supply the initial languages, card types, authored pages, tags, field protections and translation settings. Later starts keep editorial changes. The API, translation worker and media inventory validate the active revision before processing data.
+
+The Alpha migration chain ends at `065_hike_route_countries`. A populated Alpha database must stay with its matching application, files and recovery keys. Starting the Beta application against that store fails before migration. Never stamp an existing installation with a different revision. Retain the private Alpha archive for historical translation profiles and ordered glossaries. See [backup compatibility](../docs/database-backups.md#database-generations).
+
+The [native contract tests](tests/test_migrations.py) compare the active schema with the frozen source map. The original 52 application tables become 51. The profile archive has no active table. The other changes are a wider target locale, a provenance check for imported KML, a renamed normalized evidence table and two photo digest columns represented by keyed derivatives. The catalogue keeps 58 foreign keys, the same seven enum types and all 66 physical defaults. Ten ORM declarations now also state their existing database defaults. Conditional uniqueness still limits ongoing hikes and active translation jobs.
+
+Photo originals keep their own digest. Each photo requires thumbnail and fullscreen derivative rows with the encoded widths. The responsive variants keep their own keys. Selection of a cover preserves its separate byte history. An incomplete required pair blocks media inventory and cleanup.
+
 ## Hike categories
 
 `GET /api/hikes?category=multi_day` filters before calculating the total and applying `offset` and `limit`. Accepted filters are `long_distance`, `multi_day`, `day` and `unknown`. Omit `category` for the whole visible listing. The same classification appears in `GET /api/hikes/collection` and its editor-only draft companion, with JSON `null` for unknown.
@@ -22,14 +32,10 @@ Information-card display order is configured per type in `info_card_types`:
 `sort_order_active` applies to planned and ongoing hikes; `sort_order_finished`
 applies to completed and aborted hikes. API detail responses (including create and
 update responses) always return cards in that order, with the saved per-hike order
-as the tie-breaker. The migration copies the previous `sort_order` into both fields,
-preserving existing priorities. Change either field independently to customize an
-order; lower numbers come first. Each hike can have at most one card per type.
+as the tie-breaker. Change either field independently to customize an
+order. Lower numbers come first. Each hike can have at most one card per type.
 The API rejects duplicate types with a validation error, and the database enforces
 uniqueness on `(hike_id, type)`. The admin editor offers only unused types.
-If existing duplicates are present, migration `022_unique_hike_card_types` reports
-an affected hike/type and stops before changing the table; resolve those duplicates
-and retry. It never chooses or deletes a card automatically.
 
 Hike records may also include optional `start_point` and `end_point` text. The `youtube_video` info card accepts YouTube URLs, including `youtube.com` and `youtu.be` links.
 
@@ -91,7 +97,7 @@ On each PostgreSQL connection, the first compact collection or overnight-depende
 
 With the native fixture configured, pass `--profile-listings -s` to pytest for `tests/test_listing_baselines.py::test_mixed_catalogue[postgres]`. The profile records p50 and p95 for list and detail requests after five warmups and 30 measured reads, then checks response equality and connection acquisition for five concurrent 50-row requests. Compare timings on the same host and connection transport. The blocking checks use statement counts, response digests and visibility.
 
-Migrations are applied automatically at container startup. Revision 004 migrates existing trails into hiking locations without replacing IDs, logos, country associations, or hike translations. It also supports fresh databases through the existing migration chain. Back up before upgrading; reversal requires restoring that backup. Create future revisions from this directory with `alembic revision --autogenerate -m "describe the change"` and review them before use.
+Container startup applies pending revisions. Review every proposed Alembic migration against a disposable migrated PostgreSQL instance and its backup. A database rollback requires the matching snapshot and application generation.
 
 Translation requests use `OPENAI_REQUEST_TIMEOUT_SECONDS` from the root `.env` (default: 600 seconds). This is a network inactivity timeout, not a strict total generation deadline. Increase it for slower high-effort translations. A worker claim expires after the provider inactivity timeout plus a grace period.
 
@@ -113,9 +119,7 @@ record nights. Public hike summaries derive their accommodation counts from thos
 
 Managed text belongs to a field type and owner. Each Swedish and Czech unit independently records the English content fingerprint, protection, approval and technical generation metadata. Field and target revisions are write preconditions. Existing text remains available when outdated. Required, Fallback and Optional policies apply when target text is missing. Pages retain independent locale authorship and publication.
 
-Development content is inserted once outside the repository. There is no application
-seed routine or development fixture executed by migrations. Required language,
-information-card and translation configuration and assignments remains in the migration chain.
+Fresh installations contain reference content and no hikes. Synthetic development fixtures belong in tests.
 The checked-in FastAPI OpenAPI export is the frontend contract; regenerate it with
 `python scripts/export_openapi.py` and verify with `--check` after API changes.
 
@@ -154,7 +158,7 @@ The API uses `/api/translations/fields/{kind}/{name}/{owner_id}` for raw editor 
 
 `POST /api/translations/models/submit` requires a model, `authorized_count` and `confirm_paid: true`. A larger eligible workload requires fresh confirmation. Each job captures the effective configuration and is claimed and revalidated by the database-backed worker. Known recoverable failures and invalid output have at most five attempts. An uncertain provider outcome requires explicit retry with acknowledgment of possible additional charges. Active work locks its configuration, assignment and protection changes. Processing reports the latest submission per model and retains job history. Pages, ordinary saves and Garmin discovery create no paid work.
 
-Migration retains legacy translation and configuration snapshots, existing slugs and aliases, and terminal and superseded jobs. The migration carries forward reliable legacy-current stamps unless field history contradicts them. Previously outdated translations remain outdated when the stored evidence cannot establish source correspondence. The General content configuration uses the legacy region settings, with all original per-language settings and glossary records retained in the migration archive. The Hike content configuration starts unassigned. The four hike editorial field types start as Manual only.
+General content and Hike content have separate configuration and policy assignments. Preserve the effective prompts and field history independently of the archived Alpha profiles. Recreating defaults cannot reconstruct the recorded revisions or provider history.
 
 ## Hike covers
 
@@ -191,11 +195,7 @@ restore checks, and retained rollback data.
 
 ## Manually authored pages
 
-Migration `012_manual_pages` creates the `pages` definitions (About and standard
-text templates) and `page_locales`, and imports the current About biographies in
-Swedish, English, and Czech plus the Czech translation notes. The versioned
-`alembic/versions/page_content.json` is migration input, not a runtime fallback.
-Normal startup applies the migration; it never overwrites subsequent admin edits.
+The initial Beta revision supplies the About biographies, Czech translation notes and privacy policies. The API reads each locale from the database, including its independent publication and indexing choices.
 
 The admin **Pages** resource edits one `(page_key, locale)` record at a time,
 including publication and production indexing. Choose the matching content type:

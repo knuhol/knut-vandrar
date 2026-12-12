@@ -2,18 +2,21 @@
 
 from io import BytesIO
 from pathlib import Path
-from uuid import UUID
 
 from PIL import Image
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.media.encoding import optimize_images
 from knut_vandrar_backend.media.storage import publish_bytes
 from knut_vandrar_backend.models.photo import Photo, PhotoDerivative
 
-GALLERY_VARIANTS = {"thumbnail": (640, 82), "fullscreen": (2560, 82)}
-RESPONSIVE_VARIANTS = {"gallery-960": (960, 82), "gallery-1600": (1600, 82)}
+# Prefer smaller profiles when multiple files have the same encoded width.
+GALLERY_VARIANTS = {
+    "thumbnail": (640, 82),
+    "gallery-960": (960, 82),
+    "gallery-1600": (1600, 82),
+    "fullscreen": (2560, 82),
+}
+REQUIRED_VARIANTS = {"thumbnail", "fullscreen"}
 ORIGINAL_EXTENSIONS = {
     "image/jpeg": ".jpg",
     "image/png": ".png",
@@ -25,11 +28,8 @@ ORIGINAL_EXTENSIONS = {
 }
 
 
-def process_photo(
-    content: bytes, *, responsive: bool = False
-) -> tuple[dict[str, bytes], str, tuple[int, int]]:
-    profiles = GALLERY_VARIANTS | RESPONSIVE_VARIANTS if responsive else GALLERY_VARIANTS
-    derivatives, original_type = encode_gallery_images(content, profiles)
+def process_photo(content: bytes) -> tuple[dict[str, bytes], str, tuple[int, int]]:
+    derivatives, original_type = encode_gallery_images(content, GALLERY_VARIANTS)
     with Image.open(BytesIO(derivatives["fullscreen"])) as image:
         dimensions = image.size
     return derivatives, original_type, dimensions
@@ -42,23 +42,16 @@ def encode_gallery_images(
     return optimize_images(content, profiles, intermediate_bound=GALLERY_VARIANTS["fullscreen"][0])
 
 
-def photo_derivatives(db: Session, photos: list[Photo]) -> dict[UUID, list[PhotoDerivative]]:
-    rows = db.scalars(
-        select(PhotoDerivative).where(PhotoDerivative.photo_id.in_([photo.id for photo in photos]))
-    )
-    result: dict[UUID, list[PhotoDerivative]] = {}
-    for row in rows:
-        result.setdefault(row.photo_id, []).append(row)
-    return result
+def photo_derivatives(photo: Photo) -> dict[str, PhotoDerivative]:
+    if not REQUIRED_VARIANTS.issubset(photo.derivatives):
+        raise ValueError("Restore the missing photo derivative metadata from a verified backup.")
+    return photo.derivatives
 
 
-def store_responsive(db: Session, root: Path, photo: Photo, derivatives: dict[str, bytes]) -> None:
-    for kind in RESPONSIVE_VARIANTS.keys() & derivatives.keys():
-        content = derivatives[kind]
+def publish_derivatives(root: Path, derivatives: dict[str, bytes]) -> dict[str, PhotoDerivative]:
+    rows = {}
+    for kind, content in derivatives.items():
         with Image.open(BytesIO(content)) as image:
             width = image.width
-        db.add(
-            PhotoDerivative(
-                photo_id=photo.id, kind=kind, sha256=publish_bytes(root, content), width=width
-            )
-        )
+        rows[kind] = PhotoDerivative(kind=kind, sha256=publish_bytes(root, content), width=width)
+    return rows

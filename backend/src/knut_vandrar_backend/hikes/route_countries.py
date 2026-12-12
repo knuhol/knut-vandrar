@@ -53,7 +53,7 @@ def route_evidence(db: Session, hike: Hike, now: datetime) -> Iterable[Sequence[
 
     fixes = (
         original.eligible(since=start, until=until)
-        if original.legacy is not None
+        if original.normalized is not None
         else inreach_fixes(db, hike, until=until)
     )
     for fix in fixes:

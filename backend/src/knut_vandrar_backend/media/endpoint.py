@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
+from knut_vandrar_backend.database.revision import supported_schema
 from knut_vandrar_backend.database.session import create_database_engine, engine
 from knut_vandrar_backend.media.archives import write_tar, write_zip
 from knut_vandrar_backend.media.backfill_gallery import backfill_gallery
@@ -38,7 +39,6 @@ from knut_vandrar_backend.media.restore import (
     lock_cutover,
     maintenance,
     reconcile,
-    supported_schema,
 )
 from knut_vandrar_backend.media.restore_identity import RestoreOperation, require_restore_schema
 from knut_vandrar_backend.media.storage import (

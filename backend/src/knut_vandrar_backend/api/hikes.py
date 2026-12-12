@@ -25,7 +25,7 @@ from knut_vandrar_backend.api.image_uploads import (
     image_response,
 )
 from knut_vandrar_backend.api.location_reads import read_location, read_locations
-from knut_vandrar_backend.api.photos import read_gallery_page
+from knut_vandrar_backend.api.photos import read_gallery_page, require_derivatives
 from knut_vandrar_backend.api.schemas.hike import (
     CollectionHikeRead,
     CollectionMapRead,
@@ -107,7 +107,6 @@ from knut_vandrar_backend.media.covers import (
     effective_hike_cover,
 )
 from knut_vandrar_backend.media.encoding import fit_image_dimensions
-from knut_vandrar_backend.media.photos import GALLERY_VARIANTS
 from knut_vandrar_backend.media.storage import file_key, media_path
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus
@@ -561,7 +560,7 @@ def get_hike_cover_image(
     if cover is None:
         raise HTTPException(status_code=404, detail="Hike cover image not found")
     if variant == "thumbnail":
-        checksum = cover.photo.thumbnail_sha256
+        checksum = require_derivatives(cover.photo)["thumbnail"].sha256
         content_type = "image/webp"
     else:
         derivative = cover.assets.get(variant) if variant is not None else None
@@ -1062,13 +1061,13 @@ def _cover_sources(
         if key in COVER_DERIVATIVE_TYPES
     }
     photo = cover.photo
-    thumbnail = str(url.include_query_params(variant="thumbnail", v=photo.thumbnail_sha256))
-    responsive: dict[int, str] = {}
-    profiles = GALLERY_VARIANTS | COVER_VARIANTS
-    for kind in ("thumbnail", "card", "mobile", "desktop"):
-        source = thumbnail if kind == "thumbnail" else variants.get(kind)
+    preview = require_derivatives(photo)["thumbnail"]
+    thumbnail = str(url.include_query_params(variant="thumbnail", v=preview.sha256))
+    responsive = {preview.width: thumbnail}
+    for kind in ("card", "mobile", "desktop"):
+        source = variants.get(kind)
         if source is not None:
-            bound = profiles[kind][0]
+            bound = COVER_VARIANTS[kind][0]
             width, _ = fit_image_dimensions((photo.width, photo.height), bound)
             responsive.setdefault(width, source)
     return HikeCoverSources(

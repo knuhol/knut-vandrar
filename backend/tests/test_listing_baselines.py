@@ -17,7 +17,7 @@ from knut_vandrar_backend.database import dependencies
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationLogo, LocationTranslation
-from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
+from knut_vandrar_backend.models.photo import Photo, PhotoDerivative, PhotoTranslation
 from knut_vandrar_backend.models.tag import LocationTag, Tag, TagTranslation
 from tests.listing_latency import profile_catalogue
 
@@ -337,8 +337,10 @@ def test_mixed_catalogue(
                     hike_id=hike.id,
                     original_type="image/jpeg",
                     digest="a" * 64,
-                    thumbnail_sha256="b" * 64,
-                    fullscreen_sha256="c" * 64,
+                    derivatives={
+                        "thumbnail": PhotoDerivative(kind="thumbnail", sha256="b" * 64, width=1),
+                        "fullscreen": PhotoDerivative(kind="fullscreen", sha256="c" * 64, width=1),
+                    },
                     width=1,
                     height=1,
                 )

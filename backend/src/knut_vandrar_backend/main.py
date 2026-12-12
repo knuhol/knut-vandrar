@@ -39,6 +39,7 @@ from knut_vandrar_backend.api.translation_configurations import (
     router as translation_configurations_router,
 )
 from knut_vandrar_backend.api.translations import router as translations_router
+from knut_vandrar_backend.database.revision import require_current_schema
 from knut_vandrar_backend.database.session import SessionLocal, engine
 from knut_vandrar_backend.hikes.errors import (
     HikeConflict,
@@ -81,6 +82,7 @@ async def run_periodically(stop: asyncio.Event, job: Callable[[], None], interva
 
 def validate_garmin_credential() -> None:
     with SessionLocal() as db:
+        require_current_schema(db.connection())
         config = db.get(GarminSettings, 1)
         if config is not None:
             decrypt_password(config.password_ciphertext)

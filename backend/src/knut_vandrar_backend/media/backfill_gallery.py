@@ -1,4 +1,4 @@
-"""Generate missing responsive gallery images from the preserved originals."""
+"""Generate optional gallery profiles and recover exact referenced bytes from originals."""
 
 import hashlib
 from collections.abc import Callable
@@ -15,15 +15,16 @@ from knut_vandrar_backend.media.encoding import (
 )
 from knut_vandrar_backend.media.inventory import check_references
 from knut_vandrar_backend.media.photos import (
-    RESPONSIVE_VARIANTS,
+    GALLERY_VARIANTS,
     encode_gallery_images,
-    store_responsive,
+    photo_derivatives,
+    publish_derivatives,
 )
 from knut_vandrar_backend.media.progress import Meter, ProgressSink
 from knut_vandrar_backend.media.storage import file_key, media_path, publish_bytes
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.photo import Photo, PhotoDerivative
+from knut_vandrar_backend.models.photo import Photo
 
 
 def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) -> int:
@@ -35,20 +36,12 @@ def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) 
         photo = db.get(Photo, photo_id)
         if photo is None:
             return 0
-        saved = {
-            row.kind: file_key(row.sha256)
-            for row in db.scalars(
-                select(PhotoDerivative).where(
-                    PhotoDerivative.photo_id == photo_id,
-                    PhotoDerivative.kind.in_(RESPONSIVE_VARIANTS),
-                )
-            )
-        }
+        saved = {kind: file_key(row.sha256) for kind, row in photo_derivatives(photo).items()}
         _, missing, corrupt = check_references(root, set(saved.values()))
         damaged = set(missing + corrupt)
         profiles = {
             kind: profile
-            for kind, profile in RESPONSIVE_VARIANTS.items()
+            for kind, profile in GALLERY_VARIANTS.items()
             if kind not in saved or saved[kind] in damaged
         }
         if not profiles:
@@ -61,7 +54,7 @@ def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) 
             for kind in profiles:
                 if kind in saved:
                     publish_bytes(root, derivatives.pop(kind))
-            store_responsive(db, root, photo, derivatives)
+            photo.derivatives.update(publish_derivatives(root, derivatives))
         return len(profiles)
 
 

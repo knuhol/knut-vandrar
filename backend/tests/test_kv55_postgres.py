@@ -5,7 +5,6 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -32,9 +31,9 @@ from knut_vandrar_backend.tracking.ingest import ingest_fixes
 from knut_vandrar_backend.tracks.selection import change_template, validate_selection
 
 
-def upgrade_native(engine: Engine, revision: str) -> None:
+def upgrade_native(engine: Engine) -> None:
     subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", revision],
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=Path(__file__).resolve().parents[1],
         env={
             **os.environ,
@@ -48,7 +47,7 @@ def upgrade_native(engine: Engine, revision: str) -> None:
 
 
 @pytest.fixture
-def postgres(postgres_url: str, request: pytest.FixtureRequest) -> Iterator[Engine]:
+def postgres(postgres_url: str) -> Iterator[Engine]:
     url = make_url(postgres_url).set(drivername="postgresql+psycopg2")
     name = f"kv55_regression_{uuid4().hex}"
     driver = create_engine(url)
@@ -56,7 +55,7 @@ def postgres(postgres_url: str, request: pytest.FixtureRequest) -> Iterator[Engi
     with driver.connect().execution_options(isolation_level="AUTOCOMMIT") as admin:
         admin.exec_driver_sql(f"CREATE DATABASE {name}")
         try:
-            upgrade_native(engine, getattr(request, "param", "head"))
+            upgrade_native(engine)
             yield engine
         finally:
             engine.dispose()
@@ -565,6 +564,20 @@ def test_imported_evidence_identity_and_independent_source_candidates(
     with Session(postgres) as db:
         assert db.get_one(Hike, hike_id).imported_candidates["mapshare"] == updated["mapshare"]
         assert db.scalar(select(func.count()).select_from(GarminPoint)) == 0
+        assert db.get_one(HikeMapShareFile, hike_id).evidence_origin == "original-kml"
+        with pytest.raises(IntegrityError, match="not-null"), db.begin_nested():
+            db.connection().exec_driver_sql(
+                "UPDATE hike_mapshare_files SET evidence_origin = DEFAULT WHERE hike_id = %s",
+                (hike_id,),
+            )
+        with (
+            pytest.raises(IntegrityError, match="ck_hike_mapshare_files_evidence_origin"),
+            db.begin_nested(),
+        ):
+            db.connection().exec_driver_sql(
+                "UPDATE hike_mapshare_files SET evidence_origin = 'unknown' WHERE hike_id = %s",
+                (hike_id,),
+            )
         with pytest.raises(IntegrityError, match="ck_garmin_points_live_only"), db.begin_nested():
             now = datetime.now(UTC)
             db.add(
@@ -578,152 +591,3 @@ def test_imported_evidence_identity_and_independent_source_candidates(
                 )
             )
             db.flush()
-
-
-@pytest.mark.parametrize("postgres", ["059_v39_stage_metadata"], indirect=True)
-def test_v50_migrates_only_selected_pending_and_preserves_crossing_evidence(
-    postgres: Engine,
-) -> None:
-    from sqlalchemy import text
-
-    from knut_vandrar_backend.models.stage import StageCompletion
-    from knut_vandrar_backend.models.track import TrackRoute
-
-    hike_id, location, collection, outside, pending, documented = (uuid4() for _ in range(6))
-    stamp = datetime(2026, 6, 2, 9, 43, 17, tzinfo=UTC)
-    crossing = stamp + timedelta(minutes=6)
-    with Session(postgres) as db, db.begin():
-        db.add(HikingLocation(id=location))
-        db.add(TrackCollection(id=collection, location_id=location, source_id="v50", name="Scope"))
-        db.flush()
-        for position, ident in enumerate((outside, pending, documented)):
-            db.add(
-                TrackRoute(
-                    id=ident,
-                    details={},
-                    collection_id=collection,
-                    position=position,
-                    source_id=str(position),
-                    digest="b" * 64,
-                )
-            )
-        db.flush()
-        db.execute(
-            text("""
-                INSERT INTO hikes (id, location_id, status, initial_status, track_collection_id,
-                    start_stage, end_stage, route_direction)
-                VALUES (:hike, :location, 'completed', 'planned', :collection,
-                    :first, :last, 'backward')
-            """),
-            {
-                "hike": hike_id,
-                "location": location,
-                "collection": collection,
-                "first": documented,
-                "last": pending,
-            },
-        )
-        db.execute(
-            text("""
-            INSERT INTO stage_completions (hike_id, track_id, override_status, override_at,
-                automatic_at, recorded_crossing_at)
-            VALUES (:hike, :track, :status, :stamp, :crossing, :crossing)
-        """),
-            [
-                {
-                    "hike": hike_id,
-                    "track": outside,
-                    "status": "pending",
-                    "stamp": None,
-                    "crossing": None,
-                },
-                {
-                    "hike": hike_id,
-                    "track": pending,
-                    "status": "pending",
-                    "stamp": None,
-                    "crossing": None,
-                },
-                {
-                    "hike": hike_id,
-                    "track": documented,
-                    "status": "completed",
-                    "stamp": stamp,
-                    "crossing": crossing,
-                },
-            ],
-        )
-    upgrade_native(postgres, "head")
-    with Session(postgres) as db:
-        saved = {row.track_id: row for row in db.scalars(select(StageCompletion))}
-        assert set(saved) == {outside, pending, documented}
-        assert saved[outside].override_status == "pending"
-        assert saved[pending].override_status == "completed" and saved[pending].override_at is None
-        assert all(row.completion_documented for row in saved.values())
-        assert saved[documented].override_at == stamp
-        assert saved[documented].automatic_at == saved[documented].recorded_crossing_at == crossing
-
-
-@pytest.mark.parametrize("postgres", ["063_live_tracking_only"], indirect=True)
-def test_mapshare_privacy_migration_is_atomic_and_preserves_settings(
-    postgres: Engine, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from cryptography.fernet import Fernet
-    from pydantic import SecretStr
-    from sqlalchemy import inspect
-
-    from knut_vandrar_backend.models.tracking import GarminSettings
-    from knut_vandrar_backend.settings import settings
-    from knut_vandrar_backend.tracking import credentials
-
-    key_name = "GARMIN_MAPSHARE_ENCRYPTION_KEY"
-    fake_password = "synthetic-migration-fixture"
-    old_digest = "ab" * 32
-    with postgres.begin() as db:
-        db.exec_driver_sql(
-            "INSERT INTO garmin_settings (id, password, active, tracking_interval_minutes, "
-            "poll_target, verification) VALUES (1, %s, TRUE, 15, %s, "
-            "json_build_object('revision', %s, 'field_test', json_build_object('revision', %s)))",
-            (fake_password, old_digest, old_digest, old_digest),
-        )
-
-    for invalid in ("", "invalid-format"):
-        monkeypatch.setenv(key_name, invalid)
-        with pytest.raises(subprocess.CalledProcessError):
-            upgrade_native(postgres, "head")
-        with postgres.connect() as db:
-            columns = {column["name"] for column in inspect(db).get_columns("garmin_settings")}
-            assert "password_ciphertext" not in columns and {"password", "active"} <= columns
-            assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == (
-                "063_live_tracking_only"
-            )
-            assert db.exec_driver_sql("SELECT password FROM garmin_settings").scalar_one() == (
-                fake_password
-            )
-
-    key = Fernet.generate_key()
-    monkeypatch.setenv(key_name, key.decode("ascii"))
-    monkeypatch.setattr(
-        credentials,
-        "settings",
-        replace(settings, garmin_encryption_key=SecretStr(key.decode("ascii"))),
-    )
-    upgrade_native(postgres, "head")
-    upgrade_native(postgres, "head")
-    with Session(postgres) as db:
-        config = db.get_one(GarminSettings, 1)
-        assert config.password == fake_password
-        assert config.password_ciphertext and fake_password not in config.password_ciphertext
-        assert config.tracking_interval_minutes == 15
-        marker = credentials.protect_revision(old_digest)
-        assert config.poll_target == marker
-        assert config.verification == {"revision": marker, "field_test": {"revision": marker}}
-        assert not {"password", "active"} & {
-            column["name"] for column in inspect(db.connection()).get_columns("garmin_settings")
-        }
-        assert (
-            db.connection()
-            .exec_driver_sql("SELECT count(*) FROM info_card_types WHERE type = 'live_position'")
-            .scalar_one()
-            == 0
-        )

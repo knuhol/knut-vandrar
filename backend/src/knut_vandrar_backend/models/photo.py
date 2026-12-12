@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, attribute_keyed_dict, mapped_column, relationship
 
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.models.location import Authored, Localized
@@ -27,10 +27,11 @@ class Photo(Authored, Base):
     featured_slot: Mapped[int | None] = mapped_column(Integer)
     original_type: Mapped[str] = mapped_column(String(100))
     digest: Mapped[str] = mapped_column(String(64))
-    thumbnail_sha256: Mapped[str] = mapped_column(String(64))
-    fullscreen_sha256: Mapped[str] = mapped_column(String(64))
     width: Mapped[int] = mapped_column(Integer)
     height: Mapped[int] = mapped_column(Integer)
+    derivatives: Mapped[dict[str, "PhotoDerivative"]] = relationship(
+        collection_class=attribute_keyed_dict("kind"), cascade="all, delete-orphan", lazy="selectin"
+    )
 
 
 class PhotoDerivative(Base):

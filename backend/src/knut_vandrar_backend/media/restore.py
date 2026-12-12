@@ -6,8 +6,6 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
-from alembic.config import Config
-from alembic.script import ScriptDirectory
 from sqlalchemy import URL, Connection, text
 
 from knut_vandrar_backend.database.session import create_database_engine
@@ -15,13 +13,6 @@ from knut_vandrar_backend.media.restore_identity import RestoreOperation
 
 RESTORE_LOCK = 0x4B565244
 MARKER = "knut-vandrar restore v1 "
-
-
-def supported_schema() -> str:
-    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
-    if head is None:
-        raise ValueError("The destination application has no Alembic revision")
-    return head
 
 
 def databases(db: Connection, operation: RestoreOperation) -> dict[str, tuple[int, str | None]]:

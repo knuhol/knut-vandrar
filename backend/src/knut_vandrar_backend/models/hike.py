@@ -322,7 +322,7 @@ class HikeInfoCard(Base):
     type: Mapped[str] = mapped_column(
         String(50), ForeignKey("info_card_types.type", ondelete="RESTRICT"), nullable=False
     )
-    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     data: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

@@ -48,6 +48,6 @@ hike's recorded revision or lifecycle has changed. Locator covers use the
 same verified country list. Route files and observations remain in their
 existing sources.
 
-The backend schema requires Alembic revision `065_hike_route_countries` or later.
+The initial Beta schema retains the route-country records, inputs and computation status.
 The refresh worker populates the projection after startup from the stored route
 evidence. The country boundary datasets ship with the application.

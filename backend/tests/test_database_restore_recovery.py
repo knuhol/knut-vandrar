@@ -15,6 +15,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import Connection, create_engine, event, text
 
+from knut_vandrar_backend.database.revision import supported_schema
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.media import endpoint
 from knut_vandrar_backend.media.cli import Endpoint, database_restore, reconcile_restore
@@ -22,7 +23,7 @@ from knut_vandrar_backend.media.database_backup import write_database_zip
 from knut_vandrar_backend.media.manifest import Manifest
 from knut_vandrar_backend.media.presentation import Reporter
 from knut_vandrar_backend.media.progress import Progress
-from knut_vandrar_backend.media.restore import maintenance, supported_schema
+from knut_vandrar_backend.media.restore import maintenance
 from knut_vandrar_backend.media.restore_identity import RestoreOperation
 from tests import test_media_transaction_recovery as media_recovery
 from tests.test_media_transaction_recovery import ENDPOINT, Native
@@ -96,7 +97,8 @@ def archive(
     ("revision", "declared", "message"),
     [
         ("055_unified_tags", "055_unified_tags", "is incompatible"),
-        ("057_future", "057_future", "is incompatible"),
+        ("065_hike_route_countries", "065_hike_route_countries", "is incompatible"),
+        ("beta_future", "beta_future", "is incompatible"),
         ("055_unified_tags", HEAD, "differs from PostgreSQL dump schema"),
         ("", HEAD, "exactly one valid Alembic revision"),
     ],

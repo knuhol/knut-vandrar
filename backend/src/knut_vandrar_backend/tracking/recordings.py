@@ -17,7 +17,7 @@ from knut_vandrar_backend.maps.geometry import track_bytes
 from knut_vandrar_backend.maps.progress import route_metrics
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.tracking import HikeLegacyEvidence, HikeRecordedFile
+from knut_vandrar_backend.models.tracking import HikeNormalizedEvidence, HikeRecordedFile
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracks.gpx import NS, parse_gpx, recording_time, store
 from knut_vandrar_backend.tracks.import_zip import read_gpx_archive
@@ -230,8 +230,8 @@ def replace_recording(db: Session, hike: Hike, parts: list[RecordingPart], root:
     if parts:
         protect_transaction(db, root)
     db.execute(delete(HikeRecordedFile).where(HikeRecordedFile.hike_id == hike.id))
-    if legacy := db.get(HikeLegacyEvidence, (hike.id, "recorded")):
-        db.delete(legacy)
+    if normalized := db.get(HikeNormalizedEvidence, (hike.id, "recorded")):
+        db.delete(normalized)
     for position, part in enumerate(parts):
         db.add(
             HikeRecordedFile(
