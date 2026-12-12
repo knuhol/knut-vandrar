@@ -278,6 +278,7 @@ export function OvernightReview({
             component="section"
             aria-label={labels.nearby}
             spacing={0.75}
+            useFlexGap
             className={styles.nearby}
           >
             <Typography component="h4" variant="subtitle2" color="text.secondary">

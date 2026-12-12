@@ -209,7 +209,7 @@ export function TranslationPopover({
         }}
         className={styles.panel}
       >
-        <Stack spacing={1.5}>
+        <Stack spacing={1.5} useFlexGap>
           <Box>
             <Stack direction="row" className={styles.header}>
               <Typography className={styles.language}>{language}</Typography>
