@@ -60,9 +60,13 @@ def require_snapshot(db: Connection) -> None:
         raise ValueError("source-revision")
 
 
-def _check_definitions(db: Connection) -> None:
-    with Path(__file__).with_name("objects.toml").open("rb") as source:
-        expected = tomllib.load(source)
+with Path(__file__).with_name("objects.toml").open("rb") as source:
+    DEFINITIONS = tomllib.load(source)
+
+
+def native_definitions(db: Connection) -> tuple[list[str], dict[str, str], dict[str, str]]:
+    """Read physical definitions, including constraints absent from ORM comparisons."""
+    restored: dict[str, str] = DEFINITIONS["restored"]
     indexes = db.execute(
         text("""
         SELECT replace(pg_get_indexdef(i.indexrelid), ' ON ' || quote_ident(current_schema()) || '.', ' ON ')
@@ -71,8 +75,6 @@ def _check_definitions(db: Connection) -> None:
             AND i.indisvalid AND i.indisready AND i.indislive
     """)
     )
-    if sorted(indexes.scalars()) != expected["indexes"]:
-        raise ValueError("index-map")
     # PostgreSQL 18 also exposes NOT NULL as constraints. Column nullability is checked separately.
     constraints = db.execute(
         text("""
@@ -81,8 +83,6 @@ def _check_definitions(db: Connection) -> None:
         WHERE c.relnamespace = current_schema()::regnamespace AND p.contype <> 'n'
     """)
     )
-    if {key: value for key, value in constraints} != expected["constraints"]:
-        raise ValueError("constraint-map")
     defaults = db.execute(
         text("""
         SELECT c.relname || '.' || a.attname, pg_get_expr(d.adbin, d.adrelid)
@@ -91,7 +91,20 @@ def _check_definitions(db: Connection) -> None:
         WHERE c.relnamespace = current_schema()::regnamespace
     """)
     )
-    if {key: value for key, value in defaults} != expected["defaults"]:
+    return (
+        sorted(restored.get(value, value) for value in indexes.scalars()),
+        {key: restored.get(value, value) for key, value in constraints},
+        {key: value for key, value in defaults},
+    )
+
+
+def _check_definitions(db: Connection) -> None:
+    indexes, constraints, defaults = native_definitions(db)
+    if indexes != DEFINITIONS["indexes"]:
+        raise ValueError("index-map")
+    if constraints != DEFINITIONS["constraints"]:
+        raise ValueError("constraint-map")
+    if defaults != DEFINITIONS["defaults"]:
         raise ValueError("default-map")
 
 

@@ -16,7 +16,7 @@ from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationTranslation,
 )
-from knut_vandrar_backend.models.photo import Photo
+from knut_vandrar_backend.models.photo import Photo, PhotoDerivative
 
 
 @pytest.mark.parametrize("lane", ["sqlite", "postgres"])
@@ -130,12 +130,18 @@ def test_compact_collection_loads_one_derivative_set_per_500_covers(
                     "hike_id": key,
                     "original_type": "image/jpeg",
                     "digest": "a" * 64,
-                    "thumbnail_sha256": "b" * 64,
-                    "fullscreen_sha256": "c" * 64,
                     "width": 640,
                     "height": 480,
                 }
                 for key in ids
+            ],
+        )
+        db.execute(
+            insert(PhotoDerivative),
+            [
+                {"photo_id": key, "kind": kind, "width": 640, "sha256": digest * 64}
+                for key in ids
+                for kind, digest in (("thumbnail", "b"), ("fullscreen", "c"))
             ],
         )
         db.execute(
@@ -169,6 +175,10 @@ def test_compact_collection_loads_one_derivative_set_per_500_covers(
         rows = response.json()
         assert [row["id"] for row in rows] == [str(key) for key in ids[:size]]
         assert rows[-1]["cover_sources"]["card"].endswith(f"variant=card&v={'e' * 64}")
+        assert rows[-1]["cover_sources"]["thumbnail"].endswith(f"variant=thumbnail&v={'b' * 64}")
+        assert (
+            sum("FROM hike_photo_derivatives" in statement for statement in statements) == batches
+        )
         assert (
             sum("FROM hike_cover_derivatives" in statement for statement in statements) == batches
         )

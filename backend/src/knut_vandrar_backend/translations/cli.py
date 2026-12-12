@@ -19,12 +19,14 @@ def main() -> int:
     if args.authorized_count < 1:
         parser.error("--authorized-count must be positive")
 
+    from knut_vandrar_backend.database.revision import require_current_schema
     from knut_vandrar_backend.database.session import SessionLocal
     from knut_vandrar_backend.translations.field_queue import WorkloadExpanded, enqueue_model
     from knut_vandrar_backend.translations.model_catalog import ModelCapabilityError
 
     try:
         with SessionLocal.begin() as db:
+            require_current_schema(db.connection())
             queued, skipped = enqueue_model(db, args.model, args.authorized_count)
     except (WorkloadExpanded, ModelCapabilityError) as exc:
         parser.error(str(exc))

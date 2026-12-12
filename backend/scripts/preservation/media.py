@@ -9,7 +9,6 @@ from uuid import UUID
 from PIL import Image
 from sqlalchemy import Connection, text
 
-from knut_vandrar_backend.media.inventory import media_references
 from knut_vandrar_backend.media.storage import MediaKind, file_key
 from scripts.preservation.catalogue import REVISION, TABLES, require_snapshot
 from scripts.preservation.evidence import Evidence, capture_files
@@ -192,6 +191,37 @@ def _logos(db: Connection) -> Iterator[Evidence]:
             size=row.size,
             lineage=row.content_type,
         )
+
+
+def media_references(db: Connection) -> tuple[str, set[str]]:
+    schema = db.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    images = db.scalars(
+        text("""
+        SELECT digest FROM hike_photos
+        UNION SELECT thumbnail_sha256 FROM hike_photos
+        UNION SELECT fullscreen_sha256 FROM hike_photos
+        UNION SELECT sha256 FROM hike_photo_derivatives
+        UNION SELECT sha256 FROM hike_covers
+        UNION SELECT sha256 FROM hike_cover_derivatives
+    """)
+    )
+    routes = db.scalars(
+        text("""
+        SELECT digest FROM track_routes
+        UNION SELECT digest FROM hike_recorded_files
+    """)
+    )
+    keys = {file_key(digest) for digest in images}
+    keys.update(file_key(digest, kind="tracks") for digest in routes)
+    keys.update(
+        file_key(digest, kind="mapshare")
+        for digest in db.scalars(text("SELECT DISTINCT digest FROM hike_mapshare_files"))
+    )
+    keys.update(
+        file_key(digest, kind="legacy-evidence")
+        for digest in db.scalars(text("SELECT DISTINCT digest FROM hike_legacy_evidence"))
+    )
+    return schema, keys
 
 
 def capture_media(

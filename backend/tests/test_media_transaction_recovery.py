@@ -269,7 +269,8 @@ def worker(phase: str, kind: str) -> None:
         elif kind == "cover":
             set_cover(HIKE, PhotoCoverWrite(photo_id=OTHER, expected=PHOTO), db)
         else:
-            with TemporaryDirectory(dir=settings.media_root) as directory:
+            # Construct the incoming GPX outside the destination, which may not exist yet.
+            with TemporaryDirectory() as directory:
                 manifest, data = export(Path(directory))
                 data["collection"]["route_names"] = ["Trail 7A ←"]
                 route = manifest.parent / data["routes"][0]["filename"]

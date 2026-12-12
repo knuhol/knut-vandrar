@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from knut_vandrar_backend.models.enums import PageKey, PageTemplate
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.page import PageDefinition, PageLocale
-from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
+from knut_vandrar_backend.models.photo import Photo, PhotoDerivative, PhotoTranslation
 from knut_vandrar_backend.models.track import TrackCollection
 from tests.helpers import _db_session
 
@@ -48,6 +48,20 @@ def test_search_matches_names_and_named_relations_in_both_directions(
     assert editor_client.get(path, params={"q": "_"}).json() == []
 
 
+def _search_photo(hike_id: UUID) -> Photo:
+    return Photo(
+        hike_id=hike_id,
+        original_type="image/jpeg",
+        digest="a" * 64,
+        derivatives={
+            "thumbnail": PhotoDerivative(kind="thumbnail", sha256="b" * 64, width=1),
+            "fullscreen": PhotoDerivative(kind="fullscreen", sha256="c" * 64, width=1),
+        },
+        width=1,
+        height=1,
+    )
+
+
 def test_search_preserves_location_kinds_child_owners_and_page_variants(
     editor_client: TestClient,
 ) -> None:
@@ -58,15 +72,7 @@ def test_search_preserves_location_kinds_child_owners_and_page_variants(
         hike = Hike(location_id=UUID(trail["id"]))
         db.add_all([hike, PageDefinition(key=PageKey.ABOUT, template=PageTemplate.ABOUT)])
         db.flush()
-        photo = Photo(
-            hike_id=hike.id,
-            original_type="image/jpeg",
-            digest="a" * 64,
-            thumbnail_sha256="b" * 64,
-            fullscreen_sha256="c" * 64,
-            width=1,
-            height=1,
-        )
+        photo = _search_photo(hike.id)
         db.add(photo)
         db.flush()
         db.add_all(
@@ -216,15 +222,7 @@ def test_photo_search_uses_same_title_projection_in_all_languages(
         hike = Hike()
         db.add(hike)
         db.flush()
-        photo = Photo(
-            hike_id=hike.id,
-            original_type="image/jpeg",
-            digest="a" * 64,
-            thumbnail_sha256="b" * 64,
-            fullscreen_sha256="c" * 64,
-            width=1,
-            height=1,
-        )
+        photo = _search_photo(hike.id)
         db.add(photo)
         db.flush()
         db.add_all(

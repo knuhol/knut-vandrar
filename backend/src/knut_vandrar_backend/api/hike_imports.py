@@ -40,7 +40,7 @@ from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import LocationTranslation
 from knut_vandrar_backend.models.track import TrackCollection
-from knut_vandrar_backend.models.tracking import HikeLegacyEvidence, HikeMapShareFile
+from knut_vandrar_backend.models.tracking import HikeMapShareFile, HikeNormalizedEvidence
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE, settings
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.tracking.garmin import Fix
@@ -515,13 +515,14 @@ def dataset_state(hike_id: UUID, db: DatabaseSession) -> DatasetState:
         raise HTTPException(404, "Hike not found.")
 
     recorded = bool(recorded_files(db, hike.id))
-    mapshare = db.get(HikeMapShareFile, hike.id) is not None
+    mapshare = db.get(HikeMapShareFile, hike.id)
     return DatasetState(
-        recorded=recorded or db.get(HikeLegacyEvidence, (hike.id, "recorded")) is not None,
-        mapshare=mapshare or db.get(HikeLegacyEvidence, (hike.id, "mapshare")) is not None,
+        recorded=recorded or db.get(HikeNormalizedEvidence, (hike.id, "recorded")) is not None,
+        mapshare=mapshare is not None
+        or db.get(HikeNormalizedEvidence, (hike.id, "mapshare")) is not None,
         mapshare_locked=has_raw_live(db, hike),
         recorded_original=recorded,
-        mapshare_original=mapshare,
+        mapshare_original=mapshare is not None and mapshare.evidence_origin == "original-kml",
     )
 
 

@@ -3,7 +3,6 @@
 import os
 import stat
 from collections.abc import Iterator
-from dataclasses import replace
 from ipaddress import ip_address
 from pathlib import Path
 from uuid import uuid4
@@ -11,13 +10,12 @@ from uuid import uuid4
 import pytest
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
-from knut_vandrar_backend import settings as config
 from knut_vandrar_backend.database import dependencies
 from knut_vandrar_backend.main import app
 
@@ -100,32 +98,44 @@ def postgres_url() -> str:
 
 
 @pytest.fixture
-def migrated_postgres(
-    postgres_url: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> Iterator[sessionmaker[Session]]:
+def empty_postgres(postgres_url: str) -> Iterator[Engine]:
     schema = f"kv_test_{uuid4().hex}"
     admin = create_engine(postgres_url)
     with admin.begin() as connection:
         connection.execute(text(f"CREATE SCHEMA {schema}"))
     engine = create_engine(admin.url.update_query_dict({"options": f"-csearch_path={schema}"}))
     try:
-        with monkeypatch.context() as patch:
-            patch.setattr(
-                config,
-                "settings",
-                replace(
-                    config.settings,
-                    database_url=engine.url,
-                    media_root=tmp_path / "migration-media",
-                ),
-            )
-            command.upgrade(Config("alembic.ini"), "head")
-        yield sessionmaker(bind=engine, autoflush=False)
+        yield engine
     finally:
         engine.dispose()
         with admin.begin() as connection:
             connection.execute(text(f"DROP SCHEMA {schema} CASCADE"))
         admin.dispose()
+
+
+@pytest.fixture
+def migrated_postgres(empty_postgres: Engine) -> sessionmaker[Session]:
+    with empty_postgres.begin() as connection:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")
+    return sessionmaker(bind=empty_postgres, autoflush=False)
+
+
+@pytest.fixture
+def alpha_postgres(empty_postgres: Engine) -> Engine:
+    """Load the historical schema independently of the active migration and ORM."""
+    fixture = Path(__file__).parent / "fixtures/alpha_065.sql"
+    with empty_postgres.begin() as db:
+        db.exec_driver_sql(fixture.read_text())
+        db.exec_driver_sql("INSERT INTO alembic_version VALUES ('065_hike_route_countries')")
+        db.exec_driver_sql("INSERT INTO languages (code, name) VALUES ('sv', 'Swedish')")
+        db.exec_driver_sql("""
+            INSERT INTO legacy_translation_configuration_snapshots (profile_id, profile, glossary)
+            SELECT gen_random_uuid(), jsonb_build_object('seed', n), '[]'
+            FROM generate_series(1, 12) AS n
+        """)
+    return empty_postgres
 
 
 @pytest.fixture

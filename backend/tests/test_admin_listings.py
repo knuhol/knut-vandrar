@@ -116,8 +116,9 @@ def test_hikes_keep_drafts_and_use_card_and_photo_thumbnails(editor_client: Test
     aborted = editor_client.get(f"{LISTINGS}/hikes", params={"status": "aborted"}).json()["items"]
     assert [row["id"] for row in aborted] == [str(draft_id)]
 
-    photos = editor_client.get(f"{LISTINGS}/photos", params={"q": "highlands"}).json()["items"]
-    by_id = {row["id"]: row for row in photos}
+    photos = editor_client.get(f"{LISTINGS}/photos", params={"q": "highlands"}).json()
+    assert photos["total"] == len(photos["items"]) == 2
+    by_id = {row["id"]: row for row in photos["items"]}
     assert set(by_id) == {cover["cover_photo_id"], photo["id"]}
     assert by_id[photo["id"]]["thumbnail_url"] == photo["thumbnail_url"]
     assert editor_client.get(photo["thumbnail_url"]).headers["content-type"] == "image/webp"

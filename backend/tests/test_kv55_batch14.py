@@ -138,6 +138,7 @@ def test_original_kml_and_gpx_commit_together_and_survive_failed_replacement(
         gpx = db.scalar(select(HikeRecordedFile).where(HikeRecordedFile.hike_id == identity))
         assert kml is not None and gpx is not None
         assert kml.filename == "original.kml"
+        assert kml.evidence_origin == "original-kml"
         assert (
             media_path(tmp_path / "media", file_key(kml.digest, kind="mapshare")).read_bytes()
             == original
@@ -145,6 +146,51 @@ def test_original_kml_and_gpx_commit_together_and_survive_failed_replacement(
         assert (
             media_path(tmp_path / "media", file_key(gpx.digest, kind="tracks")).read_bytes() == GPX
         )
+
+
+def test_recovered_kml_stays_recovered_until_distinct_upload(editor_client: TestClient) -> None:
+    raw = _kml(_fix(0, 15), _fix(30, 15.01))
+    result = draft(
+        editor_client, location(editor_client), status="completed", mapshare=file(raw, "route.kml")
+    )
+    hike_id = UUID(result["id"])
+    path = f"/api/hike-imports/{hike_id}/datasets"
+    with app.state.testing_session_local.begin() as db:
+        saved = db.get_one(HikeMapShareFile, hike_id)
+        saved.evidence_origin = "recovered-kml"
+        digest, retrieved = saved.digest, saved.retrieved_at
+
+    def upload(data: bytes) -> None:
+        response = editor_client.put(
+            path + "/mapshare",
+            json={
+                "expected": editor_client.get(f"/api/hikes/{hike_id}").json()[
+                    "publication_revision"
+                ],
+                "request_id": str(uuid4()),
+                "file": file(data, "original.kml"),
+            },
+        )
+        assert response.is_success, response.text
+
+    upload(raw)
+    state = editor_client.get(path).json()
+    assert state["mapshare"] is True and state["mapshare_original"] is False
+    with app.state.testing_session_local() as db:
+        recovered = db.get_one(HikeMapShareFile, hike_id)
+        assert (
+            recovered.evidence_origin,
+            recovered.digest,
+            recovered.retrieved_at,
+            recovered.filename,
+        ) == ("recovered-kml", digest, retrieved, "route.kml")
+
+    upload(_kml(_fix(0, 15), _fix(45, 15.03)))
+    assert editor_client.get(path).json()["mapshare_original"] is True
+    with app.state.testing_session_local() as db:
+        original = db.get_one(HikeMapShareFile, hike_id)
+        assert original.evidence_origin == "original-kml"
+        assert original.digest != digest
 
 
 def test_route_upload_requests_are_bounded_before_parsing(editor_client: TestClient) -> None:

@@ -5,7 +5,6 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import Connection, Engine, text
-from sqlalchemy.orm import Session, sessionmaker
 
 from scripts.preservation.catalogue import TABLES, check_catalogue
 from scripts.preservation.rows import compare_rows, sequence_state, source_rows, source_snapshot
@@ -94,9 +93,8 @@ def seed(db: Connection) -> None:
     )
 
 
-def test_native_projection_detects_each_loss(migrated_postgres: sessionmaker[Session]) -> None:
-    engine = migrated_postgres.kw["bind"]
-    assert isinstance(engine, Engine)
+def test_native_projection_detects_each_loss(alpha_postgres: Engine) -> None:
+    engine = alpha_postgres
     with engine.begin() as writer:
         seed(writer)
     profiles = "legacy_translation_configuration_snapshots"
@@ -154,10 +152,9 @@ def test_native_projection_detects_each_loss(migrated_postgres: sessionmaker[Ses
 
 
 def test_rejects_nonrepeatable_reads_and_unmapped_native_changes(
-    migrated_postgres: sessionmaker[Session],
+    alpha_postgres: Engine,
 ) -> None:
-    engine = migrated_postgres.kw["bind"]
-    assert isinstance(engine, Engine)
+    engine = alpha_postgres
     with engine.connect() as db, db.begin():
         db.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ ONLY")
         with pytest.raises(ValueError, match="repeatable source snapshot"):
@@ -167,6 +164,18 @@ def test_rejects_nonrepeatable_reads_and_unmapped_native_changes(
     for statement, reason in (
         ("CREATE INDEX synthetic_extra ON hikes(time_zone)", "index-map"),
         ("ALTER TABLE hikes ADD CHECK (time_zone <> '')", "constraint-map"),
+        (
+            "ALTER TABLE hike_legacy_evidence DROP CONSTRAINT ck_legacy_evidence_source, "
+            "ADD CONSTRAINT ck_legacy_evidence_source CHECK (source IN ('recorded','bogus'))",
+            "constraint-map",
+        ),
+        (
+            "DROP INDEX uq_translation_jobs_active_field; "
+            "CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs "
+            "(field_type,entity_id,target_locale) WHERE field_type IS NOT NULL "
+            "AND status IN ('queued','failed')",
+            "index-map",
+        ),
         ("ALTER TABLE hikes ALTER COLUMN time_zone SET DEFAULT 'UTC'", "default-map"),
         ("ALTER TABLE hikes ENABLE ROW LEVEL SECURITY", "unmapped-object"),
         ("ALTER TABLE hikes FORCE ROW LEVEL SECURITY", "unmapped-object"),

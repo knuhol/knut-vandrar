@@ -7,19 +7,8 @@ from uuid import UUID
 import pytest
 from PIL import Image
 from sqlalchemy import Connection, Engine, text
-from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.media.storage import publish_bytes
-from knut_vandrar_backend.models.enums import HikeStatus, LocationKind
-from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeCoverDerivative
-from knut_vandrar_backend.models.location import HikingLocation, LocationLogo
-from knut_vandrar_backend.models.photo import Photo, PhotoDerivative
-from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
-from knut_vandrar_backend.models.tracking import (
-    HikeLegacyEvidence,
-    HikeMapShareFile,
-    HikeRecordedFile,
-)
 from scripts.preservation import media
 from scripts.preservation.catalogue import REVISION
 from scripts.preservation.evidence import Evidence, compare_evidence
@@ -60,9 +49,8 @@ def raster(width: int, codec: str) -> bytes:
 
 
 @pytest.fixture
-def store(migrated_postgres: sessionmaker[Session], tmp_path: Path) -> Store:
-    engine = migrated_postgres.kw["bind"]
-    assert isinstance(engine, Engine)
+def store(alpha_postgres: Engine, tmp_path: Path) -> Store:
+    engine = alpha_postgres
     root = tmp_path / "matched-media"
     root.mkdir()
     original = publish_bytes(root, raster(34, "PNG"))
@@ -72,68 +60,73 @@ def store(migrated_postgres: sessionmaker[Session], tmp_path: Path) -> Store:
     gpx = publish_bytes(root, b"<gpx/>", kind="tracks")
     kml = publish_bytes(root, b"<kml/>", kind="mapshare")
     normalized = publish_bytes(root, b'{"id":"test-fix"}\n', kind="legacy-evidence")
-    with migrated_postgres.begin() as s:
-        s.add_all(
-            [
-                Hike(id=uid, status=HikeStatus.PLANNED, initial_status=HikeStatus.PLANNED)
-                for uid in (HIKE, NEIGHBOR)
-            ]
-        )
-        s.add(HikingLocation(id=LOCATION, kind=LocationKind.TRAIL))
-        s.flush()
-        s.add(
-            TrackCollection(
-                id=COLLECTION, hike_id=HIKE, source_id="fixture", name="Ridge", details={}
-            )
-        )
+    # Historical rows use the frozen column names and never import the Beta ORM.
+    logo = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
+    with engine.begin() as db:
         for photo_id, hike_id, position in [(PHOTO, HIKE, 2), (OTHER_PHOTO, NEIGHBOR, 8)]:
-            s.add(
-                Photo(
-                    id=photo_id,
-                    hike_id=hike_id,
-                    sort_order=position,
-                    featured_slot=1,
-                    original_type="image/png",
-                    digest=original,
-                    thumbnail_sha256=thumb,
-                    fullscreen_sha256=fullscreen,
-                    width=29,
-                    height=4,
-                )
+            db.execute(
+                text("""
+                INSERT INTO hikes (id, status, initial_status)
+                VALUES (:id, 'planned', 'planned')
+            """),
+                {"id": hike_id},
             )
-        s.flush()
-        s.add(HikeCover(hike_id=HIKE, photo_id=PHOTO, content_type="image/webp", sha256=fullscreen))
-        s.add(PhotoDerivative(photo_id=PHOTO, kind="gallery-960", width=13, sha256=responsive))
-        s.add(
-            TrackRoute(
-                id=ROUTE,
-                collection_id=COLLECTION,
-                source_id="part",
-                details={},
-                overrides={},
-                digest=gpx,
-                position=3,
+            db.execute(
+                text("""
+                INSERT INTO hike_photos (id, hike_id, sort_order, featured_slot, original_type,
+                    digest, thumbnail_sha256, fullscreen_sha256, width, height)
+                VALUES (:photo, :hike, :position, 1, 'image/png', :original, :thumb, :full, 29, 4)
+            """),
+                {
+                    "photo": photo_id,
+                    "hike": hike_id,
+                    "position": position,
+                    "original": original,
+                    "thumb": thumb,
+                    "full": fullscreen,
+                },
             )
-        )
-        s.add(HikeRecordedFile(hike_id=HIKE, position=5, filename="recording.gpx", digest=gpx))
-        s.add_all(
-            [
-                HikeMapShareFile(hike_id=uid, filename="same.kml", digest=kml)
-                for uid in (HIKE, NEIGHBOR)
-            ]
-        )
-        s.add(HikeLegacyEvidence(hike_id=HIKE, source="recorded", digest=normalized))
-        logo = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
-        s.add(
-            LocationLogo(
-                location_id=LOCATION,
-                content_type="image/svg+xml",
-                content=logo,
-                sha256=sha256(logo).hexdigest(),
+            db.execute(
+                text("""
+                INSERT INTO hike_mapshare_files (hike_id, filename, digest)
+                VALUES (:hike, 'same.kml', :kml)
+            """),
+                {"hike": hike_id, "kml": kml},
             )
+        db.execute(
+            text("""
+            INSERT INTO hiking_locations (id) VALUES (:location);
+            INSERT INTO location_logos (location_id, content_type, content, sha256)
+                VALUES (:location, 'image/svg+xml', :logo, :logo_digest);
+            INSERT INTO track_collections (id, hike_id, source_id, name, details)
+                VALUES (:collection, :hike, 'fixture', 'Ridge', '{}');
+            INSERT INTO track_routes (id, collection_id, source_id, details, overrides, digest, position)
+                VALUES (:route, :collection, 'part', '{}', '{}', :gpx, 3);
+            INSERT INTO hike_recorded_files (hike_id, position, filename, digest)
+                VALUES (:hike, 5, 'recording.gpx', :gpx);
+            INSERT INTO hike_legacy_evidence (hike_id, source, digest)
+                VALUES (:hike, 'recorded', :normalized);
+            INSERT INTO hike_covers (hike_id, photo_id, content_type, sha256)
+                VALUES (:hike, :photo, 'image/webp', :full);
+            INSERT INTO hike_photo_derivatives (photo_id, kind, width, sha256)
+                VALUES (:photo, 'gallery-960', 13, :responsive);
+            INSERT INTO hike_cover_derivatives (hike_id, kind, sha256)
+                VALUES (:hike, 'desktop', :responsive)
+        """),
+            {
+                "location": LOCATION,
+                "logo": logo,
+                "logo_digest": sha256(logo).hexdigest(),
+                "collection": COLLECTION,
+                "hike": HIKE,
+                "route": ROUTE,
+                "gpx": gpx,
+                "normalized": normalized,
+                "photo": PHOTO,
+                "full": fullscreen,
+                "responsive": responsive,
+            },
         )
-        s.flush()
-        s.add(HikeCoverDerivative(hike_id=HIKE, kind="desktop", sha256=responsive))
     return Store(engine, root, kml)
 
 

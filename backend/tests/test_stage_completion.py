@@ -21,7 +21,6 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages.service import reconcile
 from knut_vandrar_backend.tracking import routes
 from knut_vandrar_backend.tracks.gpx import store, track_path
-from scripts.transfer_kv55 import protect_archived_stage_result
 from tests.test_garmin_tracking import START, _fix, _kml
 
 
@@ -128,28 +127,6 @@ def test_stage_results_survive_missing_and_restored_route_media(
     assert datetime.fromisoformat(stages[2]["completion_at"]) == retained_time
 
 
-@pytest.mark.parametrize(
-    ("hike_status", "expected_status"),
-    [("aborted", "pending"), ("completed", "completed")],
-)
-def test_archived_stage_without_time_preserves_legacy_status(
-    hike_status: str, expected_status: str
-) -> None:
-    stage = {
-        "automatic_at": None,
-        "override_status": None,
-        "override_date": None,
-        "override_at": None,
-    }
-    protect_archived_stage_result(stage, hike_status)
-    assert stage == {
-        "automatic_at": None,
-        "override_status": expected_status,
-        "override_date": None,
-        "override_at": None,
-    }
-
-
 def test_archived_stage_protection_survives_recalculation_until_reenabled(
     editor_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -163,10 +140,10 @@ def test_archived_stage_protection_survives_recalculation_until_reenabled(
         {
             "hike_id": hike_id,
             "track_id": UUID(first["track_id"]),
-            "automatic_at": historical_time,
-            "override_status": None,
+            "automatic_at": None,
+            "override_status": "completed",
             "override_date": None,
-            "override_at": None,
+            "override_at": historical_time,
         },
         {
             "hike_id": hike_id,
@@ -183,7 +160,6 @@ def test_archived_stage_protection_survives_recalculation_until_reenabled(
         assert hike is not None
         hike.status = HikeStatus.COMPLETED
         for row in legacy:
-            protect_archived_stage_result(row, "completed")
             db.add(StageCompletion(**row, completion_documented=True))
     assert legacy[1] == explicit_override
     initial = editor_client.get(path).json()

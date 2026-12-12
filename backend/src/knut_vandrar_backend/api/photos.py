@@ -40,10 +40,9 @@ from knut_vandrar_backend.media.inventory import check_references
 from knut_vandrar_backend.media.photos import (
     GALLERY_VARIANTS,
     ORIGINAL_EXTENSIONS,
-    RESPONSIVE_VARIANTS,
     photo_derivatives,
     process_photo,
-    store_responsive,
+    publish_derivatives,
 )
 from knut_vandrar_backend.media.storage import (
     file_key,
@@ -68,16 +67,17 @@ DatabaseSession = Annotated[Session, Depends(get_db)]
 GALLERY_PAGE_SIZE = 24
 
 
-def repair_upload(db: Session, photo: Photo, content: bytes) -> None:
+def require_derivatives(photo: Photo) -> dict[str, PhotoDerivative]:
+    try:
+        return photo_derivatives(photo)
+    except ValueError as error:
+        raise HTTPException(503, str(error)) from error
+
+
+def repair_upload(photo: Photo, content: bytes) -> None:
     root = settings.media_root
-    keys = {
-        "original": file_key(photo.digest),
-        "thumbnail": file_key(photo.thumbnail_sha256),
-        "fullscreen": file_key(photo.fullscreen_sha256),
-    }
-    keys.update(
-        (row.kind, file_key(row.sha256)) for row in photo_derivatives(db, [photo]).get(photo.id, [])
-    )
+    keys = {kind: file_key(row.sha256) for kind, row in require_derivatives(photo).items()}
+    keys["original"] = file_key(photo.digest)
     _, missing, corrupt = check_references(root, keys.values())
     damaged = set(missing + corrupt)
     if not damaged:
@@ -85,7 +85,7 @@ def repair_upload(db: Session, photo: Photo, content: bytes) -> None:
     files = {"original": content}
     try:
         if damaged - {keys["original"]}:
-            derivatives, _, _ = process_photo(content, responsive=True)
+            derivatives, _, _ = process_photo(content)
             files.update(derivatives)
         repairs = {
             key: files[kind] for kind, key in keys.items() if key in damaged and kind in files
@@ -118,7 +118,6 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
     ).all()
     texts = {(text.photo_id, text.locale_code): text for text in translations}
     rules = policies(db)
-    derivatives = photo_derivatives(db, photos)
     result = []
     for photo in photos:
         source = texts.get((photo.id, "en"))
@@ -130,19 +129,13 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
         metadata = dict(locale=selected.locale_code)
         base = f"/api/photos/{photo.id}/images"
         suffix = f"?locale={locale}"
-        thumbnail_url = f"{base}/thumbnail/{photo.thumbnail_sha256}{suffix}"
-        image_url = f"{base}/fullscreen/{photo.fullscreen_sha256}{suffix}"
-        thumbnail_max = GALLERY_VARIANTS["thumbnail"][0]
-        thumbnail_width = max(
-            1, round(photo.width * min(1, thumbnail_max / max(photo.width, photo.height)))
-        )
-        # Small originals may yield several derivatives with the same intrinsic width.
-        sources = {thumbnail_width: thumbnail_url}
-        for derivative in derivatives.get(photo.id, []):
-            sources.setdefault(
-                derivative.width, f"{base}/{derivative.kind}/{derivative.sha256}{suffix}"
-            )
-        sources.setdefault(photo.width, image_url)
+        derivatives = require_derivatives(photo)
+        urls = {}
+        sources: dict[int, str] = {}
+        for kind in GALLERY_VARIANTS:
+            if derivative := derivatives.get(kind):
+                urls[kind] = f"{base}/{kind}/{derivative.sha256}{suffix}"
+                sources.setdefault(derivative.width, urls[kind])
         result.append(
             dict(
                 id=photo.id,
@@ -153,8 +146,8 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
                 height=photo.height,
                 alt=text.alt,
                 caption=text.caption,
-                thumbnail_url=thumbnail_url,
-                image_url=image_url,
+                thumbnail_url=urls["thumbnail"],
+                image_url=urls["fullscreen"],
                 sources=[dict(width=width, url=sources[width]) for width in sorted(sources)],
                 translation=metadata,
             )
@@ -260,16 +253,15 @@ def upload_photo(
     if request_id is not None and (saved := db.get(Photo, request_id)) is not None:
         if saved.hike_id != hike_id or saved.digest != digest:
             raise HTTPException(409, "This upload identifier already belongs to another photo.")
-        repair_upload(db, saved, content)
+        repair_upload(saved, content)
         return read_photo(db, saved, "en")
     try:
-        variants, original_type, (width, height) = process_photo(content, responsive=True)
+        variants, original_type, (width, height) = process_photo(content)
     except ImageEncodingError as error:
         raise image_upload_error(error) from error
     try:
         publish_bytes(settings.media_root, content)
-        thumbnail = publish_bytes(settings.media_root, variants["thumbnail"])
-        fullscreen = publish_bytes(settings.media_root, variants["fullscreen"])
+        derivatives = publish_derivatives(settings.media_root, variants)
     except (OSError, ValueError) as error:
         raise HTTPException(
             503, "Could not store photo files. Check media storage and retry."
@@ -283,17 +275,10 @@ def upload_photo(
         height=height,
         original_type=original_type,
         digest=digest,
-        thumbnail_sha256=thumbnail,
-        fullscreen_sha256=fullscreen,
+        derivatives=derivatives,
     )
     db.add(photo)
     db.flush()
-    try:
-        store_responsive(db, settings.media_root, photo, variants)
-    except (OSError, ValueError) as error:
-        raise HTTPException(
-            503, "Could not store photo files. Check media storage and retry."
-        ) from error
     set_source(db, "photo", photo, {"alt": "", "caption": None})
     db.commit()
     return read_photo(db, photo, "en")
@@ -531,17 +516,9 @@ def get_image(
     locale: Literal["en", "sv", "cs"] = "en",
 ) -> Response:
     photo = visible_photo(db, photo_id, locale, admin)
-    if variant in RESPONSIVE_VARIANTS:
-        derivative = db.get(PhotoDerivative, (photo.id, variant))
-        if derivative is None:
-            raise HTTPException(404, "Image not found")
-        checksum = derivative.sha256
-    elif variant == "thumbnail":
-        checksum = photo.thumbnail_sha256
-    elif variant == "fullscreen":
-        checksum = photo.fullscreen_sha256
-    else:
+    if variant not in GALLERY_VARIANTS or variant not in photo.derivatives:
         raise HTTPException(404, "Image not found")
+    checksum = photo.derivatives[variant].sha256
     if digest == photo.digest and checksum != digest:
         url = request.url
         current = url.replace(path=f"{url.path.rsplit('/', 1)[0]}/{checksum}")

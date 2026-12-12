@@ -309,28 +309,39 @@ def test_start_ignores_saved_import_end_and_keeps_imported_points(
     editor_client: TestClient,
     tmp_path: Path,
 ) -> None:
+    from hashlib import sha256
     from uuid import UUID
 
-    from knut_vandrar_backend.models.tracking import HikeLegacyEvidence
-    from knut_vandrar_backend.tracking.garmin import Fix
-    from knut_vandrar_backend.tracking.legacy_evidence import store_legacy_evidence
+    from knut_vandrar_backend.models.tracking import HikeNormalizedEvidence
+    from knut_vandrar_backend.tracking.imported_evidence import ImportedEvidence
     from tests.test_kv55_domain import publishable_plan
 
     ident, _, _ = publishable_plan(editor_client)
     hike_id = UUID(ident)
-    now = datetime.now(UTC)
+    # Exercise a historical v1 file at its original physical key.
+    raw = (
+        b'{"source":"mapshare","version":1}\n'
+        b'{"data":{"coordinates":[14,58],"valid":true},"recorded_at":"2020-06-02T09:00:00+00:00",'
+        b'"retrieved_at":null,"source_id":"mapshare:sample"}\n'
+    )
+    root = tmp_path / "media"
+    digest = sha256(raw).hexdigest()
+    evidence_file = root / "legacy-evidence" / digest[:2] / f"{digest}.jsonl"
+    evidence_file.parent.mkdir(parents=True, exist_ok=True)
+    evidence_file.write_bytes(raw)
     with app.state.testing_session_local.begin() as db:
-        hike = db.get(Hike, hike_id)
-        assert hike
-        hike.actual_end_at = now - timedelta(days=1)
-        fix = Fix(
-            "mapshare:sample",
-            now - timedelta(days=2),
-            now,
-            {"valid": True, "coordinates": [14, 58]},
-        )
-        digest = store_legacy_evidence(tmp_path / "media", "mapshare", [fix])
-        db.add(HikeLegacyEvidence(hike_id=hike_id, source="mapshare", digest=digest))
+        hike = db.get_one(Hike, hike_id)
+        hike.actual_end_at = datetime.now(UTC) - timedelta(days=1)
+        db.add(HikeNormalizedEvidence(hike_id=hike_id, source="mapshare", digest=digest))
+        db.flush()
+        assert ImportedEvidence(db, hike, "mapshare", root).fixes == [
+            Fix(
+                "mapshare:sample",
+                datetime(2020, 6, 2, 9, tzinfo=UTC),
+                None,
+                {"valid": True, "coordinates": [14, 58]},
+            )
+        ]
     response = editor_client.post(f"/api/admin/field/{hike_id}/start")
     assert response.status_code == 204, response.text
     row = editor_client.get(f"/api/hikes/{hike_id}").json()
@@ -339,7 +350,7 @@ def test_start_ignores_saved_import_end_and_keeps_imported_points(
     assert row["awaiting_departure"] is True
     assert editor_client.get(OPERATIONS).json()["last_tracking_point"] is None
     with app.state.testing_session_local() as db:
-        assert db.get(HikeLegacyEvidence, (hike_id, "mapshare")) is not None
+        assert db.get(HikeNormalizedEvidence, (hike_id, "mapshare")) is not None
 
 
 def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(

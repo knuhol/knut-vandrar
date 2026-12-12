@@ -7,8 +7,9 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-from sqlalchemy import Connection, inspect, text
+from sqlalchemy import Connection, text
 
+from knut_vandrar_backend.database.revision import require_current_schema
 from knut_vandrar_backend.media.manifest import MAX_MANIFEST_BYTES, Manifest, MediaFile
 from knut_vandrar_backend.media.progress import Meter, ProgressSink
 from knut_vandrar_backend.media.storage import (
@@ -31,46 +32,43 @@ LEGACY_KEY = re.compile(
 
 
 def media_references(db: Connection) -> tuple[str, set[str]]:
-    schema = db.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-    images = db.execute(
+    schema = require_current_schema(db)
+    # A missing standard digest makes the protected set unknowable. Never plan cleanup.
+    if db.scalar(
+        text("""
+        SELECT EXISTS (
+            SELECT FROM hike_photos AS p
+            LEFT JOIN hike_photo_derivatives AS d
+                ON d.photo_id = p.id AND d.kind IN ('thumbnail', 'fullscreen')
+            GROUP BY p.id HAVING count(d.kind) <> 2
+        )
+    """)
+    ):
+        raise ValueError("Incomplete standard photo derivative metadata")
+    images = db.scalars(
         text("""
         SELECT digest FROM hike_photos
-        UNION SELECT thumbnail_sha256 FROM hike_photos
-        UNION SELECT fullscreen_sha256 FROM hike_photos
+        UNION SELECT sha256 FROM hike_photo_derivatives
         UNION SELECT sha256 FROM hike_covers
         UNION SELECT sha256 FROM hike_cover_derivatives
     """)
-    ).scalars()
+    )
+    routes = db.scalars(
+        text("""
+        SELECT digest FROM track_routes
+        UNION SELECT digest FROM hike_recorded_files
+    """)
+    )
     keys = {file_key(digest) for digest in images}
-    if inspect(db).has_table("hike_photo_derivatives"):
-        keys.update(
-            file_key(digest)
-            for digest in db.execute(
-                text("SELECT DISTINCT sha256 FROM hike_photo_derivatives")
-            ).scalars()
-        )
-    if inspect(db).has_table("hike_mapshare_files"):
-        keys.update(
-            file_key(digest, kind="mapshare")
-            for digest in db.execute(
-                text("SELECT DISTINCT digest FROM hike_mapshare_files")
-            ).scalars()
-        )
-    if inspect(db).has_table("hike_legacy_evidence"):
-        keys.update(
-            file_key(digest, kind="legacy-evidence")
-            for digest in db.execute(
-                text("SELECT DISTINCT digest FROM hike_legacy_evidence")
-            ).scalars()
-        )
-    routes = set(db.execute(text("SELECT DISTINCT digest FROM track_routes")).scalars())
-    if inspect(db).has_table("hike_recorded_files"):
-        routes.update(db.execute(text("SELECT DISTINCT digest FROM hike_recorded_files")).scalars())
-    else:
-        # Alpha backup verification still runs before the offline transfer.
-        for data in db.execute(text("SELECT data FROM track_drafts")).scalars():
-            routes.update(route["digest"] for route in data.get("routes", {}).values())
     keys.update(file_key(digest, kind="tracks") for digest in routes)
+    keys.update(
+        file_key(digest, kind="mapshare")
+        for digest in db.scalars(text("SELECT DISTINCT digest FROM hike_mapshare_files"))
+    )
+    keys.update(
+        file_key(digest, kind="legacy-evidence")
+        for digest in db.scalars(text("SELECT DISTINCT digest FROM hike_normalized_evidence"))
+    )
     return schema, keys
 
 

@@ -20,8 +20,8 @@ from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import (
-    HikeLegacyEvidence,
     HikeMapShareFile,
+    HikeNormalizedEvidence,
     ImportedSource,
 )
 from knut_vandrar_backend.tracking.candidates import ImportedCandidates
@@ -145,14 +145,15 @@ def kml_input(file: RouteFile | None) -> MapShareImport | None:
 
 
 def replace_mapshare(db: Session, hike: Hike, upload: MapShareImport | None, root: Path) -> None:
-    if legacy := db.get(HikeLegacyEvidence, (hike.id, "mapshare")):
-        db.delete(legacy)
+    if normalized := db.get(HikeNormalizedEvidence, (hike.id, "mapshare")):
+        db.delete(normalized)
     if upload:
         protect_transaction(db, root)
         db.merge(
             HikeMapShareFile(
                 hike_id=hike.id,
                 filename=upload.filename,
+                evidence_origin="original-kml",
                 digest=publish_bytes(root, upload.data, kind="mapshare"),
                 retrieved_at=upload.fixes[0].retrieved_at,
                 duplicates=upload.duplicates,
@@ -167,7 +168,7 @@ def prepare_recording(
 ) -> PreparedDataset:
     saved = recorded_files(db, hike.id)
     if file is None:
-        changed = bool(saved or db.get(HikeLegacyEvidence, (hike.id, "recorded")))
+        changed = bool(saved or db.get(HikeNormalizedEvidence, (hike.id, "recorded")))
         return PreparedDataset(
             AppliedDataset(0, removed=True, changed=changed),
             partial(replace_recording, db, hike, [], root) if changed else None,
@@ -207,7 +208,7 @@ def prepare_mapshare(
 ) -> PreparedDataset:
     saved = db.get(HikeMapShareFile, hike.id)
     if file is None:
-        changed = bool(saved or db.get(HikeLegacyEvidence, (hike.id, "mapshare")))
+        changed = bool(saved or db.get(HikeNormalizedEvidence, (hike.id, "mapshare")))
         return PreparedDataset(
             AppliedDataset(0, removed=True, changed=changed),
             partial(replace_mapshare, db, hike, None, root) if changed else None,

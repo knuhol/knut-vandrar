@@ -1,39 +1,36 @@
 """Independent page publication, template validation, and migrated content."""
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
+from uuid import UUID
 
 import pytest
-from alembic.config import Config
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from sqlalchemy import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database import dependencies
+from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.database.session import create_database_engine
+from knut_vandrar_backend.models.page import PageDefinition, PageLocale
 
 
 @pytest.fixture()
 def api_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[sessionmaker[Session]]:
-    """Serve the rows created by the original page migrations with the shared request policy."""
+    """Serve the initial Beta page content with the shared request policy."""
     engine = create_database_engine(f"sqlite:///{tmp_path / 'pages.db'}")
-    config = Config()
-    config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
-    scripts = ScriptDirectory.from_config(config)
-    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
-        for revision in (
-            "012_manual_pages",
-            "013_privacy_policy",
-            "014_umami_privacy_policy",
-        ):
-            migration = scripts.get_revision(revision)
-            assert migration is not None
-            migration.module.upgrade()
+    seed = json.loads((Path(__file__).parents[1] / "alembic/beta/reference.json").read_text())
+    with engine.begin() as connection:
+        Base.metadata.create_all(
+            connection, tables=[Base.metadata.tables["pages"], Base.metadata.tables["page_locales"]]
+        )
+        connection.execute(insert(PageDefinition), seed["pages"])
+        rows = [{**row, "id": UUID(row["id"])} for row in seed["page_locales"]]
+        connection.execute(insert(PageLocale), rows)
     sessions = sessionmaker[Session](engine)
 
     monkeypatch.setattr(dependencies, "SessionLocal", sessions)

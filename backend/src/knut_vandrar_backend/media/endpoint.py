@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
+from knut_vandrar_backend.database.revision import require_current_schema, supported_schema
 from knut_vandrar_backend.database.session import create_database_engine, engine
 from knut_vandrar_backend.media.archives import write_tar, write_zip
 from knut_vandrar_backend.media.backfill_gallery import backfill_gallery
@@ -38,7 +39,6 @@ from knut_vandrar_backend.media.restore import (
     lock_cutover,
     maintenance,
     reconcile,
-    supported_schema,
 )
 from knut_vandrar_backend.media.restore_identity import RestoreOperation, require_restore_schema
 from knut_vandrar_backend.media.storage import (
@@ -338,12 +338,13 @@ def serve(action: str, application: str, args: list[str]) -> None:
         reply(reconcile(settings.database_url, RestoreOperation(args[0], args[1])))
     elif action == "restore-schema":
         with snapshot() as db:
+            schema = require_current_schema(db)
             active = db.exec_driver_sql(
                 "SELECT oid FROM pg_database WHERE datname = current_database()"
             ).scalar_one()
         reply(
             {
-                "schema": supported_schema(),
+                "schema": schema,
                 "original_oid": active,
                 "database": settings.database_url.database,
             }
