@@ -1038,6 +1038,7 @@ export function OvernightStaysEditor({
                               }}
                               label={messages.overnightArrival}
                               value={draft.arrival_at ?? null}
+                              original={working?.arrival_at ?? null}
                               required={false}
                               onChange={(value) => {
                                 change('arrival_at', value)
@@ -1069,6 +1070,7 @@ export function OvernightStaysEditor({
                               }}
                               label={messages.overnightDeparture}
                               value={draft.departure_at ?? null}
+                              original={working?.departure_at ?? null}
                               required={false}
                               onChange={(value) => {
                                 change('departure_at', value)

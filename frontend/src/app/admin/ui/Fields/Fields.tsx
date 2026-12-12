@@ -172,6 +172,7 @@ export function Fields({
         scopedReference={scopedReference}
         relation={relation}
         value={value}
+        baseline={baseline}
         required={required}
         mandatory={mandatory}
         compact={compact}
@@ -612,6 +613,7 @@ function ScalarFieldControl({
   scopedReference,
   relation,
   value,
+  baseline,
   required,
   mandatory,
   compact,
@@ -637,6 +639,7 @@ function ScalarFieldControl({
   scopedReference?: ReferenceOptions
   relation?: string
   value: Json
+  baseline?: Json
   required: boolean
   mandatory: boolean
   compact: boolean
@@ -747,6 +750,7 @@ function ScalarFieldControl({
         onMalformed={onChange}
         hikeZone={hikeZone}
         value={typeof value === 'string' ? value : null}
+        original={typeof baseline === 'string' ? baseline : null}
         label={labelText}
         required={required}
         onChange={onChange}

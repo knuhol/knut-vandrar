@@ -155,3 +155,30 @@ test('summarizes alternative overnight sources using the available nights', asyn
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
+
+test.each([
+  ['2026-10-25T00:30:00.123456Z', '2026-10-25T00:31:00.000Z'],
+  ['2026-10-25T01:30:00.123456Z', '2026-10-25T01:31:00.000Z'],
+])('editing an actual hike start keeps its original repeated hour (%s)', (original, edited) => {
+  const baseline = { status: 'completed', time_zone: 'Europe/Stockholm', actual_start_at: original }
+  const change = jest.fn()
+  function dates(timestamp: string) {
+    const value = { ...baseline, actual_start_at: timestamp }
+    return (
+      <HikeDates
+        schema={schemaFor('HikeWrite')}
+        root={{ schema: 'HikeWrite', value }}
+        baseline={baseline}
+        value={value}
+        onChange={change}
+      />
+    )
+  }
+  const { rerender } = render(dates(original))
+  const start = screen.getByLabelText(/^Actual start/, { selector: 'input' })
+  fireEvent.change(start, { target: { value: '2026-10-25T02:31' } })
+  expect(change).toHaveBeenLastCalledWith({ ...baseline, actual_start_at: edited })
+  rerender(dates(edited))
+  fireEvent.change(start, { target: { value: '2026-10-25T02:30:00.123' } })
+  expect(change).toHaveBeenLastCalledWith(baseline)
+})

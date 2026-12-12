@@ -374,6 +374,7 @@
     "prod": "Prod"
   },
   "localDateTimeZone": "Local time ({timezone}). Saved with timezone information.",
+  "chooseTimeOffset": "This local time occurs twice. Choose its UTC offset.",
   "invalidLocalDateTime": "Enter a valid local date and time.",
   "overnightStays": "Overnight stays on the map",
   "overnightAdd": "Add stay",

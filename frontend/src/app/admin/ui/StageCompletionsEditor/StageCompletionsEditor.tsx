@@ -519,6 +519,7 @@ export function StageCompletionsEditor({
                         key={trackId}
                         label={labels.completionTimestamp}
                         value={draft.timestamp}
+                        original={proposed.timestamp}
                         onMalformed={(timestamp) => {
                           setDraft({ ...draft, timestamp })
                         }}

@@ -124,6 +124,7 @@ export function HikeDates({
                   compact
                   label={messages.editor.fieldNames[key]}
                   value={timestamp || null}
+                  original={text(record(baseline)[key]) || null}
                   message={issues?.[key]}
                   mandatory={requiredDates.includes(key)}
                   required={false}
