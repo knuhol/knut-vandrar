@@ -72,7 +72,7 @@ sequenceDiagram
 
 The [editor](../frontend/src/admin/persistence.ts) retains an acknowledged baseline and a working draft. [Hike editing](../backend/src/knut_vandrar_backend/hikes/editing.py) owns the transaction. A matching dataset retry returns its saved outcome before comparing stale fields. This matters when an upload committed but its response never arrived. On a new edit, route selection, assignments and translation revisions share the session. A staged media reference remains pinned through commit or rollback.
 
-A **412** means the editor’s context has changed. Compare with the new server values before retrying. A **422** identifies invalid input at a field path. Keep the draft in both cases. See [section saves](admin-ui.md#section-saves-and-concurrent-edits) and [concurrent edits and receipt replay](../backend/tests/test_kv55_postgres.py).
+A **412** means the editor’s context has changed. Compare with the new server values before retrying. A **422** can identify a specific field or explain why the edit as a whole is invalid. Keep the draft in both cases. See [section saves](admin-ui.md#section-saves-and-concurrent-edits) and [concurrent edits and receipt replay](../backend/tests/test_kv55_postgres.py).
 
 ## Understand a calculated value
 
