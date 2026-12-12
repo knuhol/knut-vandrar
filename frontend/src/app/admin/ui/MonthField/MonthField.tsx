@@ -32,7 +32,7 @@ export function MonthField({
 
   return (
     <FormControl error={Boolean(error)}>
-      <Stack spacing={1}>
+      <Stack spacing={1} useFlexGap>
         <Stack
           direction="row"
           className={styles.months}

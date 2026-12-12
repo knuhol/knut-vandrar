@@ -133,7 +133,8 @@ export const SectionIndex = memo(function SectionIndex({
               title={section.title + ' · ' + description}
               placement="left"
             >
-              <Box
+              <Typography
+                variant="listingRelationship"
                 component={disabled ? 'span' : 'a'}
                 role={disabled ? 'link' : undefined}
                 aria-disabled={disabled || undefined}
@@ -195,7 +196,7 @@ export const SectionIndex = memo(function SectionIndex({
                       : readinessColor(section),
                   }}
                 />
-              </Box>
+              </Typography>
             </Tooltip>
           )
         })}

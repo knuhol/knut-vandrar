@@ -127,7 +127,6 @@
   align-items: center;
   color: var(--mui-palette-text-primary);
   text-decoration: none;
-  font: var(--mui-font-listingRelationship);
   min-height: var(--admin-touch-target);
   padding: calc(0.375 * var(--mui-spacing)) calc(2 * var(--mui-spacing));
   &[data-dirty] {
