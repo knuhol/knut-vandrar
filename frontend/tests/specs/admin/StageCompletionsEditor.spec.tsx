@@ -424,4 +424,12 @@ test('clears an attempted-save warning when the repeated hour is resolved', asyn
   fireEvent.change(input, { target: { value: '2026-10-25T03:12' } })
   expect(input).toHaveAttribute('aria-invalid', 'false')
   expect(screen.queryByText(messages.chooseTimeOffset)).toBeNull()
+
+  fireEvent.change(input, { target: { value: '2026-10-25T02:23' } })
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStage }))
+  expect(screen.getByText(messages.persistence.invalid)).toBeVisible()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include time' }))
+  expect(screen.queryByText(messages.persistence.invalid)).toBeNull()
+  expect(screen.getByLabelText(/^Completion date/, { selector: 'input' })).toHaveValue('2026-10-25')
+  expect(request).toHaveBeenCalledTimes(1)
 })

@@ -494,6 +494,7 @@ export function StageCompletionsEditor({
                     checked={draft.includeTime}
                     disabled={busy}
                     onChange={(_, includeTime) => {
+                      validation.clear(includeTime ? 'completion_date' : 'completion_at')
                       setDraft({ ...draft, includeTime })
                     }}
                   />
