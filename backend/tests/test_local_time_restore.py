@@ -1,8 +1,10 @@
 """Round-trip both sides of a protected local clock overlap through a real PostgreSQL archive."""
 
+from datetime import datetime
 from io import StringIO
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -94,7 +96,16 @@ def test_repeated_hour_edits_preserve_exact_instants_zone_and_protections_after_
         assert_manual(completion, "stage_completion")
         stays = client.get(path + "/overnight-stays/review").json()
         night = next(item for item in stays if item["id"] == stay.json()["id"])
-        assert (night["arrival_at"], night["departure_at"]) == (
+        # PostgreSQL may return the same instant in the session's time zone.
+        arrival = datetime.fromisoformat(night["arrival_at"])
+        departure = datetime.fromisoformat(night["departure_at"])
+        assert arrival == datetime.fromisoformat(early)
+        assert departure == datetime.fromisoformat(late)
+        hike_zone = ZoneInfo(saved["time_zone"])
+        assert (
+            arrival.astimezone(hike_zone).isoformat(),
+            departure.astimezone(hike_zone).isoformat(),
+        ) == (
             "2026-10-25T02:31:00.123456+02:00",
             "2026-10-25T02:31:00.654321+01:00",
         )
