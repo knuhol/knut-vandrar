@@ -1,10 +1,10 @@
 'use client'
 
-import styles from './TranslationNotice.module.scss'
 import { useEffect, useId, useRef, useState } from 'react'
 import { IconArrowUpRight, IconChevronDown, IconInfoCircle } from '@tabler/icons-react'
 import { useLocale, useTranslations } from 'next-intl'
 
+import styles from './TranslationNotice.module.scss'
 import { Link } from '@/i18n/navigation'
 import { PageKey, staticPages } from '@/content/staticPages'
 

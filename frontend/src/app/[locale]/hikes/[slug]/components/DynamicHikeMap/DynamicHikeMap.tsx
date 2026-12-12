@@ -1,9 +1,9 @@
 'use client'
 
-import styles from './DynamicHikeMap.module.scss'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslations } from 'next-intl'
 
+import styles from './DynamicHikeMap.module.scss'
 import { RouteMap } from './RouteMap'
 import { HikeProgressPanel } from './HikeProgressPanel'
 import { MapUnavailable } from './MapUnavailable'

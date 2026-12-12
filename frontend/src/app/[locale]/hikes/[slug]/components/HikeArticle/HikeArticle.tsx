@@ -2,7 +2,6 @@ import Image from 'next/image'
 import { useTranslations } from 'next-intl'
 
 import { TranslationNotice } from '../TranslationNotice/TranslationNotice'
-
 import styles from './HikeArticle.module.scss'
 
 import { ChapterControls } from '@/components/Chapter/ChapterControls'

@@ -1,6 +1,5 @@
 'use client'
 
-import styles from './InfoCards.module.scss'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import {
@@ -13,6 +12,7 @@ import {
 } from '@tabler/icons-react'
 
 import { InfoCard } from '../InfoCard/InfoCard'
+import styles from './InfoCards.module.scss'
 import { VideoModal } from '@/components/VideoModal/VideoModal'
 import { youtubeId } from '@/media/youtube'
 

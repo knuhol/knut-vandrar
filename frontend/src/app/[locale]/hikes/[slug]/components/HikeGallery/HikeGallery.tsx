@@ -2,10 +2,10 @@
 
 import { useTranslations } from 'next-intl'
 import { useEffect, useRef, useState } from 'react'
-import { HikeSection } from '../HikeSection/HikeSection'
-import { GalleryMosaic } from './GalleryMosaic'
 
+import { HikeSection } from '../HikeSection/HikeSection'
 import styles from './HikeGallery.module.scss'
+import { GalleryMosaic } from './GalleryMosaic'
 
 import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import { Button } from '@/components/Button/Button'

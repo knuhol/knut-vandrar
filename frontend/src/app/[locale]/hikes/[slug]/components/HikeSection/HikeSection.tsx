@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
-import styles from './HikeSection.module.scss'
 import type { HikeSectionId } from '../hikeSections'
+import styles from './HikeSection.module.scss'
 
 import { Heading } from '@/components/Heading/Heading'
 

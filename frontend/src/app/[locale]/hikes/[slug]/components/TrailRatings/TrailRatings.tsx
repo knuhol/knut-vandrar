@@ -1,7 +1,7 @@
 import { IconInfoCircle } from '@tabler/icons-react'
-import styles from './TrailRatings.module.scss'
 import { useTranslations } from 'next-intl'
 
+import styles from './TrailRatings.module.scss'
 import { Disclosure } from '@/components/Disclosure/Disclosure'
 import { Heading } from '@/components/Heading/Heading'
 import { StarRating } from '@/components/StarRating/StarRating'

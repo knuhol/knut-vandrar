@@ -1,8 +1,8 @@
 import { useFormatter, useTranslations } from 'next-intl'
-import styles from './HikeFacts.module.scss'
 import { IconArrowRight as ArrowRight } from '@tabler/icons-react'
 
 import { EndpointLocation } from '../EndpointLocation/EndpointLocation'
+import styles from './HikeFacts.module.scss'
 
 import { HikeStats } from '@/app/[locale]/components/HikeStats/HikeStats'
 import { Heading } from '@/components/Heading/Heading'

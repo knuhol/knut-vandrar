@@ -1,7 +1,7 @@
 import { IconMapOff } from '@tabler/icons-react'
-import styles from './MapUnavailable.module.scss'
 import { useTranslations } from 'next-intl'
 
+import styles from './MapUnavailable.module.scss'
 import { MapFrame } from '@/components/MapControls/MapFrame'
 import { Alert } from '@/components/Alert/Alert'
 import { imageUrl } from '@/api/images'

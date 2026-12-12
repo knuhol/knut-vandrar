@@ -33,9 +33,7 @@ export default async function GlobalNotFound() {
 
   return (
     <html lang={locale}>
-      <body
-        className={`${heading.variable} ${body.variable} ${numbers.variable} ${styles.page}`}
-      >
+      <body className={`${heading.variable} ${body.variable} ${numbers.variable} ${styles.page}`}>
         <NextIntlClientProvider
           locale={locale}
           messages={messages[locale]}

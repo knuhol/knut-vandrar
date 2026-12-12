@@ -1,5 +1,6 @@
-import styles from './FootstepTrail.module.scss'
 import { useId } from 'react'
+
+import styles from './FootstepTrail.module.scss'
 
 const tileHeight = 1920
 const routeWidth = 176
@@ -95,7 +96,7 @@ export function FootstepTrail() {
   const mask = `${id}-mask`
 
   return (
-    <div aria-hidden="true" className={styles.trail}>
+    <div aria-hidden="true" className={styles.trail} data-footstep-trail="">
       <svg focusable="false" className={styles.drawing}>
         <defs>
           <path

@@ -1,7 +1,7 @@
 import { IconArrowUpRight } from '@tabler/icons-react'
-import styles from './EndpointLocation.module.scss'
 import { useFormatter, useTranslations } from 'next-intl'
 
+import styles from './EndpointLocation.module.scss'
 import { googleMapsUrl, type Coordinates } from '@/maps/googleMaps'
 
 export function EndpointLocation({

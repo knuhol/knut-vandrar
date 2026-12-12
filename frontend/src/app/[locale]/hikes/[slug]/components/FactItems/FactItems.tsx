@@ -1,9 +1,9 @@
 import { useFormatter } from 'next-intl'
 
-import styles from './FactItems.module.scss'
 import type { ReactNode } from 'react'
 
 import { FactTag } from '../FactTag/FactTag'
+import styles from './FactItems.module.scss'
 
 export function FactItems({
   items,

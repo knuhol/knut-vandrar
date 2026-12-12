@@ -1,7 +1,8 @@
 import { IconExternalLink } from '@tabler/icons-react'
 
-import styles from './InfoCard.module.scss'
 import type { ReactNode } from 'react'
+
+import styles from './InfoCard.module.scss'
 
 export function InfoCard({
   icon,

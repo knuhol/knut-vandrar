@@ -4,12 +4,8 @@
   inset-block: 0;
   right: 0;
   z-index: -10;
-  display: none;
   width: var(--spacing-footstep-gutter);
   container: footsteps / inline-size;
-  @include viewport.container(hike-story, footstep-story) {
-    display: block;
-  }
 }
 
 .drawing {
@@ -27,6 +23,7 @@
     display: none;
   }
 }
+
 .narrow {
   display: none;
   @include viewport.container(footsteps, footstep-narrow) {
@@ -36,6 +33,7 @@
     display: none;
   }
 }
+
 .wide {
   display: none;
   @include viewport.container(footsteps, footstep-full) {

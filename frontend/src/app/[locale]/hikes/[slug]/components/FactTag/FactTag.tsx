@@ -1,5 +1,6 @@
-import styles from './FactTag.module.scss'
 import type { ReactNode } from 'react'
+
+import styles from './FactTag.module.scss'
 
 export function FactTag({
   children,

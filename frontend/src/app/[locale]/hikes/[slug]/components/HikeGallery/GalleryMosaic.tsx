@@ -2,8 +2,8 @@ import { IconMaximize } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 import { useMemo, type Ref } from 'react'
 
-import { composeGallery } from './composition'
 import styles from './GalleryMosaic.module.scss'
+import { composeGallery } from './composition'
 
 import type { HikeGalleryPhoto } from '@/api/hikes'
 import { imageUrl } from '@/api/images'

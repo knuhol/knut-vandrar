@@ -19,11 +19,32 @@
 .story {
   position: relative;
   isolation: isolate;
+  container: hike-story / inline-size;
   padding-top: var(--spacing-public-section-mobile);
+
   @include viewport.from(tablet) {
     padding-top: var(--spacing-section-block);
   }
-  container: hike-story / inline-size;
+}
+
+.story > [data-footstep-trail] {
+  display: none;
+}
+
+.article {
+  --article-max-inline-size: none;
+}
+
+/* Keep the container name and its queries in one CSS Module. */
+@include viewport.container(hike-story, footstep-story) {
+  .story > [data-footstep-trail] {
+    display: block;
+  }
+
+  .article[data-has-article] {
+    --article-max-inline-size: initial;
+    padding-right: var(--spacing-footstep-gutter);
+  }
 }
 
 .gallery {
@@ -49,14 +70,5 @@
 .pageEnd:not([data-has-location]) {
   @include viewport.from(tablet) {
     display: none;
-  }
-}
-.article {
-  --article-max-inline-size: none;
-}
-@include viewport.container(hike-story, footstep-story) {
-  .article[data-has-article] {
-    --article-max-inline-size: initial;
-    padding-right: var(--spacing-footstep-gutter);
   }
 }

@@ -1,5 +1,4 @@
 import { IconRoute, IconArrowUpRight } from '@tabler/icons-react'
-import styles from './HikeJourney.module.scss'
 import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
@@ -7,6 +6,7 @@ import { FactItems } from '../FactItems/FactItems'
 import { AccommodationOptions } from '../AccommodationOptions'
 import { HikeAchievements } from '../HikeAchievements/HikeAchievements'
 import { HikeSection } from '../HikeSection/HikeSection'
+import styles from './HikeJourney.module.scss'
 import { SupportedIcon } from '@/icons/SupportedIcon'
 
 import { Heading } from '@/components/Heading/Heading'

@@ -1,7 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
-import { HikeJourney, hasHikeJourney } from '@/app/[locale]/hikes/[slug]/components/HikeJourney/HikeJourney'
+import {
+  HikeJourney,
+  hasHikeJourney,
+} from '@/app/[locale]/hikes/[slug]/components/HikeJourney/HikeJourney'
 import type { HikeDetails } from '@/hiking/details'
 import { messages } from '@/i18n/messages'
 

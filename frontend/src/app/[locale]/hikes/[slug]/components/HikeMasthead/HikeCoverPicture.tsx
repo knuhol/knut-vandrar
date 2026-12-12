@@ -1,5 +1,4 @@
 import styles from './HikeMasthead.module.scss'
-
 import type { CoverSources } from '@/api/images'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { responsiveMedia } from '@/config/breakpoints'

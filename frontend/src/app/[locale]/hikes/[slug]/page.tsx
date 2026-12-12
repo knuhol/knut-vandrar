@@ -1,11 +1,11 @@
 import type { Metadata } from 'next'
-import styles from './HikeDetail.module.scss'
 import { Suspense } from 'react'
 import { hasLocale, useTranslations } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { IconArrowDown } from '@tabler/icons-react'
 
+import styles from './HikeDetail.module.scss'
 import { HikePagination } from './components/HikePagination/HikePagination'
 import { DynamicHikeMap } from './components/DynamicHikeMap/DynamicHikeMap'
 import { MapUnavailable } from './components/DynamicHikeMap/MapUnavailable'

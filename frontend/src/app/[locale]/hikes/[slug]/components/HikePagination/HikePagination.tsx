@@ -1,8 +1,8 @@
 import { useTranslations } from 'next-intl'
-import styles from './HikePagination.module.scss'
 import { IconArrowLeft, IconArrowRight } from '@tabler/icons-react'
 
 import { HikeKeyboardNavigation } from '../HikeKeyboardNavigation'
+import styles from './HikePagination.module.scss'
 
 import type { HikeNeighbors } from '@/api/hikes'
 import { Link } from '@/i18n/navigation'

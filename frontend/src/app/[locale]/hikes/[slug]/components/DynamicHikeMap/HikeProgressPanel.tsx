@@ -1,6 +1,5 @@
 'use client'
 
-import styles from './HikeProgressPanel.module.scss'
 import { useId } from 'react'
 import {
   IconClock,
@@ -14,6 +13,7 @@ import {
 } from '@tabler/icons-react'
 import { useFormatter, useTranslations } from 'next-intl'
 
+import styles from './HikeProgressPanel.module.scss'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import type { TrackingProgress } from '@/api/tracking'
 import { hikeProgressStatistics } from '@/hiking/stats'

@@ -1,7 +1,7 @@
 import { useTranslations } from 'next-intl'
 
-import styles from './HikeAchievements.module.scss'
 import { FactTag } from '../FactTag/FactTag'
+import styles from './HikeAchievements.module.scss'
 
 import { SupportedIcon } from '@/icons/SupportedIcon'
 import { Heading } from '@/components/Heading/Heading'

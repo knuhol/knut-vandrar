@@ -1,10 +1,10 @@
 import { IconFountain, IconBuildingStore, IconRipple, IconInfoCircle } from '@tabler/icons-react'
-import styles from './TrailPracticalities.module.scss'
 import { useTranslations } from 'next-intl'
 
 import { AccommodationOptions } from '../AccommodationOptions'
 import { FactTag } from '../FactTag/FactTag'
 import { FactItems } from '../FactItems/FactItems'
+import styles from './TrailPracticalities.module.scss'
 
 import { Heading } from '@/components/Heading/Heading'
 import type { TrailDetails } from '@/hiking/details'

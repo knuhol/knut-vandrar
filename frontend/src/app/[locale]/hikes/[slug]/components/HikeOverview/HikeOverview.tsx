@@ -5,7 +5,6 @@ import { useTranslations } from 'next-intl'
 import { IconArrowDown } from '@tabler/icons-react'
 
 import styles from './HikeOverview.module.scss'
-
 import { motionDuration } from '@/navigation/motion'
 
 export function HikeOverview({ map, children }: { map?: ReactNode; children: ReactNode }) {

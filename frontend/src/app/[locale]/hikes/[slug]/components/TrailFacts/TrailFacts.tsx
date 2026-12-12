@@ -1,5 +1,4 @@
 import { useTranslations } from 'next-intl'
-import styles from './TrailFacts.module.scss'
 import Image from 'next/image'
 import { IconArrowUpRight as ArrowUpRight } from '@tabler/icons-react'
 
@@ -9,6 +8,7 @@ import { TrailRatings } from '../TrailRatings/TrailRatings'
 import { TrailPracticalities } from '../TrailPracticalities/TrailPracticalities'
 
 import { HikeSection } from '../HikeSection/HikeSection'
+import styles from './TrailFacts.module.scss'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { hasCountryFlag } from '@/components/Flag/assets'
 import { PublicFlag } from '@/components/PublicFlag/PublicFlag'

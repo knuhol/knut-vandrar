@@ -1,4 +1,5 @@
 import { useFormatter, useTranslations } from 'next-intl'
+
 import styles from './ReplayControls.module.scss'
 import { replayIcons, replaySpeeds, type ReplayAction, type ReplayState } from '@/hiking/replay'
 
