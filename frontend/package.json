@@ -50,7 +50,6 @@
     "@eslint/compat": "2.1.1",
     "@eslint/js": "10.0.1",
     "@next/eslint-plugin-next": "16.4.5",
-    "@tailwindcss/postcss": "4.3.4",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",
@@ -71,10 +70,8 @@
     "jest": "30.5.2",
     "jest-environment-jsdom": "30.5.2",
     "playwright-core": "1.65.1",
-    "postcss": "8.5.32",
     "prettier": "3.9.10",
     "sass": "1.109.0",
-    "tailwindcss": "4.3.4",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1",
     "zod": "4.6.7"

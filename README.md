@@ -1,6 +1,6 @@
 # knut-vandrar
 
-Knut vandrar publishes personal long-distance hiking stories in Sweden by Knut Holm. The stack is Next.js 16, React 19, TypeScript, Tailwind CSS 4, FastAPI, SQLAlchemy 2, Alembic, and PostgreSQL 18.
+Knut vandrar publishes personal long-distance hiking stories in Sweden by Knut Holm. The stack is Next.js 16, React 19, TypeScript, SCSS Modules, FastAPI, SQLAlchemy 2, Alembic, and PostgreSQL 18.
 
 The application software is licensed under [GNU AGPL-3.0-only](LICENSE). Personal hiking stories, photographs, GPS and tracking data, logos, branding, and other personal or third-party content are excluded and remain subject to their existing rights and terms. See the [licensing notes](docs/licensing.md) for the transition from MIT and third-party notices.
 
@@ -107,7 +107,7 @@ The promotion workflow opens a same-repository `dev` → `main` PR with a reposi
 ## Project layout
 
 ```text
-frontend/          Next.js app and Tailwind styles
+frontend/          Next.js app and SCSS Modules
 frontend/scripts/  Frontend container entrypoint
 frontend/tests/    Jest setup and frontend regression specs
 backend/src/knut_vandrar_backend/ FastAPI app, routes, schemas, models, and database code

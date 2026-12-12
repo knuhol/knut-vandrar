@@ -17,6 +17,15 @@ const sharedStyle = 'styles/developerTokens.css'
 const flagOwner = 'components/Flag/Flag.tsx'
 const flagStyle = 'components/Flag/Flag.module.scss'
 
+// Literal classes bypass module scoping. Keep them limited to the public interaction helpers.
+const publicClasses = new Set([
+  'content-enter',
+  'focus-inset',
+  'link-dotted',
+  'section-anchor-flush',
+  'visually-hidden',
+])
+
 function* sourceFiles(directory, relative = '') {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const name = path.posix.join(relative, entry.name)
@@ -34,9 +43,81 @@ function onlyTypes(clause) {
   )
 }
 
+// Let TypeScript resolve local bindings only when a class expression uses one.
+// A single in-memory file keeps imports and dependencies out of this check.
+function localSymbols(file) {
+  const options = { noLib: true, noResolve: true, types: [], allowJs: true }
+  const host = ts.createCompilerHost(options)
+  host.getSourceFile = (name) => (name === file.fileName ? file : undefined)
+  return ts.createProgram([file.fileName], options, host).getTypeChecker()
+}
+
+function classCollector(file, classes) {
+  const seen = new Set()
+  let symbols
+
+  function collectReturns(node) {
+    if (ts.isReturnStatement(node)) collect(node.expression)
+    else if (!ts.isFunctionLike(node)) ts.forEachChild(node, collectReturns)
+  }
+
+  // Follow class values, skipping conditions, unrelated statements and module lookups.
+  function collect(node) {
+    if (!node || seen.has(node)) return
+    seen.add(node)
+    if (ts.isIdentifier(node)) {
+      symbols ??= localSymbols(file)
+      const declaration = symbols.getSymbolAtLocation(node)?.valueDeclaration
+      if (!declaration) return
+      if (ts.isVariableDeclaration(declaration)) collect(declaration.initializer)
+      if (ts.isFunctionDeclaration(declaration)) collect(declaration.body)
+    } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      collect(node.expression)
+    } else if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+      collect(node.body)
+    } else if (ts.isBlock(node)) {
+      collectReturns(node)
+    } else if (
+      ts.isJsxExpression(node) ||
+      ts.isParenthesizedExpression(node) ||
+      ts.isAsExpression(node)
+    ) {
+      collect(node.expression)
+    } else if (ts.isConditionalExpression(node)) {
+      collect(node.whenTrue)
+      collect(node.whenFalse)
+    } else if (
+      ts.isBinaryExpression(node) &&
+      ['+', '||', '??', '&&'].includes(node.operatorToken.getText())
+    ) {
+      if (node.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken) collect(node.left)
+      collect(node.right)
+    } else if (ts.isArrayLiteralExpression(node)) {
+      for (const element of node.elements) collect(element)
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ['join', 'filter'].includes(node.expression.name.text)
+    ) {
+      collect(node.expression.expression)
+    } else if (ts.isTemplateExpression(node)) {
+      collect(node.head)
+      for (const span of node.templateSpans) {
+        collect(span.expression)
+        collect(span.literal)
+      }
+    } else if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
+      for (const value of node.text.match(/\S+/g) ?? []) classes.add(value)
+    }
+  }
+  return collect
+}
+
 function scriptReferences(name, source) {
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true)
   const references = new Set()
+  const classes = new Set()
+  const collectClasses = classCollector(file, classes)
   let client = false
   let server = false
   for (const statement of file.statements) {
@@ -45,6 +126,30 @@ function scriptReferences(name, source) {
     if (statement.expression.text === 'use server') server = true
   }
   function visit(node) {
+    if (
+      (ts.isJsxAttribute(node) || ts.isPropertyAssignment(node)) &&
+      node.name.text === 'className'
+    ) {
+      collectClasses(node.initializer)
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isPropertyAccessExpression(node.left) &&
+      node.left.name.text === 'className'
+    ) {
+      collectClasses(node.right)
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const { name, expression } = node.expression
+      if (name.text === 'setAttribute' && node.arguments[0]?.text === 'class') {
+        collectClasses(node.arguments[1])
+      }
+      if (ts.isPropertyAccessExpression(expression) && expression.name.text === 'classList') {
+        const args = name.text === 'toggle' ? node.arguments.slice(0, 1) : node.arguments
+        for (const argument of args) collectClasses(argument)
+      }
+    }
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier &&
@@ -81,15 +186,18 @@ function scriptReferences(name, source) {
     ts.forEachChild(node, visit)
   }
   visit(file)
-  return { client, server, references }
+  return { client, server, references, classes }
 }
 
-function styleReferences(source) {
+function styleReferences(name, source, failures) {
   // Support local CSS imports and Sass modules, including named partials.
   const statements = source.replace(/\/\*[\s\S]*?\*\//g, '')
-  return [
-    ...statements.matchAll(/@(?:import|use|forward|reference)\s+(?:url\(\s*)?["']([^"']+)["']/g),
-  ].map((match) => match[1])
+  const retired =
+    /@(?:apply|theme|tailwind|config|utility|variant|custom-variant|reference|source|plugin)\b|--tw-/
+  if (retired.test(statements)) failures.push(`Retired utility directive or variable: ${name}`)
+  const imports =
+    /@(?:import|use|forward|reference)\s+(?:url\(\s*)?(?:["']([^"']+)["']|([^"'\s;)]+))/g
+  return [...statements.matchAll(imports)].map((match) => match[1] ?? match[2])
 }
 
 function resolve(files, owner, reference) {
@@ -142,13 +250,23 @@ function violations(graph, roots, invalid, description, stop = new Set()) {
 export function frontendBoundaries(directory = frontend) {
   const files = new Set(sourceFiles(directory))
   const graph = new Map()
+  const failures = []
   const clients = []
   const servers = []
   for (const name of files) {
     const content = fs.readFileSync(path.join(directory, name), 'utf8')
-    const { references, client, server } = isStyle(name)
-      ? { references: styleReferences(content) }
+    const { references, client, server, classes } = isStyle(name)
+      ? { references: styleReferences(name, content, failures) }
       : scriptReferences(name, content)
+    if (name.endsWith('.module.css')) failures.push(`Use a colocated SCSS Module: ${name}`)
+    for (const reference of references) {
+      if (/(?:^|\/)@?tailwindcss(?:\/|$)/.test(reference))
+        failures.push(`Retired style import: ${name} -> ${reference}`)
+    }
+    for (const value of classes ?? []) {
+      const allowed = isAdmin(name) ? value === 'admin-theme' : publicClasses.has(value)
+      if (!allowed) failures.push(`Unscoped class: ${name} -> ${value}`)
+    }
     if (client) clients.push(name)
     else if (
       server ||
@@ -164,16 +282,16 @@ export function frontendBoundaries(directory = frontend) {
   }
   const names = [...files]
   return [
+    ...failures,
     ...violations(
       graph,
       names.filter(isAdmin),
       (name, owner) =>
-        name === 'tailwindcss' ||
-        (files.has(name) &&
-          isStyle(name) &&
-          !isAdmin(name) &&
-          name !== sharedStyle &&
-          !(owner === flagOwner && name === flagStyle)),
+        files.has(name) &&
+        isStyle(name) &&
+        !isAdmin(name) &&
+        name !== sharedStyle &&
+        !(owner === flagOwner && name === flagStyle),
       'Admin imports public styling',
     ),
     ...violations(

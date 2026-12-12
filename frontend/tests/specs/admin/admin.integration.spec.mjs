@@ -49,15 +49,7 @@ test('admin authentication, proxy security, uploads, and session lifecycle', asy
   })
   const project = path.join(temporary, 'frontend')
   mkdirSync(project)
-  for (const entry of [
-    'src',
-    'public',
-    'package.json',
-    'tsconfig.json',
-    'next.config.mjs',
-    'postcss.config.mjs',
-    'tailwind.config.mjs',
-  ]) {
+  for (const entry of ['src', 'public', 'package.json', 'tsconfig.json', 'next.config.mjs']) {
     cpSync(path.join(process.cwd(), entry), path.join(project, entry), { recursive: true })
   }
   const resolveModule = createRequire(path.join(process.cwd(), 'package.json'))

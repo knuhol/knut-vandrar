@@ -123,8 +123,6 @@ services:
       - ./frontend/package.json:/app/package.json:ro
       - ./frontend/package-lock.json:/app/package-lock.json:ro
       - ./frontend/next.config.mjs:/app/next.config.mjs:ro
-      - ./frontend/postcss.config.mjs:/app/postcss.config.mjs:ro
-      - ./frontend/tailwind.config.mjs:/app/tailwind.config.mjs:ro
       - ./frontend/tsconfig.json:/app/tsconfig.json
       - type: bind
         source: ./frontend/.preview
