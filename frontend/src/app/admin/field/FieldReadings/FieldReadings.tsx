@@ -16,7 +16,9 @@ import {
   garminHref,
   minutesSince,
 } from '../fieldPresentation'
+import type { FieldSnapshot } from '../useFieldWorkspace'
 import styles from './FieldReadings.module.scss'
+import { pollingDetails, pollingInterval, pollNotice, relativeAge } from '@/admin/mapshare'
 import { entityIcons } from '@/admin/entities'
 import type { OngoingFieldHike } from '@/admin/field'
 import messages from '@/admin/messages/en.json'
@@ -31,39 +33,75 @@ function stageName(stage: NonNullable<FieldStages['current']>) {
   return stage.label
 }
 
+const status = {
+  healthy: { label: labels.on, color: 'success' },
+  waiting: { label: labels.waiting, color: 'default' },
+  failed: { label: labels.failed, color: 'error' },
+  stale: { label: labels.stale, color: 'warning' },
+  idle: { label: labels.off, color: 'default' },
+  unavailable: { label: labels.off, color: 'default' },
+} as const
+
+export function FieldPolling({
+  polling,
+  now,
+}: {
+  polling: NonNullable<FieldSnapshot['polling']>
+  now: number
+}) {
+  if (polling.mode === 'idle') {
+    return null
+  }
+  const { label, color } = status[polling.health]
+  const elapsed = Math.max(0, Math.floor((now - polling.readAt) / 1000))
+  const age = (seconds: number | null) => (seconds === null ? '—' : relativeAge(seconds + elapsed))
+
+  return (
+    <FieldGroup separated>
+      {polling.mode === 'armed' && (
+        <FieldInformationRow
+          label={labels.trackingStatus}
+          value={<Chip label={label} color={color} size="small" variant="outlined" />}
+        />
+      )}
+      <FieldInformationRow
+        label={messages.garmin.lastAttempt}
+        value={age(polling.attempt_age_seconds)}
+      />
+      <FieldInformationRow
+        label={messages.garmin.lastSuccess}
+        value={age(polling.success_age_seconds)}
+      />
+      {pollingDetails(polling).map((row) => (
+        <FieldInformationRow key={row.label} label={row.label} value={row.value} />
+      ))}
+      <FieldInformationRow
+        label={messages.garmin.pollInterval}
+        value={pollingInterval(polling.interval_seconds)}
+      />
+    </FieldGroup>
+  )
+}
+
 export function LiveTracking({
   tracking,
+  polling,
   now,
   walkingSpeed,
   replay,
 }: {
   tracking: OngoingFieldHike['tracking']
+  polling?: FieldSnapshot['polling']
   now: number
   walkingSpeed?: string
   replay?: OngoingFieldHike['replay']
 }) {
   const health = tracking.polling_health
-  const status = {
-    healthy: { label: labels.on, color: 'success' },
-    waiting: { label: labels.waiting, color: 'default' },
-    failed: { label: labels.failed, color: 'error' },
-    stale: { label: labels.stale, color: 'warning' },
-    idle: { label: labels.off, color: 'default' },
-    unavailable: { label: labels.off, color: 'default' },
-  } as const
+
   const display = replay
     ? { label: messages.developer[replay.status], color: 'default' as const }
     : status[health ?? 'unavailable']
-  const diagnosis = {
-    failed: tracking.poll_error || messages.garmin.pollFailed,
-    stale: messages.garmin.pollStale,
-    waiting: messages.garmin.pollWaiting,
-    unavailable: messages.garmin.pollUnavailable,
-  }
-  const pollProblem =
-    !replay && health && health in diagnosis
-      ? diagnosis[health as keyof typeof diagnosis]
-      : undefined
+  const pollProblem = !replay && health && pollNotice(health, tracking.poll_error)
   const age = tracking.last_point ? minutesSince(tracking.last_point, now) : undefined
   const exactAge = tracking.last_point
     ? Math.max(0, (now - Date.parse(tracking.last_point)) / 60_000)
@@ -98,6 +136,7 @@ export function LiveTracking({
         />
         {walkingSpeed && <FieldInformationRow label={labels.walkingSpeed} value={walkingSpeed} />}
       </FieldGroup>
+      {!replay && polling && <FieldPolling polling={polling} now={now} />}
       {pollProblem && (
         <Typography variant="body2" color="text.secondary">
           {pollProblem}

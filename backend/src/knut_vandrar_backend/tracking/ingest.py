@@ -41,6 +41,11 @@ def ingest_fixes(
     end: datetime,
 ) -> None:
     retain_fixes(db, hike, fixes, start, end)
+    reconcile_fixes(db, hike, end)
+
+
+def reconcile_fixes(db: Session, hike: Hike, end: datetime) -> None:
+    """Isolate derived edits from raw evidence in the surrounding transaction."""
     attempted: dict[str, object] = {}
     try:
         with db.begin_nested():

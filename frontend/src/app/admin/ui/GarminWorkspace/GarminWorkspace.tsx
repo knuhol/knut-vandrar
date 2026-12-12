@@ -27,6 +27,10 @@ import { adminDateTimeFormatter } from '@/admin/dateTime'
 import type { SectionInfo } from '@/admin/editorStructure'
 import {
   mapsharePath,
+  pollingDetails,
+  pollingInterval,
+  pollNotice,
+  relativeAge,
   type DiscoveryState,
   type MapShareSettingsRead,
   type MapShareConnection,
@@ -38,7 +42,6 @@ import { trackingPointFreshness } from '@/maps/trackingFreshness'
 
 const labels = messages.garmin
 const dateTime = adminDateTimeFormatter({ seconds: true })
-const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 
 const sectionIds = ['garmin-status', 'garmin-connection', 'garmin-settings'] as const
 
@@ -56,15 +59,7 @@ function Timestamp({ at, now }: { at?: string | null; now?: number }) {
   if (now === undefined) {
     return <time dateTime={at}>{formatted}</time>
   }
-  const minutes = Math.floor(ageMinutes(at, now))
-  const age =
-    minutes >= 1440
-      ? relativeTime.format(-Math.floor(minutes / 1440), 'day')
-      : minutes >= 60
-        ? relativeTime.format(-Math.floor(minutes / 60), 'hour')
-        : minutes > 0
-          ? relativeTime.format(-minutes, 'minute')
-          : relativeTime.format(-Math.max(0, Math.floor((now - Date.parse(at)) / 1000)), 'second')
+  const age = relativeAge((now - Date.parse(at)) / 1000)
   return (
     <Box component="time" dateTime={at} title={formatted}>
       {age}
@@ -72,7 +67,7 @@ function Timestamp({ at, now }: { at?: string | null; now?: number }) {
   )
 }
 
-function TrackingReadings({ current, error }: { current: MapShareOperations; error: boolean }) {
+function TrackingReadings({ current }: { current: MapShareOperations }) {
   const {
     polling_expected: active,
     discovery: { armed_at: armed },
@@ -128,7 +123,7 @@ function TrackingReadings({ current, error }: { current: MapShareOperations; err
             </Box>
           ),
         },
-        ...(error
+        ...(active
           ? [
               {
                 label: labels.lastAttempt,
@@ -141,6 +136,7 @@ function TrackingReadings({ current, error }: { current: MapShareOperations; err
               },
             ]
           : []),
+        ...(active ? pollingDetails(current.polling) : []),
       ]}
     />
   )
@@ -291,20 +287,12 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
         : unavailable && current.mapshare_url
           ? labels.passwordUnavailable
           : undefined
-  const pollProblem = {
-    failed: current.poll_error || labels.pollFailed,
-    stale: labels.pollStale,
-    unavailable: labels.pollUnavailable,
-  }
   const health = current.polling_health
   const pollError = health === 'failed' || health === 'stale' || health === 'unavailable'
   const ongoing = current.ongoing_hike
   const savedPassword = record(state.baseline).password
   const verification = current.verification
   const passwordDirty = !valuesEqual(record(state.value).password, savedPassword)
-  const pollingMinutes = new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(
-    current.polling_interval_seconds / 60,
-  )
 
   async function testConnection(revision: string) {
     await run('test', async () => {
@@ -324,18 +312,28 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
           expected_armed_at: armed,
           configuration_revision: snapshot.configuration_revision,
         })) as DiscoveryState
+        const active = Boolean(discovery.armed_at) || discovery.ongoing
+        const health = active ? 'waiting' : 'idle'
         setCurrent(
           (previous) =>
             previous && {
               ...previous,
               discovery,
-              polling_expected: Boolean(discovery.armed_at) || discovery.ongoing,
-              polling_health: discovery.armed_at
-                ? 'waiting'
-                : discovery.ongoing
-                  ? previous.polling_health
-                  : 'idle',
-              poll_error: discovery.ongoing ? previous.poll_error : null,
+              polling_expected: active,
+              polling_health: health,
+              polling: {
+                mode: discovery.armed_at ? 'armed' : discovery.ongoing ? 'ongoing' : 'idle',
+                health,
+                interval_seconds: previous.polling_interval_seconds,
+                attempt_age_seconds: null,
+                success_age_seconds: null,
+                covered_until: null,
+                next_attempt_at: null,
+                outcome: null,
+              },
+              last_poll_attempt: active ? null : previous.last_poll_attempt,
+              last_successful_poll: active ? null : previous.last_successful_poll,
+              poll_error: null,
             },
         )
       })
@@ -401,7 +399,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
               <Stack spacing={0.5}>
                 <Typography variant="body2" color={pollError ? 'error.light' : 'text.secondary'}>
                   {pollError
-                    ? pollProblem[health]
+                    ? pollNotice(health, current.poll_error)
                     : ongoing
                       ? labels.activeDetail
                       : armed
@@ -410,15 +408,11 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
                 </Typography>
                 {health === 'waiting' && (
                   <Typography variant="body2" color="text.secondary">
-                    {labels.pollWaiting}
+                    {pollNotice(health)}
                   </Typography>
                 )}
               </Stack>
-              <TrackingReadings
-                key={armed ?? ongoing?.id ?? 'idle'}
-                current={current}
-                error={pollError}
-              />
+              <TrackingReadings key={armed ?? ongoing?.id ?? 'idle'} current={current} />
             </Panel>
             <Stack className={styles.discovery}>
               <EditorActionRow>
@@ -480,7 +474,10 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
                     labels.accountUnavailable
                   ),
                 },
-                { label: labels.pollInterval, value: `${pollingMinutes} ${labels.minuteUnit}` },
+                {
+                  label: labels.pollInterval,
+                  value: pollingInterval(current.polling_interval_seconds),
+                },
               ]}
             />
           </MapShareSettings>

@@ -5,6 +5,7 @@ import { fieldHikingStatistics, relativeNightDate } from '@/app/admin/field/fiel
 import { FieldWorkspace } from '@/app/admin/field/FieldWorkspace/FieldWorkspace'
 import { OvernightOverview } from '@/app/admin/field/OvernightOverview/OvernightOverview'
 import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation/AdminConfirmation'
+import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { ApiError, api } from '@/admin/client'
 import type * as AdminClient from '@/admin/client'
 import type { FieldNight, FieldPoi, FieldWorkspaceRead, OngoingFieldHike } from '@/admin/field'
@@ -58,12 +59,100 @@ const poi: FieldPoi = {
 }
 const snapshot = {
   ongoing: hike,
+  polling: {
+    mode: 'ongoing',
+    health: 'healthy',
+    outcome: 'empty',
+    attempt_age_seconds: 10,
+    success_age_seconds: 10,
+    interval_seconds: 120,
+    covered_until: '2026-09-18T02:05:00Z',
+    next_attempt_at: '2026-09-18T02:07:00Z',
+  },
   planned: [],
   discovery: { ongoing: true, armed_at: null, can_arm: false },
   test: {},
   configuration_revision: 'configuration',
   connection_revision: 'connection',
 } satisfies FieldWorkspaceRead
+
+test('armed discovery identifies a rate limit and keeps aging the last success while offline', async () => {
+  jest.useFakeTimers()
+  try {
+    const retry = '2026-09-18T03:05:00Z'
+    const armed = {
+      ...snapshot,
+      ongoing: null,
+      discovery: { ongoing: false, armed_at: night.arrival_at, can_arm: true },
+      polling: {
+        ...snapshot.polling,
+        mode: 'armed',
+        health: 'failed',
+        outcome: 'backoff',
+        success_age_seconds: 300,
+        next_attempt_at: retry,
+      },
+    } satisfies FieldWorkspaceRead
+    jest.mocked(api).mockResolvedValueOnce(armed).mockRejectedValue(new Error('Offline'))
+    render(<FieldWorkspace onDirtyChange={jest.fn()} />)
+    const panel = within(await screen.findByRole('region', { name: labels.discovery }))
+    expect(panel.getByText(messages.garmin.armed)).toBeVisible()
+    expect(panel.getByText(labels.failed)).toBeVisible()
+    expect(panel.getByText(messages.garmin.pollResults.backoff)).toBeVisible()
+    expect(panel.getByText('2 min')).toBeVisible()
+    expect(panel.getByText('5 minutes ago')).toBeVisible()
+    expect(panel.getByText(messages.garmin.retryDue)).toBeVisible()
+    const formatted = adminDateTimeFormatter({ seconds: true })
+    expect(panel.getByText(formatted.format(Date.parse(retry)))).toBeVisible()
+    expect(
+      panel.getByText(formatted.format(Date.parse(snapshot.polling.covered_until))),
+    ).toBeVisible()
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(61_000)
+    })
+    expect(screen.getByText('Offline')).toBeVisible()
+    expect(panel.getByText('6 minutes ago')).toBeVisible()
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('stale polling keeps the previous result separate from the health warning', () => {
+  const now = Date.parse(snapshot.polling.covered_until)
+  const polling = { ...snapshot.polling, health: 'stale' as const, readAt: now }
+  render(
+    <LiveTracking
+      tracking={{ ...hike.tracking, polling_health: 'stale' }}
+      polling={polling}
+      now={now}
+    />,
+  )
+  expect(screen.getByText(messages.garmin.pollStale)).toBeVisible()
+  expect(screen.getByText(messages.garmin.pollResults.empty)).toBeVisible()
+  expect(screen.getByText(labels.stale)).toBeVisible()
+  expect(screen.getByRole('link', { name: labels.settings })).toBeVisible()
+})
+
+test.each(['authentication_failed', 'feed_failed', 'internal_failed'] as const)(
+  'Field distinguishes %s from a successful poll without new points',
+  (outcome) => {
+    const now = Date.parse(snapshot.polling.covered_until)
+    const polling = { ...snapshot.polling, readAt: now }
+    const tracking = { ...hike.tracking, polling_health: 'failed' as const }
+    const view = render(
+      <LiveTracking
+        tracking={tracking}
+        now={now}
+        polling={{ ...polling, health: 'failed', outcome, success_age_seconds: null }}
+      />,
+    )
+    expect(screen.getByText(messages.garmin.pollResults[outcome])).toBeVisible()
+    expect(screen.getByText('—')).toBeVisible()
+    view.rerender(<LiveTracking tracking={hike.tracking} now={now} polling={polling} />)
+    expect(screen.getByText(messages.garmin.pollResults.empty)).toBeVisible()
+    expect(screen.queryByText(messages.garmin.pollResults[outcome])).not.toBeInTheDocument()
+  },
+)
 
 test('a failed connection retest blocks discovery without preventing a planned start', async () => {
   const verified = {
@@ -361,7 +450,9 @@ test('ongoing confirmed nights can be reviewed before departure', async () => {
   })
   render(<FieldWorkspace onDirtyChange={jest.fn()} />)
   await screen.findByText(labels.noMatches)
-  const timingGroup = () => screen.getByText(/18 Sept? 2026/).parentElement?.parentElement
+  const timingGroup = () =>
+    within(screen.getByRole('region', { name: labels.overnights })).getByText(/18 Sept? 2026/)
+      .parentElement?.parentElement
   expect(timingGroup()).toHaveAttribute('data-separated')
   expect(screen.getByText(new RegExp(labels.ongoingStay))).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: labels.reviewNight }))
@@ -417,6 +508,7 @@ test('a replay updates the relative date at local midnight and keeps unsaved acc
     )
     render(<FieldWorkspace onDirtyChange={jest.fn()} />)
     expect(await screen.findByText('Today')).toBeVisible()
+    expect(screen.queryByText(messages.garmin.lastResult)).not.toBeInTheDocument()
     const panels = screen.getAllByRole('region')
     expect(panels.map((panel) => panel.getAttribute('aria-label'))).toEqual([
       labels.overview,

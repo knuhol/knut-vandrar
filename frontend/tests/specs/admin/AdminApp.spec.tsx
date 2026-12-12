@@ -501,6 +501,16 @@ function operations(tracking_interval_minutes = 10): MapShareOperations {
     configuration_revision: 'saved-config',
     mapshare_url: 'https://share.garmin.com/fixture',
     polling_interval_seconds: 120,
+    polling: {
+      mode: 'idle',
+      health: 'idle',
+      outcome: null,
+      attempt_age_seconds: null,
+      success_age_seconds: null,
+      interval_seconds: 120,
+      covered_until: null,
+      next_attempt_at: null,
+    },
     polling_expected: false,
     polling_health: 'idle',
     discovery: { ongoing: false, can_arm: true, armed_at: null },
@@ -622,6 +632,7 @@ test('discovery requires saved input and confirmation for both transitions', asy
   const request = jest.mocked(api)
   const snapshot = operations()
   const armedAt = '2026-09-17T08:00:00Z'
+  snapshot.last_successful_poll = '2026-09-16T08:00:00Z'
   const armedRefresh = Promise.withResolvers<Json>()
   request.mockImplementation((path, method, body) => {
     if (path === 'settings/mapshare/operations') {
@@ -666,12 +677,28 @@ test('discovery requires saved input and confirmation for both transitions', asy
     expect(screen.getByText(messages.garmin.armed)).toBeVisible()
     expect(status.getByText(messages.garmin.armedSince)).toBeVisible()
     expect(status.getByText(messages.garmin.pollWaiting)).toBeVisible()
+    expect(status.queryByText(/16 Sept? 2026/)).not.toBeInTheDocument()
     expect(disarm).toBeDisabled()
     await act(async () => {
-      armedRefresh.resolve({ ...snapshot, polling_expected: true, polling_health: 'waiting' })
+      armedRefresh.resolve({
+        ...snapshot,
+        polling: {
+          ...snapshot.polling,
+          mode: 'armed',
+          health: 'healthy',
+          outcome: 'empty',
+          covered_until: armedAt,
+        },
+        polling_expected: true,
+        polling_health: 'healthy',
+        last_poll_attempt: armedAt,
+        last_successful_poll: armedAt,
+      })
       await armedRefresh.promise
     })
     expect(disarm).toBeEnabled()
+    expect(status.getByText(messages.garmin.pollResults.empty)).toBeVisible()
+    expect(status.getByText(messages.garmin.coveredUntil)).toBeVisible()
     expect(request).toHaveBeenCalledWith('settings/mapshare/discovery', 'PUT', {
       armed: true,
       expected_armed_at: null,
@@ -692,6 +719,7 @@ test('discovery requires saved input and confirmation for both transitions', asy
     })
     expect(status.getByRole('button', { name: messages.armDiscovery })).toBeEnabled()
     expect(status.queryByText(messages.garmin.armedSince)).not.toBeInTheDocument()
+    expect(status.queryByText(messages.garmin.lastResult)).not.toBeInTheDocument()
     mounted.unmount()
   } finally {
     jest.useRealTimers()
@@ -730,6 +758,13 @@ test('failed status refresh keeps the draft, focus and last known poll diagnosti
     const snapshot = operations()
     snapshot.polling_expected = true
     snapshot.polling_health = 'healthy'
+    snapshot.polling = {
+      ...snapshot.polling,
+      mode: 'ongoing',
+      health: 'healthy',
+      outcome: 'received',
+      next_attempt_at: new Date(Date.now() + 120_000).toISOString(),
+    }
     snapshot.last_tracking_point = new Date(Date.now() - 25 * 60_000).toISOString()
     snapshot.ongoing_hike = { id: 'ongoing-id', name: 'Ongoing example' }
     snapshot.discovery = { ongoing: true, can_arm: false, armed_at: null }
@@ -753,6 +788,9 @@ test('failed status refresh keeps the draft, focus and last known poll diagnosti
     await openGarminSection(messages.garmin.status)
     expect(screen.getByText(messages.garmin.active)).toBeVisible()
     expect(screen.getByText(/Point stale/)).toBeVisible()
+    expect(screen.getByText(messages.garmin.pollResults.received)).toBeVisible()
+    expect(screen.getByText(messages.garmin.nextPoll)).toBeVisible()
+    expect(screen.getByText(messages.garmin.lastAttempt)).toBeVisible()
     expect(screen.getByRole('link', { name: 'Ongoing example' })).toHaveAttribute(
       'href',
       '/admin/hikes/ongoing-id',

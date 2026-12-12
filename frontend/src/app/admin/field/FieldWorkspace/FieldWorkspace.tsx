@@ -329,6 +329,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
           )}
           <LiveTracking
             tracking={hike.tracking}
+            polling={live?.id === hike.id ? snapshot.polling : null}
             now={operationalNow}
             walkingSpeed={statistics.walkingSpeed}
             replay={hike.replay}

@@ -1490,6 +1490,18 @@
     "arming": "Verifying MapShare before arming discovery…",
     "disarming": "Disarming discovery…",
     "lastAttempt": "Last poll attempt",
+    "lastResult": "Last poll result",
+    "pollResults": {
+      "received": "New tracking points",
+      "empty": "No new tracking points",
+      "authentication_failed": "MapShare rejected the credentials",
+      "feed_failed": "MapShare feed unavailable",
+      "backoff": "MapShare rate limit reached",
+      "internal_failed": "Server processing failed"
+    },
+    "coveredUntil": "Feed checked through",
+    "nextPoll": "Next poll due",
+    "retryDue": "Retry due",
     "lastSuccess": "Last successful poll",
     "lastPoint": "Last tracking point",
     "pointLate": "Point overdue",
