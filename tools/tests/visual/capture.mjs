@@ -210,6 +210,56 @@ async function publicStates(width, locale, enlarged = false) {
         false,
       )
     }
+    if (matrix === 'full' && !enlarged) {
+      const about = { en: 'about', sv: 'om-mig', cs: 'o-mne' }
+      const privacy = {
+        en: 'privacy-policy',
+        sv: 'integritetspolicy',
+        cs: 'ochrana-soukromi',
+      }
+      for (const [name, slug] of [
+        ['about', about[locale]],
+        ['published-page', privacy[locale]],
+      ]) {
+        await capture(
+          context,
+          prefix + name,
+          '/' + locale + '/' + slug,
+          (page) => page.getByRole('heading', { level: 1 }),
+          false,
+        )
+      }
+      if (locale === 'en') {
+        await capture(
+          context,
+          prefix + 'preview',
+          '/preview',
+          (page) => page.locator('#preview-title'),
+          false,
+        )
+      }
+      if (locale === 'en' && [390, 1440].includes(width)) {
+        await capture(
+          context,
+          prefix + 'language-menu',
+          '/en',
+          async (page) => {
+            const trigger = page.getByRole('button', {
+              name: 'Language',
+              exact: true,
+            })
+            if (width === 390) await trigger.tap()
+            else {
+              await trigger.focus()
+              await page.keyboard.press('Enter')
+              await page.keyboard.press('ArrowDown')
+            }
+            return page.getByRole('menu')
+          },
+          false,
+        )
+      }
+    }
     await capture(
       context,
       prefix + (enlarged ? 'text-200-' : '') + 'detail',

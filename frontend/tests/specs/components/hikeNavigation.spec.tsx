@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { HikeOverview } from '@/app/[locale]/hikes/[slug]/components/HikeOverview/HikeOverview'
-import { SectionNavigation } from '@/components/SectionNavigation'
+import { SectionNavigation } from '@/components/SectionNavigation/SectionNavigation'
 import { FocusIndicator } from '@/components/FocusIndicator'
 import { ActivityContext } from '@/components/HikeActivity'
 import { ReadingNavigationProvider } from '@/components/ReadingNavigation'

@@ -1,0 +1,23 @@
+import { useTranslations } from 'next-intl'
+
+import styles from './TrailTags.module.scss'
+import { FactTag } from '../FactTag/FactTag'
+import { SupportedIcon } from '@/icons/SupportedIcon'
+import type { Location } from '@/hiking/presentation'
+
+export function TrailTags({ tags }: { tags: NonNullable<Location['tags']> }) {
+  const t = useTranslations('Site.trailTags')
+
+  return (
+    <ul className={styles.tags} aria-label={t('label')}>
+      {tags.map((tag) => (
+        <li key={tag.id} className={styles.tag}>
+          <FactTag kind="characteristic">
+            <SupportedIcon icon={tag.icon} className={styles.icon} />
+            <span>{tag.name}</span>
+          </FactTag>
+        </li>
+      ))}
+    </ul>
+  )
+}

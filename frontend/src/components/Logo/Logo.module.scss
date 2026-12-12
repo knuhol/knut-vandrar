@@ -1,0 +1,30 @@
+.logo {
+  display: block;
+  height: auto;
+}
+.icon {
+  width: var(--spacing-brand-icon);
+}
+.header,
+.default {
+  width: 100%;
+  max-width: calc(var(--spacing) * 47.5);
+}
+.header {
+  @include viewport.from(tablet) {
+    max-width: calc(var(--spacing) * 80);
+  }
+}
+.default {
+  @include viewport.from(tablet) {
+    width: calc(var(--spacing) * 80);
+    max-width: none;
+  }
+}
+.compact {
+  width: calc(var(--spacing) * 48);
+  max-width: 100%;
+  @include viewport.from(tablet) {
+    width: calc(var(--spacing) * 64);
+  }
+}

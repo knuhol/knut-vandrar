@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 import { Signature } from '../Signature/Signature'
 
-import styles from './SignedPortrait.module.css'
+import styles from './SignedPortrait.module.scss'
 
 export function SignedPortrait({
   shape,

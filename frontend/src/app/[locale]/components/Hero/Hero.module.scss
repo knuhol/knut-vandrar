@@ -1,0 +1,151 @@
+@use 'public-interactions' as interaction;
+@use 'public-typography' as type;
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--color-cream);
+}
+
+.landscape {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.landscape::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: url('/brand/forest.svg#transparent-sky') center bottom /
+    max(calc(var(--spacing) * 224), 100%) auto no-repeat;
+
+  @include viewport.from(desktop) {
+    translate: 0 var(--poster-offset, 0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    translate: none;
+  }
+}
+
+.copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  max-width: var(--container-page);
+  margin-inline: auto;
+  gap: var(--spacing-section-content);
+  padding-inline: var(--spacing-wide-gutter);
+  padding-block-start: calc(var(--spacing) * 4);
+  --portrait-size: calc(var(--spacing) * 28.5);
+  --signature-width: calc(var(--spacing) * 52.5);
+  grid-template-areas: 'identity' 'intro';
+  /* Keep room for the landscape below the content as the hero grows. */
+  padding-block-end: max(calc(var(--spacing) * 38), 24vw);
+
+  @include viewport.from(tablet) {
+    align-items: flex-start;
+    gap: calc(var(--spacing) * 8);
+    padding-block-start: var(--spacing-section-block);
+    --hero-min-gutter: var(--spacing-content-gutter-tablet);
+    --portrait-size: clamp(168px, 19vw, 218px);
+    --signature-width: calc(var(--portrait-size) * 1.55);
+    --hero-width-growth: calc(100vw - var(--breakpoint-tablet));
+    grid-template-areas: 'intro identity';
+    grid-template-columns: minmax(0, 1fr) var(--signature-width);
+    padding-inline: clamp(
+        var(--hero-min-gutter),
+        calc(var(--spacing) * 7 + var(--hero-width-growth) / 4),
+        calc(var(--spacing) * 44)
+      )
+      clamp(
+        var(--hero-min-gutter),
+        calc(var(--spacing) * 7 + var(--hero-width-growth) / 6),
+        calc(var(--spacing) * 28)
+      );
+    padding-block-end: max(calc(var(--spacing) * 54), 25vw);
+
+    @include viewport.below(desktop) {
+      --hero-min-gutter: var(--spacing-wide-gutter-tablet);
+    }
+  }
+}
+
+.identity {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-heading-copy);
+  grid-area: identity;
+}
+
+.intro {
+  min-width: 0;
+  grid-area: intro;
+}
+
+.portrait {
+  width: var(--portrait-size);
+  --portrait-outline: calc(var(--spacing) * 0.75) solid var(--color-orange);
+  --signature-x: calc((100% - var(--signature-width)) / 2 + var(--spacing) * 4);
+  --signature-y: 79%;
+  --signature-angle: -8.5deg;
+  --signature-photo-ink: var(--color-beige);
+  /* The signature extends below the photograph, so reserve that space in the grid. */
+  padding-block-end: calc(var(--signature-width) * 0.18);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landscape::before {
+    animation: landscape-reveal var(--duration-entrance) var(--ease-entrance) both;
+  }
+}
+
+@keyframes landscape-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--spacing) * 4));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lead {
+  @include type.page-lead;
+  margin-bottom: var(--spacing-copy-action);
+}
+
+.actionIcon {
+  width: calc(var(--spacing) * 4.5);
+  height: calc(var(--spacing) * 4.5);
+  flex-shrink: 0;
+}
+
+.portraitLink {
+  --focus-outline-offset: calc(var(--spacing) * 1.5);
+  display: block;
+  border-radius: var(--radius-full);
+}
+
+.photo {
+  @include interaction.card-photo-transition;
+  object-fit: cover;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .portraitLink {
+    transition:
+      transform var(--duration-fast) ease,
+      box-shadow var(--duration-fast) ease;
+    &:hover {
+      @include interaction.card-lift;
+    }
+    &:hover .photo {
+      scale: var(--scale-hike-cover-hover);
+    }
+  }
+}

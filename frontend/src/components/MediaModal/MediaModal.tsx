@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 
-import styles from './MediaModal.module.css'
+import styles from './MediaModal.module.scss'
 
 import { MediaControl } from './MediaControl/MediaControl'
 
@@ -110,7 +110,7 @@ export function MediaModal({
       ref={dialog}
       aria-label={title}
       aria-keyshortcuts={keyboardShortcuts}
-      className={`fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-ink p-0 text-cream ${styles.dialog}`}
+      className={styles.dialog}
       onClose={(event) => {
         // Ignore a queued cleanup event if Strict Mode has reopened the dialog.
         if (!event.currentTarget.open) {
@@ -126,15 +126,12 @@ export function MediaModal({
       }}
       onKeyDown={onKeyDown}
     >
-      <div
-        ref={fullscreenLabels ? setSurface : undefined}
-        className={`relative h-full w-full ${styles.surface}`}
-      >
+      <div ref={fullscreenLabels ? setSurface : undefined} className={styles.surface}>
         {typeof children === 'function' ? (
           children(closeDialog)
         ) : (
           <>
-            <div className={`${styles.closeControl} absolute z-20 flex gap-2`}>
+            <div className={styles.closeControl}>
               {supported && (
                 <MediaControl
                   action={fullscreen ? 'exitFullscreen' : 'expand'}

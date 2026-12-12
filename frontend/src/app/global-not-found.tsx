@@ -5,9 +5,10 @@ import { hasLocale, NextIntlClientProvider } from 'next-intl'
 
 import './globals.css'
 import '@/styles/publicLayout.scss'
+import styles from './PublicLayout.module.scss'
 import { ButtonLink } from '@/components/Button/Button'
 import { MessagePage } from '@/components/MessagePage/MessagePage'
-import { Header, Footer } from '@/components/Shell'
+import { Header, Footer } from '@/components/Shell/Shell'
 import { messages } from '@/i18n/messages'
 import { routing } from '@/i18n/routing'
 import { siteIdentity } from '@/config/site'
@@ -33,7 +34,7 @@ export default async function GlobalNotFound() {
   return (
     <html lang={locale}>
       <body
-        className={`${heading.variable} ${body.variable} ${numbers.variable} flex min-h-svh flex-col bg-paper font-sans text-lg leading-relaxed text-ink`}
+        className={`${heading.variable} ${body.variable} ${numbers.variable} ${styles.page}`}
       >
         <NextIntlClientProvider
           locale={locale}
@@ -43,7 +44,7 @@ export default async function GlobalNotFound() {
           timeZone={siteIdentity.timeZone}
         >
           <Header locale={locale} />
-          <main id="content" className="content-enter flex flex-1 flex-col">
+          <main id="content" className={`content-enter ${styles.notFound}`}>
             <MessagePage code="404" title={t.pageNotFound} description={t.pageNotFoundMessage}>
               <ButtonLink variant="primary" href="/">
                 {t.home}

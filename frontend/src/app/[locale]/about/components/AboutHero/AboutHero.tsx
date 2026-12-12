@@ -1,11 +1,11 @@
 import Image from 'next/image'
 
-import styles from './AboutHero.module.css'
+import styles from './AboutHero.module.scss'
 import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 
 import { Heading } from '@/components/Heading/Heading'
 import { SignedPortrait } from '@/components/SignedPortrait/SignedPortrait'
-import { SocialLinks } from '@/components/SocialLinks'
+import { SocialLinks } from '@/components/SocialLinks/SocialLinks'
 import { authorPortrait } from '@/config/authorPortrait'
 
 type AboutHeroProps = {
@@ -18,15 +18,15 @@ type AboutHeroProps = {
 
 export function AboutHero({ eyebrow, title, introduction, portraitAlt, caption }: AboutHeroProps) {
   return (
-    <header className="relative isolate bg-cream" data-header-backdrop>
+    <header className={styles.hero} data-header-backdrop>
       <CollageArtwork tone="light" beneathHeader />
       <div className={styles.layout}>
         <div className={styles.copy}>
-          <div className={styles.intro}>
+          <div className={`content-enter ${styles.intro}`}>
             <Heading tone="brand" eyebrow={eyebrow}>
               {title}
             </Heading>
-            <p className="page-lead text-forest">{introduction}</p>
+            <p className={styles.lead}>{introduction}</p>
           </div>
           <div className={styles.social}>
             <SocialLinks profiles={['instagram', 'youtube', 'plotaroute']} stackOnMobile />
@@ -34,7 +34,7 @@ export function AboutHero({ eyebrow, title, introduction, portraitAlt, caption }
         </div>
         <figure className={styles.figure}>
           <SignedPortrait shape="rounded">
-            <Image {...authorPortrait} alt={portraitAlt} preload className="object-cover" />
+            <Image {...authorPortrait} alt={portraitAlt} preload className={styles.portrait} />
           </SignedPortrait>
           <figcaption className={styles.caption}>{caption}</figcaption>
         </figure>

@@ -10,7 +10,7 @@ import { IconChevronDown as ChevronDown } from '@tabler/icons-react'
 import { MenuItem } from '../MenuItem/MenuItem'
 import { DropdownSurface } from '../DropdownSurface/DropdownSurface'
 import { languageCountries } from '../Flag/Flag'
-import { PublicFlag } from '../PublicFlag'
+import { PublicFlag } from '../PublicFlag/PublicFlag'
 import type { UIComponentProps } from '../uiComponentProps'
 
 import styles from './LanguageSwitcher.module.scss'

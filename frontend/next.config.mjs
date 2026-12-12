@@ -14,15 +14,18 @@ if (!publicApiUrl) {
   throw new Error('NEXT_PUBLIC_API_URL must be configured before the frontend builds')
 }
 
-const { breakpoints, featuredCoverSizes } = readPublicTokens()
-const sassBreakpoints = Object.entries(breakpoints)
-  .map(([name, width]) => `"${name}": ${width}`)
-  .join(', ')
+const { breakpoints, containers, featuredCoverSizes } = readPublicTokens()
+
+function sassMap(values) {
+  return Object.entries(values)
+    .map(([name, width]) => `"${name}": ${width}`)
+    .join(', ')
+}
 
 const nextConfig = {
   sassOptions: {
     loadPaths: [path.join(__dirname, 'src/styles')],
-    additionalData: `@use "public-viewport" as viewport with ($breakpoints: (${sassBreakpoints}));`,
+    additionalData: `@use "public-viewport" as viewport with ($breakpoints: (${sassMap(breakpoints)}), $containers: (${sassMap(containers)}));`,
   },
   allowedDevOrigins: ['knuholmac.tailbb043d.ts.net'],
   experimental: { globalNotFound: true },

@@ -10,11 +10,15 @@ export function readPublicTokens(
       value.trim(),
     ]),
   )
-  const breakpoints = Object.fromEntries(
-    [...values]
-      .filter(([name]) => name.startsWith('breakpoint-'))
-      .map(([name, value]) => [name.slice('breakpoint-'.length), value]),
-  )
+  function namespacedValues(prefix) {
+    return Object.fromEntries(
+      [...values]
+        .filter(([name]) => name.startsWith(prefix))
+        .map(([name, value]) => [name.slice(prefix.length), value]),
+    )
+  }
+  const breakpoints = namespacedValues('breakpoint-')
+  const containers = namespacedValues('container-')
   function number(name, pattern) {
     const match = values.get(name)?.match(pattern)
     if (!match) {
@@ -33,5 +37,5 @@ export function readPublicTokens(
     home: `(min-width: ${breakpoints.desktop}) min(${page / 2}px, calc(50vw - ${gutter('wide-gutter-desktop')}px)), min(${page / 2}px, calc(50vw - ${gutter('wide-gutter-tablet')}px))`,
     collection: `calc(min(50vw, ${page / 2}px) - ${gutter('content-gutter-tablet') + gutter('hike-selection-side')}px)`,
   }
-  return { values, breakpoints, featuredCoverSizes }
+  return { values, breakpoints, containers, featuredCoverSizes }
 }

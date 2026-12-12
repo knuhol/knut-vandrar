@@ -4,20 +4,20 @@ import { IconArrowRight } from '@tabler/icons-react'
 
 import { HomePortraitLink } from './HomePortraitLink'
 import { HeroLandscape } from './HeroLandscape'
-import styles from './Hero.module.css'
+import styles from './Hero.module.scss'
 import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 
 import { ButtonLink } from '@/components/Button/Button'
 import { Heading } from '@/components/Heading/Heading'
 import { SignedPortrait } from '@/components/SignedPortrait/SignedPortrait'
-import { SocialLinks } from '@/components/SocialLinks'
+import { SocialLinks } from '@/components/SocialLinks/SocialLinks'
 import { authorPortrait, homePortraitSizes } from '@/config/authorPortrait'
 
 export function Hero() {
   const t = useTranslations('Site')
 
   return (
-    <section className="relative isolate bg-cream" data-header-backdrop>
+    <section className={styles.hero} data-header-backdrop>
       <link
         rel="preload"
         as="image"
@@ -38,7 +38,7 @@ export function Hero() {
                   alt=""
                   loading="eager"
                   fetchPriority="high"
-                  className="card-photo-motion object-cover"
+                  className={styles.photo}
                 />
               </SignedPortrait>
             </HomePortraitLink>
@@ -48,10 +48,10 @@ export function Hero() {
           <Heading tone="brand" eyebrow={t('heroEyebrow')}>
             {t('title')}
           </Heading>
-          <p className="page-lead mb-copy-action">{t('intro')}</p>
+          <p className={styles.lead}>{t('intro')}</p>
           <ButtonLink variant="primary" href="/hikes">
             {t('explore')}
-            <IconArrowRight className="size-4.5 shrink-0" aria-hidden="true" />
+            <IconArrowRight className={styles.actionIcon} aria-hidden="true" />
           </ButtonLink>
         </div>
       </div>

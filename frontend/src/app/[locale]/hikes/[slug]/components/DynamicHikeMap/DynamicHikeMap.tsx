@@ -1,5 +1,6 @@
 'use client'
 
+import styles from './DynamicHikeMap.module.scss'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslations } from 'next-intl'
 
@@ -425,9 +426,9 @@ export function DynamicHikeMap({
   const percentage = finished ? 100 : Math.min(99, Math.round(shown?.percentage ?? 0))
 
   return (
-    <section id="map" aria-label={t('title')} className="section-anchor-flush min-w-0">
+    <section id="map" aria-label={t('title')} className={`${styles.section} section-anchor-flush`}>
       {shown?.status === 'conflict' ? (
-        <p role="status" className="p-3">
+        <p role="status" className={styles.message}>
           {t('status.conflict')}
         </p>
       ) : (

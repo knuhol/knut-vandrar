@@ -1,5 +1,6 @@
 'use client'
 
+import styles from './HikeProgressPanel.module.scss'
 import { useId } from 'react'
 import {
   IconClock,
@@ -13,7 +14,6 @@ import {
 } from '@tabler/icons-react'
 import { useFormatter, useTranslations } from 'next-intl'
 
-import styles from './RouteMap.module.css'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import type { TrackingProgress } from '@/api/tracking'
 import { hikeProgressStatistics } from '@/hiking/stats'
@@ -23,28 +23,23 @@ type MetricProps = { icon: TablerIcon; label: string; value: string }
 
 function Metric({ icon: Icon, label, value }: MetricProps) {
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-1 tablet:block">
-      <Icon
-        className="size-3.5 shrink-0 text-forest tablet:mb-1 tablet:size-4"
-        aria-hidden="true"
-      />
-      <div className="text-sm font-semibold tablet:text-lg">{value}</div>
-      <div className="basis-full text-xs text-muted">{label}</div>
+    <div className={styles.metric}>
+      <Icon className={styles.metricIcon} aria-hidden="true" />
+      <div className={styles.metricValue}>{value}</div>
+      <div className={styles.metricLabel}>{label}</div>
     </div>
   )
 }
 
 function MetricRow({ icon: Icon, label, value }: MetricProps) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Icon className="size-4 text-forest" aria-hidden="true" />
-      <span className="text-muted">{label}</span>
-      <span className="ms-auto font-medium">{value}</span>
+    <div className={styles.metricRow}>
+      <Icon className={styles.rowIcon} aria-hidden="true" />
+      <span className={styles.rowLabel}>{label}</span>
+      <span className={styles.rowValue}>{value}</span>
     </div>
   )
 }
-
-const group = 'mt-2 grid gap-2 border-t border-divider pt-2 tablet:mt-3 tablet:gap-3 tablet:pt-3'
 
 export function HikeProgressPanel({
   expanded,
@@ -81,30 +76,24 @@ export function HikeProgressPanel({
       ? Math.max(0, Math.floor((now - lastFixTime) / 60_000))
       : undefined
   const freshness = trackingPointFreshness(minutes, interval ?? undefined)
-  const trackingColor =
-    freshness === 'stale'
-      ? 'text-status-error-ink'
-      : freshness === 'overdue'
-        ? 'text-status-warning-ink'
-        : 'text-muted'
   const kilometers = (meters: number) => format.number(meters / 1000, { maximumFractionDigits: 0 })
 
   return (
     <div className={`${styles.infoPanel} ${expanded ? styles.infoPanelExpanded : ''}`}>
-      <div className="flex items-center gap-1">
+      <div className={styles.header}>
         <button
           type="button"
           aria-label={t('trackingStats')}
           aria-expanded={expanded}
           aria-controls={statsId}
           onClick={onToggle}
-          className="pointer-events-auto grid size-10 shrink-0 cursor-pointer place-items-center rounded-sm text-forest focus-inset"
+          className={`${styles.disclosure} focus-inset`}
         >
-          <IconWalk className="size-5" aria-hidden="true" />
+          <IconWalk className={styles.disclosureIcon} aria-hidden="true" />
         </button>
         {expanded && (
           <>
-            <strong className="min-w-0 text-forest">{t('details.progress')}</strong>
+            <strong className={styles.title}>{t('details.progress')}</strong>
             {sending && (
               <span className={styles.progressLiveBadge}>
                 <PublicHikeStatus status="live" />
@@ -113,11 +102,11 @@ export function HikeProgressPanel({
           </>
         )}
       </div>
-      <div id={statsId} hidden={!expanded} className="px-2.5 pb-2.5 tablet:px-3 tablet:pb-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+      <div id={statsId} hidden={!expanded} className={styles.content}>
+        <div className={styles.distance}>
           <p>
             {completed != null && (
-              <strong className="text-xl tabular-nums tablet:text-3xl">
+              <strong className={styles.completed}>
                 {total > 0
                   ? kilometers(completed)
                   : format.number(completed / 1000, {
@@ -128,13 +117,13 @@ export function HikeProgressPanel({
               </strong>
             )}
             {total > 0 && (
-              <span className="ms-1 text-muted">
+              <span className={styles.total}>
                 / {format.number(Math.round(total / 1000), { style: 'unit', unit: 'kilometer' })}
               </span>
             )}
           </p>
           {total > 0 && (
-            <strong className="text-lg text-forest tabular-nums tablet:text-xl">
+            <strong className={styles.percentage}>
               {format.number(percentage / 100, { style: 'percent', maximumFractionDigits: 0 })}
             </strong>
           )}
@@ -148,14 +137,14 @@ export function HikeProgressPanel({
           />
         )}
         {progress && !lastFix && (
-          <p role="status" className="text-sm text-muted">
+          <p role="status" className={styles.unavailable}>
             {t('trackingUnavailable')}
           </p>
         )}
         {(averageProgress || estimate || elapsedTime) && (
-          <div className={group}>
+          <div className={styles.group}>
             {(averageProgress || estimate) && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className={styles.metrics}>
                 {averageProgress && (
                   <Metric
                     icon={IconFootsteps}
@@ -180,17 +169,17 @@ export function HikeProgressPanel({
           </div>
         )}
         {lastFixTime !== undefined && now !== undefined && (
-          <div className={group}>
+          <div className={styles.group}>
             {walkingSpeed && (
               <MetricRow icon={IconGauge} label={t('details.speed')} value={walkingSpeed} />
             )}
             {interval != null && minutes !== undefined ? (
-              <div className={`flex items-start gap-2 ${trackingColor}`}>
-                <IconClockExclamation className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <div className={styles.freshness} data-freshness={freshness}>
+                <IconClockExclamation className={styles.clockIcon} aria-hidden="true" />
                 <div>
                   {freshness !== 'recent' ? (
                     <>
-                      <strong className="block">{t('details.overdue')}</strong>
+                      <strong className={styles.overdue}>{t('details.overdue')}</strong>
                       <span>{t('updateIntervalValue', { elapsed: minutes, interval })}</span>
                     </>
                   ) : (
@@ -199,8 +188,8 @@ export function HikeProgressPanel({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-2 text-muted">
-                <IconHistory className="size-4 shrink-0" aria-hidden="true" />
+              <div className={styles.history}>
+                <IconHistory className={styles.historyIcon} aria-hidden="true" />
                 {t('lastPositionUpdate', { time: format.relativeTime(lastFixTime, { now }) })}
               </div>
             )}

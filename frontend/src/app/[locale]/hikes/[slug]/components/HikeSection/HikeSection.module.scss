@@ -1,0 +1,35 @@
+.section {
+  min-width: 0;
+}
+
+.heading {
+  margin-bottom: var(--spacing-section-content);
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 3);
+}
+
+.title {
+  min-width: 0;
+}
+
+.beforeTitle {
+  margin-bottom: calc(var(--spacing) * 2);
+}
+
+.meta {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.introduction {
+  margin-top: var(--spacing-heading-copy);
+  max-width: 68ch;
+  font-size: var(--text-base);
+  color: var(--color-forest);
+}

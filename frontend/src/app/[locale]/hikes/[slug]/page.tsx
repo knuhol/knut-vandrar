@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
+import styles from './HikeDetail.module.scss'
 import { Suspense } from 'react'
 import { hasLocale, useTranslations } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { IconArrowDown } from '@tabler/icons-react'
 
-import { HikePagination } from './components/HikePagination'
+import { HikePagination } from './components/HikePagination/HikePagination'
 import { DynamicHikeMap } from './components/DynamicHikeMap/DynamicHikeMap'
 import { MapUnavailable } from './components/DynamicHikeMap/MapUnavailable'
 
@@ -14,16 +15,19 @@ import { HikeGallery } from './components/HikeGallery/HikeGallery'
 import { HikeSection } from './components/HikeSection/HikeSection'
 import { HikeMasthead } from './components/HikeMasthead/HikeMasthead'
 import { HikeOverview } from './components/HikeOverview/HikeOverview'
-import { HikeJourney, hasHikeJourney } from './components/HikeJourney'
+import { HikeJourney, hasHikeJourney } from './components/HikeJourney/HikeJourney'
 import { TrailFooter } from './components/TrailFooter/TrailFooter'
-import { TrailFacts } from './components/TrailFacts'
-import { FootstepTrail } from './components/FootstepTrail'
+import { TrailFacts } from './components/TrailFacts/TrailFacts'
+import { FootstepTrail } from './components/FootstepTrail/FootstepTrail'
 import { HikeArticle, hasHikeArticle } from './components/HikeArticle/HikeArticle'
 
-import { HikeFacts } from './components/HikeFacts'
+import { HikeFacts } from './components/HikeFacts/HikeFacts'
 import { MapFrame } from '@/components/MapControls/MapFrame'
 import { MapLoading } from '@/components/MapControls/MapLoading/MapLoading'
-import { SectionNavigation, type SectionNavigationItem } from '@/components/SectionNavigation'
+import {
+  SectionNavigation,
+  type SectionNavigationItem,
+} from '@/components/SectionNavigation/SectionNavigation'
 
 import { serverConfig } from '@/config/server'
 import { ButtonLink } from '@/components/Button/Button'
@@ -31,7 +35,7 @@ import { Container } from '@/components/Container/Container'
 import { adminApiHeaders, client, viewerFetch } from '@/api/client'
 import { overnightsClient } from '@/api/tracking'
 import { imageUrl } from '@/api/images'
-import { InfoCards } from '@/app/[locale]/hikes/[slug]/components/InfoCards'
+import { InfoCards } from '@/app/[locale]/hikes/[slug]/components/InfoCards/InfoCards'
 import { getPathname } from '@/i18n/navigation'
 import { routing, type Locale } from '@/i18n/routing'
 import {
@@ -200,9 +204,6 @@ function HikePageContent({
     description: hike.translation.description_markdown,
   }
   const hasArticle = hasHikeArticle(article)
-  const storyWidth = hasArticle
-    ? '@footstep-story/hike-story:pr-(--spacing-footstep-gutter) @max-footstep-story/hike-story:[--article-max-inline-size:none]'
-    : '[--article-max-inline-size:none]'
 
   return (
     <>
@@ -214,7 +215,7 @@ function HikePageContent({
           hike.cover_image_url ? imageUrl(hike.cover_image_url) : undefined,
         )}
       />
-      <section className="relative bg-cream" aria-label={t('hikeFacts')}>
+      <section className={styles.overview} aria-label={t('hikeFacts')}>
         <SectionNavigation
           label={t('pageContents')}
           items={navigationItems}
@@ -253,7 +254,7 @@ function HikePageContent({
           )}
         </HikeOverview>
         {hasJourney && (
-          <div className="bg-forest-soft py-public-section-mobile tablet:py-12">
+          <div className={styles.journey}>
             <Container>
               <HikeJourney
                 details={presentation.details}
@@ -270,7 +271,7 @@ function HikePageContent({
                       }}
                     >
                       {t(hike.location.kind === 'trail' ? 'moreAboutTrail' : 'moreAboutArea')}
-                      <IconArrowDown className="size-4" aria-hidden="true" />
+                      <IconArrowDown className={styles.arrow} aria-hidden="true" />
                     </ButtonLink>
                   )
                 }
@@ -280,23 +281,17 @@ function HikePageContent({
         )}
       </section>
       <Container>
-        <div className="@container/hike-story relative isolate pt-public-section-mobile tablet:pt-section-block">
+        <div className={styles.story}>
           {hasArticle && <FootstepTrail />}
           <HikeSection id="story" title={t('about')} as="article" heading="prominent">
-            <div className={storyWidth}>
+            <div className={styles.article} data-has-article={hasArticle || undefined}>
               <HikeArticle {...article} showTranslationNotice={locale !== 'en'} />
             </div>
           </HikeSection>
         </div>
       </Container>
       {hasPhotos && (
-        <div
-          className={
-            hasArticle
-              ? 'mt-public-section-mobile tablet:mt-6'
-              : 'mt-public-section-mobile tablet:mt-section-block'
-          }
-        >
+        <div className={styles.gallery} data-after-article={hasArticle || undefined}>
           <HikeGallery
             draft={!hike.published}
             key={hike.id}
@@ -369,13 +364,7 @@ function HikePageEnd({
           <HikePagination neighbors={neighbors} />
         </Container>
       ) : (
-        <div
-          className={
-            locationData
-              ? 'pb-public-section-mobile tablet:pb-section-block'
-              : 'pb-public-section-mobile tablet:hidden'
-          }
-        />
+        <div className={styles.pageEnd} data-has-location={Boolean(locationData) || undefined} />
       )}
       {hike.location && locationData && (
         <TrailFooter>

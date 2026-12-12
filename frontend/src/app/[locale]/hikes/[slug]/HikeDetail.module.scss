@@ -1,0 +1,62 @@
+.overview {
+  position: relative;
+  background-color: var(--color-cream);
+}
+
+.journey {
+  background-color: var(--color-forest-soft);
+  padding-block: var(--spacing-public-section-mobile);
+  @include viewport.from(tablet) {
+    padding-block: calc(var(--spacing) * 12);
+  }
+}
+
+.arrow {
+  width: calc(var(--spacing) * 4);
+  height: calc(var(--spacing) * 4);
+}
+
+.story {
+  position: relative;
+  isolation: isolate;
+  padding-top: var(--spacing-public-section-mobile);
+  @include viewport.from(tablet) {
+    padding-top: var(--spacing-section-block);
+  }
+  container: hike-story / inline-size;
+}
+
+.gallery {
+  margin-top: var(--spacing-public-section-mobile);
+  @include viewport.from(tablet) {
+    margin-top: var(--spacing-section-block);
+  }
+}
+
+.pageEnd {
+  padding-bottom: var(--spacing-public-section-mobile);
+  @include viewport.from(tablet) {
+    padding-bottom: var(--spacing-section-block);
+  }
+}
+
+.gallery[data-after-article] {
+  @include viewport.from(tablet) {
+    margin-top: calc(var(--spacing) * 6);
+  }
+}
+
+.pageEnd:not([data-has-location]) {
+  @include viewport.from(tablet) {
+    display: none;
+  }
+}
+.article {
+  --article-max-inline-size: none;
+}
+@include viewport.container(hike-story, footstep-story) {
+  .article[data-has-article] {
+    --article-max-inline-size: initial;
+    padding-right: var(--spacing-footstep-gutter);
+  }
+}

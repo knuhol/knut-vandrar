@@ -1,0 +1,32 @@
+.alert {
+  display: grid;
+  gap: calc(var(--spacing) * 2);
+  border: 1px solid color-mix(in oklab, var(--alert-accent) 30%, transparent);
+  border-inline-start: 4px solid var(--alert-accent);
+  border-radius: var(--radius-sm);
+  padding: calc(var(--spacing) * 4);
+  color: var(--color-ink);
+  @include viewport.from(tablet) {
+    padding: calc(var(--spacing) * 5);
+  }
+}
+
+@each $tone in success, info, warning, error {
+  .alert[data-tone='#{$tone}'] {
+    --alert-accent: var(--color-status-#{$tone});
+    background-color: var(--color-status-#{$tone}-surface);
+  }
+}
+.title {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--spacing) * 2);
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+}
+.icon {
+  margin-block-start: calc(var(--spacing) * 0.5);
+  inline-size: calc(var(--spacing) * 5);
+  block-size: calc(var(--spacing) * 5);
+  flex-shrink: 0;
+}

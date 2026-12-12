@@ -15,7 +15,7 @@ import { stageCursor, type StageCursor } from './positionMotion'
 import type { stageFeatures } from './stageFeatures'
 import { overnightInteractiveLayers } from './useOvernightLayer'
 import { addRouteLayer } from './routeLayerOrder'
-import styles from './RouteMap.module.css'
+import styles from './RouteMap.module.scss'
 
 import type { PlannedMap, RouteStage, StageStatuses } from '@/api/tracking'
 import { openMapDetails } from '@/maps/mapDetailsPopup'

@@ -1,9 +1,10 @@
+import styles from './Preview.module.scss'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 
 import { Button } from '@/components/Button/Button'
 import { Heading } from '@/components/Heading/Heading'
-import { Logo } from '@/components/Logo'
+import { Logo } from '@/components/Logo/Logo'
 import { messages } from '@/i18n/messages'
 import { serverConfig } from '@/config/server'
 import { previewConfig, previewDestination, previewHost } from '@/preview/config'
@@ -29,26 +30,20 @@ export default async function PreviewPage({
           : undefined
 
   return (
-    <main className="relative isolate grid min-h-svh place-items-center overflow-hidden bg-cream px-5 py-12">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-1 bg-[url('/brand/forest.svg')] bg-size-[100%_auto] bg-bottom bg-no-repeat"
-      />
-      <section
-        className="content-enter w-full max-w-117.5 rounded-lg bg-paper p-6 shadow-lg tablet:p-10"
-        aria-labelledby="preview-title"
-      >
-        <div className="mb-8">
+    <main className={styles.page}>
+      <div aria-hidden="true" className={styles.landscape} />
+      <section className={`content-enter ${styles.panel}`} aria-labelledby="preview-title">
+        <div className={styles.brand}>
           <Logo size="compact" />
         </div>
         <Heading variant="section" id="preview-title" tone="brand" eyebrow={t.eyebrow}>
           {t.title}
         </Heading>
-        <p className="mt-4 text-muted">{t.description}</p>
+        <p className={styles.description}>{t.description}</p>
         <form
           action="/api/preview/login"
           method="post"
-          className="mt-8 grid gap-4"
+          className={styles.form}
           inert={localPreview}
         >
           <input
@@ -57,7 +52,7 @@ export default async function PreviewPage({
             value={previewDestination(typeof query.next === 'string' ? query.next : null)}
           />
           <div>
-            <label htmlFor="preview-password" className="mb-2 block text-sm font-semibold">
+            <label htmlFor="preview-password" className={styles.label}>
               {t.password}
             </label>
             <input
@@ -67,12 +62,12 @@ export default async function PreviewPage({
               autoComplete="current-password"
               maxLength={256}
               required
-              className="min-h-12 w-full rounded-sm border border-beige bg-paper px-3 text-base"
+              className={styles.password}
               aria-describedby={error ? 'preview-error' : undefined}
             />
           </div>
           {error && (
-            <p id="preview-error" role="alert" className="text-sm text-forest">
+            <p id="preview-error" role="alert" className={styles.error}>
               {error}
             </p>
           )}

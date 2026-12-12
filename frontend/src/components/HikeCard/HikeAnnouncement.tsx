@@ -5,7 +5,7 @@ import styles from './HikeAnnouncement.module.scss'
 
 import type { OngoingHike } from '@/api/tracking'
 import { coverSourceSet, hikeCoverSources } from '@/api/images'
-import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
+import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import { ButtonLink } from '@/components/Button/Button'
 import { CollageHero } from '@/components/CollageHero/CollageHero'
 import { Heading } from '@/components/Heading/Heading'

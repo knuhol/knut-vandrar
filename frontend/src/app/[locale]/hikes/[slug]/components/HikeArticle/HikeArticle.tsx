@@ -3,7 +3,7 @@ import { useTranslations } from 'next-intl'
 
 import { TranslationNotice } from '../TranslationNotice/TranslationNotice'
 
-import styles from './HikeArticle.module.css'
+import styles from './HikeArticle.module.scss'
 
 import { ChapterControls } from '@/components/Chapter/ChapterControls'
 import { Markdown } from '@/components/Markdown/Markdown'
@@ -36,13 +36,13 @@ export function HikeArticle({
   return (
     <div className={styles.article}>
       {showTranslationNotice && (
-        <div className="mb-section-content">
+        <div className={styles.notice}>
           <TranslationNotice />
         </div>
       )}
       {!hasDescription && chapterControls}
       {summary?.trim() && (
-        <div className={hasDescription ? 'mb-prose-section' : undefined}>
+        <div className={hasDescription ? styles.summary : undefined}>
           <Markdown variant="article">{summary}</Markdown>
         </div>
       )}
@@ -61,13 +61,13 @@ export function HikeArticle({
             className={styles.link}
           >
             <Image
-              className="size-7.5 rounded-full object-cover"
+              className={styles.portrait}
               src={authorPortrait.src}
               alt=""
               width={30}
               height={30}
             />
-            <span className="w-signature-signoff">
+            <span className={styles.signature}>
               <Signature variant="firstName" />
             </span>
           </Link>

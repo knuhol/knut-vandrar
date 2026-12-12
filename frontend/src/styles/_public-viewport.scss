@@ -1,6 +1,7 @@
 @use 'sass:map';
 
 $breakpoints: () !default;
+$containers: () !default;
 
 @function width($name) {
   @if not map.has-key($breakpoints, $name) {
@@ -17,6 +18,15 @@ $breakpoints: () !default;
 
 @mixin below($name) {
   @media (width < #{width($name)}) {
+    @content;
+  }
+}
+
+@mixin container($name, $size) {
+  @if not map.has-key($containers, $size) {
+    @error 'Unknown public container size: #{$size}';
+  }
+  @container #{$name} (width >= #{map.get($containers, $size)}) {
     @content;
   }
 }

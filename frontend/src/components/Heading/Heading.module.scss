@@ -1,9 +1,8 @@
+@use 'public-typography' as type;
+
 .heading {
-  font-family: var(--font-display);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--tracking-tight);
+  @include type.heading;
   line-height: var(--leading-heading);
-  overflow-wrap: anywhere;
 }
 
 .caption {

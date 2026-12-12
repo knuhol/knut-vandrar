@@ -1,3 +1,5 @@
+@use 'public-typography' as type;
+
 .prose {
   line-height: var(--leading-reading);
   overflow-wrap: anywhere;
@@ -33,10 +35,7 @@
 }
 
 .prose :where(h2, h3, h4, h5, h6) {
-  font-family: var(--font-display);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--tracking-tight);
-  overflow-wrap: anywhere;
+  @include type.heading;
   line-height: var(--leading-heading);
 }
 

@@ -1,0 +1,50 @@
+.tag {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: flex-start;
+  gap: calc(var(--spacing) * 2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-forest-outline);
+  background-color: var(--color-paper);
+  padding-inline: calc(var(--spacing) * 3);
+  padding-block: calc(var(--spacing) * 2);
+  font-size: var(--text-sm);
+  color: var(--color-forest);
+}
+
+.tag[data-kind='fact'][data-state='selected'] {
+  border-color: var(--color-forest);
+  background-color: var(--color-forest);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-cream);
+}
+
+.tag[data-kind='fact'][data-state='muted'] {
+  background-color: transparent;
+  color: var(--color-muted);
+}
+
+.tag[data-kind='milestone'] {
+  border-color: var(--color-orange-outline);
+  background-color: var(--color-cream);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tag[data-kind='characteristic'] {
+  align-items: center;
+  background-color: color-mix(in oklab, var(--color-forest) 10%, transparent);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tag[data-kind='country'] {
+  align-items: center;
+  border-radius: var(--radius-full);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tag[data-size='month'] {
+  width: 100%;
+  justify-content: center;
+  padding-inline: var(--spacing);
+  font-size: var(--text-xs);
+}

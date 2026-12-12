@@ -1,3 +1,5 @@
+import styles from './Signature.module.scss'
+
 import { firstNameArtwork, fullNameArtwork, surnameArtwork } from './artwork'
 
 const viewBoxes = {
@@ -29,7 +31,7 @@ export function Signature({
 
   return (
     <svg
-      className="block h-auto w-full"
+      className={styles.signature}
       viewBox={viewBoxes[variant]}
       role={label ? 'img' : undefined}
       aria-label={label}

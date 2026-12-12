@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 
-import styles from './VideoModal.module.css'
+import styles from './VideoModal.module.scss'
 
 import { MediaModal } from '@/components/MediaModal/MediaModal'
 
@@ -17,18 +17,15 @@ export function VideoModal({ videoId, onClose }: { videoId: string; onClose: () 
       closeLabel={t('closeVideo')}
       onClose={onClose}
     >
-      <div className="relative h-full w-full overflow-hidden bg-ink text-cream" aria-busy={!loaded}>
+      <div className={styles.video} aria-busy={!loaded}>
         {!loaded && (
-          <div className="absolute inset-0 grid place-items-center" role="status">
-            <div
-              className={`absolute inset-x-0 top-0 h-0.75 overflow-hidden bg-sage ${styles.loadingBar}`}
-              aria-hidden="true"
-            />
+          <div className={styles.status} role="status">
+            <div className={styles.loadingBar} aria-hidden="true" />
             <span>{t('videoLoading')}</span>
           </div>
         )}
         <iframe
-          className={`block h-full w-full border-0 ${styles.player} ${loaded ? 'opacity-100' : 'opacity-0'}`}
+          className={styles.player}
           src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1`}
           title={t('resourceTitles.youtube_video')}
           allow="autoplay; encrypted-media; picture-in-picture"

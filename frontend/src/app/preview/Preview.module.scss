@@ -1,0 +1,68 @@
+.page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  overflow: hidden;
+  padding: calc(var(--spacing) * 12) calc(var(--spacing) * 5);
+  background-color: var(--color-cream);
+}
+
+.landscape {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: url('/brand/forest.svg') bottom / 100% auto no-repeat;
+}
+
+.panel {
+  width: 100%;
+  max-width: calc(var(--spacing) * 117.5);
+  padding: calc(var(--spacing) * 6);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-paper);
+  box-shadow: var(--shadow-lg);
+
+  @include viewport.from(tablet) {
+    padding: calc(var(--spacing) * 10);
+  }
+}
+
+.brand {
+  margin-bottom: calc(var(--spacing) * 8);
+}
+
+.description {
+  margin-top: calc(var(--spacing) * 4);
+  color: var(--color-muted);
+}
+
+.form {
+  display: grid;
+  gap: calc(var(--spacing) * 4);
+  margin-top: calc(var(--spacing) * 8);
+}
+
+.label {
+  display: block;
+  margin-bottom: calc(var(--spacing) * 2);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.password {
+  min-height: calc(var(--spacing) * 12);
+  width: 100%;
+  padding-inline: calc(var(--spacing) * 3);
+  border: 1px solid var(--color-beige);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-paper);
+  font-size: var(--text-base);
+}
+
+.error {
+  color: var(--color-forest);
+  font-size: var(--text-sm);
+}

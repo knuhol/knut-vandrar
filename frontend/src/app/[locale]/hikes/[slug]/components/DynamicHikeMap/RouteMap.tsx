@@ -16,7 +16,7 @@ import type {
   StyleSpecification,
 } from 'maplibre-gl'
 
-import styles from './RouteMap.module.css'
+import styles from './RouteMap.module.scss'
 import { MapUnavailable } from './MapUnavailable'
 import { positionMotion, stageCursor, type RouteLocation, type StageCursor } from './positionMotion'
 import { addPositionLayer, setPositionStaleness } from './positionSprite'
@@ -653,7 +653,7 @@ export function RouteMap({
         const { Marker } = maplibre
         const bounds = route.bounds as [Point, Point]
         const container = document.createElement('div')
-        container.className = `${styles.mapCanvas} h-full w-full`
+        container.className = styles.mapCanvas
         target.append(container)
         let updateFacilities: ReturnType<typeof prepareOutdoorFacilities> | undefined
         map = createPublicMap(
@@ -803,7 +803,7 @@ export function RouteMap({
   }
 
   const summary = overlay && (
-    <div ref={summaryRef} className={`pointer-events-none absolute z-10 w-fit ${styles.summary}`}>
+    <div ref={summaryRef} className={styles.summary}>
       {overlay}
     </div>
   )
@@ -847,11 +847,13 @@ export function RouteMap({
 
     return (
       <div
-        className={`${styles.controlFrame} pointer-events-none absolute inset-0 z-10 ${expanded ? styles.fullscreenControls : ''}`}
+        className={
+          expanded ? `${styles.controlFrame} ${styles.fullscreenControls}` : styles.controlFrame
+        }
         data-ready={revealed || undefined}
         inert={!revealed}
       >
-        <div className={`${styles.actions} pointer-events-auto z-20 flex flex-col gap-2`}>
+        <div className={styles.actions}>
           {close ? (
             <MediaControl presentation="map" action="close" label={t('close')} onClick={close} />
           ) : (
@@ -877,12 +879,9 @@ export function RouteMap({
         {active && (
           <>
             {summary}
-            <div
-              ref={toggleControlsRef}
-              className={`${styles.toggles} z-20 flex flex-wrap items-end gap-x-5 gap-y-2`}
-            >
-              {replayControl && <div className="pointer-events-auto">{replayControl}</div>}
-              <div className="pointer-events-auto ms-auto flex flex-wrap justify-end gap-2">
+            <div ref={toggleControlsRef} className={styles.toggles}>
+              {replayControl && <div className={styles.replayControls}>{replayControl}</div>}
+              <div className={styles.layerControls}>
                 <MediaControl
                   presentation="map"
                   action="outdoorFacilities"
@@ -933,15 +932,11 @@ export function RouteMap({
 
   return (
     <MapFrame ref={mapFrame}>
-      <div ref={host} className="absolute inset-0 overflow-hidden bg-paper" inert={!revealed} />
+      <div ref={host} className={styles.mapHost} inert={!revealed} />
       {mapControls()}
       <MapLoading ready={revealed} />
       {progress?.position && !stalePosition && (
-        <div
-          ref={positionSample}
-          aria-hidden="true"
-          className="pointer-events-none invisible absolute"
-        >
+        <div ref={positionSample} aria-hidden="true" className={styles.measurement}>
           <LiveIndicator size="map" />
         </div>
       )}
@@ -969,7 +964,7 @@ export function RouteMap({
           {(close) => (
             <>
               {mapControls(close)}
-              <div ref={fullscreenHost} className="h-full w-full" />
+              <div ref={fullscreenHost} className={styles.fullscreenHost} />
             </>
           )}
         </MediaModal>

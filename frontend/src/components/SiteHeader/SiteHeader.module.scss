@@ -1,0 +1,223 @@
+.surface {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 40;
+  border: 0 solid var(--color-beige);
+  border-block-end-width: 1px;
+  background-color: var(--color-cream);
+  box-shadow: var(--shadow-sm);
+}
+.frame {
+  margin-inline: auto;
+  display: flex;
+  max-width: var(--container-page);
+  align-items: center;
+  padding: var(--header-block-padding) calc(var(--spacing) * 4);
+  @include viewport.from(tablet) {
+    padding-inline: calc(var(--spacing) * 8);
+  }
+  --header-gap: calc(var(--spacing) * 2.5);
+  gap: var(--header-gap);
+
+  @include viewport.from(tablet) {
+    --header-gap: calc(var(--spacing) * 6.25);
+  }
+
+  @include viewport.from(desktop) {
+    --header-gap: calc(var(--spacing) * 11);
+  }
+}
+.brand {
+  position: relative;
+  height: var(--spacing-header-brand-height);
+  width: calc(var(--spacing) * 47.5);
+  flex-shrink: 0;
+  @include viewport.from(tablet) {
+    width: calc(var(--spacing) * 64);
+  }
+  @include viewport.from(desktop) {
+    width: calc(var(--spacing) * 80);
+  }
+}
+.hikeAction {
+  flex-shrink: 0;
+}
+.viewport {
+  min-width: 0;
+  flex: 1;
+  overflow: clip;
+}
+.pane {
+  display: flex;
+  min-width: 0;
+  gap: var(--header-gap);
+  transition: visibility var(--duration-fast);
+}
+.mainPane {
+  align-items: center;
+  justify-content: flex-end;
+}
+.readingPane {
+  justify-content: center;
+  @include viewport.from(tablet) {
+    justify-content: flex-end;
+  }
+  @include viewport.below(tablet) {
+    /* Balance the wider menu switcher against the logo to center on the whole bar. */
+    padding-inline-start: calc(var(--spacing-header-switcher) - var(--spacing-brand-icon));
+  }
+}
+.switcher {
+  display: grid;
+  inline-size: var(--spacing-header-switcher);
+  block-size: var(--spacing-header-switcher);
+  flex-shrink: 0;
+  cursor: pointer;
+  place-items: center;
+  color: var(--color-forest);
+  @media (hover: hover) {
+    &:hover {
+      color: var(--color-forest-dark);
+    }
+  }
+  overflow: hidden;
+  transition: opacity var(--duration-fast) ease;
+}
+.switchIcon {
+  inline-size: calc(var(--spacing) * 5);
+  block-size: calc(var(--spacing) * 5);
+}
+
+/* An opening section opts into glass by marking the artwork's bottom edge. */
+@media (scripting: enabled) and (forced-colors: none) {
+  .surface:has(~ main [data-header-backdrop]) {
+    border-color: transparent;
+    background-color: transparent;
+
+    &:not([data-header-backdrop-passed]) {
+      --header-control-border: var(--color-glass-control-border);
+      --header-control-surface: var(--color-glass-control-surface);
+      --header-control-hover: var(--color-glass-control-hover);
+    }
+
+    &::before,
+    &::after {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      bottom: -1px;
+      content: '';
+    }
+
+    &::after {
+      z-index: -2;
+      background-color: color-mix(in oklab, var(--color-cream) 72%, transparent);
+      backdrop-filter: blur(8px);
+    }
+
+    &::before {
+      z-index: -1;
+      border-bottom: 1px solid var(--color-beige);
+      background-color: var(--color-cream);
+      opacity: 0;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: opacity var(--duration-fast) ease;
+      }
+    }
+
+    &[data-header-backdrop-passed]::before {
+      opacity: 1;
+    }
+  }
+}
+
+.brandFull,
+.brandIcon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  transition:
+    opacity var(--duration-fast) var(--ease-entrance),
+    visibility var(--duration-fast);
+}
+
+.track {
+  /* Keep the slide separate from layout changes in the adjacent controls. */
+  --focus-outline-offset: calc(-1 * var(--focus-outline-width));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  width: 200%;
+  transform: translate3d(0, 0, 0);
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform var(--duration-fast) var(--ease-entrance);
+  }
+}
+
+.trackReading {
+  transform: translate3d(-50%, 0, 0);
+}
+
+.inactive {
+  visibility: hidden;
+}
+
+.brandIcon {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.switcherHidden {
+  width: 0;
+  margin-left: calc(-1 * var(--header-gap));
+  visibility: hidden;
+  opacity: 0;
+}
+
+@include viewport.below(tablet) {
+  .brand {
+    width: var(--spacing-header-brand);
+  }
+  .hasContextualNavigation .brand,
+  .hasHikeAction .brand {
+    width: var(--spacing-brand-icon);
+    flex-shrink: 0;
+  }
+  .brandFull {
+    width: var(--spacing-header-brand);
+  }
+  .hasContextualNavigation .brandFull,
+  .hasHikeAction .brandFull {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .hasContextualNavigation .brandIcon,
+  .hasHikeAction .brandIcon {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+.hasHikeAction .brand {
+  @include viewport.from(desktop) {
+    width: clamp(
+      var(--spacing-header-brand),
+      calc(100vw - var(--spacing) * 200),
+      calc(var(--spacing) * 80)
+    );
+  }
+
+  @include viewport.from(tablet) {
+    @include viewport.below(desktop) {
+      width: calc(var(--spacing) * 48);
+    }
+  }
+}
+
+@include viewport.below(tablet) {
+  .hasHikeAction .readingPane {
+    padding-inline-start: 0;
+  }
+}

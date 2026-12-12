@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { IconHandFinger } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 
-import styles from './MapZoomHint.module.css'
+import styles from './MapZoomHint.module.scss'
 
 export function MapZoomHint({
   visible,

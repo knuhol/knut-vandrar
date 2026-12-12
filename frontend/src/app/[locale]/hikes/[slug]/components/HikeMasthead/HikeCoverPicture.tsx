@@ -1,4 +1,4 @@
-import styles from './HikeMasthead.module.css'
+import styles from './HikeMasthead.module.scss'
 
 import type { CoverSources } from '@/api/images'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
@@ -6,7 +6,7 @@ import { responsiveMedia } from '@/config/breakpoints'
 
 export function HikeCoverPicture({ covers, title }: { covers: CoverSources; title: string }) {
   return (
-    <picture className={`absolute inset-0 -z-20 overflow-hidden bg-forest ${styles.cover}`}>
+    <picture className={styles.cover}>
       {covers.wide && (
         <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={covers.wide} />
       )}

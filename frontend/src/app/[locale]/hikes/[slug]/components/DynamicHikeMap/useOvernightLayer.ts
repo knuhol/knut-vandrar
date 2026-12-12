@@ -8,7 +8,7 @@ import type { GeoJSONSource, Map, MapLayerMouseEvent, Popup } from 'maplibre-gl'
 import { detailGroup, detailOutlineIcon, detailRow, detailText } from './mapDetailContent'
 import { addRouteLayer } from './routeLayerOrder'
 import { overnightDateLabel, overnightLabel, overnightNightRanges } from './overnightLabels'
-import styles from './RouteMap.module.css'
+import styles from './RouteMap.module.scss'
 
 import type { OvernightStay } from '@/api/tracking'
 import { accommodationType } from '@/hiking/presentation'

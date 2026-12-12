@@ -1,0 +1,221 @@
+@use 'public-landscapes' as landscape;
+
+.artwork {
+  @include landscape.photo-collage;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+}
+
+.artwork::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.artwork[data-tone='green'] {
+  overflow: hidden;
+  background-color: var(--color-forest);
+  background-size: var(--container-page);
+  background-blend-mode: multiply;
+  filter: brightness(1.1) contrast(1.15);
+}
+
+.artwork[data-tone='green']::after {
+  background:
+    radial-gradient(
+      ellipse at 85% 15%,
+      color-mix(in srgb, var(--color-sage) 36%, transparent),
+      transparent 65%
+    ),
+    linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--color-forest-dark) 45%, transparent),
+      transparent 65%
+    );
+}
+
+.artwork[data-tone='light'] {
+  background-color: var(--color-cream);
+  --photo-collage-size: max(100%, var(--container-page)) auto;
+}
+
+.artwork[data-tone='light']::after {
+  background-color: color-mix(in oklab, var(--color-cream) 60%, transparent);
+  @include viewport.from(tablet) {
+    background-color: color-mix(in oklab, var(--color-cream) 30%, transparent);
+  }
+  @include viewport.from(desktop) {
+    display: none;
+  }
+}
+
+.artwork[data-beneath-header] {
+  inset-block-start: calc(-1 * var(--header-height));
+  background-position: center top;
+}
+
+.artwork[data-beneath-header]::after {
+  top: var(--header-height);
+}
+
+.hero[data-tone='light'],
+.promotion[data-tone='light'] {
+  --hero-border-color: var(--color-beige);
+}
+
+.hero[data-placement='feature'] .copy,
+.promotion {
+  position: relative;
+
+  &::after {
+    /* Draw inside the panel so the media still fills its original grid area. */
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--hero-border-color, var(--color-forest));
+    border-radius: inherit;
+    pointer-events: none;
+    content: '';
+  }
+}
+
+.promotion .artwork {
+  overflow: hidden;
+}
+
+.hero {
+  --hero-inset: calc(var(--spacing) * 6);
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-forest);
+  color: var(--color-cream);
+
+  @include viewport.from(tablet) {
+    --hero-inset: calc(var(--spacing) * 8);
+  }
+
+  @include viewport.from(desktop) {
+    --hero-inset: calc(var(--spacing) * 10);
+  }
+}
+
+.hero[data-tone='light'] {
+  background-color: var(--color-cream);
+  color: var(--color-forest);
+}
+
+.hero[data-split] {
+  @include viewport.from(tablet) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    .copy {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+
+      &::after {
+        border-inline-end-width: 0;
+      }
+    }
+  }
+}
+
+.hero[data-placement='feature'] {
+  @include viewport.from(tablet) {
+    min-height: calc(var(--spacing) * 62);
+  }
+}
+
+.hero[data-placement='map'] {
+  --hero-inset: calc(var(--spacing) * 5);
+  border-radius: 0;
+
+  @include viewport.from(tablet) {
+    --hero-inset: calc(var(--spacing) * 6);
+  }
+}
+
+.copy {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--spacing-heading-copy);
+  padding: var(--hero-inset);
+  border-radius: inherit;
+}
+
+.media {
+  position: relative;
+  display: none;
+  min-width: 0;
+
+  @include viewport.from(tablet) {
+    display: block;
+  }
+}
+
+.hero[data-mobile-media] {
+  @include viewport.from(tablet) {
+    grid-template-columns:
+      minmax(calc(var(--feature-action-row-min) + var(--hero-inset) * 2), 1fr)
+      minmax(0, 1fr);
+  }
+}
+
+.hero[data-mobile-media] .media {
+  display: block;
+  min-height: calc(var(--spacing) * 41);
+}
+
+.hero[data-mobile-media] .copy {
+  @include viewport.below(tablet) {
+    grid-row: 2;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+
+    &::after {
+      border-inline-end-width: 0;
+    }
+  }
+}
+
+.promotion {
+  isolation: isolate;
+  border-radius: var(--radius-lg);
+  padding: calc(var(--spacing) * 6);
+  background-color: var(--color-forest);
+  color: var(--color-cream);
+  &[data-tone='light'] {
+    background-color: var(--color-cream);
+    color: var(--color-forest);
+  }
+  @include viewport.from(tablet) {
+    padding: calc(var(--spacing) * 10);
+  }
+}
+.promotionContent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-copy-action);
+  @include viewport.from(desktop) {
+    flex-direction: row;
+    align-items: center;
+    gap: calc(var(--spacing) * 12);
+  }
+}
+.promotionCopy {
+  max-width: var(--container-reading);
+}
+.description {
+  margin-block-start: var(--spacing-heading-copy);
+}
+.action {
+  flex-shrink: 0;
+}

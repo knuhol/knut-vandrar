@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 
 import styles from './MapLoading.module.scss'
-import { Logo } from '@/components/Logo'
+import { Logo } from '@/components/Logo/Logo'
 
 export function MapLoading({
   ready,
@@ -48,7 +48,7 @@ export function MapLoading({
       aria-hidden={ready}
       role="status"
     >
-      <span className="sr-only">{t('loading')}</span>
+      <span className="visually-hidden">{t('loading')}</span>
       <Logo size="compact" variant="monochromatic" aria-hidden="true" />
     </div>
   )

@@ -1,0 +1,82 @@
+@use 'public-landscapes' as landscape;
+.skip {
+  position: absolute;
+  inset-block-start: calc(var(--spacing) * -25);
+  inset-inline-start: calc(var(--spacing) * 2.5);
+  z-index: 100;
+  background-color: var(--color-paper);
+  padding: calc(var(--spacing) * 2.5);
+  &:focus {
+    inset-block-start: calc(var(--spacing) * 2.5);
+  }
+}
+.home {
+  display: block;
+  width: 100%;
+}
+.footer {
+  @include landscape.forest;
+  --link-interaction-color: var(--color-cream);
+  color: var(--color-cream);
+  @include viewport.from(tablet) {
+    background-position:
+      center,
+      right 76%;
+  }
+  @include viewport.from(desktop) {
+    background-position:
+      center,
+      right 70%;
+  }
+  @include viewport.from(wide) {
+    background-position:
+      center,
+      right 66%;
+  }
+}
+.footerContent,
+.identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.footerContent {
+  gap: calc(var(--spacing) * 3);
+  padding-block: calc(var(--spacing) * 5);
+  text-align: center;
+}
+.identity {
+  column-gap: calc(var(--spacing) * 4);
+  row-gap: var(--spacing);
+  @include viewport.from(tablet) {
+    flex-direction: row;
+  }
+}
+.signature {
+  width: calc(var(--spacing) * 44);
+  @include viewport.from(tablet) {
+    width: calc(var(--spacing) * 56);
+  }
+}
+.tagline {
+  font-size: var(--text-sm);
+  color: var(--color-beige);
+}
+.resources,
+.credits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.resources {
+  align-items: baseline;
+  column-gap: calc(var(--spacing) * 5);
+  row-gap: calc(var(--spacing) * 2);
+  font-size: var(--text-sm);
+}
+.credits {
+  column-gap: calc(var(--spacing) * 3);
+  row-gap: var(--spacing);
+  font-size: var(--text-xs);
+  color: var(--color-beige);
+}

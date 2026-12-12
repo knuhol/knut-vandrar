@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 
-import styles from './PublicHikeStatus.module.css'
+import styles from './PublicHikeStatus.module.scss'
 
 let canvas: CanvasRenderingContext2D | null | undefined
 const offsets = new Map<string, number>()

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 
-import { StaticPage } from '@/components/StaticPage'
+import { StaticPage } from '@/components/StaticPage/StaticPage'
 import { PageKey } from '@/content/staticPages'
 import { resolvePage, staticPageMetadata, type PageProps } from '@/content/pages'
 

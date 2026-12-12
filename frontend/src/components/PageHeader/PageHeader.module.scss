@@ -1,0 +1,18 @@
+@use 'public-typography' as type;
+.header {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--color-cream);
+  border: 0 solid var(--color-beige);
+  border-block-end-width: 1px;
+}
+.content {
+  padding-block: var(--spacing-public-section-mobile);
+  @include viewport.from(tablet) {
+    padding-block: var(--spacing-section-block);
+  }
+}
+.lead {
+  @include type.page-lead;
+  color: var(--color-forest);
+}

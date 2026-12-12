@@ -1,0 +1,116 @@
+@use 'public-typography' as type;
+
+.cover {
+  position: absolute;
+  inset: 0;
+  z-index: -20;
+  overflow: hidden;
+  background-color: var(--color-forest);
+  /* Paint the same cover behind the sticky navigation. */
+  top: calc(-1 * var(--header-height));
+}
+
+.landscape {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  background-color: var(--color-forest);
+  color: var(--color-cream);
+  z-index: 2;
+  overflow: visible;
+  min-height: calc(100svh - var(--header-height));
+  text-shadow: var(--text-shadow-on-image);
+}
+
+.shade {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-neutral-base) 65%, transparent),
+    color-mix(in srgb, var(--color-neutral-base) 35%, transparent) 35%,
+    color-mix(in srgb, var(--color-neutral-base) 85%, transparent)
+  );
+}
+
+.breadcrumbBar {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 10;
+  padding-block: calc(var(--spacing) * 5);
+  @include viewport.from(tablet) {
+    padding-block: calc(var(--spacing) * 7);
+  }
+}
+
+.breadcrumb {
+  display: inline-flex;
+  max-width: 100%;
+  font-size: var(--text-sm);
+  color: var(--color-cream);
+  --link-interaction-color: var(--color-cream);
+}
+
+.breadcrumbItems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: calc(var(--spacing) * 3);
+  row-gap: var(--spacing);
+}
+
+.breadcrumbLink {
+  color: var(--color-cream);
+  text-decoration-line: none;
+  text-decoration-thickness: 2px;
+  &:hover {
+    @media (hover: hover) {
+      text-decoration-line: underline;
+    }
+  }
+  &:focus-visible {
+    text-decoration-line: underline;
+  }
+}
+
+.content {
+  padding-top: calc(var(--spacing) * 32);
+  padding-bottom: calc(var(--spacing) * 12);
+  @include viewport.from(tablet) {
+    padding-top: calc(var(--spacing) * 40);
+    padding-bottom: calc(var(--spacing) * 16);
+  }
+}
+
+.badges {
+  margin-bottom: calc(var(--spacing) * 5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+}
+
+.status {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  display: inline-flex;
+  text-shadow: none;
+}
+
+.lead {
+  color: var(--color-cream);
+  @include type.page-lead;
+}
+
+.stats {
+  margin-top: calc(var(--spacing) * 8);
+}
+
+.landscape svg:not(.status svg) {
+  filter: drop-shadow(var(--text-shadow-on-image));
+}

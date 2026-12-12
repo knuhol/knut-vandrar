@@ -1,0 +1,22 @@
+@mixin photo-collage {
+  background-image: var(--image-photo-collage);
+  background-position: center;
+  background-size: var(--photo-collage-size, cover);
+  background-repeat: no-repeat;
+}
+
+@mixin forest {
+  background-color: var(--color-forest);
+  background-image:
+    linear-gradient(
+      to right,
+      var(--color-forest),
+      color-mix(in srgb, var(--color-forest) 75%, transparent)
+    ),
+    url('/brand/forest.svg');
+  background-position:
+    center,
+    right bottom;
+  background-size: cover;
+  background-repeat: no-repeat;
+}

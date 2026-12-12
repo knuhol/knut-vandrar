@@ -1,4 +1,4 @@
-import styles from './PhotoPlaceholder.module.css'
+import styles from './PhotoPlaceholder.module.scss'
 
 import { BrandMarkArtwork } from '@/brand/WordmarkArtwork'
 

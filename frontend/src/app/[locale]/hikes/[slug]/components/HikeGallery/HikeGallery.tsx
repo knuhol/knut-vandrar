@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HikeSection } from '../HikeSection/HikeSection'
 import { GalleryMosaic } from './GalleryMosaic'
 
-import styles from './HikeGallery.module.css'
+import styles from './HikeGallery.module.scss'
 
 import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import { Button } from '@/components/Button/Button'
@@ -201,7 +201,7 @@ function PhotoViewer({
     >
       <div
         ref={viewport}
-        className="relative grid h-full w-full touch-pan-y place-items-center overflow-hidden"
+        className={styles.viewport}
         onTouchStart={(event) => {
           touchStart.current = event.changedTouches[0].clientX
         }}
@@ -229,7 +229,8 @@ function PhotoViewer({
             <div
               key={image.id}
               aria-hidden={outgoing || undefined}
-              className={`pointer-events-none absolute inset-0 grid place-items-center ${animation || ''} ${slide?.direction === -1 ? styles.backward : ''} ${slide && !sliding && !outgoing ? 'invisible' : ''}`}
+              className={`${styles.slide} ${animation || ''} ${slide?.direction === -1 ? styles.backward : ''}`}
+              data-waiting={Boolean(slide && !sliding && !outgoing) || undefined}
               onAnimationEnd={
                 outgoing
                   ? undefined
@@ -238,7 +239,7 @@ function PhotoViewer({
                     }
               }
             >
-              <div className="relative" style={photoFrameStyle(image)}>
+              <div className={styles.photoFrame} style={photoFrameStyle(image)}>
                 <PhotoPlaceholder />
                 <RevealImage
                   src={image.src}
@@ -267,10 +268,11 @@ function PhotoViewer({
                 {captionText && (
                   <div
                     ref={outgoing ? undefined : caption}
-                    className={`${styles.caption} absolute inset-x-0 text-center ${captionBelow ? 'top-full' : 'bottom-0'}`}
+                    className={styles.caption}
+                    data-below={captionBelow || undefined}
                   >
                     <p
-                      className={`${styles.overlayText} ${showError ? 'bg-status-error-surface text-status-error-ink' : 'bg-ink/80 text-cream'} inline-block max-h-[50dvh] overflow-y-auto ${outgoing ? '' : 'pointer-events-auto'}`}
+                      className={`${styles.overlayText} ${styles.captionText}`}
                       role={showError ? 'alert' : undefined}
                     >
                       {captionText}
@@ -281,14 +283,11 @@ function PhotoViewer({
             </div>
           )
         })}
-        <div
-          ref={imageFrame}
-          className="pointer-events-none relative"
-          style={photoFrameStyle(photo)}
-        >
+        <div ref={imageFrame} className={styles.navigationFrame} style={photoFrameStyle(photo)}>
           <div
             ref={previous}
-            className={`${styles.previous} pointer-events-auto absolute top-1/2 flex w-max -translate-y-1/2 ${previousFitsOutside ? 'right-full' : 'left-0'}`}
+            className={styles.previous}
+            data-outside={previousFitsOutside || undefined}
           >
             <MediaControl
               action="previous"
@@ -299,10 +298,7 @@ function PhotoViewer({
               }}
             />
           </div>
-          <div
-            ref={next}
-            className={`${styles.next} pointer-events-auto absolute top-1/2 flex w-max -translate-y-1/2 ${nextFitsOutside ? 'left-full' : 'right-0'}`}
-          >
+          <div ref={next} className={styles.next} data-outside={nextFitsOutside || undefined}>
             <MediaControl
               action="next"
               label={t('next')}
@@ -314,7 +310,7 @@ function PhotoViewer({
           </div>
         </div>
         <p
-          className={`${styles.overlayText} ${styles.counter} absolute`}
+          className={`${styles.overlayText} ${styles.counter}`}
           aria-live="polite"
           aria-atomic="true"
         >
@@ -421,7 +417,7 @@ export function HikeGallery({
         }}
       />
       {hasMore && (
-        <div className="mt-6 flex justify-center">
+        <div className={styles.more}>
           <Button
             variant="secondary"
             size="small"
@@ -435,7 +431,7 @@ export function HikeGallery({
         </div>
       )}
       {error && (
-        <p role="alert" className="text-status-error-ink">
+        <p role="alert" className={styles.error}>
           {t('loadError')}
         </p>
       )}

@@ -1,6 +1,6 @@
 import { useTranslations } from 'next-intl'
 
-import { FactItems } from './FactItems'
+import { FactItems } from './FactItems/FactItems'
 import { accommodationOrder, type AccommodationType } from '@/hiking/details'
 import { accommodationAppearance } from '@/icons/accommodation'
 

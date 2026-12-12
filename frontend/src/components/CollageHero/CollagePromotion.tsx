@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { CollageArtwork } from './CollageArtwork'
-import styles from './CollageHero.module.css'
+import styles from './CollageHero.module.scss'
 
 import { Heading } from '@/components/Heading/Heading'
 
@@ -19,20 +19,16 @@ export function CollagePromotion({
   tone?: 'green' | 'light'
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className={`${styles.promotion} isolate rounded-lg p-6 tablet:p-10 ${tone === 'light' ? 'bg-cream text-forest' : 'bg-forest text-cream'}`}
-      data-tone={tone}
-    >
+    <section aria-labelledby={id} className={styles.promotion} data-tone={tone}>
       <CollageArtwork tone={tone} />
-      <div className="flex flex-col items-start justify-between gap-copy-action desktop:flex-row desktop:items-center desktop:gap-12">
-        <div className="max-w-reading">
+      <div className={styles.promotionContent}>
+        <div className={styles.promotionCopy}>
           <Heading id={id} as="h2" tone={tone === 'light' ? 'brand' : 'inverse'}>
             {title}
           </Heading>
-          <p className="mt-heading-copy">{description}</p>
+          <p className={styles.description}>{description}</p>
         </div>
-        <div className="shrink-0">{action}</div>
+        <div className={styles.action}>{action}</div>
       </div>
     </section>
   )
