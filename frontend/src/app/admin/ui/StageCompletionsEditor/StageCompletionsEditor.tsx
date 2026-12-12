@@ -523,8 +523,8 @@ export function StageCompletionsEditor({
                         onMalformed={(timestamp) => {
                           setDraft({ ...draft, timestamp })
                         }}
-
                         onChange={(timestamp) => {
+                          validation.clear('completion_at')
                           setDraft({ ...draft, timestamp })
                         }}
                       />

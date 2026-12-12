@@ -1032,7 +1032,6 @@ export function OvernightStaysEditor({
                               }
                               compact
                               message={validation.issues.arrival_at}
-
                               onMalformed={(value) => {
                                 change('arrival_at', value)
                               }}
@@ -1041,6 +1040,7 @@ export function OvernightStaysEditor({
                               original={working?.arrival_at ?? null}
                               required={false}
                               onChange={(value) => {
+                                validation.clear('arrival_at')
                                 change('arrival_at', value)
                               }}
                             />
@@ -1064,7 +1064,6 @@ export function OvernightStaysEditor({
                               }
                               compact
                               message={validation.issues.departure_at}
-
                               onMalformed={(value) => {
                                 change('departure_at', value)
                               }}
@@ -1073,6 +1072,7 @@ export function OvernightStaysEditor({
                               original={working?.departure_at ?? null}
                               required={false}
                               onChange={(value) => {
+                                validation.clear('departure_at')
                                 change('departure_at', value)
                               }}
                             />

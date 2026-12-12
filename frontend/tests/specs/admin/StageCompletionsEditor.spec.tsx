@@ -377,3 +377,51 @@ test.each([
     ['hikes/h/stages/one', 'PATCH', change],
   ])
 })
+
+test('clears an attempted-save warning when the repeated hour is resolved', async () => {
+  const stage = {
+    track_id: 'one',
+    number: '1',
+    status: 'completed',
+    completion_date: '2026-10-25',
+    automation: { stage_completion: { ...automatic.stage_completion, enabled: false } },
+    override: {
+      status: 'completed',
+      completion_documented: true,
+      completion_date: '2026-10-25',
+      completion_at: null,
+    },
+  }
+  const request = jest
+    .mocked(api)
+    .mockReset()
+    .mockResolvedValueOnce([stage, { ...stage, track_id: 'two', number: '2' }])
+  render(
+    <EditorSections>
+      <StageCompletionsEditor
+        path="hikes/h/stages"
+        hikeZone="Europe/Stockholm"
+        onDirtyChange={jest.fn()}
+      />
+    </EditorSections>,
+  )
+  const section = await waitFor(() => {
+    const button = screen.getByRole('button', { name: 'Stage completion' })
+    expect(button).toBeEnabled()
+    return button
+  })
+  fireEvent.click(section)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include time' }))
+  const input = screen.getByLabelText(/Completion date and time/, { selector: 'input' })
+  fireEvent.change(input, { target: { value: '2026-10-25T02:23' } })
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStage }))
+  expect(input).toBeInvalid()
+  expect(screen.getByText(messages.persistence.invalid)).toBeVisible()
+  expect(request).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('radio', { name: 'UTC+01:00' }))
+  expect(input).toBeValid()
+  expect(screen.queryByText(messages.persistence.invalid)).toBeNull()
+  fireEvent.change(input, { target: { value: '2026-10-25T03:12' } })
+  expect(input).toHaveAttribute('aria-invalid', 'false')
+  expect(screen.queryByText(messages.chooseTimeOffset)).toBeNull()
+})
