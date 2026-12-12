@@ -74,6 +74,49 @@ test('literal classes must be shared behavior or root hooks, including inside te
   )
 })
 
+test('local class constants, helper returns and DOM attribute writes are checked', (t) => {
+  assert.deepEqual(
+    check(t, {
+      'page.tsx': [
+        "const layout = 'flex px-4' as const",
+        "const fallback = () => 'p-4'",
+        'function classes(wide) {',
+        "  if (wide) return 'md:flex'",
+        '  return fallback()',
+        '}',
+        '<main className={layout}><div className={classes(true)} /></main>',
+      ].join('\n'),
+      'map.ts': "el.setAttribute('class', 'absolute left-0')",
+    }),
+    [
+      'Unscoped class: map.ts -> absolute',
+      'Unscoped class: map.ts -> left-0',
+      'Unscoped class: page.tsx -> flex',
+      'Unscoped class: page.tsx -> md:flex',
+      'Unscoped class: page.tsx -> p-4',
+      'Unscoped class: page.tsx -> px-4',
+    ],
+  )
+})
+
+test('class checks respect shadowing, ignore nested helpers and terminate on cycles', (t) => {
+  assert.deepEqual(
+    check(t, {
+      'page.tsx': [
+        "const layout = 'unrelated'",
+        'function panel() {',
+        "  const label = () => 'unrelated'",
+        '  const layout = styles.panel',
+        '  return ready ? layout : panel()',
+        '}',
+        'el.setAttribute("class", panel())',
+        'el.setAttribute("title", layout)',
+      ].join('\n'),
+    }),
+    [],
+  )
+})
+
 test('client re-exports, dynamic imports and private environment reads cannot cross the boundary', (t) => {
   const errors = check(t, {
     'client.ts': "'use client'; export * from './shared'",
