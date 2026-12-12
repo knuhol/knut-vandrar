@@ -310,7 +310,10 @@ def serve(directory, source):
         path = request.url.path
         if path == "/visual-barrier" and request.method == "POST":
             action = request.query_params.get("action")
-            if action in reads.values():
+            if action in {"fail-gallery", "fail-neighbors"}:
+                held = action
+                observed.clear()
+            elif action in reads.values():
                 held = action
                 blocked.clear()
                 release.clear()
@@ -329,6 +332,8 @@ def serve(directory, source):
                 read = "combined" if "include_page_content" in request.query_params else "essential"
             if read:
                 observed.append(read)
+            if read and held == f"fail-{read}":
+                return Response(status_code=503)
             if read == held or read == "combined":
                 blocked.set()
                 await asyncio.wait_for(release.wait(), timeout=20)

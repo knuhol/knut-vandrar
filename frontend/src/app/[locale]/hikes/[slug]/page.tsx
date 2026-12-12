@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Suspense } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import { hasLocale, useTranslations } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
@@ -80,7 +80,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   })
 }
 
-export default async function HikePage({ params }: Props) {
+export default async function HikePage({
+  params,
+  searchParams,
+}: Props & { searchParams: Promise<{ render?: string }> }) {
   const { locale, slug } = await params
 
   if (!hasLocale(routing.locales, locale)) {
@@ -104,10 +107,18 @@ export default async function HikePage({ params }: Props) {
     )
   }
 
+  // The browser needs scripting to insert React's streamed sections into their placeholders.
+  // A scriptless visit can render those same sections in place in one complete document.
+  const complete = (await searchParams).render === 'complete'
   return (
     <>
+      {!complete && (
+        <noscript>
+          <meta httpEquiv="refresh" content="0;url=?render=complete" />
+        </noscript>
+      )}
       <HikeMasthead hike={hike} />
-      <HikePageContent hike={hike} locale={locale} />
+      <HikePageContent hike={hike} locale={locale} complete={complete} />
     </>
   )
 }
@@ -159,7 +170,19 @@ async function getTrackingMap(hike: Hike, locale: Locale) {
 
 type DetailProps = { hike: Hike; locale: Locale }
 
-function HikePageContent({ hike, locale }: DetailProps) {
+function DetailSection({
+  complete,
+  fallback,
+  children,
+}: {
+  complete: boolean
+  fallback: ReactNode
+  children: ReactNode
+}) {
+  return complete ? children : <Suspense fallback={fallback}>{children}</Suspense>
+}
+
+function HikePageContent({ hike, locale, complete }: DetailProps & { complete: boolean }) {
   const t = useTranslations('Site')
   const presentation = hikePresentation(hike)
   const cards = hike.cards
@@ -181,12 +204,13 @@ function HikePageContent({ hike, locale }: DetailProps) {
         )}
       />
       <section className={styles.overview} aria-label={t('hikeFacts')}>
-        <Suspense fallback={null}>
+        <DetailSection complete={complete} fallback={null}>
           <DetailNavigation hike={hike} locale={locale} hasJourney={hasJourney} />
-        </Suspense>
+        </DetailSection>
         <HikeOverview
           map={
-            <Suspense
+            <DetailSection
+              complete={complete}
               fallback={
                 <section id="map" aria-label={t('map.title')}>
                   <MapFrame>{null}</MapFrame>
@@ -194,7 +218,7 @@ function HikePageContent({ hike, locale }: DetailProps) {
               }
             >
               <HikeMapContent hike={hike} locale={locale} />
-            </Suspense>
+            </DetailSection>
           }
         >
           <HikeFacts hike={hike} endpoints={presentation.endpoints} />
@@ -246,12 +270,18 @@ function HikePageContent({ hike, locale }: DetailProps) {
           </HikeSection>
         </div>
       </Container>
-      <Suspense fallback={<div aria-hidden="true" className={styles.gallerySpace} />}>
+      <DetailSection
+        complete={complete}
+        fallback={<div aria-hidden="true" className={styles.gallerySpace} />}
+      >
         <DetailGallery hike={hike} locale={locale} hasArticle={hasArticle} />
-      </Suspense>
-      <Suspense fallback={<div aria-hidden="true" className={styles.pageEnd} />}>
+      </DetailSection>
+      <DetailSection
+        complete={complete}
+        fallback={<div aria-hidden="true" className={styles.pageEnd} />}
+      >
         <AdjacentHikes hike={hike} locale={locale} />
-      </Suspense>
+      </DetailSection>
       {hike.location && (
         <LocationFooter location={hike.location} locale={locale} draft={!hike.published} />
       )}
@@ -265,7 +295,7 @@ async function DetailNavigation({
   hasJourney,
 }: DetailProps & { hasJourney: boolean }) {
   const [t, gallery] = await Promise.all([getTranslations('Site'), getHikeGallery(hike.id, locale)])
-  const hasPhotos = gallery.items.length > 0
+  const hasPhotos = Boolean(gallery?.items.length)
   const overviewItem: SectionNavigationItem = { id: 'resources', label: t('hikeOverview') }
   const navigationItems: SectionNavigationItem[] = [
     overviewItem,
@@ -285,6 +315,14 @@ async function DetailNavigation({
 
 async function DetailGallery({ hike, locale, hasArticle }: DetailProps & { hasArticle: boolean }) {
   const gallery = await getHikeGallery(hike.id, locale)
+  if (!gallery) {
+    const t = await getTranslations('Site.gallery')
+    return (
+      <Container>
+        <p role="alert">{t('loadError')}</p>
+      </Container>
+    )
+  }
   if (gallery.items.length === 0) {
     return null
   }
@@ -338,8 +376,8 @@ async function HikeMapContent({ hike, locale }: DetailProps) {
 }
 
 async function AdjacentHikes({ hike, locale }: DetailProps) {
-  const neighbors = await getHikeNeighbors(hike.id, locale)
-  if (!neighbors.previous && !neighbors.next) {
+  const neighbors = await getHikeNeighbors(hike.id, locale).catch(() => undefined)
+  if (!neighbors || (!neighbors.previous && !neighbors.next)) {
     return (
       <div className={styles.pageEnd} data-has-location={Boolean(hike.location) || undefined} />
     )

@@ -103,9 +103,13 @@ export async function getPhotos(hikeId: string, locale: Locale, offset = 0) {
 
 // Navigation and the initial gallery share one viewer-scoped page per render.
 export const getHikeGallery = cache(
-  async (hikeId: string, locale: Locale): Promise<HikeGalleryPage> => {
+  async (hikeId: string, locale: Locale): Promise<HikeGalleryPage | undefined> => {
     // Pass only presentation fields across the client boundary, including in editor preview.
-    const { items, total } = await getPhotos(hikeId, locale)
+    const page = await getPhotos(hikeId, locale).catch(() => undefined)
+    if (!page) {
+      return undefined
+    }
+    const { items, total } = page
     return {
       total,
       items: items.map(
