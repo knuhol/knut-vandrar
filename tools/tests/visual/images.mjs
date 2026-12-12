@@ -4,9 +4,7 @@ import { createHash } from 'node:crypto'
 const hike = '/en/hikes/juniper'
 const cover = 'header[data-header-backdrop] picture img'
 
-async function measure(image) {
-  await document.fonts.ready
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+function measure(image) {
   const { x, y, width, height } = image.getBoundingClientRect()
   return {
     bounds: { x: x + scrollX, y: y + scrollY, width, height },
@@ -35,6 +33,13 @@ async function trial(page, { navigate, expected, initialScroll, animates }) {
     ])
     assert.equal(navigation?.status(), 200, 'hike navigation')
     const image = page.locator(cover)
+    // With scripting disabled, Chromium does not run animation frame callbacks.
+    if (animates) {
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      })
+    }
     const before = await image.evaluate(measure)
     assert.equal(before.decodedWidth, 0, 'cover bytes must still be held')
     assert.ok(before.bounds.width > 0 && before.bounds.height > 0, 'reserve masthead space')
@@ -65,11 +70,15 @@ async function trial(page, { navigate, expected, initialScroll, animates }) {
     const digest = createHash('sha256').update(bytes).digest('hex')
     assert.equal(digest, selected.searchParams.get('v'), 'version must identify the served bytes')
     assert.equal(await response.headerValue('etag'), '"' + digest + '"', 'versioned cover ETag')
-    await page.waitForFunction((selector) => {
-      const img = document.querySelector(selector)
-      return img?.complete && img.naturalWidth > 0 && getComputedStyle(img).opacity === '1'
-    }, cover)
+    await page.waitForLoadState('load')
+    if (animates) {
+      await page.waitForFunction((selector) => {
+        const image = document.querySelector(selector)
+        return image && getComputedStyle(image).opacity === '1'
+      }, cover)
+    }
     const after = await image.evaluate(measure)
+    assert.ok(after.decodedWidth > 0, 'selected image must decode')
     assert.equal(await image.evaluate((img) => img.currentSrc), expected, 'browser-selected cover')
     assert.deepEqual(requests, [expected], 'one selected cover request, including preloads')
     for (const [dimension, value] of Object.entries(before.bounds)) {

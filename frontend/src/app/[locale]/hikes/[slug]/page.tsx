@@ -285,7 +285,9 @@ async function DetailNavigation({
 
 async function DetailGallery({ hike, locale, hasArticle }: DetailProps & { hasArticle: boolean }) {
   const gallery = await getHikeGallery(hike.id, locale)
-  if (!gallery.items.length) return null
+  if (gallery.items.length === 0) {
+    return null
+  }
   return (
     <div className={styles.gallery} data-after-article={hasArticle || undefined}>
       <HikeGallery
