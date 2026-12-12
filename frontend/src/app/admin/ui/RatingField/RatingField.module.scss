@@ -1,0 +1,43 @@
+.field.field {
+  row-gap: calc(0.5 * var(--mui-spacing));
+}
+
+.rating.rating {
+  color: var(--mui-palette-primary-main);
+  font-size: 2.25rem;
+  & :global(.MuiRating-decimal) {
+    display: flex;
+    align-items: center;
+    min-height: var(--admin-touch-target);
+  }
+  & :global(.MuiRating-decimal) > label {
+    display: flex;
+    align-items: center;
+    height: 100%;
+  }
+  & :global(.MuiRating-decimal) > label:first-of-type {
+    width: 50% !important;
+    inset-inline-start: 0;
+    inset-block-start: 0;
+    z-index: 1;
+  }
+  &:global(.Mui-focusVisible) :global(.MuiRating-iconActive) {
+    outline-color: var(--admin-focus-color);
+  }
+}
+
+.clear.clear {
+  &[aria-pressed='true'] {
+    background-color: var(--mui-palette-action-selected);
+  }
+}
+
+.content {
+  gap: calc(0.5 * var(--mui-spacing));
+}
+
+.controls {
+  gap: var(--mui-spacing);
+  align-items: center;
+  flex-wrap: wrap;
+}

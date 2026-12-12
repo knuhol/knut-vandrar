@@ -1,0 +1,35 @@
+.overview {
+  --field-information-accent: var(--mui-palette-success-main);
+  &.overview > :global(.MuiPaper-root):not([data-padded]) {
+    border-inline-start-color: var(--field-information-accent);
+    background-color: color-mix(
+      in srgb,
+      var(--field-information-accent) 5%,
+      var(--mui-palette-background-paper)
+    );
+    > :has(> h2) {
+      color: var(--field-information-accent);
+    }
+  }
+}
+.distanceProgress {
+  height: 12px;
+  border-radius: var(--mui-shape-borderRadius);
+  background-color: color-mix(
+    in srgb,
+    var(--field-information-accent) 22%,
+    var(--mui-palette-background-paper)
+  );
+  :global(.MuiLinearProgress-bar) {
+    background-color: var(--field-information-accent);
+    border-radius: inherit;
+  }
+}
+.stageName {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.stage {
+  gap: calc(0.25 * var(--mui-spacing));
+}

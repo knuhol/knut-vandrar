@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import messages from '@/admin/messages/en.json'
 
 import { api } from '@/admin/client'
-import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
-import { OvernightStaysEditor } from '@/app/admin/ui/OvernightStaysEditor'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation/AdminConfirmation'
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
+import { OvernightStaysEditor } from '@/app/admin/ui/OvernightStaysEditor/OvernightStaysEditor'
 
 jest.mock('@/admin/client')
 

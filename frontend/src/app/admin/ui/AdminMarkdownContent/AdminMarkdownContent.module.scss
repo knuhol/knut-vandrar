@@ -1,0 +1,6 @@
+.content.content {
+  overflow-wrap: anywhere;
+  & p + p {
+    margin-top: calc(2 * var(--mui-spacing));
+  }
+}

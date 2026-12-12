@@ -1,8 +1,8 @@
 import { Stack } from '@mui/material'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { SearchWorkspace } from '@/app/admin/ui/SearchWorkspace'
-import { AdminShell } from '@/app/admin/ui/AdminShell'
+import { SearchWorkspace } from '@/app/admin/ui/SearchWorkspace/SearchWorkspace'
+import { AdminShell } from '@/app/admin/ui/AdminShell/AdminShell'
 import { saveFormShortcut } from '@/admin/shortcuts'
 import messages from '@/admin/messages/en.json'
 

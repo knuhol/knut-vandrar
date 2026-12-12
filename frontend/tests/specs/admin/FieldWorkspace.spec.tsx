@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { FieldHikeOverview, LiveTracking } from '@/app/admin/field/FieldReadings'
+import { FieldHikeOverview, LiveTracking } from '@/app/admin/field/FieldReadings/FieldReadings'
 import { fieldHikingStatistics, relativeNightDate } from '@/app/admin/field/fieldPresentation'
-import { FieldWorkspace } from '@/app/admin/field/FieldWorkspace'
-import { OvernightOverview } from '@/app/admin/field/OvernightOverview'
-import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
+import { FieldWorkspace } from '@/app/admin/field/FieldWorkspace/FieldWorkspace'
+import { OvernightOverview } from '@/app/admin/field/OvernightOverview/OvernightOverview'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation/AdminConfirmation'
 import { ApiError, api } from '@/admin/client'
 import type * as AdminClient from '@/admin/client'
 import type { FieldNight, FieldPoi, FieldWorkspaceRead, OngoingFieldHike } from '@/admin/field'
@@ -362,7 +362,7 @@ test('ongoing confirmed nights can be reviewed before departure', async () => {
   render(<FieldWorkspace onDirtyChange={jest.fn()} />)
   await screen.findByText(labels.noMatches)
   const timingGroup = () => screen.getByText(/18 Sept? 2026/).parentElement?.parentElement
-  expect(timingGroup()).toHaveStyle({ borderTopWidth: '1px' })
+  expect(timingGroup()).toHaveAttribute('data-separated')
   expect(screen.getByText(new RegExp(labels.ongoingStay))).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: labels.reviewNight }))
   expect(request).toHaveBeenCalledWith(
@@ -374,10 +374,10 @@ test('ongoing confirmed nights can be reviewed before departure', async () => {
   const overnightPanel = screen.getByRole('region', { name: labels.overnights })
   expect(within(overnightPanel).getByRole('status')).toHaveTextContent(labels.saved)
   const accommodationGroup = timingGroup()?.nextElementSibling
-  expect(timingGroup()).toHaveStyle({ paddingTop: '12px' })
-  expect(accommodationGroup).toHaveStyle({ paddingTop: '12px' })
-  expect(timingGroup()).not.toHaveStyle({ borderTopWidth: '1px' })
-  expect(accommodationGroup).not.toHaveStyle({ borderTopWidth: '1px' })
+  expect(timingGroup()).toHaveAttribute('data-spaced')
+  expect(accommodationGroup).toHaveAttribute('data-spaced')
+  expect(timingGroup()).not.toHaveAttribute('data-separated')
+  expect(accommodationGroup).not.toHaveAttribute('data-separated')
   expect(screen.getByText(new RegExp(labels.ongoingStay))).toBeVisible()
 })
 
@@ -672,9 +672,9 @@ test('the overview rounds distances for display and tracks their unrounded ratio
   expect(bar.firstElementChild).toHaveStyle({
     transform: `translateX(${String((124.4 / 286.6) * 100 - 100)}%)`,
   })
-  expect(overview.getByText(labels.averageProgress).closest('dl')?.parentElement).toHaveStyle({
-    borderTopWidth: '1px',
-  })
+  expect(overview.getByText(labels.averageProgress).closest('dl')?.parentElement).toHaveAttribute(
+    'data-separated',
+  )
 })
 
 test('the overview shows full progress once tracking reaches the end of the planned route', () => {
@@ -706,8 +706,8 @@ test('the overview shows full progress once tracking reaches the end of the plan
   expect(bar.firstElementChild).toHaveStyle({ transform: 'translateX(0%)' })
   const statistics = bar.parentElement?.nextElementSibling
   expect(statistics).toHaveTextContent('20 km/day')
-  expect(statistics).toHaveStyle({ paddingTop: '12px' })
-  expect(statistics).not.toHaveStyle({ borderTopWidth: '1px' })
+  expect(statistics).toHaveAttribute('data-spaced')
+  expect(statistics).not.toHaveAttribute('data-separated')
 })
 
 test('a stageless route shows distance progress up to the planned distance', () => {

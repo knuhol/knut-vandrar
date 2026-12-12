@@ -1,0 +1,16 @@
+.shortcut.shortcut {
+  margin-left: var(--mui-spacing);
+  padding-left: calc(0.625 * var(--mui-spacing));
+  padding-right: calc(0.625 * var(--mui-spacing));
+  border-radius: calc(0.5 * var(--mui-shape-borderRadius));
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+  font: var(--mui-font-caption);
+  line-height: 1.4;
+  white-space: nowrap;
+  @media (any-pointer: coarse) and (any-hover: none) {
+    display: none;
+  }
+  @media (any-pointer: fine) {
+    display: inline-block;
+  }
+}

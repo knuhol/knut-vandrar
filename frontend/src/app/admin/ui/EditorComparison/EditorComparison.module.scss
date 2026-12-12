@@ -1,0 +1,89 @@
+.container.container {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.value.value {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.attachments.attachments {
+  grid-column: 1 / -1;
+}
+
+.summaryLabel.summaryLabel {
+  grid-column: 1;
+}
+
+.grid.grid {
+  display: grid;
+  column-gap: var(--admin-comparison-column-gap, calc(1.5 * var(--mui-spacing)));
+  row-gap: var(--admin-comparison-row-gap, calc(1.5 * var(--mui-spacing)));
+  grid-template-columns: var(--admin-comparison-columns, none);
+  align-items: var(--admin-comparison-alignment, normal);
+  :global(.MuiInputLabel-root) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 100%;
+    height: 100%;
+  }
+  [data-comparison-value] :global(.MuiTextField-root) {
+    display: grid;
+    grid-template-columns: minmax(0, min(100%, var(--admin-comparison-input))) minmax(0, 1fr);
+    > :global(.MuiInputBase-root) {
+      grid-column: 1;
+    }
+    > :global(.MuiFormHelperText-root) {
+      grid-column: 1/-1;
+      overflow-wrap: anywhere;
+    }
+  }
+  [data-comparison-read-only] {
+    max-width: var(--admin-comparison-input);
+  }
+  > [data-comparison-group] {
+    display: var(--admin-comparison-group, flex);
+  }
+  [data-comparison-stacked-label] {
+    display: var(--admin-comparison-stacked-label, revert);
+  }
+}
+.rowLabel.rowLabel {
+  display: var(--admin-comparison-label, none);
+  grid-column: 1;
+  grid-row: var(--admin-cell-row);
+  padding-top: max(0px, calc((var(--admin-field-height) - 1lh) / 2));
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.columnHeading.columnHeading {
+  grid-column: var(--admin-cell-column);
+  grid-row: 1;
+  padding-inline-start: var(--admin-comparison-heading-inset, 0);
+}
+.cell {
+  display: grid;
+  row-gap: calc(0.5 * var(--mui-spacing));
+}
+.field {
+  display: grid;
+  grid-template-columns: var(--admin-comparison-indicator) minmax(0, 1fr);
+  align-items: start;
+}
+.stackedSummary {
+  display: var(--admin-comparison-stacked-label, block);
+}
+.summary {
+  display: var(--admin-comparison-summary, none);
+}
+.summaryValue {
+  grid-column: var(--admin-cell-column);
+  padding-inline-start: var(--admin-comparison-indicator);
+}
+
+.column {
+  gap: var(--mui-spacing);
+  min-width: 0;
+}

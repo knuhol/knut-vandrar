@@ -2,6 +2,12 @@
 
 The admin serves one editor who plans hikes, manages them on the trail and documents them after returning. Make structure, available actions and application state visible. Keep comparable information in predictable positions so the editor can recognise it at a glance. Reduce the number of decisions needed to do the work while preserving the full set of capabilities. Apply these rules to new features and refactors. Changes to a confirmed preference need an explicit owner decision.
 
+## Styling ownership
+
+Keep each component’s layout and visual states in its colocated SCSS Module. The admin stylesheet scopes shared variables to the admin body so MUI portals inherit them. The dark theme owns MUI defaults, component slots and variants. Use the same theme and controls in Field.
+
+Use typed CSS custom properties for values known only at render time, such as a selected entity’s accent, progress, column positions and measured widths. Keep the corresponding rules in the module. Three shared layouts use MUI `sx` for container queries because CSS custom properties cannot set a query threshold. `EditorFieldRow` uses the control’s usable width, `EditorPanels` uses the two panels’ minimum widths, and `EditorComparison` uses the active columns.
+
 ## Confirmed interaction choices
 
 | Choice | Design                                                                          | Reason                                                                                                                          |
@@ -34,7 +40,7 @@ A resource list lives at `/admin/hikes`, its creation form at `/admin/hikes/new`
 
 Use the scoped dark MUI theme, Roboto and English interface messages. Preserve editing in each supported content language. Use compact neutral surfaces, consistent alignment, content-sized buttons and precise labels with units. Keep derived values visible as compact text. Reserve inputs for editable values and collapsibles for groups that benefit from them. Avoid oversized cards and repeated instructions.
 
-The admin root imports [its own stylesheet](../frontend/src/app/admin/admin.css). The [admin theme](../frontend/src/app/admin/ui/AdminTheme.tsx) starts with MUI dark surfaces, dividers, text, Roboto typography, spacing and shape. Keep public Tailwind, document scroll offsets, font classes, branded links and interaction styles in the public root. The theme and stylesheet cover the admin body so menus, drawers and dialogs mounted through portals retain the same conventions.
+The admin root imports [its own stylesheet](../frontend/src/app/admin/admin.css). The [admin theme](../frontend/src/app/admin/ui/AdminTheme/AdminTheme.tsx) starts with MUI dark surfaces, dividers, text, Roboto typography, spacing and shape. Keep public Tailwind, document scroll offsets, font classes, branded links and interaction styles in the public root. The theme and stylesheet cover the admin body so menus, drawers and dialogs mounted through portals retain the same conventions.
 
 Use Tabler for general-purpose icons throughout admin and Field. Reuse the shared semantic definitions for entity identity, replay controls and other repeated roles. Use native icon variants and the established semantic colours and stroke weights. The shared admin icon scale increases visual size within the existing icon slots, preserving control dimensions and alignment.
 
@@ -74,7 +80,7 @@ The [admin colour definitions](../frontend/src/admin/palette.ts) give each meani
 
 ### Entity listings
 
-Use the Locations workspace as the reference for density and interactions. Compose listings with the shared header, directory rows, native links and relationship panels. Place Create in the upper-right header for listings that support creation. Keep search, filters and sorting in list options. Show each field label on one line. Use the same label and control column widths across list options dialogs at a given viewport width. Stack the labels above their controls in narrow dialogs. Show applied values, the result count and reset beside the results. Search the full dataset and append pages on demand in large directories. [Shared rows and links](../frontend/src/app/admin/ui/EntityList/DirectoryParts.tsx) · [Relationship panels](../frontend/src/app/admin/ui/EntityList/Relations.tsx) · [List options](../frontend/src/app/admin/ui/EntityList/ListOptions.tsx)
+Use the Locations workspace as the reference for density and interactions. Compose listings with the shared header, directory rows, native links and relationship panels. Place Create in the upper-right header for listings that support creation. Keep search, filters and sorting in list options. Show each field label on one line. Use the same label and control column widths across list options dialogs at a given viewport width. Stack the labels above their controls in narrow dialogs. Show applied values, the result count and reset beside the results. Search the full dataset and append pages on demand in large directories. [Shared rows and links](../frontend/src/app/admin/ui/EntityList/DirectoryParts/DirectoryParts.tsx) · [Relationship panels](../frontend/src/app/admin/ui/EntityList/Relations/Relations.tsx) · [List options](../frontend/src/app/admin/ui/EntityList/ListOptions/ListOptions.tsx)
 
 The approved top-level entity listings have a fixed presentation. Keep their row styling, spacing, typography, thumbnails, relationship layout and options dialogs independent of editor collection styling. Use the same row presentation for global search results.
 

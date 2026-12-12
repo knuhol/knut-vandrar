@@ -1,5 +1,5 @@
 import { changedOrderIds } from '../orderChanges'
-import type { TagDetails } from './TagEditor'
+import type { TagDetails } from './TagEditor/TagEditor'
 import type { TagDefinition } from '@/admin/tags'
 
 export type Member = { id: string; tag?: TagDefinition }

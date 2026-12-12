@@ -1,0 +1,12 @@
+.point {
+  &[data-freshness='stale'] {
+    color: var(--mui-palette-error-light);
+  }
+  &[data-freshness='overdue'] {
+    color: var(--mui-palette-warning-light);
+  }
+}
+
+.discovery {
+  gap: calc(0.5 * var(--mui-spacing));
+}

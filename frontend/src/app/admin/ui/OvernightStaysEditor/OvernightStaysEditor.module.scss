@@ -1,0 +1,36 @@
+.adornment {
+  border-right: 1px solid var(--mui-palette-divider);
+  margin-left: -14px;
+}
+.accommodationType {
+  width: 40px;
+  height: 40px;
+  :global(.MuiSelect-select.MuiSelect-select) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+  }
+  :global(.MuiSelect-icon) {
+    display: none;
+  }
+}
+.nearby {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: calc(0.5 * var(--mui-spacing));
+}
+
+.form {
+  gap: var(--admin-panel-gap);
+}
+
+.nearbyResult {
+  gap: var(--mui-spacing);
+  flex-wrap: wrap;
+  align-items: center;
+}

@@ -5,19 +5,19 @@ body.admin-theme {
   color: var(--mui-palette-text-primary);
   background: var(--mui-palette-background-default);
   font: var(--mui-font-body1);
-  --admin-sidebar-width: 224px;
-  --admin-page-spinner-diameter: 112px;
-  --admin-page-spinner-ring: 18px;
-  --admin-page-spinner-period: 2.4s;
-  --admin-page-spinner-trail: conic-gradient(
-    from 0deg,
-    #181818 0deg,
-    #1b1b1b 65deg,
-    #202020 155deg,
-    #292929 255deg,
-    #181818 255deg,
-    #181818 360deg
+  --admin-raised-surface: var(--mui-admin-surface-raised);
+  --admin-overlay-surface: var(--mui-admin-surface-overlay);
+  --admin-control-outline: var(--mui-admin-surface-controlOutline);
+  --admin-translucent-row: var(--mui-admin-surface-translucentRow);
+  --admin-unsaved-surface: color-mix(
+    in srgb,
+    var(--mui-admin-persistence-unsaved) 14%,
+    transparent
   );
+  --admin-form-standard-width: 240px;
+  --admin-panel-gap: 12px;
+  --admin-field-helper-gap: 8px;
+  --admin-sidebar-width: 224px;
   --admin-desktop-sidebar-width: 248px;
   --admin-touch-target: 44px;
   --admin-small-button-height: 30px;
@@ -72,17 +72,6 @@ body.admin-theme
 body.admin-theme .MuiButtonBase-root:has(> input:focus-visible) {
   outline: var(--admin-focus-width) solid var(--admin-focus-color);
   outline-offset: var(--admin-focus-width);
-}
-
-/* The primary link's hit area spans its directory row. Match that area on focus. */
-body.admin-theme a[data-primary-link]:focus-visible {
-  outline: none;
-}
-
-:root:not([data-touch-input]) body.admin-theme a[data-primary-link]:focus-visible::after {
-  outline: var(--admin-focus-width) solid var(--admin-focus-color);
-  outline-offset: calc(-1 * var(--admin-focus-width));
-  border-radius: inherit;
 }
 
 /* Draw the ring on the visible control, including a checkbox's button wrapper. */
@@ -227,76 +216,6 @@ body.admin-theme {
     animation: none !important;
     transition: none !important;
   }
-}
-
-@media (hover: hover) {
-  body.admin-theme [data-directory-row]:has(a[data-primary-link]:hover),
-  body.admin-theme a[data-section-link]:hover {
-    background-color: var(--admin-row-hover);
-  }
-}
-
-body.admin-theme {
-  --admin-field-helper-gap: 8px;
-}
-
-body.admin-theme [data-admin-page-loading] {
-  flex: 1;
-  display: grid;
-  place-items: center;
-  min-block-size: var(--admin-page-spinner-diameter);
-}
-
-body.admin-theme [data-admin-page-spinner] {
-  inline-size: var(--admin-page-spinner-diameter);
-  block-size: var(--admin-page-spinner-diameter);
-  border-radius: 50%;
-  background: var(--admin-page-spinner-trail);
-  mask-image: radial-gradient(
-    farthest-side,
-    transparent calc(100% - var(--admin-page-spinner-ring)),
-    black calc(100% - var(--admin-page-spinner-ring))
-  );
-  animation: admin-page-spin var(--admin-page-spinner-period) linear infinite;
-}
-
-@keyframes admin-page-spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body.admin-theme [data-admin-page-spinner] {
-    animation: none;
-  }
-}
-
-@media (forced-colors: active) {
-  body.admin-theme [data-admin-page-spinner] {
-    background: CanvasText;
-    forced-color-adjust: none;
-  }
-}
-
-body.admin-theme [data-admin-page-announcement] {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-body.admin-theme [data-admin-disabled-panel] {
-  opacity: var(--admin-disabled-panel-opacity);
-}
-
-body.admin-theme [data-admin-disabled-panel] :is([data-admin-disabled-panel], .Mui-disabled) {
-  opacity: 1;
-}
-
-body.admin-theme .MuiAccordion-root[data-unavailable] {
-  background-color: var(--mui-palette-background-paper);
 }
 
 body.admin-theme [data-admin-compound-control][aria-invalid='true'] {

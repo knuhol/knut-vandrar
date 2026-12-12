@@ -3,17 +3,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, MenuItem, TextField, Typography } from '@mui/material'
 
-import { EditorActionRow } from './EditorActions'
-import { EditorFieldRow } from './EditorFieldRow'
-import { Panel, PanelStack } from './EditorPanels'
-import { EditorSection } from './EditorSection'
-import { EditorSections } from './EditorSections'
-import { PersistenceControls } from './PersistenceControls'
-import { ReferenceField } from './ReferenceField'
-import { emptyRouteScope, RouteScope, templateStages } from './RouteScope'
-import { TemplatePreparation, endpointNames, useTemplatePreparation } from './TemplatePreparation'
-import { ActualRoutePanels, RouteFileUpload, type RouteUploadRole } from './RouteFileUpload'
-import { FieldHelp } from './FieldHelp'
+import { EditorActionRow } from './EditorActions/EditorActions'
+import { EditorFieldRow } from './EditorFieldRow/EditorFieldRow'
+import { Panel, PanelStack } from './EditorPanels/EditorPanels'
+import { EditorSection } from './EditorSection/EditorSection'
+import { EditorSections } from './EditorSections/EditorSections'
+import { PersistenceControls } from './PersistenceControls/PersistenceControls'
+import { ReferenceField } from './ReferenceField/ReferenceField'
+import { emptyRouteScope, RouteScope, templateStages } from './RouteScope/RouteScope'
+import {
+  TemplatePreparation,
+  endpointNames,
+  useTemplatePreparation,
+} from './TemplatePreparation/TemplatePreparation'
+import {
+  ActualRoutePanels,
+  RouteFileUpload,
+  type RouteUploadRole,
+} from './RouteFileUpload/RouteFileUpload'
+import { FieldHelp } from './FieldHelp/FieldHelp'
 import { revealIssues, useExplicitFieldErrors } from './SectionSave'
 import { useEditorRead } from './useEditorRead'
 import { encodeRouteFile } from '@/admin/routeUploads'

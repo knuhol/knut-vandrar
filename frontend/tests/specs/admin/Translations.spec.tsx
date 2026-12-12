@@ -6,10 +6,10 @@ import { api } from '@/admin/client'
 import {
   ManagedTranslationField,
   ManagedTranslationScope,
-} from '@/app/admin/ui/ManagedTranslationField'
+} from '@/app/admin/ui/ManagedTranslationField/ManagedTranslationField'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { saveFormShortcut } from '@/admin/shortcuts'
-import { TranslationRequest } from '@/app/admin/ui/Translations'
+import { TranslationRequest } from '@/app/admin/ui/Translations/Translations'
 
 jest.mock('@/admin/client')
 jest.mock('react-markdown', () => ({

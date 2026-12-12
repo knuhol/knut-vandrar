@@ -1,0 +1,25 @@
+.status.status {
+  display: inline-grid;
+  grid-template-columns: 15px max-content;
+  align-items: center;
+  column-gap: calc(0.5 * var(--mui-spacing));
+  color: var(--admin-lifecycle-color);
+}
+
+.icon.icon {
+  grid-area: 1 / 1;
+}
+
+.reservedLabel.reservedLabel {
+  grid-area: 1 / 2;
+  height: 0;
+  overflow: hidden;
+  white-space: pre;
+  &::after {
+    content: attr(data-labels);
+  }
+}
+
+.label.label {
+  grid-area: 1 / 2;
+}

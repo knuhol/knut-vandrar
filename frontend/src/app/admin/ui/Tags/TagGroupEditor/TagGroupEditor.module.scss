@@ -1,0 +1,89 @@
+.member {
+  container: memberRow / inline-size;
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  align-items: center;
+  column-gap: var(--mui-spacing);
+  min-width: 0;
+  grid-template-columns: 20px minmax(0, 1fr) 90px 104px;
+}
+
+.icon {
+  display: flex;
+  color: var(--mui-admin-entity-tag);
+}
+
+.name {
+  padding-left: calc(0.25 * var(--mui-spacing));
+}
+
+@container memberRow (max-width: 23rem) {
+  .row {
+    grid-template-columns: 20px minmax(0, 1fr) 104px;
+  }
+
+  .icon {
+    grid-row: 1 / 3;
+  }
+
+  .usage {
+    grid-area: 2 / 2;
+    padding-left: calc(0.25 * var(--mui-spacing));
+  }
+
+  .actions {
+    align-items: center;
+    gap: calc(0.5 * var(--mui-spacing));
+
+    grid-area: 1 / 3 / 3;
+  }
+}
+
+.action.action {
+  width: 32px;
+  height: 36px;
+  border-radius: var(--mui-shape-borderRadius);
+  color: var(--mui-palette-text-secondary);
+}
+
+.changes {
+  gap: calc(0.25 * var(--mui-spacing));
+
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 15rem;
+  overflow-y: auto;
+}
+
+.fields {
+  gap: var(--mui-spacing);
+}
+
+.editor {
+  gap: calc(1.5 * var(--mui-spacing));
+}
+
+.memberActions {
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+}
+
+.pending {
+  gap: calc(0.5 * var(--mui-spacing));
+}
+
+.pendingHeader {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+}
+
+.change {
+  align-items: center;
+  gap: var(--mui-spacing);
+  justify-content: space-between;
+}

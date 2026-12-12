@@ -1,0 +1,73 @@
+@use '../panel-state';
+.summary.summary {
+  & :global(.MuiAccordionSummary-content) {
+    gap: var(--mui-spacing);
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+
+.number.number {
+  &::before {
+    content: counter(hike-section) '.';
+  }
+}
+
+.destination.destination {
+  color: var(--mui-palette-primary-main);
+  display: inline-flex;
+}
+
+.readiness.readiness {
+  color: var(--admin-readiness-color);
+  border-color: currentColor;
+}
+
+.message.message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.details.details {
+  padding-inline: 12px;
+  @media (min-width: 900px) {
+    padding-inline: 16px;
+  }
+}
+
+.section.section {
+  @include panel-state.disabled;
+  scroll-margin-block-start: var(
+    --admin-section-scroll-margin,
+    calc(var(--admin-editor-sticky-top, 0px) + 56px)
+  );
+  min-width: 0;
+  background-color: var(--mui-palette-background-paper);
+  @media (min-width: 900px) {
+    scroll-margin-block-start: var(--admin-section-scroll-margin, 8px);
+  }
+  &::before {
+    display: none;
+  }
+  &[data-numbered] {
+    counter-increment: hike-section;
+  }
+  &[data-tinted] {
+    background-color: var(--admin-unsaved-surface);
+    :global(.MuiFormLabel-root.Mui-error),
+    :global(.MuiFormHelperText-root.Mui-error) {
+      color: color-mix(in srgb, var(--mui-admin-validation-error) 70%, white);
+    }
+  }
+}
+
+.badges {
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+  align-items: center;
+  min-width: 0;
+}
+
+.section.section[data-unavailable] {
+  background-color: var(--mui-palette-background-paper);
+}

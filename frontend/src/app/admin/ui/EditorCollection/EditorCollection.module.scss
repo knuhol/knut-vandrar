@@ -1,0 +1,30 @@
+@use '../listing';
+.entry.entry {
+  gap: var(--mui-spacing);
+  &[hidden] {
+    display: none;
+  }
+}
+
+.list.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.row.row {
+  align-items: center;
+  gap: var(--mui-spacing);
+  @include listing.record-entry;
+  width: fit-content;
+  max-width: 100%;
+  & > [data-editor-field-row] {
+    flex: 1 1 auto;
+    width: var(--admin-form-input, var(--admin-form-standard-width));
+    min-width: 0;
+  }
+}
+
+.remove.remove {
+  flex-shrink: 0;
+}

@@ -1,12 +1,15 @@
 import { Stack, Typography } from '@mui/material'
-import { useInitialAdminRead } from '../AdminPage'
+import { useInitialAdminRead } from '../AdminPage/AdminPage'
 import { ReadError } from '../ReadError'
 
-import { ResourceListHeader } from '../ResourceListHeader'
-import { DirectoryGroup, EntityDirectoryPresentation } from '../EntityList/DirectoryParts'
-import { AppliedOptions, ListOptions, useListOptions } from '../EntityList/ListOptions'
+import { ResourceListHeader } from '../ResourceListHeader/ResourceListHeader'
+import {
+  DirectoryGroup,
+  EntityDirectoryPresentation,
+} from '../EntityList/DirectoryParts/DirectoryParts'
+import { AppliedOptions, ListOptions, useListOptions } from '../EntityList/ListOptions/ListOptions'
 import { useDirectoryItems, type Location } from '../EntityList/DirectoryRead'
-import { LocationRow } from './LocationRow'
+import { LocationRow } from './LocationRow/LocationRow'
 import { adminHref } from '@/admin/routes'
 import type { Resource } from '@/admin/resources'
 import messages from '@/admin/messages/en.json'

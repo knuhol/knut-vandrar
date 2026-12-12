@@ -1,0 +1,61 @@
+.header.header {
+  position: relative;
+}
+
+.heading.heading {
+  gap: calc(1.25 * var(--mui-spacing));
+  &:not([data-compact]) {
+    padding-bottom: calc(2.5 * var(--mui-spacing));
+  }
+  &[data-compact] {
+    padding-bottom: 0;
+  }
+}
+
+.title.title {
+  gap: var(--mui-spacing);
+  align-items: flex-start;
+  min-width: 0;
+  &:not([data-compact]) {
+    flex: 1000 1 16rem;
+  }
+  &[data-compact] {
+    flex: 1000 1 0;
+  }
+}
+
+.titleLine.titleLine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mui-spacing);
+  max-width: 100%;
+}
+
+.icon.icon {
+  display: inline-flex;
+  height: 1lh;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.label.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.identity {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mui-spacing);
+  &[data-compact] {
+    flex-wrap: nowrap;
+  }
+  flex-wrap: wrap;
+}
+
+.badges {
+  gap: var(--mui-spacing);
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
