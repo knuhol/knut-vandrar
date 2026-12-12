@@ -1,0 +1,689 @@
+# Alpha 065. Each field lists its native type, nullability and purpose.
+# Identity and column names carry over unless the table or field declares an exception.
+# Compare the original value under its complete source key after reversing the projection.
+revision = "065_hike_route_countries"
+sequence = "garmin_settings_id_seq"
+
+[enums]
+accommodation_type = ["tent", "shelter", "mountain_hut", "other_paid_accommodation", "wilderness_hut", "rental_wilderness_hut"]
+hike_status = ["planned", "ongoing", "completed", "aborted"]
+information_status = ["unknown", "known"]
+location_kind = ["trail", "area"]
+restriction_type = ["camping_restricted", "advance_booking_required", "fees_apply"]
+route_direction = ["forward", "backward"]
+water_source_type = ["tap", "shop", "natural"]
+
+[tables.achievement_translations]
+writer = "Achievement editor and field translation writer"
+consumers = "hike detail/public projections"
+key = ["achievement_id", "locale_code"]
+[tables.achievement_translations.fields]
+achievement_id = ["uuid", false, "Key and identity"]
+title = ["character varying(200)", false, "Editorial or effective domain value"]
+description = ["text", true, "Editorial or effective domain value"]
+locale_code = ["character varying(12)", false, "Key and identity"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.field_translation_history]
+writer = "Translation lifecycle and revision 048 archive"
+consumers = "editorial history/recovery. Legacy group snapshots retain former target bundles."
+key = ["id"]
+[tables.field_translation_history.fields]
+id = ["uuid", false, "Key and identity"]
+field_type = ["character varying(100)", false, "Relationship or scope"]
+owner_id = ["uuid", false, "Relationship or scope"]
+target_locale = ["character varying(10)", false, "Relationship or scope"]
+action = ["character varying(40)", false, "Original or historical evidence"]
+snapshot = ["jsonb", false, "Original or historical evidence"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.field_translations]
+writer = "Lifecycle/editor or consented worker"
+consumers = "review list, conditional writeback and public projection. Preserve protection even when text is empty."
+key = ["field_type", "owner_id", "target_locale"]
+widen = { target_locale = 12 }
+[tables.field_translations.fields]
+field_type = ["character varying(100)", false, "Key and identity"]
+owner_id = ["uuid", false, "Key and identity"]
+target_locale = ["character varying(10)", false, "Key and identity"]
+revision = ["uuid", false, "Revision or freshness"]
+source_fingerprint = ["character varying(64)", true, "Manual decision and provenance"]
+protected = ["boolean", false, "Manual decision and provenance"]
+approved = ["boolean", false, "Manual decision and provenance"]
+provider = ["character varying(60)", true, "Manual decision and provenance"]
+model = ["character varying(120)", true, "Manual decision and provenance"]
+configuration_fingerprint = ["character varying(64)", true, "Manual decision and provenance"]
+generated_at = ["timestamp with time zone", true, "Manual decision and provenance"]
+retranslation_requested = ["boolean", false, "Manual decision and provenance"]
+content_revision = ["uuid", false, "Revision or freshness"]
+text_changed_at = ["timestamp with time zone", true, "Revision or freshness"]
+
+[tables.garmin_points]
+writer = "Live ingest"
+consumers = "tracking projections/replay and metric derivation. Raw keyed observations stay distinct from imported file evidence."
+key = ["hike_id", "source_id"]
+[tables.garmin_points.fields]
+hike_id = ["uuid", false, "Key and identity"]
+source_id = ["character varying(128)", false, "Key and identity"]
+recorded_at = ["timestamp with time zone", false, "Original or historical evidence"]
+retrieved_at = ["timestamp with time zone", false, "Original or historical evidence"]
+data = ["json", false, "Original or historical evidence"]
+source = ["character varying(10)", false, "Original or historical evidence"]
+
+[tables.garmin_settings]
+writer = "Garmin workspace and discovery poller"
+consumers = "private credential use, reconstruction and operator status. Arm state and coverage survive restart."
+key = ["id"]
+[tables.garmin_settings.fields]
+id = ["integer", false, "Key and identity"]
+tracking_interval_minutes = ["integer", false, "Configuration or credential"]
+armed_at = ["timestamp with time zone", true, "Workflow state"]
+discovery_next_poll = ["timestamp with time zone", true, "Workflow state"]
+discovery_cursor = ["timestamp with time zone", true, "Workflow state"]
+verification = ["json", true, "Workflow state"]
+poll_target = ["character varying(64)", true, "Workflow state"]
+poll_attempted_at = ["timestamp with time zone", true, "Workflow state"]
+poll_succeeded_at = ["timestamp with time zone", true, "Workflow state"]
+poll_error = ["character varying(256)", true, "Workflow state"]
+password_ciphertext = ["text", true, "Configuration or credential"]
+
+[tables.garmin_sync]
+writer = "Poll transactions"
+consumers = "overlap/backoff and ongoing-hike recovery. Retain the successful window separately from the last attempt."
+key = ["hike_id"]
+[tables.garmin_sync.fields]
+hike_id = ["uuid", false, "Key and identity"]
+started_at = ["timestamp with time zone", false, "Workflow state"]
+attempted_at = ["timestamp with time zone", false, "Workflow state"]
+succeeded_at = ["timestamp with time zone", true, "Workflow state"]
+covered_until = ["timestamp with time zone", true, "Workflow state"]
+retry_after = ["timestamp with time zone", true, "Workflow state"]
+
+[tables.hike_achievements]
+writer = "Hike editor"
+consumers = "ordered achievement list and localized content. Never re-key nested rows by display position."
+key = ["id"]
+[tables.hike_achievements.fields]
+hike_id = ["uuid", false, "Relationship or scope"]
+icon = ["character varying(80)", false, "Editorial or effective domain value"]
+sort_order = ["integer", false, "Ordering or placement"]
+id = ["uuid", false, "Key and identity"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.hike_cover_derivatives]
+writer = "Media publisher/backfill"
+consumers = "cover delivery and backup inventory. Compare variant kind and reference to bytes."
+key = ["hike_id", "kind"]
+[tables.hike_cover_derivatives.fields]
+hike_id = ["uuid", false, "Key and identity"]
+kind = ["character varying(16)", false, "Key and identity"]
+sha256 = ["character varying(64)", false, "Bytes and delivery reference"]
+
+[tables.hike_covers]
+writer = "Cover selection and media publisher"
+consumers = "public masthead/backup. Record photo identity as well as digest (two owners can use identical bytes)."
+key = ["hike_id"]
+[tables.hike_covers.fields]
+hike_id = ["uuid", false, "Key and identity"]
+photo_id = ["uuid", false, "Relationship or scope"]
+content_type = ["character varying(100)", false, "Bytes and delivery reference"]
+sha256 = ["character varying(64)", false, "Bytes and delivery reference"]
+
+[tables.hike_geographic_label_translations]
+writer = "Location/geographic-label editor and translation lifecycle"
+consumers = "localized hike/area display."
+key = ["label_id", "locale_code"]
+[tables.hike_geographic_label_translations.fields]
+label_id = ["uuid", false, "Key and identity"]
+locale_code = ["character varying(12)", false, "Key and identity"]
+geographic_label = ["character varying(160)", true, "Editorial or effective domain value"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.hike_geographic_labels]
+writer = "Geographic-label editor"
+consumers = "reusable identity and translation field ownership. A base row can exist without a target translation."
+key = ["id"]
+[tables.hike_geographic_labels.fields]
+id = ["uuid", false, "Key and identity"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.hike_import_operations]
+writer = "Create/supplement transaction"
+consumers = "idempotent retry receipt. Original success may differ from today's editable hike."
+key = ["id"]
+[tables.hike_import_operations.fields]
+id = ["uuid", false, "Key and identity"]
+hike_id = ["uuid", false, "Relationship or scope"]
+fingerprint = ["character varying(64)", false, "Original or historical evidence"]
+outcome = ["json", false, "Original or historical evidence"]
+
+[tables.hike_info_cards]
+writer = "Hike editor"
+consumers = "ordered typed detail cards. Keep JSON structure, nulls and type association."
+key = ["id"]
+[tables.hike_info_cards.fields]
+id = ["uuid", false, "Key and identity"]
+hike_id = ["uuid", false, "Relationship or scope"]
+type = ["character varying(50)", false, "Relationship or scope"]
+sort_order = ["integer", false, "Ordering or placement"]
+data = ["jsonb", false, "Editorial or effective domain value"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.hike_legacy_evidence]
+writer = "Verified evidence cutover"
+consumers = "recalculation/restore. Normalized fallback has a source kind and file identity."
+key = ["hike_id", "source"]
+destination = "hike_normalized_evidence"
+[tables.hike_legacy_evidence.fields]
+hike_id = ["uuid", false, "Key and identity"]
+source = ["character varying(10)", false, "Key and identity"]
+digest = ["character varying(64)", false, "Bytes and delivery reference"]
+
+[tables.hike_mapshare_files]
+writer = "Importer or verified evidence cutover"
+consumers = "recalculation/export. The same row shape can refer to an original or an observation-equivalent recovery; retain the external distinction."
+key = ["hike_id"]
+lineage = "evidence_origin"
+[tables.hike_mapshare_files.fields]
+hike_id = ["uuid", false, "Key and identity"]
+filename = ["character varying(255)", false, "Editorial or effective domain value"]
+digest = ["character varying(64)", false, "Bytes and delivery reference"]
+retrieved_at = ["timestamp with time zone", true, "Manual decision and provenance"]
+duplicates = ["integer", false, "Manual decision and provenance"]
+
+[tables.hike_photo_derivatives]
+writer = "Media publisher"
+consumers = "responsive gallery and inventory. Keep variant, width and exact referenced bytes until equivalence is proven."
+key = ["photo_id", "kind"]
+[tables.hike_photo_derivatives.fields]
+photo_id = ["uuid", false, "Key and identity"]
+kind = ["character varying(24)", false, "Key and identity"]
+sha256 = ["character varying(64)", false, "Bytes and delivery reference"]
+width = ["integer", false, "Bytes and delivery reference"]
+
+[tables.hike_photos]
+writer = "Gallery uploader/editor"
+consumers = "display, cover selection and media inventory. Association, sort order and featured selection are independent of byte identity."
+key = ["id"]
+derivatives = { thumbnail_sha256 = "thumbnail", fullscreen_sha256 = "fullscreen" }
+[tables.hike_photos.fields]
+id = ["uuid", false, "Key and identity"]
+hike_id = ["uuid", false, "Relationship or scope"]
+sort_order = ["integer", false, "Ordering or placement"]
+original_type = ["character varying(100)", false, "Bytes and delivery reference"]
+digest = ["character varying(64)", false, "Bytes and delivery reference"]
+width = ["integer", false, "Bytes and delivery reference"]
+height = ["integer", false, "Bytes and delivery reference"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+thumbnail_sha256 = ["character varying(64)", false, "Bytes and delivery reference"]
+fullscreen_sha256 = ["character varying(64)", false, "Bytes and delivery reference"]
+featured_slot = ["integer", true, "Ordering or placement"]
+
+[tables.hike_recorded_files]
+writer = "Track import"
+consumers = "ordered recording evidence and recalculation. Preserve original bytes per position even if files repeat."
+key = ["hike_id", "position"]
+[tables.hike_recorded_files.fields]
+hike_id = ["uuid", false, "Key and identity"]
+position = ["integer", false, "Key and identity"]
+filename = ["character varying(255)", false, "Editorial or effective domain value"]
+digest = ["character varying(64)", false, "Bytes and delivery reference"]
+first_at = ["timestamp with time zone", true, "Derived candidate or cache"]
+point_count = ["integer", true, "Derived candidate or cache"]
+
+[tables.hike_replays]
+writer = "Replay operator/clock"
+consumers = "independent playback and resume; retain fixture identity/revision as well as the current position."
+key = ["hike_id"]
+[tables.hike_replays.fields]
+hike_id = ["uuid", false, "Key and identity"]
+fixture_id = ["uuid", false, "Relationship or scope"]
+verified_at = ["timestamp with time zone", true, "Original or historical evidence"]
+fixture_revision = ["character varying(64)", true, "Original or historical evidence"]
+position = ["timestamp with time zone", true, "Workflow state"]
+end_at = ["timestamp with time zone", true, "Workflow state"]
+running_since = ["timestamp with time zone", true, "Workflow state"]
+speed = ["integer", false, "Workflow state"]
+
+[tables.hike_route_countries]
+writer = "Geographic refresh"
+consumers = "resolved country labels and freshness. A cached result may be empty or unavailable."
+key = ["hike_id"]
+[tables.hike_route_countries.fields]
+hike_id = ["uuid", false, "Key and identity"]
+status = ["character varying(12)", false, "Derived candidate or cache"]
+country_codes = ["json", false, "Derived candidate or cache"]
+hike_updated_at = ["timestamp with time zone", false, "Derived candidate or cache"]
+checked_at = ["timestamp with time zone", false, "Derived candidate or cache"]
+
+[tables.hike_slug_aliases]
+writer = "Translation/publication lifecycle"
+consumers = "historic public redirects. An alias cannot be reconstructed from today's title."
+key = ["id"]
+[tables.hike_slug_aliases.fields]
+id = ["uuid", false, "Key and identity"]
+hike_id = ["uuid", false, "Relationship or scope"]
+locale_code = ["character varying(12)", false, "Relationship or scope"]
+slug = ["character varying(260)", false, "Original or historical evidence"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.hike_tags]
+writer = "Validated tag assignment"
+consumers = "listings/publication presence. A translated label cannot determine a route operation."
+key = ["hike_id", "tag_id"]
+[tables.hike_tags.fields]
+hike_id = ["uuid", false, "Key and identity"]
+tag_id = ["uuid", false, "Key and identity"]
+
+[tables.hike_translations]
+writer = "Hike editor and field translation writer"
+consumers = "localized pages, SEO and alias resolution. Protect text as well as its independent lifecycle row."
+key = ["id"]
+[tables.hike_translations.fields]
+id = ["uuid", false, "Key and identity"]
+hike_id = ["uuid", false, "Relationship or scope"]
+locale_code = ["character varying(12)", false, "Relationship or scope"]
+title = ["character varying(240)", false, "Editorial or effective domain value"]
+tagline = ["character varying(500)", true, "Editorial or effective domain value"]
+summary_markdown = ["text", false, "Editorial or effective domain value"]
+description_markdown = ["text", true, "Editorial or effective domain value"]
+slug = ["character varying(260)", false, "Editorial or effective domain value"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.hikes]
+writer = "Hike editor/import/discovery and guarded reconciliation"
+consumers = "public/Field/admin projections. Compare effective values, original status, manual overrides and alternatives separately."
+key = ["id"]
+[tables.hikes.fields]
+id = ["uuid", false, "Key and identity"]
+location_id = ["uuid", true, "Relationship or scope"]
+status = ["hike_status", false, "Workflow state"]
+planned_start_at = ["timestamp with time zone", true, "Editorial or effective domain value"]
+planned_end_at = ["timestamp with time zone", true, "Editorial or effective domain value"]
+actual_start_at = ["timestamp with time zone", true, "Editorial or effective domain value"]
+actual_end_at = ["timestamp with time zone", true, "Editorial or effective domain value"]
+distance_km = ["numeric(8,2)", true, "Editorial or effective domain value"]
+ascent_m = ["integer", true, "Editorial or effective domain value"]
+start_point = ["character varying(300)", true, "Editorial or effective domain value"]
+end_point = ["character varying(300)", true, "Editorial or effective domain value"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+start_latitude = ["numeric(9,6)", true, "Editorial or effective domain value"]
+start_longitude = ["numeric(9,6)", true, "Editorial or effective domain value"]
+end_latitude = ["numeric(9,6)", true, "Editorial or effective domain value"]
+end_longitude = ["numeric(9,6)", true, "Editorial or effective domain value"]
+track_collection_id = ["uuid", true, "Relationship or scope"]
+stop_latitude = ["numeric(9,6)", true, "Editorial or effective domain value"]
+stop_longitude = ["numeric(9,6)", true, "Editorial or effective domain value"]
+named_route_name = ["character varying(200)", true, "Editorial or effective domain value"]
+named_route_url = ["character varying(2048)", true, "Editorial or effective domain value"]
+time_zone = ["character varying(64)", true, "Editorial or effective domain value"]
+published = ["boolean", false, "Workflow state"]
+discovery_naming = ["jsonb", false, "Workflow state"]
+start_stage = ["uuid", true, "Relationship or scope"]
+end_stage = ["uuid", true, "Relationship or scope"]
+stop_stage = ["uuid", true, "Relationship or scope"]
+route_direction = ["route_direction", true, "Editorial or effective domain value"]
+initial_status = ["hike_status", false, "Workflow state"]
+provisional = ["boolean", false, "Workflow state"]
+tracking_start_at = ["timestamp with time zone", true, "Workflow state"]
+tracking_end_at = ["timestamp with time zone", true, "Workflow state"]
+automation = ["jsonb", false, "Manual decision and provenance"]
+imported_candidates = ["jsonb", false, "Derived candidate or cache"]
+
+[tables.hiking_locations]
+writer = "Location editor and discovery"
+consumers = "filtering and public/editor projection. Preserve known/unknown state independently of empty membership sets."
+key = ["id"]
+[tables.hiking_locations.fields]
+id = ["uuid", false, "Key and identity"]
+official_url = ["character varying(2048)", true, "Editorial or effective domain value"]
+kind = ["location_kind", false, "Editorial or effective domain value"]
+hiking_months_known = ["boolean", false, "Editorial or effective domain value"]
+information_checked_at = ["date", true, "Editorial or effective domain value"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+water_sources_status = ["information_status", false, "Editorial or effective domain value"]
+overnight_options_status = ["information_status", false, "Editorial or effective domain value"]
+overnight_restrictions_status = ["information_status", false, "Editorial or effective domain value"]
+discovery_bounds = ["json", true, "Editorial or effective domain value"]
+published = ["boolean", false, "Workflow state"]
+
+[tables.info_card_types]
+writer = "Seeded type definitions"
+consumers = "authoring validation and active/finished display ordering. Compare definitions even without a current card."
+key = ["type"]
+[tables.info_card_types.fields]
+type = ["character varying(50)", false, "Key and identity"]
+sort_order_active = ["integer", false, "Ordering or placement"]
+data_structure = ["jsonb", false, "Configuration or credential"]
+sort_order_finished = ["integer", false, "Ordering or placement"]
+
+[tables.languages]
+writer = "Reference configuration"
+consumers = "enabled UI/content locales, source selection and FK targets. Physical defaults apply to direct SQL inserts."
+key = ["code"]
+[tables.languages.fields]
+code = ["character varying(12)", false, "Key and identity"]
+name = ["character varying(80)", false, "Configuration or credential"]
+enabled = ["boolean", false, "Configuration or credential"]
+is_source = ["boolean", false, "Configuration or credential"]
+
+[tables.legacy_translation_configuration_snapshots]
+writer = "Migration 049"
+consumers = "KV-48 R-001 archival retrieval. Preserve historical profile identity, complete profile object and ordered glossary objects; active configuration reconstruction is lossy."
+key = ["profile_id"]
+archive = true
+[tables.legacy_translation_configuration_snapshots.fields]
+profile_id = ["uuid", false, "Key and identity"]
+profile = ["jsonb", false, "Original or historical evidence"]
+glossary = ["jsonb", false, "Original or historical evidence"]
+
+[tables.location_countries]
+writer = "Location editor"
+consumers = "geographical projection/filter. Compare complete relationship set."
+key = ["location_id", "country_code"]
+[tables.location_countries.fields]
+location_id = ["uuid", false, "Key and identity"]
+country_code = ["character varying(2)", false, "Key and identity"]
+
+[tables.location_hiking_months]
+writer = "Location editor"
+consumers = "seasonal display/filter. Interpret with separately stored known flag."
+key = ["location_id", "month"]
+[tables.location_hiking_months.fields]
+location_id = ["uuid", false, "Key and identity"]
+month = ["smallint", false, "Key and identity"]
+
+[tables.location_logos]
+writer = "Location logo uploader"
+consumers = "logo endpoint/backup. Bytes live inside the DB. Verify bytes, digest, MIME and owner."
+key = ["location_id"]
+[tables.location_logos.fields]
+location_id = ["uuid", false, "Key and identity"]
+content_type = ["character varying(100)", false, "Bytes and delivery reference"]
+content = ["bytea", false, "Bytes and delivery reference"]
+sha256 = ["character varying(64)", false, "Bytes and delivery reference"]
+
+[tables.location_overnight_options]
+writer = "Location editor"
+consumers = "displayed accommodations. Empty set and status have independent meanings."
+key = ["location_id", "accommodation_type"]
+[tables.location_overnight_options.fields]
+location_id = ["uuid", false, "Key and identity"]
+accommodation_type = ["accommodation_type", false, "Key and identity"]
+
+[tables.location_overnight_restrictions]
+writer = "Location editor"
+consumers = "restrictions display with status and localized notes."
+key = ["location_id", "restriction_type"]
+[tables.location_overnight_restrictions.fields]
+location_id = ["uuid", false, "Key and identity"]
+restriction_type = ["restriction_type", false, "Key and identity"]
+
+[tables.location_ratings]
+writer = "Location editor"
+consumers = "trail assessment. Preserve per-dimension nullable ratings and assessment date."
+key = ["location_id"]
+[tables.location_ratings.fields]
+location_id = ["uuid", false, "Key and identity"]
+assessed_at = ["date", true, "Editorial or effective domain value"]
+facilities = ["smallint", true, "Editorial or effective domain value"]
+maintenance = ["smallint", true, "Editorial or effective domain value"]
+resupplies = ["smallint", true, "Editorial or effective domain value"]
+public_transport = ["smallint", true, "Editorial or effective domain value"]
+difficulty = ["smallint", true, "Editorial or effective domain value"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.location_tags]
+writer = "Validated registry assignment"
+consumers = "editor/public location projections. Check shared tag associations by key."
+key = ["location_id", "tag_id"]
+[tables.location_tags.fields]
+location_id = ["uuid", false, "Key and identity"]
+tag_id = ["uuid", false, "Key and identity"]
+
+[tables.location_translations]
+writer = "Location and field editors"
+consumers = "public names/notes, fallback and search. Preserve absent translations and explicitly empty text."
+key = ["location_id", "locale_code"]
+[tables.location_translations.fields]
+location_id = ["uuid", false, "Key and identity"]
+name = ["character varying(200)", false, "Editorial or effective domain value"]
+season_note = ["text", true, "Editorial or effective domain value"]
+overnight_restrictions_note = ["text", true, "Editorial or effective domain value"]
+locale_code = ["character varying(12)", false, "Key and identity"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.location_water_sources]
+writer = "Location editor"
+consumers = "water source listings; interpret absence with the location status."
+key = ["location_id", "source_type"]
+[tables.location_water_sources.fields]
+location_id = ["uuid", false, "Key and identity"]
+source_type = ["water_source_type", false, "Key and identity"]
+
+[tables.overnight_osm_lookups]
+writer = "Overnight enrichment"
+consumers = "cached success/failure, freshness and proposed names. Candidate for regeneration only with equivalent offline/failure behavior established."
+key = ["key"]
+[tables.overnight_osm_lookups.fields]
+key = ["character varying(50)", false, "Key and identity"]
+checked_at = ["timestamp with time zone", false, "Derived candidate or cache"]
+failed = ["boolean", false, "Derived candidate or cache"]
+accommodation_type = ["character varying(40)", false, "Derived candidate or cache"]
+name = ["character varying(300)", true, "Derived candidate or cache"]
+
+[tables.overnight_stays]
+writer = "Overnight detection, Field corrections and enrichment"
+consumers = "diary and date attribution. Manual deletions/suppressions prevent rediscovery; keep exact zone-dependent evidence."
+key = ["id"]
+[tables.overnight_stays.fields]
+id = ["uuid", false, "Key and identity"]
+hike_id = ["uuid", false, "Relationship or scope"]
+latitude = ["double precision", false, "Editorial or effective domain value"]
+longitude = ["double precision", false, "Editorial or effective domain value"]
+accommodation_type = ["character varying(40)", false, "Editorial or effective domain value"]
+name = ["character varying(300)", true, "Editorial or effective domain value"]
+arrival_at = ["timestamp with time zone", true, "Editorial or effective domain value"]
+departure_at = ["timestamp with time zone", true, "Editorial or effective domain value"]
+overnight_dates = ["json", false, "Derived candidate or cache"]
+provisional_date = ["character varying(10)", true, "Derived candidate or cache"]
+stationary_since = ["timestamp with time zone", true, "Derived candidate or cache"]
+manual_dates = ["json", true, "Manual decision and provenance"]
+manual = ["boolean", false, "Manual decision and provenance"]
+deleted = ["boolean", false, "Manual decision and provenance"]
+suppressed_dates = ["json", false, "Manual decision and provenance"]
+enrichment_key = ["character varying(50)", true, "Derived candidate or cache"]
+location_status = ["character varying(12)", false, "Revision or freshness"]
+location_checked_at = ["timestamp with time zone", true, "Revision or freshness"]
+field_nights = ["json", true, "Manual decision and provenance"]
+automation = ["json", false, "Manual decision and provenance"]
+retrospective_dates = ["json", true, "Derived candidate or cache"]
+
+[tables.page_locales]
+writer = "Page editor"
+consumers = "localized independently published/indexable pages. Preserve JSON content structure and private variants."
+key = ["id"]
+[tables.page_locales.fields]
+id = ["uuid", false, "Key and identity"]
+page_key = ["character varying(23)", false, "Relationship or scope"]
+locale = ["character varying(2)", false, "Relationship or scope"]
+published = ["boolean", false, "Workflow state"]
+indexable = ["boolean", false, "Workflow state"]
+content = ["json", false, "Editorial or effective domain value"]
+
+[tables.pages]
+writer = "Page template registry/editor"
+consumers = "stable page keys and localized template interpretation."
+key = ["key"]
+[tables.pages.fields]
+key = ["character varying(23)", false, "Key and identity"]
+template = ["character varying(8)", false, "Configuration or credential"]
+
+[tables.photo_translations]
+writer = "Gallery and translation editors"
+consumers = "caption/accessible alt for a specific photo and locale."
+key = ["photo_id", "locale_code"]
+[tables.photo_translations.fields]
+photo_id = ["uuid", false, "Key and identity"]
+locale_code = ["character varying(12)", false, "Key and identity"]
+alt = ["character varying(1000)", false, "Editorial or effective domain value"]
+caption = ["text", true, "Editorial or effective domain value"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.stage_completions]
+writer = "Stage reconciliation and Field editor"
+consumers = "itinerary, completion/skip history. Recorded and inReach candidates remain distinct from selected manual values and documented flags."
+key = ["hike_id", "track_id"]
+[tables.stage_completions.fields]
+hike_id = ["uuid", false, "Key and identity"]
+track_id = ["uuid", false, "Key and identity"]
+automatic_at = ["timestamp with time zone", true, "Derived candidate or cache"]
+override_status = ["character varying(12)", true, "Manual decision and provenance"]
+override_date = ["date", true, "Manual decision and provenance"]
+override_at = ["timestamp with time zone", true, "Manual decision and provenance"]
+recorded_crossing_at = ["timestamp with time zone", true, "Derived candidate or cache"]
+inreach_crossing_at = ["timestamp with time zone", true, "Derived candidate or cache"]
+inreach_source = ["character varying(10)", true, "Manual decision and provenance"]
+completion_documented = ["boolean", false, "Manual decision and provenance"]
+
+[tables.tag_groups]
+writer = "Registry editor"
+consumers = "group scope, display order and assignment exclusivity. Group identity and permitted entity types are functional."
+key = ["id"]
+[tables.tag_groups.fields]
+id = ["uuid", false, "Key and identity"]
+name = ["character varying(200)", false, "Editorial or effective domain value"]
+applies_to = ["json", true, "Editorial or effective domain value"]
+position = ["integer", false, "Ordering or placement"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.tag_translations]
+writer = "Registry and field editors"
+consumers = "searchable localized names and public label projections."
+key = ["tag_id", "locale_code"]
+[tables.tag_translations.fields]
+tag_id = ["uuid", false, "Key and identity"]
+locale_code = ["character varying(12)", false, "Key and identity"]
+name = ["character varying(200)", false, "Editorial or effective domain value"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.tags]
+writer = "Registry editor"
+consumers = "canonical uniqueness, display icon and assignment applicability. Preserve lookup key in addition to translated display names."
+key = ["id"]
+[tables.tags.fields]
+id = ["uuid", false, "Key and identity"]
+icon = ["character varying(80)", false, "Editorial or effective domain value"]
+name_key = ["text", false, "Editorial or effective domain value"]
+applies_to = ["json", true, "Editorial or effective domain value"]
+group_id = ["uuid", true, "Relationship or scope"]
+position = ["integer", false, "Ordering or placement"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+
+[tables.track_collections]
+writer = "Route-template editor and importer"
+consumers = "itinerary and public/private selection. Retain external source key, details and scope of ownership."
+key = ["id"]
+[tables.track_collections.fields]
+id = ["uuid", false, "Key and identity"]
+location_id = ["uuid", true, "Relationship or scope"]
+source_id = ["character varying(40)", false, "Original or historical evidence"]
+name = ["character varying(300)", false, "Editorial or effective domain value"]
+details = ["json", false, "Editorial or effective domain value"]
+hike_id = ["uuid", true, "Relationship or scope"]
+published = ["boolean", false, "Editorial or effective domain value"]
+
+[tables.track_routes]
+writer = "Route import and template editor"
+consumers = "stage order, selection, observation matching and geometry delivery. Reversing geometry does not replace original bytes."
+key = ["id"]
+[tables.track_routes.fields]
+id = ["uuid", false, "Key and identity"]
+collection_id = ["uuid", false, "Relationship or scope"]
+source_id = ["character varying(40)", false, "Original or historical evidence"]
+details = ["json", false, "Editorial or effective domain value"]
+overrides = ["json", false, "Manual decision and provenance"]
+digest = ["character varying(64)", false, "Bytes and delivery reference"]
+position = ["integer", false, "Ordering or placement"]
+reverse_geometry = ["boolean", false, "Editorial or effective domain value"]
+
+[tables.translation_configurations]
+writer = "Configuration editor/migration"
+consumers = "field policies and future explicit submissions. Bilingual settings include instructions and glossary. Active settings cannot substitute for historic profiles."
+key = ["id"]
+[tables.translation_configurations.fields]
+id = ["uuid", false, "Key and identity"]
+name = ["character varying(120)", false, "Configuration or credential"]
+model = ["character varying(120)", false, "Configuration or credential"]
+reasoning_effort = ["character varying(20)", false, "Configuration or credential"]
+instructions = ["text", false, "Configuration or credential"]
+swedish = ["jsonb", false, "Configuration or credential"]
+czech = ["jsonb", false, "Configuration or credential"]
+
+[tables.translation_field_policies]
+writer = "Policy editor"
+consumers = "public projection and request eligibility. Preserve unassigned configurations and required/fallback/optional meanings."
+key = ["field_type"]
+[tables.translation_field_policies.fields]
+field_type = ["character varying(100)", false, "Key and identity"]
+configuration_id = ["uuid", true, "Relationship or scope"]
+missing = ["character varying(12)", false, "Configuration or credential"]
+
+[tables.translation_jobs]
+writer = "Explicit request, worker claim and reconciliation"
+consumers = "retry, operator review and durable provider uncertainty. Copy rows without dispatch; historical nullable identifiers are meaningful."
+key = ["id"]
+[tables.translation_jobs.fields]
+id = ["uuid", false, "Key and identity"]
+entity_type = ["character varying(60)", false, "Relationship or scope"]
+entity_id = ["uuid", false, "Relationship or scope"]
+target_locale = ["character varying(12)", false, "Relationship or scope"]
+source_revision = ["integer", true, "Manual decision and provenance"]
+profile_fingerprint = ["character varying(64)", false, "Manual decision and provenance"]
+reason = ["character varying(40)", false, "Original or historical evidence"]
+status = ["character varying(20)", false, "Workflow state"]
+attempts = ["integer", false, "Workflow state"]
+available_at = ["timestamp with time zone", false, "Workflow state"]
+last_error = ["text", true, "Original or historical evidence"]
+usage = ["jsonb", true, "Original or historical evidence"]
+created_at = ["timestamp with time zone", false, "Record chronology"]
+updated_at = ["timestamp with time zone", false, "Record chronology"]
+field_type = ["character varying(100)", true, "Relationship or scope"]
+source_token = ["uuid", true, "Manual decision and provenance"]
+source_fingerprint = ["character varying(64)", true, "Manual decision and provenance"]
+target_token = ["uuid", true, "Manual decision and provenance"]
+configuration = ["jsonb", true, "Original or historical evidence"]
+configuration_id = ["uuid", true, "Relationship or scope"]
+submission_id = ["uuid", true, "Relationship or scope"]
+model = ["character varying(120)", true, "Original or historical evidence"]
+claim_token = ["uuid", true, "Workflow state"]
+claim_expires_at = ["timestamp with time zone", true, "Workflow state"]
+dispatched_at = ["timestamp with time zone", true, "Original or historical evidence"]
+failure_code = ["character varying(40)", true, "Original or historical evidence"]
+retry_of = ["uuid", true, "Relationship or scope"]
+target_content_token = ["uuid", true, "Manual decision and provenance"]
+provider_outcome = ["character varying(12)", true, "Original or historical evidence"]
+
+[tables.translation_source_revisions]
+writer = "Source editor and lifecycle writer"
+consumers = "fresh/stale target comparison. Keep per-owner revision even when two texts are currently equal."
+key = ["field_type", "owner_id"]
+[tables.translation_source_revisions.fields]
+field_type = ["character varying(100)", false, "Key and identity"]
+owner_id = ["uuid", false, "Key and identity"]
+revision = ["uuid", false, "Revision or freshness"]
+changed_at = ["timestamp with time zone", true, "Revision or freshness"]
