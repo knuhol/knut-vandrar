@@ -1,0 +1,8 @@
+.badge.badge {
+  &:not([data-published]) {
+    color: var(--mui-admin-publication-draft);
+  }
+  &[data-published] {
+    color: var(--mui-admin-publication-published);
+  }
+}

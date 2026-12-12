@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 
-import { Login } from '../ui/Login'
+import { Login } from '../ui/Login/Login'
 import { adminRoute } from '@/admin/routes'
 import { serverConfig } from '@/config/server'
 import { hasSession } from '@/admin/security'

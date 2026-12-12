@@ -1,0 +1,31 @@
+.accommodation {
+  overflow-wrap: anywhere;
+  gap: calc(0.25 * var(--mui-spacing));
+  min-width: 0;
+  align-items: flex-start;
+}
+.nearby {
+  padding: var(--mui-spacing);
+  border: 1px solid var(--mui-palette-divider);
+  border-radius: var(--mui-shape-borderRadius);
+  background-color: var(--mui-palette-background-paper);
+}
+.results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: var(--mui-spacing);
+}
+
+.heading {
+  align-items: center;
+  gap: var(--mui-spacing);
+  flex-wrap: wrap;
+}
+
+.result {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mui-spacing);
+  flex-wrap: wrap;
+}

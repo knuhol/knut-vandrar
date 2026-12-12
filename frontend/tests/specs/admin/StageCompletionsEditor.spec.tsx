@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
+import { DraftOwner } from '@/app/admin/ui/PersistenceControls/PersistenceControls'
 import messages from '@/admin/messages/en.json'
 
 import { confirmAdmin } from '@/admin/confirm'
 import { api } from '@/admin/client'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
-import { StageCompletionsEditor } from '@/app/admin/ui/StageCompletionsEditor'
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
+import { StageCompletionsEditor } from '@/app/admin/ui/StageCompletionsEditor/StageCompletionsEditor'
 
 jest.mock('@/admin/client')
 jest.mock('@/admin/confirm')

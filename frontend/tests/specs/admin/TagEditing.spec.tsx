@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { TagEditor } from '@/app/admin/ui/Tags/TagEditor'
-import { TagGroupEditor } from '@/app/admin/ui/Tags/TagGroupEditor'
+import { TagEditor } from '@/app/admin/ui/Tags/TagEditor/TagEditor'
+import { TagGroupEditor } from '@/app/admin/ui/Tags/TagGroupEditor/TagGroupEditor'
 import * as adminClient from '@/admin/client'
 import type { TagDefinition, TagGroup } from '@/admin/tags'
 

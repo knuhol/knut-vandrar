@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
-import { AdminPage } from '@/app/admin/ui/AdminPage'
-import { EditorRecord } from '@/app/admin/ui/EditorRecord'
+import { AdminPage } from '@/app/admin/ui/AdminPage/AdminPage'
+import { EditorRecord } from '@/app/admin/ui/EditorRecord/EditorRecord'
 import messages from '@/admin/messages/en.json'
 
 test('reveals the editor after dependent reads and keeps the draft mounted during refresh', async () => {

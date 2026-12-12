@@ -25,7 +25,6 @@ export const fieldIndicatorSize = 24
 export const fieldIndicatorGap = 8
 export const comparisonIndicatorSlot = fieldIndicatorSize + fieldIndicatorGap
 export const [firstLabelTrack] = formDimensions.labels
-export const mobileEditorInset = 12
 
 export const formLabelWidth = 'var(--admin-field-label-width)'
 export const usableInputWidth = {
@@ -50,10 +49,10 @@ export function minimumComparisonWidth(input: number, labelled: boolean, indicat
   return labelled ? minimumFormWidth(column, 2) : 2 * column + formDimensions.gap
 }
 
-export function fieldLayoutQueries(container: string) {
+export function fieldLayoutQueries() {
   return Object.fromEntries(
     formDimensions.labels.map(({ minimum, width }) => [
-      `@container ${container} (min-width: ${pixels(minimum)})`,
+      `@container (min-width: ${pixels(minimum)})`,
       { '--admin-field-label-width': pixels(width) },
     ]),
   )
@@ -64,19 +63,4 @@ export function formInputWidth(width: FormWidth) {
 }
 
 export const editorPanels = { gap: 12, desktopPadding: 16, borders: 4 } as const
-export const editorPanelGap = pixels(editorPanels.gap)
 export const editorPanelChrome = 2 * editorPanels.desktopPadding + editorPanels.borders
-export const editorSectionInset = 16
-export const compactSectionBarHeight = 48
-export const stickySectionsScrollMargin = `calc(var(--admin-editor-sticky-top, 0px) + ${pixels(
-  compactSectionBarHeight,
-)} + 8px)`
-export const editorIndexWidth = 224
-// Leave room for two 480 px form groups, with their panel insets, beside the index.
-export const sideIndexLayout = `@container editorWorkspace (min-width: ${pixels(
-  2 * (formDimensions.labels[1].minimum + editorPanelChrome) +
-    2 * editorSectionInset +
-    editorPanels.gap +
-    formDimensions.gap +
-    editorIndexWidth,
-)})`

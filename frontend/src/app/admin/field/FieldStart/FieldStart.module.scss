@@ -1,0 +1,33 @@
+.ready {
+  color: var(--mui-admin-readiness-ready);
+  border-color: currentColor;
+}
+.hikes {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.hike {
+  min-height: 64px;
+  padding: calc(1.25 * var(--mui-spacing));
+  background-color: var(--mui-palette-background-paper);
+  border-radius: var(--mui-shape-borderRadius);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mui-spacing);
+}
+.identity {
+  flex: 1 1 11rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.verification {
+  gap: var(--mui-spacing);
+  align-items: stretch;
+}
+
+.discovery {
+  align-items: flex-start;
+}

@@ -2,9 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { translationFixtures } from '../../support/managedTranslation'
 import type * as AdminClientModule from '@/admin/client'
 import { autosaveDelayMs } from '@/admin/persistence'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
-import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
-import { GalleryEditor } from '@/app/admin/ui/GalleryEditor'
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
+import { DraftOwner } from '@/app/admin/ui/PersistenceControls/PersistenceControls'
+import { GalleryEditor } from '@/app/admin/ui/GalleryEditor/GalleryEditor'
 import { api, ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 

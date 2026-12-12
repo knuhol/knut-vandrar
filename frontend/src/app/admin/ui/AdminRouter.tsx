@@ -5,8 +5,8 @@ import { usePathname, useRouter } from 'next/navigation'
 
 import { AdminApp } from './AdminApp'
 import { AdminShortcuts } from './AdminShortcuts'
-import type { DeploymentEnvironment } from './EnvironmentIndicator'
-import type { ShortcutPlatform } from './ShortcutButton'
+import type { DeploymentEnvironment } from './EnvironmentIndicator/EnvironmentIndicator'
+import type { ShortcutPlatform } from './ShortcutButton/ShortcutButton'
 import { adminRoute } from '@/admin/routes'
 
 export function AdminRouter({

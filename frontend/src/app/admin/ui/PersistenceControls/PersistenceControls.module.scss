@@ -1,0 +1,32 @@
+.topProgress.topProgress {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+}
+
+.status.status {
+  width: 100%;
+}
+
+.footer.footer {
+  padding-top: var(--admin-section-footer-gap);
+}
+
+.actions.actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(1.5 * var(--mui-spacing));
+  min-width: 0;
+}
+
+.message.message {
+  color: var(--admin-persistence-color);
+}
+
+.progress.progress {
+  margin-top: var(--mui-spacing);
+}
+
+.feedback.feedback {
+  margin-top: var(--mui-spacing);
+}

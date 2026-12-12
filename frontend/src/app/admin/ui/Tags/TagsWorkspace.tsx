@@ -1,9 +1,9 @@
 import { useCallback } from 'react'
 
-import { EditorRecord } from '../EditorRecord'
-import { TagRegistry } from './TagRegistry'
-import { TagEditor } from './TagEditor'
-import { TagGroupEditor } from './TagGroupEditor'
+import { EditorRecord } from '../EditorRecord/EditorRecord'
+import { TagRegistry } from './TagRegistry/TagRegistry'
+import { TagEditor } from './TagEditor/TagEditor'
+import { TagGroupEditor } from './TagGroupEditor/TagGroupEditor'
 import {
   readTagRegistry,
   tagApi,

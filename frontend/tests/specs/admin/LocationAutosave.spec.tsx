@@ -4,8 +4,8 @@ import { api, ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { autosaveDelayMs, withField, type Change } from '@/admin/persistence'
 import { record, resources, type Json } from '@/admin/resources'
-import { AdminPage } from '@/app/admin/ui/AdminPage'
-import { ResourceEditor } from '@/app/admin/ui/ResourceEditor'
+import { AdminPage } from '@/app/admin/ui/AdminPage/AdminPage'
+import { ResourceEditor } from '@/app/admin/ui/ResourceEditor/ResourceEditor'
 
 jest.mock('@/admin/client', () => ({
   ...jest.requireActual<typeof AdminClientModule>('@/admin/client'),

@@ -3,7 +3,7 @@ import { headers } from 'next/headers'
 import { Roboto } from 'next/font/google'
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter'
 import { AdminRouter } from './ui/AdminRouter'
-import { AdminTheme } from './ui/AdminTheme'
+import { AdminTheme } from './ui/AdminTheme/AdminTheme'
 import { hasSession } from '@/admin/security'
 import { serverConfig } from '@/config/server'
 

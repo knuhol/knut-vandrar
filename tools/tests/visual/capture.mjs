@@ -6,6 +6,7 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 
+import { checkFieldGroups } from './field.mjs'
 import { checkImages } from './images.mjs'
 import { checkStreaming } from './streaming.mjs'
 import { measureNavigation } from './timing.mjs'
@@ -33,6 +34,7 @@ const tile = Buffer.from(await (await fetch(api + '/visual-tile.png')).arrayBuff
 const dem = Buffer.from(await (await fetch(api + '/visual-dem.png')).arrayBuffer())
 const tileHeaders = { 'Access-Control-Allow-Origin': '*' }
 let browser
+let fieldGroups
 let editorSession
 
 async function ready(page, target, admin) {
@@ -370,6 +372,7 @@ async function adminStates(width, enlarged = false) {
       true,
       enlarged,
     )
+    if (!fieldGroups && !enlarged) fieldGroups = await checkFieldGroups(context, origin)
   } finally {
     await context.close()
   }
@@ -401,7 +404,7 @@ try {
   }
   await writeFile(
     path.join(output, 'capture.json'),
-    JSON.stringify({ browser: browser.version(), states, detail }, null, 2),
+    JSON.stringify({ browser: browser.version(), states, fieldGroups, detail }, null, 2),
   )
 } catch (error) {
   console.error(error)

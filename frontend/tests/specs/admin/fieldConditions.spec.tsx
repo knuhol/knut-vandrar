@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import { Fields } from '@/app/admin/ui/Fields'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
+import { Fields } from '@/app/admin/ui/Fields/Fields'
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
 import { api } from '@/admin/client'
 import { fieldApplies, prepareDraft, prepareWrite } from '@/admin/fieldConditions'
 import { initialHikeSection } from '@/admin/hikeWorkflow'

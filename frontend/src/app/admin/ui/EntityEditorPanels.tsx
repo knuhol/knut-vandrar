@@ -18,11 +18,11 @@ import {
   type TablerIcon,
 } from '@tabler/icons-react'
 
-import { EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
+import { EditorFieldStack, EditorFormGroup } from './EditorFieldRow/EditorFieldRow'
 import type { FormWidth } from './adminFormLayout'
-import { monthRowWidth } from './MonthField'
-import { Panel, Panels, PanelStack } from './EditorPanels'
-import type { FieldLayout } from './Fields'
+import { monthRowWidth } from './MonthField/MonthField'
+import { Panel, Panels, PanelStack } from './EditorPanels/EditorPanels'
+import type { FieldLayout } from './Fields/Fields'
 import type { Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 import { fieldAt } from '@/admin/persistence'

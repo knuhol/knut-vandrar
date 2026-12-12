@@ -1,6 +1,6 @@
 import { Button } from '@mui/material'
 
-import { AdminMessage } from './AdminMessage'
+import { AdminMessage } from './AdminMessage/AdminMessage'
 import messages from '@/admin/messages/en.json'
 
 export function ReadError({ message, retry }: { message: string; retry: () => void }) {

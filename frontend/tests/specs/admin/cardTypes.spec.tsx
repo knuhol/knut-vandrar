@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import messages from '@/admin/messages/en.json'
-import { HikeCards } from '@/app/admin/ui/HikeWorkspace/HikeCards'
-import { Fields } from '@/app/admin/ui/Fields'
+import { HikeCards } from '@/app/admin/ui/HikeWorkspace/HikeCards/HikeCards'
+import { Fields } from '@/app/admin/ui/Fields/Fields'
 import { record, schemaFor, type Json } from '@/admin/resources'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))

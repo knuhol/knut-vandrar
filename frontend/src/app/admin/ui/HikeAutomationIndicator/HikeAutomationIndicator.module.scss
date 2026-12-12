@@ -1,0 +1,7 @@
+.indicator.indicator {
+  width: 24px;
+  height: 24px;
+  &:not([data-enabled]) {
+    color: var(--mui-palette-text-secondary);
+  }
+}

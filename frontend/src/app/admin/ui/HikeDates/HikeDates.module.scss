@@ -1,0 +1,33 @@
+.dateField {
+  min-width: 0;
+}
+.readOnly {
+  padding-inline: calc(1.25 * var(--mui-spacing));
+  min-height: var(--admin-field-height);
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--mui-palette-divider);
+  border-radius: var(--mui-shape-borderRadius);
+  &[data-future] {
+    border-style: dashed;
+  }
+}
+.clock {
+  margin-inline-end: calc(0.75 * var(--mui-spacing));
+  flex-shrink: 0;
+}
+.date {
+  overflow-wrap: anywhere;
+}
+.duration {
+  grid-column: 1 / -1;
+}
+
+.heading {
+  gap: calc(0.75 * var(--mui-spacing));
+  align-items: center;
+}
+
+.headingLabel {
+  font-weight: 600;
+}

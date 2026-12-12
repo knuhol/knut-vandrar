@@ -1,0 +1,137 @@
+.count {
+  padding-inline: calc(var(--mui-spacing) * 0.75);
+  min-width: 20px;
+  border-radius: calc(var(--mui-shape-borderRadius) / 2);
+  background-color: var(--mui-palette-action-hover);
+  color: var(--mui-palette-text-primary);
+
+  &[data-selected] {
+    background-color: color-mix(in srgb, var(--mui-palette-primary-main) 15%, transparent);
+  }
+
+  &[data-empty] {
+    color: var(--mui-palette-text-secondary);
+  }
+}
+
+.signal {
+  color: var(--mui-palette-warning-main);
+  &[data-signal='error'] {
+    color: var(--mui-palette-error-main);
+  }
+}
+
+.model {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+  padding: calc(var(--mui-spacing) * 1.25) calc(var(--mui-spacing) * 2);
+  gap: var(--mui-spacing);
+
+  & + & {
+    border-top: 1px solid var(--mui-palette-divider);
+  }
+
+  @media (min-width: 600px) {
+    grid-template-columns: minmax(144px, 0.3fr) minmax(0, 1fr) auto;
+  }
+}
+
+.configuration.configuration {
+  align-self: start;
+  text-align: start;
+}
+
+.submit {
+  justify-self: start;
+}
+
+.progress {
+  padding: calc(var(--mui-spacing) * 2.5) calc(var(--mui-spacing) * 2.5) 0;
+}
+
+.form {
+  gap: calc(2 * var(--mui-spacing));
+
+  padding: calc(var(--mui-spacing) * 2.5);
+}
+
+.tabLabel {
+  align-items: center;
+  gap: calc(0.75 * var(--mui-spacing));
+}
+
+.tabPanel {
+  gap: calc(2 * var(--mui-spacing));
+}
+
+.models {
+  gap: calc(1.5 * var(--mui-spacing));
+}
+
+.modelDetails {
+  gap: calc(0.5 * var(--mui-spacing));
+  min-width: 0;
+}
+
+.modelName.modelName {
+  font-weight: 500;
+}
+
+.reviewHeader {
+  align-items: stretch;
+  gap: var(--mui-spacing);
+  justify-content: space-between;
+  @media (min-width: 600px) {
+    align-items: start;
+  }
+}
+
+.source {
+  gap: calc(1.25 * var(--mui-spacing));
+  min-width: 0;
+}
+
+.reviewActions {
+  align-items: center;
+  align-self: stretch;
+  gap: calc(0.75 * var(--mui-spacing));
+  justify-content: space-between;
+  @media (min-width: 600px) {
+    align-items: end;
+    align-self: start;
+  }
+}
+
+.language {
+  gap: calc(0.5 * var(--mui-spacing));
+}
+
+.languageHeader {
+  align-items: center;
+  gap: calc(0.5 * var(--mui-spacing));
+}
+
+.targets {
+  gap: calc(2 * var(--mui-spacing));
+}
+
+.footer {
+  flex-wrap: wrap;
+  gap: calc(1.5 * var(--mui-spacing));
+  justify-content: space-between;
+}
+
+.footerStatus {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(1.5 * var(--mui-spacing));
+}
+
+.buttons {
+  gap: var(--mui-spacing);
+}
+
+.target {
+  gap: calc(0.5 * var(--mui-spacing));
+}

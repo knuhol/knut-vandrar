@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
-import { ResourceEditor } from '@/app/admin/ui/ResourceEditor'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation/AdminConfirmation'
+import { ResourceEditor } from '@/app/admin/ui/ResourceEditor/ResourceEditor'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { resources } from '@/admin/resources'

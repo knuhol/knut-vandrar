@@ -1,0 +1,8 @@
+@mixin disabled {
+  &[data-admin-disabled-panel] {
+    opacity: var(--admin-disabled-panel-opacity);
+    :is([data-admin-disabled-panel], :global(.Mui-disabled)) {
+      opacity: 1;
+    }
+  }
+}

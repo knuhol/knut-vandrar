@@ -2,14 +2,15 @@
 
 import type { ReactNode } from 'react'
 import { Box, Button, Stack, Typography } from '@mui/material'
-import { useInitialAdminRead } from '../AdminPage'
+import { useInitialAdminRead } from '../AdminPage/AdminPage'
 import { ReadError } from '../ReadError'
-import { ResourceListHeader } from '../ResourceListHeader'
-import { Hikes } from './Hikes'
-import { Pages } from './Pages'
-import { CollectionDirectory } from './CollectionDirectory'
-import { EntityDirectoryPresentation } from './DirectoryParts'
-import { AppliedOptions, ListOptions, useListOptions } from './ListOptions'
+import { ResourceListHeader } from '../ResourceListHeader/ResourceListHeader'
+import styles from './EntityList.module.scss'
+import { Hikes } from './Hikes/Hikes'
+import { Pages } from './Pages/Pages'
+import { CollectionDirectory } from './CollectionDirectory/CollectionDirectory'
+import { EntityDirectoryPresentation } from './DirectoryParts/DirectoryParts'
+import { AppliedOptions, ListOptions, useListOptions } from './ListOptions/ListOptions'
 import { useDirectoryItems } from './DirectoryRead'
 import type { AdminListItem, EntityListingResource } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
@@ -74,7 +75,7 @@ export function EntityList({
           </Stack>
         </EntityDirectoryPresentation>
         {more && (
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 1 }}>
+          <Stack direction="row" className={styles.pagination}>
             <Button size="small" variant="outlined" disabled={fetching} onClick={loadMore}>
               {fetching ? messages.loading : messages.loadMoreRecords}
             </Button>

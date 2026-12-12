@@ -1,0 +1,21 @@
+.brand.brand {
+  align-items: center;
+  gap: calc(1.5 * var(--mui-spacing));
+  &[data-compact] {
+    flex: 0 1 11rem;
+    min-width: 0;
+  }
+}
+
+.wordmark.wordmark {
+  display: block;
+  color: var(--mui-palette-primary-main);
+  width: 100%;
+  height: auto;
+  &:not([data-login]) {
+    max-width: 11rem;
+  }
+  &[data-login] {
+    max-width: 15rem;
+  }
+}

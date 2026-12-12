@@ -1,0 +1,35 @@
+$ordered-row-height: 52px;
+
+@mixin record-entry {
+  min-width: 0;
+  border: 1px solid var(--admin-entry-outline, var(--mui-palette-divider));
+  border-radius: var(--mui-shape-borderRadius);
+  padding: var(--mui-spacing) calc(1.5 * var(--mui-spacing));
+}
+
+@mixin ordered-row {
+  transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:hover {
+    background-color: var(--mui-palette-action-hover);
+  }
+  &[data-drag-preview] {
+    box-shadow: var(--mui-shadows-6);
+    background-color: var(--mui-palette-background-paper);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+@mixin listing-scroll {
+  flex: 1;
+  min-height: 12rem;
+  contain: var(--admin-list-containment, size);
+  max-height: var(--admin-list-max-height, none);
+  overflow-y: auto;
+  > * {
+    flex-shrink: 0;
+  }
+}

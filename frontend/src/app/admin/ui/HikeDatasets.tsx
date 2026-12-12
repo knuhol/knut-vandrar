@@ -3,17 +3,17 @@
 import { useCallback, useRef, useState } from 'react'
 import { Button } from '@mui/material'
 
-import { AdminMessage } from './AdminMessage'
-import { EditorActionRow } from './EditorActions'
-import { PanelStack } from './EditorPanels'
-import { FieldHelp } from './FieldHelp'
+import { AdminMessage } from './AdminMessage/AdminMessage'
+import { EditorActionRow } from './EditorActions/EditorActions'
+import { PanelStack } from './EditorPanels/EditorPanels'
+import { FieldHelp } from './FieldHelp/FieldHelp'
 import { ReadError } from './ReadError'
 import {
   ActualRoutePanels,
   actualRouteRoles,
   RouteFileUpload,
   type ActualRouteRole,
-} from './RouteFileUpload'
+} from './RouteFileUpload/RouteFileUpload'
 import { useEditorRead } from './useEditorRead'
 import { api } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
