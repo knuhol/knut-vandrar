@@ -1032,14 +1032,15 @@ export function OvernightStaysEditor({
                               }
                               compact
                               message={validation.issues.arrival_at}
-
                               onMalformed={(value) => {
                                 change('arrival_at', value)
                               }}
                               label={messages.overnightArrival}
                               value={draft.arrival_at ?? null}
+                              original={working?.arrival_at ?? null}
                               required={false}
                               onChange={(value) => {
+                                validation.clear('arrival_at')
                                 change('arrival_at', value)
                               }}
                             />
@@ -1063,14 +1064,15 @@ export function OvernightStaysEditor({
                               }
                               compact
                               message={validation.issues.departure_at}
-
                               onMalformed={(value) => {
                                 change('departure_at', value)
                               }}
                               label={messages.overnightDeparture}
                               value={draft.departure_at ?? null}
+                              original={working?.departure_at ?? null}
                               required={false}
                               onChange={(value) => {
+                                validation.clear('departure_at')
                                 change('departure_at', value)
                               }}
                             />

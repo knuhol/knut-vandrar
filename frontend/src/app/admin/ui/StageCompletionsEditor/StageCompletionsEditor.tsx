@@ -494,6 +494,7 @@ export function StageCompletionsEditor({
                     checked={draft.includeTime}
                     disabled={busy}
                     onChange={(_, includeTime) => {
+                      validation.clear(includeTime ? 'completion_date' : 'completion_at')
                       setDraft({ ...draft, includeTime })
                     }}
                   />
@@ -519,11 +520,12 @@ export function StageCompletionsEditor({
                         key={trackId}
                         label={labels.completionTimestamp}
                         value={draft.timestamp}
+                        original={proposed.timestamp}
                         onMalformed={(timestamp) => {
                           setDraft({ ...draft, timestamp })
                         }}
-
                         onChange={(timestamp) => {
+                          validation.clear('completion_at')
                           setDraft({ ...draft, timestamp })
                         }}
                       />

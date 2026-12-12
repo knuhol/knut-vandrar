@@ -426,3 +426,60 @@ test.each([true, false])(
     expect(onDirtyChange.mock.calls).toEqual([[false]])
   },
 )
+
+test('keeps independent arrival and departure offsets during the same repeated local hour', async () => {
+  const arrival = '2026-10-25T00:30:00.123456Z'
+  const departure = '2026-10-25T01:30:00.654321Z'
+  const stay = {
+    id: 'stay',
+    name: null,
+    latitude: 59,
+    longitude: 15,
+    accommodation_type: 'tent',
+    overnight_dates: ['2026-10-25'],
+    night_count: 1,
+    arrival_at: arrival,
+    departure_at: departure,
+  }
+  const request = jest
+    .mocked(api)
+    .mockReset()
+    .mockResolvedValueOnce([stay])
+    .mockResolvedValueOnce({
+      ...stay,
+      arrival_at: '2026-10-25T00:31:00.000Z',
+      departure_at: '2026-10-25T01:31:00.000Z',
+    })
+  render(
+    <EditorSections>
+      <OvernightStaysEditor hikeId="h" hikeZone="Europe/Stockholm" onDirtyChange={jest.fn()} />
+    </EditorSections>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Overnight stays on the map' }))
+  fireEvent.click(await screen.findByRole('button', { name: /2026-10-25 · Tent/ }))
+  const input = (label: string) => screen.getByLabelText(label, { selector: 'input' })
+  const arrive = input(messages.overnightArrival)
+  const leave = input(messages.overnightDeparture)
+  fireEvent.change(leave, { target: { value: '2026-03-29T02:48' } })
+  fireEvent.change(arrive, { target: { value: '2026-03-29T02:31' } })
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStay }))
+  expect(arrive).toHaveValue('2026-03-29T02:31')
+  expect(arrive).toBeInvalid()
+  expect(request).toHaveBeenCalledTimes(1)
+  fireEvent.change(arrive, { target: { value: '2026-10-25T02:31' } })
+  expect(arrive).toBeValid()
+  expect(leave).toBeInvalid()
+  expect(screen.getByText(messages.persistence.invalid)).toBeVisible()
+  fireEvent.change(leave, { target: { value: '2026-10-25T02:31' } })
+  expect(leave).toBeValid()
+  expect(screen.queryByText(messages.persistence.invalid)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStay }))
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith('hikes/h/overnight-stays/stay', 'PATCH', {
+      changes: [
+        { path: ['arrival_at'], before: arrival, value: '2026-10-25T00:31:00.000Z' },
+        { path: ['departure_at'], before: departure, value: '2026-10-25T01:31:00.000Z' },
+      ],
+    })
+  })
+})

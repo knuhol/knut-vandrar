@@ -1,19 +1,35 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { TextField } from '@mui/material'
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { FormControlLabel, Radio, RadioGroup, TextField } from '@mui/material'
 
-import { hikeLocalTime, hikeUtcTime, localDateTime, utcDateTime } from '@/admin/dateTime'
+import { hikeLocalTime, isStoredInstant, resolveLocalTime, utcOffsetLabel } from '@/admin/dateTime'
 import messages from '@/admin/messages/en.json'
 
 const subscribe = () => () => undefined
 const browserTimezone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone
 const serverTimezone = () => ''
 
+type DateTimeProps = {
+  onMalformed?: (raw: string) => void
+  message?: string
+  compact?: boolean
+  hint?: string
+  value: string | null
+  original?: string | null
+  label: string
+  mandatory?: boolean
+  required: boolean
+  hikeZone?: string
+  disabled?: boolean
+  onChange: (value: string | null) => void
+}
+
 function LocalInput({
   value,
+  original = value,
   message,
-  compact = false,
+  compact,
   hint,
   onMalformed,
   label,
@@ -22,68 +38,91 @@ function LocalInput({
   disabled,
   onChange,
   timezone,
-  hikeZone,
-}: {
-  onMalformed?: (raw: string) => void
-  message?: string
-  compact?: boolean
-  hint?: string
-  value: string | null
-  label: string
-  mandatory?: boolean
-  required: boolean
-  disabled: boolean
-  onChange: (value: string | null) => void
-  hikeZone?: string
-  timezone: string
-}) {
+}: DateTimeProps & { timezone: string }) {
   const control = useRef<HTMLInputElement>(null)
   const reported = useRef(value)
-  const [invalidMessage, setInvalidMessage] = useState(messages.invalidLocalDateTime)
-  const [invalidValue, setInvalidValue] = useState<string | null | undefined>()
-  const invalid = invalidValue !== undefined && invalidValue === value
+  const previous = useRef(value)
+  const id = useId()
+  const [unreported, setUnreported] = useState<{ owner: string | null; raw: string }>()
+  const localDraft = unreported?.owner === value ? unreported.raw : undefined
+  const instantValue = value && isStoredInstant(value) ? value : null
   const displayed =
-    value && /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value))
-      ? hikeZone
-        ? hikeLocalTime(value, hikeZone)
-        : localDateTime(value)
-      : (value ?? '')
+    localDraft ?? (instantValue ? hikeLocalTime(instantValue, timezone) : (value ?? ''))
+  const resolution = displayed ? resolveLocalTime(displayed, timezone, original) : undefined
+  const choices = resolution?.kind === 'ambiguous' ? resolution.occurrences : undefined
+  const selected =
+    localDraft === undefined && instantValue
+      ? choices?.find(({ instant }) => Date.parse(instant) === Date.parse(instantValue))?.instant
+      : undefined
+  // A retained gap can become an ordinary wall time when the editor changes the hike zone.
+  const resolvedDraft =
+    value && !instantValue && resolution?.kind === 'resolved' ? resolution.instant : null
+  const problem =
+    resolution?.kind === 'invalid'
+      ? messages.invalidLocalDateTime
+      : resolution?.kind === 'gap'
+        ? messages.persistence.dst
+        : choices && !selected
+          ? messages.chooseTimeOffset
+          : ''
+
   useLayoutEffect(() => {
-    if (control.current && reported.current !== value) {
-      control.current.value = displayed
-      control.current.setCustomValidity('')
+    const input = control.current
+    if (!input) {
+      return
+    }
+    if (previous.current !== value) {
+      if (reported.current !== value) {
+        input.value = displayed
+      }
+      previous.current = value
       reported.current = value
     }
-  }, [value, displayed])
+    input.setCustomValidity(resolvedDraft ? messages.invalidLocalDateTime : problem)
+    if (resolvedDraft && !disabled && reported.current !== resolvedDraft) {
+      reported.current = resolvedDraft
+      onChange(resolvedDraft)
+    }
+  }, [value, displayed, problem, resolvedDraft, disabled, onChange])
+
+  function submit(instant: string | null) {
+    setUnreported(undefined)
+    reported.current = instant
+    control.current?.setCustomValidity('')
+    onChange(instant)
+  }
+
   function read(input: HTMLInputElement) {
-    const next = input.value
-    const timestamp = next
-      ? hikeZone
-        ? hikeUtcTime(next, hikeZone)
-        : utcDateTime(next)
-      : undefined
-    const bad = input.validity.badInput || (Boolean(next) && !timestamp)
-    const wall = Date.parse(next + 'Z')
-    // Native datetime-local supplies a complete valid calendar value before zone conversion.
-    const skipped =
-      bad &&
-      !input.validity.badInput &&
-      Number.isFinite(wall) &&
-      new Date(wall).toISOString().startsWith(next)
-    const problem = skipped ? messages.persistence.dst : messages.invalidLocalDateTime
-    setInvalidMessage(problem)
-    input.setCustomValidity(bad ? problem : '')
-    setInvalidValue(bad ? (onMalformed ? next || 'invalid' : value) : undefined)
-    if (bad) {
-      reported.current = next || 'invalid'
-      onMalformed?.(reported.current)
+    const raw = input.value
+    if (!input.validity.badInput) {
+      if (!raw) {
+        submit(null)
+        return
+      }
+      const next = resolveLocalTime(raw, timezone, original)
+      if (next.kind === 'resolved') {
+        submit(next.instant)
+        return
+      }
+    }
+    // Keep an incomplete/ambiguous draft inside the usual dirty-state and validation boundary.
+    const rejected = raw || 'invalid'
+    if (onMalformed) {
+      reported.current = rejected
+      onMalformed(rejected)
     } else {
-      reported.current = timestamp ?? null
-      onChange(reported.current)
+      setUnreported({ owner: value, raw: rejected })
     }
   }
+
+  const help =
+    problem ||
+    message ||
+    hint ||
+    (!compact && messages.localDateTimeZone.replace('{timezone}', timezone))
   return (
     <TextField
+      id={id}
       label={label}
       type="datetime-local"
       inputRef={control}
@@ -96,15 +135,38 @@ function LocalInput({
       }}
       required={required}
       disabled={disabled}
-      error={invalid || Boolean(message)}
+      error={Boolean(problem || message)}
       helperText={
-        message ||
-        (invalid
-          ? invalidMessage
-          : hint || (!compact && messages.localDateTimeZone.replace('{timezone}', timezone)))
+        choices ? (
+          <>
+            <span id={`${id}-offset-label`}>{messages.chooseTimeOffset}</span>
+            <RadioGroup
+              row
+              aria-labelledby={`${id}-label ${id}-offset-label`}
+              value={selected ?? ''}
+              onChange={(_, instant) => {
+                submit(instant)
+              }}
+            >
+              {choices.map(({ instant, offset }) => (
+                <FormControlLabel
+                  key={instant}
+                  value={instant}
+                  disabled={disabled}
+                  control={<Radio />}
+                  label={utcOffsetLabel(offset)}
+                />
+              ))}
+            </RadioGroup>
+            {message && message !== problem && message !== messages.chooseTimeOffset && message}
+          </>
+        ) : (
+          help
+        )
       }
       slotProps={{
         inputLabel: { shrink: true, required: mandatory },
+        formHelperText: { component: 'div' },
         htmlInput: {
           'aria-required': mandatory || undefined,
           step: compact ? 'any' : '0.001',
@@ -117,32 +179,9 @@ function LocalInput({
   )
 }
 
-export function DateTimeField({
-  value,
-  message,
-  compact = false,
-  hint,
-  onMalformed,
-  label,
-  required,
-  mandatory = required,
-  disabled = false,
-  hikeZone,
-  onChange,
-}: {
-  onMalformed?: (raw: string) => void
-  message?: string
-  compact?: boolean
-  hint?: string
-  value: string | null
-  label: string
-  mandatory?: boolean
-  required: boolean
-  hikeZone?: string
-  disabled?: boolean
-  onChange: (value: string | null) => void
-}) {
-  const timezone = useSyncExternalStore(subscribe, browserTimezone, serverTimezone)
+export function DateTimeField(props: DateTimeProps) {
+  const { hikeZone, label, required, mandatory = required } = props
+  const browserZone = useSyncExternalStore(subscribe, browserTimezone, serverTimezone)
   let invalidZone = false
   if (hikeZone) {
     try {
@@ -151,7 +190,7 @@ export function DateTimeField({
       invalidZone = true
     }
   }
-  if (!timezone || invalidZone) {
+  if (!browserZone || invalidZone) {
     return (
       <TextField
         label={label}
@@ -167,21 +206,5 @@ export function DateTimeField({
       />
     )
   }
-  return (
-    <LocalInput
-      compact={compact}
-      key={hikeZone}
-      hikeZone={hikeZone}
-      timezone={hikeZone || timezone}
-      onMalformed={onMalformed}
-      message={message}
-      hint={hint}
-      value={value}
-      label={label}
-      required={required}
-      mandatory={mandatory}
-      disabled={disabled}
-      onChange={onChange}
-    />
-  )
+  return <LocalInput key={hikeZone} {...props} timezone={hikeZone || browserZone} />
 }

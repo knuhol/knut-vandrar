@@ -320,3 +320,116 @@ test.each([true, false])(
     expect(onDirtyChange.mock.calls).toEqual([[false]])
   },
 )
+
+test.each([
+  ['2026-10-25T00:30:00.123456Z', '2026-10-25T00:31:00.000Z'],
+  ['2026-10-25T01:30:00.123456Z', '2026-10-25T01:31:00.000Z'],
+])('preserves the stage completion occurrence across a failed save (%s)', async (before, value) => {
+  const stage = {
+    track_id: 'one',
+    number: '1',
+    status: 'completed',
+    completion_at: before,
+    automation: automatic,
+    override: {
+      status: 'completed',
+      completion_documented: true,
+      completion_date: null,
+      completion_at: before,
+    },
+  }
+  const request = jest
+    .mocked(api)
+    .mockReset()
+    .mockResolvedValueOnce([stage, { ...stage, track_id: 'two', number: '2' }])
+    .mockRejectedValueOnce(new Error('Save unavailable'))
+    .mockResolvedValueOnce({
+      ...stage,
+      completion_at: value,
+      override: { ...stage.override, completion_at: value },
+    })
+  render(
+    <EditorSections>
+      <StageCompletionsEditor
+        path="hikes/h/stages"
+        hikeZone="Europe/Stockholm"
+        onDirtyChange={jest.fn()}
+      />
+    </EditorSections>,
+  )
+  const section = await waitFor(() => {
+    const heading = screen.getByRole('button', { name: 'Stage completion' })
+    expect(heading).toBeEnabled()
+    return heading
+  })
+  fireEvent.click(section)
+  const input = screen.getByLabelText(/Completion date and time/, { selector: 'input' })
+  fireEvent.change(input, { target: { value: '2026-10-25T02:31' } })
+  const save = screen.getByRole('button', { name: messages.persistence.saveStage })
+  fireEvent.click(save)
+  await screen.findByText('Save unavailable')
+  expect(input).toHaveValue('2026-10-25T02:31')
+  fireEvent.click(save)
+  await screen.findByText('Saved')
+  const change = { changes: [{ path: ['completion_at'], before, value }] }
+  expect(request.mock.calls.slice(-2)).toEqual([
+    ['hikes/h/stages/one', 'PATCH', change],
+    ['hikes/h/stages/one', 'PATCH', change],
+  ])
+})
+
+test('clears an attempted-save warning when the repeated hour is resolved', async () => {
+  const stage = {
+    track_id: 'one',
+    number: '1',
+    status: 'completed',
+    completion_date: '2026-10-25',
+    automation: { stage_completion: { ...automatic.stage_completion, enabled: false } },
+    override: {
+      status: 'completed',
+      completion_documented: true,
+      completion_date: '2026-10-25',
+      completion_at: null,
+    },
+  }
+  const request = jest
+    .mocked(api)
+    .mockReset()
+    .mockResolvedValueOnce([stage, { ...stage, track_id: 'two', number: '2' }])
+  render(
+    <EditorSections>
+      <StageCompletionsEditor
+        path="hikes/h/stages"
+        hikeZone="Europe/Stockholm"
+        onDirtyChange={jest.fn()}
+      />
+    </EditorSections>,
+  )
+  const section = await waitFor(() => {
+    const button = screen.getByRole('button', { name: 'Stage completion' })
+    expect(button).toBeEnabled()
+    return button
+  })
+  fireEvent.click(section)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include time' }))
+  const input = screen.getByLabelText(/Completion date and time/, { selector: 'input' })
+  fireEvent.change(input, { target: { value: '2026-10-25T02:23' } })
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStage }))
+  expect(input).toBeInvalid()
+  expect(screen.getByText(messages.persistence.invalid)).toBeVisible()
+  expect(request).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('radio', { name: 'UTC+01:00' }))
+  expect(input).toBeValid()
+  expect(screen.queryByText(messages.persistence.invalid)).toBeNull()
+  fireEvent.change(input, { target: { value: '2026-10-25T03:12' } })
+  expect(input).toHaveAttribute('aria-invalid', 'false')
+  expect(screen.queryByText(messages.chooseTimeOffset)).toBeNull()
+
+  fireEvent.change(input, { target: { value: '2026-10-25T02:23' } })
+  fireEvent.click(screen.getByRole('button', { name: messages.persistence.saveStage }))
+  expect(screen.getByText(messages.persistence.invalid)).toBeVisible()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Include time' }))
+  expect(screen.queryByText(messages.persistence.invalid)).toBeNull()
+  expect(screen.getByLabelText(/^Completion date/, { selector: 'input' })).toHaveValue('2026-10-25')
+  expect(request).toHaveBeenCalledTimes(1)
+})
