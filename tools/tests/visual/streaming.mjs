@@ -105,19 +105,32 @@ export async function checkStreaming(browser, origin, api) {
     }
   }
 
-  const reader = await browser.newPage({
-    ignoreHTTPSErrors: true,
-    javaScriptEnabled: false,
-  })
-  try {
-    await reader.goto(detail)
-    await reader.locator('main #photos button[aria-haspopup="dialog"]').first().waitFor()
-    assert.equal(await reader.locator('main #map').count(), 1)
-    assert.equal(await reader.locator('main [data-section-navigation]').count(), 1)
-    assert.equal(await reader.locator('main article#story').isVisible(), true)
-    assert.equal(await reader.locator('header picture img[alt="Juniper ridge"]').isVisible(), true)
-  } finally {
-    await reader.close()
+  for (const fragment of ['story', 'photos']) {
+    const reader = await browser.newPage({ ignoreHTTPSErrors: true, javaScriptEnabled: false })
+    try {
+      const url = detail + '#' + fragment
+      const documents = []
+      reader.on('request', (request) => {
+        if (request.isNavigationRequest()) documents.push(request.url())
+      })
+      await reader.goto(url)
+      await reader.locator('#photos button[aria-haspopup="dialog"]').first().waitFor()
+      assert.equal(reader.url(), url, 'No-script deep links must keep their fragment')
+      assert.equal(documents.length, 1)
+      const story = await reader.locator('main article#story').boundingBox()
+      const gallery = await reader.locator('#photos').boundingBox()
+      const trail = await reader.locator('#trail').boundingBox()
+      const footer = await reader.locator('body > footer').boundingBox()
+      assert.ok(story && gallery && trail && footer)
+      assert.ok(story.y < gallery.y && gallery.y < trail.y && trail.y < footer.y)
+      assert.ok(await reader.evaluate(() => scrollY > 0), 'Scroll to the bookmarked section')
+      assert.equal(
+        await reader.locator('header picture img[alt="Juniper ridge"]').isVisible(),
+        true,
+      )
+    } finally {
+      await reader.close()
+    }
   }
   return evidence
 }

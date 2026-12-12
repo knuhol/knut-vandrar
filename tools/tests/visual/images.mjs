@@ -135,15 +135,11 @@ export async function checkImages(browser, origin, api) {
       page.setDefaultTimeout(15000)
       const url = new URL(sources[variant], api)
       const expected = new URL(url.pathname + url.search, api).href
-      // Measure the scriptless document itself with caching disabled. The canonical
-      // no-script navigation is exercised separately, with normal browser caching.
-      const target = new URL(hike, origin)
-      if (name === 'no-script') target.searchParams.set('render', 'complete')
       const navigation = { waitUntil: 'domcontentloaded' }
       const run = (navigate, initialScroll) =>
         trial(page, { navigate, expected, initialScroll, animates })
       const evidence = {
-        cold: await run(() => page.goto(target.href, navigation), 0),
+        cold: await run(() => page.goto(new URL(hike, origin).href, navigation), 0),
       }
       if (animates) {
         stage = 'reload from top'

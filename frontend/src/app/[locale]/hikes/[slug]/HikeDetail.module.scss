@@ -58,6 +58,7 @@
   }
 }
 
+.endSpace,
 .pageEnd {
   padding-bottom: var(--spacing-public-section-mobile);
   @include viewport.from(tablet) {
@@ -71,8 +72,62 @@
   }
 }
 
+.endSpace,
 .pageEnd:not([data-has-location]) {
   @include viewport.from(tablet) {
     display: none;
+  }
+}
+
+.mapSpace,
+.location,
+.adjacent {
+  display: contents;
+}
+
+// With scripting disabled React cannot move streamed sections from the end of the document.
+// Expose only this page's finished server content, in reading order, without a second navigation.
+@media (scripting: none) {
+  .gallerySpace,
+  .endSpace,
+  .mapSpace {
+    display: none;
+  }
+
+  :global(main):has(> .overview) {
+    display: contents;
+  }
+
+  // Match the reset's cascade layer and importance for the hidden attribute.
+  @layer base {
+    :global(body) > [hidden]:has(> :is(.gallery, .adjacent, .pageEnd)) {
+      display: contents !important;
+    }
+  }
+
+  :global(body):has(.overview) {
+    reading-flow: flex-visual;
+  }
+
+  .gallery {
+    order: 1;
+  }
+
+  .adjacent,
+  .pageEnd {
+    order: 2;
+  }
+
+  .adjacent {
+    display: block;
+  }
+
+  .location {
+    display: block;
+    order: 3;
+  }
+
+  :global(body):has(.overview) > :global(footer) {
+    order: 4;
   }
 }
