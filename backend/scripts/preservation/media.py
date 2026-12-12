@@ -11,7 +11,7 @@ from sqlalchemy import Connection, text
 
 from knut_vandrar_backend.media.inventory import media_references
 from knut_vandrar_backend.media.storage import MediaKind, file_key
-from scripts.preservation.catalogue import REVISION, TABLES
+from scripts.preservation.catalogue import REVISION, TABLES, require_snapshot
 from scripts.preservation.evidence import Evidence, capture_files
 
 
@@ -203,12 +203,7 @@ def capture_media(
     recording times and the independent metadata of each owner. Encoded widths below are observed
     from the matched variant file; the Alpha photo row's dimensions can describe its fullscreen image.
     """
-    if db.dialect.name != "postgresql" or db.scalar(text("SHOW transaction_read_only")) != "on":
-        raise ValueError("Media evidence requires a read-only PostgreSQL snapshot")
-    if db.scalar(text("SHOW transaction_isolation")) not in {"repeatable read", "serializable"}:
-        raise ValueError("Media evidence requires one repeatable source snapshot")
-    if db.scalars(text("SELECT version_num FROM alembic_version")).all() != [REVISION]:
-        raise ValueError("Media evidence requires the supported Alpha revision")
+    require_snapshot(db)
     refs = [*_photos(db), *_tracking(db, kml_origins)]
     revision, keys = media_references(db)
     if revision != REVISION or {ref.relative_name for ref in refs} != keys:

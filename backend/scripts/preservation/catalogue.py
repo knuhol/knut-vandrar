@@ -51,6 +51,50 @@ TABLES = {
 }
 
 
+def require_snapshot(db: Connection) -> None:
+    if db.dialect.name != "postgresql" or db.scalar(text("SHOW transaction_read_only")) != "on":
+        raise ValueError("A read-only PostgreSQL snapshot is required")
+    if db.scalar(text("SHOW transaction_isolation")) not in {"repeatable read", "serializable"}:
+        raise ValueError("A repeatable source snapshot is required")
+    if db.scalars(text("SELECT version_num FROM alembic_version")).all() != [REVISION]:
+        raise ValueError("source-revision")
+
+
+def _check_definitions(db: Connection) -> None:
+    with Path(__file__).with_name("objects.toml").open("rb") as source:
+        expected = tomllib.load(source)
+    indexes = db.execute(
+        text("""
+        SELECT replace(pg_get_indexdef(i.indexrelid), ' ON ' || quote_ident(current_schema()) || '.', ' ON ')
+        FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
+        WHERE c.relnamespace = current_schema()::regnamespace
+            AND i.indisvalid AND i.indisready AND i.indislive
+    """)
+    )
+    if sorted(indexes.scalars()) != expected["indexes"]:
+        raise ValueError("index-map")
+    # PostgreSQL 18 also exposes NOT NULL as constraints. Column nullability is checked separately.
+    constraints = db.execute(
+        text("""
+        SELECT c.relname || '.' || p.conname, pg_get_constraintdef(p.oid, true)
+        FROM pg_constraint p JOIN pg_class c ON p.conrelid = c.oid
+        WHERE c.relnamespace = current_schema()::regnamespace AND p.contype <> 'n'
+    """)
+    )
+    if {key: value for key, value in constraints} != expected["constraints"]:
+        raise ValueError("constraint-map")
+    defaults = db.execute(
+        text("""
+        SELECT c.relname || '.' || a.attname, pg_get_expr(d.adbin, d.adrelid)
+        FROM pg_attrdef d JOIN pg_class c ON c.oid = d.adrelid
+        JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.adnum
+        WHERE c.relnamespace = current_schema()::regnamespace
+    """)
+    )
+    if {key: value for key, value in defaults} != expected["defaults"]:
+        raise ValueError("default-map")
+
+
 def check_catalogue(db: Connection, tables: dict[str, Table] = TABLES) -> None:
     """Reject unrecognized objects before any data is characterized. Never report row values."""
     if db.dialect.name != "postgresql":
@@ -70,6 +114,13 @@ def check_catalogue(db: Connection, tables: dict[str, Table] = TABLES) -> None:
     unexpected = db.scalar(
         text("""
         SELECT EXISTS (
+            SELECT FROM pg_class WHERE relnamespace = current_schema()::regnamespace
+                AND (relrowsecurity OR relforcerowsecurity OR relispartition OR relpersistence <> 'p')
+            UNION ALL
+            SELECT FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
+                WHERE c.relnamespace = current_schema()::regnamespace
+                    AND NOT (i.indisvalid AND i.indisready AND i.indislive)
+            UNION ALL
             SELECT FROM pg_proc WHERE pronamespace = current_schema()::regnamespace
             UNION ALL
             SELECT FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
@@ -124,3 +175,4 @@ def check_catalogue(db: Connection, tables: dict[str, Table] = TABLES) -> None:
             raise ValueError(f"column-map/{name}")
         if identities.get(name) != list(table.key):
             raise ValueError(f"primary-key/{name}")
+    _check_definitions(db)

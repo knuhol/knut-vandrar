@@ -151,3 +151,32 @@ def test_native_projection_detects_each_loss(migrated_postgres: sessionmaker[Ses
         changed = replace(row, values={**row.values, column: loss})
         with pytest.raises(ValueError, match=f"^{name}/{column}$"):
             compare_rows(TABLES[name], [row], [changed])
+
+
+def test_rejects_nonrepeatable_reads_and_unmapped_native_changes(
+    migrated_postgres: sessionmaker[Session],
+) -> None:
+    engine = migrated_postgres.kw["bind"]
+    assert isinstance(engine, Engine)
+    with engine.connect() as db, db.begin():
+        db.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ ONLY")
+        with pytest.raises(ValueError, match="repeatable source snapshot"):
+            list(source_rows(db, "hikes"))
+        with pytest.raises(ValueError, match="repeatable source snapshot"):
+            sequence_state(db)
+    for statement, reason in (
+        ("CREATE INDEX synthetic_extra ON hikes(time_zone)", "index-map"),
+        ("ALTER TABLE hikes ADD CHECK (time_zone <> '')", "constraint-map"),
+        ("ALTER TABLE hikes ALTER COLUMN time_zone SET DEFAULT 'UTC'", "default-map"),
+        ("ALTER TABLE hikes ENABLE ROW LEVEL SECURITY", "unmapped-object"),
+        ("ALTER TABLE hikes FORCE ROW LEVEL SECURITY", "unmapped-object"),
+        ("CREATE VIEW synthetic_extra AS SELECT id FROM hikes", "table-map"),
+    ):
+        with engine.connect() as db, db.begin():
+            # Only mutate this test's disposable schema, then roll back the example.
+            with db.begin_nested() as example:
+                db.exec_driver_sql(statement)
+                with pytest.raises(ValueError, match=f"^{reason}$"):
+                    check_catalogue(db)
+                example.rollback()
+            check_catalogue(db)

@@ -7,7 +7,7 @@ from itertools import zip_longest
 
 from sqlalchemy import Connection, Engine, text
 
-from .catalogue import SEQUENCE, TABLES, Table, check_catalogue
+from .catalogue import SEQUENCE, TABLES, Table, check_catalogue, require_snapshot
 
 
 @contextmanager
@@ -36,8 +36,7 @@ def source_rows(db: Connection, name: str) -> Iterator[Row]:
     Avoid converting decimal, timestamp or JSON numbers through Python floats.
     """
     table = TABLES[name]
-    if db.scalar(text("SHOW transaction_read_only")) != "on":
-        raise ValueError("read-only snapshot required")
+    require_snapshot(db)
     projection = ", ".join(f'"{column}"::text' for column in table.fields)
     order = ", ".join(f'"{column}"' for column in table.key)
     statement = text(f'SELECT {projection} FROM "{name}" ORDER BY {order}')
@@ -64,5 +63,6 @@ def compare_rows(table: Table, expected: Iterable[Row], received: Iterable[Row])
 
 def sequence_state(db: Connection) -> tuple[int, bool]:
     """The first nextval depends on both fields. Never advance the sequence to inspect it."""
+    require_snapshot(db)
     value, called = db.execute(text(f'SELECT last_value, is_called FROM "{SEQUENCE}"')).one()
     return value, called
