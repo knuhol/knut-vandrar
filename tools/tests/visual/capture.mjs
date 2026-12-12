@@ -272,6 +272,8 @@ async function publicStates(width, locale, enlarged = false) {
         async (page) => {
           const story = page.locator('article#story')
           await story.getByText('Across an open ridge.', { exact: true }).first().waitFor()
+          // Scroll only once the independently streamed gallery below the story has its layout.
+          await page.locator('#photos button[aria-haspopup="dialog"]').first().waitFor()
           await page.evaluate(() => document.fonts.ready)
           // Both the reference and the migrated story render a decorative patterned SVG.
           const trail = story.locator('..').locator('svg:has(pattern)')
