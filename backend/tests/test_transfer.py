@@ -22,8 +22,6 @@ from scripts.preservation.capture import (
     Inputs,
     Origin,
     Plan,
-    database_digest,
-    row_inventory,
 )
 from scripts.preservation.catalogue import check_beta, check_catalogue
 from scripts.preservation.conversion import convert, lookup_profile, prepare
@@ -48,8 +46,7 @@ def make_plan(
         directory.mkdir()
         (directory / "synthetic").write_bytes(b"fixture")
     archives = tmp_path / "archives"
-    with source_snapshot(source) as db:
-        fingerprint = database_digest(db, row_inventory(db))
+    fingerprint = (tmp_path / "frozen-rows.sha256").read_text()
     inputs = Inputs(
         rows_sha256=fingerprint,
         source=source.url.database or "",
@@ -339,18 +336,10 @@ def test_both_catalogues_reject_changed_sequence_or_rewrite_rule(
                 check(db)
 
 
+@pytest.mark.parametrize("restored_pair", ["with-credential"], indirect=True)
 def test_wrong_garmin_key_alone_blocks_staging(
     restored_pair: RestoredPair, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    key = Fernet.generate_key()
-    ciphertext = Fernet(key).encrypt(b"synthetic-only").decode()
-    with restored_pair[0].begin() as db:
-        db.execute(
-            text("UPDATE garmin_settings SET password_ciphertext=:value"), {"value": ciphertext}
-        )
-    monkeypatch.setattr(
-        credentials, "settings", replace(settings, garmin_encryption_key=SecretStr(key.decode()))
-    )
     plan = make_plan(*restored_pair, tmp_path)
     monkeypatch.setattr(
         credentials,
@@ -366,12 +355,6 @@ def test_shared_admin_store_and_retired_job_are_preserved(
     restored_pair: RestoredPair,
     tmp_path: Path,
 ) -> None:
-    with restored_pair[0].begin() as db:
-        db.exec_driver_sql("""
-            INSERT INTO translation_jobs(id,entity_type,entity_id,field_type,target_locale,
-                profile_fingerprint,reason,status)
-            VALUES (gen_random_uuid(),'hike',gen_random_uuid(),'hike.title','sv',repeat('a',64),'fixture','failed')
-        """)
     plan = make_plan(*restored_pair, tmp_path)
     shared = plan.inputs.sessions
     for name in ("sessions.sqlite", "preview-attempts.sqlite", "preview-attempts.sqlite-wal"):
@@ -391,3 +374,13 @@ def test_shared_admin_store_and_retired_job_are_preserved(
     assert not (pair.inputs.generation / "preview").exists()
     with pair.target.connect() as db:
         assert db.scalar(text("SELECT count(*) FROM translation_jobs WHERE status='failed'")) == 1
+
+
+def test_preparation_does_not_trust_a_modified_restore(
+    restored_pair: RestoredPair, tmp_path: Path
+) -> None:
+    with restored_pair[0].begin() as db:
+        db.execute(text("DELETE FROM translation_jobs WHERE status='failed'"))
+    with pytest.raises(ValueError, match="retained source fingerprint"):
+        make_plan(*restored_pair, tmp_path)
+    assert not (tmp_path / "generation").exists()

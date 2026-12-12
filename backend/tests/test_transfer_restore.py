@@ -9,7 +9,9 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import Engine, make_url, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -18,7 +20,8 @@ from knut_vandrar_backend.database import dependencies
 from knut_vandrar_backend.database.revision import require_current_schema
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.settings import settings
-from scripts.preservation.capture import ARCHIVED, archived_profiles
+from knut_vandrar_backend.tracking import credentials
+from scripts.preservation.capture import ARCHIVED, archived_profiles, database_digest, row_inventory
 from scripts.preservation.catalogue import REVISION, TABLES, check_beta
 from scripts.preservation.media import KmlOrigin, capture_media
 from scripts.preservation.rows import compare_rows, sequence_state, source_rows, source_snapshot
@@ -123,7 +126,10 @@ def _load_alpha(engine: Engine, tmp_path: Path) -> tuple[Path, dict[tuple[UUID, 
 
 @pytest.fixture
 def restored_pair(
-    postgres_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    postgres_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> Iterator[RestoredPair]:
     url = make_url(postgres_url)
     monkeypatch.setenv("PGHOST", str(url.query.get("host") or url.host))
@@ -135,6 +141,29 @@ def restored_pair(
     with _empty_database(postgres_url) as source, _empty_database(postgres_url) as target:
         with _empty_database(postgres_url) as original:
             root, origins = _load_alpha(original, tmp_path)
+            with original.begin() as db:
+                db.exec_driver_sql("""
+                    INSERT INTO translation_jobs(id,entity_type,entity_id,field_type,target_locale,
+                        profile_fingerprint,reason,status)
+                    VALUES (gen_random_uuid(),'hike',gen_random_uuid(),'hike.title','sv',repeat('a',64),'fixture','failed')
+                """)
+            if getattr(request, "param", None) == "with-credential":
+                key = Fernet.generate_key()
+                ciphertext = Fernet(key).encrypt(b"synthetic-only").decode()
+                with original.begin() as db:
+                    db.execute(
+                        text("UPDATE garmin_settings SET password_ciphertext=:value"),
+                        {"value": ciphertext},
+                    )
+                monkeypatch.setattr(
+                    credentials,
+                    "settings",
+                    replace(settings, garmin_encryption_key=SecretStr(key.decode())),
+                )
+            # Retain this independently before the dump, never derive it from a mutable restore.
+            with source_snapshot(original) as db:
+                fingerprint = database_digest(db, row_inventory(db))
+                (tmp_path / "frozen-rows.sha256").write_text(fingerprint)
             _round_trip(original, archives / "alpha.dump", source)
             with source_snapshot(original) as before, source_snapshot(source) as after:
                 for name, table in TABLES.items():
