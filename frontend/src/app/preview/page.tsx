@@ -1,6 +1,7 @@
-import styles from './Preview.module.scss'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
+
+import styles from './Preview.module.scss'
 
 import { Button } from '@/components/Button/Button'
 import { Heading } from '@/components/Heading/Heading'
