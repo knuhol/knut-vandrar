@@ -1,5 +1,6 @@
 """One loopback-only hiking API with fixed records and disposable SQLite and media."""
 
+import asyncio
 import os
 import socket
 import subprocess
@@ -104,7 +105,7 @@ def isolated_api(python, source, directory):
 @contextmanager
 def serve(directory, source):
     import uvicorn
-    from fastapi.responses import Response
+    from fastapi.responses import JSONResponse, Response
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import sessionmaker
 
@@ -127,7 +128,7 @@ def serve(directory, source):
     from knut_vandrar_backend.database.base import Base
     from knut_vandrar_backend.database.session import create_database_engine
     from knut_vandrar_backend.models.enums import HikeStatus, PageKey, PageTemplate
-    from knut_vandrar_backend.models.hike import Hike, HikeTranslation
+    from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
     from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
     from knut_vandrar_backend.models.page import PageDefinition, PageLocale
     from knut_vandrar_backend.models.reference import Language
@@ -181,6 +182,27 @@ def serve(directory, source):
             )
         )
         db.flush()
+        db.add(HikeSlugAlias(hike_id=HIKE, locale_code="en", slug="old-juniper"))
+        draft = Hike(
+            published=False,
+            status=HikeStatus.PLANNED,
+            initial_status=HikeStatus.PLANNED,
+            created_at=fixed,
+            updated_at=fixed,
+        )
+        db.add(draft)
+        db.flush()
+        db.add(
+            HikeTranslation(
+                hike_id=draft.id,
+                locale_code="en",
+                title="Unpublished ridge notes",
+                slug="private-ridge",
+                summary_markdown="Private research notes.",
+                created_at=fixed,
+                updated_at=fixed,
+            )
+        )
         db.add_all(
             [
                 PageDefinition(key=PageKey.ABOUT, template=PageTemplate.ABOUT),
@@ -271,8 +293,50 @@ def serve(directory, source):
     # Authenticate and seed an actual cover. The router's scheduler and external workers stay off.
     sealed = False
 
+    # Test-only coordination lives in this disposable API, outside application code.
+    reads = {
+        f"/api/hikes/{HIKE}/photos": "gallery",
+        f"/api/hikes/{HIKE}/neighbors/en": "neighbors",
+        f"/api/hikes/{HIKE}/planned-map": "map",
+    }
+    held = None
+    blocked = asyncio.Event()
+    release = asyncio.Event()
+    observed = []
+
     @app.middleware("http")
-    async def read_only(request, call_next):
+    async def hold_secondary(request, call_next):
+        nonlocal held
+        path = request.url.path
+        if path == "/visual-barrier" and request.method == "POST":
+            action = request.query_params.get("action")
+            if action in {"fail-gallery", "fail-neighbors"}:
+                held = action
+                observed.clear()
+            elif action in reads.values():
+                held = action
+                blocked.clear()
+                release.clear()
+                observed.clear()
+            elif action == "wait":
+                await asyncio.wait_for(blocked.wait(), timeout=12)
+            elif action == "release":
+                held = None
+                release.set()
+            else:
+                return Response(status_code=400)
+            return JSONResponse(observed)
+        if held:
+            read = reads.get(path)
+            if path == "/api/hikes/en/juniper":
+                read = "combined" if "include_page_content" in request.query_params else "essential"
+            if read:
+                observed.append(read)
+            if read and held == f"fail-{read}":
+                return Response(status_code=503)
+            if read == held or read == "combined":
+                blocked.set()
+                await asyncio.wait_for(release.wait(), timeout=20)
         if sealed and request.method not in {"GET", "HEAD", "OPTIONS"}:
             return Response(status_code=405)
         if request.url.path == "/visual-tile.png":

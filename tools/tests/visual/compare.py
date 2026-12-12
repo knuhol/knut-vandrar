@@ -120,7 +120,7 @@ def capture_revision(rev, role_dir, area, widths, matrix, key, cert, ambient):
             "NEXT_TELEMETRY_DISABLED": "1",
         }
         capture = subprocess.run(
-            ["node", HERE / "capture.mjs", workspace, area, json.dumps(sorted(widths)), matrix],
+            ["node", HERE / "capture.mjs", workspace, area, json.dumps(sorted(widths)), matrix, area.name],
             cwd=workspace / "frontend",
             env=env,
             timeout=120 + 90 * len(widths),
@@ -147,6 +147,22 @@ def breakpoint_changes(base, candidate):
         for values in (old, new)
         if name in values
     }
+
+
+def timing_review(before, after):
+    """Report noisy wall-clock regressions for controlled follow-up on the same runner."""
+    alerts = []
+    baseline = before["navigation"]["results"]
+    for profile, caches in after["navigation"]["results"].items():
+        for cache, routes in caches.items():
+            for route, data in routes.items():
+                reference = baseline[profile][cache][route]["median"]["lcpMs"]
+                current = data["median"]["lcpMs"]
+                if current > reference * 1.15 and current > reference + 200:
+                    alerts.append(f"{profile} {cache} {route}: LCP {reference} → {current} ms")
+                if any(row["cls"] > 0.1 for row in data["samples"]):
+                    alerts.append(f"{profile} {cache} {route}: CLS above 0.1")
+    return alerts
 
 
 def main():
@@ -262,6 +278,10 @@ def main():
         if left["browser"] != right["browser"] or left["states"].keys() != right["states"].keys():
             raise ValueError("Browser or captured states differ between revisions.")
         inputs["chromium"] = left["browser"]
+        inputs["baseDetail"] = left["detail"]
+        inputs["candidateDetail"] = right["detail"]
+        if args.matrix == "full":
+            inputs["timingReview"] = timing_review(left["detail"], right["detail"])
         failures = []
         if inputs["baseFonts"] != inputs["candidateFonts"]:
             failures.append("production font files changed")
