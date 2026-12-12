@@ -219,6 +219,7 @@
   --leading-tight: 1.2;
   --leading-display: 1.12;
   --leading-heading: 1.22;
+  --leading-base: 1.5;
   --leading-reading: 1.55;
   --leading-relaxed: var(--leading-reading);
   --tracking-tight: -0.035em;
@@ -249,6 +250,8 @@
 body {
   --spacing-public-section-mobile: var(--spacing-content-gutter);
   --font-sans: var(--font-body), sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
   --font-display: var(--font-heading), sans-serif;
   --font-statistic: var(--font-numbers), sans-serif;
 }

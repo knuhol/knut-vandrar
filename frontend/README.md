@@ -1,6 +1,6 @@
 # Frontend
 
-Next.js 16 app using React 19, TypeScript and SCSS Modules. Public routes use native Sass modules. The global entry still imports the Tailwind CSS 4 base reset during the migration. The recommended workflow is `./scripts/compose.sh up --build` from the repository root; the development container mounts this directory and enables hot reload. `FRONTEND_HOST` and `FRONTEND_INTERNAL_PORT` control the container bind address and listen port; `FRONTEND_PORT` controls its host-published port.
+Next.js 16 app using React 19, TypeScript and SCSS Modules. Run `./scripts/compose.sh up --build` from the repository root for development with hot reload. `FRONTEND_HOST` and `FRONTEND_INTERNAL_PORT` control the container bind address and listen port. `FRONTEND_PORT` controls its host-published port.
 
 Use the Node runtime specified by the repository-root `.nvmrc` and the root Make targets for setup and verification. The configuration launcher supplies each process with its scoped environment. `src/config/public.ts` validates the browser-facing API URL and `src/config/server.ts` selects the server’s API address. Values prefixed with `NEXT_PUBLIC_` are public.
 
@@ -10,7 +10,9 @@ Shared components live in `src/components`; page-specific components live near t
 
 Public components own their visual variants. `Heading` takes the semantic level in `as` and an optional typography `variant` such as `section`, `page` or `hero`. A heading with `as="h2" variant="page"` keeps its place in the document outline while using page-title typography. Native wrappers own surrounding layout and spacing.
 
-`src/styles/tokens.css` is the ordinary CSS source for public design values. Next supplies its named breakpoints to Sass and to responsive pictures and prefetching. Use `@include viewport.from(tablet)` or `@include viewport.below(desktop)` inside an SCSS Module. The backend map and collage palette reader uses the same CSS file. Admin owns its MUI theme and stylesheet entry. `tailwind.config.mjs` exposes the public values to existing Tailwind consumers during the route migration.
+`src/styles/tokens.css` is the ordinary CSS source for public design values. Next supplies its named breakpoints to Sass and to responsive pictures and prefetching. Use `@include viewport.from(tablet)` or `@include viewport.below(desktop)` inside an SCSS Module. The backend map and collage palette reader uses the same CSS file.
+
+Public pages, preview and the global 404 import `src/app/globals.css`. Its `base` layer resets native elements and supplies common focus and reading defaults. Keep the hidden attribute rule in this layer so the hike page can reveal completed server sections when scripting is disabled. Admin owns its separate stylesheet and MUI theme, including portal content.
 
 `Button` and `ButtonLink` share their base styling. Their `variant` controls only colors (`primary` for orange, `secondary` for forest), while `size` controls dimensions and text size (`small`, `medium`, or `large`, defaulting to `medium`). For example, use `<Button variant="secondary" size="small">`. Pill-shaped controls use the separate `Pill` and `PillLink` components, including pagination.
 
