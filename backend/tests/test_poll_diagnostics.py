@@ -100,6 +100,9 @@ def test_armed_retry_handoff_and_recovery(
     auth = status().polling
     assert auth.mode == "armed" and auth.outcome == "authentication_failed"
     assert auth.next_attempt_at == now + interval and auth.success_age_seconds is None
+    with migrated_postgres.begin() as db:
+        db.get_one(GarminSettings, 1).poll_error = PRIVATE
+    assert status().poll_error == connection.UNREADABLE
     now += interval
     worker.poll()
     due = now + timedelta(hours=1)

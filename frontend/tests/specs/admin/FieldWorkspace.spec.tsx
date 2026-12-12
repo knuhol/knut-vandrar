@@ -60,6 +60,7 @@ const poi: FieldPoi = {
 const snapshot = {
   ongoing: hike,
   polling: {
+    as_of: '2026-09-18T02:05:10Z',
     mode: 'ongoing',
     health: 'healthy',
     outcome: 'empty',
@@ -115,6 +116,17 @@ test('armed discovery identifies a rate limit and keeps aging the last success w
   } finally {
     jest.useRealTimers()
   }
+})
+
+test('live point age uses elapsed time from the server snapshot on a slow device clock', () => {
+  const readAt = Date.parse('2026-09-18T02:01:00Z')
+  const polling = { ...snapshot.polling, as_of: '2026-09-18T02:16:00Z', readAt }
+  const view = render(<LiveTracking tracking={hike.tracking} now={readAt} polling={polling} />)
+  expect(screen.getByText('16 / 10 min · Point overdue')).toBeVisible()
+  view.rerender(
+    <LiveTracking tracking={hike.tracking} now={readAt + 5 * 60_000} polling={polling} />,
+  )
+  expect(screen.getByText('21 / 10 min · Point stale')).toBeVisible()
 })
 
 test('stale polling keeps the previous result separate from the health warning', () => {

@@ -19062,12 +19062,18 @@ export const openapi = {
       },
       "PollDiagnostics": {
         "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
           "mode": {
             "type": "string",
             "enum": [
               "idle",
               "armed",
-              "ongoing"
+              "ongoing",
+              "replay"
             ],
             "title": "Mode"
           },
@@ -19137,6 +19143,7 @@ export const openapi = {
         },
         "type": "object",
         "required": [
+          "as_of",
           "mode",
           "health",
           "outcome",

@@ -18,7 +18,13 @@ import {
 } from '../fieldPresentation'
 import type { FieldSnapshot } from '../useFieldWorkspace'
 import styles from './FieldReadings.module.scss'
-import { pollingDetails, pollingInterval, pollNotice, relativeAge } from '@/admin/mapshare'
+import {
+  pollingDetails,
+  pollingInterval,
+  pollingTime,
+  pollNotice,
+  relativeAge,
+} from '@/admin/mapshare'
 import { entityIcons } from '@/admin/entities'
 import type { OngoingFieldHike } from '@/admin/field'
 import messages from '@/admin/messages/en.json'
@@ -102,9 +108,10 @@ export function LiveTracking({
     ? { label: messages.developer[replay.status], color: 'default' as const }
     : status[health ?? 'unavailable']
   const pollProblem = !replay && health && pollNotice(health, tracking.poll_error)
-  const age = tracking.last_point ? minutesSince(tracking.last_point, now) : undefined
+  const pointNow = polling && !replay ? pollingTime(polling.as_of, polling.readAt, now) : now
+  const age = tracking.last_point ? minutesSince(tracking.last_point, pointNow) : undefined
   const exactAge = tracking.last_point
-    ? Math.max(0, (now - Date.parse(tracking.last_point)) / 60_000)
+    ? Math.max(0, (pointNow - Date.parse(tracking.last_point)) / 60_000)
     : undefined
   const freshness = trackingPointFreshness(exactAge, tracking.interval_minutes)
   const freshnessLabel =

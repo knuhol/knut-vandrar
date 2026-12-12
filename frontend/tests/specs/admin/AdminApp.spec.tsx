@@ -502,6 +502,7 @@ function operations(tracking_interval_minutes = 10): MapShareOperations {
     mapshare_url: 'https://share.garmin.com/fixture',
     polling_interval_seconds: 120,
     polling: {
+      as_of: new Date().toISOString(),
       mode: 'idle',
       health: 'idle',
       outcome: null,
@@ -650,6 +651,7 @@ test('discovery requires saved input and confirmation for both transitions', asy
   })
   jest.useFakeTimers()
   try {
+    jest.setSystemTime(new Date('2026-09-17T08:20:00Z'))
     const mounted = await act(() => Promise.resolve(renderGarmin()))
     const status = openGarminStatus()
     const arm = status.getByRole('button', { name: messages.armDiscovery })
@@ -676,6 +678,7 @@ test('discovery requires saved input and confirmation for both transitions', asy
     const disarm = status.getByRole('button', { name: messages.disarmDiscovery })
     expect(screen.getByText(messages.garmin.armed)).toBeVisible()
     expect(status.getByText(messages.garmin.armedSince)).toBeVisible()
+    expect(status.getByText('now')).toHaveAttribute('datetime', armedAt)
     expect(status.getByText(messages.garmin.pollWaiting)).toBeVisible()
     expect(status.queryByText(/16 Sept? 2026/)).not.toBeInTheDocument()
     expect(disarm).toBeDisabled()
@@ -684,9 +687,12 @@ test('discovery requires saved input and confirmation for both transitions', asy
         ...snapshot,
         polling: {
           ...snapshot.polling,
+          as_of: armedAt,
           mode: 'armed',
           health: 'healthy',
           outcome: 'empty',
+          attempt_age_seconds: 0,
+          success_age_seconds: 0,
           covered_until: armedAt,
         },
         polling_expected: true,
@@ -746,6 +752,114 @@ test('idle tracking shows a fixed timestamp for the previous successful poll', a
       await jest.advanceTimersByTimeAsync(5000)
     })
     expect(poll).toHaveTextContent(formatted.format(Date.parse(previousPoll)))
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('the armed time uses the server clock before the first poll', async () => {
+  const snapshot = operations()
+  const armedAt = '2026-09-17T08:00:00Z'
+  snapshot.discovery.armed_at = armedAt
+  snapshot.polling_expected = true
+  snapshot.polling_health = 'waiting'
+  snapshot.polling = {
+    ...snapshot.polling,
+    mode: 'armed',
+    health: 'waiting',
+    as_of: '2026-09-17T08:02:15Z',
+  }
+  jest
+    .mocked(api)
+    .mockImplementation((path) =>
+      Promise.resolve(path === 'settings/mapshare' ? garminConfig(snapshot, 'saved') : snapshot),
+    )
+  renderGarmin()
+  const panel = within(await screen.findByRole('region', { name: messages.garmin.status }))
+  expect(panel.getByText(messages.garmin.pollWaiting)).toBeVisible()
+  expect(panel.getByText('2 minutes ago')).toHaveAttribute('datetime', armedAt)
+})
+
+test('the Garmin workspace identifies replay without claiming live polling or a failure', async () => {
+  const snapshot = operations()
+  snapshot.ongoing_hike = { id: 'replay-hike', name: 'Recorded hike' }
+  snapshot.discovery = { ongoing: true, can_arm: false, armed_at: null }
+  snapshot.polling.mode = 'replay'
+  jest
+    .mocked(api)
+    .mockImplementation((path) =>
+      Promise.resolve(path === 'settings/mapshare' ? garminConfig(snapshot, 'saved') : snapshot),
+    )
+  renderGarmin()
+  const panel = within(await screen.findByRole('region', { name: messages.garmin.status }))
+  expect(screen.getByText(messages.developer.operational)).toBeVisible()
+  expect(panel.getByText(messages.garmin.replayDetail)).toBeVisible()
+  expect(panel.getByRole('link', { name: 'Recorded hike' })).toHaveAttribute(
+    'href',
+    '/admin/hikes/replay-hike',
+  )
+  for (const label of [
+    messages.garmin.active,
+    messages.garmin.activeDetail,
+    messages.garmin.trackingError,
+    messages.garmin.pollUnavailable,
+    messages.garmin.lastAttempt,
+    messages.garmin.lastSuccess,
+    messages.garmin.lastPoint,
+    messages.garmin.coveredUntil,
+    messages.garmin.lastResult,
+  ]) {
+    expect(screen.queryByText(label)).not.toBeInTheDocument()
+  }
+})
+
+test('Garmin uses server ages and elapsed time on a device ten minutes behind', async () => {
+  jest.useFakeTimers()
+  try {
+    jest.setSystemTime(new Date('2026-09-11T00:00:00Z'))
+    const snapshot = operations()
+    snapshot.ongoing_hike = { id: 'ongoing-id', name: 'Ongoing example' }
+    snapshot.discovery = { ongoing: true, can_arm: false, armed_at: null }
+    snapshot.polling_expected = true
+    snapshot.polling_health = 'failed'
+    snapshot.last_poll_attempt = '2026-09-11T00:09:50Z'
+    snapshot.last_successful_poll = '2026-09-11T00:05:00Z'
+    snapshot.last_tracking_point = '2026-09-10T23:45:00Z'
+    snapshot.polling = {
+      ...snapshot.polling,
+      as_of: '2026-09-11T00:10:00Z',
+      mode: 'ongoing',
+      health: 'failed',
+      outcome: 'feed_failed',
+      attempt_age_seconds: 10,
+      success_age_seconds: 300,
+      next_attempt_at: '2026-09-11T00:11:50Z',
+    }
+    jest
+      .mocked(api)
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(garminConfig(snapshot, 'saved'))
+      .mockRejectedValue(new Error('Offline'))
+    renderGarmin()
+    const panel = within(await screen.findByRole('region', { name: messages.garmin.status }))
+    expect(panel.getByText('5 minutes ago')).toHaveAttribute(
+      'datetime',
+      snapshot.last_successful_poll,
+    )
+    expect(panel.getByText('10 seconds ago')).toHaveAttribute(
+      'datetime',
+      snapshot.last_poll_attempt,
+    )
+    expect(panel.getByText(/Point stale/)).toBeVisible()
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(61_000)
+    })
+    expect(screen.getByText(messages.garmin.refreshFailed)).toBeVisible()
+    expect(panel.getByText('6 minutes ago')).toHaveAttribute(
+      'datetime',
+      snapshot.last_successful_poll,
+    )
+    expect(panel.getByText('1 minute ago')).toHaveAttribute('datetime', snapshot.last_poll_attempt)
   } finally {
     jest.useRealTimers()
   }

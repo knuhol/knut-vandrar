@@ -135,3 +135,57 @@ def test_recovery_after_feed_expiry_and_final_field_read(
         # Only the two short steps after the jump contribute. No elevation was supplied.
         assert hike.distance_km == Decimal("0.23")
         assert hike.ascent_m is None
+
+
+def test_late_fix_on_the_first_mapshare_second_survives_every_read(
+    migrated_postgres: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    activation = datetime(2026, 10, 1, 1, 30, 0, 500000, tzinfo=UTC)
+    now = activation + timedelta(days=5)
+    configured = replace(settings, garmin_mapshare_username="fixture")
+    expected = iter(("before-arm", "discovery", "ongoing", "final"))
+
+    class Clock:
+        @staticmethod
+        def now(tz: object) -> datetime:
+            return now
+
+    def upstream(url: str, password: str, since: datetime, end: datetime) -> list[Fix]:
+        # MapShare d1 omits microseconds. The provider includes that whole second.
+        return [
+            Fix(
+                next(expected),
+                since.replace(microsecond=0),
+                now,
+                {"valid": True, "coordinates": [15, 59]},
+            )
+        ]
+
+    monkeypatch.setattr(worker, "settings", configured)
+    monkeypatch.setattr(worker, "datetime", Clock)
+    monkeypatch.setattr(worker, "fetch_fixes", upstream)
+    monkeypatch.setattr(worker, "SessionLocal", migrated_postgres)
+    with migrated_postgres.begin() as db:
+        db.add(GarminSettings(id=1, password="exercise", armed_at=activation))
+    worker.poll()
+    with migrated_postgres() as db:
+        assert db.get_one(GarminSettings, 1).armed_at == activation
+        assert db.get_one(GarminSettings, 1).discovery_cursor == now
+        assert db.scalar(select(Hike.id)) is None
+
+    for source in ("discovery", "ongoing", "final"):
+        boundary = (now - worker.OVERLAP).replace(microsecond=0)
+        now += timedelta(seconds=configured.garmin_poll_seconds)
+        if source == "final":
+            with migrated_postgres.begin() as db:
+                hike = db.scalars(select(Hike)).one()
+                assert (
+                    worker.retrieve_final_points(db, hike, db.get_one(GarminSettings, 1), now)
+                    is None
+                )
+        else:
+            worker.poll()
+        with migrated_postgres() as db:
+            point = db.scalars(select(GarminPoint).where(GarminPoint.source_id == source)).one()
+            assert point.recorded_at == boundary
+            assert point.hike_id == db.scalars(select(Hike.id)).one()

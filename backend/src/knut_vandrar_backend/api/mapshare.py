@@ -32,7 +32,12 @@ from knut_vandrar_backend.tracking.connection import (
     verify_connection,
 )
 from knut_vandrar_backend.tracking.credentials import GarminCredentialError
-from knut_vandrar_backend.tracking.diagnostics import PollDiagnostics, PollingHealth, describe_poll
+from knut_vandrar_backend.tracking.diagnostics import (
+    PollDiagnostics,
+    PollingHealth,
+    describe_poll,
+    poll_error_detail,
+)
 from knut_vandrar_backend.tracking.discovery import lock_tracking, reset_discovery
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.replay import active_replay_id
@@ -253,7 +258,11 @@ class MapShareOperations(BaseModel):
 
 @router.get("/operations", openapi_extra={"x-admin-only": True})
 def get_operations(db: DatabaseSession) -> MapShareOperations:
-    return read_operations(db)[0]
+    operations, _ = read_operations(db)
+    if operations.polling.mode == "replay":
+        # Field uses this point on the simulated clock. It is never a live reading.
+        operations.last_tracking_point = None
+    return operations
 
 
 def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSettings | None]:
@@ -310,18 +319,22 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
     revision = connection_revision(password)
     current = (
         config
-        if trigger and config and config.poll_target == poll_target(password, trigger)
+        if replay is None
+        and trigger
+        and config
+        and config.poll_target == poll_target(password, trigger)
         else None
     )
     attempted = current.poll_attempted_at if current else None
     succeeded = current.poll_succeeded_at if current else None
-    error = current.poll_error if current else None
+    error = poll_error_detail(current.poll_error) if current else None
     scheduled = config.discovery_next_poll if config and discovery.armed_at else None
     cursor = config.discovery_cursor if config and discovery.armed_at else None
     polling = describe_poll(
         ongoing=hike_id is not None,
+        replay=replay is not None,
         armed_at=discovery.armed_at,
-        available=configured(config) and replay is None,
+        available=configured(config),
         attempted=attempted,
         succeeded=succeeded,
         error=error,
@@ -344,7 +357,7 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
         polling_interval_seconds=polling.interval_seconds,
         discovery=discovery,
         ongoing_hike=PollingHike(id=hike_id, name=title) if hike_id else None,
-        polling_expected=bool(trigger),
+        polling_expected=bool(trigger) and replay is None,
         polling=polling,
         polling_health=polling.health,
         poll_error=error,

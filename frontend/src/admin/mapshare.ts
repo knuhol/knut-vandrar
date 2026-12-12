@@ -17,6 +17,11 @@ const dateTime = adminDateTimeFormatter({ seconds: true })
 const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 const minutes = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
 
+// Keep the server clock even when the device is ahead or behind. Only measure elapsed time locally.
+export function pollingTime(asOf: string, readAt: number, now: number) {
+  return Date.parse(asOf) + Math.max(0, now - readAt)
+}
+
 export function pollingInterval(seconds: number) {
   return `${minutes.format(seconds / 60)} ${labels.minuteUnit}`
 }

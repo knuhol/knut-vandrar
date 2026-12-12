@@ -1530,6 +1530,7 @@
     "armed": "Discovery armed",
     "active": "Tracking active",
     "activeDetail": "Polling MapShare for the ongoing hike.",
+    "replayDetail": "This hike uses a recording. MapShare polling is paused during replay.",
     "trackingError": "Tracking error",
     "pollFailed": "The last poll failed. Tracking will retry automatically.",
     "pollStale": "The server has not reported a recent poll.",

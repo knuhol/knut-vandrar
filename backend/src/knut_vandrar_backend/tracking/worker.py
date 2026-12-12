@@ -29,6 +29,12 @@ def ongoing_hikes(db: Session) -> list[Hike]:
     return list(db.scalars(select(Hike).where(Hike.status == HikeStatus.ONGOING).limit(2)))
 
 
+def _window_start(start: datetime, requested: datetime) -> datetime:
+    # MapShare sends d1 at whole-second precision. Keep late fixes from that entire
+    # second, without crossing the precise activation or editorial boundary.
+    return max(start, requested.replace(microsecond=0))
+
+
 def retrieve_final_points(
     db: Session, hike: Hike, config: GarminSettings | None, cutoff: datetime
 ) -> str | None:
@@ -42,9 +48,10 @@ def retrieve_final_points(
     start = start or (utc(sync.started_at) if sync else end)
     if start > end:
         return "The hike has no tracking window before the cutoff."
-    since = max(start, end - MAX_WINDOW)
+    since = end - MAX_WINDOW
     if sync and sync.covered_until and utc(sync.started_at) == start:
         since = min(end, max(since, utc(sync.covered_until) - OVERLAP))
+    since = _window_start(start, since)
     try:
         fixes = fetch_fixes(feed_url, config.password, since, end)
     except FEED_ERRORS as error:
@@ -119,7 +126,7 @@ def _discover(db: Session, config: GarminSettings, feed_url: str, now: datetime)
     activation = utc(config.armed_at)
     config.discovery_next_poll = now + timedelta(seconds=settings.garmin_poll_seconds)
     since = (
-        max(activation, utc(config.discovery_cursor) - OVERLAP)
+        _window_start(activation, utc(config.discovery_cursor) - OVERLAP)
         if config.discovery_cursor
         else activation
     )
@@ -129,7 +136,13 @@ def _discover(db: Session, config: GarminSettings, feed_url: str, now: datetime)
     if fixes is None:
         return
     first = min(
-        (fix for fix in fixes if fix.data.get("valid") and activation < fix.recorded_at <= end),
+        (
+            fix
+            for fix in fixes
+            if fix.data.get("valid")
+            and fix.recorded_at > activation
+            and since <= fix.recorded_at <= end
+        ),
         key=lambda fix: (fix.recorded_at, fix.source_id),
         default=None,
     )
@@ -165,7 +178,7 @@ def _poll_hike(
     lower, upper = tracking_window(hike)
     start = lower or (utc(sync.started_at) if sync else now)
     covered = sync.covered_until if sync and utc(sync.started_at) == start else None
-    since = max(start, utc(covered) - OVERLAP) if covered else start
+    since = _window_start(start, utc(covered) - OVERLAP) if covered else start
     end = min(now, upper or now, since + MAX_WINDOW)
     if since > end:
         return
