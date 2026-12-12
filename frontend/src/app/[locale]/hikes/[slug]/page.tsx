@@ -251,10 +251,12 @@ function HikePageContent({ hike, locale }: DetailProps) {
           </HikeSection>
         </div>
       </Container>
-      <Suspense fallback={<div aria-hidden="true" className={styles.gallerySpace} />}>
+      <Suspense fallback={<div role="group" aria-owns="photos" className={styles.gallerySpace} />}>
         <DetailGallery hike={hike} locale={locale} hasArticle={hasArticle} />
       </Suspense>
-      <Suspense fallback={<div aria-hidden="true" className={styles.endSpace} />}>
+      <Suspense
+        fallback={<div role="group" aria-owns="adjacent-hikes" className={styles.endSpace} />}
+      >
         <AdjacentHikes hike={hike} locale={locale} />
       </Suspense>
       {hike.location && (

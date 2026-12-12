@@ -125,6 +125,14 @@ async function capture(context, key, pathname, select, admin, enlarged = false) 
   }
 }
 
+async function signIn(context) {
+  const response = await context.request.post(origin + '/api/admin/auth', {
+    headers: { Origin: origin },
+    data: { password },
+  })
+  assert.equal(response.status(), 200, 'Synthetic admin sign-in failed')
+}
+
 async function contextFor(width, authenticated, locale, forcedColors = 'none') {
   const context = await browser.newContext({
     ...(authenticated && editorSession ? { storageState: editorSession } : {}),
@@ -185,11 +193,7 @@ async function contextFor(width, authenticated, locale, forcedColors = 'none') {
     return route.abort('blockedbyclient')
   })
   if (authenticated && !editorSession) {
-    const response = await context.request.post(origin + '/api/admin/auth', {
-      headers: { Origin: origin },
-      data: { password },
-    })
-    assert.equal(response.status(), 200, 'Synthetic admin sign-in failed')
+    await signIn(context)
     editorSession = await context.storageState()
   }
   return context
@@ -385,7 +389,7 @@ try {
   })
   const detail = {}
   if (role === 'candidate') {
-    detail.streaming = await checkStreaming(browser, origin, api)
+    detail.streaming = await checkStreaming(browser, origin, api, signIn)
     detail.images = await checkImages(browser, origin, api)
     console.log('Verified delayed cover delivery, reloads and accessible motion settings')
   }

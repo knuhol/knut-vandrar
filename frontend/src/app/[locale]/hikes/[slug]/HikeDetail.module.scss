@@ -88,8 +88,14 @@
 // With scripting disabled React cannot move streamed sections from the end of the document.
 // Expose only this page's finished server content, in reading order, without a second navigation.
 @media (scripting: none) {
+  // The placeholders own the server sections in the accessibility tree.
   .gallerySpace,
-  .endSpace,
+  .endSpace {
+    display: block;
+    min-block-size: 0;
+    padding: 0;
+  }
+
   .mapSpace {
     display: none;
   }

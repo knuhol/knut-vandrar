@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 
-export async function checkStreaming(browser, origin, api) {
+export async function checkStreaming(browser, origin, api, signIn) {
   const detail = origin + '/en/hikes/juniper'
   async function barrier(action) {
     const response = await fetch(api + '/visual-barrier?action=' + action, {
@@ -131,6 +131,29 @@ export async function checkStreaming(browser, origin, api) {
     } finally {
       await reader.close()
     }
+  }
+  const editor = await browser.newContext({ ignoreHTTPSErrors: true, javaScriptEnabled: false })
+  try {
+    await signIn(editor)
+    const page = await editor.newPage()
+    await page.goto(detail)
+    await page.keyboard.press('Tab')
+    assert.ok(
+      await page.locator('a[href="#content"]').evaluate((link) => link === document.activeElement),
+    )
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    assert.ok(await page.locator('main :focus').count(), 'Skip must move focus to content')
+    const neighbor = page.locator('nav#adjacent-hikes a[href="/en/hikes/private-ridge"]')
+    await neighbor.waitFor({ timeout: 5000 })
+    const main = await page.locator('main').ariaSnapshot()
+    assert.ok(
+      main.includes('Open photo 1') && main.includes('More hikes'),
+      'Scriptless sections must remain in the main landmark',
+    )
+    assert.ok(main.indexOf('Open photo 1') < main.indexOf('More hikes'))
+  } finally {
+    await editor.close()
   }
   return evidence
 }
