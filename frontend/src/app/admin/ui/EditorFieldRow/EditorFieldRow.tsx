@@ -15,7 +15,6 @@ import {
 } from '../adminFormLayout'
 import styles from './EditorFieldRow.module.scss'
 
-
 export const sharedInputWidth = `var(--admin-form-input, ${formInputWidth('standard')})`
 const indicatorWidth = pixels(fieldIndicatorSize)
 const indicatorGap = pixels(fieldIndicatorGap)

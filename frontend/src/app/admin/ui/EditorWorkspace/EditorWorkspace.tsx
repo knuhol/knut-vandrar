@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { EditorEntity } from '../EditorPanels/EditorPanels'
 import styles from './EditorWorkspace.module.scss'
 
-
 import type { Identity } from '@/admin/entities'
 
 export function EditorWorkspace({
