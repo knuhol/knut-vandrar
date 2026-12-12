@@ -47,6 +47,10 @@
   }
 }
 
+.gallerySpace {
+  min-block-size: var(--spacing-public-section-mobile);
+}
+
 .gallery {
   margin-top: var(--spacing-public-section-mobile);
   @include viewport.from(tablet) {

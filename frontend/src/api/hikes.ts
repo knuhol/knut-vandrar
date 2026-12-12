@@ -39,10 +39,9 @@ export async function getDraftHikeCollection(locale: Locale) {
   return response.json()
 }
 
-export const getHike = cache(async (locale: Locale, slug: string, includePageContent = false) => {
+export const getHike = cache(async (locale: Locale, slug: string) => {
   const response = await client['/api/hikes/{locale}/{slug}'].get({
     params: { locale, slug },
-    query: includePageContent ? { include_page_content: true } : undefined,
   })
 
   if (response.status === 404) {
@@ -102,45 +101,39 @@ export async function getPhotos(hikeId: string, locale: Locale, offset = 0) {
   return response.json()
 }
 
-export const getHikePage = cache(async (locale: Locale, slug: string) => {
-  const hike = await getHike(locale, slug, true)
-  if (!hike) {
-    return undefined
-  }
-
-  // Keep the first render complete while the frontend and API are on different versions.
-  const [{ items, total }, neighbors] = await Promise.all([
-    hike.page_content?.gallery ?? getPhotos(hike.id, locale),
-    hike.page_content?.neighbors ?? getHikeNeighbors(hike.id, locale),
-  ])
-  const gallery: HikeGalleryPage = {
-    total,
-    items: items.map(
-      ({
-        id,
-        width,
-        height,
-        featured = false,
-        thumbnail_url,
-        image_url,
-        sources,
-        alt,
-        caption,
-      }) => ({
-        id,
-        width,
-        height,
-        featured,
-        thumbnail_url,
-        image_url,
-        sources,
-        alt,
-        caption,
-      }),
-    ),
-  }
-  return { hike, gallery, neighbors }
-})
+// Navigation and the initial gallery share one viewer-scoped page per render.
+export const getHikeGallery = cache(
+  async (hikeId: string, locale: Locale): Promise<HikeGalleryPage> => {
+    // Pass only presentation fields across the client boundary, including in editor preview.
+    const { items, total } = await getPhotos(hikeId, locale)
+    return {
+      total,
+      items: items.map(
+        ({
+          id,
+          width,
+          height,
+          featured = false,
+          thumbnail_url,
+          image_url,
+          sources,
+          alt,
+          caption,
+        }) => ({
+          id,
+          width,
+          height,
+          featured,
+          thumbnail_url,
+          image_url,
+          sources,
+          alt,
+          caption,
+        }),
+      ),
+    }
+  },
+)
 
 export const getHikeNeighbors = cache(async (hikeId: string, locale: Locale) => {
   const response = await client['/api/hikes/{hike_id}/neighbors/{locale}'].get({

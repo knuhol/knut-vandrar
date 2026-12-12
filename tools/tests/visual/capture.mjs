@@ -6,7 +6,11 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 
-const [workspace, output, serializedWidths, matrix] = process.argv.slice(2)
+import { checkImages } from './images.mjs'
+import { checkStreaming } from './streaming.mjs'
+import { measureNavigation } from './timing.mjs'
+
+const [workspace, output, serializedWidths, matrix, role] = process.argv.slice(2)
 const api = new URL(process.env.INTERNAL_API_URL).origin
 const snapshotTime = '2026-06-08T12:00:00Z'
 const server = fork(new URL('./server.mjs', import.meta.url), [workspace, snapshotTime], {
@@ -370,7 +374,20 @@ async function adminStates(width, enlarged = false) {
 }
 
 try {
-  browser = await chromium.launch()
+  // Timing contexts need a real HTTP cache. Block external hosts without request interception.
+  browser = await chromium.launch({
+    args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+  })
+  const detail = {}
+  if (role === 'candidate') {
+    detail.streaming = await checkStreaming(browser, origin, api)
+    detail.images = await checkImages(browser, origin, api)
+    console.log('Verified delayed cover delivery, reloads and accessible motion settings')
+  }
+  if (matrix === 'full') {
+    detail.navigation = await measureNavigation(browser, origin, api)
+    console.log('Measured cold and warm public journeys')
+  }
   for (const width of JSON.parse(serializedWidths)) {
     for (const locale of matrix === 'full' ? ['en', 'sv', 'cs'] : ['en'])
       await publicStates(width, locale)
@@ -382,7 +399,7 @@ try {
   }
   await writeFile(
     path.join(output, 'capture.json'),
-    JSON.stringify({ browser: browser.version(), states }, null, 2),
+    JSON.stringify({ browser: browser.version(), states, detail }, null, 2),
   )
 } catch (error) {
   console.error(error)

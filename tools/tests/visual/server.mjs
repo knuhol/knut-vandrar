@@ -36,7 +36,16 @@ const next = require('next')
 const app = next({ dir: project, dev: false, hostname: '127.0.0.1', port, httpServer: server })
 try {
   await app.prepare()
-  server.on('request', app.getRequestHandler())
+  const handle = app.getRequestHandler()
+  server.on('request', (request, response) => {
+    const start = performance.now()
+    const writeHead = response.writeHead
+    response.writeHead = function (...args) {
+      this.appendHeader('Server-Timing', 'fixture-ssr;dur=' + (performance.now() - start).toFixed(1))
+      return writeHead.apply(this, args)
+    }
+    return handle(request, response)
+  })
   process.send({ origin, password })
   await once(process, 'disconnect')
 } catch (error) {
