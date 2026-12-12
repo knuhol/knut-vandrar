@@ -50,6 +50,10 @@ def raster(width: int, codec: str) -> bytes:
 
 @pytest.fixture
 def store(alpha_postgres: Engine, tmp_path: Path) -> Store:
+    return make_store(alpha_postgres, tmp_path)
+
+
+def make_store(alpha_postgres: Engine, tmp_path: Path) -> Store:
     engine = alpha_postgres
     root = tmp_path / "matched-media"
     root.mkdir()

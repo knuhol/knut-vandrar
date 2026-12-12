@@ -94,6 +94,14 @@ class CheckBackupArtifacts(unittest.TestCase):
             check=False,
         )
 
+    def test_rejects_transfer_inputs_and_review_record(self) -> None:
+        self.put("renamed", b'{"format":"knut-vandrar-offline-transfer","files":{}}')
+        fields = ("dump_sha256", "alpha_commit", "beta_commit", "garmin_key_ref", "dotenvx_key_ref")
+        self.put("other", json.dumps(dict.fromkeys(fields, "fixture")).encode())
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count("private transfer record"), 2)
+
     def test_postgres_dump_formats_with_custom_names(self) -> None:
         self.put("custom/export", DUMP)
         self.put("custom/another.sql", PLAIN_DUMP)

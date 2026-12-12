@@ -3,8 +3,8 @@
 import hashlib
 import os
 import stat
-from collections.abc import Callable, Iterable
-from contextlib import ExitStack
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import IO
@@ -138,6 +138,48 @@ def _stamp(info: os.stat_result) -> tuple[int, int, int, int, int]:
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
+@contextmanager
+def directory_at(parent: int | None, name: str) -> Iterator[int]:
+    """Pin one path component and reject replacement of the directory while in use."""
+    fd = os.open(name, _DIRECTORY, dir_fd=parent)
+    try:
+        yield fd
+        if not os.path.samestat(os.fstat(fd), os.stat(name, dir_fd=parent, follow_symlinks=False)):
+            raise ValueError("Evidence directory changed during use")
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def directory_chain(root: Path) -> Iterator[list[int]]:
+    """Open each component relative to its verified parent, never through a link."""
+    absolute = root.absolute()
+    if ".." in absolute.parts:
+        raise ValueError("Invalid evidence root")
+    with ExitStack() as opened:
+        chain = [opened.enter_context(directory_at(None, absolute.anchor))]
+        for part in absolute.parts[1:]:
+            chain.append(opened.enter_context(directory_at(chain[-1], part)))
+        yield chain
+
+
+@contextmanager
+def regular_file_at(directory: int, name: str, info: os.stat_result) -> Iterator[IO[bytes]]:
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Evidence store contains a symbolic link or special file")
+    if info.st_nlink != 1:
+        raise ValueError("Evidence store contains a hard link")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(name, flags, dir_fd=directory), "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode) or _stamp(opened) != _stamp(info):
+            raise ValueError("Evidence file changed during inventory")
+        yield stream
+        current = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        if current.st_nlink != 1 or _stamp(current) != _stamp(opened):
+            raise ValueError("Evidence file changed during inventory")
+
+
 def _inventory(
     root: Path, namespace: str, inspect_file: Callable[[str, IO[bytes]], None] | None
 ) -> tuple[dict[str, _File], dict[str, Manifest]]:
@@ -161,21 +203,12 @@ def _inventory(
             if is_pin and not stat.S_ISREG(info.st_mode):
                 raise ValueError("Invalid media protection file")
             if stat.S_ISDIR(info.st_mode):
-                child = os.open(name, _DIRECTORY, dir_fd=directory)
-                try:
+                with directory_at(directory, name) as child:
                     if _stamp(os.fstat(child)) != _stamp(info):
                         raise ValueError("Evidence directory changed during inventory")
                     walk(child, path)
-                finally:
-                    os.close(child)
                 continue
-            if not stat.S_ISREG(info.st_mode):
-                raise ValueError("Evidence store contains a symbolic link or special file")
-            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-            with os.fdopen(os.open(name, flags, dir_fd=directory), "rb") as stream:
-                opened = os.fstat(stream.fileno())
-                if not stat.S_ISREG(opened.st_mode) or _stamp(opened) != _stamp(info):
-                    raise ValueError("Evidence file changed during inventory")
+            with regular_file_at(directory, name, info) as stream:
                 if is_pin:
                     raw = stream.read(MAX_MANIFEST_BYTES + 1)
                     try:
@@ -195,7 +228,7 @@ def _inventory(
                     if inspect_file is not None:
                         stream.seek(0)
                         inspect_file(str(path), stream)
-                if size != opened.st_size or _stamp(os.fstat(stream.fileno())) != _stamp(opened):
+                if size != info.st_size:
                     raise ValueError("Evidence file changed during inventory")
                 if namespace == "media":
                     try:
@@ -208,19 +241,9 @@ def _inventory(
         if _stamp(os.fstat(directory)) != start:
             raise ValueError("Evidence directory changed during inventory")
 
-    # Open every directory relative to its verified parent. A symlink substitution
-    # cannot redirect a subsequent open outside the supplied store.
-    absolute = root.absolute()
-    if ".." in absolute.parts:
-        raise ValueError("Invalid evidence root")
     try:
-        with ExitStack() as opened:
-            directory = os.open(absolute.anchor, _DIRECTORY)
-            opened.callback(os.close, directory)
-            for part in absolute.parts[1:]:
-                directory = os.open(part, _DIRECTORY, dir_fd=directory)
-                opened.callback(os.close, directory)
-            walk(directory, PurePosixPath())
+        with directory_chain(root) as chain:
+            walk(chain[-1], PurePosixPath())
     except OSError:
         raise ValueError("Cannot safely open evidence store") from None
     return files, pins
