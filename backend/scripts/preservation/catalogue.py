@@ -1,7 +1,7 @@
 """Verify the frozen physical source independently of current application models."""
 
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sqlalchemy import Connection, text
@@ -98,11 +98,48 @@ def native_definitions(db: Connection) -> tuple[list[str], dict[str, str], dict[
     )
 
 
-def _check_definitions(db: Connection) -> None:
+BETA = "beta_001"
+
+
+def _destination_tables() -> dict[str, Table]:
+    result = {}
+    for table in TABLES.values():
+        if table.archive:
+            continue
+        fields = {k: v for k, v in table.fields.items() if k not in table.derivatives}
+        for name, width in table.widen.items():
+            fields[name] = replace(fields[name], native_type=f"character varying({width})")
+        if table.lineage:
+            fields[table.lineage] = Field("character varying(16)", False, "KML provenance")
+        result[table.destination] = replace(table, name=table.destination, fields=fields)
+    return result
+
+
+def _beta_name(value: str) -> str:
+    return value.replace("hike_legacy_evidence", "hike_normalized_evidence").replace(
+        "ck_legacy_evidence_source", "ck_normalized_evidence_source"
+    )
+
+
+def _check_definitions(db: Connection, revision: str) -> None:
     indexes, constraints, defaults = native_definitions(db)
-    if indexes != DEFINITIONS["indexes"]:
+    expected_indexes = DEFINITIONS["indexes"]
+    expected_constraints = DEFINITIONS["constraints"]
+    if revision == BETA:
+        archived = "legacy_translation_configuration_snapshots"
+        expected_indexes = sorted(_beta_name(v) for v in expected_indexes if archived not in v)
+        expected_constraints = {
+            _beta_name(k): v
+            for k, v in expected_constraints.items()
+            if not k.startswith(archived + ".")
+        }
+        expected_constraints["hike_mapshare_files.ck_hike_mapshare_files_evidence_origin"] = (
+            "CHECK (evidence_origin::text = ANY (ARRAY['original-kml'::character varying, "
+            "'recovered-kml'::character varying]::text[]))"
+        )
+    if indexes != expected_indexes:
         raise ValueError("index-map")
-    if constraints != DEFINITIONS["constraints"]:
+    if constraints != expected_constraints:
         raise ValueError("constraint-map")
     if defaults != DEFINITIONS["defaults"]:
         raise ValueError("default-map")
@@ -110,6 +147,15 @@ def _check_definitions(db: Connection) -> None:
 
 def check_catalogue(db: Connection, tables: dict[str, Table] = TABLES) -> None:
     """Reject unrecognized objects before any data is characterized. Never report row values."""
+    _check_database(db, tables, REVISION)
+
+
+def check_beta(db: Connection) -> None:
+    """Reject destination drift both before populating it and on every verification."""
+    _check_database(db, _destination_tables(), BETA)
+
+
+def _check_database(db: Connection, tables: dict[str, Table], revision: str) -> None:
     if db.dialect.name != "postgresql":
         raise ValueError("native PostgreSQL required")
     objects = db.execute(
@@ -122,8 +168,21 @@ def check_catalogue(db: Connection, tables: dict[str, Table] = TABLES) -> None:
     expected = {**dict.fromkeys(tables, "r"), "alembic_version": "r", SEQUENCE: "S"}
     if {key: value for key, value in objects} != expected:
         raise ValueError("table-map")
-    if db.scalars(text("SELECT version_num FROM alembic_version")).all() != [REVISION]:
+    if db.scalars(text("SELECT version_num FROM alembic_version")).all() != [revision]:
         raise ValueError("source-revision")
+    # last_value and is_called alone cannot establish what nextval() will return.
+    sequence = db.execute(
+        text("""
+        SELECT s.seqtypid::regtype::text, s.seqstart, s.seqincrement, s.seqmin, s.seqmax,
+               s.seqcache, s.seqcycle,
+               pg_get_serial_sequence('garmin_settings', 'id')::regclass = s.seqrelid
+        FROM pg_sequence s JOIN pg_class c ON c.oid = s.seqrelid
+        WHERE c.relnamespace = current_schema()::regnamespace AND c.relname = :name
+    """),
+        {"name": SEQUENCE},
+    ).one()
+    if tuple(sequence) != ("integer", 1, 1, 1, 2147483647, 1, False, True):
+        raise ValueError("sequence-map")
     unexpected = db.scalar(
         text("""
         SELECT EXISTS (
@@ -133,6 +192,12 @@ def check_catalogue(db: Connection, tables: dict[str, Table] = TABLES) -> None:
             SELECT FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
                 WHERE c.relnamespace = current_schema()::regnamespace
                     AND NOT (i.indisvalid AND i.indisready AND i.indislive)
+            UNION ALL
+            SELECT FROM pg_constraint WHERE connamespace = current_schema()::regnamespace
+                AND NOT convalidated
+            UNION ALL
+            SELECT FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class
+                WHERE c.relnamespace = current_schema()::regnamespace
             UNION ALL
             SELECT FROM pg_proc WHERE pronamespace = current_schema()::regnamespace
             UNION ALL
@@ -188,4 +253,4 @@ def check_catalogue(db: Connection, tables: dict[str, Table] = TABLES) -> None:
             raise ValueError(f"column-map/{name}")
         if identities.get(name) != list(table.key):
             raise ValueError(f"primary-key/{name}")
-    _check_definitions(db)
+    _check_definitions(db, revision)

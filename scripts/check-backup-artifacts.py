@@ -149,6 +149,10 @@ def metadata_kind(raw: bytes) -> str | None:
         return None
     if not isinstance(data, dict):
         return None
+    if data.get("format") == "knut-vandrar-offline-transfer" or {
+        "dump_sha256", "alpha_commit", "beta_commit", "garmin_key_ref", "dotenvx_key_ref"
+    } <= data.keys():
+        return "private transfer record"
     if data.get("format") in ("knut-vandrar-database", "knut-vandrar-media"):
         return "operational backup metadata"
     if (
@@ -234,7 +238,9 @@ def scan_blob(source: IO[bytes], size: int) -> str | None:
     prefix = source.read(min(512, size))
     remaining = size - len(prefix)
     kind = None
-    if dump_header(prefix):
+    if prefix.lstrip().startswith(b'{"format":"knut-vandrar-offline-transfer",'):
+        kind = "private transfer record"
+    elif dump_header(prefix):
         kind = "PostgreSQL dump"
     elif b"<kml" in prefix and size <= MAX_MANIFEST:
         document = prefix + source.read(remaining)

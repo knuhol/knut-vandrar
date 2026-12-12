@@ -72,7 +72,7 @@ def seed(db: Connection) -> None:
     db.execute(
         text("""
         INSERT INTO hike_import_operations (id,hike_id,fingerprint,outcome)
-        VALUES (:receipt,:hike,repeat('a',64),'{"accepted": true}')
+        VALUES (:receipt,:hike,repeat('a',64),json_build_object('id', CAST(:hike AS text)))
     """),
         identity,
     )
