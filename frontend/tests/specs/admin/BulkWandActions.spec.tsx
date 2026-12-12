@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { BulkWandActions } from '@/app/admin/ui/BulkWandActions'
+import { BulkWandActions } from '@/app/admin/ui/BulkWandActions/BulkWandActions'
 import { confirmAdmin } from '@/admin/confirm'
 
 jest.mock('@/admin/confirm', () => ({ confirmAdmin: jest.fn() }))

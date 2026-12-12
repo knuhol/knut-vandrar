@@ -1,0 +1,170 @@
+.formGroup.formGroup {
+  gap: var(--mui-spacing);
+  min-width: 0;
+}
+
+.container.container {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.readOnlyRow.readOnlyRow {
+  display: grid;
+  grid-template-columns: var(--admin-field-columns);
+  gap: calc(0.5 * var(--mui-spacing));
+  column-gap: 0;
+  align-items: center;
+  min-height: var(--admin-read-only-row-height);
+}
+
+.readOnlyValue.readOnlyValue {
+  grid-column: var(--admin-field-input-column);
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.stack.stack {
+  gap: var(--mui-spacing);
+  &[data-fill] {
+    flex: 1;
+  }
+  min-width: 0;
+  & > [data-editor-section-footer] {
+    margin-top: calc(-1 * var(--mui-spacing));
+  }
+}
+
+.indicator.indicator {
+  display: flex;
+  align-items: center;
+  width: 24px;
+  min-height: var(--admin-field-height);
+}
+
+.controls.controls {
+  display: grid;
+  grid-template-columns: var(--admin-field-columns);
+  & > * {
+    grid-column: var(--admin-field-input-column);
+    justify-self: start;
+  }
+  & > :global(.MuiFormControlLabel-root) {
+    margin: 0;
+  }
+}
+
+.row.row {
+  min-width: 0;
+  width: 100%;
+  container-type: inline-size;
+  & :is(:global(.MuiTextField-root):has(> :global(.MuiInputLabel-root)), [data-editor-control]) {
+    display: grid;
+    grid-template-columns: var(--admin-field-columns);
+    align-items: start;
+    > :is(:global(.MuiInputLabel-root), [data-editor-label]) {
+      grid-column: 1;
+      grid-row: 1;
+      padding-block-start: var(--admin-field-label-inset);
+      overflow-wrap: anywhere;
+    }
+    > :is(:global(.MuiInputBase-root), [data-editor-input]) {
+      grid-column: var(--admin-field-input-column);
+      grid-row: var(--admin-field-control-row);
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    > :global(.MuiFormHelperText-root) {
+      grid-column: var(--admin-field-input-column) / -1;
+      grid-row: var(--admin-field-helper-row);
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    &:has(> :global(.MuiFormHelperText-root)) {
+      grid-template-rows: max-content auto;
+      > :is(:global(.MuiInputLabel-root), [data-editor-label]) {
+        grid-row: var(--admin-field-label-row);
+      }
+    }
+    :global(.MuiSelect-outlined):not(:global(.MuiSelect-multiple)) {
+      white-space: var(--admin-field-select-wrap);
+      height: var(--admin-field-select-height);
+    }
+  }
+  &[data-hidden-label] :is(:global(.MuiInputLabel-root), [data-editor-label]) {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    clip-path: inset(50%);
+  }
+  & [data-editor-field-actions] {
+    margin-inline-start: var(--admin-field-input-offset);
+  }
+}
+.readOnly.readOnly {
+  gap: var(--mui-spacing);
+  margin: 0;
+  --admin-read-only-row-height: var(--admin-field-height);
+}
+.readOnly,
+.layout {
+  --admin-field-columns: minmax(0, 1fr);
+  --admin-field-input-column: 1;
+  --admin-field-input-offset: 0px;
+  --admin-indicated-columns: 24px 8px minmax(0, 1fr);
+  --admin-indicated-label-column: 1/-1;
+  --admin-indicated-label-padding: 0px;
+  --admin-indicated-input-column: 3;
+  --admin-indicator-column: 1;
+  --admin-indicator-align: stretch;
+  --admin-indicated-field-gap: var(--admin-field-helper-gap);
+  --admin-field-label-inset: 0px;
+  --admin-field-label-row: 1;
+  --admin-field-control-row: 2;
+  --admin-field-helper-row: 3;
+  --admin-field-select-height: auto;
+  --admin-field-select-wrap: normal;
+  --admin-control-width: var(--admin-form-input, var(--admin-form-standard-width));
+}
+.layout.layout {
+  min-width: 0;
+  &[data-hidden-label] {
+    --admin-field-columns: minmax(
+        0,
+        min(100%, var(--admin-form-input, var(--admin-form-standard-width)))
+      )
+      minmax(0, 1fr);
+    --admin-field-control-row: 1;
+    --admin-field-helper-row: 2;
+  }
+  &[data-indicated] > [data-editor-field-indicator]:empty {
+    display: none;
+  }
+  &[data-indicated]:has(> [data-editor-field-indicator]:not(:empty)) {
+    display: grid;
+    grid-template-columns: var(--admin-indicated-columns);
+    align-items: start;
+    > [data-editor-field-indicator] {
+      align-self: var(--admin-indicator-align);
+      grid-column: var(--admin-indicator-column);
+      grid-row: var(--admin-field-control-row);
+      margin-top: var(--admin-indicated-field-gap);
+    }
+    :global(.MuiTextField-root):has(> :global(.MuiInputLabel-root)) {
+      display: contents;
+      > :global(.MuiInputLabel-root) {
+        grid-column: var(--admin-indicated-label-column);
+        grid-row: 1;
+        padding-inline-end: var(--admin-indicated-label-padding);
+      }
+      > :global(.MuiInputBase-root) {
+        grid-column: var(--admin-indicated-input-column);
+        margin-top: var(--admin-indicated-field-gap);
+      }
+      > :global(.MuiFormHelperText-root) {
+        grid-column: var(--admin-indicated-input-column) / -1;
+        margin-top: var(--admin-field-helper-gap);
+      }
+    }
+  }
+}

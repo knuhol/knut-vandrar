@@ -1,14 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 
-import { Applicability } from '@/app/admin/ui/Tags/Applicability'
-import { RelationshipCollection } from '@/app/admin/ui/EntityList/RelationshipCollection'
-import { RelationshipPanel } from '@/app/admin/ui/EntityList/Relations'
-import { IconPicker } from '@/app/admin/ui/IconPicker'
-import { TagRegistry } from '@/app/admin/ui/Tags/TagRegistry'
+import { Applicability } from '@/app/admin/ui/Tags/Applicability/Applicability'
+import { RelationshipCollection } from '@/app/admin/ui/EntityList/RelationshipCollection/RelationshipCollection'
+import { RelationshipPanel } from '@/app/admin/ui/EntityList/Relations/Relations'
+import { IconPicker } from '@/app/admin/ui/IconPicker/IconPicker'
+import { TagRegistry } from '@/app/admin/ui/Tags/TagRegistry/TagRegistry'
 import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
-import { OrderedTable } from '@/app/admin/ui/OrderedTable'
-import { TagSelector, useTagOptions, type TagChoice } from '@/app/admin/ui/Tags/TagSelector'
+import { OrderedTable } from '@/app/admin/ui/OrderedTable/OrderedTable'
+import {
+  TagSelector,
+  useTagOptions,
+  type TagChoice,
+} from '@/app/admin/ui/Tags/TagSelector/TagSelector'
 import type { RegistryListingRow, TagDefinition, TagScope } from '@/admin/tags'
 
 function response(items: unknown[]) {
@@ -398,7 +402,9 @@ test('icon selection displays the identifier inline and associates validation wi
   expect(choose).toHaveAccessibleDescription(/Icon.*Required.*mountain.*Check the icon/)
   await act(async () => {
     fireEvent.click(choose)
-    await import(/* webpackChunkName: 'admin-icon-picker' */ '@/app/admin/ui/IconPickerDialog')
+    await import(
+      /* webpackChunkName: 'admin-icon-picker' */ '@/app/admin/ui/IconPickerDialog/IconPickerDialog'
+    )
   })
   const picker = screen.getByRole('dialog', { name: 'Choose an icon' })
   fireEvent.change(within(picker).getByRole('textbox', { name: 'Search icons' }), {

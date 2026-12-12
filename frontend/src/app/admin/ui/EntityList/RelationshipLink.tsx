@@ -1,4 +1,4 @@
-import { DirectoryLink } from './DirectoryParts'
+import { DirectoryLink } from './DirectoryParts/DirectoryParts'
 import messages from '@/admin/messages/en.json'
 import { entityHref } from '@/admin/routes'
 

@@ -1,0 +1,15 @@
+.alert.alert {
+  white-space: pre-wrap;
+}
+
+.details.details {
+  margin: 0;
+  padding: calc(2 * var(--mui-spacing));
+  background-color: var(--mui-palette-background-paper);
+  border-radius: var(--mui-shape-borderRadius);
+  font-family: monospace;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}

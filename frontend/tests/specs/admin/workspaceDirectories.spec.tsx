@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import type { AdminListItem, Relation } from '@/admin/listings'
-import { CollectionDirectory } from '@/app/admin/ui/EntityList/CollectionDirectory'
-import { Hikes } from '@/app/admin/ui/EntityList/Hikes'
-import { Pages } from '@/app/admin/ui/EntityList/Pages'
-import { LocationRow } from '@/app/admin/ui/Locations/LocationRow'
+import { CollectionDirectory } from '@/app/admin/ui/EntityList/CollectionDirectory/CollectionDirectory'
+import { Hikes } from '@/app/admin/ui/EntityList/Hikes/Hikes'
+import { Pages } from '@/app/admin/ui/EntityList/Pages/Pages'
+import { LocationRow } from '@/app/admin/ui/Locations/LocationRow/LocationRow'
 
 const item = (id: string, title: string, fields: Partial<AdminListItem> = {}): AdminListItem => ({
   id,

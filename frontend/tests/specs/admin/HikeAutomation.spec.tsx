@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { HikeAutomation, HikeAutomationIndicator } from '@/app/admin/ui/HikeAutomationIndicator'
-import { EditorSection } from '@/app/admin/ui/EditorSection'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
-import { HikeDates } from '@/app/admin/ui/HikeDates'
+import {
+  HikeAutomation,
+  HikeAutomationIndicator,
+} from '@/app/admin/ui/HikeAutomationIndicator/HikeAutomationIndicator'
+import { EditorSection } from '@/app/admin/ui/EditorSection/EditorSection'
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
+import { HikeDates } from '@/app/admin/ui/HikeDates/HikeDates'
 import { canPopulateHikeField, sectionAutomationEnabled } from '@/admin/hikeAutomation'
 import messages from '@/admin/messages/en.json'
 import { schemaFor } from '@/admin/resources'

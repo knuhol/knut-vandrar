@@ -1,0 +1,6 @@
+.menuAction {
+  min-height: var(--admin-touch-target);
+  &[data-destructive] {
+    color: var(--mui-palette-error-light);
+  }
+}

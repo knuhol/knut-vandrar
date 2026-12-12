@@ -1,0 +1,17 @@
+.reviewHeading {
+  margin-right: auto;
+}
+.reviewStage {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.editor {
+  gap: var(--mui-spacing);
+}
+
+.stageSelection {
+  gap: calc(1.5 * var(--mui-spacing));
+  flex-wrap: wrap;
+  align-items: center;
+}

@@ -1,0 +1,11 @@
+.badge.badge {
+  width: fit-content;
+  & [data-reserved-label]::before {
+    content: attr(data-reserved-label);
+  }
+  background-color: var(--mui-admin-persistence-unsaved);
+  color: var(--mui-palette-common-black);
+  &[data-reserved] {
+    visibility: hidden;
+  }
+}

@@ -1,0 +1,6 @@
+// Leave room for two 480px form groups, both panel insets, and the 224px index.
+@mixin side-index {
+  @container (min-width: 1316px) {
+    @content;
+  }
+}

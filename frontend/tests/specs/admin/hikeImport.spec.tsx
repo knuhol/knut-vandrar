@@ -7,8 +7,8 @@ import { record, type Json } from '@/admin/resources'
 import { HikeDatasets, useHikeDatasets } from '@/app/admin/ui/HikeDatasets'
 import { SectionSave } from '@/app/admin/ui/SectionSave'
 import { HikeImport, HikeTemplateUpload } from '@/app/admin/ui/HikeImport'
-import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
-import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
+import { DraftOwner } from '@/app/admin/ui/PersistenceControls/PersistenceControls'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation/AdminConfirmation'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 

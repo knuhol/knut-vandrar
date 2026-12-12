@@ -1,0 +1,12 @@
+.flag.flag {
+  margin-right: calc(0.5 * var(--mui-spacing));
+}
+
+.native.native textarea {
+  field-sizing: content;
+  min-block-size: var(--admin-min-rows);
+  max-block-size: var(--admin-max-rows, none);
+}
+.flagged.flagged {
+  padding-inline-start: 0;
+}

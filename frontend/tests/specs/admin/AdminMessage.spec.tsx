@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 
-import { AdminMessage } from '@/app/admin/ui/AdminMessage'
+import { AdminMessage } from '@/app/admin/ui/AdminMessage/AdminMessage'
 
 describe('AdminMessage', () => {
   test.each([

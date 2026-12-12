@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
-import { ReferenceField } from '@/app/admin/ui/ReferenceField'
+import { ReferenceField } from '@/app/admin/ui/ReferenceField/ReferenceField'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 

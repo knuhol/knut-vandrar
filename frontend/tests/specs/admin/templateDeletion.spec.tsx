@@ -4,7 +4,7 @@ import { api, type ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
 import type { Json } from '@/admin/resources'
-import { TrackCollections } from '@/app/admin/ui/TrackCollections'
+import { TrackCollections } from '@/app/admin/ui/TrackCollections/TrackCollections'
 import { useAdminNavigate } from '@/app/admin/ui/useAdminNavigate'
 
 jest.mock('@/admin/client', () => ({

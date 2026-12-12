@@ -1,0 +1,21 @@
+.months.months {
+  flex-wrap: wrap;
+  gap: 4px;
+  & > button {
+    width: 44px;
+    height: var(--admin-field-height);
+    padding: 0;
+  }
+}
+
+.selected.selected {
+  &[data-enabled] {
+    display: none;
+  }
+}
+
+.unselected.unselected {
+  &:not([data-enabled]) {
+    display: none;
+  }
+}

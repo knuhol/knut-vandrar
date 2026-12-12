@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-import { EditorSection } from '@/app/admin/ui/EditorSection'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
+import { EditorSection } from '@/app/admin/ui/EditorSection/EditorSection'
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
 import { invalidFields, revealIssues } from '@/app/admin/ui/SectionSave'
 
 test('application validation opens and focuses the first invalid section, then advances after correction', async () => {

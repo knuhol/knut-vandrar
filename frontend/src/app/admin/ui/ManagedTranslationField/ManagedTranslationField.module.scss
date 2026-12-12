@@ -1,0 +1,118 @@
+.container.container {
+  container: translationComparison / inline-size;
+  min-width: 0;
+}
+
+.columns.columns {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  &[data-visible] {
+    @container translationComparison (min-width: 656px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+.field.field {
+  min-width: 0;
+}
+
+.reading.reading {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  &[data-long] {
+    max-height: 20lh;
+    overflow-y: auto;
+  }
+}
+
+.translation.translation {
+  gap: calc(0.75 * var(--mui-spacing));
+  min-width: 0;
+  width: 100%;
+}
+
+.actions.actions {
+  gap: calc(0.5 * var(--mui-spacing));
+  align-items: center;
+  margin-left: auto;
+}
+
+.translate.translate {
+  &:not([data-source]) {
+    visibility: visible;
+  }
+  &[data-source] {
+    visibility: hidden;
+  }
+}
+
+.flag {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  &[data-outline] {
+    outline: 2px solid var(--admin-flag-color);
+  }
+  &[data-outline='dashed'] {
+    outline-style: dashed;
+  }
+  & > span {
+    margin: 0;
+  }
+  &[data-active] {
+    animation: processing 1.4s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &[data-active] {
+      animation: none;
+    }
+  }
+}
+@keyframes processing {
+  50% {
+    opacity: 0.45;
+  }
+}
+.frame.frame,
+.flagButton.flagButton {
+  display: grid;
+  place-items: center;
+  width: var(--admin-field-height);
+  height: var(--admin-field-height);
+  flex: none;
+  box-sizing: border-box;
+  border-bottom: 2px solid transparent;
+  &[data-compact] {
+    width: 28px;
+    height: 28px;
+  }
+  &[data-selected] {
+    border-color: var(--mui-palette-primary-main);
+  }
+}
+.flagButton.flagButton {
+  border-radius: 0;
+  padding: 0;
+}
+
+.heading {
+  justify-content: space-between;
+  gap: var(--mui-spacing);
+  align-items: center;
+}
+
+.textColumn {
+  gap: calc(0.5 * var(--mui-spacing));
+}
+
+.fields {
+  gap: var(--mui-spacing);
+}
+
+.footer {
+  gap: var(--mui-spacing);
+}

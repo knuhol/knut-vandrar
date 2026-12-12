@@ -1,0 +1,44 @@
+.actions.actions {
+  flex-wrap: wrap;
+  &[data-align-start] {
+    align-items: flex-start;
+  }
+  align-items: center;
+  &[data-distribute] {
+    justify-content: space-between;
+  }
+  gap: calc(1.5 * var(--mui-spacing));
+  &:not([data-inline]) {
+    padding-top: calc(2 * var(--mui-spacing));
+  }
+  &[data-inline] {
+    padding-top: 0;
+  }
+}
+
+.group.group {
+  gap: var(--mui-spacing);
+  align-self: flex-start;
+  flex: 1 0 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.message.message {
+  gap: calc(0.75 * var(--mui-spacing));
+  inline-size: 0;
+  min-inline-size: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.action.action {
+  &[data-developer] {
+    color: var(--developer-accent);
+    border-color: currentColor;
+  }
+}
+
+.explanation {
+  gap: var(--mui-spacing);
+}

@@ -1,0 +1,51 @@
+@use '../editor-layout';
+.container.container {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.workspace.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mui-spacing);
+  --admin-section-scroll-margin: calc(var(--admin-editor-sticky-top, 0px) + 48px + 8px);
+  @include editor-layout.side-index {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) 224px;
+    --admin-section-scroll-margin: 8px;
+  }
+  &:not([data-header]) {
+    @include editor-layout.side-index {
+      grid-template-areas: 'body sections';
+    }
+  }
+  &[data-header] {
+    @include editor-layout.side-index {
+      grid-template-areas: 'header header' 'body sections';
+    }
+  }
+}
+
+.header.header {
+  grid-area: header;
+  min-width: 0;
+}
+
+.body.body {
+  grid-area: body;
+  &[data-sequential-navigation] {
+    overflow-anchor: none;
+  }
+}
+
+.numbered.numbered {
+  counter-reset: hike-section;
+}
+
+.sectionList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mui-spacing);
+  min-width: 0;
+}

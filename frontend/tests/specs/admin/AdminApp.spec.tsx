@@ -1,9 +1,9 @@
 import type * as ReactModule from 'react'
 import { duration } from '@mui/material/styles'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type * as TranslationFieldModule from '@/app/admin/ui/ManagedTranslationField'
-import type * as HikeFieldsModule from '@/app/admin/ui/HikeWorkspace/HikeFields'
-import type * as SectionModule from '@/app/admin/ui/EditorSection'
+import type * as TranslationFieldModule from '@/app/admin/ui/ManagedTranslationField/ManagedTranslationField'
+import type * as HikeFieldsModule from '@/app/admin/ui/HikeWorkspace/HikeFields/HikeFields'
+import type * as SectionModule from '@/app/admin/ui/EditorSection/EditorSection'
 import type * as AdminClientModule from '@/admin/client'
 
 import { AdminApp } from '@/app/admin/ui/AdminApp'
@@ -38,16 +38,16 @@ jest.mock('@/admin/client', () => ({
   api: jest.fn(),
   dataProvider: {},
 }))
-jest.mock('@/app/admin/ui/Fields', () => ({
+jest.mock('@/app/admin/ui/Fields/Fields', () => ({
   Fields: () => <div>Fields</div>,
 }))
-jest.mock('@/app/admin/ui/HikeWorkspace/HikeFields', () => {
+jest.mock('@/app/admin/ui/HikeWorkspace/HikeFields/HikeFields', () => {
   const { useContext } = jest.requireActual<typeof ReactModule>('react')
   const { ManagedTranslationScope } = jest.requireActual<typeof TranslationFieldModule>(
-    '@/app/admin/ui/ManagedTranslationField',
+    '@/app/admin/ui/ManagedTranslationField/ManagedTranslationField',
   )
   const actual = jest.requireActual<typeof HikeFieldsModule>(
-    '@/app/admin/ui/HikeWorkspace/HikeFields',
+    '@/app/admin/ui/HikeWorkspace/HikeFields/HikeFields',
   )
   return {
     HikeFields: function HikeFields({
@@ -68,8 +68,10 @@ jest.mock('@/app/admin/ui/HikeWorkspace/HikeFields', () => {
     },
   }
 })
-jest.mock('@/app/admin/ui/GalleryEditor', () => {
-  const { EditorSection } = jest.requireActual<typeof SectionModule>('@/app/admin/ui/EditorSection')
+jest.mock('@/app/admin/ui/GalleryEditor/GalleryEditor', () => {
+  const { EditorSection } = jest.requireActual<typeof SectionModule>(
+    '@/app/admin/ui/EditorSection/EditorSection',
+  )
   return {
     GalleryEditor: () => (
       <EditorSection sectionId="gallery" title="Photos">
@@ -78,11 +80,11 @@ jest.mock('@/app/admin/ui/GalleryEditor', () => {
     ),
   }
 })
-jest.mock('@/app/admin/ui/AchievementsEditor', () => ({
+jest.mock('@/app/admin/ui/AchievementsEditor/AchievementsEditor', () => ({
   AchievementsEditor: () => <div>Achievement editor</div>,
 }))
-jest.mock('@/app/admin/ui/Translations', () => ({ TranslationRequest: () => null }))
-jest.mock('@/app/admin/ui/ImagePreview', () => ({
+jest.mock('@/app/admin/ui/Translations/Translations', () => ({ TranslationRequest: () => null }))
+jest.mock('@/app/admin/ui/ImagePreview/ImagePreview', () => ({
   ImagePreview: ({ src, onError }: { src: string; onError: () => void }) => (
     <button type="button" data-src={src} onClick={onError}>
       Simulate preview failure

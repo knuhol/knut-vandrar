@@ -1,0 +1,23 @@
+.status {
+  --field-information-accent: var(--developer-accent);
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+  align-items: center;
+}
+.speed {
+  color: var(--developer-accent);
+}
+.action {
+  &:not(:global(.Mui-disabled)) {
+    color: var(--developer-accent);
+    border-color: currentColor;
+  }
+  &:global(.Mui-disabled) {
+    border-style: dashed;
+  }
+}
+
+.actions {
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+}
