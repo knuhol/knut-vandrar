@@ -194,7 +194,7 @@ export function DirectoryGroup({
   children: ReactNode
 }) {
   return (
-    <Stack component="section" aria-label={title} spacing={0.75}>
+    <Stack component="section" aria-label={title} className={styles.group}>
       <Typography component="h2" variant="h6" className={styles.groupHeading}>
         {entity && <EntityIcon entity={entity} size={21} />}
         {title}

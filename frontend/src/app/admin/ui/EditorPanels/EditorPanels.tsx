@@ -212,7 +212,8 @@ export function Panel({
         '--admin-panel-surface': surface,
         '--admin-panel-accent': accent,
         '--admin-required-field-accent': entity ? accent : 'var(--admin-default-field-accent)',
-        '--admin-panel-heading': entity && !inset ? entityHeadingColor(entity) : undefined,
+        '--admin-panel-heading':
+          entity && !inset ? entityHeadingColor(entity) : 'var(--mui-palette-text-primary)',
       }}
     >
       {hasExplanation ? (

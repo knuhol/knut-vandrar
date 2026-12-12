@@ -161,28 +161,28 @@ function missingTranslationUnit(item: TranslationUnit) {
 
 export function flagState(item?: TranslationUnit, anticipated = false) {
   if (item?.processing === 'failed') {
-    return { label: item.failure || m.failed, color: 'error.main' }
+    return { label: item.failure || m.failed, color: 'var(--mui-palette-error-main)' }
   }
   if (item?.processing) {
-    return { label: m[item.processing], color: 'primary.main', active: true }
+    return { label: m[item.processing], color: 'var(--mui-palette-primary-main)', active: true }
   }
   if (item && missingTranslationUnit(item)) {
     return {
       label: item.missing_policy === 'required' ? m.requiredMissing : m.missing,
-      color: 'warning.main',
+      color: 'var(--mui-palette-warning-main)',
     }
   }
   if (item?.retranslation_requested) {
-    return { label: m.retranslationRequested, color: 'warning.main' }
+    return { label: m.retranslationRequested, color: 'var(--mui-palette-warning-main)' }
   }
   if (item?.freshness === 'outdated') {
-    return { label: m.outdated, color: 'warning.main' }
+    return { label: m.outdated, color: 'var(--mui-palette-warning-main)' }
   }
   if (anticipated) {
-    return { label: m.anticipatedOutdated, color: 'warning.main', dashed: true }
+    return { label: m.anticipatedOutdated, color: 'var(--mui-palette-warning-main)', dashed: true }
   }
   if (item?.availability === 'available' && !item.approved) {
-    return { label: m.review, color: 'info.main' }
+    return { label: m.review, color: 'var(--mui-palette-info-main)' }
   }
   return undefined
 }

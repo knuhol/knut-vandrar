@@ -106,8 +106,9 @@
   margin: 0;
   --admin-read-only-row-height: var(--admin-field-height);
 }
-.readOnly,
-.layout {
+// Inherit the stacked defaults. Responsive values from the MUI layer apply on the child.
+.container,
+.row {
   --admin-field-columns: minmax(0, 1fr);
   --admin-field-input-column: 1;
   --admin-field-input-offset: 0px;
