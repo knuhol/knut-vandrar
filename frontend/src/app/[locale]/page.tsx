@@ -2,10 +2,11 @@ import { hasLocale } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
 
+import styles from './Home.module.scss'
 import { FeaturedFilm } from './components/FeaturedFilm/FeaturedFilm'
 import { HomeContent } from './components/HomeContent/HomeContent'
 import { Hero } from './components/Hero/Hero'
-import { LanguageNotice } from './components/LanguageNotice'
+import { LanguageNotice } from './components/LanguageNotice/LanguageNotice'
 
 import { languageNoticeParameter, missingHikeTranslation } from '@/i18n/languageNotice'
 import { routing } from '@/i18n/routing'
@@ -102,7 +103,7 @@ export default async function Home({ params, searchParams }: Props) {
             ({ id, hikes }) =>
               hikes.length > 0 && (
                 <section key={id} aria-labelledby={`${id}-heading`}>
-                  <div className="mb-section-content">
+                  <div className={styles.sectionHeading}>
                     <Heading as="h2" id={`${id}-heading`} eyebrow={t(`eyebrows.${id}`)}>
                       {t(id)}
                     </Heading>

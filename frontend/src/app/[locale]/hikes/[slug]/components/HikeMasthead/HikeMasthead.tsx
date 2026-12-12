@@ -1,13 +1,13 @@
 import { useTranslations } from 'next-intl'
 
-import styles from './HikeMasthead.module.css'
+import styles from './HikeMasthead.module.scss'
 import { HikeCoverPicture } from './HikeCoverPicture'
 
 import { Heading } from '@/components/Heading/Heading'
 import { Container } from '@/components/Container/Container'
-import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
+import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
-import { HikeStats } from '@/app/[locale]/components/HikeStats'
+import { HikeStats } from '@/app/[locale]/components/HikeStats/HikeStats'
 import { hasCompleteHikeStats } from '@/hiking/stats'
 import { hikeCoverSources } from '@/api/images'
 import type { Hike } from '@/api/hikes'
@@ -19,26 +19,17 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
   const covers = hikeCoverSources(hike)
 
   return (
-    <header
-      className={`${styles.landscape} relative isolate flex items-end overflow-hidden bg-forest text-cream`}
-      data-header-backdrop={covers ? '' : undefined}
-    >
+    <header className={styles.landscape} data-header-backdrop={covers ? '' : undefined}>
       {covers && (
         <HikeCoverPicture key={covers.mobile} covers={covers} title={hike.translation.title} />
       )}
-      <div className={`${styles.shade} pointer-events-none absolute inset-0 -z-10`} />
-      <div className="absolute inset-x-0 top-0 z-10 py-5 tablet:py-7">
+      <div className={styles.shade} />
+      <div className={styles.breadcrumbBar}>
         <Container>
-          <nav
-            aria-label={t('breadcrumbs')}
-            className="links-on-dark inline-flex max-w-full text-sm text-cream"
-          >
-            <ol className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <nav aria-label={t('breadcrumbs')} className={styles.breadcrumb}>
+            <ol className={styles.breadcrumbItems}>
               <li>
-                <Link
-                  href="/hikes"
-                  className="text-cream no-underline decoration-2 hover:underline focus-visible:underline"
-                >
+                <Link href="/hikes" className={styles.breadcrumbLink}>
                   {t('hikes')}
                 </Link>
               </li>
@@ -49,9 +40,9 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
         </Container>
       </div>
       <Container>
-        <div className="content-enter pt-32 pb-12 tablet:pt-40 tablet:pb-16">
-          <div className="mb-5 flex flex-wrap items-center gap-3">
-            <span className={`${styles.status} flex-wrap items-center gap-2`}>
+        <div className={`${styles.content} content-enter`}>
+          <div className={styles.badges}>
+            <span className={styles.status}>
               {hike.published === false && (
                 <PublicHikeStatus appearance="inverted" status="draft" />
               )}
@@ -68,11 +59,9 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
           <Heading tone="inverse" eyebrow={hike.translation.geographic_label}>
             {hike.translation.title || t('untitledHike')}
           </Heading>
-          {hike.translation.tagline && (
-            <p className="page-lead text-cream">{hike.translation.tagline}</p>
-          )}
+          {hike.translation.tagline && <p className={styles.lead}>{hike.translation.tagline}</p>}
           {hasCompleteStats && (
-            <div className="mt-8">
+            <div className={styles.stats}>
               <HikeStats hike={hike} variant="cover" />
             </div>
           )}

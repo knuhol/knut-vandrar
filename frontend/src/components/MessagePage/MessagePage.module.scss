@@ -1,0 +1,59 @@
+.background {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  overflow: hidden;
+  background-color: var(--color-cream);
+  padding: calc(var(--spacing) * 6);
+  text-align: center;
+  @include viewport.from(tablet) {
+    padding: calc(var(--spacing) * 12);
+  }
+}
+.panel {
+  width: 100%;
+  max-width: calc(var(--spacing) * 255);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-beige);
+  background-color: var(--color-paper);
+  padding: calc(var(--spacing) * 8);
+  box-shadow: var(--shadow-lg);
+  @include viewport.from(tablet) {
+    padding: calc(var(--spacing) * 16);
+  }
+}
+.code {
+  margin-block-end: calc(var(--spacing) * 3);
+  font-family: var(--font-statistic);
+  font-size: var(--text-6xl);
+  line-height: var(--leading-tight);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-forest);
+}
+.heading {
+  margin-block-end: var(--spacing-heading-copy);
+}
+.description {
+  margin-inline: auto;
+  margin-block-end: var(--spacing-copy-action);
+  max-width: var(--container-reading);
+  color: var(--color-muted);
+}
+
+.background::before,
+.background::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+}
+
+.background::before {
+  background: url('/brand/forest.svg') center / cover no-repeat;
+}
+
+.background::after {
+  background-color: color-mix(in oklab, var(--color-cream) 30%, transparent);
+}

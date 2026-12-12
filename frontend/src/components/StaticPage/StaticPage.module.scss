@@ -1,0 +1,7 @@
+.article {
+  max-width: var(--container-reading);
+  padding-block: var(--spacing-public-section-mobile);
+  @include viewport.from(tablet) {
+    padding-block: var(--spacing-section-block);
+  }
+}

@@ -1,0 +1,67 @@
+.badge {
+  font-family: var(--font-statistic);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-bold);
+  --badge-surface: var(--color-badge-lifecycle-surface);
+  --badge-border: var(--color-badge-lifecycle-border);
+  --badge-ink: var(--color-badge-lifecycle-ink);
+  --badge-inverse-surface: var(--color-badge-lifecycle-inverse-surface);
+  --badge-inverse-border: var(--color-badge-lifecycle-inverse-border);
+  --badge-inverse-ink: var(--color-badge-lifecycle-inverse-ink);
+  display: inline-flex;
+  width: max-content;
+  min-height: var(--spacing-status-height);
+  align-items: center;
+  gap: var(--spacing-status-gap);
+  padding-block: var(--spacing);
+  padding-inline: calc(var(--spacing) * 2);
+  border-radius: var(--radius-status);
+  box-shadow: inset 0 0 0 0.75px var(--badge-border);
+  background: var(--badge-surface);
+  color: var(--badge-ink);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.badge[data-status='draft'] {
+  --badge-surface: var(--color-badge-draft-surface);
+  --badge-border: var(--color-badge-draft-border);
+  --badge-ink: var(--color-badge-draft-ink);
+  --badge-inverse-surface: var(--color-badge-draft-inverse-surface);
+  --badge-inverse-border: var(--color-badge-draft-inverse-border);
+  --badge-inverse-ink: var(--color-badge-draft-inverse-ink);
+}
+
+.badge[data-status='live'] {
+  --badge-surface: var(--color-badge-live-surface);
+  --badge-border: var(--color-badge-live-border);
+  --badge-ink: var(--color-badge-live-ink);
+  --badge-inverse-surface: var(--color-badge-live-inverse-surface);
+  --badge-inverse-border: var(--color-badge-live-inverse-border);
+  --badge-inverse-ink: var(--color-badge-live-inverse-ink);
+}
+
+.badge[data-appearance='inverted'] {
+  background: var(--badge-inverse-surface);
+  box-shadow: inset 0 0 0 0.75px var(--badge-inverse-border);
+  color: var(--badge-inverse-ink);
+}
+
+.badge[data-status='live'][data-appearance='inverted'] {
+  --live-dot-color: var(--color-badge-live-inverse-dot);
+}
+
+.label {
+  display: block;
+  transform: translateY(var(--status-label-offset, var(--offset-status-label)));
+}
+
+.baseline {
+  display: inline-block;
+}
+
+.icon {
+  inline-size: calc(var(--spacing) * 4);
+  block-size: calc(var(--spacing) * 4);
+  flex-shrink: 0;
+}

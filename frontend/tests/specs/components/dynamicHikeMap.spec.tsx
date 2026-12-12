@@ -468,27 +468,30 @@ test('updates the tracking interval readout as the latest point ages', async () 
       return Promise.resolve()
     })
     const normal = screen.getByText('Next expected update: 15 / 10 min')
-    expect(normal).not.toHaveClass('text-status-warning-ink')
-    expect(normal).not.toHaveClass('text-status-error-ink')
+    expect(normal.closest('[data-freshness]')).toHaveAttribute('data-freshness', 'recent')
     expect(screen.queryByText('Tracking update overdue')).not.toBeInTheDocument()
 
     await act(() => jest.advanceTimersByTimeAsync(60_000))
     expect(screen.getByText('Tracking update overdue')).toBeVisible()
-    expect(
-      screen.getByText('16 / 10 min').closest('.text-status-warning-ink, .text-status-error-ink'),
-    ).toHaveClass('text-status-warning-ink')
+    expect(screen.getByText('16 / 10 min').closest('[data-freshness]')).toHaveAttribute(
+      'data-freshness',
+      'overdue',
+    )
     await act(() => jest.advanceTimersByTimeAsync(4 * 60_000))
-    expect(
-      screen.getByText('20 / 10 min').closest('.text-status-warning-ink, .text-status-error-ink'),
-    ).toHaveClass('text-status-warning-ink')
+    expect(screen.getByText('20 / 10 min').closest('[data-freshness]')).toHaveAttribute(
+      'data-freshness',
+      'overdue',
+    )
     await act(() => jest.advanceTimersByTimeAsync(60_000))
-    expect(
-      screen.getByText('21 / 10 min').closest('.text-status-warning-ink, .text-status-error-ink'),
-    ).toHaveClass('text-status-error-ink')
+    expect(screen.getByText('21 / 10 min').closest('[data-freshness]')).toHaveAttribute(
+      'data-freshness',
+      'stale',
+    )
     await act(() => jest.advanceTimersByTimeAsync(10 * 60_000))
-    expect(
-      screen.getByText('31 / 10 min').closest('.text-status-warning-ink, .text-status-error-ink'),
-    ).toHaveClass('text-status-error-ink')
+    expect(screen.getByText('31 / 10 min').closest('[data-freshness]')).toHaveAttribute(
+      'data-freshness',
+      'stale',
+    )
   } finally {
     mockReadProgress.mockReset()
     jest.useRealTimers()

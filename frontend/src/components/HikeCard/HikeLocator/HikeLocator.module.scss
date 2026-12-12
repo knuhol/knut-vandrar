@@ -1,3 +1,5 @@
+@use 'public-landscapes' as landscape;
+
 .locator {
   position: relative;
   display: grid;
@@ -10,9 +12,7 @@
 }
 
 .locator::before {
-  background-image: var(--image-photo-collage);
-  background-position: center;
-  background-repeat: no-repeat;
+  @include landscape.photo-collage;
   position: absolute;
   inset: 0;
   background-size: var(--scale-hike-locator-collage) auto;

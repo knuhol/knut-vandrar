@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { CollageArtwork } from './CollageArtwork'
-import styles from './CollageHero.module.css'
+import styles from './CollageHero.module.scss'
 
 export function CollageHero({
   children,

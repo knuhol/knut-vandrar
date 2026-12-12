@@ -7,7 +7,7 @@ import { IconArrowLeft, IconArrowRight } from '@tabler/icons-react'
 
 import { useHikeActivity } from '../HikeActivity'
 import { useReadingNavigation } from '../ReadingNavigation'
-import styles from './SiteHeader.module.css'
+import styles from './SiteHeader.module.scss'
 
 export function SiteHeader({
   brand,
@@ -92,25 +92,21 @@ export function SiteHeader({
     <header
       ref={header}
       data-site-header
-      className={`${styles.surface} ${active ? styles.hasContextualNavigation : ''} ${showHikeAction ? styles.hasHikeAction : ''} sticky top-0 z-40 border-b border-beige bg-cream shadow-sm`}
+      className={`${styles.surface} ${active ? styles.hasContextualNavigation : ''} ${showHikeAction ? styles.hasHikeAction : ''}`}
     >
-      <div
-        className={`${styles.frame} mx-auto flex max-w-page items-center px-4 py-(--header-block-padding) tablet:px-8`}
-      >
-        <div
-          className={`${styles.brand} relative h-(--spacing-header-brand-height) w-47.5 shrink-0 tablet:w-64 desktop:w-80`}
-        >
+      <div className={styles.frame}>
+        <div className={styles.brand}>
           <div className={styles.brandFull}>{brand}</div>
           <div className={styles.brandIcon}>{brandIcon ?? brand}</div>
         </div>
-        {showHikeAction && <div className="shrink-0">{hikeAction}</div>}
+        {showHikeAction && <div className={styles.hikeAction}>{hikeAction}</div>}
         {/* A clipped track can slide without becoming a second horizontal scroll container. */}
-        <div className="min-w-0 flex-1 overflow-clip">
+        <div className={styles.viewport}>
           <div className={`${styles.track} ${reading ? styles.trackReading : ''}`}>
             <div
               inert={reading}
               aria-hidden={reading ? true : undefined}
-              className={`${styles.pane} ${reading ? styles.inactive : ''} flex min-w-0 items-center justify-end`}
+              className={`${styles.pane} ${styles.mainPane} ${reading ? styles.inactive : ''}`}
             >
               {navigation}
               {languages}
@@ -120,7 +116,7 @@ export function SiteHeader({
               id="header-submenu"
               inert={!reading}
               aria-hidden={!reading ? true : undefined}
-              className={`${styles.pane} ${styles.readingPane} ${!reading ? styles.inactive : ''} flex justify-center tablet:justify-end`}
+              className={`${styles.pane} ${styles.readingPane} ${!reading ? styles.inactive : ''}`}
             />
           </div>
         </div>
@@ -135,12 +131,12 @@ export function SiteHeader({
           onClick={() => {
             setSiteMenuOpen(!siteMenuOpen)
           }}
-          className={`${styles.switcher} ${!active ? styles.switcherHidden : ''} grid size-(--spacing-header-switcher) shrink-0 cursor-pointer place-items-center text-forest hover:text-forest-dark`}
+          className={`${styles.switcher} ${!active ? styles.switcherHidden : ''}`}
         >
           {reading ? (
-            <IconArrowRight className="size-5" aria-hidden="true" />
+            <IconArrowRight className={styles.switchIcon} aria-hidden="true" />
           ) : (
-            <IconArrowLeft className="size-5" aria-hidden="true" />
+            <IconArrowLeft className={styles.switchIcon} aria-hidden="true" />
           )}
         </button>
       </div>

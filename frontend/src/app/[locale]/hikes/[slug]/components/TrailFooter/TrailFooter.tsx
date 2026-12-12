@@ -1,13 +1,7 @@
 import type { ReactNode } from 'react'
 
-import styles from './TrailFooter.module.css'
+import styles from './TrailFooter.module.scss'
 
 export function TrailFooter({ children }: { children: ReactNode }) {
-  return (
-    <div
-      className={`${styles.surface} relative bg-forest-soft py-public-section-mobile tablet:py-section-block`}
-    >
-      {children}
-    </div>
-  )
+  return <div className={styles.surface}>{children}</div>
 }

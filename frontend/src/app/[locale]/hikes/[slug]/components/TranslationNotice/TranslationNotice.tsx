@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { IconArrowUpRight, IconChevronDown, IconInfoCircle } from '@tabler/icons-react'
 import { useLocale, useTranslations } from 'next-intl'
 
+import styles from './TranslationNotice.module.scss'
 import { Link } from '@/i18n/navigation'
 import { PageKey, staticPages } from '@/content/staticPages'
 
@@ -43,7 +44,7 @@ export function TranslationNotice() {
   return (
     <div
       ref={ref}
-      className="relative w-fit max-w-full"
+      className={styles.notice}
       onPointerEnter={(event) => {
         if (event.pointerType === 'mouse') {
           setOpen(true)
@@ -62,45 +63,40 @@ export function TranslationNotice() {
     >
       <button
         type="button"
-        className="group inline-flex cursor-pointer items-center gap-2 rounded-sm border border-beige bg-paper px-3 py-2 text-left text-sm text-forest transition-colors duration-(--duration-fast) hover:border-forest-outline focus-visible:border-forest aria-expanded:border-forest-outline aria-expanded:bg-forest-soft"
+        className={styles.trigger}
         aria-expanded={open}
         aria-controls={id}
         onClick={() => {
           setOpen((value) => !value)
         }}
       >
-        <IconInfoCircle className="size-4 shrink-0 text-sage" aria-hidden="true" />
+        <IconInfoCircle className={styles.icon} aria-hidden="true" />
         {t('translationNoticeLabel')}
-        <IconChevronDown
-          className="size-4 shrink-0 transition-transform duration-(--duration-fast) group-aria-expanded:rotate-180"
-          aria-hidden="true"
-        />
+        <IconChevronDown className={styles.chevron} aria-hidden="true" />
       </button>
-      <div
-        id={id}
-        hidden={!open}
-        className="absolute top-full left-0 z-10 w-(--container-popover) max-w-[calc(100vw-var(--spacing)*8)] pt-3"
-      >
-        <div className="overflow-hidden rounded-lg border border-beige border-t-2 border-t-orange bg-paper shadow-lg">
-          <div className="space-y-4 p-5 text-sm leading-relaxed tablet:p-6">
+      <div id={id} hidden={!open} className={styles.popover}>
+        <div className={styles.panel}>
+          <div className={styles.copy}>
             {t.has('translationNoticeTitle') ? (
               <>
-                <p className="font-semibold text-forest">{t('translationNoticeTitle')}</p>
-                <p className="text-muted">{t('translationNoticeDescription')}</p>
+                <p className={styles.title}>{t('translationNoticeTitle')}</p>
+                <p className={styles.description}>{t('translationNoticeDescription')}</p>
               </>
             ) : (
-              <p className="font-semibold text-forest">{t('translationNoticeDescription')}</p>
+              <p className={styles.title}>{t('translationNoticeDescription')}</p>
             )}
-            {locale === 'cs' && <p className="text-muted">{t('translationTerminologyNote')}</p>}
+            {locale === 'cs' && (
+              <p className={styles.description}>{t('translationTerminologyNote')}</p>
+            )}
           </div>
           {locale === 'cs' && (
-            <div className="border-t border-beige bg-cream px-5 py-4 tablet:px-6">
+            <div className={styles.footer}>
               <Link
                 href={staticPages[PageKey.CzechTranslationNotes].href}
-                className="flex items-start justify-between gap-4 text-sm leading-relaxed font-semibold text-forest"
+                className={styles.feedback}
               >
                 <span>{t('translationNotesLink')}</span>
-                <IconArrowUpRight className="mt-1 size-4 shrink-0" aria-hidden="true" />
+                <IconArrowUpRight className={styles.externalIcon} aria-hidden="true" />
               </Link>
             </div>
           )}

@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 
 import { HikeOverviewMap, type MapHike } from './components/HikeOverviewMap/HikeOverviewMap'
-import styles from './HikeCollection.module.css'
+import styles from './HikeCollection.module.scss'
 
 import { getDraftHikeCollection, getHikeCollection, getOngoingHike } from '@/api/hikes'
 import { hikeCoverSources } from '@/api/images'
@@ -13,7 +13,7 @@ import { HikeAnnouncement } from '@/components/HikeCard/HikeAnnouncement'
 import { HikeCardGrid, HikeMapPreview } from '@/components/HikeCard/HikeCard'
 import { HikeSelectionFrame } from '@/components/HikeCard/HikeSelectionFrame'
 import { HikeSelectionProvider } from '@/components/HikeCard/HikeSelection'
-import { SectionNavigation } from '@/components/SectionNavigation'
+import { SectionNavigation } from '@/components/SectionNavigation/SectionNavigation'
 import { StructuredData } from '@/components/StructuredData'
 import {
   collectionDates,
@@ -30,9 +30,6 @@ import { collectionData } from '@/seo/structuredData'
 import { hikesLanguages, hikesPath } from '@/seo/urls'
 
 type Props = { params: Promise<{ locale: string }> }
-const collectionRow =
-  'grid gap-3 desktop:grid-cols-[var(--spacing-hike-year-column)_minmax(0,1fr)] desktop:[&>:last-child]:col-start-2'
-const collectionHeading = 'mb-heading-copy'
 
 function yearRows(groups: HikeYearGroup[], prefix: string, unknownYear: string) {
   return groups.map(([year, hikes]) => ({
@@ -44,10 +41,10 @@ function yearRows(groups: HikeYearGroup[], prefix: string, unknownYear: string) 
 
 function YearRows({ rows }: { rows: ReturnType<typeof yearRows> }) {
   return (
-    <div className={`grid tablet:gap-section-content ${styles.years}`}>
+    <div className={styles.years}>
       {rows.map(({ id, label, hikes }) => (
-        <section key={id} id={id} className={collectionRow} aria-labelledby={`${id}-heading`}>
-          <div className="desktop:pt-hike-selection-top desktop:[&>h3]:trim-heading-start">
+        <section key={id} id={id} className={styles.yearRow} aria-labelledby={`${id}-heading`}>
+          <div className={styles.yearHeading}>
             <Heading as="h3" id={`${id}-heading`} variant="subsection" tone="brand">
               {label}
             </Heading>
@@ -168,7 +165,7 @@ export default async function Hikes({ params }: Props) {
             <Heading as="h1" variant="section" tone="inverse">
               {t('hikes')}
             </Heading>
-            <p className="text-base">{t('hikeCollection.introduction')}</p>
+            <p className={styles.introduction}>{t('hikeCollection.introduction')}</p>
           </>
         }
       />
@@ -181,7 +178,7 @@ export default async function Hikes({ params }: Props) {
             aria-labelledby="draft-hikes-heading"
           >
             <Container>
-              <div className={collectionHeading}>
+              <div className={styles.sectionHeading}>
                 <Heading
                   as="h2"
                   id="draft-hikes-heading"
@@ -218,7 +215,7 @@ export default async function Hikes({ params }: Props) {
             aria-labelledby="planned-hikes-heading"
           >
             <Container>
-              <div className={collectionHeading}>
+              <div className={styles.sectionHeading}>
                 <Heading
                   as="h2"
                   id="planned-hikes-heading"
@@ -234,11 +231,11 @@ export default async function Hikes({ params }: Props) {
         {archive.length > 0 && (
           <section
             id="past-hikes"
-            className={`section-anchor-flush bg-hike-archive ${styles.archive}`}
+            className={`section-anchor-flush ${styles.archive}`}
             aria-labelledby="past-hikes-heading"
           >
             <Container>
-              <div className={collectionHeading}>
+              <div className={styles.sectionHeading}>
                 <Heading
                   as="h2"
                   id="past-hikes-heading"

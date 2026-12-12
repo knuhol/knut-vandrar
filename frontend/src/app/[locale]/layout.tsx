@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { hasLocale, NextIntlClientProvider } from 'next-intl'
 import { notFound } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
+import styles from '../PublicLayout.module.scss'
 import { Analytics } from './components/Analytics/Analytics'
 import { HikeActivityProvider } from '@/components/HikeActivityProvider'
 import { getOngoingHike } from '@/api/hikes'
@@ -14,7 +15,7 @@ import '@/styles/publicLayout.scss'
 import '@/styles/developerTokens.css'
 import { heading, body, numbers } from '@/styles/fonts'
 import { PageMotion } from '@/components/PageMotion'
-import { Footer, Header } from '@/components/Shell'
+import { Footer, Header } from '@/components/Shell/Shell'
 import { routing } from '@/i18n/routing'
 import { StructuredData } from '@/components/StructuredData'
 import { identityData } from '@/seo/structuredData'
@@ -76,9 +77,7 @@ export default async function LocaleLayout({
 
   return (
     <html lang={locale}>
-      <body
-        className={`${heading.variable} ${body.variable} ${numbers.variable} flex min-h-svh flex-col bg-paper font-sans text-lg leading-relaxed text-ink`}
-      >
+      <body className={`${heading.variable} ${body.variable} ${numbers.variable} ${styles.page}`}>
         <NextIntlClientProvider>
           <StructuredData data={identityData(locale)} />
           <PageMotion />
@@ -90,7 +89,7 @@ export default async function LocaleLayout({
               adminPreview={Boolean(adminHeaders)}
             >
               <Header locale={locale} />
-              <main id="content" className="flex min-w-0 flex-1 flex-col">
+              <main id="content" className={styles.content}>
                 {children}
               </main>
             </HikeActivityProvider>

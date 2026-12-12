@@ -6,7 +6,7 @@ import { IconX } from '@tabler/icons-react'
 import type { Map } from 'maplibre-gl'
 
 import { chooserPlacement } from './chooserPlacement'
-import styles from './HikeOverviewMap.module.css'
+import styles from './HikeOverviewMap.module.scss'
 
 export function ClusterChooser({
   anchor,
@@ -147,7 +147,7 @@ export function ClusterChooser({
               onDismiss(true)
             }}
           >
-            <IconX className="size-4" aria-hidden="true" />
+            <IconX aria-hidden="true" />
           </button>
           <div className={styles.chooserEntries} ref={entries}>
             {children}

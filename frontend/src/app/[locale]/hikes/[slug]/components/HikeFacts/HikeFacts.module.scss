@@ -1,0 +1,57 @@
+.facts {
+  min-width: 0;
+}
+
+.content {
+  display: grid;
+  gap: calc(var(--spacing) * 4.5);
+  @include viewport.from(tablet) {
+    gap: calc(var(--spacing) * 6);
+  }
+}
+
+.values {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: calc(var(--spacing) * 3);
+  row-gap: calc(var(--spacing) * 2);
+  & dd {
+    min-width: 0;
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+    overflow-wrap: break-word;
+    color: var(--color-forest);
+  }
+  & dt {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
+  }
+}
+
+.row {
+  grid-column: span 2 / span 2;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+.endpoints {
+  display: grid;
+  gap: calc(var(--spacing) * 2);
+}
+
+.route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: calc(var(--spacing) * 1.5);
+  row-gap: var(--spacing);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.arrow {
+  width: calc(var(--spacing) * 3.5);
+  height: calc(var(--spacing) * 3.5);
+  flex-shrink: 0;
+}

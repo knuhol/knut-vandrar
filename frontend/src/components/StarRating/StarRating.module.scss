@@ -1,0 +1,26 @@
+.unavailable,
+.score {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+.score {
+  font-family: var(--font-statistic);
+}
+.rating {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+}
+.stars {
+  display: flex;
+  gap: calc(var(--spacing) * 0.5);
+  color: var(--color-forest);
+  &[data-tone='caution'] {
+    color: var(--color-orange-dark);
+  }
+}
+.star {
+  inline-size: calc(var(--spacing) * 5);
+  block-size: calc(var(--spacing) * 5);
+  flex-shrink: 0;
+}

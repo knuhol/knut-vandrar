@@ -1,0 +1,105 @@
+.card {
+  position: relative;
+  display: flex;
+  min-height: calc(var(--spacing) * 20);
+  width: 100%;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-forest-outline);
+  border-left: 2px solid var(--color-orange);
+  background-color: var(--color-paper);
+  padding-inline: calc(var(--spacing) * 3);
+  padding-block: calc(var(--spacing) * 2.5);
+  text-align: left;
+  color: var(--color-forest);
+  @include viewport.from(wide) {
+    max-width: calc(var(--spacing) * 100);
+  }
+}
+
+.icon {
+  display: grid;
+  width: calc(var(--spacing) * 6);
+  height: calc(var(--spacing) * 6);
+  flex-shrink: 0;
+  place-items: center;
+  & > svg {
+    width: calc(var(--spacing) * 5);
+    height: calc(var(--spacing) * 5);
+  }
+}
+
+.copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  font-weight: var(--font-weight-semibold);
+}
+
+.description {
+  margin-top: var(--spacing);
+  display: block;
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+  color: var(--color-muted);
+}
+
+.externalIcon {
+  width: calc(var(--spacing) * 4);
+  height: calc(var(--spacing) * 4);
+  flex-shrink: 0;
+}
+
+.card[data-emphasis='film'] {
+  border-color: var(--color-orange);
+  background-color: var(--color-orange);
+  color: var(--color-ink);
+}
+
+.card[data-link-kind] {
+  cursor: pointer;
+  &:hover {
+    @media (hover: hover) {
+      border-color: var(--color-forest);
+      border-left-color: var(--color-orange);
+      box-shadow: var(--shadow-sm);
+    }
+  }
+  &:focus-visible {
+    border-color: var(--color-forest);
+    border-left-color: var(--color-orange);
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+.card[data-link-kind][data-emphasis='film'] {
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--color-orange-dark);
+      background-color: var(--color-orange-dark);
+    }
+  }
+  &:focus-visible {
+    border-color: var(--color-orange-dark);
+    background-color: var(--color-orange-dark);
+  }
+}
+
+.card:not([data-link-kind]) {
+  opacity: 60%;
+}
+
+.card[data-emphasis='film'] .title {
+  font-weight: var(--font-weight-bold);
+}
+
+.card[data-emphasis='film'] .description {
+  color: var(--color-ink);
+}

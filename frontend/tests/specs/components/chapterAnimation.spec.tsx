@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { Chapter } from '@/components/Chapter/Chapter'
 import { ChapterSummary } from '@/components/Chapter/ChapterSummary'
 import { setDisclosureExpanded } from '@/components/Disclosure/disclosureState'
-import { TrailRatings } from '@/app/[locale]/hikes/[slug]/components/TrailRatings'
+import { TrailRatings } from '@/app/[locale]/hikes/[slug]/components/TrailRatings/TrailRatings'
 import { messages } from '@/i18n/messages'
 
 jest.mock('@/navigation/motion', () => ({

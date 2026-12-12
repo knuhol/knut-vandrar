@@ -13,7 +13,7 @@ import { ButtonLink } from '@/components/Button/Button'
 import { Flag } from '@/components/Flag/Flag'
 import { Heading } from '@/components/Heading/Heading'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
-import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
+import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import { responsiveMedia } from '@/config/breakpoints'
 import { collectionDates } from '@/hiking/collection'
 

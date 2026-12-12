@@ -1,6 +1,6 @@
 import type { LngLatLike, Map, Popup } from 'maplibre-gl'
 
-import styles from './PublicMap.module.css'
+import styles from './PublicMap.module.scss'
 
 const openPopups = new WeakMap<Map, Popup>()
 

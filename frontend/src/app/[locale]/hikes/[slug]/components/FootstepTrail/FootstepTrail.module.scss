@@ -1,0 +1,42 @@
+.trail {
+  pointer-events: none;
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  z-index: -10;
+  width: var(--spacing-footstep-gutter);
+  container: footsteps / inline-size;
+}
+
+.drawing {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+.print {
+  fill: var(--color-forest-soft);
+}
+
+.tight {
+  @include viewport.container(footsteps, footstep-narrow) {
+    display: none;
+  }
+}
+
+.narrow {
+  display: none;
+  @include viewport.container(footsteps, footstep-narrow) {
+    display: block;
+  }
+  @include viewport.container(footsteps, footstep-full) {
+    display: none;
+  }
+}
+
+.wide {
+  display: none;
+  @include viewport.container(footsteps, footstep-full) {
+    display: block;
+  }
+}

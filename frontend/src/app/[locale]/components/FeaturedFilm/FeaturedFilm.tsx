@@ -6,7 +6,7 @@ import Image from 'next/image'
 import { useTranslations } from 'next-intl'
 import { IconPlayerPlayFilled } from '@tabler/icons-react'
 
-import styles from './FeaturedFilm.module.css'
+import styles from './FeaturedFilm.module.scss'
 
 import { Button, ExternalButtonLink } from '@/components/Button/Button'
 import { Heading } from '@/components/Heading/Heading'
@@ -38,7 +38,7 @@ export function FeaturedFilm({
         media={
           <button
             type="button"
-            className={styles.thumbnail}
+            className={`focus-inset ${styles.thumbnail}`}
             onClick={play}
             aria-label={t('watchFilm')}
             aria-haspopup="dialog"
@@ -48,10 +48,10 @@ export function FeaturedFilm({
               alt=""
               fill
               sizes="(max-width: 640px) 100vw, 620px"
-              className="object-cover"
+              className={styles.image}
             />
             <span className={styles.play}>
-              <IconPlayerPlayFilled className="size-6" aria-hidden="true" />
+              <IconPlayerPlayFilled aria-hidden="true" />
             </span>
           </button>
         }

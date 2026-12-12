@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
-import { StarRating } from '@/components/StarRating'
+import { StarRating } from '@/components/StarRating/StarRating'
 import { messages } from '@/i18n/messages'
 
 function renderRating(value: number) {

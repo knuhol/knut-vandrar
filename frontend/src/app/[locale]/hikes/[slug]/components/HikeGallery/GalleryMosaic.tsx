@@ -2,8 +2,8 @@ import { IconMaximize } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 import { useMemo, type Ref } from 'react'
 
+import styles from './GalleryMosaic.module.scss'
 import { composeGallery } from './composition'
-import styles from './GalleryMosaic.module.css'
 
 import type { HikeGalleryPhoto } from '@/api/hikes'
 import { imageUrl } from '@/api/images'
@@ -39,7 +39,7 @@ export function GalleryMosaic({
               ref={index === 0 ? firstPhotoButton : undefined}
               key={photo.id}
               type="button"
-              className={`${styles.tile} focus-inset cursor-pointer overflow-hidden bg-beige`}
+              className={`${styles.tile} focus-inset`}
               style={tile.style}
               aria-label={t('open', { number: index + 1, description: alt })}
               aria-haspopup="dialog"
@@ -49,7 +49,7 @@ export function GalleryMosaic({
               }}
             >
               <PhotoPlaceholder />
-              <picture className="relative block size-full">
+              <picture className={styles.picture}>
                 {photo.sources && photo.sources.length > 0 && (
                   <source
                     sizes={tile.sizes.join(', ')}
@@ -67,7 +67,10 @@ export function GalleryMosaic({
                 />
               </picture>
               <span className={styles.hoverOverlay} aria-hidden="true">
-                <IconMaximize className="size-9" strokeWidth="var(--icon-stroke-emphasis)" />
+                <IconMaximize
+                  className={styles.expandIcon}
+                  strokeWidth="var(--icon-stroke-emphasis)"
+                />
               </span>
             </button>
           )

@@ -1,7 +1,7 @@
 import type * as MapLibre from 'maplibre-gl'
 import contour from 'maplibre-contour'
 
-import styles from './PublicMap.module.css'
+import styles from './PublicMap.module.scss'
 import credits from './attribution.json'
 import { illustrationPaint } from './illustrationPaint.mjs'
 import terrain from './topography.json'

@@ -12,7 +12,7 @@ import {
   type MarkerMotion,
   type VisibleMarker,
 } from './markerTransitions'
-import styles from './HikeOverviewMap.module.css'
+import styles from './HikeOverviewMap.module.scss'
 import type { MapHike } from './HikeOverviewMap'
 
 import { publicConfig } from '@/config/public'

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 
-import styles from './Hero.module.css'
+import styles from './Hero.module.scss'
 
 export function HeroLandscape() {
   const hero = useRef<HTMLDivElement>(null)

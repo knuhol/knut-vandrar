@@ -95,7 +95,7 @@ test('provides responsive cover sources and reveals the image once it loads', as
   expect(prefetched.src).toBe(sources[2].srcset)
   prefetched.dispatchEvent(new Event('load'))
 
-  // JSDOM does not apply the cover's Tailwind positioning or compute the image's layout.
+  // JSDOM does not apply the cover's stylesheet positioning or compute the image's layout.
   picture.style.position = 'absolute'
   Object.defineProperty(image, 'height', { value: 600 })
   fireEvent.load(image)

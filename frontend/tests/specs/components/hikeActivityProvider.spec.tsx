@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
-import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
+import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import type { OngoingHike, TrackingProgress } from '@/api/tracking'
 import { HikeActivityProvider } from '@/components/HikeActivityProvider'
 import { replayRefreshMs } from '@/hiking/replay'

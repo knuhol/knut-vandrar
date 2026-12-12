@@ -126,9 +126,10 @@ def serve(directory, source):
     from knut_vandrar_backend.database import dependencies
     from knut_vandrar_backend.database.base import Base
     from knut_vandrar_backend.database.session import create_database_engine
-    from knut_vandrar_backend.models.enums import HikeStatus
+    from knut_vandrar_backend.models.enums import HikeStatus, PageKey, PageTemplate
     from knut_vandrar_backend.models.hike import Hike, HikeTranslation
     from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
+    from knut_vandrar_backend.models.page import PageDefinition, PageLocale
     from knut_vandrar_backend.models.reference import Language
     from knut_vandrar_backend.models.translation import (
         TranslationConfiguration,
@@ -180,7 +181,53 @@ def serve(directory, source):
             )
         )
         db.flush()
+        db.add_all(
+            [
+                PageDefinition(key=PageKey.ABOUT, template=PageTemplate.ABOUT),
+                PageDefinition(key=PageKey.PRIVACY_POLICY, template=PageTemplate.STANDARD),
+            ]
+        )
+        db.flush()
+        about_titles = {
+            "en": "Field notes from the ridge",
+            "sv": "Anteckningar från åsen",
+            "cs": "Zápisky z dlouhého putování po horském hřebeni",
+        }
         for code, title in TITLES.items():
+            copy = {
+                "eyebrow": title,
+                "title": about_titles[code],
+                "introduction": title,
+                "body_markdown": "## " + title + "\n\n" + about_titles[code],
+            }
+            db.add_all(
+                [
+                    PageLocale(
+                        page_key=PageKey.ABOUT,
+                        locale=code,
+                        published=True,
+                        indexable=True,
+                        content={
+                            **copy,
+                            "type": "about",
+                            "portrait_alt": title,
+                            "caption": title,
+                            "aside_title": title,
+                            "aside_text": about_titles[code],
+                            "cta_title": title,
+                            "cta_text": about_titles[code],
+                            "cta": title,
+                        },
+                    ),
+                    PageLocale(
+                        page_key=PageKey.PRIVACY_POLICY,
+                        locale=code,
+                        published=True,
+                        indexable=False,
+                        content={**copy, "type": "standard"},
+                    ),
+                ]
+            )
             db.add(
                 HikeTranslation(
                     hike_id=HIKE,

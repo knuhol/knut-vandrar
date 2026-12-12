@@ -1,4 +1,4 @@
-import styles from './RouteMap.module.css'
+import styles from './RouteMap.module.scss'
 import { outlineViewBoxSize, stageRoute, type OutlineShape } from '@/icons/OutdoorIcons'
 
 const paths = {

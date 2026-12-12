@@ -1,0 +1,11 @@
+.cards {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: calc(var(--spacing) * 3);
+  @include viewport.from(tablet) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @include viewport.from(desktop) {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+}

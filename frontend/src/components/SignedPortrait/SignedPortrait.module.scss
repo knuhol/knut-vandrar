@@ -1,0 +1,44 @@
+.composition {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+}
+
+.circle {
+  --portrait-radius: var(--radius-full);
+}
+
+.rounded {
+  --portrait-radius: var(--radius-lg);
+}
+
+.photo,
+.clippedInk {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--portrait-radius);
+}
+
+.photo {
+  box-shadow: var(--shadow-sm);
+  outline: var(--portrait-outline, none);
+}
+
+.clippedInk {
+  pointer-events: none;
+  color: var(--signature-photo-ink, var(--color-cream));
+}
+
+/* Both ink layers share the photograph's origin, including when its frame resizes. */
+.signature {
+  pointer-events: none;
+  position: absolute;
+  display: block;
+  inset-inline-start: var(--signature-x);
+  inset-block-start: var(--signature-y);
+  width: var(--signature-width);
+  transform: rotate(var(--signature-angle));
+  transform-origin: left top;
+}

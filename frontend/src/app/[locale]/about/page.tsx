@@ -8,6 +8,7 @@ import {
   IconViewfinder,
 } from '@tabler/icons-react'
 
+import styles from './About.module.scss'
 import { AboutHero } from './components/AboutHero/AboutHero'
 import { AboutTrailCallout } from './components/AboutTrailCallout/AboutTrailCallout'
 import { Container } from '@/components/Container/Container'
@@ -44,7 +45,7 @@ export default async function AboutPage({ params }: PageProps) {
   ] as const
 
   return (
-    <article className="[overflow-anchor:none]">
+    <article className={styles.article}>
       <StructuredData data={profileData(locale, content.title, content.introduction)} />
       <AboutHero
         eyebrow={content.eyebrow}
@@ -54,27 +55,27 @@ export default async function AboutPage({ params }: PageProps) {
         caption={content.caption}
       />
       <Container>
-        <div className="grid items-start gap-public-section-mobile py-public-section-mobile tablet:gap-10 tablet:py-section-block desktop:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] desktop:gap-20">
-          <div className="min-w-0 max-w-reading">
+        <div className={styles.layout}>
+          <div className={styles.biography}>
             <Markdown>{biography}</Markdown>
-            <div className="mt-6 ml-auto w-signature-signoff text-ink">
+            <div className={styles.signature}>
               <Signature variant="firstName" label={siteIdentity.author} />
             </div>
           </div>
-          <aside className="rounded-lg bg-cream p-6 tablet:p-8" aria-labelledby="author-follow">
+          <aside className={styles.follow} aria-labelledby="author-follow">
             <Heading as="h2" variant="subsection" id="author-follow">
               {content.aside_title}
             </Heading>
-            <p className="mt-heading-copy text-muted">{content.aside_text}</p>
-            <ul className="mt-copy-action space-y-4">
+            <p className={styles.followCopy}>{content.aside_text}</p>
+            <ul className={styles.profiles}>
               {profiles.map(({ key, href, Icon }) => (
                 <li key={key}>
-                  <a href={href} className="flex items-center gap-3 font-semibold">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-orange-soft text-forest">
-                      <Icon className="size-6" aria-hidden="true" />
+                  <a href={href} className={styles.profileLink}>
+                    <span className={styles.profileIcon}>
+                      <Icon aria-hidden="true" />
                     </span>
                     {site(`social.${key}`)}
-                    <IconArrowUpRight className="ml-auto size-4 shrink-0" aria-hidden="true" />
+                    <IconArrowUpRight className={styles.externalIcon} aria-hidden="true" />
                   </a>
                 </li>
               ))}

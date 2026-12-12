@@ -7,7 +7,7 @@ import RootNotFound, { generateMetadata as rootMetadata } from '@/app/not-found'
 import { messages } from '@/i18n/messages'
 
 jest.mock('next/headers', () => ({ cookies: jest.fn() }))
-jest.mock('@/components/Shell', () => ({
+jest.mock('@/components/Shell/Shell', () => ({
   Header: () => <header data-site-header />,
   Footer: () => <footer />,
 }))

@@ -1,0 +1,94 @@
+.container {
+  container: social / inline-size;
+}
+.inline,
+.stacked {
+  display: flex;
+  row-gap: var(--spacing);
+}
+.inline {
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: calc(var(--spacing) * 3);
+}
+.stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  column-gap: var(--spacing);
+  @include viewport.from(content-columns) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    column-gap: calc(var(--spacing) * 3);
+    @include viewport.container(social, social-spaced-row) {
+      column-gap: calc(var(--spacing) * 5);
+    }
+  }
+}
+.link {
+  display: inline-flex;
+  min-height: var(--spacing-touch-target);
+  align-items: center;
+  gap: var(--spacing);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+.icon,
+.arrow {
+  flex-shrink: 0;
+}
+.icon {
+  inline-size: calc(var(--spacing) * 5);
+  block-size: calc(var(--spacing) * 5);
+  margin-inline-end: var(--spacing);
+  color: var(--color-orange);
+}
+.arrow {
+  inline-size: calc(var(--spacing) * 4);
+  block-size: calc(var(--spacing) * 4);
+}
+.stacked .link {
+  gap: calc(var(--spacing) * 0.5);
+  @include viewport.container(social, social-regular) {
+    gap: var(--spacing);
+  }
+  @include viewport.below(content-columns) {
+    @include viewport.container(social, social-large-link) {
+      font-size: var(--text-base);
+    }
+  }
+  @include viewport.from(content-columns) {
+    @include viewport.container(social, social-spaced-row) {
+      gap: calc(var(--spacing) * 2);
+    }
+    @include viewport.container(social, social-large-row) {
+      font-size: var(--text-lg);
+    }
+  }
+}
+.stacked .icon {
+  @include viewport.below(content-columns) {
+    inline-size: calc(var(--spacing) * 3.5);
+    block-size: calc(var(--spacing) * 3.5);
+    @include viewport.container(social, social-regular) {
+      inline-size: calc(var(--spacing) * 4);
+      block-size: calc(var(--spacing) * 4);
+    }
+  }
+  @include viewport.from(content-columns) {
+    @include viewport.container(social, social-spaced-row) {
+      margin-inline-end: 0;
+    }
+  }
+}
+.stacked .arrow {
+  @include viewport.below(content-columns) {
+    inline-size: calc(var(--spacing) * 3);
+    block-size: calc(var(--spacing) * 3);
+    @include viewport.container(social, social-regular) {
+      inline-size: calc(var(--spacing) * 3.5);
+      block-size: calc(var(--spacing) * 3.5);
+    }
+  }
+}
