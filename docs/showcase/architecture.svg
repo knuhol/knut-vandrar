@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="730" viewBox="0 0 1120 730" role="img" aria-labelledby="title description">
+<title id="title">How a hike gets onto the website</title>
+<desc id="description">The editor imports route plans, recorded tracks and photographs. Stored files stay separate from the calculated values and editorial decisions. The tracker polls MapShare. FastAPI and the Python domains connect the website, Field and administration to PostgreSQL and the file store. The translation worker reads queued jobs from PostgreSQL, calls OpenAI and saves proposals for review. Backup and media tools match database and files by inventory.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path d="M0 0 L6 3 L0 6Z" fill="#32644d"/></marker></defs>
+<rect width="1120" height="730" rx="14" fill="#f6f4ea"/>
+<g fill="none" stroke="#32644d" stroke-width="2.6" marker-end="url(#arrow)">
+<path d="M264 139V187"/><path d="M908 139V187"/>
+<path d="M359 278V331" marker-start="url(#arrow)"/><path d="M908 278V331"/>
+<path d="M375 428V483" marker-start="url(#arrow)"/><path d="M918 428V483" marker-start="url(#arrow)"/>
+<path d="M293 576V622" marker-start="url(#arrow)"/><path d="M589 576V622"/><path d="M918 576V622"/>
+</g>
+<g stroke="#cdd4c6" stroke-width="1.6" fill="#fff">
+<rect x="28" y="26" width="676" height="113" rx="10"/><rect x="726" y="26" width="366" height="113" rx="10"/>
+<rect x="28" y="187" width="676" height="91" rx="10"/><rect x="726" y="187" width="366" height="91" rx="10"/>
+<rect x="28" y="483" width="676" height="93" rx="10"/><rect x="726" y="483" width="366" height="93" rx="10"/>
+<rect x="28" y="622" width="459" height="83" rx="10"/><rect x="507" y="622" width="585" height="83" rx="10"/>
+</g>
+<rect x="28" y="331" width="1064" height="97" rx="10" fill="#193c31"/>
+<g font-family="Helvetica,Arial,sans-serif" fill="#193c31">
+<g font-size="24" font-weight="700">
+<text x="52" y="64">Browser extensions and files</text>
+<text x="750" y="64">Garmin inReach</text>
+<text x="52" y="223">Next.js · TypeScript · React</text>
+<text x="750" y="223">Tracking worker</text>
+<text x="52" y="370" fill="#fff">FastAPI and shared Python rules</text>
+<text x="52" y="520">PostgreSQL</text>
+<text x="750" y="520">File storage</text>
+<text x="52" y="656">Translation worker</text>
+<text x="531" y="656">Backup, synchronization and recovery</text>
+</g>
+<g fill="#314c42" font-size="20">
+<text x="52" y="96">Plotaroute routes · Garmin Connect recordings</text>
+<text x="52" y="122">Satellite tracks · original photographs</text>
+<text x="750" y="96">Positions sent to MapShare</text>
+<text x="750" y="122">during a hike</text>
+<text x="52" y="255">Public journal · administration and imports · Field</text>
+<text x="750" y="255">Poll MapShare · retry failures</text>
+<text x="52" y="404" fill="#e1eddc">Read tracks · match stages · detect stays · compare sources · preserve corrections</text>
+<text x="52" y="554">Templates · hikes · live fixes · results · corrections · text · jobs</text>
+<text x="750" y="554">Photos and recordings by hash</text>
+<text x="52" y="685">OpenAI requests · revision checks</text>
+<text x="531" y="685">Database snapshot and file inventory verified together</text>
+</g>
+<g fill="#355b46" font-size="17" font-weight="600">
+<text x="278" y="169">import</text><text x="922" y="169">feed</text>
+<text x="374" y="311">typed API</text><text x="922" y="311">observations</text>
+<text x="389" y="463">SQLAlchemy</text><text x="932" y="463">read / write</text>
+</g></g></svg>
