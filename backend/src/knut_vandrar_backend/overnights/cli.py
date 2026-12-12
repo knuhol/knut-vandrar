@@ -12,6 +12,7 @@ def main() -> None:
     parser.add_argument("export", type=Path)
     args = parser.parse_args()
 
+    from knut_vandrar_backend.database.revision import require_current_schema
     from knut_vandrar_backend.database.session import SessionLocal
     from knut_vandrar_backend.models.enums import HikeStatus
     from knut_vandrar_backend.models.hike import Hike
@@ -30,6 +31,7 @@ def main() -> None:
         parser.error("The Garmin export contains no valid GPS fixes")
 
     with SessionLocal.begin() as db:
+        require_current_schema(db.connection())
         hike = db.get(Hike, args.hike_id, with_for_update=True)
         if hike is None or hike.status not in (HikeStatus.COMPLETED, HikeStatus.ABORTED):
             parser.error("Select a completed or aborted hike")

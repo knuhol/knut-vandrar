@@ -12,14 +12,10 @@ from urllib.request import Request
 from uuid import UUID, uuid4
 
 import pytest
-from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from alembic import command
-from knut_vandrar_backend import settings as config
-from knut_vandrar_backend.api.translations import editorial_counts
 from knut_vandrar_backend.models.translation import TranslationJob
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations import field_provider, worker
@@ -838,67 +834,6 @@ def test_prior_submission_history_and_current_processing_attention(
     assert details["jobs"]["items"][0]["field_label"] == "Location season note"
     assert details["jobs"]["items"][0]["retry_model"] == "test-model"
     assert read(editor_client, field)["processing"] == "failed"
-
-
-@pytest.mark.parametrize("original_schema", [True, False])
-def test_job_metadata_migration_repairs_original_schema_and_preserves_known_dispatch(
-    migrated_postgres: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch, original_schema: bool
-) -> None:
-    job_id, submission_id, configuration_id, claim = (uuid4() for _ in range(4))
-    dispatch = datetime.now(UTC)
-    with migrated_postgres.begin() as db:
-        engine = db.get_bind()
-        assert isinstance(engine, Engine)
-        db.add(
-            TranslationJob(
-                id=job_id,
-                field_type="location.name",
-                entity_type="location",
-                entity_id=uuid4(),
-                target_locale="sv",
-                profile_fingerprint="fixture",
-                reason="explicit_request",
-                model="mock",
-                status="running",
-                submission_id=submission_id,
-                configuration_id=configuration_id,
-                claim_token=claim,
-                dispatched_at=dispatch,
-            )
-        )
-        db.flush()
-        db.execute(text("ALTER TABLE translation_jobs DROP COLUMN provider_outcome"))
-        if original_schema:
-            db.execute(
-                text(
-                    "ALTER TABLE translation_jobs DROP COLUMN submission_id, "
-                    "DROP COLUMN configuration_id, DROP COLUMN dispatched_at"
-                )
-            )
-
-    monkeypatch.setattr(config, "settings", replace(settings, database_url=engine.url))
-    alembic = Config("alembic.ini")
-    command.stamp(alembic, "052_retranslation_requests")
-    command.upgrade(alembic, "054_translation_provider_outcome")
-
-    with migrated_postgres() as db:
-        job = db.get(TranslationJob, job_id)
-        assert job is not None
-        if original_schema:
-            assert job.status == "failed"
-            assert job.failure_code == "provider_outcome_uncertain"
-            assert job.claim_token is None
-            assert job.submission_id is None
-            assert job.configuration_id is None
-            assert job.dispatched_at is None
-            assert editorial_counts(db).processing_signal == "error"
-        else:
-            assert job.status == "running"
-            assert job.claim_token == claim
-            assert job.submission_id == submission_id
-            assert job.configuration_id == configuration_id
-            assert job.dispatched_at == dispatch
-            assert editorial_counts(db).processing_signal is None
 
 
 @pytest.mark.parametrize("outcome", ["ambiguous", "success", "worker_loss", "review_only"])

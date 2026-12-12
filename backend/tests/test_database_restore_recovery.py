@@ -15,6 +15,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import Connection, create_engine, event, text
 
+from knut_vandrar_backend.database.revision import supported_schema
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.media import endpoint
 from knut_vandrar_backend.media.cli import Endpoint, database_restore, reconcile_restore
@@ -22,7 +23,7 @@ from knut_vandrar_backend.media.database_backup import write_database_zip
 from knut_vandrar_backend.media.manifest import Manifest
 from knut_vandrar_backend.media.presentation import Reporter
 from knut_vandrar_backend.media.progress import Progress
-from knut_vandrar_backend.media.restore import maintenance, supported_schema
+from knut_vandrar_backend.media.restore import maintenance
 from knut_vandrar_backend.media.restore_identity import RestoreOperation
 from tests import test_media_transaction_recovery as media_recovery
 from tests.test_media_transaction_recovery import ENDPOINT, Native
@@ -93,12 +94,14 @@ def archive(
 
 @pytest.mark.parametrize("dry_run", [True, False])
 @pytest.mark.parametrize(
-    ("revision", "declared", "message"),
+    ("revision", "declared", "active", "message"),
     [
-        ("055_unified_tags", "055_unified_tags", "is incompatible"),
-        ("057_future", "057_future", "is incompatible"),
-        ("055_unified_tags", HEAD, "differs from PostgreSQL dump schema"),
-        ("", HEAD, "exactly one valid Alembic revision"),
+        ("055_unified_tags", "055_unified_tags", HEAD, "is incompatible"),
+        ("065_hike_route_countries", "065_hike_route_countries", HEAD, "is incompatible"),
+        ("beta_future", "beta_future", HEAD, "is incompatible"),
+        ("055_unified_tags", HEAD, HEAD, "differs from PostgreSQL dump schema"),
+        ("", HEAD, HEAD, "exactly one valid Alembic revision"),
+        (HEAD, HEAD, "065_hike_route_countries", "Incompatible database revision"),
     ],
 )
 def test_archive_schema_blocks_before_confirmation_or_staging(
@@ -108,6 +111,7 @@ def test_archive_schema_blocks_before_confirmation_or_staging(
     dry_run: bool,
     revision: str,
     declared: str,
+    active: str,
     message: str,
 ) -> None:
     engine, _, _ = native_media
@@ -116,6 +120,8 @@ def test_archive_schema_blocks_before_confirmation_or_staging(
     with Reporter(stream=StringIO()) as report:
         target = native_endpoint(native_media, monkeypatch, report)
         archive(native_media, target, output, revision, declared)
+        with engine.begin() as db:
+            db.execute(text("UPDATE alembic_version SET version_num = :active"), {"active": active})
         before = database_names(engine.connect())
         with pytest.raises(ValueError, match=message):
             database_restore(

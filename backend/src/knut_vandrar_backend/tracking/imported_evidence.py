@@ -11,13 +11,13 @@ from knut_vandrar_backend.hikes.lifecycle import tracking_window
 from knut_vandrar_backend.media.storage import file_key, media_path
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tracking import (
-    HikeLegacyEvidence,
     HikeMapShareFile,
+    HikeNormalizedEvidence,
     HikeRecordedFile,
     ImportedSource,
 )
 from knut_vandrar_backend.tracking.garmin import Fix, parse_kml_import, utc
-from knut_vandrar_backend.tracking.legacy_evidence import read_legacy_evidence
+from knut_vandrar_backend.tracking.normalized_evidence import read_normalized_evidence
 from knut_vandrar_backend.tracking.recordings import (
     RecordingPart,
     recorded_files,
@@ -85,15 +85,15 @@ class ImportedEvidence:
         return self.db.get(HikeMapShareFile, self.hike.id) if self.role == "mapshare" else None
 
     @cached_property
-    def legacy(self) -> HikeLegacyEvidence | None:
-        return self.db.get(HikeLegacyEvidence, (self.hike.id, self.role))
+    def normalized(self) -> HikeNormalizedEvidence | None:
+        return self.db.get(HikeNormalizedEvidence, (self.hike.id, self.role))
 
     @cached_property
     def digests(self) -> list[str]:
         originals = [file.digest for file in self.files]
         if self.kml is not None:
             originals.append(self.kml.digest)
-        return [*originals, self.legacy.digest] if self.legacy else originals
+        return [*originals, self.normalized.digest] if self.normalized else originals
 
     @cached_property
     def parts(self) -> list[RecordingPart]:
@@ -105,8 +105,8 @@ class ImportedEvidence:
     def fixes(self) -> list[Fix]:
         if self.role in self.inputs.timed:
             return self.inputs.timed[self.role]
-        if self.legacy is not None:
-            return read_legacy_evidence(self.root, self.role, self.legacy.digest)
+        if self.normalized is not None:
+            return read_normalized_evidence(self.root, self.role, self.normalized.digest)
         if self.role == "recorded":
             fixes = recorded_fixes(self.parts)
         elif self.inputs.mapshare is not None:

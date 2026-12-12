@@ -62,20 +62,28 @@ class HikingLocation(Authored, Base):
     __tablename__ = "hiking_locations"
     published: Mapped[bool] = mapped_column(default=False, server_default=false())
     kind: Mapped[LocationKind] = mapped_column(
-        enum_type(LocationKind, "location_kind"), default=LocationKind.TRAIL
+        enum_type(LocationKind, "location_kind"), default=LocationKind.TRAIL, server_default="trail"
     )
     discovery_bounds: Mapped[dict[str, float] | None] = mapped_column(JSON(none_as_null=True))
     official_url: Mapped[str | None] = mapped_column(String(2048))
-    hiking_months_known: Mapped[bool] = mapped_column(Boolean, default=False)
+    hiking_months_known: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
     information_checked_at: Mapped[date | None] = mapped_column(Date)
     water_sources_status: Mapped[InformationStatus] = mapped_column(
-        enum_type(InformationStatus, "information_status"), default=InformationStatus.UNKNOWN
+        enum_type(InformationStatus, "information_status"),
+        default=InformationStatus.UNKNOWN,
+        server_default="unknown",
     )
     overnight_options_status: Mapped[InformationStatus] = mapped_column(
-        enum_type(InformationStatus, "information_status"), default=InformationStatus.UNKNOWN
+        enum_type(InformationStatus, "information_status"),
+        default=InformationStatus.UNKNOWN,
+        server_default="unknown",
     )
     overnight_restrictions_status: Mapped[InformationStatus] = mapped_column(
-        enum_type(InformationStatus, "information_status"), default=InformationStatus.UNKNOWN
+        enum_type(InformationStatus, "information_status"),
+        default=InformationStatus.UNKNOWN,
+        server_default="unknown",
     )
 
 

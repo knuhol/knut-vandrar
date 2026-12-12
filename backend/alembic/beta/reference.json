@@ -1,0 +1,1396 @@
+{
+  "languages": [
+    {
+      "code": "cs",
+      "name": "Czech",
+      "enabled": true,
+      "is_source": false
+    },
+    {
+      "code": "en",
+      "name": "English",
+      "enabled": true,
+      "is_source": true
+    },
+    {
+      "code": "sv",
+      "name": "Swedish",
+      "enabled": true,
+      "is_source": false
+    }
+  ],
+  "info_card_types": [
+    {
+      "type": "equipment",
+      "sort_order_active": 4,
+      "data_structure": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "required": [
+          "type",
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "const": "equipment"
+          }
+        },
+        "additionalProperties": false
+      },
+      "sort_order_finished": 4
+    },
+    {
+      "type": "gpx_collection",
+      "sort_order_active": 7,
+      "data_structure": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "required": [
+          "type",
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "const": "gpx_collection"
+          }
+        },
+        "additionalProperties": false
+      },
+      "sort_order_finished": 7
+    },
+    {
+      "type": "progress",
+      "sort_order_active": 2,
+      "data_structure": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "required": [
+          "type",
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "const": "progress"
+          }
+        },
+        "additionalProperties": false
+      },
+      "sort_order_finished": 2
+    },
+    {
+      "type": "route",
+      "sort_order_active": 1,
+      "data_structure": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "required": [
+          "type",
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "const": "route"
+          }
+        },
+        "additionalProperties": false
+      },
+      "sort_order_finished": 1
+    },
+    {
+      "type": "social_feed",
+      "sort_order_active": 5,
+      "data_structure": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "required": [
+          "type",
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "const": "social_feed"
+          }
+        },
+        "additionalProperties": false
+      },
+      "sort_order_finished": 5
+    },
+    {
+      "type": "youtube_video",
+      "sort_order_active": 6,
+      "data_structure": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "required": [
+          "type",
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https?://(?:youtube\\.com|www\\.youtube\\.com|m\\.youtube\\.com|youtu\\.be)(?::[0-9]+)?(?:[/?#]|$)",
+            "maxLength": 2083,
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "const": "youtube_video"
+          }
+        },
+        "additionalProperties": false
+      },
+      "sort_order_finished": 6
+    }
+  ],
+  "pages": [
+    {
+      "key": "about",
+      "template": "about"
+    },
+    {
+      "key": "czech-translation-notes",
+      "template": "standard"
+    },
+    {
+      "key": "privacy-policy",
+      "template": "standard"
+    }
+  ],
+  "page_locales": [
+    {
+      "id": "5d61d281-b089-41b8-a407-c6909610da96",
+      "page_key": "privacy-policy",
+      "locale": "cs",
+      "published": true,
+      "indexable": false,
+      "content": {
+        "type": "standard",
+        "eyebrow": "Soukromí a cookies",
+        "title": "Zásady ochrany osobních údajů",
+        "introduction": "Jakým způsobem jsou zpracovávány informace při návštěvě webu Knut vandrar.",
+        "body_markdown": "## Kdo je odpovědný?\n\nZa tento web a zpracování údajů o jeho návštěvnících odpovídá Knut Holm. V případě dotazů nebo žádostí týkajících se ochrany soukromí mě můžete kontaktovat prostřednictvím profilu [Knut vandrar na Instagramu](https://www.instagram.com/knutvandrar/).\n\n## Provoz webu\n\nWeb je provozován na serveru společnosti Hetzner v Helsinkách ve Finsku.\n\nPři návštěvě webu odesílá váš prohlížeč technické údaje, včetně IP adresy, požadované URL adresy a informací o prohlížeči. Tyto údaje jsou zpracovávány za účelem zpřístupnění webu, zajištění jeho bezpečnosti a řešení technických problémů.\n\nPrávním základem tohoto zpracování je můj oprávněný zájem na bezpečném a spolehlivém provozu webu podle čl. 6 odst. 1 písm. f) obecného nařízení o ochraně osobních údajů (GDPR).\n\n## Cookies\n\nWeb používá jeden funkční soubor cookie `NEXT_LOCALE`, který si pamatuje vámi zvolený jazyk po dobu až jednoho roku.\n\nAnalytické ani reklamní cookies nejsou používány.\n\n## Analýza návštěvnosti\n\nPro získání přehledu o využívání webu a zlepšování jeho obsahu a výkonu používám analytický nástroj [Umami](https://umami.is/), který provozuji na vlastním serveru na adrese umami.vandrar.se.\n\nAnalytika zaznamenává:\n\n- Navštívené stránky a zdroje návštěvnosti.\n- Informace o kampaních.\n- Informace o prohlížeči, zařízení, rozlišení obrazovky a jazyce.\n- Přibližnou geografickou polohu.\n- Údaje o výkonu webu.\n- Interakce s fotogaleriemi, videi a odkazy na turistické zdroje.\n\nUmami nepoužívá analytické cookies. IP adresy a informace o prohlížeči slouží k vytváření dočasných pseudonymních identifikátorů návštěvníků. Samotné IP adresy se v analytické databázi neukládají.\n\nAnalytika cíleně neshromažďuje jména, e-mailové adresy ani jiné údaje umožňující přímou identifikaci osob. Nesnažím se identifikovat jednotlivé návštěvníky.\n\nVeškeré analytické údaje jsou uloženy v samostatné databázi na mém serveru Hetzner ve Finsku. Nejsou sdíleny s reklamními platformami ani externími poskytovateli analytických služeb.\n\nWeb nepoužívá reklamní sledování, záznamy průběhu návštěv ani teplotní mapy (heatmapy).\n\nAnalytické údaje jsou v současnosti uchovávány bez stanovené lhůty pro automatické odstranění.\n\n## Vaše možnosti\n\nAnalýza návštěvnosti probíhá automaticky. Web v současnosti nenabízí vlastní možnost udělení souhlasu ani vypnutí analytiky. Shromažďování analytických údajů můžete zabránit pomocí nástrojů pro ochranu soukromí v prohlížeči, které blokují skript Umami nebo jeho síťové požadavky.\n\n## Videa a externí odkazy\n\nVidea z YouTube využívají přehrávač v režimu zvýšené ochrany soukromí. Ke spojení se službou YouTube dochází ve chvíli, kdy se rozhodnete video přehrát.\n\nOdkazy na mapy, turistické trasy, sociální sítě a další externí weby vedou na služby, které se řídí vlastními zásadami ochrany osobních údajů.\n\n## Vaše práva\n\nPodle GDPR máte v příslušných případech právo na přístup ke svým osobním údajům, jejich opravu, výmaz, omezení zpracování a právo vznést námitku proti zpracování.\n\nAnalýza návštěvnosti vás neidentifikuje podle jména ani uživatelského účtu. Zpravidla proto nemohu přiřadit analytické záznamy ke konkrétní osobě ani vyhovět žádostem týkajícím se jednotlivých návštěv bez dostatečných informací umožňujících identifikaci příslušných záznamů.\n\nV souladu s čl. 11 GDPR neshromažďuji dodatečné identifikační údaje pouze za účelem vyřízení těchto žádostí.\n\nV případě dotazů týkajících se ochrany soukromí nebo uplatnění svých práv mě můžete kontaktovat.\n\nMáte také právo podat stížnost u [švédského úřadu pro ochranu osobních údajů (IMY)](https://www.imy.se/en/).\n\n*Poslední aktualizace: 19. listopadu 2026.*"
+      }
+    },
+    {
+      "id": "6a93fd4b-8cee-4fb6-ae2b-29540c80c0b1",
+      "page_key": "privacy-policy",
+      "locale": "sv",
+      "published": true,
+      "indexable": false,
+      "content": {
+        "type": "standard",
+        "eyebrow": "Integritet och cookies",
+        "title": "Integritetspolicy",
+        "introduction": "Så hanteras information när du besöker Knut vandrar.",
+        "body_markdown": "## Vem är ansvarig?\n\nKnut Holm är ansvarig för webbplatsen och behandlingen av uppgifter om dess besökare. Du kan kontakta mig via [Knut vandrar på Instagram](https://www.instagram.com/knutvandrar/) om du har frågor eller önskemål som rör din integritet.\n\n## Webbplatsens drift\n\nWebbplatsen körs på en server hos Hetzner i Helsingfors, Finland.\n\nNär du besöker webbplatsen skickar din webbläsare teknisk information, inklusive din IP-adress, den begärda webbadressen och information om webbläsaren. Informationen behandlas för att tillhandahålla webbplatsen, upprätthålla säkerheten och åtgärda tekniska problem.\n\nDen rättsliga grunden för denna behandling är mitt berättigade intresse av att driva en säker och tillförlitlig webbplats enligt artikel 6.1 f i dataskyddsförordningen (GDPR).\n\n## Cookies\n\nWebbplatsen använder en funktionell cookie, `NEXT_LOCALE`, för att komma ihåg ditt valda språk i upp till ett år.\n\nInga cookies för besöksstatistik eller reklam används.\n\n## Besöksstatistik\n\nJag använder analysverktyget [Umami](https://umami.is/), som jag driver på min egen server via umami.vandrar.se, för att förstå hur webbplatsen används och förbättra dess innehåll och prestanda.\n\nFöljande information samlas in:\n\n- Besökta sidor och trafikkällor.\n- Kampanjinformation.\n- Information om webbläsare, enhet, skärmstorlek och språk.\n- Ungefärlig geografisk plats.\n- Mätvärden för webbplatsens prestanda.\n- Interaktioner med bildgallerier, videor och länkar till vandringsrelaterade resurser.\n\nUmami använder inga cookies för besöksstatistik. IP-adresser och webbläsarinformation används för att skapa tillfälliga, pseudonymiserade besöksidentifierare. IP-adresser lagras inte i statistikdatabasen.\n\nInga namn, e-postadresser eller andra direkt identifierande uppgifter samlas in avsiktligt. Jag försöker inte identifiera enskilda besökare.\n\nAll statistik lagras i en separat databas på min Hetzner-server i Finland. Uppgifterna delas inte med reklamplattformar eller externa leverantörer av analystjänster.\n\nWebbplatsen använder inte spårning för reklamändamål, inspelningar av besökarnas sessioner eller värmekartor.\n\nStatistikuppgifterna sparas för närvarande utan någon fastställd tidsgräns för automatisk radering.\n\n## Dina valmöjligheter\n\nBesöksstatistik samlas in automatiskt. Webbplatsen har för närvarande ingen egen funktion för att godkänna eller stänga av insamlingen. Du kan förhindra insamlingen genom att använda integritetsskyddande verktyg i webbläsaren som blockerar Umamis skript eller nätverksanrop.\n\n## Videor och externa länkar\n\nYouTube-videor använder en videospelare med förbättrat integritetsskydd. Anslutning till YouTube sker när du väljer att spela upp en video.\n\nLänkar till kartor, vandringsleder, sociala medier och andra externa webbplatser leder till tjänster som omfattas av sina egna integritetspolicyer.\n\n## Dina rättigheter\n\nEnligt GDPR har du, i tillämpliga fall, rätt till tillgång till dina personuppgifter, rättelse, radering och begränsning av behandlingen samt rätt att invända mot behandlingen.\n\nBesöksstatistiken identifierar dig inte genom namn eller användarkonto. Därför kan jag normalt inte koppla statistikuppgifter till dig eller tillmötesgå begäranden som rör enskilda besök utan tillräcklig information för att identifiera de aktuella uppgifterna.\n\nI enlighet med artikel 11 i GDPR samlar jag inte in ytterligare identifierande uppgifter enbart för att kunna hantera sådana begäranden.\n\nDu kan kontakta mig om du har frågor om din integritet eller vill utöva dina rättigheter.\n\nDu har även rätt att lämna in ett klagomål till [Integritetsskyddsmyndigheten (IMY)](https://www.imy.se/).\n\n*Senast uppdaterad: 19 november 2026.*"
+      }
+    },
+    {
+      "id": "7dcaedc8-958f-4098-a4a1-39996df36e4b",
+      "page_key": "czech-translation-notes",
+      "locale": "cs",
+      "published": true,
+      "indexable": true,
+      "content": {
+        "type": "standard",
+        "eyebrow": "Jazyk a terminologie",
+        "title": "Proč píšu hike a trail",
+        "introduction": "Jak vznikají české překlady a proč v nich některá slova zůstávají anglicky.",
+        "body_markdown": "## Proč používám anglické výrazy\n\nČeština je můj rodný jazyk, ale většinu hikingové terminologie jsem si osvojil v angličtině a švédštině. V těchto jazycích čtu o vybavení, plánuju cesty a bavím se s ostatními hikery. Anglické výrazy mi proto často přijdou na mysl jako první a jejich české ekvivalenty někdy ani neznám.\n\nKdyž jsem je začal hledat na českých turistických fórech, zjistil jsem, že mi řada z nich prostě nesedí. Se slovy jako „přechod“ nebo „dálkový turista“ se nedokážu moc ztotožnit. Vlastní zážitky bych takhle přirozeně nepopisoval.\n\nProto tu píšu o hicích, trailech a thru-hikingu. Takhle o tom mluvím a přemýšlím i mimo tenhle web.\n\nJe to moje jazyková preference. Každý ať používá výrazy, které mu vyhovují.\n\n## Jak vznikají české články\n\nČlánky píšu nejdřív anglicky a z anglického originálu vznikají české a švédské překlady. Je to pro mě praktický způsob, jak sdílet stejné příběhy ve třech jazycích.\n\nČeské verze vznikají automatickým překladem, takže se v nich můžou objevit neobratné věty nebo chyby. Anglické hikingové výrazy ale v textu ponechávám záměrně.\n\nChci, aby i česká verze zněla jako já. To občas znamená kombinaci češtiny s anglickými slovy, kterou bych použil i při běžném rozhovoru.\n\n## Malý slovníček\n\nPokud tyhle výrazy neznáš, tady je stručné vysvětlení, jak je na webu používám.\n\n| Výraz | Co tím myslím |\n| --- | --- |\n| Hike | Pěší výlet nebo výprava, u mě často na několik dní či týdnů. |\n| Trail | Stezka nebo pojmenovaná trasa, po které jdu. |\n| Thru-hike | Absolvování celého trailu od začátku do konce během jedné výpravy. |\n| Section hike | Absolvování části trailu. Celý trail tak můžu postupně projít při několika samostatných výpravách. |\n| Resupply | Doplnění jídla a dalších zásob během hiku, třeba nákupem nebo vyzvednutím předem poslaného balíku. |\n| Base weight | Hmotnost vybavení v batohu bez spotřebních zásob, jako jsou jídlo, voda a palivo. |\n| NOBO / SOBO | Směr chůze: na sever (*northbound*) / na jih (*southbound*). |\n\n## Co je záměr a co chyba\n\nSlovo „hike“ uprostřed české věty je záměr. Zkomolený název místa, změněný význam nebo nesrozumitelná věta jsou chyby překladu.\n\nPokud na něco takového narazíš, budu rád, když mi dáš vědět. Chci, aby se moje příběhy dobře četly i česky, i když v nich občas nějaké to anglické slovo zůstane."
+      }
+    },
+    {
+      "id": "9ba6fe3b-d17a-44c9-9df2-ff2c8889f624",
+      "page_key": "about",
+      "locale": "cs",
+      "published": true,
+      "indexable": true,
+      "content": {
+        "type": "about",
+        "eyebrow": "Člověk za příběhy z trailu",
+        "title": "Ahoj, jsem Knut.",
+        "introduction": "Hikingu se věnuji celý život. Podstatně déle mi trvalo zjistit, jak moc mě baví zůstávat na trailu — a jak dobře mi ten jednoduchý způsob života dělá.",
+        "body_markdown": "Jsem softwarový vývojář, manžel, táta, technický potápěč a thru-hiker a ve fotografování i natáčení filmů se mám pořád co učit.\n\nJe mi [current_age] let a pocházím z Česka. Ve Švédsku žiju už [years_in_sweden] let a teď bydlím na venkově v kraji Örebro ve středním Švédsku. Své příběhy sdílím česky, švédsky a anglicky.\n\n## Jak jsem začal zůstávat déle\n\nHiking byl vždycky součástí mého života. Dlouhá léta to znamenalo hlavně víkendy venku, jednotlivé úseky trailů a občas výpravu na pět až sedm dní.\n\nVenku mi bylo dobře, ale nějak mi nikdy nedošlo, že projít celý dálkový trail je reálná možnost i pro mě. Spojoval jsem si to s ultravytrvalci, profesionálními dobrodruhy nebo lidmi, jejichž celý život se točí kolem hikingu.\n\nPak mi plány změnil problém s dopravou.\n\nJak jsem postupně procházel jednotlivé úseky jednoho trailu, bylo stále složitější dostat se na ty zbývající a zase zpátky. Nakonec mě napadlo, jestli by vlastně nebylo jednodušší projít to celé najednou.\n\nTohle praktické rozhodnutí mě přivedlo k thru-hikingu.\n\nNejvíc mě překvapilo, jak moc mě baví ta obyčejná rutina. Jít, jíst, najít místo na spaní a další den znovu. Čím víc jsem si na ten rytmus zvykal, tím déle jsem chtěl zůstat.\n\nZ něčeho, co jsem považoval za občasný výlet, se stal způsob života, ke kterému jsem se chtěl vracet.\n\n## Proč jsem zůstal\n\nJsem autista a prošel jsem si vyhořením. Porozumět vlastnímu autismu mi pomohlo pochopit potíže, kterým jsem dřív nerozuměl — včetně toho, proč pro mě každodenní život mohl být tak vyčerpávající a proč mi pobyt venku tolik vyhovoval.\n\nNa trailu mají moje dny jasný řád. Je potřeba dělat praktická rozhodnutí, ale je tu méně požadavků, které soupeří o pozornost, a mnohem méně smyslového přetížení. Lépe spím, v hlavě mám větší klid a dokážu se ponořit do toho, co právě dělám.\n\nPostupně mi došlo, že hiking na mě působí léčivě. Čas na chůzi, odpočinek a jednoduchou rutinu mi dává prostor zotavit se a cítit se víc sám sebou.\n\nA taky mě to prostě baví. Vybírat trasu na papírové mapě, najít dobré místo na stan, vařit kávu před stanem a vědět, že zítra můžu jít dál.\n\nPrávě to chci prostřednictvím Knut vandrar sdílet: jaké to je trávit venku dny a týdny, praktické věci, které se cestou učím, i drobné okamžiky, které ve mně zůstávají ještě potom.\n\nPořád si rád užiju víkendový hike. Jen jsem zjistil, že když mám možnost, většinou bych rád zůstal déle.",
+        "portrait_alt": "Knut na hiku",
+        "caption": "Tvář za příběhy z trailu.",
+        "aside_title": "Mezi hiky",
+        "aside_text": "Každodenní novinky na Instagramu, filmy z hiků na YouTube a trasy na Plotaroute.",
+        "cta_title": "Další příběh začíná na trailu.",
+        "cta_text": "Plány na další cestu, probíhající dobrodružství i vzpomínky na hiky, které už jsou za mnou.",
+        "cta": "Prohlédnout moje hiky"
+      }
+    },
+    {
+      "id": "a9496dba-ee23-4a65-b32b-6f488327a349",
+      "page_key": "about",
+      "locale": "en",
+      "published": true,
+      "indexable": true,
+      "content": {
+        "type": "about",
+        "eyebrow": "The person behind the hikes",
+        "title": "Hi, I’m Knut.",
+        "introduction": "I’ve been hiking all my life. It took me considerably longer to discover how much I enjoy staying on the trail—and how good that simple way of living is for me.",
+        "body_markdown": "I’m a software developer, husband, father, technical scuba diver, and thru-hiker, with plenty still to learn about photography and filmmaking.\n\nI’m [current_age], originally from Czechia, and I’ve been living in Sweden for [years_in_sweden] years. I now live in the countryside in Örebro County, central Sweden. I share my stories in Czech, Swedish, and English.\n\n## How I ended up staying longer\n\nHiking has always been part of my life. For years, that mostly meant weekends outdoors, walking individual sections of trails, and occasionally going away for five to seven days.\n\nI liked being out there, but somehow never realised that walking an entire long-distance trail was a realistic possibility for me. I associated that sort of thing with ultra athletes, professional adventurers, or people whose whole lives revolved around hiking.\n\nThen a transport problem changed my plans.\n\nAs I worked my way through the sections of a trail, getting to and from the remaining ones became increasingly complicated. Eventually, I wondered whether walking the whole thing in one go might actually be easier.\n\nThat practical decision introduced me to thru-hiking.\n\nWhat surprised me most was how much I enjoyed the ordinary routine. Walking, eating, finding somewhere to sleep, and doing it again the following day. As I settled into it, I kept wanting more time.\n\nSomething I’d thought of as an occasional trip became a way of living I wanted to return to.\n\n## Why I stayed\n\nI’m autistic, and I’ve been through burnout. Understanding my autism has helped me make sense of difficulties I hadn’t previously understood—including why everyday life could be so exhausting, and why being outdoors suited me so well.\n\nOn the trail, my days have a clear structure. There are practical decisions to make, but fewer competing demands and much less sensory overload. I sleep better, my mind becomes quieter, and I can settle into what I’m doing.\n\nOver time, I realised that hiking is healing for me. Having time to walk, rest, and follow a simple routine gives me room to recover and feel more like myself.\n\nI also just enjoy it. Choosing a route on a paper map, finding a good campsite, making coffee outside the tent, and knowing I can keep walking tomorrow.\n\nThat’s what I want to share through Knut vandrar: the experience of spending days and weeks outdoors, the practical things I learn along the way, and the small moments that stay with me afterwards.\n\nI still enjoy a weekend hike. I’ve simply discovered that, given the chance, I’d usually like to stay longer.",
+        "portrait_alt": "Knut out hiking",
+        "caption": "A face behind the stories from the trail.",
+        "aside_title": "Between hikes",
+        "aside_text": "Daily updates on Instagram, hiking films on YouTube, and routes on Plotaroute.",
+        "cta_title": "The next story starts on the trail.",
+        "cta_text": "Plans for the next trip, adventures in progress, and memories from the miles behind me.",
+        "cta": "Explore my hikes"
+      }
+    },
+    {
+      "id": "b49072b2-4339-4da1-ab6b-5d1c24ca67cb",
+      "page_key": "about",
+      "locale": "sv",
+      "published": true,
+      "indexable": true,
+      "content": {
+        "type": "about",
+        "eyebrow": "Människan bakom vandringarna",
+        "title": "Hej, jag är Knut.",
+        "introduction": "Jag har vandrat hela livet. Det tog betydligt längre tid att upptäcka hur mycket jag tycker om att stanna kvar på leden — och hur bra det enkla livet är för mig.",
+        "body_markdown": "Jag är mjukvaruutvecklare, make, pappa, teknisk dykare och långdistansvandrare, och har fortfarande mycket att lära om fotografering och filmskapande.\n\nJag är [current_age] år och kommer ursprungligen från Tjeckien. Jag har bott i Sverige i [years_in_sweden] år och bor nu på landsbygden i Örebro län, i mellersta Sverige. Jag delar mina berättelser på tjeckiska, svenska och engelska.\n\n## Hur jag kom att stanna längre\n\nVandring har alltid varit en del av mitt liv. Under många år innebar det mest helger ute i naturen, enskilda etapper av leder och ibland turer på fem till sju dagar.\n\nJag trivdes där ute, men insåg av någon anledning aldrig att det faktiskt var möjligt för mig att gå en hel långdistansled. Sådant förknippade jag med ultraidrottare, professionella äventyrare eller människor vars hela liv kretsade kring vandring.\n\nSedan ändrade ett transportproblem mina planer.\n\nAllteftersom jag gick etapperna på en led blev det allt krångligare att ta sig till och från dem som återstod. Till slut började jag undra om det faktiskt skulle vara enklare att gå hela leden i ett svep.\n\nDet praktiska beslutet blev min väg in i thru-hiking.\n\nDet som överraskade mig mest var hur mycket jag tyckte om den vanliga vardagsrytmen. Att gå, äta, hitta någonstans att sova och göra om det nästa dag. Ju mer jag kom in i det, desto längre ville jag stanna.\n\nNågot jag hade sett som en enstaka tur blev ett sätt att leva som jag ville återvända till.\n\n## Varför jag stannade kvar\n\nJag är autistisk och har gått igenom utmattning. Att förstå min autism har hjälpt mig att förstå svårigheter som jag tidigare inte kunde förklara — bland annat varför vardagen kunde vara så utmattande och varför jag trivdes så bra ute i naturen.\n\nPå leden har mina dagar en tydlig struktur. Det finns praktiska beslut att fatta, men färre krav som konkurrerar om uppmärksamheten och mycket mindre överbelastning av sinnesintryck. Jag sover bättre, det blir tystare i huvudet och jag kan komma till ro i det jag gör.\n\nMed tiden insåg jag att vandring är läkande för mig. Tid att gå, vila och följa en enkel rutin ger mig utrymme att återhämta mig och känna mig mer som mig själv.\n\nJag tycker också helt enkelt om det. Att välja en väg på en papperskarta, hitta en bra tältplats, koka kaffe utanför tältet och veta att jag kan fortsätta gå i morgon.\n\nDet är det jag vill dela genom Knut vandrar: hur det är att tillbringa dagar och veckor ute i naturen, de praktiska saker jag lär mig längs vägen och de små ögonblick som stannar kvar efteråt.\n\nJag tycker fortfarande om en helgvandring. Jag har bara upptäckt att jag oftast gärna stannar längre om jag har möjlighet.",
+        "portrait_alt": "Knut på vandring",
+        "caption": "Ett ansikte bakom berättelserna från stigen.",
+        "aside_title": "Mellan vandringarna",
+        "aside_text": "Dagliga uppdateringar på Instagram, vandringsfilmer på YouTube och rutter på Plotaroute.",
+        "cta_title": "Nästa berättelse börjar på stigen.",
+        "cta_text": "Planerade turer, pågående äventyr och minnen från vandringar som redan är gjorda.",
+        "cta": "Utforska mina vandringar"
+      }
+    },
+    {
+      "id": "c992fc7b-5644-4de9-be8b-050149f08faf",
+      "page_key": "privacy-policy",
+      "locale": "en",
+      "published": true,
+      "indexable": false,
+      "content": {
+        "type": "standard",
+        "eyebrow": "Privacy and cookies",
+        "title": "Privacy policy",
+        "introduction": "How information is handled when you visit Knut vandrar.",
+        "body_markdown": "## Who is responsible?\n\nKnut Holm is responsible for this website and its processing of visitor information. You can contact me through [Knut vandrar on Instagram](https://www.instagram.com/knutvandrar/) with privacy-related questions or requests.\n\n## Website hosting\n\nThe website is hosted on a Hetzner server in Helsinki, Finland.\n\nWhen you visit the website, your browser sends technical information, including your IP address, requested URL and browser information. This information is processed to deliver the website, maintain security and troubleshoot technical problems.\n\nThe legal basis for this processing is my legitimate interest in operating a secure and reliable website under Article 6(1)(f) of the General Data Protection Regulation (GDPR).\n\n## Cookies\n\nThe website uses one functional cookie, `NEXT_LOCALE`, to remember your selected language for up to one year.\n\nNo analytics or advertising cookies are used.\n\n## Visitor analytics\n\nI use a self-hosted instance of [Umami](https://umami.is/) at umami.vandrar.se to understand how the website is used and improve its content and performance.\n\nAnalytics collects:\n\n- Visited pages and referral sources.\n- Campaign information.\n- Browser, device, screen size and language information.\n- Approximate geographical location.\n- Page performance measurements.\n- Interactions with galleries, videos and hiking resource links.\n\nUmami does not use analytics cookies. IP addresses and browser information are used to generate temporary, pseudonymous visitor identifiers. Raw IP addresses are not stored in the analytics database.\n\nAnalytics does not intentionally collect names, email addresses or other directly identifying information. I do not attempt to identify individual visitors.\n\nAll analytics data is stored in a separate database on my Hetzner server in Finland. It is not shared with advertising platforms or external analytics providers.\n\nThere is no advertising tracking, session replay or heatmap recording.\n\nAnalytics records are currently retained without a fixed automatic deletion period.\n\n## Your choices\n\nVisitor analytics runs automatically. There is currently no on-site analytics opt-in or opt-out control. You can prevent analytics collection by using browser privacy tools that block the Umami script or its requests.\n\n## Videos and external links\n\nYouTube videos use the privacy-enhanced player and connect to YouTube when you choose to play a video.\n\nLinks to maps, hiking routes, social media and other external websites lead to services governed by their own privacy policies.\n\n## Your rights\n\nUnder the GDPR, you have rights concerning your personal data, including access, correction, deletion, restriction and objection, where applicable.\n\nVisitor analytics does not identify you by name or account. Consequently, I cannot normally associate analytics records with you or fulfil requests concerning individual visits without sufficient information to identify the relevant records.\n\nUnder Article 11 of the GDPR, I do not collect additional identifying information solely to fulfil such requests.\n\nYou can contact me with privacy-related questions or requests. You also have the right to lodge a complaint with [Sweden's Authority for Privacy Protection (IMY)](https://www.imy.se/en/).\n\n*Last updated: 19 November 2026.*"
+      }
+    }
+  ],
+  "tag_groups": [
+    {
+      "id": "22fb96d5-d3d4-5591-82c3-586878bf230f",
+      "name": "Waymarking",
+      "applies_to": null,
+      "position": 8
+    },
+    {
+      "id": "33806d43-1dab-5cc6-889b-e1bb0d6d416a",
+      "name": "Arctic Circle",
+      "applies_to": null,
+      "position": 7
+    },
+    {
+      "id": "737423a4-ea96-5fa4-9c4e-9983f67c455d",
+      "name": "Route scope",
+      "applies_to": [
+        "hike"
+      ],
+      "position": 5
+    },
+    {
+      "id": "c3f974ad-9f77-5b6b-87e6-2dc49692035d",
+      "name": "Direction",
+      "applies_to": [
+        "hike"
+      ],
+      "position": 6
+    }
+  ],
+  "tags": [
+    {
+      "id": "21e63cd4-6a6f-5408-86f1-55bc6d2e3fb9",
+      "icon": "arrow-down",
+      "name_key": "sobo · southbound",
+      "applies_to": null,
+      "group_id": "c3f974ad-9f77-5b6b-87e6-2dc49692035d",
+      "position": 1
+    },
+    {
+      "id": "22b0be81-d362-5ef0-a4c5-a97392f469bd",
+      "icon": "world-latitude",
+      "name_key": "above the arctic circle",
+      "applies_to": null,
+      "group_id": "33806d43-1dab-5cc6-889b-e1bb0d6d416a",
+      "position": 0
+    },
+    {
+      "id": "25a70c86-cab1-557d-987a-f2b2e97386e9",
+      "icon": "rotate",
+      "name_key": "ccw · counterclockwise",
+      "applies_to": null,
+      "group_id": "c3f974ad-9f77-5b6b-87e6-2dc49692035d",
+      "position": 5
+    },
+    {
+      "id": "276c1edb-dd31-5fe6-b41e-fcfb77b23316",
+      "icon": "compass",
+      "name_key": "unmarked",
+      "applies_to": null,
+      "group_id": "22fb96d5-d3d4-5591-82c3-586878bf230f",
+      "position": 2
+    },
+    {
+      "id": "2c4436c6-47ee-5a0d-a816-647a6453b891",
+      "icon": "arrow-left",
+      "name_key": "wbo · westbound",
+      "applies_to": null,
+      "group_id": "c3f974ad-9f77-5b6b-87e6-2dc49692035d",
+      "position": 3
+    },
+    {
+      "id": "2c51b94f-d337-5d32-b4d7-a7db2f3a2042",
+      "icon": "mountain",
+      "name_key": "mountains",
+      "applies_to": null,
+      "group_id": null,
+      "position": 0
+    },
+    {
+      "id": "3c9d9c33-fd2a-5591-a0ef-fc9a70067c95",
+      "icon": "sign-right",
+      "name_key": "partly waymarked",
+      "applies_to": null,
+      "group_id": "22fb96d5-d3d4-5591-82c3-586878bf230f",
+      "position": 1
+    },
+    {
+      "id": "4faf25d6-60d0-57b7-9c9b-33612b760e47",
+      "icon": "arrow-up",
+      "name_key": "nobo · northbound",
+      "applies_to": null,
+      "group_id": "c3f974ad-9f77-5b6b-87e6-2dc49692035d",
+      "position": 0
+    },
+    {
+      "id": "5f255e25-6975-57a0-8790-d14eefc21297",
+      "icon": "route",
+      "name_key": "full trail",
+      "applies_to": null,
+      "group_id": "737423a4-ea96-5fa4-9c4e-9983f67c455d",
+      "position": 0
+    },
+    {
+      "id": "716d6426-9aa3-5b60-a948-b8d7236cace1",
+      "icon": "sign-right",
+      "name_key": "waymarked",
+      "applies_to": null,
+      "group_id": "22fb96d5-d3d4-5591-82c3-586878bf230f",
+      "position": 0
+    },
+    {
+      "id": "ab3b0e0c-293d-57b3-b1a2-abf0a992b600",
+      "icon": "route",
+      "name_key": "named hiking route",
+      "applies_to": null,
+      "group_id": "737423a4-ea96-5fa4-9c4e-9983f67c455d",
+      "position": 2
+    },
+    {
+      "id": "ba06ce95-7d2b-5d82-be1e-b744f23fd95c",
+      "icon": "ship",
+      "name_key": "boat connection required",
+      "applies_to": null,
+      "group_id": null,
+      "position": 9
+    },
+    {
+      "id": "bc8e93c5-9d8c-54de-ba0e-4a48977c764d",
+      "icon": "rotate-clockwise",
+      "name_key": "cw · clockwise",
+      "applies_to": null,
+      "group_id": "c3f974ad-9f77-5b6b-87e6-2dc49692035d",
+      "position": 4
+    },
+    {
+      "id": "c6c1e3d0-bf80-5a6c-b304-1062037028e6",
+      "icon": "repeat",
+      "name_key": "loop",
+      "applies_to": null,
+      "group_id": null,
+      "position": 4
+    },
+    {
+      "id": "d4538ff2-3da6-59eb-b62d-94a4f0c316cf",
+      "icon": "arrow-right",
+      "name_key": "ebo · eastbound",
+      "applies_to": null,
+      "group_id": "c3f974ad-9f77-5b6b-87e6-2dc49692035d",
+      "position": 2
+    },
+    {
+      "id": "d9b1a7f0-5aae-52c1-8c5d-bd92ef41b430",
+      "icon": "trees",
+      "name_key": "lowlands",
+      "applies_to": null,
+      "group_id": null,
+      "position": 1
+    },
+    {
+      "id": "e0d8746f-a39c-5cec-bffd-6d8b104f074e",
+      "icon": "beach",
+      "name_key": "coastal",
+      "applies_to": null,
+      "group_id": null,
+      "position": 2
+    },
+    {
+      "id": "ecc73faa-3026-554c-8919-105ddffdb3e9",
+      "icon": "plant-2",
+      "name_key": "national park",
+      "applies_to": null,
+      "group_id": null,
+      "position": 3
+    },
+    {
+      "id": "f3c697de-4605-540e-bbef-a518efed475a",
+      "icon": "route",
+      "name_key": "self-planned route",
+      "applies_to": null,
+      "group_id": "737423a4-ea96-5fa4-9c4e-9983f67c455d",
+      "position": 3
+    },
+    {
+      "id": "f8371332-753f-5538-bbe2-c09df0e304a8",
+      "icon": "route",
+      "name_key": "trail section",
+      "applies_to": null,
+      "group_id": "737423a4-ea96-5fa4-9c4e-9983f67c455d",
+      "position": 1
+    },
+    {
+      "id": "f8fb90da-7888-5ef6-9225-cc05183e5e15",
+      "icon": "world-latitude",
+      "name_key": "crosses the arctic circle",
+      "applies_to": null,
+      "group_id": "33806d43-1dab-5cc6-889b-e1bb0d6d416a",
+      "position": 1
+    }
+  ],
+  "tag_translations": [
+    {
+      "tag_id": "21e63cd4-6a6f-5408-86f1-55bc6d2e3fb9",
+      "locale_code": "cs",
+      "name": "SOBO · Na jih"
+    },
+    {
+      "tag_id": "21e63cd4-6a6f-5408-86f1-55bc6d2e3fb9",
+      "locale_code": "en",
+      "name": "SOBO · Southbound"
+    },
+    {
+      "tag_id": "21e63cd4-6a6f-5408-86f1-55bc6d2e3fb9",
+      "locale_code": "sv",
+      "name": "SOBO · Söderut"
+    },
+    {
+      "tag_id": "22b0be81-d362-5ef0-a4c5-a97392f469bd",
+      "locale_code": "cs",
+      "name": "Severně od polárního kruhu"
+    },
+    {
+      "tag_id": "22b0be81-d362-5ef0-a4c5-a97392f469bd",
+      "locale_code": "en",
+      "name": "Above the Arctic Circle"
+    },
+    {
+      "tag_id": "22b0be81-d362-5ef0-a4c5-a97392f469bd",
+      "locale_code": "sv",
+      "name": "Norr om polcirkeln"
+    },
+    {
+      "tag_id": "25a70c86-cab1-557d-987a-f2b2e97386e9",
+      "locale_code": "cs",
+      "name": "CCW · Proti směru hodinových ručiček"
+    },
+    {
+      "tag_id": "25a70c86-cab1-557d-987a-f2b2e97386e9",
+      "locale_code": "en",
+      "name": "CCW · Counterclockwise"
+    },
+    {
+      "tag_id": "25a70c86-cab1-557d-987a-f2b2e97386e9",
+      "locale_code": "sv",
+      "name": "CCW · Moturs"
+    },
+    {
+      "tag_id": "276c1edb-dd31-5fe6-b41e-fcfb77b23316",
+      "locale_code": "cs",
+      "name": "Neznačená"
+    },
+    {
+      "tag_id": "276c1edb-dd31-5fe6-b41e-fcfb77b23316",
+      "locale_code": "en",
+      "name": "Unmarked"
+    },
+    {
+      "tag_id": "276c1edb-dd31-5fe6-b41e-fcfb77b23316",
+      "locale_code": "sv",
+      "name": "Omarkerad"
+    },
+    {
+      "tag_id": "2c4436c6-47ee-5a0d-a816-647a6453b891",
+      "locale_code": "cs",
+      "name": "WBO · Na západ"
+    },
+    {
+      "tag_id": "2c4436c6-47ee-5a0d-a816-647a6453b891",
+      "locale_code": "en",
+      "name": "WBO · Westbound"
+    },
+    {
+      "tag_id": "2c4436c6-47ee-5a0d-a816-647a6453b891",
+      "locale_code": "sv",
+      "name": "WBO · Västerut"
+    },
+    {
+      "tag_id": "2c51b94f-d337-5d32-b4d7-a7db2f3a2042",
+      "locale_code": "cs",
+      "name": "Hory"
+    },
+    {
+      "tag_id": "2c51b94f-d337-5d32-b4d7-a7db2f3a2042",
+      "locale_code": "en",
+      "name": "Mountains"
+    },
+    {
+      "tag_id": "2c51b94f-d337-5d32-b4d7-a7db2f3a2042",
+      "locale_code": "sv",
+      "name": "Fjäll"
+    },
+    {
+      "tag_id": "3c9d9c33-fd2a-5591-a0ef-fc9a70067c95",
+      "locale_code": "cs",
+      "name": "Částečně značená"
+    },
+    {
+      "tag_id": "3c9d9c33-fd2a-5591-a0ef-fc9a70067c95",
+      "locale_code": "en",
+      "name": "Partly waymarked"
+    },
+    {
+      "tag_id": "3c9d9c33-fd2a-5591-a0ef-fc9a70067c95",
+      "locale_code": "sv",
+      "name": "Delvis markerad"
+    },
+    {
+      "tag_id": "4faf25d6-60d0-57b7-9c9b-33612b760e47",
+      "locale_code": "cs",
+      "name": "NOBO · Na sever"
+    },
+    {
+      "tag_id": "4faf25d6-60d0-57b7-9c9b-33612b760e47",
+      "locale_code": "en",
+      "name": "NOBO · Northbound"
+    },
+    {
+      "tag_id": "4faf25d6-60d0-57b7-9c9b-33612b760e47",
+      "locale_code": "sv",
+      "name": "NOBO · Norrut"
+    },
+    {
+      "tag_id": "5f255e25-6975-57a0-8790-d14eefc21297",
+      "locale_code": "cs",
+      "name": "Celý trail"
+    },
+    {
+      "tag_id": "5f255e25-6975-57a0-8790-d14eefc21297",
+      "locale_code": "en",
+      "name": "Full trail"
+    },
+    {
+      "tag_id": "5f255e25-6975-57a0-8790-d14eefc21297",
+      "locale_code": "sv",
+      "name": "Hela leden"
+    },
+    {
+      "tag_id": "716d6426-9aa3-5b60-a948-b8d7236cace1",
+      "locale_code": "cs",
+      "name": "Značená trasa"
+    },
+    {
+      "tag_id": "716d6426-9aa3-5b60-a948-b8d7236cace1",
+      "locale_code": "en",
+      "name": "Waymarked"
+    },
+    {
+      "tag_id": "716d6426-9aa3-5b60-a948-b8d7236cace1",
+      "locale_code": "sv",
+      "name": "Markerad led"
+    },
+    {
+      "tag_id": "ab3b0e0c-293d-57b3-b1a2-abf0a992b600",
+      "locale_code": "cs",
+      "name": "Pojmenovaná turistická trasa"
+    },
+    {
+      "tag_id": "ab3b0e0c-293d-57b3-b1a2-abf0a992b600",
+      "locale_code": "en",
+      "name": "Named hiking route"
+    },
+    {
+      "tag_id": "ab3b0e0c-293d-57b3-b1a2-abf0a992b600",
+      "locale_code": "sv",
+      "name": "Namngiven vandringsled"
+    },
+    {
+      "tag_id": "ba06ce95-7d2b-5d82-be1e-b744f23fd95c",
+      "locale_code": "cs",
+      "name": "Nutný převoz lodí"
+    },
+    {
+      "tag_id": "ba06ce95-7d2b-5d82-be1e-b744f23fd95c",
+      "locale_code": "en",
+      "name": "Boat connection required"
+    },
+    {
+      "tag_id": "ba06ce95-7d2b-5d82-be1e-b744f23fd95c",
+      "locale_code": "sv",
+      "name": "Båttransport krävs"
+    },
+    {
+      "tag_id": "bc8e93c5-9d8c-54de-ba0e-4a48977c764d",
+      "locale_code": "cs",
+      "name": "CW · Po směru hodinových ručiček"
+    },
+    {
+      "tag_id": "bc8e93c5-9d8c-54de-ba0e-4a48977c764d",
+      "locale_code": "en",
+      "name": "CW · Clockwise"
+    },
+    {
+      "tag_id": "bc8e93c5-9d8c-54de-ba0e-4a48977c764d",
+      "locale_code": "sv",
+      "name": "CW · Medurs"
+    },
+    {
+      "tag_id": "c6c1e3d0-bf80-5a6c-b304-1062037028e6",
+      "locale_code": "cs",
+      "name": "Okruh"
+    },
+    {
+      "tag_id": "c6c1e3d0-bf80-5a6c-b304-1062037028e6",
+      "locale_code": "en",
+      "name": "Loop"
+    },
+    {
+      "tag_id": "c6c1e3d0-bf80-5a6c-b304-1062037028e6",
+      "locale_code": "sv",
+      "name": "Rundvandring"
+    },
+    {
+      "tag_id": "d4538ff2-3da6-59eb-b62d-94a4f0c316cf",
+      "locale_code": "cs",
+      "name": "EBO · Na východ"
+    },
+    {
+      "tag_id": "d4538ff2-3da6-59eb-b62d-94a4f0c316cf",
+      "locale_code": "en",
+      "name": "EBO · Eastbound"
+    },
+    {
+      "tag_id": "d4538ff2-3da6-59eb-b62d-94a4f0c316cf",
+      "locale_code": "sv",
+      "name": "EBO · Österut"
+    },
+    {
+      "tag_id": "d9b1a7f0-5aae-52c1-8c5d-bd92ef41b430",
+      "locale_code": "cs",
+      "name": "Nížiny"
+    },
+    {
+      "tag_id": "d9b1a7f0-5aae-52c1-8c5d-bd92ef41b430",
+      "locale_code": "en",
+      "name": "Lowlands"
+    },
+    {
+      "tag_id": "d9b1a7f0-5aae-52c1-8c5d-bd92ef41b430",
+      "locale_code": "sv",
+      "name": "Lågland"
+    },
+    {
+      "tag_id": "e0d8746f-a39c-5cec-bffd-6d8b104f074e",
+      "locale_code": "cs",
+      "name": "Pobřeží"
+    },
+    {
+      "tag_id": "e0d8746f-a39c-5cec-bffd-6d8b104f074e",
+      "locale_code": "en",
+      "name": "Coastal"
+    },
+    {
+      "tag_id": "e0d8746f-a39c-5cec-bffd-6d8b104f074e",
+      "locale_code": "sv",
+      "name": "Kust"
+    },
+    {
+      "tag_id": "ecc73faa-3026-554c-8919-105ddffdb3e9",
+      "locale_code": "cs",
+      "name": "Národní park"
+    },
+    {
+      "tag_id": "ecc73faa-3026-554c-8919-105ddffdb3e9",
+      "locale_code": "en",
+      "name": "National park"
+    },
+    {
+      "tag_id": "ecc73faa-3026-554c-8919-105ddffdb3e9",
+      "locale_code": "sv",
+      "name": "Nationalpark"
+    },
+    {
+      "tag_id": "f3c697de-4605-540e-bbef-a518efed475a",
+      "locale_code": "cs",
+      "name": "Vlastní trasa"
+    },
+    {
+      "tag_id": "f3c697de-4605-540e-bbef-a518efed475a",
+      "locale_code": "en",
+      "name": "Self-planned route"
+    },
+    {
+      "tag_id": "f3c697de-4605-540e-bbef-a518efed475a",
+      "locale_code": "sv",
+      "name": "Egen rutt"
+    },
+    {
+      "tag_id": "f8371332-753f-5538-bbe2-c09df0e304a8",
+      "locale_code": "cs",
+      "name": "Část trailu"
+    },
+    {
+      "tag_id": "f8371332-753f-5538-bbe2-c09df0e304a8",
+      "locale_code": "en",
+      "name": "Trail section"
+    },
+    {
+      "tag_id": "f8371332-753f-5538-bbe2-c09df0e304a8",
+      "locale_code": "sv",
+      "name": "Del av leden"
+    },
+    {
+      "tag_id": "f8fb90da-7888-5ef6-9225-cc05183e5e15",
+      "locale_code": "cs",
+      "name": "Protíná polární kruh"
+    },
+    {
+      "tag_id": "f8fb90da-7888-5ef6-9225-cc05183e5e15",
+      "locale_code": "en",
+      "name": "Crosses the Arctic Circle"
+    },
+    {
+      "tag_id": "f8fb90da-7888-5ef6-9225-cc05183e5e15",
+      "locale_code": "sv",
+      "name": "Korsar polcirkeln"
+    }
+  ],
+  "translation_configurations": [
+    {
+      "id": "9be2207f-0b0f-496e-9c3c-ff6ff75543b1",
+      "name": "Hike content",
+      "model": "gpt-6-luna",
+      "reasoning_effort": "medium",
+      "instructions": "",
+      "swedish": {
+        "glossary": [],
+        "instructions": "Write idiomatic, natural Swedish. Preserve the author's first-person voice, Markdown formatting, place names, trail names, URLs, and emojis."
+      },
+      "czech": {
+        "glossary": [],
+        "instructions": "Write idiomatic, natural Czech. Preserve the author's first-person voice, Markdown formatting, place names, trail names, URLs, and emojis."
+      }
+    },
+    {
+      "id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "name": "General content",
+      "model": "gpt-6-luna",
+      "reasoning_effort": "medium",
+      "instructions": "",
+      "swedish": {
+        "glossary": [],
+        "instructions": "Write idiomatic, natural Swedish. Preserve the author's first-person voice, Markdown formatting, place names, trail names, URLs, and emojis. Preserve each newline in multiline notes. Translate names only when a conventional localized name exists."
+      },
+      "czech": {
+        "glossary": [],
+        "instructions": "Write idiomatic, natural Czech. Preserve the author's first-person voice, Markdown formatting, place names, trail names, URLs, and emojis. Preserve each newline in multiline notes. Translate names only when a conventional localized name exists."
+      }
+    }
+  ],
+  "translation_field_policies": [
+    {
+      "field_type": "achievement.description",
+      "configuration_id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "missing": "fallback"
+    },
+    {
+      "field_type": "achievement.title",
+      "configuration_id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "missing": "required"
+    },
+    {
+      "field_type": "hike.description_markdown",
+      "configuration_id": null,
+      "missing": "optional"
+    },
+    {
+      "field_type": "hike.summary_markdown",
+      "configuration_id": null,
+      "missing": "optional"
+    },
+    {
+      "field_type": "hike.tagline",
+      "configuration_id": null,
+      "missing": "optional"
+    },
+    {
+      "field_type": "hike.title",
+      "configuration_id": null,
+      "missing": "required"
+    },
+    {
+      "field_type": "hike_geographic_label.geographic_label",
+      "configuration_id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "missing": "optional"
+    },
+    {
+      "field_type": "location.name",
+      "configuration_id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "missing": "required"
+    },
+    {
+      "field_type": "location.overnight_restrictions_note",
+      "configuration_id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "missing": "fallback"
+    },
+    {
+      "field_type": "location.season_note",
+      "configuration_id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "missing": "fallback"
+    },
+    {
+      "field_type": "photo.alt",
+      "configuration_id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "missing": "fallback"
+    },
+    {
+      "field_type": "photo.caption",
+      "configuration_id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "missing": "fallback"
+    },
+    {
+      "field_type": "tag.name",
+      "configuration_id": "ddaba6f8-d783-4295-babb-df8ca008a98c",
+      "missing": "fallback"
+    }
+  ],
+  "field_translations": [
+    {
+      "field_type": "tag.name",
+      "owner_id": "21e63cd4-6a6f-5408-86f1-55bc6d2e3fb9",
+      "target_locale": "cs",
+      "revision": "06e837c8-7c73-4fe7-9c3d-01885ed93099",
+      "source_fingerprint": "a2453de9359eb0b3aa7d4e86dff9366035ff732745a7f194471e2ae4c8dbd63e",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "06e837c8-7c73-4fe7-9c3d-01885ed93099"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "21e63cd4-6a6f-5408-86f1-55bc6d2e3fb9",
+      "target_locale": "sv",
+      "revision": "5672caec-755d-4aba-ba1e-4ed01d62de54",
+      "source_fingerprint": "a2453de9359eb0b3aa7d4e86dff9366035ff732745a7f194471e2ae4c8dbd63e",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "5672caec-755d-4aba-ba1e-4ed01d62de54"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "22b0be81-d362-5ef0-a4c5-a97392f469bd",
+      "target_locale": "cs",
+      "revision": "945689ef-c646-446f-a65a-f7709ecb1b94",
+      "source_fingerprint": "8120c88dad74816b3fd0cc1637d920fafcf60f5ce39cb27ce7c7be0180b5ed16",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "945689ef-c646-446f-a65a-f7709ecb1b94"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "22b0be81-d362-5ef0-a4c5-a97392f469bd",
+      "target_locale": "sv",
+      "revision": "29a55a2f-37a4-4780-83b7-8e4083319b56",
+      "source_fingerprint": "8120c88dad74816b3fd0cc1637d920fafcf60f5ce39cb27ce7c7be0180b5ed16",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "29a55a2f-37a4-4780-83b7-8e4083319b56"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "25a70c86-cab1-557d-987a-f2b2e97386e9",
+      "target_locale": "cs",
+      "revision": "f80f903e-398c-48bf-8a98-f95ed2f3a790",
+      "source_fingerprint": "95c4bbfe18be99a7720a42a15d2fe5f8b904634e7cbc26c362ee69df69eff31c",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "f80f903e-398c-48bf-8a98-f95ed2f3a790"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "25a70c86-cab1-557d-987a-f2b2e97386e9",
+      "target_locale": "sv",
+      "revision": "4fe45e39-3ed3-471a-8770-a2838661cb6a",
+      "source_fingerprint": "95c4bbfe18be99a7720a42a15d2fe5f8b904634e7cbc26c362ee69df69eff31c",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "4fe45e39-3ed3-471a-8770-a2838661cb6a"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "276c1edb-dd31-5fe6-b41e-fcfb77b23316",
+      "target_locale": "cs",
+      "revision": "f9c2adaf-6bc6-4634-98d4-eeac66046cbc",
+      "source_fingerprint": "9efd79d341a9489c1e6c539d9f0868495f70c7ef5c5b62655bc397c183322919",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "f9c2adaf-6bc6-4634-98d4-eeac66046cbc"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "276c1edb-dd31-5fe6-b41e-fcfb77b23316",
+      "target_locale": "sv",
+      "revision": "3b5b2fea-1212-4404-bc5a-687a20780058",
+      "source_fingerprint": "9efd79d341a9489c1e6c539d9f0868495f70c7ef5c5b62655bc397c183322919",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "3b5b2fea-1212-4404-bc5a-687a20780058"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "2c4436c6-47ee-5a0d-a816-647a6453b891",
+      "target_locale": "cs",
+      "revision": "e94446f7-078d-4cd1-b5ea-42e918eab6bb",
+      "source_fingerprint": "0f5ff5ec403a36c746327b2deec88256e0c9e7b91f095473ede1f03309167638",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "e94446f7-078d-4cd1-b5ea-42e918eab6bb"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "2c4436c6-47ee-5a0d-a816-647a6453b891",
+      "target_locale": "sv",
+      "revision": "08a2d44e-8d22-4ecf-9b08-61f463f4d208",
+      "source_fingerprint": "0f5ff5ec403a36c746327b2deec88256e0c9e7b91f095473ede1f03309167638",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "08a2d44e-8d22-4ecf-9b08-61f463f4d208"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "2c51b94f-d337-5d32-b4d7-a7db2f3a2042",
+      "target_locale": "cs",
+      "revision": "bfd2cfa3-e670-426f-80b5-e4cf94541477",
+      "source_fingerprint": "0e9b3aa04e8a8308827108f4a300821d9c6b657f033c29275ca63c9f10ae8993",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "bfd2cfa3-e670-426f-80b5-e4cf94541477"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "2c51b94f-d337-5d32-b4d7-a7db2f3a2042",
+      "target_locale": "sv",
+      "revision": "d8834da3-dcdf-4bd6-ac5c-b8ad5b862359",
+      "source_fingerprint": "0e9b3aa04e8a8308827108f4a300821d9c6b657f033c29275ca63c9f10ae8993",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "d8834da3-dcdf-4bd6-ac5c-b8ad5b862359"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "3c9d9c33-fd2a-5591-a0ef-fc9a70067c95",
+      "target_locale": "cs",
+      "revision": "e5b87685-2dd4-49b4-a5c8-87d7546953f3",
+      "source_fingerprint": "c4844efa1cdfb29384b0d66d9a325172613d2ad2c303ed5ee4d913a8d36f73d9",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "e5b87685-2dd4-49b4-a5c8-87d7546953f3"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "3c9d9c33-fd2a-5591-a0ef-fc9a70067c95",
+      "target_locale": "sv",
+      "revision": "f78e6874-925d-40b8-8e80-4e073020c670",
+      "source_fingerprint": "c4844efa1cdfb29384b0d66d9a325172613d2ad2c303ed5ee4d913a8d36f73d9",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "f78e6874-925d-40b8-8e80-4e073020c670"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "4faf25d6-60d0-57b7-9c9b-33612b760e47",
+      "target_locale": "cs",
+      "revision": "8e8bdb90-4e86-44c5-bc34-36f06f2b7552",
+      "source_fingerprint": "c97c7784d7d224ebadd74bd83c8714053fe74ac9edf156d5a8f20db613351d5b",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "8e8bdb90-4e86-44c5-bc34-36f06f2b7552"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "4faf25d6-60d0-57b7-9c9b-33612b760e47",
+      "target_locale": "sv",
+      "revision": "74e577d1-8151-4d83-9a91-94305441f60c",
+      "source_fingerprint": "c97c7784d7d224ebadd74bd83c8714053fe74ac9edf156d5a8f20db613351d5b",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "74e577d1-8151-4d83-9a91-94305441f60c"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "5f255e25-6975-57a0-8790-d14eefc21297",
+      "target_locale": "cs",
+      "revision": "450286bf-adce-4ed8-9862-93b43ecb52d0",
+      "source_fingerprint": "86e49160a9713b62db8b2f378d2766280203893c06fb855f2d39db2008db5be9",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "450286bf-adce-4ed8-9862-93b43ecb52d0"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "5f255e25-6975-57a0-8790-d14eefc21297",
+      "target_locale": "sv",
+      "revision": "303f89ef-a086-44b9-836b-3cc734ac2188",
+      "source_fingerprint": "86e49160a9713b62db8b2f378d2766280203893c06fb855f2d39db2008db5be9",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "303f89ef-a086-44b9-836b-3cc734ac2188"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "716d6426-9aa3-5b60-a948-b8d7236cace1",
+      "target_locale": "cs",
+      "revision": "5c567c8b-53a2-4870-921d-2da0ad38e19f",
+      "source_fingerprint": "180c57c2779adb0185e107bb12a3cf2669dc31243fc64c4617912cee464bf931",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "5c567c8b-53a2-4870-921d-2da0ad38e19f"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "716d6426-9aa3-5b60-a948-b8d7236cace1",
+      "target_locale": "sv",
+      "revision": "9a487b30-9be3-444c-8c9a-bbbf5ddfa872",
+      "source_fingerprint": "180c57c2779adb0185e107bb12a3cf2669dc31243fc64c4617912cee464bf931",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "9a487b30-9be3-444c-8c9a-bbbf5ddfa872"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "ab3b0e0c-293d-57b3-b1a2-abf0a992b600",
+      "target_locale": "cs",
+      "revision": "2b5308e2-ac37-46dd-a0c8-bd347b84bd04",
+      "source_fingerprint": "69457c645e609bf9813d38888401a4d849684bb42c7d5e9ebb0d6f6854be2364",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "2b5308e2-ac37-46dd-a0c8-bd347b84bd04"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "ab3b0e0c-293d-57b3-b1a2-abf0a992b600",
+      "target_locale": "sv",
+      "revision": "92b99c38-c5b6-4823-839b-6d3d77b30881",
+      "source_fingerprint": "69457c645e609bf9813d38888401a4d849684bb42c7d5e9ebb0d6f6854be2364",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "92b99c38-c5b6-4823-839b-6d3d77b30881"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "ba06ce95-7d2b-5d82-be1e-b744f23fd95c",
+      "target_locale": "cs",
+      "revision": "a35cb8e2-75b3-4803-a5ab-4abbe96ca42d",
+      "source_fingerprint": "793a4550ba3d36d9091db4818338952ac0304392955c67f87eb3cb9b45098ce1",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "a35cb8e2-75b3-4803-a5ab-4abbe96ca42d"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "ba06ce95-7d2b-5d82-be1e-b744f23fd95c",
+      "target_locale": "sv",
+      "revision": "a8c6d54a-03d5-42aa-abdc-f880396c200d",
+      "source_fingerprint": "793a4550ba3d36d9091db4818338952ac0304392955c67f87eb3cb9b45098ce1",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "a8c6d54a-03d5-42aa-abdc-f880396c200d"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "bc8e93c5-9d8c-54de-ba0e-4a48977c764d",
+      "target_locale": "cs",
+      "revision": "08cbe21f-5d26-4b45-bf45-af6dab2afd9a",
+      "source_fingerprint": "643c69f0d48959493fe8146c3192157a9313067d1acd85a392415fa771672091",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "08cbe21f-5d26-4b45-bf45-af6dab2afd9a"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "bc8e93c5-9d8c-54de-ba0e-4a48977c764d",
+      "target_locale": "sv",
+      "revision": "52cb7a98-7470-4674-9f9e-d8b0819934d8",
+      "source_fingerprint": "643c69f0d48959493fe8146c3192157a9313067d1acd85a392415fa771672091",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "52cb7a98-7470-4674-9f9e-d8b0819934d8"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "c6c1e3d0-bf80-5a6c-b304-1062037028e6",
+      "target_locale": "cs",
+      "revision": "4b5dbae8-624d-4a4a-8345-895201583c89",
+      "source_fingerprint": "f2f6a01889951edcdb1dc93a152a36d1b40e778f2bc6ff90cd5a83ebaed79201",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "4b5dbae8-624d-4a4a-8345-895201583c89"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "c6c1e3d0-bf80-5a6c-b304-1062037028e6",
+      "target_locale": "sv",
+      "revision": "6e88887d-8a8d-4741-91aa-584ac31fda15",
+      "source_fingerprint": "f2f6a01889951edcdb1dc93a152a36d1b40e778f2bc6ff90cd5a83ebaed79201",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "6e88887d-8a8d-4741-91aa-584ac31fda15"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "d4538ff2-3da6-59eb-b62d-94a4f0c316cf",
+      "target_locale": "cs",
+      "revision": "555ced47-1c74-4212-b2df-256c6f66fce2",
+      "source_fingerprint": "d44adbfd876a757abdaa281f7c9adb22e2b4432ab42cdb68321068fcba2bfb45",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "555ced47-1c74-4212-b2df-256c6f66fce2"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "d4538ff2-3da6-59eb-b62d-94a4f0c316cf",
+      "target_locale": "sv",
+      "revision": "cea5aed5-e4fe-4547-a415-8b1d4cbaf5ac",
+      "source_fingerprint": "d44adbfd876a757abdaa281f7c9adb22e2b4432ab42cdb68321068fcba2bfb45",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "cea5aed5-e4fe-4547-a415-8b1d4cbaf5ac"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "d9b1a7f0-5aae-52c1-8c5d-bd92ef41b430",
+      "target_locale": "cs",
+      "revision": "aecb4dfc-f723-48a2-b46f-8d3688598b76",
+      "source_fingerprint": "778543d86246f0626dc4bff2ac175d5ec80d31b8807969fc748f4dffd7d9d46c",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "aecb4dfc-f723-48a2-b46f-8d3688598b76"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "d9b1a7f0-5aae-52c1-8c5d-bd92ef41b430",
+      "target_locale": "sv",
+      "revision": "9439bdd4-33dd-41a9-a371-e55fee50e403",
+      "source_fingerprint": "778543d86246f0626dc4bff2ac175d5ec80d31b8807969fc748f4dffd7d9d46c",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "9439bdd4-33dd-41a9-a371-e55fee50e403"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "e0d8746f-a39c-5cec-bffd-6d8b104f074e",
+      "target_locale": "cs",
+      "revision": "4b5ec24d-5fc9-4374-a871-a92ffcb3dc10",
+      "source_fingerprint": "e9659d5afedc01db6d152b4ab2747b2e906bfc50610abbbcd9a7be1ee5c0d437",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "4b5ec24d-5fc9-4374-a871-a92ffcb3dc10"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "e0d8746f-a39c-5cec-bffd-6d8b104f074e",
+      "target_locale": "sv",
+      "revision": "b85a9460-7daf-4d6e-8804-4a17e0413dfc",
+      "source_fingerprint": "e9659d5afedc01db6d152b4ab2747b2e906bfc50610abbbcd9a7be1ee5c0d437",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "b85a9460-7daf-4d6e-8804-4a17e0413dfc"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "ecc73faa-3026-554c-8919-105ddffdb3e9",
+      "target_locale": "cs",
+      "revision": "329c4894-e29b-41bb-a26a-c09bef129257",
+      "source_fingerprint": "93b0959f7b719f47c70db53f7df6d0f7030844a2c30d64a6c2d7e65166344776",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "329c4894-e29b-41bb-a26a-c09bef129257"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "ecc73faa-3026-554c-8919-105ddffdb3e9",
+      "target_locale": "sv",
+      "revision": "fccdad60-79f5-433b-ac9c-0a9f5632f172",
+      "source_fingerprint": "93b0959f7b719f47c70db53f7df6d0f7030844a2c30d64a6c2d7e65166344776",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "fccdad60-79f5-433b-ac9c-0a9f5632f172"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "f3c697de-4605-540e-bbef-a518efed475a",
+      "target_locale": "cs",
+      "revision": "77691280-ca78-4d1b-8dc2-3098e4a6b8ca",
+      "source_fingerprint": "0f4cb246f0263ed6ff369446dee557133542c4c00e24e236d60f17c55aec6ded",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "77691280-ca78-4d1b-8dc2-3098e4a6b8ca"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "f3c697de-4605-540e-bbef-a518efed475a",
+      "target_locale": "sv",
+      "revision": "412038be-325f-4541-be71-52236ffc092f",
+      "source_fingerprint": "0f4cb246f0263ed6ff369446dee557133542c4c00e24e236d60f17c55aec6ded",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "412038be-325f-4541-be71-52236ffc092f"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "f8371332-753f-5538-bbe2-c09df0e304a8",
+      "target_locale": "cs",
+      "revision": "416019e3-be15-4b53-aea4-202cf28a67ff",
+      "source_fingerprint": "ffedf304e3a378b187d9fe82371a559f1913071e77431e425416f0c13d9359c0",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "416019e3-be15-4b53-aea4-202cf28a67ff"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "f8371332-753f-5538-bbe2-c09df0e304a8",
+      "target_locale": "sv",
+      "revision": "10ec3500-240b-4f19-850e-6e7d7d69c565",
+      "source_fingerprint": "ffedf304e3a378b187d9fe82371a559f1913071e77431e425416f0c13d9359c0",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "10ec3500-240b-4f19-850e-6e7d7d69c565"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "f8fb90da-7888-5ef6-9225-cc05183e5e15",
+      "target_locale": "cs",
+      "revision": "7c6cc850-871f-4c5b-bfc1-d62388c83eb8",
+      "source_fingerprint": "57fca26096a48bb074e544cb42f21d64dde6afdeee486ce5addac76a38371c78",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "7c6cc850-871f-4c5b-bfc1-d62388c83eb8"
+    },
+    {
+      "field_type": "tag.name",
+      "owner_id": "f8fb90da-7888-5ef6-9225-cc05183e5e15",
+      "target_locale": "sv",
+      "revision": "8fa2f6b1-cdf4-4cfe-a06e-5d10d066adab",
+      "source_fingerprint": "57fca26096a48bb074e544cb42f21d64dde6afdeee486ce5addac76a38371c78",
+      "protected": true,
+      "approved": true,
+      "retranslation_requested": false,
+      "content_revision": "8fa2f6b1-cdf4-4cfe-a06e-5d10d066adab"
+    }
+  ]
+}

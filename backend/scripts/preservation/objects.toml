@@ -323,3 +323,13 @@ indexes = [
 "translation_jobs.created_at" = "now()"
 "translation_jobs.status" = "'queued'::character varying"
 "translation_jobs.updated_at" = "now()"
+
+# PostgreSQL 18 may move an array cast to its individual literals during dump/restore.
+# Map only these exact restored definitions to their original catalogue text.
+[restored]
+"CHECK (kind::text = ANY (ARRAY['card'::character varying::text, 'mobile'::character varying::text, 'desktop'::character varying::text, 'wide'::character varying::text]))" = "CHECK (kind::text = ANY (ARRAY['card'::character varying, 'mobile'::character varying, 'desktop'::character varying, 'wide'::character varying]::text[]))"
+"CHECK (source::text = ANY (ARRAY['recorded'::character varying::text, 'mapshare'::character varying::text]))" = "CHECK (source::text = ANY (ARRAY['recorded'::character varying, 'mapshare'::character varying]::text[]))"
+"CHECK (override_status::text = ANY (ARRAY['pending'::character varying::text, 'completed'::character varying::text]))" = "CHECK (override_status::text = ANY (ARRAY['pending'::character varying, 'completed'::character varying]::text[]))"
+"CHECK (missing::text = ANY (ARRAY['required'::character varying::text, 'fallback'::character varying::text, 'optional'::character varying::text]))" = "CHECK (missing::text = ANY (ARRAY['required'::character varying, 'fallback'::character varying, 'optional'::character varying]::text[]))"
+"CHECK (provider_outcome::text = ANY (ARRAY['pending'::character varying::text, 'uncertain'::character varying::text, 'succeeded'::character varying::text, 'failed'::character varying::text]))" = "CHECK (provider_outcome::text = ANY (ARRAY['pending'::character varying, 'uncertain'::character varying, 'succeeded'::character varying, 'failed'::character varying]::text[]))"
+"CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text])))" = "CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[])))"

@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, and_, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from knut_vandrar_backend.database.revision import IncompatibleSchema, require_current_schema
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.models.translation import TranslationJob
 from knut_vandrar_backend.settings import settings
@@ -275,6 +276,7 @@ def run_once(
     factory = factory or SessionLocal
     engine = cast(Engine, factory.kw["bind"])
     with engine.connect() as connection, factory(bind=connection) as db:
+        require_current_schema(db.connection())
         recover_abandoned(db)
         claim = claim_job(db)
         if claim is None:
@@ -295,7 +297,7 @@ def run_forever() -> None:
         try:
             if not run_once():
                 sleep(3)
-        except WorkerConfigurationError:
+        except (WorkerConfigurationError, IncompatibleSchema):
             raise
         except Exception:
             logger.exception("Translation worker error")
