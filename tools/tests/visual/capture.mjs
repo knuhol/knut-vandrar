@@ -260,6 +260,24 @@ async function publicStates(width, locale, enlarged = false) {
         )
       }
     }
+    if (!enlarged && locale === 'en' && [390, 1440].includes(width)) {
+      await capture(
+        context,
+        prefix + 'story',
+        collection + '/juniper',
+        async (page) => {
+          const story = page.locator('article#story')
+          await story.getByText('Across an open ridge.', { exact: true }).first().waitFor()
+          await page.evaluate(() => document.fonts.ready)
+          // Both the reference and the migrated story render a decorative patterned SVG.
+          const trail = story.locator('..').locator('svg:has(pattern)')
+          assert.equal(await trail.count(), 1, 'Expected one footstep trail')
+          assert.equal(await trail.isVisible(), width === 1440, 'Unexpected footstep visibility')
+          return story
+        },
+        false,
+      )
+    }
     await capture(
       context,
       prefix + (enlarged ? 'text-200-' : '') + 'detail',

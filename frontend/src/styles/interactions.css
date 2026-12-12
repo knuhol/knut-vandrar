@@ -34,11 +34,6 @@
   }
 }
 
-/* Set on a dark surface so nested text links retain readable interaction colors. */
-.links-on-dark {
-  --link-interaction-color: var(--color-cream);
-}
-
 .link-dotted {
   text-decoration-line: underline;
   text-decoration-style: dotted;
@@ -56,17 +51,6 @@
 a[href]:not([data-link-kind]),
 button.link-dotted {
   text-underline-offset: var(--link-underline-offset);
-}
-
-.directional-link {
-  &:focus-visible {
-    color: var(--color-ink);
-  }
-  @media (hover: hover) {
-    &:hover {
-      color: var(--color-ink);
-    }
-  }
 }
 
 /* A small entrance for server-rendered content, shared across page templates. */

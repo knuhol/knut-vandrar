@@ -14,7 +14,8 @@ const require = createRequire(
 const sass = require("sass");
 const root = new URL("../../", import.meta.url);
 const tokenFile = new URL("frontend/src/styles/tokens.css", root);
-const tokens = readPublicTokens();
+const tokens = readPublicTokens()
+process.env.NEXT_PUBLIC_API_URL = 'http://127.0.0.1:1';
 
 test("actual Sass breakpoint rules and browser image sizes share the public tokens", async () => {
   process.env.NEXT_PUBLIC_API_URL = "http://127.0.0.1:1";
