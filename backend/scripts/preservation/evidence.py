@@ -52,6 +52,7 @@ class Evidence:
     size: int | None = None
     custody_ref: str | None = None
     width: int | None = None
+    mtime_ns: int | None = None
 
 
 def _validate(record: Evidence) -> None:
@@ -73,6 +74,10 @@ def _validate(record: Evidence) -> None:
         raise ValueError("Invalid evidence checksum")
     if record.size is not None and (type(record.size) is not int or record.size < 0):
         raise ValueError("Invalid evidence size")
+    if record.mtime_ns is not None and (
+        record.namespace != "replay" or type(record.mtime_ns) is not int
+    ):
+        raise ValueError("Invalid replay modification time")
     if record.width is not None and (
         type(record.width) is not int
         or record.width <= 0
@@ -97,6 +102,8 @@ def _records(records: Iterable[Evidence]) -> dict[Edge, Evidence]:
             record.sha256 is None or record.size is None
         ):
             raise ValueError("Completed evidence requires a checksum and measured byte size")
+        if record.namespace == "replay" and record.mtime_ns is None:
+            raise ValueError("Completed replay evidence requires a modification time")
         edge = (
             record.namespace,
             record.relative_name,
@@ -129,6 +136,7 @@ def compare_evidence(expected: Iterable[Evidence], actual: Iterable[Evidence]) -
 class _File:
     digest: str
     size: int
+    mtime_ns: int | None
 
 
 _DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -237,7 +245,9 @@ def _inventory(
                         named_digest = None
                     if named_digest is not None and digest != named_digest:
                         raise ValueError("Media bytes disagree with the content-addressed name")
-                files[str(path)] = _File(digest, size)
+                # The runtime replay revision includes each file's exact modification time.
+                mtime_ns = info.st_mtime_ns if namespace == "replay" else None
+                files[str(path)] = _File(digest, size, mtime_ns)
         if _stamp(os.fstat(directory)) != start:
             raise ValueError("Evidence directory changed during inventory")
 
@@ -306,8 +316,12 @@ def capture_files(
             and ref.size != physical.size
         ):
             raise ValueError(f"Evidence bytes or size disagree ({ref.evidence_class})")
+        if ref.mtime_ns is not None and ref.mtime_ns != physical.mtime_ns:
+            raise ValueError("Replay modification time changed")
         claimed.add(ref.relative_name)
-        result.append(replace(ref, sha256=physical.digest, size=physical.size))
+        result.append(
+            replace(ref, sha256=physical.digest, size=physical.size, mtime_ns=physical.mtime_ns)
+        )
 
     for ref in refs:
         observe(ref)

@@ -15,10 +15,20 @@ from knut_vandrar_backend.media.inventory import media_references
 from knut_vandrar_backend.media.restore import RESTORE_LOCK, maintenance
 from knut_vandrar_backend.media.storage import sync_directory, volume_lock
 
-from .capture import Plan, archived_profiles, capture, check_owners, encoded
+from .capture import (
+    Inputs,
+    Plan,
+    archived_profiles,
+    capture,
+    check_owners,
+    database_digest,
+    encoded,
+    row_inventory,
+)
 from .catalogue import BETA, TABLES, check_beta
-from .evidence import Evidence
+from .evidence import Evidence, directory_chain
 from .media import media_references as alpha_references
+from .replay import check_replays
 from .rows import Row, source_snapshot
 from .staging import stage_files, verify_files
 from .transfer_rows import copy_rows, verify_rows
@@ -49,6 +59,28 @@ def _layout(plan: Plan) -> None:
     if any((parent / ".git").exists() for parent in inputs.generation.parents):
         raise ValueError("Keep the generation outside source control")
     _private(inputs.generation.parent)
+    _disjoint_directories(inputs.generation, tuple(inputs.stores.values()))
+
+
+def _disjoint_directories(generation: Path, stores: tuple[Path, ...]) -> None:
+    # A case alias or bind mount can hide a source subtree under the destination parent.
+    # Check actual directory identities before taking either exclusive lock or creating files.
+    seen: set[tuple[int, int]] = set()
+    for root in (*stores, generation):
+        if root == generation and not root.exists():
+            continue
+        with directory_chain(root) as chain:
+            for _, _, _, fd in os.fwalk(".", dir_fd=chain[-1], follow_symlinks=False):
+                info = os.fstat(fd)
+                key = info.st_dev, info.st_ino
+                if key in seen:
+                    raise ValueError("Overlapping store identities")
+                seen.add(key)
+    with directory_chain(generation.parent) as parents:
+        for fd in parents:
+            info = os.fstat(fd)
+            if (info.st_dev, info.st_ino) in seen:
+                raise ValueError("Overlapping store identities")
 
 
 @contextmanager
@@ -130,19 +162,19 @@ def _reviewed(plan: Plan) -> bytes:
     return data
 
 
-def lookup_profile(plan: Plan, profile_id: UUID) -> Row:
-    """Return original JSONB text only to a private caller. No reconstruction or Beta writes."""
-    with _barrier(plan), source_snapshot(plan.source) as db:
-        record = _reviewed(plan)
-        archive = plan.inputs.archives / "alpha.dump"
-        with plan.target.begin() as target:
-            target.exec_driver_sql("SET TRANSACTION READ ONLY")
-            if capture(db, target, plan.inputs)[0] != record:
-                raise ValueError("Changed source or database identity")
-        row = archived_profiles(db, archive).get(str(profile_id))
-        if row is None:
-            raise ValueError("Profile not found in the matched archive")
-        return row
+def lookup_profile(
+    db: Connection, dump: Path, review: bytes, approved: str, profile_id: UUID
+) -> Row:
+    """Recover historical JSONB from a new read-only Alpha restore. No Beta store is needed."""
+    if hashlib.sha256(review).hexdigest() != approved:
+        raise ValueError("Missing or changed review approval")
+    inputs = Inputs.model_validate(json.loads(review)["inputs"])
+    if database_digest(db, row_inventory(db)) != inputs.rows_sha256:
+        raise ValueError("Historical restore differs from the accepted inventory")
+    row = archived_profiles(db, dump, inputs.dump_sha256).get(str(profile_id))
+    if row is None:
+        raise ValueError("Profile not found in the matched archive")
+    return row
 
 
 def _load(source: Connection, target: Connection, media: tuple[Evidence, ...]) -> None:
@@ -172,6 +204,7 @@ def _verify(plan: Plan, reviewed: bytes) -> None:
         check_beta(target)
         verify_rows(source, target, files["media"])
         check_owners(target)
+        check_replays(target, inputs.generation / "replay", inputs.replay_runtime_root)
         if alpha_references(source)[1] != media_references(target)[1]:
             raise ValueError("Changed physical media references")
         for name, root in inputs.stores.items():

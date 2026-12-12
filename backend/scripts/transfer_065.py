@@ -63,18 +63,25 @@ def main() -> int:
     parser.add_argument(
         "inputs",
         type=Path,
-        help="restored database name for fingerprint, otherwise owner-only JSON outside the checkout",
+        help="restored database name for fingerprint, review.json for profile, otherwise owner-only inputs JSON",
     )
     parser.add_argument("--socket", type=Path, required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--user", required=True)
     parser.add_argument("--review", help="independently accepted SHA-256 from prepare")
     parser.add_argument("--profile-id", type=UUID)
+    parser.add_argument(
+        "--restored-db", help="fresh private Alpha restore used for profile retrieval"
+    )
+    parser.add_argument("--archive", type=Path, help="retained Alpha dump for profile retrieval")
     args = parser.parse_args()
     if (args.action in {"fingerprint", "prepare"}) != (args.review is None):
         parser.error("Provide --review only for convert, verify or profile")
-    if (args.action == "profile") != (args.profile_id is not None):
-        parser.error("Provide --profile-id only for profile")
+    for option in (args.profile_id, args.archive, args.restored_db):
+        if (args.action == "profile") != (option is not None):
+            parser.error(
+                "Profile requires a review record, --profile-id, --archive and --restored-db"
+            )
     try:
         path: Path = args.inputs
         if args.action == "fingerprint":
@@ -93,6 +100,15 @@ def main() -> int:
             or path.stat().st_mode & 0o077
         ):
             raise ValueError("Expected private input file")
+        if args.action == "profile":
+            url = endpoint(args.socket, args.port, args.user, args.restored_db)
+            with source_snapshot(
+                create_engine(url, hide_parameters=True, poolclass=NullPool)
+            ) as db:
+                identity(db, args.restored_db)
+                lookup_profile(db, args.archive, path.read_bytes(), args.review, args.profile_id)
+            print("Archived profile and ordered glossary verified.")
+            return 0
         inputs = Inputs.model_validate(
             json.loads(path.read_bytes(), object_pairs_hook=unique_object)
         )
@@ -106,9 +122,6 @@ def main() -> int:
             plan = Plan(engines[0], engines[1], inputs, args.review or "")
             if args.action == "prepare":
                 print("Private review record SHA-256", prepare(plan))
-            elif args.action == "profile":
-                lookup_profile(plan, args.profile_id)
-                print("Archived profile and ordered glossary verified.")
             else:
                 convert(plan, verify_only=args.action == "verify")
                 print("Offline pair verified. No active stores were switched.")

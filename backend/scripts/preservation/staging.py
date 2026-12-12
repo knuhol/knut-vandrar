@@ -52,14 +52,21 @@ def _copy_file(source: int, target: int, name: str, record: Evidence) -> None:
     info = os.stat(name, dir_fd=source, follow_symlinks=False)
     if info.st_size != record.size:
         raise ValueError("Source evidence file size changed")
+    if record.mtime_ns is not None and record.mtime_ns != info.st_mtime_ns:
+        raise ValueError("Source replay modification time changed")
     with regular_file_at(source, name, info) as stream:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
         with os.fdopen(os.open(name, flags, 0o600, dir_fd=target), "wb") as output:
             if hash_stream(stream, output) != (record.sha256, record.size):
                 raise ValueError("Source evidence bytes changed")
             output.flush()
+            if record.mtime_ns is not None:
+                fd = output.fileno()
+                os.utime(fd, ns=(os.fstat(fd).st_atime_ns, record.mtime_ns))
             os.fsync(output.fileno())
             written = os.fstat(output.fileno())
+            if record.mtime_ns is not None and written.st_mtime_ns != record.mtime_ns:
+                raise ValueError("Destination cannot preserve the replay modification time")
             current = os.stat(name, dir_fd=target, follow_symlinks=False)
             if written.st_nlink != 1 or not os.path.samestat(written, current):
                 raise ValueError("Staged evidence file changed during copy")
@@ -93,7 +100,11 @@ def stage_files(
         # Many owners may claim one file. Preserve every edge but stream the file only once.
         path = PurePosixPath(record.relative_name).parts
         other = files.setdefault(path, record)
-        if (other.sha256, other.size) != (record.sha256, record.size):
+        if (other.sha256, other.size, other.mtime_ns) != (
+            record.sha256,
+            record.size,
+            record.mtime_ns,
+        ):
             raise ValueError("Conflicting measurements for shared evidence")
     try:
         with directory_chain(source) as origin, directory_chain(destination.parent) as parent:

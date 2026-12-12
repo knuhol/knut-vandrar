@@ -25,6 +25,7 @@ from scripts.preservation.capture import (
     database_digest,
     row_inventory,
 )
+from scripts.preservation.catalogue import check_beta, check_catalogue
 from scripts.preservation.conversion import convert, lookup_profile, prepare
 from scripts.preservation.media import KmlOrigin
 from scripts.preservation.rows import source_rows, source_snapshot
@@ -68,6 +69,7 @@ def make_plan(
         sessions=tmp_path.resolve() / "sessions",
         preview=tmp_path.resolve() / "preview",
         replay=tmp_path.resolve() / "replay",
+        replay_runtime_root=Path("/app/dev-data"),
         archives=archives.resolve(),
     )
     plan = Plan(source, target, inputs)
@@ -91,9 +93,12 @@ def test_replay_is_read_only_and_profile_is_retrievable(
         convert(replace(plan, inputs=plan.inputs.model_copy(update={"config": "changed"})))
     with source_snapshot(plan.source) as db:
         profile = next(source_rows(db, ARCHIVED))
-    assert lookup_profile(plan, UUID(profile.identity[0])) == profile
-    with pytest.raises(ValueError, match="not found"):
-        lookup_profile(plan, uuid4())
+    record = (root / "review.json").read_bytes()
+    with source_snapshot(plan.source) as db:
+        dump = plan.inputs.archives / "alpha.dump"
+        assert lookup_profile(db, dump, record, plan.approved, UUID(profile.identity[0])) == profile
+        with pytest.raises(ValueError, match="not found"):
+            lookup_profile(db, dump, record, plan.approved, uuid4())
     convert(plan)
     assert _state(plan)["phase"] == "verified"
     receipt = (root / "state.json").stat()
@@ -163,14 +168,11 @@ def test_crash_never_publishes_or_appends(
         assert _state(plan)["phase"] == "committed"
 
 
-@pytest.mark.parametrize(
-    "change", ["target", "catalogue", "row", "profile", "file", "key", "writer"]
-)
+@pytest.mark.parametrize("change", ["target", "catalogue", "row", "profile", "file", "writer"])
 def test_changed_input_blocks_transfer(
     restored_pair: RestoredPair,
     tmp_path: Path,
     change: str,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     plan = make_plan(*restored_pair, tmp_path)
     with ExitStack() as stack:
@@ -190,25 +192,9 @@ def test_changed_input_blocks_transfer(
                 )
         elif change == "file":
             (plan.inputs.sessions / "synthetic").write_bytes(b"changed")
-        elif change == "key":
-            key = Fernet.generate_key()
-            ciphertext = Fernet(key).encrypt(b"synthetic-only").decode()
-            with plan.source.begin() as db:
-                db.execute(
-                    text("UPDATE garmin_settings SET password_ciphertext=:value"),
-                    {"value": ciphertext},
-                )
-            monkeypatch.setattr(
-                credentials,
-                "settings",
-                replace(
-                    settings,
-                    garmin_encryption_key=SecretStr(Fernet.generate_key().decode()),
-                ),
-            )
         else:
             stack.enter_context(plan.target.connect())
-        with pytest.raises((ValueError, credentials.GarminCredentialError)):
+        with pytest.raises(ValueError):
             convert(plan)
     assert _state(plan)["phase"] == "rejected"
     assert not (plan.inputs.generation / "media").exists()
@@ -268,6 +254,31 @@ def test_cli_never_prints_invalid_private_fields(
             "hike_import_operations",
             "UPDATE hike_import_operations SET outcome=json_build_object('id', gen_random_uuid())",
         ),
+        ("hike_import_operations", "UPDATE hike_import_operations SET outcome='{}'"),
+        (
+            "translation_source_revisions",
+            """
+            INSERT INTO translation_source_revisions(field_type,owner_id,revision)
+            VALUES ('hike.title',gen_random_uuid(),gen_random_uuid())
+        """,
+        ),
+        (
+            "translation_jobs",
+            """
+            INSERT INTO translation_jobs(id,entity_type,entity_id,field_type,target_locale,
+                profile_fingerprint,reason,status)
+            VALUES (gen_random_uuid(),'hike',gen_random_uuid(),'hike.title','sv',repeat('a',64),'fixture','queued')
+        """,
+        ),
+        (
+            "translation_jobs",
+            """
+            INSERT INTO translation_jobs(id,entity_type,entity_id,field_type,target_locale,
+                profile_fingerprint,reason,status)
+            SELECT gen_random_uuid(),'photo',id,'hike.title','sv',repeat('a',64),'fixture','running'
+            FROM hikes LIMIT 1
+        """,
+        ),
     ],
 )
 def test_unresolved_owner_blocks_capture(
@@ -284,3 +295,99 @@ def test_unresolved_owner_blocks_capture(
     assert not (tmp_path / "generation").exists()
     with target.connect() as db:
         assert not inspect(db).get_table_names()
+
+
+def test_reject_directory_alias_before_exclusive_locks(tmp_path: Path) -> None:
+    media = (tmp_path / "media").resolve()
+    nested = media / "nested"
+    nested.mkdir(parents=True)
+    alias = media.with_name("MEDIA")
+    if not alias.exists():
+        # Simulate the alternate directory handle on a case-sensitive filesystem.
+        alias = media
+    assert alias.samefile(media)
+    for parent in (alias, alias / "nested"):
+        with pytest.raises(ValueError, match="Overlapping store identities"):
+            conversion._disjoint_directories(parent / "output", (media,))
+        assert not (parent / "output").exists()
+    with pytest.raises(ValueError, match="Overlapping store identities"):
+        conversion._disjoint_directories(tmp_path / "output", (media, alias))
+
+
+def test_both_catalogues_reject_changed_sequence_or_rewrite_rule(
+    restored_pair: RestoredPair,
+    tmp_path: Path,
+) -> None:
+    plan = make_plan(*restored_pair, tmp_path)
+    convert(plan)
+    for engine, check in ((plan.source, check_catalogue), (plan.target, check_beta)):
+        with engine.begin() as db:
+            for change, reason in (
+                ("ALTER SEQUENCE garmin_settings_id_seq INCREMENT BY 7", "sequence-map"),
+                ("ALTER SEQUENCE garmin_settings_id_seq CACHE 2", "sequence-map"),
+                ("ALTER SEQUENCE garmin_settings_id_seq OWNED BY NONE", "sequence-map"),
+                (
+                    "CREATE RULE extra AS ON DELETE TO languages DO INSTEAD NOTHING",
+                    "unmapped-object",
+                ),
+            ):
+                with db.begin_nested() as example:
+                    db.exec_driver_sql(change)
+                    with pytest.raises(ValueError, match=reason):
+                        check(db)
+                    example.rollback()
+                check(db)
+
+
+def test_wrong_garmin_key_alone_blocks_staging(
+    restored_pair: RestoredPair, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = Fernet.generate_key()
+    ciphertext = Fernet(key).encrypt(b"synthetic-only").decode()
+    with restored_pair[0].begin() as db:
+        db.execute(
+            text("UPDATE garmin_settings SET password_ciphertext=:value"), {"value": ciphertext}
+        )
+    monkeypatch.setattr(
+        credentials, "settings", replace(settings, garmin_encryption_key=SecretStr(key.decode()))
+    )
+    plan = make_plan(*restored_pair, tmp_path)
+    monkeypatch.setattr(
+        credentials,
+        "settings",
+        replace(settings, garmin_encryption_key=SecretStr(Fernet.generate_key().decode())),
+    )
+    with pytest.raises(credentials.GarminCredentialError):
+        convert(plan)
+    assert not (plan.inputs.generation / "media").exists()
+
+
+def test_shared_admin_store_and_retired_job_are_preserved(
+    restored_pair: RestoredPair,
+    tmp_path: Path,
+) -> None:
+    with restored_pair[0].begin() as db:
+        db.exec_driver_sql("""
+            INSERT INTO translation_jobs(id,entity_type,entity_id,field_type,target_locale,
+                profile_fingerprint,reason,status)
+            VALUES (gen_random_uuid(),'hike',gen_random_uuid(),'hike.title','sv',repeat('a',64),'fixture','failed')
+        """)
+    plan = make_plan(*restored_pair, tmp_path)
+    shared = plan.inputs.sessions
+    for name in ("sessions.sqlite", "preview-attempts.sqlite", "preview-attempts.sqlite-wal"):
+        (shared / name).write_bytes(name.encode())
+    pair = replace(
+        plan,
+        inputs=plan.inputs.model_copy(
+            update={
+                "preview": shared,
+                "generation": tmp_path.resolve() / "shared",
+            }
+        ),
+    )
+    convert(replace(pair, approved=prepare(pair)))
+    for path in shared.iterdir():
+        assert (pair.inputs.generation / "sessions" / path.name).read_bytes() == path.read_bytes()
+    assert not (pair.inputs.generation / "preview").exists()
+    with pair.target.connect() as db:
+        assert db.scalar(text("SELECT count(*) FROM translation_jobs WHERE status='failed'")) == 1

@@ -170,6 +170,19 @@ def _check_database(db: Connection, tables: dict[str, Table], revision: str) -> 
         raise ValueError("table-map")
     if db.scalars(text("SELECT version_num FROM alembic_version")).all() != [revision]:
         raise ValueError("source-revision")
+    # last_value and is_called alone cannot establish what nextval() will return.
+    sequence = db.execute(
+        text("""
+        SELECT s.seqtypid::regtype::text, s.seqstart, s.seqincrement, s.seqmin, s.seqmax,
+               s.seqcache, s.seqcycle,
+               pg_get_serial_sequence('garmin_settings', 'id')::regclass = s.seqrelid
+        FROM pg_sequence s JOIN pg_class c ON c.oid = s.seqrelid
+        WHERE c.relnamespace = current_schema()::regnamespace AND c.relname = :name
+    """),
+        {"name": SEQUENCE},
+    ).one()
+    if tuple(sequence) != ("integer", 1, 1, 1, 2147483647, 1, False, True):
+        raise ValueError("sequence-map")
     unexpected = db.scalar(
         text("""
         SELECT EXISTS (
@@ -182,6 +195,9 @@ def _check_database(db: Connection, tables: dict[str, Table], revision: str) -> 
             UNION ALL
             SELECT FROM pg_constraint WHERE connamespace = current_schema()::regnamespace
                 AND NOT convalidated
+            UNION ALL
+            SELECT FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class
+                WHERE c.relnamespace = current_schema()::regnamespace
             UNION ALL
             SELECT FROM pg_proc WHERE pronamespace = current_schema()::regnamespace
             UNION ALL

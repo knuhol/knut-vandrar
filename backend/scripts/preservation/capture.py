@@ -3,21 +3,23 @@
 import hashlib
 import json
 import subprocess
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import IO, Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, Engine, text
 
 from knut_vandrar_backend.media.restore_identity import dump_schema
+from knut_vandrar_backend.media.storage import hash_stream
 from knut_vandrar_backend.tracking.credentials import decrypt_password
 from knut_vandrar_backend.translations.fields import FIELDS, STORES
 
 from .catalogue import BETA, REVISION, TABLES
-from .evidence import Evidence, capture_files
+from .evidence import Evidence, capture_files, directory_chain, regular_file_at
 from .media import KmlOrigin, capture_media
+from .replay import check_replays
 from .rows import Row, sequence_state, source_rows
 
 type Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
@@ -53,6 +55,7 @@ class Inputs(StrictModel):
     sessions: Path
     preview: Path
     replay: Path
+    replay_runtime_root: Path
     archives: Path
     generation: Path
 
@@ -61,7 +64,7 @@ class Inputs(StrictModel):
         return {
             "media": self.media,
             "sessions": self.sessions,
-            "preview": self.preview,
+            **({"preview": self.preview} if self.sessions != self.preview else {}),
             "replay": self.replay,
             "archives": self.archives,
         }
@@ -117,26 +120,32 @@ def identity(db: Connection, name: str) -> dict[str, Any]:
     return dict(row)
 
 
-def _dump_data(path: Path, table: str) -> bytes:
+def _dump_data(stream: IO[bytes], table: str) -> bytes:
     # Extract only the two small historical tables. Never execute archive SQL.
-    with path.open("rb") as stream:
-        return subprocess.run(
-            ["pg_restore", "--data-only", "--schema=public", "--table=" + table, "--file=-"],
-            stdin=stream,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            check=True,
-        ).stdout
+    stream.seek(0)
+    return subprocess.run(
+        ["pg_restore", "--data-only", "--schema=public", "--table=" + table, "--file=-"],
+        stdin=stream,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=True,
+    ).stdout
 
 
 ARCHIVED = "legacy_translation_configuration_snapshots"
 
 
-def archived_profiles(db: Connection, dump: Path) -> dict[str, Row]:
+def archived_profiles(db: Connection, dump: Path, digest: str) -> dict[str, Row]:
     """Compare native JSONB text, without parsing through floats or reordering glossary items."""
-    if dump_schema(_dump_data(dump, "alembic_version")) != REVISION:
-        raise ValueError("Historical archive revision mismatch")
-    data = _dump_data(dump, ARCHIVED).replace(b"\r\n", b"\n")
+    with (
+        directory_chain(dump.parent) as chain,
+        regular_file_at(chain[-1], dump.name, dump.lstat()) as archive,
+    ):
+        if hash_stream(archive)[0] != digest:
+            raise ValueError("Archive digest mismatch")
+        if dump_schema(_dump_data(archive, "alembic_version")) != REVISION:
+            raise ValueError("Historical archive revision mismatch")
+        data = _dump_data(archive, ARCHIVED).replace(b"\r\n", b"\n")
     header = b"COPY public.legacy_translation_configuration_snapshots (profile_id, profile, glossary) FROM stdin;\n"
     if data.count(header) != 1:
         raise ValueError("Missing or repeated historical profile section")
@@ -181,18 +190,16 @@ def inventory(db: Connection, inputs: Inputs) -> dict[str, tuple[Evidence, ...]]
         "archives": "external-archives",
     }
     for name, kind in classes.items():
+        if name not in inputs.stores:
+            continue
         # Include every observed file, even WAL sidecars and detached predecessor sets.
         files[name] = tuple(
-            Evidence(
+            replace(
+                item,
                 evidence_class="db-recovery-set"
                 if name == "archives" and item.relative_name == "alpha.dump"
                 else kind,
-                namespace=name,
-                owner=name,
                 role="frozen-copy",
-                relative_name=item.relative_name,
-                sha256=item.sha256,
-                size=item.size,
                 lineage=inputs.alpha_commit,
             )
             for item in capture_files(inputs.stores[name], name, ())
@@ -211,32 +218,55 @@ def check_owners(db: Connection) -> None:
         text("""
         SELECT EXISTS (
             SELECT FROM hike_import_operations
-            WHERE (outcome::jsonb ? 'id') AND outcome->>'id' IS DISTINCT FROM hike_id::text
+            WHERE outcome->>'id' IS DISTINCT FROM hike_id::text
         )
     """)
     ):
         raise ValueError("hike_import_operations/outcome")
-    active = set(db.scalars(text("SELECT DISTINCT field_type FROM field_translations")))
-    if active - FIELDS.keys():
-        raise ValueError("field_translations/field_type")
-    for owner, store in STORES.items():
-        fields = [key for key in active if FIELDS[key].owner == owner]
-        if not fields:
-            continue
-        table = store.owner.__tablename__
-        if table not in TABLES:
-            raise ValueError("field_translations/field_type")
-        if db.scalar(
-            text(f"""
-            SELECT EXISTS (
-                SELECT FROM field_translations f
-                LEFT JOIN "{table}" t ON t.id=f.owner_id
-                WHERE f.field_type = ANY(:fields) AND t.id IS NULL
-            )
-        """),
-            {"fields": fields},
-        ):
-            raise ValueError("field_translations/owner_id")
+    for relation, query in (
+        ("field_translations", "SELECT field_type, owner_id FROM field_translations"),
+        (
+            "translation_source_revisions",
+            "SELECT field_type, owner_id FROM translation_source_revisions",
+        ),
+        (
+            "translation_jobs",
+            """
+            SELECT field_type, entity_id AS owner_id FROM translation_jobs
+            WHERE status IN ('queued','running')
+        """,
+        ),
+    ):
+        active = set(db.scalars(text(f"SELECT DISTINCT field_type FROM ({query}) current_fields")))
+        if active - FIELDS.keys():
+            raise ValueError(f"{relation}/field_type")
+        for owner, store in STORES.items():
+            fields = [key for key in active if FIELDS[key].owner == owner]
+            if not fields:
+                continue
+            table = store.owner.__tablename__
+            if table not in TABLES:
+                raise ValueError(f"{relation}/field_type")
+            if db.scalar(
+                text(f"""
+                SELECT EXISTS (
+                    SELECT FROM ({query}) f LEFT JOIN "{table}" t ON t.id=f.owner_id
+                    WHERE f.field_type = ANY(:fields) AND t.id IS NULL
+                )
+            """),
+                {"fields": fields},
+            ):
+                raise ValueError(f"{relation}/owner_id")
+            if relation == "translation_jobs" and db.scalar(
+                text("""
+                SELECT EXISTS (
+                    SELECT FROM translation_jobs WHERE status IN ('queued','running')
+                    AND field_type = ANY(:fields) AND entity_type <> :owner
+                )
+            """),
+                {"fields": fields, "owner": owner},
+            ):
+                raise ValueError("translation_jobs/entity_type")
 
 
 def capture(
@@ -252,7 +282,8 @@ def capture(
     if database_digest(db, tables) != inputs.rows_sha256:
         raise ValueError("Restored database does not match the retained source fingerprint")
     files = inventory(db, inputs)
-    profiles = archived_profiles(db, inputs.archives / "alpha.dump")
+    check_replays(db, inputs.replay, inputs.replay_runtime_root)
+    profiles = archived_profiles(db, inputs.archives / "alpha.dump", inputs.dump_sha256)
     manifest = {
         "format": "knut-vandrar-offline-transfer",
         "version": 1,

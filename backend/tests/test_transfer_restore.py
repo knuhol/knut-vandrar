@@ -64,6 +64,10 @@ def _round_trip(source: Engine, archive: Path, restored: Engine) -> None:
             check=True,
             timeout=30,
         )
+    _restore(archive, restored)
+
+
+def _restore(archive: Path, restored: Engine) -> None:
     with archive.open("rb") as incoming:
         subprocess.run(
             [
@@ -198,7 +202,7 @@ def test_transfer_and_recovery(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    from scripts.preservation.conversion import convert
+    from scripts.preservation.conversion import convert, lookup_profile
     from tests.test_transfer import make_plan
 
     source, target, root, origins = restored_pair
@@ -234,5 +238,21 @@ def test_transfer_and_recovery(
             compare_rows(table, before[name], source_rows(src, name))
         assert sequence_state(src) == (17, True)
         assert capture_media(src, root, origins) == media
-        recovered = archived_profiles(src, plan.inputs.generation / "archives" / "alpha.dump")
+        recovered = archived_profiles(
+            src, plan.inputs.generation / "archives" / "alpha.dump", plan.inputs.dump_sha256
+        )
         assert recovered == {row.identity[0]: row for row in before[ARCHIVED]}
+
+    # Recover an archived profile from a new restore without either original database identity.
+    dump = plan.inputs.generation / "archives" / "alpha.dump"
+    review = (plan.inputs.generation / "review.json").read_bytes()
+    with _empty_database(postgres_url) as recovery:
+        _restore(dump, recovery)
+        with source_snapshot(recovery) as db:
+            profile = before[ARCHIVED][0]
+            key = UUID(profile.identity[0])
+            assert lookup_profile(db, dump, review, plan.approved, key) == profile
+            with pytest.raises(ValueError, match="Archive digest"):
+                lookup_profile(db, tmp_path / "beta.dump", review, plan.approved, key)
+            with pytest.raises(ValueError, match="approval"):
+                lookup_profile(db, dump, review + b" ", plan.approved, key)
