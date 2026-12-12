@@ -44,6 +44,15 @@
     border-top-width: 1px;
   }
 
+  /* Markdown footnote references must not increase the line height. */
+  sup {
+    position: relative;
+    top: -0.5em;
+    font-size: 75%;
+    line-height: 0;
+    vertical-align: baseline;
+  }
+
   code,
   kbd,
   pre,
@@ -83,6 +92,10 @@
     border-radius: 0;
     background-color: transparent;
     opacity: 1;
+  }
+
+  button {
+    appearance: button;
   }
 
   /* HikeDetail reveals its completed streamed sections in this same layer without scripts. */

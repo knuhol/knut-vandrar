@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -18,6 +18,60 @@ function check(t, files) {
 
 test('the application respects client, server and style boundaries', () => {
   assert.deepEqual(frontendBoundaries(), [])
+})
+
+test('both builds use native Sass without the retired plugins', () => {
+  for (const path of ['../../', '../../frontend/']) {
+    const root = new URL(path, import.meta.url)
+    const read = (file) => readFileSync(new URL(file, root), 'utf8')
+    assert.doesNotMatch(read('package.json'), /tailwindcss|"postcss"/i)
+    // Next still brings its own transitive PostCSS dependency.
+    assert.doesNotMatch(read('package-lock.json'), /tailwindcss/i)
+    for (const name of readdirSync(root)) {
+      assert.doesNotMatch(name, /^(?:(?:tailwind|postcss)\.config\.|\.postcssrc)/)
+    }
+  }
+})
+
+test('unused modules, CSS directives and plugin imports still fail outside the route graph', (t) => {
+  assert.deepEqual(
+    check(t, {
+      'unused.module.css': '.unused {}',
+      'styles.scss': "@import 'tailwindcss/preflight';",
+      'globals.css': '.article { @apply flex; }',
+      'app/admin/page.ts': "import '@tailwindcss/postcss'",
+    }),
+    [
+      'Retired style import: app/admin/page.ts -> @tailwindcss/postcss',
+      'Retired style import: styles.scss -> tailwindcss/preflight',
+      'Retired utility directive or variable: globals.css',
+      'Use a colocated SCSS Module: unused.module.css',
+    ],
+  )
+})
+
+test('literal classes must be shared behavior or root hooks, including inside templates', (t) => {
+  assert.deepEqual(
+    check(t, {
+      'page.tsx': [
+        '<main className="flex content-enter">',
+        '  <h1 className={title === "hidden" ? "visually-hidden" : styles.title} />',
+        '  <div className={`${styles.body} ${compact ? "md:p-4" : ""}`} />',
+        '  <aside className={[styles.panel, side && "px-2"].filter(Boolean).join(" ")} />',
+        '</main>',
+      ].join('\n'),
+      'map.ts': "el.className = 'hidden'; el.classList.add('focus-inset', 'text-lg')",
+      'app/admin/layout.tsx': '<body className="admin-theme content-enter" />',
+    }),
+    [
+      'Unscoped class: app/admin/layout.tsx -> content-enter',
+      'Unscoped class: map.ts -> hidden',
+      'Unscoped class: map.ts -> text-lg',
+      'Unscoped class: page.tsx -> flex',
+      'Unscoped class: page.tsx -> md:p-4',
+      'Unscoped class: page.tsx -> px-2',
+    ],
+  )
 })
 
 test('client re-exports, dynamic imports and private environment reads cannot cross the boundary', (t) => {
