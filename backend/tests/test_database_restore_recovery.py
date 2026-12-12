@@ -94,13 +94,14 @@ def archive(
 
 @pytest.mark.parametrize("dry_run", [True, False])
 @pytest.mark.parametrize(
-    ("revision", "declared", "message"),
+    ("revision", "declared", "active", "message"),
     [
-        ("055_unified_tags", "055_unified_tags", "is incompatible"),
-        ("065_hike_route_countries", "065_hike_route_countries", "is incompatible"),
-        ("beta_future", "beta_future", "is incompatible"),
-        ("055_unified_tags", HEAD, "differs from PostgreSQL dump schema"),
-        ("", HEAD, "exactly one valid Alembic revision"),
+        ("055_unified_tags", "055_unified_tags", HEAD, "is incompatible"),
+        ("065_hike_route_countries", "065_hike_route_countries", HEAD, "is incompatible"),
+        ("beta_future", "beta_future", HEAD, "is incompatible"),
+        ("055_unified_tags", HEAD, HEAD, "differs from PostgreSQL dump schema"),
+        ("", HEAD, HEAD, "exactly one valid Alembic revision"),
+        (HEAD, HEAD, "065_hike_route_countries", "Incompatible database revision"),
     ],
 )
 def test_archive_schema_blocks_before_confirmation_or_staging(
@@ -110,6 +111,7 @@ def test_archive_schema_blocks_before_confirmation_or_staging(
     dry_run: bool,
     revision: str,
     declared: str,
+    active: str,
     message: str,
 ) -> None:
     engine, _, _ = native_media
@@ -118,6 +120,8 @@ def test_archive_schema_blocks_before_confirmation_or_staging(
     with Reporter(stream=StringIO()) as report:
         target = native_endpoint(native_media, monkeypatch, report)
         archive(native_media, target, output, revision, declared)
+        with engine.begin() as db:
+            db.execute(text("UPDATE alembic_version SET version_num = :active"), {"active": active})
         before = database_names(engine.connect())
         with pytest.raises(ValueError, match=message):
             database_restore(

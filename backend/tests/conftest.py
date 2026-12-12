@@ -21,6 +21,7 @@ from knut_vandrar_backend.api.hikes import (
 from knut_vandrar_backend.api.schemas.hike import HikeRead
 from knut_vandrar_backend.database import dependencies
 from knut_vandrar_backend.database.base import Base
+from knut_vandrar_backend.database.revision import supported_schema
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.hikes.editing import _replace_cards, _set_source_label
 from knut_vandrar_backend.hikes.values import (
@@ -149,6 +150,10 @@ def api_database(
         monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path / "media"))
     engine = create_database_engine(f"sqlite:///{tmp_path / 'test.db'}")
     Base.metadata.create_all(bind=engine)
+    # Command and worker tests use this disposable database as a current installation.
+    with engine.begin() as connection:
+        connection.exec_driver_sql("CREATE TABLE alembic_version (version_num TEXT PRIMARY KEY)")
+        connection.exec_driver_sql("INSERT INTO alembic_version VALUES (?)", (supported_schema(),))
     testing_session_local = sessionmaker[Session](bind=engine, autoflush=False)
     app.state.testing_session_local = testing_session_local
     with testing_session_local.begin() as db:

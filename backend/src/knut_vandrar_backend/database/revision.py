@@ -4,8 +4,9 @@ from functools import cache
 from pathlib import Path
 
 from alembic.config import Config
+from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection
 
 
 class IncompatibleSchema(ValueError):
@@ -25,8 +26,8 @@ def supported_schema() -> str:
 
 def require_current_schema(db: Connection) -> str:
     expected = supported_schema()
-    revisions = db.scalars(text("SELECT version_num FROM alembic_version")).all()
-    if revisions != [expected]:
+    revisions = MigrationContext.configure(db).get_current_heads()
+    if revisions != (expected,):
         raise IncompatibleSchema(
             f"Incompatible database revision. Expected {expected}. "
             "Use the matching application or a separately verified offline transfer."

@@ -1,6 +1,7 @@
 """Native Beta schema contract and rejection of other database generations."""
 
 from dataclasses import replace
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -12,15 +13,22 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
 from knut_vandrar_backend import main
+from knut_vandrar_backend import settings as config
+from knut_vandrar_backend.database import session
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.database.revision import IncompatibleSchema, require_current_schema
+from knut_vandrar_backend.media import backfill_gallery, endpoint
 from knut_vandrar_backend.media.inventory import media_references
 from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.reference import Language
+from knut_vandrar_backend.overnights import cli as overnights
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.stages import cli as stages
+from knut_vandrar_backend.translations import cli as translate
 from knut_vandrar_backend.translations import worker
 from scripts.preservation.catalogue import DEFINITIONS, ENUMS, TABLES, native_definitions
 from scripts.preservation.rows import source_snapshot
+from tests.test_garmin_tracking import _fix, _kml
 
 
 def test_single_beta_origin() -> None:
@@ -157,8 +165,42 @@ def test_alpha_never_upgrades_or_runs_workers(
         )
 
 
+def test_standalone_writers_reject_alpha(
+    alpha_postgres: Engine, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sessions = sessionmaker(bind=alpha_postgres)
+    root = tmp_path / "media"
+    local = replace(settings, deployment_environment="local", media_root=root)
+    monkeypatch.setattr(config, "settings", local)
+    monkeypatch.setattr(endpoint, "settings", local)
+    monkeypatch.setattr(session, "SessionLocal", sessions)
+    monkeypatch.setattr(backfill_gallery, "SessionLocal", sessions)
+    export = tmp_path / "export.kml"
+    export.write_bytes(_kml(_fix(0, 15)))
+    monkeypatch.setattr("sys.argv", ["reconstruct", str(uuid4()), str(export)])
+    for reconstruct in (stages, overnights):
+        with pytest.raises(IncompatibleSchema):
+            reconstruct.main()
+    monkeypatch.setattr(
+        "sys.argv",
+        ["translate", "--model", "synthetic", "--confirm-paid", "--authorized-count", "1"],
+    )
+    with pytest.raises(IncompatibleSchema):
+        translate.main()
+    with pytest.raises(IncompatibleSchema):
+        endpoint.serve("backfill-gallery", "local", [])
+    with pytest.raises(IncompatibleSchema):
+        backfill_gallery.backfill_photo(root, uuid4(), uuid4(), dry_run=False)
+    assert not root.exists()
+    with source_snapshot(alpha_postgres) as db:
+        assert db.scalar(text("SELECT count(*) FROM translation_jobs")) == 0
+        assert db.scalar(text("SELECT count(*) FROM hike_photo_derivatives")) == 0
+
+
 def test_unversioned_data_is_never_adopted(empty_postgres: Engine) -> None:
     with empty_postgres.begin() as db:
+        with pytest.raises(IncompatibleSchema):
+            require_current_schema(db)
         db.exec_driver_sql("CREATE TABLE unrelated (id integer)")
         db.exec_driver_sql("INSERT INTO unrelated VALUES (42)")
         config = Config("alembic.ini")

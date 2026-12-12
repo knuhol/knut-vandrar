@@ -7,6 +7,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 
+from knut_vandrar_backend.database.revision import IncompatibleSchema, require_current_schema
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.media.encoding import (
     ImageEncodingError,
@@ -29,6 +30,7 @@ from knut_vandrar_backend.models.photo import Photo
 
 def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) -> int:
     with SessionLocal.begin() as db:
+        require_current_schema(db.connection())
         if not dry_run:
             protect_transaction(db, root)
             if db.scalar(select(Hike.id).where(Hike.id == hike_id).with_for_update()) is None:
@@ -97,6 +99,7 @@ def backfill_gallery(
     generated = failures = checked = 0
     pending = select(Photo.id, Photo.hike_id)
     with SessionLocal() as db:
+        require_current_schema(db.connection())
         total = db.scalar(select(func.count()).select_from(pending.subquery())) or 0
     meter = Meter(
         "Checking gallery originals" if dry_run else "Generating responsive gallery images",
@@ -106,12 +109,15 @@ def backfill_gallery(
     while True:
         batch = pending if cursor is None else pending.where(Photo.id > cursor)
         with SessionLocal() as db:
+            require_current_schema(db.connection())
             rows = db.execute(batch.order_by(Photo.id).limit(100)).all()
         if not rows:
             break
         for photo_id, hike_id in rows:
             try:
                 generated += backfill_photo(root, hike_id, photo_id, dry_run=dry_run)
+            except IncompatibleSchema:
+                raise
             except ValueError as error:
                 failures += 1
                 diagnostic(f"Photo {photo_id}: {error}")

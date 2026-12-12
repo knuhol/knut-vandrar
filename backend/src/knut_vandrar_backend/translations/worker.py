@@ -276,8 +276,7 @@ def run_once(
     factory = factory or SessionLocal
     engine = cast(Engine, factory.kw["bind"])
     with engine.connect() as connection, factory(bind=connection) as db:
-        if engine.dialect.name == "postgresql":
-            require_current_schema(db.connection())
+        require_current_schema(db.connection())
         recover_abandoned(db)
         claim = claim_job(db)
         if claim is None:
