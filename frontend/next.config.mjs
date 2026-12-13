@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import createNextIntlPlugin from 'next-intl/plugin'
 
+import { sassLoadPaths } from './src/styles/sassPaths.mjs'
 import { readPublicTokens } from './src/styles/publicTokens.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -28,7 +29,7 @@ const nextConfig = {
     environment: { enablePreserveExistingMemoizationGuarantees: true },
   },
   sassOptions: {
-    loadPaths: [path.join(__dirname, 'src/styles')],
+    loadPaths: sassLoadPaths.map((folder) => path.join(__dirname, 'src', folder)),
     additionalData: `@use "public-viewport" as viewport with ($breakpoints: (${sassMap(breakpoints)}), $containers: (${sassMap(containers)}));`,
   },
   allowedDevOrigins: ['knuholmac.tailbb043d.ts.net'],
