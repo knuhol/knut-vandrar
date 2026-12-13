@@ -50,8 +50,10 @@ def _collection_values(db: Session, ids: Collection[UUID]) -> dict[UUID, dict[st
             .order_by(model.location_id, field)
         ):
             children[key].append(value)
+
         for key in ids:
             values[key][name] = children[key]
+
     return values
 
 
@@ -60,6 +62,7 @@ def read_locations(
 ) -> dict[tuple[UUID, str], LocationRead]:
     if not entities:
         return {}
+
     ids = {entity.id for entity in entities}
     fields = _collection_values(db, ids)
     ratings = {
@@ -90,21 +93,29 @@ def read_locations(
         key = entity.id
         if not entity.hiking_months_known:
             fields[key]["hiking_months"] = None
+
         source = translations.get((key, SOURCE))
-        logo = (
-            str(request.url_for("get_location_logo", location_id=str(key)))
-            if key in logos
-            else None
-        )
+
+        if key in logos:
+            logo = str(request.url_for("get_location_logo", location_id=str(key)))
+        else:
+            logo = None
+
         for locale in locales:
             target = translations.get((key, locale))
             text = project_row("location", source, target, locale, rules)
+            bounds = None
+            if entity.discovery_bounds is not None:
+                bounds = DiscoveryBounds.model_validate(entity.discovery_bounds)
+
+            translation_locale = SOURCE
+            if target:
+                translation_locale = locale
+
             result[key, locale] = LocationRead(
                 id=key,
                 kind=entity.kind,
-                discovery_bounds=DiscoveryBounds.model_validate(entity.discovery_bounds)
-                if entity.discovery_bounds is not None
-                else None,
+                discovery_bounds=bounds,
                 published=entity.published,
                 official_url=entity.official_url,
                 image_revision=logos.get(key),
@@ -116,11 +127,12 @@ def read_locations(
                 name=text.name,
                 season_note=text.season_note,
                 overnight_restrictions_note=text.overnight_restrictions_note,
-                translation=TranslationMetadata(locale=locale if target else SOURCE),
+                translation=TranslationMetadata(locale=translation_locale),
                 tags=tags.get((key, locale), []),
                 ratings=ratings.get(key),
                 **fields[key],
             )
+
     return result
 
 

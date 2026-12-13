@@ -48,9 +48,15 @@ def test_search_sort_and_ties_span_server_pages(editor_client: TestClient) -> No
     with _db_session(editor_client) as db, db.begin():
         for index in range(1, 252):
             entity_id = UUID(int=index)
-            name = f"Region {index:03d}" if index < 249 else "Northern 100% plateau"
+
+            if index < 249:
+                name = f"Region {index:03d}"
+            else:
+                name = "Northern 100% plateau"
+
             db.add(HikingLocation(id=entity_id))
             db.add(LocationTranslation(location_id=entity_id, locale_code="en", name=name))
+
     path = f"{LISTINGS}/locations"
     pages = [
         editor_client.get(path, params={"offset": offset, "limit": 100}).json()
@@ -144,6 +150,7 @@ def test_tracks_include_every_attachment_and_filter_hike_use(editor_client: Test
         db.flush()
         hike.track_collection_id = used.id
         hike.route_direction = RouteDirection.BACKWARD
+
     path = f"{LISTINGS}/track-collections"
     rows = editor_client.get(path).json()["items"]
     assert [row["status"] for row in rows] == ["hike", "trail"]
@@ -171,6 +178,7 @@ def test_page_search_includes_page_key_and_keeps_each_locale_independent(
                 ),
             ]
         )
+
     rows = editor_client.get(
         f"{LISTINGS}/page-locales", params={"q": "about", "status": "sv"}
     ).json()["items"]
@@ -211,6 +219,7 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
                 TrackCollection(hike_id=hike.id, name="Recorded route", source_id="hike"),
             ]
         )
+
     directory = f"{LISTINGS}/locations/directory"
     assert reader_client.get(directory).status_code == 401
     first = editor_client.get(directory, params={"limit": 1}).json()
@@ -238,6 +247,7 @@ def test_location_links_search_before_counting_and_paging(editor_client: TestCli
             TrackCollection(location_id=UUID(trail["id"]), name=name, source_id=name)
             for name in ("Autumn walk", "Boulder walk", "Cedar walk", "Zeta ridge", "Zeta loop")
         )
+
     path = f"{LISTINGS}/locations/{trail['id']}/track-collections"
     matches = editor_client.get(path, params={"query": " ZETA ", "limit": 1, "offset": 1}).json()
     assert matches["total"] == 2
@@ -269,6 +279,7 @@ def test_named_relationships_are_reciprocal(editor_client: TestClient) -> None:
         hike.track_collection_id = current.id
         hike.route_direction = RouteDirection.FORWARD
         hike_id = str(hike.id)
+
     row = editor_client.get(f"{LISTINGS}/hikes").json()["items"][0]
     assert {(link["name"], link["role"]) for link in row["relations"]} == {
         ("Forest", "location"),
@@ -293,6 +304,7 @@ def test_grouped_hike_paging_keeps_active_and_planned_hikes_first(
                 [HikeStatus.COMPLETED, HikeStatus.PLANNED, HikeStatus.ONGOING], start=1
             )
         )
+
     for sort in ["recent", "title-asc", "title-desc"]:
         rows = editor_client.get(
             f"{LISTINGS}/hikes", params={"grouped": True, "sort": sort, "limit": 2}

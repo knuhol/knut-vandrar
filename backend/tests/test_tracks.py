@@ -1,11 +1,13 @@
 """Track parsing and explicitly authored endpoint metadata."""
 
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import pytest
 
 from knut_vandrar_backend.tracks.admin_bundle import supplied_endpoints
 from knut_vandrar_backend.tracks.bundle import collection_id
+from knut_vandrar_backend.tracks.download import reverse_children
 from knut_vandrar_backend.tracks.gpx import endpoints, normalize, store, track_path
 
 GPX = b"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
@@ -76,3 +78,12 @@ def test_stage_labels_only_use_supplied_metadata(
     expected: tuple[str | None, str | None],
 ) -> None:
     assert supplied_endpoints(metadata) == expected
+
+
+def test_reversing_points_preserves_interleaved_extensions() -> None:
+    segment = ET.fromstring("<trkseg><trkpt>first</trkpt><extensions/><trkpt>last</trkpt></trkseg>")
+    first, extensions, last = segment
+
+    reverse_children(segment, "trkpt")
+
+    assert list(segment) == [last, extensions, first]

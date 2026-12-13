@@ -60,7 +60,10 @@ class AdminListItem(BaseModel):
     @classmethod
     def assume_utc(cls, value: datetime | None) -> datetime | None:
         # SQLite returns naive values for timestamp columns. Stored naive values are UTC.
-        return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+
+        return value
 
 
 def _hike_title(hike_id: Any) -> ColumnElement[bool]:
@@ -201,11 +204,12 @@ def _thumbnail(request: Request, row: dict[str, Any]) -> str | None:
             locale="en"
         )
         card_hash = row.get("card_hash")
-        url = (
-            url.include_query_params(variant="card", v=card_hash)
-            if card_hash
-            else url.include_query_params(v=cover_hash)
-        )
+
+        if card_hash:
+            url = url.include_query_params(variant="card", v=card_hash)
+        else:
+            url = url.include_query_params(v=cover_hash)
+
         return f"{url.path}?{url.query}"
     if row.get("logo_hash"):
         return request.url_for("get_location_logo", location_id=entity_id).path
@@ -213,7 +217,9 @@ def _thumbnail(request: Request, row: dict[str, Any]) -> str | None:
         url = request.url_for(
             "get_image", photo_id=entity_id, variant="thumbnail", digest=digest
         ).include_query_params(locale="en")
+
         return f"{url.path}?{url.query}"
+
     return None
 
 
@@ -235,6 +241,7 @@ def list_entities(
     query = select(listing)
     if entity_id is not None:
         query = query.where(columns.id == entity_id)
+
     search_columns = [columns[key] for key in ("title", "context", "search_text") if key in columns]
     for term in q.split():
         query = query.where(
@@ -244,7 +251,11 @@ def list_entities(
         query = query.where(cast(columns.status, String) == status)
 
     title = func.lower(func.nullif(func.trim(columns.title), ""))
-    order = [title.desc().nulls_last() if sort == "title-desc" else title.asc().nulls_last()]
+    if sort == "title-desc":
+        order = [title.desc().nulls_last()]
+    else:
+        order = [title.asc().nulls_last()]
+
     if sort == "recent" and "start_at" in columns:
         order.insert(0, columns.start_at.desc().nulls_last())
     if grouped and resource == "hikes":
@@ -256,6 +267,7 @@ def list_entities(
         order.insert(
             0, case((columns.status == "trail", 0), (columns.status == "hike", 1), else_=2).asc()
         )
+
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     items = []
     for result in db.execute(
@@ -264,7 +276,9 @@ def list_entities(
         row = dict(result)
         row["thumbnail_url"] = _thumbnail(request, row)
         items.append(AdminListItem.model_validate(row))
+
     links = listing_relations(db, resource, [item.id for item in items])
     for item in items:
         item.relations = links.get(item.id, [])
+
     return Page(items=items, total=total, limit=limit, offset=offset)

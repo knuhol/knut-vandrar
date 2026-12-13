@@ -127,6 +127,7 @@ def test_exact_trail_precedes_partial_hike_and_related_template(editor_client: T
                 ),
             ]
         )
+
     hits = editor_client.get("/api/admin-search", params={"q": "BERGSLAGSLEDEN"}).json()
     assert [row["entity"] for row in hits] == ["trail", "hike", "trackCollection"]
     assert hits[-1]["related"]["id"] == trail["id"]
@@ -163,6 +164,7 @@ def test_accent_folding_for_ranked_names_and_relationships(
                 ),
             ]
         )
+
     for query in (plain, plain.upper(), name.upper(), unicodedata.normalize("NFD", name)):
         hits = editor_client.get("/api/admin-search", params={"q": query}).json()
         assert [(hit["entity"], hit["title"], hit["name_match"]) for hit in hits] == [
@@ -171,6 +173,7 @@ def test_accent_folding_for_ranked_names_and_relationships(
             ("trackCollection", "Stages", False),
         ]
         assert hits[-1]["related"]["title"] == name
+
     assert editor_client.get("/api/admin-search", params={"q": "\u030c"}).json() == []
 
 
@@ -184,8 +187,13 @@ def test_localized_search_includes_original_spelling_relationships_and_deduplica
     target = f"/api/translations/fields/location/name/{owner_id}"
     units = editor_client.get(target).json()
     for unit in units:
-        raw = "Žlutá řeka" if unit["locale"] == "cs" else "Žlutá řeka leden"
+        if unit["locale"] == "cs":
+            raw = "Žlutá řeka"
+        else:
+            raw = "Žlutá řeka leden"
+
         assert change(editor_client, target, unit, action="save", text=raw).is_success
+
     assert edit_source(editor_client, owner, "name", "National Park", "English river").is_success
     assert change(
         editor_client, target, read(editor_client, target), action="revoke_approval"
@@ -203,6 +211,7 @@ def test_localized_search_includes_original_spelling_relationships_and_deduplica
                 summary_markdown="",
             )
         )
+
     hits = editor_client.get("/api/admin-search", params={"q": "zluta reka", "limit": 1}).json()
     assert [(hit["entity"], hit["title"], hit["name_match"]) for hit in hits] == [
         ("trail", "English river", True),
@@ -242,8 +251,10 @@ def test_photo_search_uses_same_title_projection_in_all_languages(
             ]
         )
         owner = str(photo.id)
+
     for query in ("English-only caption", "Svensk bildtext", "distant tail"):
         assert editor_client.get("/api/admin-search", params={"q": query}).json() == []
+
     for query, locale in (("Moss", None), ("Mossa", "sv"), ("Cesky les", "cs")):
         (hit,) = editor_client.get("/api/admin-search", params={"q": query}).json()
         assert hit["id"] == owner and hit["title"] == "Moss"
