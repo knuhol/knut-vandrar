@@ -55,6 +55,9 @@ import type { getPhotos } from '@/api/hikes'
 
 type PhotoPage = Awaited<ReturnType<typeof getPhotos>>
 type Photo = PhotoPage['items'][number]
+type PhotoOrder = { before: string[]; value: string[] }
+type CoverEdit = { expected: string | null; photoId: string | null }
+type FeaturedEdit = { expected: string[]; ids: string[] }
 const FEATURED_LIMIT = 3
 
 function uploadError({ file, error }: { file: File; error?: string }) {
@@ -112,7 +115,7 @@ export function GalleryEditor({
   const [items, setItems] = useState<Photo[]>([])
   const [total, setTotal] = useState(0)
   const [savedFeatured, setSavedFeatured] = useState<string[]>([])
-  const [featuredEdit, setFeaturedEdit] = useState<{ expected: string[]; ids: string[] }>()
+  const [featuredEdit, setFeaturedEdit] = useState<FeaturedEdit>()
   const [featuredConflict, setFeaturedConflict] = useState(false)
   const [drafts, setDrafts] = useState<Partial<Record<string, GalleryText>>>({})
   // Keep the comparison value from the first keystroke through list refreshes.
@@ -170,7 +173,7 @@ export function GalleryEditor({
     )
   }
 
-  const [order, setOrder] = useState<{ before: string[]; value: string[] } | null>(null)
+  const [order, setOrder] = useState<PhotoOrder | null>(null)
   const byId = new Map(items.map((item) => [item.id, item]))
   const orderIds = new Set(order?.value)
   const ordered = order
@@ -185,7 +188,7 @@ export function GalleryEditor({
   const selectedIndex = ordered.findIndex((photo) => photo.id === selectedPhoto)
   const [coverId, setCoverId] = useState(savedCover)
   const [previousSavedCover, setPreviousSavedCover] = useState(savedCover)
-  const [coverEdit, setCoverEdit] = useState<{ expected: string | null; photoId: string | null }>()
+  const [coverEdit, setCoverEdit] = useState<CoverEdit>()
   const [coverConflict, setCoverConflict] = useState(false)
   const [generatingCover, setGeneratingCover] = useState(false)
   if (savedCover !== previousSavedCover) {
@@ -412,6 +415,110 @@ export function GalleryEditor({
     const before = order?.before ?? items.map((item) => item.id)
     setOrder(value.every((id, index_) => id === before[index_]) ? null : { before, value })
   }
+
+  async function saveOrder(pendingOrder: PhotoOrder) {
+    try {
+      await api(draftPath(`hikes/${hikeId}/photos/order`, owner), 'PUT', {
+        ids: pendingOrder.value,
+        expected: pendingOrder.before,
+      })
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 412) {
+        await refresh()
+      }
+      throw error
+    }
+    setItems(ordered)
+    setOrder(null)
+  }
+
+  async function uploadPhotos() {
+    setUploadTotal(validUploads.length)
+    let uploaded = false
+    for (const [index, item] of validUploads.entries()) {
+      setUploadIndex(index + 1)
+      let saved: Photo
+      try {
+        saved = (await api(
+          draftPath(`hikes/${hikeId}/photos?request_id=${item.id}`, owner),
+          'POST',
+          item.file,
+        )) as unknown as Photo
+      } catch (error) {
+        const rejected = imageValidationError(error)
+        if (!rejected) {
+          throw error
+        }
+        setUploads((current) =>
+          current.map((upload) =>
+            upload.id === item.id ? { ...upload, error: rejected } : upload,
+          ),
+        )
+        continue
+      }
+      uploaded = true
+      setItems((current) =>
+        current.some((photo) => photo.id === saved.id) ? current : [...current, saved],
+      )
+      setUploads((current) => current.filter((file) => file.id !== item.id))
+      setTotal((current) => current + 1)
+    }
+    if (uploaded) {
+      try {
+        await refresh()
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : messages.loadFailed)
+      }
+    }
+  }
+
+  async function saveCover(edit: CoverEdit) {
+    setGeneratingCover(edit.photoId !== null)
+    setUploadIndex(0)
+    try {
+      const saved = record(
+        await api(draftPath(`hikes/${hikeId}/photos/cover`, owner), 'PUT', {
+          photo_id: edit.photoId,
+          expected: coverConflict ? coverId : edit.expected,
+        }),
+      )
+      setCoverId(typeof saved.photo_id === 'string' ? saved.photo_id : null)
+      setCoverEdit(undefined)
+      setCoverConflict(false)
+      onCoverSaved?.()
+    } catch (error) {
+      if (acceptCoverConflict(error)) {
+        setCoverConflict(true)
+        throw new Error(messages.galleryCover.conflict, { cause: error })
+      }
+      throw error
+    } finally {
+      setGeneratingCover(false)
+    }
+  }
+
+  async function saveFeatured(edit: FeaturedEdit) {
+    try {
+      const result = await api(draftPath(`hikes/${hikeId}/photos/featured`, owner), 'PUT', {
+        ids: edit.ids,
+        expected: featuredConflict ? savedFeatured : edit.expected,
+      })
+      setSavedFeatured(record(result).ids as string[])
+      setFeaturedEdit(undefined)
+      setFeaturedConflict(false)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 412) {
+        const current = error.issues.find((issue) => issue.path[0] === 'featured')?.current
+        if (Array.isArray(current)) {
+          setSavedFeatured(current.filter((id): id is string => typeof id === 'string'))
+          setFeaturedConflict(true)
+          throw new Error(messages.galleryFeatured.conflict, { cause: error })
+        }
+      }
+      throw error
+    }
+  }
+
   async function saveCollection(explicit: boolean) {
     if (!collectionCanSave) {
       return
@@ -434,106 +541,20 @@ export function GalleryEditor({
       setUploadIndex(0)
       // The order endpoint requires every persisted photo ID. Apply it before appending files.
       if (order) {
-        try {
-          await api(draftPath(`hikes/${hikeId}/photos/order`, owner), 'PUT', {
-            ids: order.value,
-            expected: order.before,
-          })
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 412) {
-            await refresh()
-          }
-          throw error
-        }
-        setItems(ordered)
-        setOrder(null)
+        await saveOrder(order)
       }
       if (validUploads.length > 0) {
-        setUploadTotal(validUploads.length)
-        let uploaded = false
-        for (const [index, item] of validUploads.entries()) {
-          setUploadIndex(index + 1)
-          let saved: Photo
-          try {
-            saved = (await api(
-              draftPath(`hikes/${hikeId}/photos?request_id=${item.id}`, owner),
-              'POST',
-              item.file,
-            )) as unknown as Photo
-          } catch (error) {
-            const rejected = imageValidationError(error)
-            if (!rejected) {
-              throw error
-            }
-            setUploads((current) =>
-              current.map((upload) =>
-                upload.id === item.id ? { ...upload, error: rejected } : upload,
-              ),
-            )
-            continue
-          }
-          uploaded = true
-          setItems((current) =>
-            current.some((photo) => photo.id === saved.id) ? current : [...current, saved],
-          )
-          setUploads((current) => current.filter((file) => file.id !== item.id))
-          setTotal((current) => current + 1)
-        }
-        if (uploaded) {
-          try {
-            await refresh()
-          } catch (error) {
-            setMessage(error instanceof Error ? error.message : messages.loadFailed)
-          }
-        }
+        await uploadPhotos()
       }
       if (coverDirty) {
-        setGeneratingCover(coverEdit.photoId !== null)
-        setUploadIndex(0)
-        try {
-          const saved = record(
-            await api(draftPath(`hikes/${hikeId}/photos/cover`, owner), 'PUT', {
-              photo_id: coverEdit.photoId,
-              expected: coverConflict ? coverId : coverEdit.expected,
-            }),
-          )
-          setCoverId(typeof saved.photo_id === 'string' ? saved.photo_id : null)
-          setCoverEdit(undefined)
-          setCoverConflict(false)
-          onCoverSaved?.()
-        } catch (error) {
-          if (acceptCoverConflict(error)) {
-            setCoverConflict(true)
-            throw new Error(messages.galleryCover.conflict, { cause: error })
-          }
-          throw error
-        } finally {
-          setGeneratingCover(false)
-        }
+        await saveCover(coverEdit)
       }
       if (featuredDirty) {
-        try {
-          const result = await api(draftPath(`hikes/${hikeId}/photos/featured`, owner), 'PUT', {
-            ids: featuredEdit.ids,
-            expected: featuredConflict ? savedFeatured : featuredEdit.expected,
-          })
-          setSavedFeatured(record(result).ids as string[])
-          setFeaturedEdit(undefined)
-          setFeaturedConflict(false)
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 412) {
-            const current = error.issues.find((issue) => issue.path[0] === 'featured')?.current
-            if (Array.isArray(current)) {
-              setSavedFeatured(current.filter((id): id is string => typeof id === 'string'))
-              setFeaturedConflict(true)
-              throw new Error(messages.galleryFeatured.conflict, { cause: error })
-            }
-          }
-          throw error
-        }
+        await saveFeatured(featuredEdit)
       }
     })
   }
+
   async function remove(id: string) {
     const wasCover = id === coverId
     if (

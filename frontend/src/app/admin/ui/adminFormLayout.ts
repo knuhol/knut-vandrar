@@ -20,7 +20,6 @@ export function pixels(value: number) {
 }
 
 export const formColumnGap = pixels(formDimensions.gap)
-export const EDITOR_FIELD_GAP = 1
 export const FIELD_INDICATOR_SIZE = 24
 export const FIELD_INDICATOR_GAP = 8
 export const comparisonIndicatorSlot = FIELD_INDICATOR_SIZE + FIELD_INDICATOR_GAP
