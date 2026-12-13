@@ -28,6 +28,10 @@ function describe(node, source) {
   if (node.id) return node.id.name
   if (parent.type === 'VariableDeclarator') return source.getText(parent.id)
   if (parent.key) return source.getText(parent.key)
+  if (parent.type === 'TSTypeAliasDeclaration') return parent.id.name
+  if (parent.type === 'TSTypeAnnotation' && parent.parent.key) {
+    return source.getText(parent.parent.key)
+  }
   if (parent.type === 'CallExpression')
     return source.getText(parent.callee).slice(0, 100) + ' callback'
   return '<anonymous>'
@@ -41,15 +45,21 @@ function collectFunctions(symbols) {
       function enter(node) {
         const name = describe(node, sourceCode)
         scopes.push(name)
-        const tokens = sourceCode.getTokens(node).map((token) => token.value)
+        // ESLint locates method diagnostics on the key, before the function's parameters.
+        const method = ['MethodDefinition', 'Property', 'PropertyDefinition'].includes(
+          node.parent?.type,
+        )
+        const declaration = method ? node.parent : node
+        const tokens = sourceCode.getTokens(declaration).map((token) => token.value)
         const fingerprint = createHash('sha256').update(JSON.stringify(tokens)).digest('hex')
 
         symbols.push({
           name: scopes.join('.'),
-          line: node.loc.start.line,
-          start: node.range[0],
+          line: declaration.loc.start.line,
+          start: declaration.range[0],
           end: node.range[1],
           fingerprint,
+          signature: ['TSDeclareFunction', 'TSFunctionType'].includes(node.type),
           values: {},
         })
       }
@@ -60,6 +70,15 @@ function collectFunctions(symbols) {
 
       return {
         Program: enter,
+        'ClassDeclaration, ClassExpression': (node) => {
+          scopes.push(describe(node, sourceCode))
+        },
+        'ClassDeclaration:exit': leave,
+        'ClassExpression:exit': leave,
+        TSDeclareFunction: enter,
+        TSFunctionType: enter,
+        'TSDeclareFunction:exit': leave,
+        'TSFunctionType:exit': leave,
         FunctionDeclaration: enter,
         FunctionExpression: enter,
         ArrowFunctionExpression: enter,
@@ -95,12 +114,21 @@ function measure(filename, code) {
       ruleId === 'max-lines'
         ? symbols[0]
         : symbols.findLast((symbol) => symbol.start <= offset && offset < symbol.end)
+    if (owner === symbols[0] && metric === 'parameters') {
+      throw new Error(`${filename}:${line}: A signature was attributed to its file.`)
+    }
     if (!owner) throw new Error(`Cannot locate ${metric} in ${filename}:${line}`)
 
     owner.values[metric] = Math.max(owner.values[metric] ?? 0, Number(count[1]))
   }
 
   if (!symbols.length) throw new Error(`No syntax tree for ${filename}`)
+  for (const symbol of symbols.slice(1)) {
+    if (!symbol.signature && !symbol.values.complexity) {
+      throw new Error(`${filename}:${symbol.line}: ESLint did not measure ${symbol.name}`)
+    }
+  }
+
   return symbols
 }
 

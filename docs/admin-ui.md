@@ -8,7 +8,7 @@ Keep interface copy in `frontend/src/admin/messages/en.json`. Keep API metadata,
 
 A save of content or review status must never enqueue paid translations. Require separate confirmation before submitting translation work.
 
-Keep each component’s layout and visual states in its colocated SCSS Module. The admin stylesheet scopes shared variables to the admin body so MUI portals inherit them. The dark theme owns MUI defaults, component slots and variants. Use the same theme and controls in Field.
+Keep each component’s layout and visual states in its colocated SCSS Module. The admin stylesheet scopes shared variables to the admin body so MUI portals inherit them. The dark theme owns MUI defaults, component slots and variants. Use the same theme and controls in Field. Obtain explicit owner approval before adding any visual variant.
 
 Use typed CSS custom properties for values known only at render time, such as a selected entity’s accent, progress, column positions and measured widths. Keep the corresponding rules in the module. Three shared layouts use MUI `sx` for container queries because CSS custom properties cannot set a query threshold. `EditorFieldRow` uses the control’s usable width, `EditorPanels` uses the two panels’ minimum widths, and `EditorComparison` uses the active columns.
 
@@ -191,6 +191,8 @@ Use Route templates for reusable and hike-owned routes. Create a hike with the m
 Review stages starts at the selected stage and temporarily replaces the regular metadata save with Save and previous and Save and next. Use Command or Ctrl + Enter for next and add Shift for previous within the review form. Use Save and finish on the last stage. Move after a successful metadata save or when there are no edits. Focus Stage name on entry and after a move. Keep the stage and draft on failure, and focus the first invalid field. Exit review keeps the draft open on the same stage and returns focus to Review stages.
 
 ## Entity editor sections
+
+Use one entity-level `EditorSections` provider. Generate the numbered index and `EditorSection` panels from the same ordered definitions in `src/admin/resources.ts`. An explicit section link overrides the deterministic default. Direct toggles, index links and validation share a single open panel. Include new schema fields in the fallback group.
 
 Use the shared section list with one theme spacing unit between accordions. Keep header padding and outer margins stable when a section opens. Allow the heading to wrap on narrow screens.
 

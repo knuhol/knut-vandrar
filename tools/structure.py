@@ -123,6 +123,7 @@ def ruff_counts(folder, paths):
     """Use a zero reporting floor so a crossing includes its actual previous value."""
     command = [
         sys.executable,
+        "-I",
         "-m",
         "ruff",
         "check",
@@ -176,7 +177,10 @@ def measure(revision, names):
 
     symbols = []
     for path, definitions in python.items():
-        for entry in definitions.values():
+        for key, entry in definitions.items():
+            if key and "complexity" not in entry["values"]:
+                raise ValueError(f"{path}:{key}: Ruff did not measure this function.")
+
             symbols.append({"path": path, **entry})
 
     if javascript:
@@ -190,26 +194,32 @@ def measure(revision, names):
     return symbols
 
 
+def unique_symbols(symbols, key):
+    groups = defaultdict(list)
+    for symbol in symbols:
+        groups[key(symbol)].append(symbol)
+
+    return {key: items[0] for key, items in groups.items() if len(items) == 1}
+
+
 def matching_symbols(before, after):
-    """Match names in place, then unique syntax moves. Ambiguous changes need review."""
-    by_name = defaultdict(list)
-    by_syntax = defaultdict(list)
-    for symbol in before:
-        by_name[symbol["path"], symbol["name"]].append(symbol)
-        by_syntax[symbol["fingerprint"]].append(symbol)
-
+    """Reserve unique names in place before considering unambiguous syntax moves."""
+    matches = {}
     used = set()
-    for current in after:
-        candidates = by_name[current["path"], current["name"]]
-        if len(candidates) != 1:
-            candidates = by_syntax[current["fingerprint"]]
+    for key in (lambda item: (item["path"], item["name"]), lambda item: item["fingerprint"]):
+        originals = unique_symbols(before, key)
+        candidates = unique_symbols(after, key)
+        for identity in originals.keys() & candidates.keys():
+            previous = originals[identity]
+            current = candidates[identity]
+            if id(previous) in used or id(current) in matches:
+                continue
 
-        previous = None
-        if len(candidates) == 1 and id(candidates[0]) not in used:
-            previous = candidates[0]
+            matches[id(current)] = previous
             used.add(id(previous))
 
-        yield current, previous
+    for current in after:
+        yield current, matches.get(id(current))
 
 
 def compare(before, after):

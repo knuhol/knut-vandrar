@@ -2,6 +2,7 @@
 
 import hashlib
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,10 +34,22 @@ class StructuralReviewTests(unittest.TestCase):
         old = self.symbol(5)
         moved = self.symbol(5, path="geometry.py")
         copied = self.symbol(5, path="copy.py")
+        self.assertFalse(next(structure.compare([old], [moved]))["requiresReview"])
         results = list(structure.compare([old], [moved, copied]))
-        self.assertEqual([row["requiresReview"] for row in results], [False, True])
+        self.assertTrue(all(row["requiresReview"] for row in results))
         ambiguous = next(structure.compare([old, copied], [moved]))
         self.assertTrue(ambiguous["requiresReview"])
+
+    def test_repeated_names_cannot_take_history_based_on_source_order(self):
+        old = self.symbol(5)
+        added = self.symbol(4, fingerprint="different")
+        delegate = self.symbol(1, fingerprint="delegate")
+        for order in ([added, delegate], [delegate, added]):
+            self.assertTrue(next(structure.compare([old], order))["requiresReview"])
+
+        copy = self.symbol(5, path="new.py")
+        results = list(structure.compare([old], [copy, old]))
+        self.assertEqual([row["requiresReview"] for row in results], [True, False])
 
     def test_measures_nested_functions_and_continuations(self):
         source = """
@@ -57,6 +70,7 @@ def run(value):
 
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
+            (folder / "ruff.py").write_text("raise RuntimeError()")
             (folder / "test.py").write_text(source)
             rows = list(structure.ruff_counts(folder, ["test.py"]))
             self.assertIn(("test.py", 3, "parameters", 1), rows)
@@ -90,9 +104,6 @@ def run(value):
         for path, code in (
             ("test.py", "x = 1  # noqa: F401"),
             ("test.pyi", "# ruff: noqa"),
-            ("code.tsx", "// @ts-nocheck"),
-            ("code.js", "/* eslint-disable */"),
-            ("code.jsx", "'use no memo'"),
             ("styles.scss", "/* stylelint-disable */"),
         ):
             with self.subTest(path=path):
@@ -119,3 +130,45 @@ def run(value):
             rules.write_text("exclude = ['*.py']\n")
             (root / "tools/.ruff.toml").write_text("exclude = ['*.py']\n")
             self.assertEqual(len(list(check_policy.check(root))), 2)
+
+            (root / "tools/.gitignore").write_text("*.tsx")
+            (root / "tools/package.json").write_text('{"prettier": {"semi": true}}')
+            self.assertEqual(len(list(check_policy.check(root))), 4)
+            (root / "tools/reviewed-policy.sha256").write_text("")
+            self.assertIn("Missing policy", next(check_policy.check(root)))
+
+    def test_ruff_preserves_explicit_choices_and_geographic_loop(self):
+        source = """
+def outside(points):
+    for point in points:
+        if abs(point[1]) > 85:
+            return True
+
+    return False
+
+
+def offset(track):
+    if track:
+        distance = track.start
+    else:
+        distance = 0
+
+    return distance
+"""
+        subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-m",
+                "ruff",
+                "check",
+                "--config",
+                str(structure.ROOT / "backend/pyproject.toml"),
+                "--stdin-filename",
+                "example.py",
+                "-",
+            ],
+            input=source,
+            text=True,
+            check=True,
+        )

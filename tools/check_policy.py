@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import re
 import subprocess
 import sys
@@ -10,28 +11,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGURATION = re.compile(
-    r"(?:\.?(?:ruff|mypy)\.(?:toml|ini)|pyproject\.toml|setup\.cfg|tox\.ini|"
+    r"(?:\.gitignore|\.npmrc|\.editorconfig|\.?(?:ruff|mypy)\.(?:toml|ini)|pyproject\.toml|setup\.cfg|tox\.ini|"
     r"\.(?:eslint|stylelint|prettier)(?:ignore|rc(?:\..*)?)|"
     r"(?:eslint|stylelint|prettier)\.config\..*|tsconfig(?:\..+)?\.json)"
 )
 PYTHON_DIRECTIVE = re.compile(
     r"#\s*(?:noqa\b|ruff:|fmt:|isort:|mypy:|type:\s*ignore\b|pyright:)", re.I
 )
-WEB_DIRECTIVE = re.compile(
-    r"(?:/\*+|//+|\n\s*\*)\s*(?:eslint(?:-|\s)|stylelint-disable|prettier-ignore|"
-    r"@ts-(?:expect-error|ignore|nocheck)|@react-compiler-disable)|"
-    r"""^\s*['"]use no (?:memo|forget)['"]""",
-    re.M | re.I,
-)
 WEB_SUFFIXES = {".js", ".jsx", ".ts", ".tsx", ".mts", ".cts", ".mjs", ".cjs", ".scss", ".css"}
 
-# Model registration, a narrowed job status and negative visual-prop type tests.
+# Model registration, a narrowed job status in the translation response.
 # Retire each exception with its exact use.
 DIRECTIVES = {
     "backend/alembic/env.py": "import knut_vandrar_backend.models  # noqa: F401 - register model metadata",
     "backend/src/knut_vandrar_backend/api/translations.py": "data.processing = job.status  # type: ignore[assignment]",
-    "frontend/tests/specs/components/Heading.spec.tsx": "// @ts-expect-error Visual overrides are also rejected by the public TypeScript contract.",
-    "frontend/tests/specs/components/MenuItem.spec.tsx": "{/* @ts-expect-error Visual overrides are also rejected by the TypeScript contract. */}",
 }
 
 
@@ -41,8 +34,8 @@ def directives(source, suffix):
             if token.type == tokenize.COMMENT and PYTHON_DIRECTIVE.search(token.string):
                 yield token.start[0]
 
-    elif suffix in WEB_SUFFIXES:
-        for match in WEB_DIRECTIVE.finditer(source):
+    elif suffix in {".scss", ".css"}:
+        for match in re.finditer(r"(?:/\*+|//+)\s*(?:stylelint-disable|prettier-ignore)", source):
             yield source.count("\n", 0, match.end()) + 1
 
 
@@ -61,12 +54,30 @@ def check_directives(path, source):
         yield f"{path}:1: Retire the unused directive exception."
 
 
+def overrides_package_policy(path):
+    if path.name != "package.json":
+        return False
+
+    if path.is_symlink():
+        return True
+
+    if not path.is_file():
+        return False
+
+    overrides = {"prettier", "eslintConfig", "eslintIgnore", "stylelint"}
+
+    return bool(overrides & json.loads(path.read_text()).keys())
+
+
 def check(root):
     snapshots = {}
     manifest = root / "tools/reviewed-policy.sha256"
     for line in manifest.read_text().splitlines():
         fingerprint, name = line.split("  ", 1)
         snapshots[name] = fingerprint
+
+    if not snapshots:
+        yield "tools/reviewed-policy.sha256:1: Missing policy fingerprints."
 
     for name, fingerprint in snapshots.items():
         path = root / name
@@ -85,12 +96,15 @@ def check(root):
         if CONFIGURATION.fullmatch(path.name) and name not in snapshots:
             yield f"{name}:1: Unexpected tool configuration. Use the canonical configuration."
 
+        if name not in snapshots and overrides_package_policy(path):
+            yield f"{name}:1: Remove the package override. Use the canonical configuration."
+
         if path.suffix not in WEB_SUFFIXES | {".py", ".pyi"}:
             continue
 
         if path.is_symlink():
             yield f"{name}:1: Source links cannot be verified."
-        elif path.is_file():
+        elif path.is_file() and path.suffix in {".scss", ".css", ".py", ".pyi"}:
             yield from check_directives(name, path.read_text())
 
 
