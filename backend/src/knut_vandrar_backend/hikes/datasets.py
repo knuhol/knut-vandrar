@@ -55,6 +55,7 @@ class DatasetEdits(BaseModel):
     def require_changes(self) -> "DatasetEdits":
         if not self.files():
             raise ValueError("Select a dataset to change.")
+
         return self
 
     def files(self) -> dict[DatasetRole, RouteFile | None]:
@@ -63,6 +64,7 @@ class DatasetEdits(BaseModel):
             files["recorded"] = self.recorded
         if "mapshare" in self.model_fields_set:
             files["mapshare"] = self.mapshare
+
         return files
 
 
@@ -98,14 +100,21 @@ def check_file_size(field: str, actual: int, limit: int) -> None:
 
 def bounded_recording_members(file: RouteFile) -> dict[str, bytes]:
     raw = file.decode()
-    limit = MAX_ARCHIVE_BYTES if file.filename.lower().endswith(".zip") else MAX_GPX_BYTES
+
+    if file.filename.lower().endswith(".zip"):
+        limit = MAX_ARCHIVE_BYTES
+    else:
+        limit = MAX_GPX_BYTES
+
     check_file_size("recorded", len(raw), limit)
+
     return recording_members(file.filename, raw)
 
 
 def recording_input(file: RouteFile | None) -> RecordingRead:
     if not file:
         return RecordingRead([], 0, [])
+
     try:
         return read_members(bounded_recording_members(file))
     except (ValueError, ET.ParseError) as error:
@@ -123,8 +132,10 @@ class MapShareImport:
 def bounded_kml(file: RouteFile) -> bytes:
     if not file.filename.lower().endswith(".kml"):
         raise ValueError("Upload an inReach KML file.")
+
     raw = file.decode()
     check_file_size("mapshare", len(raw), MAX_KML_BYTES)
+
     return raw
 
 
@@ -132,12 +143,14 @@ def parse_mapshare(filename: str, raw: bytes) -> MapShareImport:
     fixes, duplicates = parse_kml_import(raw, datetime.now(UTC))
     if not any(fix.data.get("valid") for fix in fixes):
         raise ValueError("The inReach export contains no valid observations.")
+
     return MapShareImport(filename, raw, fixes, duplicates)
 
 
 def kml_input(file: RouteFile | None) -> MapShareImport | None:
     if not file:
         return None
+
     try:
         return parse_mapshare(file.filename, bounded_kml(file))
     except (ValueError, ET.ParseError) as error:
@@ -169,15 +182,20 @@ def prepare_recording(
     saved = recorded_files(db, hike.id)
     if file is None:
         changed = bool(saved or db.get(HikeNormalizedEvidence, (hike.id, "recorded")))
-        return PreparedDataset(
-            AppliedDataset(0, removed=True, changed=changed),
-            partial(replace_recording, db, hike, [], root) if changed else None,
-        )
+        outcome = AppliedDataset(0, removed=True, changed=changed)
+        if not changed:
+            return PreparedDataset(outcome)
+
+        remove = partial(replace_recording, db, hike, [], root)
+
+        return PreparedDataset(outcome, remove)
+
     try:
         members = bounded_recording_members(file)
         if (duplicates := identical_recording(members, saved)) is not None:
             summary = ImportedCandidates(ImportedEvidence(db, hike, "recorded", root), None).summary
             original_count = sum(row.point_count or 0 for row in saved)
+
             return PreparedDataset(
                 AppliedDataset(
                     duplicates + max(0, original_count - summary.untimed - summary.observations),
@@ -185,9 +203,11 @@ def prepare_recording(
                     changed=False,
                 )
             )
+
         recording = read_members(members)
     except (ValueError, ET.ParseError) as error:
         raise HikeFieldError("recorded", str(error)) from error
+
     fixes = recorded_fixes(recording.parts)
     inputs.recorded = recording.parts
     inputs.timed["recorded"] = fixes
@@ -197,6 +217,7 @@ def prepare_recording(
         for line in part.segments
         for point in line
     )
+
     return PreparedDataset(
         AppliedDataset(recording.duplicates + timed - len(fixes), removed=False, changed=True),
         partial(replace_recording, db, hike, recording.parts, root),
@@ -209,18 +230,25 @@ def prepare_mapshare(
     saved = db.get(HikeMapShareFile, hike.id)
     if file is None:
         changed = bool(saved or db.get(HikeNormalizedEvidence, (hike.id, "mapshare")))
-        return PreparedDataset(
-            AppliedDataset(0, removed=True, changed=changed),
-            partial(replace_mapshare, db, hike, None, root) if changed else None,
-        )
+        outcome = AppliedDataset(0, removed=True, changed=changed)
+        if not changed:
+            return PreparedDataset(outcome)
+
+        remove = partial(replace_mapshare, db, hike, None, root)
+
+        return PreparedDataset(outcome, remove)
+
     try:
         raw = bounded_kml(file)
         if saved and saved.digest == hashlib.sha256(raw).hexdigest():
             return PreparedDataset(AppliedDataset(saved.duplicates, removed=False, changed=False))
+
         upload = parse_mapshare(file.filename, raw)
     except (ValueError, ET.ParseError) as error:
         raise HikeFieldError("mapshare", str(error)) from error
+
     inputs.mapshare = upload.fixes
+
     return PreparedDataset(
         AppliedDataset(upload.duplicates, removed=False, changed=True),
         partial(replace_mapshare, db, hike, upload, root),
@@ -234,15 +262,18 @@ def apply_datasets(
         raise HikeConflict("Recorded datasets cannot be changed while the hike is ongoing.")
     if edits.get("mapshare") and has_raw_live(db, hike):
         raise HikeConflict("This hike already collected live inReach observations.")
+
     inputs = ImportedInputs()
     handlers = {"recorded": prepare_recording, "mapshare": prepare_mapshare}
     prepared = {role: handlers[role](db, hike, file, root, inputs) for role, file in edits.items()}
     for edit in prepared.values():
         if edit.publish is not None:
             edit.publish()
+
     result = DatasetChanges({role: edit.outcome for role, edit in prepared.items()}, inputs)
     if result.changed:
         hike.updated_at = datetime.now(UTC)
+
     return result
 
 
@@ -250,6 +281,7 @@ def dataset_outcome(
     db: Session, hike: Hike, role: DatasetRole, result: AppliedDataset, root: Path
 ) -> DatasetOutcome:
     summary = ImportedCandidates(ImportedEvidence(db, hike, role, root), None).summary
+
     return DatasetOutcome(
         points=summary.eligible + summary.untimed,
         duplicates=result.duplicates,
@@ -271,7 +303,11 @@ class DatasetRequest:
 
     def saved_receipt(self, db: Session) -> DatasetReceipt | None:
         saved = saved_operation(db, self.edits.request_id, self.fingerprint)
-        return DatasetReceipt.model_validate(saved.outcome) if saved is not None else None
+
+        if saved is not None:
+            return DatasetReceipt.model_validate(saved.outcome)
+
+        return None
 
     def acknowledge(
         self, db: Session, hike: Hike, root: Path, changes: DatasetChanges
@@ -282,4 +318,5 @@ class DatasetRequest:
         }
         receipt = DatasetReceipt(id=hike.id, dataset_outcomes=outcomes)
         record_operation(db, self.edits.request_id, self.fingerprint, receipt)
+
         return receipt.dataset_outcomes

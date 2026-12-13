@@ -34,6 +34,7 @@ def archive(*members: tuple[str, bytes]) -> bytes:
     with ZipFile(buffer, "w") as bundle:
         for name, content in members:
             bundle.writestr(name, content)
+
     return buffer.getvalue()
 
 
@@ -42,6 +43,7 @@ def draft(client: TestClient, place: str, **fields: object) -> dict[str, Any]:
         IMPORTS, json={"request_id": str(uuid4()), "location_id": place, **fields}
     )
     assert response.status_code == 201, response.text
+
     return cast(dict[str, Any], response.json())
 
 
@@ -68,7 +70,11 @@ def test_zip_preview_lists_real_filenames_in_import_order(
     result = editor_client.post(f"{IMPORTS}/preview/{role}", json=file(bundle, "route.zip"))
     assert result.status_code == 200, result.text
     supplied = ["002_ridge.gpx", "001_forest.gpx"]
-    assert result.json()["parts"] == (supplied if role == "planning" else supplied[::-1])
+    if role == "planning":
+        assert result.json()["parts"] == supplied
+    else:
+        assert result.json()["parts"] == supplied[::-1]
+
     if role == "recorded":
         assert {key: result.json()[key] for key in ("title", "first", "last")} == dict.fromkeys(
             ("title", "first", "last")
@@ -106,6 +112,7 @@ def test_ordered_zip_preserves_optional_stage_numbers_and_expansion_limit(
         rejected = editor_client.post(TEMPLATES, json=payload)
         assert rejected.status_code == 422, rejected.text
         assert editor_client.get(TEMPLATES).json()["total"] == 0
+
     response = editor_client.post(TEMPLATES, json=payload)
     assert response.status_code == 201, response.text
     assert editor_client.post(TEMPLATES, json=payload).json() == response.json()
@@ -180,6 +187,7 @@ def test_automation_acknowledgement_is_the_next_write_precondition(
     path = f"/api/hikes/{ident}"
     with api_database.begin() as db:
         db.get_one(Hike, UUID(ident)).updated_at = datetime(2000, 1, 1, tzinfo=UTC)
+
     stale = editor_client.get(path).json()["publication_revision"]
     saved = editor_client.put(path + "/automation/actual_end", json={"source": "mapshare"})
     assert saved.is_success, saved.text
@@ -219,6 +227,7 @@ def test_dataset_receipt_created_before_command_extraction_is_still_replayable(
                 outcome={"id": hike_id, "dataset_outcomes": outcomes},
             )
         )
+
     body = json.loads(original)
     replayed = editor_client.patch(path, json=body)
     assert replayed.is_success, replayed.text
@@ -385,6 +394,7 @@ def test_replacement_retains_owned_template_with_a_protected_dependent_result(
                 hike_id=UUID(another["id"]), track_id=UUID(old_stage), override_status="completed"
             )
         )
+
     replacement = editor_client.post(
         f"{TEMPLATES}/{old}/duplicate", json={"location_id": place}
     ).json()
@@ -441,6 +451,7 @@ def test_replacing_owned_template_rolls_back_until_publication_validation_succee
         rollback.setattr(hike_imports, "validate_final_publication", reject)
         failed = editor_client.put(path, json=body)
         assert failed.status_code == 422, failed.text
+
     assert editor_client.get(owner).json() == current
     assert editor_client.get(f"{TEMPLATES}/{old}").json() == old_snapshot
     saved = editor_client.put(path, json=body)
@@ -499,6 +510,7 @@ def test_planning_filename_is_not_a_title_ahead_of_recording_metadata(
                 "template_name": "Editing fixture " + str(uuid4()),
             },
         )
+
         return str(editor_client.get(f"/api/hikes/{result['id']}").json()["translation"]["title"])
 
     assert title(GPX.replace(b"<name>Test route</name>", b"")) == "Recorded hike"
@@ -540,7 +552,11 @@ def test_recorded_garmin_files_share_chronological_preview_and_derivation(
         template={"mode": "recorded", "orientation": orientation},
     )
     current = editor_client.get(f"/api/hikes/{hike['id']}").json()
-    assert current["route_direction"] == ("forward" if orientation == "preserve" else "backward")
+    if orientation == "preserve":
+        assert current["route_direction"] == "forward"
+    else:
+        assert current["route_direction"] == "backward"
+
     with _db_session(editor_client) as db:
         rows = list(
             db.scalars(
@@ -573,6 +589,7 @@ def test_recording_flags_overlaps_and_rejects_ambiguous_order(editor_client: Tes
         response = preview(*entries)
         assert response.status_code == 422, response.text
         assert "Recording order is ambiguous" in response.text
+
     partial = GPX.replace(b"2026-06-01T08:00:00Z", b"invalid")
     result = preview(("partial.gpx", partial), ("early.gpx", overlap))
     assert result.status_code == 200, result.text

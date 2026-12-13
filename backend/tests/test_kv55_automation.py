@@ -20,6 +20,7 @@ from tests.test_kv55_domain import GPX, file, location
 def read(client: TestClient, path: str) -> dict[str, Any]:
     result = client.get(path)
     assert result.is_success, result.text
+
     return cast(dict[str, Any], result.json())
 
 
@@ -36,22 +37,28 @@ def patch_fields(client: TestClient, path: str, **fields: object) -> dict[str, A
         },
     )
     assert result.is_success, result.text
+
     return cast(dict[str, Any], result.json())
 
 
 def choose(client: TestClient, path: str, group: str, **choice: object) -> dict[str, Any]:
     result = client.put(path + f"/automation/{group}", json=choice)
     assert result.is_success, result.text
+
     return cast(dict[str, Any], result.json())
 
 
 def replace_recording(client: TestClient, path: str, content: bytes | None) -> None:
+    upload = None
+    if content:
+        upload = file(content)
+
     result = client.put(
         f"{IMPORTS}/{path.split('/')[-1]}/datasets/recorded",
         json={
             "request_id": str(uuid4()),
             "expected": read(client, path)["publication_revision"],
-            "file": file(content) if content else None,
+            "file": upload,
         },
     )
     assert result.is_success, result.text
@@ -214,11 +221,16 @@ def test_retrospective_lookup_failure_no_match_and_recovery_use_shared_cache(
     def lookup(latitude: float, _longitude: float, _minute: int) -> AccommodationMatch | None:
         attempts.append(latitude)
         if latitude == 59:
-            return (AccommodationType.SHELTER, "Beaver shelter") if recovered else None
+            if recovered:
+                return (AccommodationType.SHELTER, "Beaver shelter")
+
+            return None
+
         return DEFAULT
 
     for module in (service, retrospective):
         monkeypatch.setattr(module, "check_location", lambda *_: "land")
+
     monkeypatch.setattr(service, "resolve_accommodation", lookup)
     created = draft(
         editor_client,
@@ -314,6 +326,7 @@ def test_ambiguous_stopping_stage_and_retained_scope_results(editor_client: Test
             path + f"/stages/{stage}", json={"status": "completed", "completion_date": "2026-09-17"}
         )
         assert result.is_success, result.text
+
     scoped = patch_fields(editor_client, path, start_stage=stage_b, end_stage=stage_b)
     assert scoped["stop_stage"] == stage_b
     assert scoped["automation"]["stopping_stage"]["source"] == "manual"
@@ -350,8 +363,14 @@ def test_overnight_poi_save_returns_canonical_wands(
     stays = f"/api/hikes/{created['id']}/overnight-stays"
     first, *_ = editor_client.get(stays + "/review").json()
     stay = f"{stays}/{first['id']}"
-    for key in first["automation"] if initially_disabled == ("all",) else initially_disabled:
+    if initially_disabled == ("all",):
+        disabled = first["automation"]
+    else:
+        disabled = initially_disabled
+
+    for key in disabled:
         choose(editor_client, stay, key, enabled=False)
+
     before = next(
         item for item in editor_client.get(stays + "/review").json() if item["id"] == first["id"]
     )
@@ -378,6 +397,7 @@ def test_overnight_poi_save_returns_canonical_wands(
     for key in ("accommodation", "overnight_coordinates"):
         assert saved["automation"][key]["enabled"] is False
         assert saved["automation"][key]["source"] == "manual"
+
     for group, field in (
         ("overnight_dates", "overnight_dates"),
         ("arrival", "arrival_at"),
@@ -385,6 +405,7 @@ def test_overnight_poi_save_returns_canonical_wands(
     ):
         assert saved["automation"][group] == before["automation"][group]
         assert saved[field] == before[field]
+
     reloaded = next(
         item for item in editor_client.get(stays + "/review").json() if item["id"] == first["id"]
     )
@@ -400,6 +421,7 @@ def test_overlapping_stay_automation_reconciles_arrival_departure_and_dates(
 ) -> None:
     for module in (service, retrospective):
         monkeypatch.setattr(module, "check_location", lambda *_: "land")
+
     monkeypatch.setattr(service, "resolve_accommodation", lambda *_: DEFAULT)
     tracker = file(
         _kml(
@@ -425,6 +447,7 @@ def test_overlapping_stay_automation_reconciles_arrival_departure_and_dates(
     for group in ("arrival", "departure", "overnight_dates", "overnight_coordinates"):
         assert first["automation"][group]["source"] == "recorded"
         assert set(first["automation"][group]["alternatives"]) == {"recorded", "mapshare"}
+
     blank = editor_client.patch(
         path,
         json={
@@ -483,6 +506,7 @@ def test_overlapping_stay_automation_reconciles_arrival_departure_and_dates(
     for group in ("overnight_dates", "overnight_coordinates"):
         assert retained["automation"][group]["source"] == "manual"
         assert retained["automation"][group]["alternatives"] == {}
+
     for group in ("arrival", "departure"):
         assert retained["automation"][group]["source"] is None
         assert retained["automation"][group]["alternatives"] == {}
@@ -502,6 +526,7 @@ def test_scoped_wand_preview_is_read_only_and_save_is_atomic(editor_client: Test
     for group in ("distance", "ascent"):
         assert preview.json()["automation"][group]["source"] == "manual"
         assert read(editor_client, path)["automation"][group] == original["automation"][group]
+
     scope = {
         "context": {key: original[key] for key in ("published", "status")},
         "changes": [],
@@ -532,6 +557,7 @@ def test_metric_wands_do_not_reconcile_calendar_and_reuse_unchanged_gpx(
 
     def read_part(name: str, data: bytes) -> recordings.RecordingPart:
         filenames.append(name)
+
         return original_reader(name, data)
 
     def rejected(*args: object, **kwargs: object) -> None:
@@ -551,6 +577,7 @@ def test_metric_wands_do_not_reconcile_calendar_and_reuse_unchanged_gpx(
         assert response.is_success, response.text
         assert response.json()["values"] == {"ascent_m": original["ascent_m"]}
         assert set(response.json()["automation"]) == {"ascent"}
+
     assert filenames == []
     assert read(editor_client, path)["publication_revision"] == original["publication_revision"]
 

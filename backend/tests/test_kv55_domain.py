@@ -29,6 +29,7 @@ def location(client: TestClient) -> str:
         json={"kind": "area", "english": {"name": "Test area"}, "country_codes": ["SE"]},
     )
     assert response.status_code == 201, response.text
+
     return str(response.json()["id"])
 
 
@@ -190,6 +191,7 @@ def publishable_plan(client: TestClient, *, publish: bool = True) -> tuple[str, 
         assert _save_translation(
             client, "location", "name", place, language, "Test area"
         ).is_success
+
     assert client.post(f"/api/locations/{place}/publication", json={"published": True}).is_success
 
     result = client.post(
@@ -208,6 +210,7 @@ def publishable_plan(client: TestClient, *, publish: bool = True) -> tuple[str, 
             client, "hike", "title", hike_id, language, "Test route"
         ).is_success
         assert _save_translation(client, "tag", "name", tag, language, "Fresh air").is_success
+
     raw = client.get(f"/api/hikes/{hike_id}").json()
     edits = client.patch(
         f"/api/hikes/{hike_id}",
@@ -227,6 +230,7 @@ def publishable_plan(client: TestClient, *, publish: bool = True) -> tuple[str, 
     if publish:
         publication = client.post(f"/api/hike-imports/{hike_id}/publish")
         assert publication.is_success, publication.text
+
     return hike_id, str(template["id"]), tag
 
 
@@ -412,6 +416,7 @@ def test_raw_live_fix_outside_the_window_keeps_kml_upload_locked(editor_client: 
             )
         )
         db.commit()
+
     assert (
         editor_client.get(f"/api/hike-imports/{hike_id}/datasets").json()["mapshare_locked"] is True
     )
@@ -617,7 +622,10 @@ def test_endpoint_name_automation_updates_on_a_manual_pin_edit(
     from knut_vandrar_backend.hikes import reconcile
 
     def lookup(longitude: float, latitude: float, _: datetime) -> dict[str, str] | None:
-        return {"name": "New start"} if (longitude, latitude) == (15.25, 59.25) else None
+        if (longitude, latitude) == (15.25, 59.25):
+            return {"name": "New start"}
+
+        return None
 
     monkeypatch.setattr(reconcile, "nearby_place", lookup)
     created = editor_client.post(
@@ -793,6 +801,7 @@ def test_poll_without_geocoding_retains_the_candidate_at_the_same_pin(
     with _db_session(editor_client) as db, db.begin():
         hike = db.get_one(Hike, key)
         reconcile.reconcile_route_names(hike, None, datetime.now(UTC), resolve_place=False)
+
     assert (
         editor_client.get(path).json()["automation"]["start_name"]["source"] == "reverse_geocoding"
     )
@@ -800,6 +809,7 @@ def test_poll_without_geocoding_retains_the_candidate_at_the_same_pin(
         hike = db.get_one(Hike, key)
         hike.start_latitude = hike.start_longitude = None
         reconcile.reconcile_route_names(hike, None, datetime.now(UTC), resolve_place=False)
+
     retained = editor_client.get(path).json()
     assert retained["start_point"] == "Trailhead"
     assert retained["automation"]["start_name"]["source"] is None
@@ -903,6 +913,7 @@ def test_slug_history_only_reserves_public_localized_urls(
             },
         )
         assert changed.is_success, changed.text
+
         return str(changed.json()["translation"]["slug"])
 
     def rename_swedish(value: str | None) -> None:
@@ -969,6 +980,7 @@ def test_slug_history_only_reserves_public_localized_urls(
     assert editor_client.post(publication + "/unpublish").is_success
     for title in ["Hidden one", "Hidden two", "Republished hike"]:
         rename_english(title)
+
     rename_swedish("Dolt namn")
     rename_swedish("Återpublicerad vandring")
     protected = {
@@ -986,8 +998,10 @@ def test_slug_history_only_reserves_public_localized_urls(
     assert aliases() == protected
     for old in ("first-public-hike", "renamed-public-hike"):
         public_url("en", old, "republished-hike")
+
     for old in ("forsta-publika-vandring", "nytt-publikt-namn", "helgens-vandring"):
         public_url("sv", old, "aterpublicerad-vandring")
+
     public_url("cs", "test-route", "test-route")
     public_url("en", "hidden-one")
     public_url("en", "hidden-two")

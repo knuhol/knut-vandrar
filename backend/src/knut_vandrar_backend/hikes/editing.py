@@ -25,7 +25,7 @@ from knut_vandrar_backend.hikes.lifecycle import (
     DATE_EDITABILITY,
     TERMINAL,
     calendar_reset_field,
-    instant,
+    optional_instant,
     tracking_boundaries_ordered,
     transition_problem,
 )
@@ -76,6 +76,20 @@ from knut_vandrar_backend.translations.lifecycle import (
     update_slug,
 )
 
+RECONCILIATION_FIELDS = frozenset(
+    {
+        "location_id",
+        "start_stage",
+        "end_stage",
+        "route_direction",
+        "tracking_end_at",
+        "planned_start_at",
+        "stop_stage",
+        "stop_latitude",
+        "stop_longitude",
+    }
+)
+
 
 def check_revision(hike: Hike, expected: str | None) -> None:
     if expected is not None and expected != publication_revision(hike):
@@ -87,6 +101,7 @@ def lock_editor(db: Session, hike_id: UUID, *, missing_message: str = "Hike not 
     hike = db.get(Hike, hike_id, with_for_update=True)
     if hike is None:
         raise HikeMissing(missing_message)
+
     return hike
 
 
@@ -127,13 +142,16 @@ def check_hike_patch(
             for group in automation.choices
         ):
             raise InvalidHikeEdit("Automation changes are outside this editor scope.")
+
         check_revision(hike, automation.expected)
     if datasets is not None:
         if changed - {"tracking_start_at", "tracking_end_at"} or translation_changes:
             raise InvalidHikeEdit("Save actual route files with their tracking fields only.")
         if receipt := datasets.saved_receipt(db):
             return receipt
+
         check_revision(hike, datasets.edits.expected)
+
     return None
 
 
@@ -151,7 +169,11 @@ def apply_hike_edits(
     datasets: DatasetRequest | None = None,
     automation: dict[str, WandChange] | None = None,
 ) -> HikeEditResult:
-    """Apply a complete proposed state, retaining explicit field presence for scoped writes."""
+    """Apply a scoped edit under the caller's locks and transaction.
+
+    Preserve field presence, validate the refreshed state and only then acknowledge
+    a dataset request. The caller rolls back the transaction on any failure.
+    """
     prepared = prepare_translations(
         db, hike.id, translation_changes, "hike", "hike_geographic_label"
     )
@@ -161,110 +183,76 @@ def apply_hike_edits(
             dataset_changes = apply_datasets(db, hike, datasets.edits.files(), media_root)
         except (ValueError, OSError) as exc:
             raise InvalidHikeEdit(str(exc)) from exc
+
     require_field_replay_lifecycle(db, hike, payload.status)
     if problem := transition_problem(hike, payload.status):
         raise HikeFieldError("status", problem)
-    changed = changed if changed is not None else set(payload.model_fields_set)
-    for field, permitted in DATE_EDITABILITY.items():
-        incoming, saved = getattr(payload, field), getattr(hike, field)
-        if (
-            field in changed
-            and payload.status not in permitted
-            and ((instant(saved) if saved is not None else None) != incoming)
-        ):
-            raise HikeFieldError(field, "This date is read-only for the selected lifecycle.")
-    start_boundary = payload.tracking_start_at
-    end_boundary = payload.tracking_end_at
-    if not tracking_boundaries_ordered(start_boundary, end_boundary):
-        raise HikeFieldError("tracking_end_at", "Tracking end must follow tracking start.")
-    reset_field = calendar_reset_field(hike, start_boundary, end_boundary, payload.time_zone)
-    reset = reset_field is not None
-    if reset_field is not None and not confirm_reset:
-        raise HikeFieldError(
-            reset_field, "Confirm that recalculation removes manual stay and stage corrections."
-        )
+    if changed is None:
+        changed = set(payload.model_fields_set)
+
+    reset = _validate_calendar_edit(hike, payload, changed, confirm_reset)
 
     previous_template_id = hike.track_collection_id
     replacement = previous_template_id != payload.track_collection_id
     trail = _apply_route(db, hike, payload, changed, confirm_replacement, media_root)
     english = _update_english(db, hike, payload, confirmed)
+
     for name in HIKE_GROUPS:
-        if set(GROUPS[name].fields) & changed and not (name == "stopping_stage" and replacement):
+        if name == "stopping_stage" and replacement:
+            continue
+        if changed.intersection(GROUPS[name].fields):
             protect(hike, name)
+
     entering = hike.status != HikeStatus.ONGOING and payload.status == HikeStatus.ONGOING
     finishing = hike.status == HikeStatus.ONGOING and payload.status in TERMINAL
     if entering:
         prepare_start(db)
-    hike.location_id = payload.location_id
-    hike.time_zone = payload.time_zone
-    hike.tracking_start_at = start_boundary
-    hike.tracking_end_at = end_boundary
-    for field in (*DATE_EDITABILITY, "distance_km", "ascent_m", "start_point", "end_point"):
-        if field in changed:
-            value = getattr(payload, field)
-            setattr(
-                hike,
-                field,
-                Decimal(str(value)) if field == "distance_km" and value is not None else value,
-            )
+
+    _set_hike_fields(hike, payload, changed)
+
     if "geographic_label" in payload.english.model_fields_set:
         _set_source_label(db, hike.id, payload.english.geographic_label, confirmed)
+
     _replace_extra(hike, payload, changed, retain_named_route=trail)
     if "tag_ids" in changed:
         write_assignments(db, hike, payload.tag_ids)
     if "cards" in changed:
         _replace_cards(db, hike, payload)
+
     translations = apply_translations(db, hike.id, prepared)
     if reset:
         reset_calendar_results(db, hike)
+
     final_error = None
     now = datetime.now(UTC)
     lifecycle_change = hike.status != payload.status
-    needs_full_reconciliation = bool(
-        reset
-        or (dataset_changes is not None and dataset_changes.changed)
-        or replacement
-        or changed
-        & {
-            "location_id",
-            "start_stage",
-            "end_stage",
-            "route_direction",
-            "tracking_end_at",
-            "planned_start_at",
-            "stop_stage",
-            "stop_latitude",
-            "stop_longitude",
-        }
+    new_evidence = dataset_changes is not None and dataset_changes.changed
+    needs_full_reconciliation = (
+        reset or new_evidence or replacement or bool(changed.intersection(RECONCILIATION_FIELDS))
     )
+
     if lifecycle_change:
-        session = db.get(HikeReplay, hike.id) if finishing else None
-        config = (
-            db.get(GarminSettings, 1, with_for_update=True) if finishing and not session else None
-        )
-        ended_at = finish_replay(db, hike, session, now) if session else now
-        final_error = transition_hike(
-            db,
-            hike,
-            payload.status,
-            ended_at,
-            config=config,
-            replay=session is not None,
-            rebuild_calendar=reset,
+        final_error = _change_lifecycle(
+            db, hike, payload.status, now, finishing=finishing, reset=reset
         )
     elif not automation:
         if needs_full_reconciliation:
+            inputs = None
+            if dataset_changes is not None:
+                inputs = dataset_changes.inputs
+
             reconcile_hike(
                 db,
                 hike,
                 now,
                 rebuild_calendar=reset,
-                inputs=dataset_changes.inputs if dataset_changes is not None else None,
+                inputs=inputs,
             )
         elif changed.intersection(
             (*GROUPS["start_coordinates"].fields, *GROUPS["end_coordinates"].fields)
         ):
             reconcile_route_names(hike, selected_route(db, hike), now)
+
     if automation:
         apply_hike_automation(
             db,
@@ -275,15 +263,84 @@ def apply_hike_edits(
             rebuild_calendar=reset,
             changed_fields=frozenset(changed),
         )
+
     finalize_hike_edit(db, hike)
     if replacement:
         retire_superseded_template(db, hike, previous_template_id)
-    outcomes = (
-        datasets.acknowledge(db, hike, media_root, dataset_changes)
-        if datasets is not None and dataset_changes is not None
-        else None
-    )
+
+    outcomes = None
+    if datasets is not None and dataset_changes is not None:
+        outcomes = datasets.acknowledge(db, hike, media_root, dataset_changes)
+
     return HikeEditResult(english, translations, final_error, outcomes)
+
+
+def _validate_calendar_edit(
+    hike: Hike, payload: HikeWrite, changed: set[str], confirm_reset: bool
+) -> bool:
+    """Return whether the accepted edit must discard previous manual calendar corrections."""
+    for field, permitted in DATE_EDITABILITY.items():
+        if field not in changed or payload.status in permitted:
+            continue
+
+        saved = optional_instant(getattr(hike, field))
+        if saved != getattr(payload, field):
+            raise HikeFieldError(field, "This date is read-only for the selected lifecycle.")
+
+    start = payload.tracking_start_at
+    end = payload.tracking_end_at
+    if not tracking_boundaries_ordered(start, end):
+        raise HikeFieldError("tracking_end_at", "Tracking end must follow tracking start.")
+
+    reset_field = calendar_reset_field(hike, start, end, payload.time_zone)
+    if reset_field is not None and not confirm_reset:
+        raise HikeFieldError(
+            reset_field, "Confirm that recalculation removes manual stay and stage corrections."
+        )
+
+    return reset_field is not None
+
+
+def _set_hike_fields(hike: Hike, payload: HikeWrite, changed: set[str]) -> None:
+    hike.location_id = payload.location_id
+    hike.time_zone = payload.time_zone
+    hike.tracking_start_at = payload.tracking_start_at
+    hike.tracking_end_at = payload.tracking_end_at
+
+    for field in (*DATE_EDITABILITY, "distance_km", "ascent_m", "start_point", "end_point"):
+        if field not in changed:
+            continue
+
+        value = getattr(payload, field)
+        if field == "distance_km" and value is not None:
+            value = Decimal(str(value))
+
+        setattr(hike, field, value)
+
+
+def _change_lifecycle(
+    db: Session, hike: Hike, target: HikeStatus, now: datetime, *, finishing: bool, reset: bool
+) -> str | None:
+    """Finish replay at its own clock. Only a live finish locks the Garmin settings."""
+    session = None
+    config = None
+    ended_at = now
+    if finishing:
+        session = db.get(HikeReplay, hike.id)
+        if session:
+            ended_at = finish_replay(db, hike, session, now)
+        else:
+            config = db.get(GarminSettings, 1, with_for_update=True)
+
+    return transition_hike(
+        db,
+        hike,
+        target,
+        ended_at,
+        config=config,
+        replay=session is not None,
+        rebuild_calendar=reset,
+    )
 
 
 def finalize_hike_edit(db: Session, hike: Hike) -> None:
@@ -315,6 +372,7 @@ def _apply_route(
             direction = payload.route_direction
             if payload.start_stage != payload.end_stage and "route_direction" not in changed:
                 direction = None
+
             itinerary = select_itinerary(
                 stages_for(db, collection.id), payload.start_stage, payload.end_stage, direction
             )
@@ -324,6 +382,7 @@ def _apply_route(
             )
         if replacement and hike.track_collection_id:
             protect_transaction(db, media_root)
+
         change_template(db, hike, collection, confirmed=confirm_replacement)
     except RouteScopeError as error:
         raise HikeFieldError(error.field, str(error)) from error
@@ -331,10 +390,15 @@ def _apply_route(
         raise HikeFieldError("track_collection_id", str(error)) from error
 
     if not replacement and "stop_stage" in changed:
-        selected_stage_ids = {stage.id for stage in itinerary.stages} if itinerary else set()
+        if itinerary:
+            selected_stage_ids = {stage.id for stage in itinerary.stages}
+        else:
+            selected_stage_ids = set()
         if payload.stop_stage is not None and payload.stop_stage not in selected_stage_ids:
             raise HikeFieldError("stop_stage", "Choose a stage in the selected itinerary.")
+
         hike.stop_stage = payload.stop_stage
+
     apply_route_scope(db, hike, itinerary, payload.start_stage, payload.end_stage)
     trail = location is not None and location.kind == "trail"
     if trail:
@@ -344,6 +408,7 @@ def _apply_route(
                 existing = HttpUrl(existing)
             if getattr(payload, field) != existing:
                 raise HikeFieldError(field, "Named route fields are unavailable for a trail hike.")
+
     return trail
 
 
@@ -353,6 +418,7 @@ def _update_english(
     english = hike_translation(db, hike.id, SOURCE_LOCALE)
     if english is None:
         raise HikeConflict("English source translation is missing")
+
     english_fields = {
         field.name: normalize_text(field, getattr(payload.english, field.name))
         for field in FIELDS_BY_OWNER["hike"]
@@ -360,6 +426,7 @@ def _update_english(
     if any(getattr(english, field) != value for field, value in english_fields.items()):
         if english.title != payload.english.title and present(payload.english.title):
             update_slug(db, english, payload.english.title)
+
         track_source_changes(db, "hike", hike.id, english, english_fields, confirmed)
         for field, value in english_fields.items():
             setattr(english, field, value)
@@ -406,6 +473,7 @@ def apply_hike_automation(
             hike.status not in TERMINAL or hike.time_zone is None
         ):
             raise HikeConflict("Set a time zone on a finished hike to automate its stays.")
+
         field = GROUPS[group].fields[0]
         if (
             payload.source is not None
@@ -413,6 +481,7 @@ def apply_hike_automation(
             and hike.status not in DATE_EDITABILITY[field]
         ):
             raise HikeFieldError(field, "This date cannot be edited in the current lifecycle.")
+
         try:
             if group == "overnight_register" and payload.source is not None:
                 register_source = payload.source
@@ -429,25 +498,35 @@ def apply_hike_automation(
                     groups.update(AUTOMATION_DEPENDENCIES.get(group, ()))
         except ValueError as exc:
             raise HikeFieldError(field, str(exc)) from exc
+
     validate_actual_dates(hike)
     if full_reconcile or groups:
+        selected_groups = None
+        if not full_reconcile:
+            selected_groups = frozenset(groups)
+
         reconcile_hike(
             db,
             hike,
             now,
             register_source=register_source,
             rebuild_calendar=rebuild_calendar,
-            groups=None if full_reconcile else frozenset(groups),
+            groups=selected_groups,
         )
 
 
 def recalculate_hike(db: Session, hike: Hike) -> None:
     reset_calendar_results(db, hike)
-    replay = db.get(HikeReplay, hike.id) if hike.status == HikeStatus.ONGOING else None
+    position = None
+    if hike.status == HikeStatus.ONGOING:
+        replay = db.get(HikeReplay, hike.id)
+        if replay:
+            position = replay.position
+
     reconcile_hike(
         db,
         hike,
-        (replay.position if replay else None) or datetime.now(UTC),
+        position or datetime.now(UTC),
         rebuild_calendar=True,
         force_evidence=True,
     )
@@ -456,9 +535,11 @@ def recalculate_hike(db: Session, hike: Hike) -> None:
 def _validate_location(db: Session, location_id: UUID | None) -> HikingLocation | None:
     if location_id is None:
         return None
+
     location = db.get(HikingLocation, location_id, with_for_update={"read": True})
     if location is None:
         raise InvalidHikeEdit("Location not found")
+
     return location
 
 
@@ -490,6 +571,7 @@ def _replace_cards(db: Session, hike: Hike, payload: HikeWrite) -> None:
             raise InvalidHikeEdit(
                 f"The info card type '{card['type']}' is not registered",
             )
+
         try:
             Draft202012Validator.check_schema(card_type.data_structure)
             validator = Draft202012Validator(card_type.data_structure)
@@ -543,8 +625,12 @@ def _replace_extra(
             continue
         if changed is not None and key not in changed:
             continue
+
         value = getattr(payload, key)
-        setattr(hike, key, str(value) if key == "named_route_url" and value else value)
+        if key == "named_route_url" and value:
+            value = str(value)
+
+        setattr(hike, key, value)
 
 
 def _label_for_update(db: Session, hike_id: UUID, *, create: bool) -> HikeGeographicLabel | None:
@@ -554,6 +640,7 @@ def _label_for_update(db: Session, hike_id: UUID, *, create: bool) -> HikeGeogra
         db.add(entity)
         db.flush()
         set_source(db, "hike_geographic_label", entity, {"geographic_label": None})
+
     return entity
 
 

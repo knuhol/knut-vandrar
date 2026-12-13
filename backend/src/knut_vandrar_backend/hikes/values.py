@@ -60,6 +60,7 @@ class YouTubeVideoCard(StrictCardModel):
     def require_youtube_url(cls, value: HttpUrl) -> HttpUrl:
         if value.host not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
             raise ValueError("The video URL must be hosted on YouTube")
+
         return value
 
 
@@ -83,6 +84,7 @@ class HikeGeographicLabelContent(BaseModel):
     def normalize_geographic_label(cls, value: object) -> object:
         if isinstance(value, str):
             return FIELDS["hike_geographic_label.geographic_label"].clean(value)
+
         return value
 
 
@@ -130,15 +132,21 @@ class HikeExtra(BaseModel):
             ("end_latitude", "end_longitude"),
         ]:
             left_missing = getattr(self, left) is None
-            if left_missing != (getattr(self, right) is None):
-                raise FieldProblem(
-                    left if left_missing else right,
-                    "Coordinates must be supplied as pairs",
-                )
+            right_missing = getattr(self, right) is None
+            if left_missing == right_missing:
+                continue
+
+            if left_missing:
+                raise FieldProblem(left, "Coordinates must be supplied as pairs")
+
+            raise FieldProblem(right, "Coordinates must be supplied as pairs")
+
         if (self.start_stage is None) != (self.end_stage is None):
             if self.start_stage is None:
                 raise FieldProblem("start_stage", "Enter a start stage or clear the end stage.")
+
             raise FieldProblem("end_stage", "Enter an end stage or clear the start stage.")
+
         return self
 
 
@@ -150,6 +158,7 @@ class HikeWrite(HikeExtra):
     def validate_time_zone(cls, value: str | None) -> str | None:
         if value is not None and value not in IANA_ZONE_NAMES:
             raise ValueError("Enter a valid time zone, such as Europe/Stockholm.")
+
         return value
 
     track_collection_id: UUID | None = None
@@ -180,25 +189,28 @@ class HikeWrite(HikeExtra):
         for card in cards:
             if card.type in seen:
                 raise ValueError(f"Only one information card of each type is allowed: {card.type}")
+
             seen.add(card.type)
+
         return cards
 
     @model_validator(mode="after")
     def validate_timestamps(self) -> "HikeWrite":
-        timestamp_pairs = (
-            (self.planned_start_at, self.planned_end_at),
-            (self.actual_start_at, self.actual_end_at),
+        windows = (
+            ("planned_end_at", self.planned_start_at, self.planned_end_at),
+            ("actual_end_at", self.actual_start_at, self.actual_end_at),
         )
-        for index, (start, end) in enumerate(timestamp_pairs):
+        for end_field, start, end in windows:
             if (start is not None and start.tzinfo is None) or (
                 end is not None and end.tzinfo is None
             ):
                 raise ValueError("Hike timestamps must include a timezone")
             if start is not None and end is not None and end <= start:
                 raise FieldProblem(
-                    "planned_end_at" if index == 0 else "actual_end_at",
+                    end_field,
                     "End time must be after start time.",
                 )
+
         return self
 
 
