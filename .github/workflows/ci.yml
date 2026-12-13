@@ -75,35 +75,31 @@ jobs:
           BACKUP_CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [[ -n "$BACKUP_CHECK_BASE" && ! "$BACKUP_CHECK_BASE" =~ ^0+$ ]]; then
-            make BACKEND_PYTHON="$(command -v python)" BASE="$BACKUP_CHECK_BASE" check-backup-artifacts check-secrets
+            make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BACKUP_CHECK_BASE" check-backup-artifacts check-secrets
           else
-            make BACKEND_PYTHON="$(command -v python)" check-backup-artifacts check-secrets
+            make -f Makefile BACKEND_PYTHON="$(command -v python)" check-backup-artifacts check-secrets
           fi
       - name: Install backend and development dependencies
         working-directory: backend
-        run: python -m pip install -c constraints.txt -e ".[dev]"
+        run: python -I -m pip install -c constraints.txt -e ".[dev]"
       - name: Test release workflows and repository guards
-        run: python -m unittest discover -s tools/tests
+        run: python -I -m unittest discover -s tools/tests -t .
       - name: Check formatting
-        working-directory: backend
-        run: python -m ruff format --check .
+        run: python -I tools/check_readability.py --ruff format-check
       - name: Check policy and source directives
         run: python -I tools/check_policy.py
       - name: Check Python readability
-        env:
-          READABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
-        run: python -I tools/check_readability.py --base "$READABILITY_BASE"
+        run: python -I tools/check_readability.py
       - name: Lint
-        working-directory: backend
-        run: python -m ruff check .
+        run: python -I tools/check_readability.py --ruff lint
       - name: Type check
         working-directory: backend
-        run: python -m mypy
+        run: python -I -m mypy
       - name: Verify generated OpenAPI schema is current
         working-directory: backend
         run: python ../scripts/config.py run test backend -- python scripts/export_openapi.py --check
       - name: Test with required migrated PostgreSQL on disposable local Docker
-        run: make BACKEND_PYTHON="$(command -v python)" test-postgres
+        run: make -f Makefile BACKEND_PYTHON="$(command -v python)" test-postgres
 
   visual:
     name: Production visual comparison
@@ -126,7 +122,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install comparison tools and the pinned browser
         run: |
-          python -m pip install -c backend/constraints.txt -e 'backend[dev]'
+          python -I -m pip install -c backend/constraints.txt -e 'backend[dev]'
           npm ci
           node node_modules/playwright-core/cli.js install --with-deps chromium
       - name: Measure structural changes for independent review
@@ -150,7 +146,7 @@ jobs:
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
             BASE="$(git rev-parse --verify "$CANDIDATE^")"
           fi
-          make BACKEND_PYTHON="$(command -v python)" BASE="$BASE" check-visual
+          make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BASE" check-visual
       - name: Retain comparison report and synthetic screenshots
         if: ${{ !cancelled() && hashFiles('tmp/kv-visual/report.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -178,7 +174,7 @@ jobs:
       - name: Prepare disposable configuration
         run: python tools/tests/config_artifacts.py prepare
       - name: Bind isolated local storage
-        run: make setup
+        run: make -f Makefile setup
       - name: Build and start services with raw Compose in a clean shell
         run: env -i HOME="$HOME" PATH="$PATH" docker compose up --build --detach --wait --wait-timeout 240
       - name: Verify container, image and build configuration boundaries
