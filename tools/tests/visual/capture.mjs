@@ -26,7 +26,7 @@ const [credentials] = await Promise.race([
 const { origin, password } = credentials
 const slugs = { en: 'hikes', sv: 'vandringar', cs: 'hiky' }
 const titles = { en: 'Juniper ridge', sv: 'Enåsen', cs: 'Jalovcový hřeben' }
-const LOCATION = 'b0000000-0000-4000-8000-000000000001'
+const LOCATION_ID = 'b0000000-0000-4000-8000-000000000001'
 const states = {}
 const landscape = Buffer.from(await (await fetch(api + '/visual-landscape.png')).arrayBuffer())
 // Tile requests are fulfilled by the runner. No real tile, glyph or terrain service is contacted.
@@ -61,7 +61,7 @@ async function ready(page, target, admin) {
   }
   const info = await page.evaluate(() => {
     const css = [...document.styleSheets]
-      .filter((sheet) => !sheet.href || new URL(sheet.href).origin === LOCATION.origin)
+      .filter((sheet) => !sheet.href || new URL(sheet.href).origin === window.location.origin)
       .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
       .join('\n')
     return {
@@ -318,7 +318,7 @@ async function adminStates(width, enlarged = false) {
       await capture(
         context,
         prefix + 'editor',
-        '/admin/locations/' + LOCATION,
+        '/admin/locations/' + LOCATION_ID,
         async (page) => {
           const section = page.getByRole('button', { name: 'Location information', exact: true })
           if ((await section.getAttribute('aria-expanded')) !== 'true') await section.click()
