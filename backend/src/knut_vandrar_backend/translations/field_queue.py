@@ -54,12 +54,15 @@ def enqueue(
 ) -> bool:
     if not owner_locked and lock_owner(db, field, owner_id) is None:
         return False
+
     unit = read_unit(db, field, owner_id, locale)
     if not eligible(unit):
         return False
+
     policy = policy_for(db, field, lock=True)
     if policy.configuration_id is None:
         return False
+
     configuration = db.get(
         TranslationConfiguration,
         policy.configuration_id,
@@ -72,6 +75,7 @@ def enqueue(
         model_catalog.require_model(model, inventory, configuration.reasoning_effort)
     if active_unit(db, unit):
         return False
+
     previous = select(TranslationJob.id).where(
         TranslationJob.field_type == field.key,
         TranslationJob.entity_id == owner_id,
@@ -90,7 +94,13 @@ def enqueue(
         previous = unresolved
     if db.scalar(previous.limit(1)) is not None:
         return False
+
     snapshot = request_configuration(configuration, locale)
+    if retry_of:
+        reason = "explicit_retry"
+    else:
+        reason = "explicit_request"
+
     db.add(
         TranslationJob(
             field_type=field.key,
@@ -101,7 +111,7 @@ def enqueue(
             source_fingerprint=unit.source_fingerprint,
             target_token=unit.revision,
             target_content_token=unit.content_revision,
-            reason="explicit_retry" if retry_of else "explicit_request",
+            reason=reason,
             profile_fingerprint=configuration_fingerprint(snapshot),
             configuration=snapshot,
             configuration_id=configuration.id,
@@ -113,6 +123,7 @@ def enqueue(
         )
     )
     db.flush()
+
     return True
 
 
@@ -127,6 +138,7 @@ def enqueue_model(db: Session, model: str, authorized_count: int) -> tuple[int, 
 
     def owner_order(field_key: str, owner_id: UUID) -> tuple[bool, str, UUID]:
         store = STORES[FIELDS[field_key].owner]
+
         return (
             store.entity != "hike" or store.identity_store is not None,
             store.owner.__tablename__,
@@ -154,4 +166,5 @@ def enqueue_model(db: Session, model: str, authorized_count: int) -> tuple[int, 
             queued += 1
         else:
             skipped += 1
+
     return queued, skipped

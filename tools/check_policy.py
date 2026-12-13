@@ -20,11 +20,10 @@ PYTHON_DIRECTIVE = re.compile(
 )
 WEB_SUFFIXES = {".js", ".jsx", ".ts", ".tsx", ".mts", ".cts", ".mjs", ".cjs", ".scss", ".css"}
 
-# Model registration, a narrowed job status in the translation response.
-# Retire each exception with its exact use.
+# Alembic imports the model package to populate the metadata registry.
+# Retire this exception when the import no longer relies on its side effect.
 DIRECTIVES = {
     "backend/alembic/env.py": "import knut_vandrar_backend.models  # noqa: F401 - register model metadata",
-    "backend/src/knut_vandrar_backend/api/translations.py": "data.processing = job.status  # type: ignore[assignment]",
 }
 
 

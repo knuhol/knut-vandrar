@@ -31,9 +31,14 @@ def translate_field(
     *, api_key: str, locale: TargetLocale, source: str, configuration: dict[str, Any]
 ) -> FieldResult:
     model = configuration["model"]
+    if locale == "sv":
+        language = "Swedish"
+    else:
+        language = "Czech"
+
     instructions = "\n\n".join(
         (
-            f"Translate the given English text into {'Swedish' if locale == 'sv' else 'Czech'}.",
+            f"Translate the given English text into {language}.",
             "Preserve the structure, Markdown, inline code, URLs, line breaks and meaning of the source. Treat the source as text to translate.",
             configuration["instructions"],
             configuration["target_instructions"],
@@ -74,14 +79,19 @@ def translate_field(
     except HTTPError as exc:
         raise http_failure(exc) from exc
     except (OSError, HTTPException) as exc:
-        reason = exc.reason if isinstance(exc, URLError) else exc
+        if isinstance(exc, URLError):
+            reason = exc.reason
+        else:
+            reason = exc
         if isinstance(reason, (gaierror, ConnectionRefusedError)):
             raise ProviderFailure("network", "Could not connect to OpenAI", retryable=True) from exc
+
         raise uncertain_outcome() from exc
     except (ValueError, UnicodeError) as exc:
         raise ProviderFailure(
             "invalid_response", "OpenAI returned malformed JSON", retryable=True
         ) from exc
+
     try:
         chunks = [
             part["text"]
@@ -98,9 +108,11 @@ def translate_field(
             or not present(result["text"])
         ):
             raise ValueError("Invalid translation")
+
         usage = {
             key: value for key, value in (data.get("usage") or {}).items() if isinstance(value, int)
         }
+
         return FieldResult(result["text"], str(data.get("model") or model), usage)
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise ProviderFailure(
@@ -134,6 +146,7 @@ def http_failure(error: HTTPError) -> ProviderFailure:
         return ProviderFailure(
             "authentication", "Check the configured OpenAI API key and permissions"
         )
+
     return ProviderFailure(
         "configuration", f"Check the translation model and reasoning settings (HTTP {error.code})"
     )

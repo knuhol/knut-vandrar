@@ -44,6 +44,7 @@ def read_authored(db: Session, kind: str, entity: Any, locale: str) -> dict[str,
         return read_photo(db, entity, locale)
     if kind == "achievement":
         result.update(hike_id=entity.hike_id, icon=entity.icon, sort_order=entity.sort_order)
+
     return result
 
 
@@ -57,6 +58,7 @@ def authored_router(
         entity = db.get(spec.owner, entity_id)
         if entity is None:
             raise HTTPException(404, "Content not found")
+
         return entity
 
     def save(
@@ -69,6 +71,7 @@ def authored_router(
             setattr(entity, key, value)
         if kind == "achievement" and db.get(Hike, entity.hike_id) is None:
             raise HTTPException(422, "Hike not found")
+
         db.add(entity)
         db.flush()
         set_source(db, kind, entity, payload.english.model_dump(), confirmed)
@@ -95,22 +98,27 @@ def authored_router(
                     409,
                     "This creation request already saved different values. Reopen the saved record to edit it.",
                 )
+
             result.section_translations = (
                 payload.acknowledge_creation(db, existing.id, kind) or None
             )
+
             return result
+
         entity = spec.owner(id=request_id or uuid4())
         finish_translations = payload.prepare_translations(db, entity.id, kind)
         save(db, entity, payload)
         result = read_schema.model_validate(read_authored(db, kind, entity, "en"))
         result.section_translations = finish_translations() or None
         db.commit()
+
         return result
 
     def update(entity_id: UUID, payload: Any, db: DatabaseSession) -> Any:
         entity = require(db, entity_id)
         save(db, entity, payload)
         db.commit()
+
         return read_authored(db, kind, entity, "en")
 
     @router.patch("/{entity_id}", response_model=read_schema, name=f"patch_{kind}")
@@ -124,6 +132,7 @@ def authored_router(
         entity = db.get(spec.owner, entity_id, with_for_update=True)
         if entity is None:
             raise HTTPException(404, "Content not found")
+
         require_draft_owner(db, draft_owner, getattr(entity, "hike_id", None))
         detail = read_schema.model_validate(read_authored(db, kind, entity, "en")).model_dump(
             mode="json"
@@ -136,6 +145,7 @@ def authored_router(
         result = read_schema.model_validate(read_authored(db, kind, entity, "en"))
         result.section_translations = finish_translations() or None
         db.commit()
+
         return result
 
     def listing(
@@ -152,10 +162,15 @@ def authored_router(
                 query = query.join(Hike).where(public_hike(db, locale))
             if hike_id is not None:
                 query = query.where(spec.owner.hike_id == hike_id)
+
         total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-        ordering = (
-            (spec.owner.sort_order, spec.owner.id) if kind == "achievement" else (spec.owner.id,)
-        )
+
+        ordering: tuple[Any, ...]
+        if kind == "achievement":
+            ordering = (spec.owner.sort_order, spec.owner.id)
+        else:
+            ordering = (spec.owner.id,)
+
         return {
             "items": [
                 read_authored(db, kind, entity, locale)
@@ -172,15 +187,18 @@ def authored_router(
             require_visible_hike(db, entity.hike_id, locale, admin)
         if not admin and db.scalar(select(missing_for_owner(db, kind, entity_id, locale))):
             raise HTTPException(404, "Content translation not found")
+
         return read_authored(db, kind, entity, locale)
 
     def remove(entity_id: UUID, db: DatabaseSession) -> Response:
         entity = db.get(spec.owner, entity_id, with_for_update=True)
         if entity is None:
             raise HTTPException(404, "Content not found")
+
         retire_units(db, kind, [entity.id])
         db.delete(entity)
         db.commit()
+
         return Response(status_code=204)
 
     create.__annotations__["payload"] = create_schema
@@ -205,6 +223,7 @@ def authored_router(
     router.add_api_route(
         "/{entity_id}", remove, methods=["DELETE"], status_code=204, name=f"delete_{kind}"
     )
+
     return router
 
 
@@ -227,4 +246,5 @@ def read_geographic_label(
         raise HTTPException(404, "Content or language not found")
     if db.scalar(select(missing_for_owner(db, kind, entity_id, locale))):
         raise HTTPException(404, "Geographic label translation not found")
+
     return read_authored(db, kind, entity, locale)

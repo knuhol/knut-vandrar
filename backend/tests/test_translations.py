@@ -52,6 +52,7 @@ def request_model(client: TestClient, model: str = "test-model") -> int:
         json={"model": model, "confirm_paid": True, "authorized_count": 100},
     )
     assert response.status_code == 200, response.text
+
     return int(response.json()["queued"])
 
 
@@ -107,12 +108,14 @@ def test_model_queue_is_explicit_and_field_specific(
     def translate(**args: Any) -> FieldResult:
         calls.append(args)
         assert set(args) == {"source", "locale", "configuration", "api_key"}
+
         return FieldResult(
             "Translated " + args["source"], "mock-returned-model", {"input_tokens": 9}
         )
 
     while worker.run_once(translate, worker_factory):
         pass
+
     assert {(call["source"], call["locale"]) for call in calls} == {
         (text, locale)
         for text in ("National Park", "Summer", "No fires")
@@ -144,6 +147,7 @@ def test_edit_during_provider_call_supersedes_one_job(
         assert change(
             editor_client, endpoint, read(editor_client, endpoint), action="save", text="Human"
         ).is_success
+
         return FieldResult("Late", "test-model", {})
 
     assert worker.run_once(translate, worker_factory)
@@ -176,7 +180,9 @@ def test_backoff_limit_and_explicit_retry(
                 job.available_at = datetime.now(UTC) - timedelta(seconds=1)
             else:
                 assert job.status == "failed" and job.failure_code == "rate_limit"
+
             job_id = job.id
+
     data = editor_client.get("/api/translations/processing").json()["jobs"]["items"][0]
     assert data["retry_model"] == "test-model" and data["last_error"] == "Retry later"
     retry_path = f"/api/translations/processing/{job_id}/retry"
@@ -252,6 +258,7 @@ def test_provider_sends_only_one_source_field(
         data = json.loads(cast(bytes, request.data))
         assert data["model"] == "test-model" and data["reasoning"] == {"effort": "low"}
         assert data["input"][1] == {"role": "user", "content": source}
+
         return BytesIO(
             json.dumps(
                 {
@@ -307,17 +314,20 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
         config = db.get(TranslationConfiguration, policy.configuration_id)
         assert config is not None
         model = config.model
+
     field = FIELDS["tag.name"]
     barrier = Barrier(2)
 
     def submit() -> bool:
         with migrated_postgres.begin() as db:
             barrier.wait(timeout=5)
+
             return enqueue(db, field, owner_id, "sv", model)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         left, right = pool.submit(submit), pool.submit(submit)
         assert sorted((left.result(5), right.result(5))) == [False, True]
+
     engine = cast(Engine, migrated_postgres.kw["bind"])
     with engine.connect() as connection, migrated_postgres(bind=connection) as db:
         first = worker.claim_job(db)
@@ -326,7 +336,9 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
         with migrated_postgres() as rival:
             worker.recover_abandoned(rival)
             assert worker.claim_job(rival) is None
+
         connection.invalidate()
+
     with engine.connect() as connection, migrated_postgres(bind=connection) as db:
         worker.recover_abandoned(db)
         second = worker.claim_job(db)
@@ -337,6 +349,7 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
             )
             job = stale_worker.get(TranslationJob, job_id)
             assert job is not None and job.status == "running" and job.claim_token == second[1]
+
         with migrated_postgres.begin() as editor:
             lock_owner(editor, field, owner_id)
             store = editor.get(Tag, owner_id)
@@ -345,6 +358,7 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
 
             set_source(editor, "tag", store, {"name": "New source"})
             apply_action(editor, read_unit(editor, field, owner_id, "sv"), "save", "Mänsklig")
+
         worker.process_job(
             db,
             job_id,
@@ -383,6 +397,7 @@ def test_native_postgres_field_editor_rejects_context_changed_while_waiting_for_
         original_source = initial.source_fingerprint
         original_revision = initial.source_revision
         original_target = initial.revision
+
     assert original_source is not None
     started = Event()
 
@@ -403,16 +418,24 @@ def test_native_postgres_field_editor_rejects_context_changed_while_waiting_for_
                 set_source(db, "tag", owner, {"name": "New source"})
             else:
                 apply_action(db, read_unit(db, field, owner_id, "sv"), "save", "New target")
+
             pending = pool.submit(stale_save)
             assert started.wait(5)
             assert not pending.done()
+
         with pytest.raises(TranslationContextChanged) as error:
             pending.result(5)
+
         assert error.value.field == field.key
+
     with migrated_postgres() as db:
         saved = read_unit(db, field, owner_id, "sv")
-        assert saved.source == ("New source" if change_source else "Original")
-        assert saved.target == (None if change_source else "New target")
+        if change_source:
+            assert saved.source == "New source"
+            assert saved.target is None
+        else:
+            assert saved.source == "Original"
+            assert saved.target == "New target"
 
 
 def test_model_submission_refuses_unconfirmed_expansion_and_freezes_active_settings(
@@ -526,7 +549,9 @@ def test_native_postgres_crash_after_dispatch_is_terminal(
         assert claim is not None
         with pytest.raises(WorkerCrash):
             worker.process_job(db, *claim, accepted_then_crashed, api_key="fake-test-key")
+
         connection.invalidate()
+
     assert not worker.run_once(
         lambda **_: pytest.fail("Uncertain call was resubmitted"), migrated_postgres
     )
@@ -596,6 +621,7 @@ def test_native_postgres_crossed_model_submissions_lock_owners_consistently(
             apply_action(
                 db, read_unit(db, FIELDS["location.name"], first, locale), "save", "Translated name"
             )
+
         for field, config in zip(
             ("name", "overnight_restrictions_note", "season_note"),
             (models[0], models[0], models[1]),
@@ -610,12 +636,14 @@ def test_native_postgres_crossed_model_submissions_lock_owners_consistently(
     def submit(model: str) -> tuple[int, int]:
         with migrated_postgres.begin() as db:
             barrier.wait(timeout=5)
+
             return enqueue_model(db, model, 4)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         left = pool.submit(submit, "model-a")
         right = pool.submit(submit, "model-b")
         assert left.result(10) == right.result(10) == (4, 0)
+
     with migrated_postgres() as db:
         jobs = db.scalars(select(TranslationJob)).all()
         assert (
@@ -659,6 +687,7 @@ def test_native_postgres_unicode_presence_matches_python(
         db.flush()
         for value in ("", WHITESPACE, "\u200b", "  Příroda  "):
             assert db.scalar(select(has_text(literal(value), "postgresql"))) is present(value)
+
         assert not db.scalar(select(missing_for_owner(db, "tag", blank, "sv")))
         assert db.scalar(select(missing_for_owner(db, "tag", named, "sv")))
         assert not db.scalar(select(missing_for_owner(db, "tag", named, "cs")))
@@ -760,6 +789,7 @@ def test_requested_current_target_obeys_known_and_uncertain_worker_outcomes(
     assert editor_client.get("/api/translations/editorial-counts").json()["ai"] == 6
     with worker_factory.begin() as db:
         assert enqueue(db, FIELDS["location.season_note"], owner_id, "sv", "test-model")
+
     assert (
         change(
             editor_client, field, read(editor_client, field), action="cancel_retranslation"
@@ -795,6 +825,7 @@ def test_requested_current_target_obeys_known_and_uncertain_worker_outcomes(
         assert enqueue(
             db, FIELDS["location.season_note"], owner_id, "sv", "test-model", retry_of=previous.id
         )
+
     assert worker.run_once(lambda **_: FieldResult("Sommar", "test-model", {}), worker_factory)
     finished = read(editor_client, field)
     assert (
@@ -821,6 +852,7 @@ def test_prior_submission_history_and_current_processing_attention(
     failed = editor_client.get(processing + "?scope=attention").json()["jobs"]["items"][0]
     with worker_factory.begin() as db:
         assert enqueue(db, FIELDS["location.name"], owner_id, "sv", "test-model")
+
     assert (
         editor_client.get("/api/translations/editorial-counts").json()["processing_signal"]
         == "error"
@@ -866,6 +898,7 @@ def test_dispatched_provider_outcomes_survive_writeback_changes(
             ("cs", "Národní park"),
         ]:
             db.add(TagTranslation(tag_id=owner_id, locale_code=locale, name=name))
+
         db.flush()
         unit = read_unit(db, field, owner_id, "sv")
         from knut_vandrar_backend.translations.lifecycle import write_target
@@ -898,22 +931,28 @@ def test_dispatched_provider_outcomes_survive_writeback_changes(
                 set_source(editor, "tag", owner, {"name": "Different park"})
                 # Identical approved input with a new source revision cannot inherit writeback.
                 set_source(editor, "tag", owner, {"name": unit.source})
+
         with migrated_postgres() as observer:
             job = observer.scalar(
                 select(TranslationJob).where(TranslationJob.entity_id == owner_id)
             )
             assert job is not None and job.dispatched_at is not None
             assert job.provider_outcome == "pending"
-            assert job.status == ("running" if outcome == "review_only" else "superseded")
+            if outcome == "review_only":
+                assert job.status == "running"
+            else:
+                assert job.status == "superseded"
         if outcome == "ambiguous":
             raise uncertain_outcome()
         if outcome == "worker_loss":
             raise WorkerLost()
+
         return FieldResult("Sen översättning", "test-model", {"input_tokens": 3})
 
     if outcome == "worker_loss":
         with pytest.raises(WorkerLost):
             worker.run_once(provider, migrated_postgres)
+
         assert not worker.run_once(
             lambda **_: pytest.fail("Dispatched job resubmitted"), migrated_postgres
         )
@@ -925,7 +964,11 @@ def test_dispatched_provider_outcomes_survive_writeback_changes(
         assert job is not None and job.dispatched_at is not None and job.attempts == 1
         job_id = job.id
         unit = read_unit(db, field, owner_id, "sv")
-        assert unit.target == ("Sen översättning" if outcome == "review_only" else "Nationalpark")
+        if outcome == "review_only":
+            assert unit.target == "Sen översättning"
+        else:
+            assert unit.target == "Nationalpark"
+
         if outcome in {"ambiguous", "worker_loss"}:
             assert job.status == "superseded" and job.provider_outcome == "uncertain"
             assert not enqueue(db, field, owner_id, "sv", "test-model")

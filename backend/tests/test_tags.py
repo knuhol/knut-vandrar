@@ -32,12 +32,14 @@ PATH = "/api/admin/tags"
 def create_tag(client: TestClient, name: str, **fields: object) -> str:
     response = client.post(PATH, json={"english": {"name": name}, "icon": "tag", **fields})
     assert response.status_code == 201, response.text
+
     return str(response.json()["id"])
 
 
 def deletion_preview(client: TestClient, path: str) -> dict[str, Any]:
     preview = client.get(path + "/deletion")
     assert preview.is_success, preview.text
+
     return dict(preview.json())
 
 
@@ -51,6 +53,7 @@ def acknowledge_name(response: Response) -> str:
     assert response.status_code == 422, response.text
     detail = response.json()["detail"][0]
     assert detail["code"] == "similar_tags"
+
     return str(detail["signature"])
 
 
@@ -216,11 +219,14 @@ def test_concurrent_assignments_cannot_commit_a_conflicting_group(
                 write_assignments(db, hike, [*assignments(db, hike), tag_id])
             except TagViolation as error:
                 assert error.field == "tag_ids"
+
                 return False
+
             return True
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(assign, ids)) == [False, True]
+
     with migrated_postgres() as db:
         saved = db.get(Hike, hike_id)
         assert saved is not None
@@ -278,6 +284,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
                     details={"stage": str(position + 1)},
                 )
             )
+
         db.add_all(
             GarminPoint(
                 hike_id=hike_id,
@@ -330,6 +337,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         )
         assert live_before.position is not None
         assert live_before.completed is not None and live_before.completed > 0
+
     invalid_stage = str(uuid4())
     invalid_range = client.patch(
         path,
@@ -381,6 +389,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
     assert not any(item["loc"] == ["tag_ids"] for item in after["publication_blockers"])
     for snapshot in (before, after):
         snapshot.pop("publication_blockers")
+
     before.pop("tags")
     assert before == after
     assert after["overnights"] == [{"accommodation_type": "tent", "night_count": 1}]
@@ -415,6 +424,7 @@ def test_tag_search_and_group_usage_return_all_relationship_counts(
             },
         )
         assert result.is_success, result.text
+
     result = editor_client.post(
         "/api/locations",
         json={
@@ -591,6 +601,7 @@ def test_functional_range_validates_sparse_stage_boundaries(
     client = postgres_editor_client
     for module in (routes, tracking):
         monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path))
+
     place = location(client)
     result = client.post("/_test/published-hikes", json=_planned_payload(location_id=place))
     assert result.is_success, result.text
@@ -601,29 +612,32 @@ def test_functional_range_validates_sparse_stage_boundaries(
 
     def range_patch(start: int | None, end: int | None) -> Response:
         before = client.get(path).json()
+        changes = []
+        for field, stage in (("start_stage", start), ("end_stage", end)):
+            stage_id = None
+            if stage is not None:
+                stage_id = stages.get(stage, str(uuid4()))
+
+            changes.append({"path": [field], "before": before[field], "value": stage_id})
+
         return client.patch(
             path,
-            json={
-                "context": {"published": False, "status": "planned"},
-                "changes": [
-                    {
-                        "path": [field],
-                        "before": before[field],
-                        "value": stages.get(stage, str(uuid4())) if stage is not None else None,
-                    }
-                    for field, stage in (("start_stage", start), ("end_stage", end))
-                ],
-            },
+            json={"context": {"published": False, "status": "planned"}, "changes": changes},
         )
 
     route_less = range_patch(3, 10)
     assert route_less.status_code == 422
     with migrated_postgres.begin() as db:
+        if owned:
+            owner_hike, owner_location = hike_id, None
+        else:
+            owner_hike, owner_location = None, UUID(place)
+
         collection = TrackCollection(
             name="Sparse route",
             source_id="sparse",
-            hike_id=hike_id if owned else None,
-            location_id=None if owned else UUID(place),
+            hike_id=owner_hike,
+            location_id=owner_location,
         )
         db.add(collection)
         db.flush()
@@ -664,6 +678,7 @@ def test_functional_range_validates_sparse_stage_boundaries(
             stages[end],
         )
         assert client.get(path + "/route.gpx").is_success
+
     saved_route = client.get(path + "/planned-map").json()
     for invalid_start, invalid_end, field in [
         (1, 10, "start_stage"),
@@ -675,6 +690,7 @@ def test_functional_range_validates_sparse_stage_boundaries(
         assert invalid.status_code == 422
         assert invalid.json()["detail"][0]["loc"] == [field]
         assert client.get(path + "/planned-map").json() == saved_route
+
     assert range_patch(None, None).is_success
     assert len(client.get(path + "/planned-map").json()["stages"]) == len(full.json()["stages"])
 
@@ -698,8 +714,10 @@ def test_assignment_applicability_follows_the_persisted_owner_kind(
         ):
             with pytest.raises(TagViolation, match=message) as invalid_tags:
                 write_assignments(db, owner, selected)
+
             assert invalid_tags.value.field == "tag_ids"
             assert assignments(db, owner) == [UUID(hike_tag)]
+
     base = {"english": {"name": "Woodland"}, "country_codes": ["SE"]}
     trail = editor_client.post("/api/locations", json={**base, "tag_ids": [trail_tag]}).json()
     path = "/api/locations/" + trail["id"]
@@ -739,14 +757,18 @@ def test_assignment_can_commit_while_delete_waits_for_registry_lock(
                 db.execute(text("select pg_stat_clear_snapshot()"))
                 if db.scalar(blocked, {"pid": pid}):
                     break
+
                 assert monotonic() < deadline and not waiting.done(), (
                     "Expected the registry lock wait"
                 )
                 sleep(0.01)
+
             db.commit()
         finally:
             db.rollback()
+
         response = waiting.result(timeout=5)
+
     assert response.status_code == 409
     updated = response.json()["detail"]["preview"]
     assert [item["id"] for item in updated["assignments"]] == [hike["id"]]

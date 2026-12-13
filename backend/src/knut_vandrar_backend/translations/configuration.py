@@ -11,21 +11,30 @@ from knut_vandrar_backend.translations.fields import FIELDS, MissingPolicy, Targ
 
 
 def policy_for(db: Session, field: TextField, *, lock: bool = False) -> TranslationFieldPolicy:
+    lock_options = None
+    if lock:
+        lock_options = {"read": True}
+
     policy = db.get(
         TranslationFieldPolicy,
         field.key,
-        with_for_update={"read": True} if lock else None,
+        with_for_update=lock_options,
         populate_existing=lock,
     )
     if policy is None:
         raise LookupError(f"Translation policy is missing for {field.key}")
+
     return policy
 
 
 def request_configuration(
     configuration: TranslationConfiguration, locale: TargetLocale
 ) -> dict[str, Any]:
-    subset = configuration.swedish if locale == "sv" else configuration.czech
+    if locale == "sv":
+        subset = configuration.swedish
+    else:
+        subset = configuration.czech
+
     return {
         "model": configuration.model,
         "reasoning_effort": configuration.reasoning_effort,

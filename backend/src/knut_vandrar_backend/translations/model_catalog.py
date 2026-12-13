@@ -101,9 +101,11 @@ def model_family(model: str) -> str:
     if separator:
         try:
             date.fromisoformat("20" + snapshot)
+
             return base
         except ValueError:
             pass
+
     return model
 
 
@@ -117,14 +119,21 @@ def list_openai_models(api_key: str, cache_minute: int) -> dict[str, date | None
             data = json.load(response)["data"]
         if not isinstance(data, list):
             raise ValueError("Invalid model list")
-        return {
-            model["id"]: date.fromisoformat(model["shutdown_date"])
-            if model.get("shutdown_date")
-            else None
-            for model in data
-        }
+
+        inventory = {}
+        for model in data:
+            shutdown = None
+            if model.get("shutdown_date"):
+                shutdown = date.fromisoformat(model["shutdown_date"])
+
+            inventory[model["id"]] = shutdown
+
+        return inventory
     except HTTPError as exc:
-        raise ModelListError("authentication" if exc.code in (401, 403) else "provider") from exc
+        if exc.code in (401, 403):
+            raise ModelListError("authentication") from exc
+
+        raise ModelListError("provider") from exc
     except (OSError, HTTPException, AttributeError, KeyError, TypeError, ValueError) as exc:
         raise ModelListError("provider") from exc
 
@@ -132,6 +141,7 @@ def list_openai_models(api_key: str, cache_minute: int) -> dict[str, date | None
 def model_inventory() -> tuple[dict[str, date | None] | None, CatalogError | None]:
     if not settings.openai_api_key:
         return None, "missing_key"
+
     try:
         return list_openai_models(settings.openai_api_key, int(monotonic() // 60)), None
     except ModelListError as exc:
@@ -146,9 +156,14 @@ def model_status(model: str, inventory: Mapping[str, date | None] | None) -> Tra
         or PUBLISHED_SHUTDOWNS.get(model)
         or PUBLISHED_SHUTDOWNS.get(family)
     )
-    available = None if inventory is None else model in inventory
+
+    if inventory is None:
+        available = None
+    else:
+        available = model in inventory
     if shutdown and shutdown <= datetime.now(UTC).date():
         available = False
+
     return TranslationModel(
         id=model,
         compatible=bool(efforts),
