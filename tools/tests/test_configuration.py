@@ -28,6 +28,40 @@ class Configuration(unittest.TestCase):
     def get(self, target="local", parent=None):
         return config.load(self.root, target, parent or {}, binary=self.binary)
 
+    def test_retired_map_setting_is_rejected_without_disclosing_or_rewriting_values(self):
+        key = "MAPS_OPENFREEMAP_PERMISSION_CONFIRMED"
+        config.ensure_local_input(self.root)
+        filename = self.root / ".env"
+        original = filename.read_text()
+        expected = self.get()
+        for extra in (
+            f"{key}=canary",
+            f'{key}="canary"',
+            f"OTHER_UNKNOWN=canary\n{key}='canary'",
+        ):
+            with self.subTest(extra=extra):
+                content = original + "\n" + extra + "\n"
+                filename.write_text(content)
+                with self.assertRaisesRegex(ValueError, "There is no replacement") as error:
+                    self.get()
+
+                message = str(error.exception)
+                self.assertIn(f"Remove {key} from the ignored root .env", message)
+                self.assertIn("retry the same command", message)
+                self.assertNotIn("canary", message)
+                if "OTHER_UNKNOWN" in extra:
+                    self.assertIn("OTHER_UNKNOWN", message)
+
+                self.assertEqual(filename.read_text(), content)
+
+        filename.write_text(original + f"\n# {key}=canary\n")
+        self.assertEqual(self.get(), expected)
+        filename.write_text(original + f"\n{key}_OLD=canary\n")
+        with self.assertRaises(ValueError) as error:
+            self.get()
+
+        self.assertEqual(str(error.exception), f"Unexpected configuration names: {key}_OLD")
+
     def test_account_free_setup_preserves_inputs_and_scopes_the_host_process(self):
         config.ensure_local_input(self.root)
         filename = self.root / ".env"

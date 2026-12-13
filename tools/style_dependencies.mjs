@@ -76,12 +76,18 @@ function resolveStyle(files, base, legacy) {
   )
 }
 
-function resolveReference(files, owner, reference, legacy) {
+function resolveReference(files, owner, reference, legacy, failures) {
   if (reference.startsWith('@/')) return resolveStyle(files, reference.slice(2), legacy)
   if (reference.includes(':')) return undefined
 
   for (const folder of [path.posix.dirname(owner), ...sassLoadPaths]) {
-    const target = resolveStyle(files, path.posix.join(folder, reference), legacy)
+    const base = path.posix.join(folder, reference)
+    if (base === '..' || base.startsWith('../')) {
+      failures.push(`Dependency outside frontend/src: ${owner} -> ${reference}`)
+      return
+    }
+
+    const target = resolveStyle(files, base, legacy)
     if (target) return target
   }
 }
@@ -106,7 +112,7 @@ export function styleReferences(name, source, files, failures) {
       continue
     }
 
-    references.add(resolveReference(files, name, reference, legacy) ?? reference)
+    references.add(resolveReference(files, name, reference, legacy, failures) ?? reference)
   }
 
   return references

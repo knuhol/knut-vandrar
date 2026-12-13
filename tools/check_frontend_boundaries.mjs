@@ -191,11 +191,14 @@ function scriptReferences(name, source) {
   return { client, server, references, classes }
 }
 
+function localPath(owner, reference) {
+  if (reference.startsWith('@/')) return path.posix.normalize(reference.slice(2))
+  if (reference.startsWith('.')) return path.posix.join(path.posix.dirname(owner), reference)
+}
+
 function resolveScript(files, owner, reference) {
-  let base
-  if (reference.startsWith('@/')) base = reference.slice(2)
-  else if (reference.startsWith('.')) base = path.posix.join(path.posix.dirname(owner), reference)
-  else return reference
+  const base = localPath(owner, reference)
+  if (!base) return reference
 
   return resolveFile(files, base, [...scriptExtensions, ...styleExtensions]) ?? reference
 }
@@ -280,6 +283,11 @@ export function frontendBoundaries(directory = frontend) {
     if (name.endsWith('.module.css') || name.endsWith('.sass'))
       failures.push(`Use a colocated SCSS Module: ${name}`)
     for (const reference of references) {
+      if (!isStyle(name) || reference.startsWith('@/')) {
+        const local = localPath(name, reference)
+        if (local === '..' || local?.startsWith('../'))
+          failures.push(`Dependency outside frontend/src: ${name} -> ${reference}`)
+      }
       if (/(?:^|\/)@?tailwindcss(?:\/|$)/.test(reference))
         failures.push(`Retired style import: ${name} -> ${reference}`)
     }

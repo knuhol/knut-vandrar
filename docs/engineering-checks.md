@@ -149,6 +149,11 @@ Run `node tools/check_web_policy.mjs` at the root and use the installed
 ESLint, Prettier, TypeScript and Jest tools from `frontend` for focused checks.
 The repository commands and CI also check source ownership and imports.
 
+The Hooks rules cover both standard and module-specific file extensions.
+The repository tests verify the generated icon loader and its assets against
+the pinned Tabler package. Run `node frontend/scripts/generate-icon-registry.mjs --check`
+to diagnose a mismatch without replacing files.
+
 ### React Compiler
 
 The Next production build uses inference and preserves existing manual
@@ -168,6 +173,9 @@ disabled builds and update the check and controls together.
 
 From the repository root run `node tools/check_frontend_boundaries.mjs`
 for case-sensitive SCSS Module ownership and public versus admin imports.
+Keep application styles and their local dependencies inside `frontend/src`
+so the import graph and Stylelint inspect the same files. The check copy
+includes hidden source folders and rejects environment inputs.
 Shared layout entries, public map adapters and page styles have explicit
 owners. Keep associated controls inside a feature folder when it owns the
 whole operation. A matching import identifies the owner. Review additional
@@ -216,6 +224,7 @@ The repository test suites run these checks against the application and against 
 | --- | --- |
 | Python import graph | A domain importing an HTTP adapter, FastAPI or Starlette, a runtime import cycle, or an exception that can now be removed. The check follows package-relative and function-local imports. Type-only imports still obey the domain boundary and do not create runtime cycles. |
 | Frontend import graph | A chain from an admin entry into public styles, a public entry into admin styles, or a client entry into private environment reads and server-only modules. Type-only references disappear at runtime. Server components can render a declared client component. ESLint also reports direct restricted paths and import cycles during development. |
+| Runtime selection | A workflow setup action overriding its version file, a hardcoded base runtime in an application Dockerfile, or a literal pip install missing the backend constraints in CI, Make or the application Dockerfiles. Review shell expansion, wrappers and dynamic paths separately. |
 | Python dependency parity | A runtime, development or build pin that disagrees with the constraints, drift in the runtime requirements file, or an installed dependency that fails its active requirements. The check follows declared extras and evaluates platform markers in the active interpreter. Build-system pins apply to the isolated build environment. |
 | npm dependency parity | An inexact direct version or a difference between the frontend dependency trees resolved by the workspace and standalone locks. Compare package versions, integrity, dependency edges and supported platforms at their resolved locations. Hoisting and inactive optional peers are supported. |
 

@@ -148,6 +148,16 @@ def check(root):
     )
     for name in sorted(set(paths.decode().split("\0")) - {""}):
         path = root / name
+        frontend_style = name.startswith("frontend/") and path.suffix.lower() in {
+            ".css",
+            ".scss",
+            ".sass",
+        }
+        if frontend_style and (
+            not name.startswith("frontend/src/") or path.suffix not in {".css", ".scss"}
+        ):
+            yield f"{name}:1: Keep frontend styles in frontend/src with a .css or .scss suffix."
+
         if not is_policy_input(path):
             continue
         if contains_symlink(root, path):

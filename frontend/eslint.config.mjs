@@ -341,7 +341,7 @@ export default typescriptEslint.config(
     },
   },
   {
-    files: ['**/*.{js,jsx,ts,tsx}'],
+    files: ['**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts}'],
     ...reactPlugin.configs.flat.recommended,
     plugins: {
       react: reactPlugin,

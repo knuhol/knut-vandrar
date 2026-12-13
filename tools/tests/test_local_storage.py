@@ -260,6 +260,87 @@ class StorageBindingTest(unittest.TestCase):
 
         storage.check_checkout(self.root / storage.WITNESS, self.root / storage.WITNESS)
 
+    def test_new_resumes_the_same_fresh_stores_after_an_interrupted_claim(self):
+        args = argparse.Namespace(new=True, verified_recovery_set=None)
+        tracks = self.roots["tracks"]
+        services = {"services": {"storage-check": {"image": "synthetic"}}}
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(storage, "compose", return_value="{}"))
+            stack.enter_context(
+                patch.object(storage, "host_targets", return_value=(str(tracks), "testdb"))
+            )
+            stack.enter_context(patch.object(storage, "checked_config", return_value=services))
+            stack.enter_context(patch.object(storage, "check_host_isolation"))
+            stack.enter_context(patch.object(storage, "live_mounts"))
+            volumes = stack.enter_context(patch.object(storage, "check_volumes"))
+            preflight = stack.enter_context(patch.object(storage, "mounted_preflight"))
+            claim = stack.enter_context(
+                patch.object(storage.subprocess, "run", side_effect=[OSError("interrupted"), None])
+            )
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                storage.setup(self.root, args)
+
+            pending = storage.binding_from(self.root, ready=False)
+            self.assertFalse(pending["ready"])
+            self.assertTrue(pending["project"].startswith("kv-local-"))
+            self.assertTrue(
+                all(name.startswith(pending["project"]) for name in pending["volumes"].values())
+            )
+            storage.setup(self.root, args)
+            ready = storage.binding_from(self.root)
+            self.assertEqual(ready, {**pending, "ready": True})
+            storage.setup(self.root, args)
+            self.assertEqual(storage.binding_from(self.root), ready)
+            self.assertEqual(claim.call_count, 2)
+            volumes.assert_called_with(ready)
+            preflight.assert_called_once_with(self.root)
+
+    def test_new_refuses_before_refreshing_an_established_checkout(self):
+        self.binding["recovery_set"] = "verified-fixture"
+        self.write_override()
+        override = self.root / storage.OVERRIDE
+        original = override.read_bytes()
+        services = self.root / runtime_config.LOCAL_SERVICES
+        services.write_bytes(b"existing service configuration")
+        script = self.root / "scripts/local_storage.py"
+        script.parent.mkdir()
+        script.touch()
+
+        for pin in ("node-fixture", "new-node-pin"):
+            (self.root / ".nvmrc").write_text(pin)
+            with (
+                self.subTest(pin=pin),
+                patch.object(storage, "__file__", str(script)),
+                patch.object(sys, "argv", [str(script), "setup", "--new"]),
+                patch.dict(sys.modules, {"config": runtime_config}),
+                patch.object(storage, "local_docker_context"),
+                patch.object(storage, "run") as docker,
+                patch.object(runtime_config, "prepare_local") as prepare,
+            ):
+                with self.assertRaisesRegex(ValueError, "already bound to established storage"):
+                    storage.main()
+
+                self.assertEqual(override.read_bytes(), original)
+                self.assertEqual(services.read_bytes(), b"existing service configuration")
+                self.assertFalse((self.root / ".env").exists())
+                prepare.assert_not_called()
+                docker.assert_not_called()
+
+    def test_new_rejects_an_established_binding_before_claiming_storage(self):
+        self.binding["recovery_set"] = "verified-fixture"
+        self.write_override()
+        original = (self.root / storage.OVERRIDE).read_bytes()
+        with (
+            patch.object(storage, "check_volumes") as volumes,
+            patch.object(storage, "run") as run,
+            self.assertRaisesRegex(ValueError, "already bound to established storage"),
+        ):
+            storage.setup(self.root, argparse.Namespace(new=True, verified_recovery_set=None))
+
+        volumes.assert_not_called()
+        run.assert_not_called()
+        self.assertEqual((self.root / storage.OVERRIDE).read_bytes(), original)
+
     def test_ready_setup_never_creates_volumes_or_replaces_a_missing_marker(self):
         (self.root / ".env").write_text("SHOULD_SURVIVE=yes\n")
         self.write_override()

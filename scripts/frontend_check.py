@@ -11,6 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 
 
+def environment_path(relative: Path) -> bool:
+    return any(part in {".env", ".envrc"} or part.startswith(".env.") for part in relative.parts)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=["lint", "typecheck", "browser"])
@@ -45,7 +49,11 @@ def main():
         for raw in filter(None, files):
             source = ROOT / os.fsdecode(raw)
             relative = source.relative_to(FRONTEND)
-            if any(part.startswith(".env") for part in relative.parts) or not source.is_file():
+            if environment_path(relative):
+                parser.exit(
+                    1, f"Keep environment inputs outside the checked frontend: {relative}\n"
+                )
+            if not source.is_file():
                 continue
             if source.is_symlink():
                 parser.exit(
