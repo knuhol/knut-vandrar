@@ -11,4 +11,7 @@ IANA_ZONE_NAMES = frozenset(
 
 
 def named_zone(name: str | None, names: frozenset[str] = IANA_ZONE_NAMES) -> ZoneInfo | None:
-    return ZoneInfo(name) if name is not None and name in names else None
+    if name is not None and name in names:
+        return ZoneInfo(name)
+
+    return None

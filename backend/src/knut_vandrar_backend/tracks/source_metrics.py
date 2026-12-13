@@ -24,9 +24,14 @@ class SuppliedStageMetrics:
 def _metres(value: object, pattern: re.Pattern[str]) -> float | None:
     if not isinstance(value, str) or not (match := pattern.fullmatch(value.strip())):
         return None
+
     number, unit = match.groups()
     metres = float(number) * _METRES[unit.lower()]
-    return metres if math.isfinite(metres) else None
+
+    if math.isfinite(metres):
+        return metres
+
+    return None
 
 
 def source_geometry_digest(stage: TrackRoute) -> str:
@@ -39,11 +44,12 @@ def supplied_stage_metrics(stage: TrackRoute, *, reversed_file: bool) -> Supplie
     metadata = stage.details.get("source")
     if not isinstance(metadata, dict) or source_geometry_digest(stage) != stage.digest:
         return SuppliedStageMetrics()
+
     distance = _metres(metadata.get("Distance"), _DISTANCE) or None
     ascent = _metres(metadata.get("Ascent"), _ELEVATION)
     descent = _metres(metadata.get("Descent"), _ELEVATION)
-    return (
-        SuppliedStageMetrics(distance, descent, ascent)
-        if reversed_file
-        else SuppliedStageMetrics(distance, ascent, descent)
-    )
+
+    if reversed_file:
+        return SuppliedStageMetrics(distance, descent, ascent)
+
+    return SuppliedStageMetrics(distance, ascent, descent)

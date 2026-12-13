@@ -84,8 +84,15 @@ Use snake_case for Python functions and variables, camelCase for ordinary
 TypeScript bindings, PascalCase for types, classes and React components.
 A leading underscore marks Python private declarations. Use UPPER_SNAKE_CASE
 for genuine constants. A single module binding to a scalar literal qualifies,
-including a signed number. Local values, clients, runtime objects and hooks
-keep ordinary names. Review computed values and fixed collections by meaning.
+including a signed number. Python also checks literal arithmetic marked
+`Final`. The [Python source check](../tools/check_readability.py) scans
+tracked and visible untracked modules and stubs, including scripts and tests.
+One leading underscore is allowed for private constants. Alembic's four
+revision metadata names are reserved in its versions directory.
+
+Keep local bindings, clients, runtime objects and reassignable variables
+in ordinary case. Review computed values and fixed collections by meaning.
+The check does not evaluate expressions, imports or dynamic assignments.
 
 Prefer accurate domain types, named compound results and substantial component
 props declared separately. Reuse models and generated API types. A small tuple

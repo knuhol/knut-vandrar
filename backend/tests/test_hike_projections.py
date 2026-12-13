@@ -28,7 +28,11 @@ def test_shared_location_and_private_children_follow_effective_locale(
     editor_client: TestClient,
     reader_client: TestClient,
 ) -> None:
-    sessions = api_database if lane == "sqlite" else request.getfixturevalue("migrated_postgres")
+    if lane == "sqlite":
+        sessions = api_database
+    else:
+        sessions = request.getfixturevalue("migrated_postgres")
+
     monkeypatch.setattr(dependencies, "SessionLocal", sessions)
     with sessions.begin() as db:
         shared = HikingLocation(id=UUID(int=11), published=True)
@@ -42,6 +46,7 @@ def test_shared_location_and_private_children_follow_effective_locale(
                         location_id=place.id, locale_code=locale, name=f"{name} {locale}"
                     )
                 )
+
         for index, place in [(1, shared), (2, shared), (3, private)]:
             hike = Hike(
                 id=UUID(int=index), status=HikeStatus.PLANNED, published=index != 1, location=place
@@ -50,7 +55,11 @@ def test_shared_location_and_private_children_follow_effective_locale(
             db.flush()
             db.add(HikeGeographicLabel(id=hike.id))
             db.flush()
-            for locale in ("en",) if index == 1 else ("en", "sv", "cs"):
+            locales: tuple[str, ...] = ("en", "sv", "cs")
+            if index == 1:
+                locales = ("en",)
+
+            for locale in locales:
                 db.add(
                     HikeTranslation(
                         hike_id=hike.id,
@@ -165,12 +174,14 @@ def test_compact_collection_loads_one_derivative_set_per_500_covers(
         if size == 501:
             with api_database.begin() as db:
                 db.execute(update(Hike).where(Hike.id == ids[-1]).values(published=True))
+
         statements.clear()
         event.listen(engine, "before_cursor_execute", observe)
         try:
             response = reader_client.get("/api/hikes/collection")
         finally:
             event.remove(engine, "before_cursor_execute", observe)
+
         assert response.is_success, response.text
         rows = response.json()
         assert [row["id"] for row in rows] == [str(key) for key in ids[:size]]

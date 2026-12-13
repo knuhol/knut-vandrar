@@ -64,3 +64,26 @@ def test_clipped_ascent_does_not_depend_on_elevation_beyond_the_stop() -> None:
     missing = project_stop(itinerary, 59, 15.055, STAGES[1])
     assert missing and missing.fraction > 0
     assert route_metrics(lines, missing)[1] is None
+
+
+def test_antimeridian_crossing_uses_short_edge_and_ignores_duplicate_point() -> None:
+    line = [[179.0, 60.0], [179.0, 60.0], [-179.0, 60.0]]
+    route = [{"properties": {"track_id": STAGES[0]}, "geometry": {"coordinates": [line]}}]
+
+    stop = project_stop(route, 60.0, 180.0)
+
+    assert stop is not None
+    assert stop.edge == 1
+    assert stop.fraction == pytest.approx(0.5)
+    assert stop.coordinates == pytest.approx([-180.0, 60.0])
+
+
+def test_shared_stage_boundary_requires_a_stage_choice() -> None:
+    route = features()
+
+    assert project_stop(route, 59, 15.03) is None
+    selected = project_stop(route, 59, 15.03, STAGES[1])
+
+    assert selected is not None
+    assert selected.stage_id == STAGES[1]
+    assert selected.fraction == pytest.approx(0)

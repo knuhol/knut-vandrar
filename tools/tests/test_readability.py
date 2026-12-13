@@ -1,5 +1,6 @@
 """Exercise the Python readability rule independently of Ruff configuration."""
 
+import ast
 import shutil
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from tools.check_readability import ROOT, conditional_expressions, violations
+from tools.check_readability import ROOT, conditional_expressions, constant_errors, violations
 
 
 class PythonReadabilityTests(unittest.TestCase):
@@ -115,6 +116,15 @@ example = "a if b else c"
                 path.write_text(new)
                 self.assertEqual(len(violations(path.parent, "HEAD")), 1)
 
+    def test_constant_errors_include_unchanged_files_and_new_stubs(self):
+        path = self.baseline("minutes = 30\n")
+        (path.parent / "incoming.pyi").write_text("padding: int = -1\n")
+
+        errors = violations(path.parent, "HEAD")
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(errors[0].startswith("existing.py:1:"))
+        self.assertTrue(errors[1].startswith("incoming.pyi:1:"))
+
     def test_unknown_base_fails_closed(self):
         run = subprocess.run(
             [sys.executable, "-I", ROOT / "tools/check_readability.py", "--base", "missing^{}"],
@@ -149,3 +159,58 @@ example = "a if b else c"
 
         config = tomllib.loads((ROOT / "backend/pyproject.toml").read_text())
         self.assertIn("SIM108", config["tool"]["ruff"]["lint"]["ignore"])
+
+
+class ConstantTests(unittest.TestCase):
+    def errors(self, text, path="sample.py"):
+        return list(constant_errors(ast.parse(text), path))
+
+    def test_signed_literals_and_final_arithmetic_require_constant_names(self):
+        for source in (
+            "metres = 6_371_008.8",
+            "step: int = -2",
+            "padding = +42",
+            "active = True",
+            "label = 'Route'",
+            "header = b'GPX'",
+            "_bad__name = 1",
+            "MAX__BYTES = 100",
+            "from typing import Final as F\nsize: F[int] = 8 * 1024",
+            "import typing as t\nsize: t.Final = (8 + 4) * 1024",
+            "from typing import Final\nsize: Final = 2 ** 100_000_000",
+            "from typing import Final\nlimit: Final = -(4 * 3)",
+            "import typing\nsize: 'typing.Final[int]' = 2 ** 16",
+            "limit = 4\ndef read():\n    global limit\n    return [limit for limit in range(limit)]",
+            "limit = 4\nclass C:\n    def read(self):\n        global limit\n        return limit\n    def write(self):\n        limit = 2",
+            "minute = 60\ndef show():\n    global minute\n    return minute",
+            "limit = 4\nvalues = [limit for limit in inputs]",
+        ):
+            with self.subTest(source=source):
+                self.assertIn("UPPER_SNAKE_CASE", self.errors(source)[0])
+
+    def test_runtime_state_and_non_module_bindings_keep_their_names(self):
+        for source in (
+            "_LIMIT_2 = 4",
+            "client = connect()",
+            "name = None",
+            "x, y = 1, 2",
+            "def run():\n    remaining = 1",
+            "class Hike:\n    status = 'planned'",
+            "cursor = 0\ncursor += 1",
+            "cursor = 0\nif ready:\n    cursor = 1",
+            "cursor = 0\ndel cursor",
+            "limit = 4\ndef replace():\n    global limit\n    import math as limit",
+            "limit = 4\nmatch {}:\n    case {**limit}: pass",
+            "cursor = 0\ndef run(value=(cursor := 2)):\n    pass",
+            "cursor = 0\ndef action():\n    def update():\n        global cursor\n        cursor += 2",
+            "cursor = 0\nclass C:\n    def change(self):\n        global cursor\n        del cursor",
+            "cursor = 0\ndef advance():\n    global cursor\n    cursor += 1",
+            "from typing import Final\nclient: Final = connect()",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.errors(source), [])
+
+    def test_only_migrations_have_an_alembic_revision_binding(self):
+        source = "revision = 'beta_001'"
+        self.assertEqual(self.errors(source, "backend/alembic/versions/initial.py"), [])
+        self.assertTrue(self.errors(source, "backend/src/versions/initial.py"))

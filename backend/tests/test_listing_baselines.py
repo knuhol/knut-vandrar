@@ -144,6 +144,7 @@ def add_place(db: Session, index: int, published: bool = True) -> HikingLocation
         LocationTranslation(location_id=place.id, locale_code=lang, name=f"Place {index}")
         for lang in LOCALES
     )
+
     return place
 
 
@@ -172,7 +173,9 @@ def add_hike(db: Session, index: int, place: HikingLocation, *, published: bool 
                 summary_markdown="Summary",
             )
         )
+
     db.add(hike)
+
     return hike
 
 
@@ -188,6 +191,7 @@ def measure_read(
 ) -> tuple[Response, int]:
     with sessions() as db:
         engine = db.get_bind()
+
     assert isinstance(engine, Engine)
     count = 0
     page_query: tuple[str, Any] | None = None
@@ -218,6 +222,7 @@ def measure_read(
         milliseconds = (perf_counter() - start) * 1000
     finally:
         event.remove(engine, "before_cursor_execute", observe)
+
     assert response.status_code == 200, response.text
     print(
         engine.dialect.name,
@@ -237,6 +242,7 @@ def measure_read(
             plan = connection.exec_driver_sql("EXPLAIN (FORMAT JSON) " + sql, params).scalar_one()[
                 0
             ]["Plan"]
+
         nodes = [plan]
         accesses = set()
         while nodes:
@@ -249,9 +255,11 @@ def measure_read(
                 )
             )
             nodes.extend(node.get("Plans", []))
+
         print(
             "Page plan", path, role, locale, plan["Plan Rows"], plan["Total Cost"], sorted(accesses)
         )
+
     return response, count
 
 
@@ -264,13 +272,18 @@ def test_audited_listing_series(
     reader_client: TestClient,
     editor_client: TestClient,
 ) -> None:
-    sessions = api_database if lane == "sqlite" else request.getfixturevalue("migrated_postgres")
+    if lane == "sqlite":
+        sessions = api_database
+    else:
+        sessions = request.getfixturevalue("migrated_postgres")
+
     monkeypatch.setattr(dependencies, "SessionLocal", sessions)
     previous = 0
     for size in (1, 5, 10):
         with sessions.begin() as db:
             for index in range(previous + 1, size + 1):
                 add_hike(db, index, add_place(db, index))
+
         previous = size
         for locale in LOCALES:
             for path in PATHS:
@@ -283,7 +296,12 @@ def test_audited_listing_series(
                     else:
                         assert (body["total"], body["limit"], body["offset"]) == (size, size, 0)
                         rows = body["items"]
-                    offset = 10000 if path == "/api/locations" else 0
+
+                    if path == "/api/locations":
+                        offset = 10000
+                    else:
+                        offset = 0
+
                     assert [row["id"] for row in rows] == [
                         str(UUID(int=offset + index)) for index in range(1, size + 1)
                     ]
@@ -305,7 +323,11 @@ def test_mixed_catalogue(
     reader_client: TestClient,
     editor_client: TestClient,
 ) -> None:
-    sessions = api_database if lane == "sqlite" else request.getfixturevalue("migrated_postgres")
+    if lane == "sqlite":
+        sessions = api_database
+    else:
+        sessions = request.getfixturevalue("migrated_postgres")
+
     monkeypatch.setattr(dependencies, "SessionLocal", sessions)
     with sessions.begin() as db:
         public, private = add_place(db, 1), add_place(db, 2, published=False)
@@ -327,6 +349,7 @@ def test_mixed_catalogue(
                 place = private
             elif index == 2:
                 place = public
+
             hike = add_hike(db, index, place, published=index != 1)
             if index == 3:
                 hike.translations.pop()  # The public Czech title is missing.
@@ -355,12 +378,14 @@ def test_mixed_catalogue(
                         sha256="d" * 64,
                     )
                 )
+
         db.flush()
         # Refresh statistics for only this schema's synthetic catalogue before profiling.
         if lane == "postgres":
             db.connection().exec_driver_sql(
                 "ANALYZE hikes, hike_translations, hiking_locations, location_translations"
             )
+
     for role, client in [("reader", reader_client), ("editor", editor_client)]:
         for locale in LOCALES:
             ids = [
@@ -371,6 +396,7 @@ def test_mixed_catalogue(
             location_ids = [str(UUID(int=10000 + index)) for index in range(1, 54) if index != 2]
             if role == "editor":
                 location_ids.insert(0, str(UUID(int=10002)))
+
             for path, expected in [("/api/hikes", ids), ("/api/locations", location_ids)]:
                 counts = []
                 for size in (1, 5, 10, 50):
@@ -390,15 +416,18 @@ def test_mixed_catalogue(
                             sha256(response.content).hexdigest()
                             == MIXED_DIGESTS[role, locale, path]
                         )
+
                     page = response.json()
                     assert page["total"] == len(expected)
                     assert [row["id"] for row in page["items"]] == expected[:size]
                     if path == "/api/hikes":
                         for row in page["items"]:
                             assert bool(row["cover_image_url"]) == (UUID(row["id"]).int <= 2)
+
                 assert max(counts) - min(counts) <= 2, (role, locale, path, counts)
                 empty = client.get(path, params={"locale": locale, "offset": len(expected)}).json()
                 assert empty["total"] == len(expected) and empty["items"] == []
+
             compact, count = measure_read(
                 sessions, client, role, "/api/hikes/collection", locale, 1000
             )
@@ -410,12 +439,15 @@ def test_mixed_catalogue(
             assert [row["id"] for row in compact.json()] == [
                 key for key in ids if key != str(UUID(int=1))
             ]
+
         locations = client.get("/api/locations").json()
         row = next(item for item in locations["items"] if item["id"] == str(UUID(int=10001)))
         assert row["logo_url"] and [tag["name"] for tag in row["tags"]] == ["Fixture tag"]
-        assert client.get(f"/api/hikes/{UUID(int=1)}/photos").status_code == (
-            404 if role == "reader" else 200
-        )
+        expected_status = 200
+        if role == "reader":
+            expected_status = 404
+
+        assert client.get(f"/api/hikes/{UUID(int=1)}/photos").status_code == expected_status
         gallery = client.get(f"/api/hikes/{UUID(int=2)}/photos").json()
         assert gallery["total"] == 1 and gallery["items"][0]["id"] == str(UUID(int=30002))
         assert gallery["items"][0]["alt"] == "Photo 2"
@@ -423,4 +455,5 @@ def test_mixed_catalogue(
             with sessions() as db:
                 engine = db.get_bind()
                 assert isinstance(engine, Engine)
+
             profile_catalogue(engine, client, role, LOCALES)

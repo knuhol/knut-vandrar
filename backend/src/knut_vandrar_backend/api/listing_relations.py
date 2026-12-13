@@ -32,39 +32,84 @@ _location_name = and_(
 _hike_title = and_(HikeTranslation.hike_id == Hike.id, HikeTranslation.locale_code == SOURCE_LOCALE)
 
 
-def _track_relationships(
+def listing_relations(
+    db: Session, resource: str, ids: list[UUID]
+) -> dict[UUID, list[ListingRelation]]:
+    links: dict[UUID, list[ListingRelation]] = defaultdict(list)
+    if not ids or resource not in {"hikes", "track-collections"}:
+        return links
+
+    by_hike = resource == "hikes"
+    _location_links(db, ids, links, by_hike=by_hike)
+    _track_links(db, ids, links, by_hike=by_hike)
+
+    for group in links.values():
+        group.sort(key=lambda link: ((link.name or "").casefold(), link.id, link.role))
+
+    return links
+
+
+def _location_links(
     db: Session, ids: list[UUID], links: dict[UUID, list[ListingRelation]], *, by_hike: bool
 ) -> None:
-    owner = Hike if by_hike else TrackCollection
+    owner: type[Hike] | type[TrackCollection]
+    location_role: Literal["location", "owner"]
+    if by_hike:
+        owner = Hike
+        location_role = "location"
+    else:
+        owner = TrackCollection
+        location_role = "owner"
+
+    location_kind: Literal["trail", "hikingArea"]
     for key, location, kind, name in db.execute(
         select(owner.id, HikingLocation.id, HikingLocation.kind, LocationTranslation.name)
         .join_from(owner, HikingLocation, owner.location_id == HikingLocation.id)
         .outerjoin(LocationTranslation, _location_name)
         .where(owner.id.in_(ids))
     ):
+        if kind == "trail":
+            location_kind = "trail"
+        else:
+            location_kind = "hikingArea"
+
         links[key].append(
             ListingRelation(
                 id=location,
                 name=name,
-                entity="trail" if kind == "trail" else "hikingArea",
-                role="location" if by_hike else "owner",
+                entity=location_kind,
+                role=location_role,
             )
         )
-    # Restrict each role to the current page before joining names.
+
+
+def _track_links(
+    db: Session, ids: list[UUID], links: dict[UUID, list[ListingRelation]], *, by_hike: bool
+) -> None:
+    """Restrict each role to the page before joining names, including both roles for one pair."""
+    related_type: Literal["trackCollection", "hike"]
+    if by_hike:
+        owned_on_page = selected_on_page = Hike.id.in_(ids)
+        ownership = "owned"
+        related_type = "trackCollection"
+    else:
+        owned_on_page = TrackCollection.id.in_(ids)
+        selected_on_page = Hike.track_collection_id.in_(ids)
+        ownership = "owner"
+        related_type = "hike"
+
     owned = (
         select(
             TrackCollection.hike_id.label("hike"),
             TrackCollection.id.label("track"),
-            literal("owned" if by_hike else "owner").label("role"),
+            literal(ownership).label("role"),
         )
         .join(Hike, Hike.id == TrackCollection.hike_id)
-        .where(
-            (Hike.id if by_hike else TrackCollection.id).in_(ids),
-        )
+        .where(owned_on_page)
     )
     selected = select(Hike.id, Hike.track_collection_id, literal("selected")).where(
         Hike.track_collection_id.is_not(None),
-        (Hike.id if by_hike else Hike.track_collection_id).in_(ids),
+        selected_on_page,
     )
     pairs = union_all(owned, selected).subquery()
     if by_hike:
@@ -77,24 +122,13 @@ def _track_relationships(
             .join_from(pairs, Hike, Hike.id == pairs.c.hike)
             .outerjoin(HikeTranslation, _hike_title)
         )
+
     for key, entity_id, name, role in db.execute(related):
         links[key].append(
             ListingRelation(
                 id=entity_id,
                 name=name,
-                entity="trackCollection" if by_hike else "hike",
+                entity=related_type,
                 role=role,
             )
         )
-
-
-def listing_relations(
-    db: Session, resource: str, ids: list[UUID]
-) -> dict[UUID, list[ListingRelation]]:
-    links: dict[UUID, list[ListingRelation]] = defaultdict(list)
-    if not ids or resource not in {"hikes", "track-collections"}:
-        return links
-    _track_relationships(db, ids, links, by_hike=resource == "hikes")
-    for group in links.values():
-        group.sort(key=lambda link: ((link.name or "").casefold(), link.id, link.role))
-    return links

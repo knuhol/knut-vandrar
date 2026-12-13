@@ -225,51 +225,11 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
         for index, scenario in enumerate(cases, start=1):
             ident = UUID(int=index)
             expected[str(ident)] = scenario.expected
-            end = scenario.start + scenario.elapsed if scenario.elapsed is not None else None
-            terminal = scenario.status in (HikeStatus.COMPLETED, HikeStatus.ABORTED)
-            hike = Hike(
-                id=ident,
-                status=scenario.status,
-                published=True,
-                time_zone=scenario.zone,
-                distance_km=Decimal(scenario.distance) if scenario.distance is not None else None,
-                # A six-day window on the unused clock must never influence the selected lifecycle.
-                planned_start_at=scenario.start,
-                planned_end_at=scenario.start + 6 * DAY if terminal else end,
-                actual_start_at=scenario.start,
-                actual_end_at=end if terminal else scenario.start + 6 * DAY,
-                automation={
-                    "distance": {
-                        "source": scenario.source,
-                        "alternatives": {"planned": [scenario.planned_distance]}
-                        if scenario.planned_distance is not None
-                        else {},
-                    }
-                },
-            )
-            for locale in ("en", "sv", "cs"):
-                hike.translations.append(
-                    HikeTranslation(
-                        locale_code=locale,
-                        title=scenario.title,
-                        slug=f"hike-{index}",
-                        summary_markdown="",
-                    )
-                )
-            db.add(hike)
+
+            db.add(_category_hike(ident, scenario))
             if scenario.stay:
                 db.flush()
-                db.add(
-                    OvernightStay(
-                        hike_id=ident,
-                        latitude=60,
-                        longitude=15,
-                        accommodation_type="tent",
-                        overnight_dates=[] if scenario.stay == "provisional" else ["2026-05-01"],
-                        provisional_date="2026-05-02" if scenario.stay == "provisional" else None,
-                        deleted=scenario.stay == "deleted",
-                    )
-                )
+                db.add(_category_stay(ident, scenario.stay))
 
     for locale in ("en", "sv", "cs"):
         compact = client.get("/api/hikes/collection", params={"locale": locale})
@@ -286,6 +246,7 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
                 page = response.json()
                 assert page["total"] == len(ordered)
                 assert [row["id"] for row in page["items"]] == ordered[offset : offset + 3]
+
     assert client.get("/api/hikes", params={"category": "invalid"}).status_code == 422
 
     # Aliases resolve the same visible owners as the listing, without adding listing rows.
@@ -294,6 +255,7 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
         db.get_one(Hike, hidden).published = False
         for ident in (visible, hidden):
             db.add(HikeSlugAlias(hike_id=ident, locale_code="sv", slug=f"old-{ident.int}"))
+
     reader: TestClient = request.getfixturevalue("reader_client")
     for viewer in (client, reader):
         listed = viewer.get(
@@ -309,6 +271,76 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
             else:
                 assert alias.status_code == 308
                 assert alias.headers["location"] == f"/api/hikes/sv/hike-{ident.int}"
+
+
+def _category_hike(ident: UUID, scenario: CategoryCase) -> Hike:
+    end = None
+    if scenario.elapsed is not None:
+        end = scenario.start + scenario.elapsed
+
+    # A six-day window on the unused clock must never influence the selected lifecycle.
+    unused_end = scenario.start + 6 * DAY
+    planned_end: datetime | None
+    actual_end: datetime | None
+    if scenario.status in (HikeStatus.COMPLETED, HikeStatus.ABORTED):
+        planned_end, actual_end = unused_end, end
+    else:
+        planned_end, actual_end = end, unused_end
+
+    distance = None
+    if scenario.distance is not None:
+        distance = Decimal(scenario.distance)
+
+    alternatives = {}
+    if scenario.planned_distance is not None:
+        alternatives["planned"] = [scenario.planned_distance]
+
+    hike = Hike(
+        id=ident,
+        status=scenario.status,
+        published=True,
+        time_zone=scenario.zone,
+        distance_km=distance,
+        planned_start_at=scenario.start,
+        planned_end_at=planned_end,
+        actual_start_at=scenario.start,
+        actual_end_at=actual_end,
+        automation={
+            "distance": {
+                "source": scenario.source,
+                "alternatives": alternatives,
+            }
+        },
+    )
+    for locale in ("en", "sv", "cs"):
+        hike.translations.append(
+            HikeTranslation(
+                locale_code=locale,
+                title=scenario.title,
+                slug=f"hike-{ident.int}",
+                summary_markdown="",
+            )
+        )
+
+    return hike
+
+
+def _category_stay(ident: UUID, stay: str) -> OvernightStay:
+    dates = ["2026-05-01"]
+    provisional_date = None
+    if stay == "provisional":
+        dates = []
+        provisional_date = "2026-05-02"
+
+    return OvernightStay(
+        hike_id=ident,
+        latitude=60,
+        longitude=15,
+        accommodation_type="tent",
+        overnight_dates=dates,
+        provisional_date=provisional_date,
+        deleted=stay == "deleted",
+    )
 
 
 def test_native_cutoffs_use_zone_files_for_the_full_iana_set_and_historical_abbreviations(
@@ -337,7 +369,12 @@ def test_native_cutoffs_use_zone_files_for_the_full_iana_set_and_historical_abbr
             actual = db.execute(select(bounds.c.name, before, at)).all()
             assert len(actual) == len(names)
             for name, just_before, at_cutoff in actual:
-                expected = (False, True) if name in native_names else (None, None)
+                expected: tuple[bool | None, bool | None]
+                if name in native_names:
+                    expected = (False, True)
+                else:
+                    expected = (None, None)
+
                 assert (just_before, at_cutoff) == expected, (start, name)
 
 
@@ -367,6 +404,7 @@ def host_only_zone_files(tmp_path: Path) -> Iterator[tuple[str, ...]]:
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(utc_file)
+
     original_path = zoneinfo.TZPATH
     try:
         zoneinfo.reset_tzpath([str(tmp_path)])
@@ -395,6 +433,7 @@ def add_planned_timezone_hike(db: Session, index: int, zone: str, distance: int 
         )
     )
     db.add(hike)
+
     return str(hike.id)
 
 
@@ -426,6 +465,7 @@ def test_loadable_host_only_files_are_unknown_and_cannot_be_submitted_as_iana_na
         expected[add_planned_timezone_hike(db, 20, "localtime", 101)] = "long_distance"
         alias = add_planned_timezone_hike(db, 21, "US/Eastern")
         expected[alias] = "multi_day"
+
     assert_public_categories(reader_client, expected)
 
     for name in host_only_zone_files:
@@ -434,6 +474,7 @@ def test_loadable_host_only_files_are_unknown_and_cannot_be_submitted_as_iana_na
         )
         assert rejected.status_code == 422, rejected.text
         assert [issue["loc"][-1] for issue in rejected.json()["detail"]] == ["time_zone"]
+
     stored = editor.get(f"/api/hikes/{UUID(int=1)}").json()
     assert stored["time_zone"] == "posixrules"
     assert stored["overnights_applicable"] is None
@@ -441,6 +482,7 @@ def test_loadable_host_only_files_are_unknown_and_cannot_be_submitted_as_iana_na
 
     with _db_session(editor) as db, db.begin():
         db.get_one(Hike, UUID(int=1)).published = False
+
     repaired = editor.patch(
         f"/api/hikes/{UUID(int=1)}",
         json={
@@ -468,6 +510,7 @@ def test_compact_and_filtered_reads_share_the_native_timezone_snapshot(
             add_planned_timezone_hike(db, 2, newer_zone, 101): "long_distance",
             add_planned_timezone_hike(db, 3, "US/Eastern"): "multi_day",
         }
+
     assert_public_categories(reader_client, expected)
 
 
@@ -485,6 +528,7 @@ def test_aborted_hike_uses_actuals_after_starting_with_a_long_distance_plan() ->
 
     def category() -> str | None:
         beginning, end = collection_period(hike)
+
         return experience_category(
             collection_distance(hike),
             collection_duration(beginning, end),
@@ -530,6 +574,7 @@ def test_collection_and_drafts_are_distinct_authorization_paths(
                 )
             )
             db.add(hike)
+
         db.commit()
 
     published = editor_client.get("/api/hikes/collection").json()

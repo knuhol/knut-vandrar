@@ -10,6 +10,9 @@ from knut_vandrar_backend.translations.editing import FieldTranslationWrite as F
 from knut_vandrar_backend.translations.fields import MissingPolicy, TargetLocale, present
 from knut_vandrar_backend.translations.lifecycle import Unit
 
+Availability = Literal["not_applicable", "missing", "available"]
+Freshness = Literal["current", "outdated"]
+
 
 class FieldTranslationRead(BaseModel):
     field_type: str
@@ -25,8 +28,8 @@ class FieldTranslationRead(BaseModel):
     target_revision: UUID | None
     source_changed_at: datetime | None
     target_changed_at: datetime | None
-    availability: Literal["not_applicable", "missing", "available"]
-    freshness: Literal["current", "outdated"] | None
+    availability: Availability
+    freshness: Freshness | None
     protected: bool
     approved: bool
     retranslation_requested: bool
@@ -43,8 +46,34 @@ class FieldTranslationRead(BaseModel):
 
     @classmethod
     def from_unit(cls, unit: Unit) -> "FieldTranslationRead":
-        state = unit.state
-        available = present(unit.target)
+        """Only available translations have freshness, but a cleared field can retain history."""
+        target = None
+        availability: Availability
+        freshness: Freshness | None = None
+        if present(unit.target):
+            target = unit.target
+            availability = "available"
+            if unit.current:
+                freshness = "current"
+            else:
+                freshness = "outdated"
+        elif present(unit.source):
+            availability = "missing"
+        else:
+            availability = "not_applicable"
+
+        target_changed_at = None
+        provider = None
+        model = None
+        fingerprint = None
+        generated_at = None
+        if state := unit.state:
+            target_changed_at = state.text_changed_at
+            provider = state.provider
+            model = state.model
+            fingerprint = state.configuration_fingerprint
+            generated_at = state.generated_at
+
         return cls(
             field_type=unit.field.key,
             owner_id=unit.owner_id,
@@ -52,25 +81,21 @@ class FieldTranslationRead(BaseModel):
             label=unit.field.label,
             long=unit.field.long,
             source=unit.source,
-            target=unit.target if available else None,
+            target=target,
             source_fingerprint=unit.source_fingerprint,
             source_revision=unit.source_revision,
             target_revision=unit.revision,
             source_changed_at=unit.source_changed_at,
-            target_changed_at=state.text_changed_at if state else None,
-            availability="available"
-            if available
-            else "missing"
-            if present(unit.source)
-            else "not_applicable",
-            freshness=("current" if unit.current else "outdated") if available else None,
+            target_changed_at=target_changed_at,
+            availability=availability,
+            freshness=freshness,
             protected=unit.protected,
             approved=unit.approved,
             retranslation_requested=unit.retranslation_requested,
-            provider=state.provider if state else None,
-            model=state.model if state else None,
-            configuration_fingerprint=state.configuration_fingerprint if state else None,
-            generated_at=state.generated_at if state else None,
+            provider=provider,
+            model=model,
+            configuration_fingerprint=fingerprint,
+            generated_at=generated_at,
         )
 
 
