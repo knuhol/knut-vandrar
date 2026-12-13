@@ -60,3 +60,38 @@ test('only reaches the stage boundary when the animated marker reaches the end',
     true,
   )
 })
+
+test('skips repeated points and spends no animation time between separate tracks', () => {
+  const lines = [
+    [
+      [0, 0],
+      [0, 0],
+      [1, 0],
+    ],
+    [
+      [20, 0],
+      [21, 0],
+    ],
+  ]
+  const origin = { line: 0, edge: 0, coordinates: [0, 0] }
+  const destination = { line: 1, edge: 0, coordinates: [21, 0] }
+  const move = positionMotion(lines, origin, destination)
+
+  expect(move?.(0.5)).toEqual({ line: 0, edge: 1, coordinates: [1, 0] })
+  expect(move?.(0.75).coordinates).toEqual([20.5, 0])
+  expect(move?.(1)).toBe(destination)
+  expect(positionMotion(lines, destination, origin)?.(0.75).coordinates).toEqual([0.5, 0])
+})
+
+test('crosses the dateline by the short arc and recognizes a wrapped endpoint', () => {
+  const lines = [
+    [
+      [179, 0],
+      [-179, 0],
+    ],
+  ]
+  const origin = { line: 0, edge: 0, coordinates: [179, 0] }
+  const destination = { line: 0, edge: 0, coordinates: [-179, 0] }
+  expect(positionMotion(lines, origin, destination)?.(0.5).coordinates).toEqual([180, 0])
+  expect(stageCursor(lines, { ...destination, coordinates: [181, 0] }).atEnd).toBe(true)
+})

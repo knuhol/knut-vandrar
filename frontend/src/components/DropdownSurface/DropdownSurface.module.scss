@@ -3,6 +3,7 @@
   min-inline-size: calc(var(--spacing) * 40);
   max-inline-size: calc(100vw - var(--spacing) * 8);
   padding: calc(var(--spacing) * 1.75);
+
   border: 1px solid var(--color-beige);
   border-radius: var(--radius-lg);
   background-color: var(--color-paper);
