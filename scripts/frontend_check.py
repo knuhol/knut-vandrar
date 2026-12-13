@@ -62,6 +62,7 @@ def main():
 
         if args.check == "browser":
             run("npm", "--workspaces=false", "run", "build")
+            run("node", str(ROOT / "tools/check_compiler.mjs"), str(project))
             run("node", str(ROOT / "tools/tests/production_browser.mjs"), str(project))
         else:
             run("npm", "--workspaces=false", "run", args.check)
