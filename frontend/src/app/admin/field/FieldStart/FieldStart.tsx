@@ -7,10 +7,13 @@ import { EditorSection } from '../../ui/EditorSection/EditorSection'
 import { EditorSections } from '../../ui/EditorSections/EditorSections'
 import { Panel } from '../../ui/EditorPanels/EditorPanels'
 import { EditorActionRow } from '../../ui/EditorActions/EditorActions'
+import { FieldPolling } from '../FieldReadings/FieldReadings'
+import type { FieldSnapshot } from '../useFieldWorkspace'
 import { fieldDate, fill, garminHref } from '../fieldPresentation'
 import styles from './FieldStart.module.scss'
 import { entityIcons } from '@/admin/entities'
 import type { FieldWorkspaceRead } from '@/admin/field'
+import { pollNotice } from '@/admin/mapshare'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.field
@@ -26,7 +29,7 @@ export function FieldStart({
   onDiscovery,
   onStart,
 }: {
-  snapshot: FieldWorkspaceRead
+  snapshot: FieldSnapshot
   now: number
   pending?: string
   testError?: { target?: string; message: string }
@@ -139,9 +142,13 @@ export function FieldStart({
             variant="outlined"
           />
           {armed && (
-            <Typography variant="body2" color="text.secondary">
-              {messages.garmin.discovering}
-            </Typography>
+            <>
+              <Typography variant="body2" color="text.secondary">
+                {(snapshot.polling && pollNotice(snapshot.polling.health)) ??
+                  messages.garmin.discovering}
+              </Typography>
+              {snapshot.polling && <FieldPolling polling={snapshot.polling} now={now} />}
+            </>
           )}
           <Button
             variant="outlined"

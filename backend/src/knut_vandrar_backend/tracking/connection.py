@@ -48,27 +48,48 @@ def poll_target(password: str, trigger: str) -> str:
     return protect_revision(digest) if password else digest
 
 
+AUTH_FAILURES = {
+    code: f"Garmin rejected the MapShare credentials (HTTP {code})." for code in (401, 403)
+}
+HTTP_FAILURES = {
+    code.value: f"Garmin returned HTTP {code.value} {code.phrase}." for code in HTTPStatus
+}
+BAD_FEED = "Garmin returned unreadable MapShare KML."
+INVALID_RESPONSE = "Garmin returned an incomplete or invalid HTTP response."
+TIMED_OUT = "The MapShare request timed out."
+UNREACHABLE = "Could not reach MapShare."
+UNREADABLE = "Could not read the MapShare feed."
+FEED_DIAGNOSTICS = frozenset(
+    {
+        *AUTH_FAILURES.values(),
+        *HTTP_FAILURES.values(),
+        BAD_FEED,
+        INVALID_RESPONSE,
+        TIMED_OUT,
+        UNREACHABLE,
+        UNREADABLE,
+        "The MapShare feed timed out.",
+    }
+)
+
+
 def feed_error(error: Exception) -> tuple[FailureStatus, str]:
     if isinstance(error, HTTPError):
-        if error.code in (401, 403):
-            return (
-                "authentication_failed",
-                f"Garmin rejected the MapShare credentials (HTTP {error.code}).",
-            )
-        reason = HTTPStatus(error.code).phrase if error.code in HTTPStatus else ""
-        return "feed_failed", f"Garmin returned HTTP {error.code} {reason}".rstrip() + "."
+        if error.code in AUTH_FAILURES:
+            return "authentication_failed", AUTH_FAILURES[error.code]
+        return "feed_failed", HTTP_FAILURES.get(error.code, INVALID_RESPONSE)
     if isinstance(error, MapShareFormatError):
         return "feed_failed", str(error)
     if isinstance(error, (ValueError, ParseError)):
-        return "feed_failed", "Garmin returned unreadable MapShare KML."
+        return "feed_failed", BAD_FEED
     if isinstance(error, client.HTTPException):
-        return "feed_failed", "Garmin returned an incomplete or invalid HTTP response."
+        return "feed_failed", INVALID_RESPONSE
     cause = error.reason if isinstance(error, URLError) else error
     if isinstance(cause, TimeoutError):
-        return "feed_failed", "The MapShare request timed out."
+        return "feed_failed", TIMED_OUT
     if isinstance(cause, OSError):
-        return "feed_failed", "Could not reach MapShare."
-    return "feed_failed", "Could not read the MapShare feed."
+        return "feed_failed", UNREACHABLE
+    return "feed_failed", UNREADABLE
 
 
 def verify_connection(password: str) -> MapShareConnection:

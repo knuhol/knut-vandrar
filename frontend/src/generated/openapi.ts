@@ -13789,6 +13789,16 @@ export const openapi = {
       },
       "FieldWorkspace": {
         "properties": {
+          "polling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollDiagnostics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ongoing": {
             "anyOf": [
               {
@@ -13829,6 +13839,7 @@ export const openapi = {
         },
         "type": "object",
         "required": [
+          "polling",
           "discovery",
           "test",
           "configuration_revision",
@@ -16868,6 +16879,9 @@ export const openapi = {
             "type": "boolean",
             "title": "Polling Expected"
           },
+          "polling": {
+            "$ref": "#/components/schemas/PollDiagnostics"
+          },
           "polling_health": {
             "$ref": "#/components/schemas/PollingHealth"
           },
@@ -16938,6 +16952,7 @@ export const openapi = {
           "discovery",
           "ongoing_hike",
           "polling_expected",
+          "polling",
           "polling_health",
           "poll_error",
           "last_poll_attempt",
@@ -19044,6 +19059,112 @@ export const openapi = {
           "tokens"
         ],
         "title": "PlannedMap"
+      },
+      "PollDiagnostics": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "armed",
+              "ongoing",
+              "replay"
+            ],
+            "title": "Mode"
+          },
+          "health": {
+            "$ref": "#/components/schemas/PollingHealth"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempt_age_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Age Seconds"
+          },
+          "success_age_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success Age Seconds"
+          },
+          "interval_seconds": {
+            "type": "integer",
+            "title": "Interval Seconds"
+          },
+          "next_attempt_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Attempt At"
+          },
+          "covered_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "mode",
+          "health",
+          "outcome",
+          "attempt_age_seconds",
+          "success_age_seconds",
+          "interval_seconds",
+          "next_attempt_at",
+          "covered_until"
+        ],
+        "title": "PollDiagnostics"
+      },
+      "PollOutcome": {
+        "type": "string",
+        "enum": [
+          "received",
+          "empty",
+          "authentication_failed",
+          "feed_failed",
+          "backoff",
+          "internal_failed"
+        ]
       },
       "PollingHealth": {
         "type": "string",

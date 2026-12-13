@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Box, Chip, Link, Stack, Typography } from '@mui/material'
+import { Button, Box, Chip, Link, Stack, Typography, buttonClasses } from '@mui/material'
 import { IconActivity, IconAlertCircle, IconCirclePause, IconClockHour3 } from '@tabler/icons-react'
 
 import { ConnectionTestPanel, connected } from '../ConnectionTestPanel/ConnectionTestPanel'
@@ -27,6 +27,11 @@ import { adminDateTimeFormatter } from '@/admin/dateTime'
 import type { SectionInfo } from '@/admin/editorStructure'
 import {
   mapsharePath,
+  pollingDetails,
+  pollingInterval,
+  pollingTime,
+  pollNotice,
+  relativeAge,
   type DiscoveryState,
   type MapShareSettingsRead,
   type MapShareConnection,
@@ -38,11 +43,23 @@ import { trackingPointFreshness } from '@/maps/trackingFreshness'
 
 const labels = messages.garmin
 const dateTime = adminDateTimeFormatter({ seconds: true })
-const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 
 const sectionIds = ['garmin-status', 'garmin-connection', 'garmin-settings'] as const
 
 type Operation = 'test' | 'arm' | 'disarm' | MapShareSaveScope
+
+type Snapshot = MapShareOperations & { readAt: number }
+
+const presentation = {
+  ongoing: { label: labels.active, detail: labels.activeDetail, icon: IconActivity },
+  armed: { label: labels.armed, detail: labels.discovering, icon: IconClockHour3 },
+  idle: { label: labels.idle, detail: labels.idleDetail, icon: IconCirclePause },
+  replay: {
+    label: messages.developer.operational,
+    detail: labels.replayDetail,
+    icon: IconCirclePause,
+  },
+}
 
 function ageMinutes(at: string, now: number) {
   return Math.max(0, (now - Date.parse(at)) / 60_000)
@@ -56,15 +73,7 @@ function Timestamp({ at, now }: { at?: string | null; now?: number }) {
   if (now === undefined) {
     return <time dateTime={at}>{formatted}</time>
   }
-  const minutes = Math.floor(ageMinutes(at, now))
-  const age =
-    minutes >= 1440
-      ? relativeTime.format(-Math.floor(minutes / 1440), 'day')
-      : minutes >= 60
-        ? relativeTime.format(-Math.floor(minutes / 60), 'hour')
-        : minutes > 0
-          ? relativeTime.format(-minutes, 'minute')
-          : relativeTime.format(-Math.max(0, Math.floor((now - Date.parse(at)) / 1000)), 'second')
+  const age = relativeAge((now - Date.parse(at)) / 1000)
   return (
     <Box component="time" dateTime={at} title={formatted}>
       {age}
@@ -72,7 +81,7 @@ function Timestamp({ at, now }: { at?: string | null; now?: number }) {
   )
 }
 
-function TrackingReadings({ current, error }: { current: MapShareOperations; error: boolean }) {
+function TrackingReadings({ current }: { current: Snapshot }) {
   const {
     polling_expected: active,
     discovery: { armed_at: armed },
@@ -90,32 +99,39 @@ function TrackingReadings({ current, error }: { current: MapShareOperations; err
     }
   }, [active])
 
-  const readingsNow = active ? now : undefined
-  const lastPoint = current.last_tracking_point
-  const lastSuccess = current.last_successful_poll
-  const lastAttempt = current.last_poll_attempt
-  const currentPoll = (at?: string | null) => at && (!armed || Date.parse(at) >= Date.parse(armed))
+  const hikeRows = current.ongoing_hike
+    ? [
+        {
+          label: messages.directories.linked.hike.one,
+          value: <RelationLink link={{ ...current.ongoing_hike, entity: 'hike' }} />,
+        },
+      ]
+    : []
+  const {
+    polling,
+    last_tracking_point: lastPoint,
+    last_successful_poll: lastSuccess,
+    last_poll_attempt: lastAttempt,
+  } = current
+  if (polling.mode === 'replay') {
+    return <EditorReadOnlyFields rows={hikeRows} />
+  }
+
+  const readingsNow = active ? pollingTime(polling.as_of, current.readAt, now) : undefined
   const freshness = trackingPointFreshness(
-    active && lastPoint ? ageMinutes(lastPoint, now) : undefined,
+    readingsNow !== undefined && lastPoint ? ageMinutes(lastPoint, readingsNow) : undefined,
     current.tracking_interval_minutes,
   )
   return (
     <EditorReadOnlyFields
       rows={[
-        ...(current.ongoing_hike
-          ? [
-              {
-                label: messages.directories.linked.hike.one,
-                value: <RelationLink link={{ ...current.ongoing_hike, entity: 'hike' }} />,
-              },
-            ]
+        ...hikeRows,
+        ...(armed
+          ? [{ label: labels.armedSince, value: <Timestamp at={armed} now={readingsNow} /> }]
           : []),
-        ...(armed ? [{ label: labels.armedSince, value: <Timestamp at={armed} now={now} /> }] : []),
         {
           label: labels.lastSuccess,
-          value: (
-            <Timestamp at={lastSuccess} now={currentPoll(lastSuccess) ? readingsNow : undefined} />
-          ),
+          value: <Timestamp at={lastSuccess} now={readingsNow} />,
         },
         {
           label: labels.lastPoint,
@@ -128,26 +144,22 @@ function TrackingReadings({ current, error }: { current: MapShareOperations; err
             </Box>
           ),
         },
-        ...(error
+        ...(active
           ? [
               {
                 label: labels.lastAttempt,
-                value: (
-                  <Timestamp
-                    at={lastAttempt}
-                    now={currentPoll(lastAttempt) ? readingsNow : undefined}
-                  />
-                ),
+                value: <Timestamp at={lastAttempt} now={readingsNow} />,
               },
             ]
           : []),
+        ...(active ? pollingDetails(current.polling) : []),
       ]}
     />
   )
 }
 
 export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
-  const [current, setCurrent] = useState<MapShareOperations>()
+  const [current, setCurrent] = useState<Snapshot>()
   const [readError, setReadError] = useState(false)
   const [retry, setRetry] = useState(0)
   const [operation, setOperation] = useState<Operation>()
@@ -183,6 +195,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
           undefined,
           readSignal,
         )) as MapShareOperations
+        const readAt = Date.now()
         if (
           savedConfig.current?.revision !== next.configuration_revision ||
           savedConfig.current.interval !== next.tracking_interval_minutes
@@ -203,11 +216,14 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
           }
         }
         if (!signal.aborted && request.current === sequence) {
-          setCurrent(
-            savedConfig.current.revision === next.configuration_revision
-              ? next
-              : { ...next, verification: null },
-          )
+          setCurrent({
+            ...next,
+            readAt,
+            verification:
+              savedConfig.current.revision === next.configuration_revision
+                ? next.verification
+                : null,
+          })
           setReadError(false)
         }
       } catch {
@@ -291,20 +307,12 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
         : unavailable && current.mapshare_url
           ? labels.passwordUnavailable
           : undefined
-  const pollProblem = {
-    failed: current.poll_error || labels.pollFailed,
-    stale: labels.pollStale,
-    unavailable: labels.pollUnavailable,
-  }
   const health = current.polling_health
   const pollError = health === 'failed' || health === 'stale' || health === 'unavailable'
   const ongoing = current.ongoing_hike
   const savedPassword = record(state.baseline).password
   const verification = current.verification
   const passwordDirty = !valuesEqual(record(state.value).password, savedPassword)
-  const pollingMinutes = new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(
-    current.polling_interval_seconds / 60,
-  )
 
   async function testConnection(revision: string) {
     await run('test', async () => {
@@ -324,38 +332,39 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
           expected_armed_at: armed,
           configuration_revision: snapshot.configuration_revision,
         })) as DiscoveryState
+        const readAt = Date.now()
+        const active = Boolean(discovery.armed_at) || discovery.ongoing
+        const health = active ? 'waiting' : 'idle'
         setCurrent(
           (previous) =>
             previous && {
               ...previous,
               discovery,
-              polling_expected: Boolean(discovery.armed_at) || discovery.ongoing,
-              polling_health: discovery.armed_at
-                ? 'waiting'
-                : discovery.ongoing
-                  ? previous.polling_health
-                  : 'idle',
-              poll_error: discovery.ongoing ? previous.poll_error : null,
+              readAt,
+              polling_expected: active,
+              polling_health: health,
+              polling: {
+                as_of: discovery.armed_at ?? previous.polling.as_of,
+                mode: discovery.armed_at ? 'armed' : discovery.ongoing ? 'ongoing' : 'idle',
+                health,
+                interval_seconds: previous.polling_interval_seconds,
+                attempt_age_seconds: null,
+                success_age_seconds: null,
+                covered_until: null,
+                next_attempt_at: null,
+                outcome: null,
+              },
+              last_poll_attempt: active ? null : previous.last_poll_attempt,
+              last_successful_poll: active ? null : previous.last_successful_poll,
+              poll_error: null,
             },
         )
       })
     }
   }
 
-  const trackingLabel = pollError
-    ? labels.trackingError
-    : ongoing
-      ? labels.active
-      : armed
-        ? labels.armed
-        : labels.idle
-  const TrackingIcon = pollError
-    ? IconAlertCircle
-    : ongoing
-      ? IconActivity
-      : armed
-        ? IconClockHour3
-        : IconCirclePause
+  const mode = presentation[current.polling.mode]
+  const TrackingIcon = pollError ? IconAlertCircle : mode.icon
 
   const structure: SectionInfo[] = [
     { id: sectionIds[0], title: labels.status, progress: pollError ? 'incomplete' : 'action' },
@@ -392,7 +401,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
               variant="outlined"
               color={pollError ? 'error' : 'default'}
               icon={<TrackingIcon size={15} aria-hidden />}
-              label={trackingLabel}
+              label={pollError ? labels.trackingError : mode.label}
             />
           }
         >
@@ -400,32 +409,24 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
             <Panel title={labels.activity} icon={IconActivity} entity="garmin">
               <Stack spacing={0.5}>
                 <Typography variant="body2" color={pollError ? 'error.light' : 'text.secondary'}>
-                  {pollError
-                    ? pollProblem[health]
-                    : ongoing
-                      ? labels.activeDetail
-                      : armed
-                        ? labels.discovering
-                        : labels.idleDetail}
+                  {pollError ? pollNotice(health, current.poll_error) : mode.detail}
                 </Typography>
                 {health === 'waiting' && (
                   <Typography variant="body2" color="text.secondary">
-                    {labels.pollWaiting}
+                    {pollNotice(health)}
                   </Typography>
                 )}
               </Stack>
-              <TrackingReadings
-                key={armed ?? ongoing?.id ?? 'idle'}
-                current={current}
-                error={pollError}
-              />
+              <TrackingReadings key={armed ?? ongoing?.id ?? 'idle'} current={current} />
             </Panel>
             <Stack className={styles.discovery}>
               <EditorActionRow>
                 <Button
                   variant="contained"
-                  disabled={Boolean(operation) || readError || unavailable || (!armed && dirty)}
-                  onClick={() => void toggleDiscovery(current)}
+                  disabled={Boolean(operation) || unavailable || (!armed && dirty)}
+                  aria-disabled={readError || undefined}
+                  className={readError ? buttonClasses.disabled : undefined}
+                  onClick={readError ? undefined : () => void toggleDiscovery(current)}
                 >
                   {toggleLabel}
                 </Button>
@@ -480,7 +481,10 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
                     labels.accountUnavailable
                   ),
                 },
-                { label: labels.pollInterval, value: `${pollingMinutes} ${labels.minuteUnit}` },
+                {
+                  label: labels.pollInterval,
+                  value: pollingInterval(current.polling_interval_seconds),
+                },
               ]}
             />
           </MapShareSettings>

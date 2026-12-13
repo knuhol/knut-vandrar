@@ -23,7 +23,6 @@ from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.api.mapshare import (
     DiscoverySetting,
     DiscoveryState,
-    PollingHealth,
     change_discovery,
     read_operations,
 )
@@ -42,6 +41,7 @@ from knut_vandrar_backend.tracking.connection import (
     field_test_revision,
     saved_field_test,
 )
+from knut_vandrar_backend.tracking.diagnostics import PollDiagnostics, PollingHealth
 from knut_vandrar_backend.tracking.discovery import lock_tracking, prepare_start, reset_discovery
 from knut_vandrar_backend.tracking.fixtures import ReplaySourceError
 from knut_vandrar_backend.tracking.garmin import utc
@@ -114,6 +114,7 @@ class OngoingFieldHike(FieldHike):
 
 
 class FieldWorkspace(BaseModel):
+    polling: PollDiagnostics | None
     ongoing: OngoingFieldHike | None = None
     planned: list[PlannedFieldHike] = []
     discovery: DiscoveryState
@@ -169,6 +170,7 @@ def stage_summary(
 def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
     operations, config = read_operations(db)
     result = FieldWorkspace(
+        polling=operations.polling,
         discovery=operations.discovery,
         test=saved_field_test(config),
         configuration_revision=field_test_revision(config),
@@ -184,6 +186,8 @@ def get_field_workspace(db: DatabaseSession) -> FieldWorkspace:
         playback = (
             replay.replay_state(session) if session and replay.local_replay_available() else None
         )
+        if session:
+            result.polling = None
         at = playback.time if playback else datetime.now(UTC)
         hiking_progress = None
         try:

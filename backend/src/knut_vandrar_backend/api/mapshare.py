@@ -1,7 +1,6 @@
 """Authenticated configuration and operational controls for Garmin MapShare."""
 
-from datetime import UTC, datetime, timedelta
-from typing import Literal
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -19,6 +18,7 @@ from knut_vandrar_backend.models.tracking import (
     GarminPoint,
     GarminSettings,
     GarminSync,
+    HikeReplay,
 )
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.connection import (
@@ -32,6 +32,12 @@ from knut_vandrar_backend.tracking.connection import (
     verify_connection,
 )
 from knut_vandrar_backend.tracking.credentials import GarminCredentialError
+from knut_vandrar_backend.tracking.diagnostics import (
+    PollDiagnostics,
+    PollingHealth,
+    describe_poll,
+    poll_error_detail,
+)
 from knut_vandrar_backend.tracking.discovery import lock_tracking, reset_discovery
 from knut_vandrar_backend.tracking.garmin import utc
 from knut_vandrar_backend.tracking.replay import active_replay_id
@@ -233,9 +239,6 @@ class PollingHike(BaseModel):
     name: str | None
 
 
-type PollingHealth = Literal["idle", "waiting", "healthy", "failed", "stale", "unavailable"]
-
-
 class MapShareOperations(BaseModel):
     tracking_interval_minutes: int
     configuration_revision: str
@@ -244,6 +247,7 @@ class MapShareOperations(BaseModel):
     discovery: DiscoveryState
     ongoing_hike: PollingHike | None
     polling_expected: bool
+    polling: PollDiagnostics
     polling_health: PollingHealth
     poll_error: str | None
     last_poll_attempt: datetime | None
@@ -254,13 +258,17 @@ class MapShareOperations(BaseModel):
 
 @router.get("/operations", openapi_extra={"x-admin-only": True})
 def get_operations(db: DatabaseSession) -> MapShareOperations:
-    return read_operations(db)[0]
+    operations, _ = read_operations(db)
+    if operations.polling.mode == "replay":
+        # Field uses this point on the simulated clock. It is never a live reading.
+        operations.last_tracking_point = None
+    return operations
 
 
 def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSettings | None]:
     # Read the trigger and its diagnostics in one snapshot, including during discovery handoff.
     singleton = select(literal(1).label("id")).subquery()
-    last_fix = (
+    valid_fixes = (
         select(GarminPoint.recorded_at)
         .where(
             GarminPoint.hike_id == Hike.id,
@@ -273,13 +281,21 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
             ),
             or_(Hike.tracking_end_at.is_(None), GarminPoint.recorded_at <= Hike.tracking_end_at),
         )
-        .order_by(GarminPoint.recorded_at.desc())
-        .limit(1)
-        .correlate(Hike)
-        .scalar_subquery()
+        .correlate(Hike, GarminSync)
     )
+    last_fix = valid_fixes.order_by(GarminPoint.recorded_at.desc()).limit(1).scalar_subquery()
+    # Overlapping windows can return only duplicates, or a new fix older than the latest.
+    received = valid_fixes.where(GarminPoint.retrieved_at >= GarminSync.succeeded_at).exists()
     rows = db.execute(
-        select(GarminSettings, Hike.id, HikeTranslation.title, GarminSync, last_fix)
+        select(
+            GarminSettings,
+            Hike.id,
+            HikeTranslation.title,
+            GarminSync,
+            last_fix,
+            received,
+            HikeReplay.hike_id,
+        )
         .select_from(singleton)
         .outerjoin(GarminSettings, GarminSettings.id == singleton.c.id)
         .outerjoin(Hike, Hike.status == HikeStatus.ONGOING)
@@ -288,6 +304,7 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
             (HikeTranslation.hike_id == Hike.id) & (HikeTranslation.locale_code == SOURCE_LOCALE),
         )
         .outerjoin(GarminSync, GarminSync.hike_id == Hike.id)
+        .outerjoin(HikeReplay, HikeReplay.hike_id == Hike.id)
         .limit(2)
     ).all()
     if len(rows) != 1:
@@ -295,50 +312,54 @@ def read_operations(db: DatabaseSession) -> tuple[MapShareOperations, GarminSett
             409,
             "More than one hike is ongoing. Resolve the lifecycle conflict in standard administration.",
         )
-    config, hike_id, title, sync, point = rows[0]
+    config, hike_id, title, sync, point, has_new_fix, replay = rows[0]
     discovery = discovery_state(config, hike_id is not None)
     trigger = str(hike_id) if hike_id else "discovery" if discovery.armed_at else None
     password = config.password if config else ""
     revision = connection_revision(password)
-    current_target = bool(
-        trigger and config and config.poll_target == poll_target(password, trigger)
+    current = (
+        config
+        if replay is None
+        and trigger
+        and config
+        and config.poll_target == poll_target(password, trigger)
+        else None
     )
-    attempted = (
-        config.poll_attempted_at
-        if config and config.poll_attempted_at
-        else (sync.attempted_at if sync else None)
+    attempted = current.poll_attempted_at if current else None
+    succeeded = current.poll_succeeded_at if current else None
+    error = poll_error_detail(current.poll_error) if current else None
+    scheduled = config.discovery_next_poll if config and discovery.armed_at else None
+    cursor = config.discovery_cursor if config and discovery.armed_at else None
+    polling = describe_poll(
+        ongoing=hike_id is not None,
+        replay=replay is not None,
+        armed_at=discovery.armed_at,
+        available=configured(config),
+        attempted=attempted,
+        succeeded=succeeded,
+        error=error,
+        received=has_new_fix,
+        covered=sync.covered_until if sync else cursor,
+        scheduled=sync.retry_after if sync else scheduled,
+        interval=settings.garmin_poll_seconds,
+        now=datetime.now(UTC),
     )
-    succeeded = (
-        config.poll_succeeded_at
-        if config and config.poll_succeeded_at
-        else (sync.succeeded_at if sync else None)
-    )
-    error = config.poll_error if config and current_target else None
-    interval = settings.garmin_poll_seconds
-    health: PollingHealth
-    if not trigger:
-        health = "idle"
-    elif not configured(config) or (hike_id and discovery.armed_at):
-        health = "unavailable"
-    elif error:
-        health = "failed"
-    elif not current_target or not attempted:
-        health = "waiting"
-    elif datetime.now(UTC) - utc(attempted) > timedelta(seconds=2 * interval + 15):
-        health = "stale"
-    else:
-        health = "healthy"
+    # The idle control room shows fixed historical timestamps, never a live health claim.
+    if not trigger and config:
+        attempted = config.poll_attempted_at
+        succeeded = config.poll_succeeded_at
     operations = MapShareOperations(
         tracking_interval_minutes=(
             config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
         ),
         configuration_revision=revision,
         mapshare_url=settings.garmin_mapshare_url,
-        polling_interval_seconds=interval,
+        polling_interval_seconds=polling.interval_seconds,
         discovery=discovery,
         ongoing_hike=PollingHike(id=hike_id, name=title) if hike_id else None,
-        polling_expected=bool(trigger),
-        polling_health=health,
+        polling_expected=bool(trigger) and replay is None,
+        polling=polling,
+        polling_health=polling.health,
         poll_error=error,
         last_poll_attempt=utc(attempted) if attempted else None,
         last_successful_poll=utc(succeeded) if succeeded else None,

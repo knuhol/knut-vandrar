@@ -4,7 +4,8 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
-from typing import Any
+from time import monotonic
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -57,6 +58,7 @@ from knut_vandrar_backend.overnights.worker import advance
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tags.service import TagViolation
 from knut_vandrar_backend.tracking.credentials import decrypt_password
+from knut_vandrar_backend.tracking.diagnostics import POLL_TICK_SECONDS
 from knut_vandrar_backend.tracking.discovery import enrich_discovery
 from knut_vandrar_backend.tracking.fixtures import ReplaySourceError, ReplayUnavailable
 from knut_vandrar_backend.tracking.replay import recover_replay, tick_replay
@@ -67,17 +69,35 @@ from knut_vandrar_backend.translations.errors import (
     TranslationError,
 )
 
+type JobName = Literal[
+    "mapshare", "discovery", "overnights", "route_countries", "accommodation", "replay"
+]
+job_log = logging.getLogger("uvicorn.error.jobs")
 
-async def run_periodically(stop: asyncio.Event, job: Callable[[], None], interval: int) -> None:
+
+async def run_periodically(
+    stop: asyncio.Event, name: JobName, job: Callable[[], None], interval: int
+) -> None:
     while not stop.is_set():
         with suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=interval)
         if stop.is_set():
             break
+        started = monotonic()
         try:
             await asyncio.to_thread(job)
         except Exception:
-            logging.getLogger(__name__).error("Background job %s failed", job.__name__)
+            # Exceptions may contain a request URL, provider content or private parameters.
+            result = "failed"
+        else:
+            result = "completed"
+        job_log.log(
+            logging.ERROR if result == "failed" else logging.INFO,
+            "job=%s result=%s duration_ms=%d",
+            name,
+            result,
+            round((monotonic() - started) * 1000),
+        )
 
 
 def validate_garmin_credential() -> None:
@@ -97,14 +117,18 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await asyncio.to_thread(recover_replay)
     stop = asyncio.Event()
     workers = [
-        asyncio.create_task(run_periodically(stop, poll, interval=15)),
-        asyncio.create_task(run_periodically(stop, enrich_discovery, interval=60)),
-        asyncio.create_task(run_periodically(stop, advance, interval=30)),
-        asyncio.create_task(run_periodically(stop, refresh_route_country_batch, interval=15)),
-        asyncio.create_task(run_periodically(stop, enrich_next, interval=60)),
+        asyncio.create_task(run_periodically(stop, "mapshare", poll, interval=POLL_TICK_SECONDS)),
+        asyncio.create_task(run_periodically(stop, "discovery", enrich_discovery, interval=60)),
+        asyncio.create_task(run_periodically(stop, "overnights", advance, interval=30)),
+        asyncio.create_task(
+            run_periodically(stop, "route_countries", refresh_route_country_batch, interval=15)
+        ),
+        asyncio.create_task(run_periodically(stop, "accommodation", enrich_next, interval=60)),
     ]
     if local_replay:
-        workers.append(asyncio.create_task(run_periodically(stop, tick_replay, interval=1)))
+        workers.append(
+            asyncio.create_task(run_periodically(stop, "replay", tick_replay, interval=1))
+        )
     try:
         yield
     finally:

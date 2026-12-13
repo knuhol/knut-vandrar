@@ -344,6 +344,16 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     progress = editor_client.get(progress_path).json()
     assert progress["operational_replay"] == ongoing["replay"]
     assert ongoing["stages"]["completed"] >= 1
+    assert editor_client.get(FIELD).json()["polling"] is None
+    operations = editor_client.get("/api/settings/mapshare/operations").json()
+    assert not operations["polling_expected"]
+    assert operations["polling_health"] == "idle"
+    assert operations["polling"]["mode"] == "replay"
+    assert operations["ongoing_hike"]["id"] == str(hike_id)
+    assert operations["last_tracking_point"] is None
+    assert operations["polling"]["covered_until"] is None
+    assert operations["polling"]["next_attempt_at"] is None
+    assert operations["polling"]["outcome"] is None
     assert ongoing["tracking"]["polling_health"] is None
     assert ongoing["tracking"]["last_point"]
     night = ongoing["attention"][0]

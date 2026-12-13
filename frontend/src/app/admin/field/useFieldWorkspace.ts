@@ -6,8 +6,12 @@ import { fieldPath, type FieldWorkspaceRead } from '@/admin/field'
 import { replayRefreshMs } from '@/hiking/replay'
 import messages from '@/admin/messages/en.json'
 
+export type FieldSnapshot = Omit<FieldWorkspaceRead, 'polling'> & {
+  polling: (NonNullable<FieldWorkspaceRead['polling']> & { readAt: number }) | null
+}
+
 export function useFieldWorkspace() {
-  const [snapshot, setSnapshot] = useState<FieldWorkspaceRead>()
+  const [snapshot, setSnapshot] = useState<FieldSnapshot>()
   const [readError, setReadError] = useState('')
   const [pending, setPending] = useState<'test' | 'action' | 'review'>()
   const [retry, setRetry] = useState(0)
@@ -24,7 +28,10 @@ export function useFieldWorkspace() {
         AbortSignal.any([signal, AbortSignal.timeout(8000)]),
       )) as FieldWorkspaceRead
       if (!signal.aborted && request === latest.current) {
-        setSnapshot(current)
+        setSnapshot({
+          ...current,
+          polling: current.polling ? { ...current.polling, readAt: Date.now() } : null,
+        })
         setReadError('')
       }
     } catch (error) {
